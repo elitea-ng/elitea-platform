@@ -139,6 +139,8 @@ mod node_admission_parity_tests;
 #[doc(hidden)]
 pub mod node_settings_bench;
 #[cfg(test)]
+mod pipeline_admission_corpus_tests;
+#[cfg(test)]
 mod pipeline_pg_test_support;
 #[cfg(test)]
 mod routing_tests;
@@ -214,13 +216,15 @@ pub(crate) use parallel::{
     PreparedParallelBranch,
 };
 pub(crate) use parallel::{
-    FANOUT_PARKED_SCHEMA, FanoutChildOrigin, ParallelActivation, ParallelBranchExecution,
-    ParallelCheckpointAppender, ParallelCheckpointAuthority, ParallelChildCheckpoint,
-    ParallelChildCheckpointerFactory, ParallelChildOrigin, ParallelChildRequest, ParentHead,
-    ParentSaveProbe, PreparedChildCheckpoint, holds_parallel_occurrence,
-    is_parallel_resource_exhausted,
+    FANOUT_PARKED_SCHEMA, FanoutChildOrigin, OCCURRENCE_KEY, ParallelActivation,
+    ParallelBranchExecution, ParallelCheckpointAppender, ParallelCheckpointAuthority,
+    ParallelChildCheckpoint, ParallelChildCheckpointerFactory, ParallelChildOrigin,
+    ParallelChildRequest, ParentHead, ParentSaveProbe, PreparedChildCheckpoint,
+    holds_parallel_occurrence, is_parallel_resource_exhausted,
 };
 pub(crate) use printer::{PRINTER_PAUSE_METADATA_KEY, PrinterPauseMetadata};
 
 pub(super) use code_runtime::CodeSandboxRuntime;
+#[cfg(test)]
+pub(super) use code_runtime::scope_capturing_code_runtime;
 pub(super) use code_tool::SandboxAnalysisRunner;

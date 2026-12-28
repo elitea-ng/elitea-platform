@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"google.golang.org/protobuf/proto"
@@ -164,7 +165,7 @@ func validAgentInput() *runtimev1.AgentExecutionInputV1 {
 		UserInput:                   []byte(`"hello"`),
 		Debug:                       true,
 		Tools:                       []byte(`[]`),
-		Application:                 []byte(`{"id":7,"version_id":9}`),
+		Application:                 []byte(`{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009"}`),
 		InternalTools:               []byte(`[]`),
 		StepsLimit:                  &steps,
 		McpTokens:                   []byte(`{}`),
@@ -230,7 +231,7 @@ func TestInputBundleFactoryValidatesSkillAllowedToolsAndRunSettings(t *testing.T
 	valid := validAgentInput()
 	valid.SkillItems = []*runtimev1.SkillExecutionItemV1{
 		{
-			SkillId:      7,
+			SkillId:      objectids.SkillIDFromTestNumber(7).String(),
 			Name:         "Release-Check",
 			Instructions: "Check release notes.",
 			TrustState:   "trusted",

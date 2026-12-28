@@ -122,10 +122,10 @@ func TestCleanDatabaseGrantsTheChatPathPermission(t *testing.T) {
 // same resolver call both gates make, then the same membership test each gate
 // applies to the result.
 func TestAProjectMemberPassesBothChatGatesOnACleanDatabase(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedProjectMembership(t, pool)
 
-	resolution := resolveDefaultMode(t, pool, "1")
+	resolution := resolveDefaultMode(t, pool, projectOne)
 
 	// Gate 1 — agentexecution/route.go:81 and :105, the agent START and
 	// CONTINUE routes.
@@ -171,18 +171,18 @@ func TestAProjectMemberPassesBothChatGatesOnACleanDatabase(t *testing.T) {
 // shape of every legacy dump and the end-to-end
 // stack, so the migration cannot change what their members can do.
 func TestACallerWithoutTheGrantIsRefusedAtBothChatGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	roleID := seedProjectMembership(t, pool)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.something.else')`, roleID); err != nil {
 		t.Fatalf("seed the per-project grant: %v", err)
 	}
 
-	resolution := resolveDefaultMode(t, pool, "1")
+	resolution := resolveDefaultMode(t, pool, projectOne)
 	if !slices.Equal(resolution.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions = %v, want only the project's own grant; the central fallback must "+
 			"not apply to a project that carries per-project rows", resolution.Permissions)
@@ -198,19 +198,19 @@ VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
 // joined through the caller's assigned project roles, so a non-member has no
 // row to fall back from and the grant cannot reach outside the project.
 func TestTheChatPathGrantGivesANonMemberNothing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedProjectMembership(t, pool)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (354, 'out354@example.com', 'Out')`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'out354@example.com', 'Out')`, seededID(pool, 354),
 	); err != nil {
 		t.Fatalf("seed the non-member: %v", err)
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		ctx, auth.User{ID: "354", UserID: "354"}, auth.PermissionModeDefault, "1")
+		ctx, auth.User{ID: seededUserText(pool, "354"), UserID: seededUserText(pool, "354")}, auth.PermissionModeDefault, projectOne)
 	if err != nil {
 		t.Fatalf("resolve the non-member's permissions: %v", err)
 	}
@@ -232,7 +232,7 @@ func resolveDefaultMode(t *testing.T, pool *pgxpool.Pool, projectID string) auth
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
 		ctx,
-		auth.User{ID: "1", UserID: "1"},
+		auth.User{ID: seededUserText(pool, "1"), UserID: seededUserText(pool, "1")},
 		agentexecution.CurrentApplicationStartMode,
 		projectID,
 	)
@@ -292,24 +292,24 @@ ORDER BY role.name`, permission)
 // The row is minted with id 354 only when it is absent: shared/0111 gives
 // project 1 the four roles every provisioned project has, so on a corpus-built
 // database `editor` is already there under an id this fixture did not choose.
-func seedProjectMembership(t *testing.T, pool *pgxpool.Pool) int {
+func seedProjectMembership(t *testing.T, pool *pgxpool.Pool) any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (354, 1, 'editor')
-ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'editor')
+ON CONFLICT (project_id, name) DO NOTHING`, seededID(pool, 354)); err != nil {
 		t.Fatalf("seed the editor project role: %v", err)
 	}
-	var roleID int
+	var roleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'editor'`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'editor'`,
 	).Scan(&roleID); err != nil {
 		t.Fatalf("resolve the editor project role: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 1, $1)
-ON CONFLICT DO NOTHING`, roleID); err != nil {
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
+ON CONFLICT DO NOTHING`, seededID(pool, 1), roleID); err != nil {
 		t.Fatalf("assign the editor project role: %v", err)
 	}
 	return roleID

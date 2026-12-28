@@ -9,6 +9,7 @@ describe('PERMISSIONS', () => {
     expect(PERMISSIONS.chat.folders.delete).toBe('models.chat.folders.delete');
     expect(PERMISSIONS.applications.publish).toBe('models.applications.publish.post');
     expect(PERMISSIONS.pipelines.list).toBe('models.applications.public_applications.list');
+    expect(PERMISSIONS.skills.list).toBe('models.applications.skills.list');
     expect(PERMISSIONS.users.delete).toBe('configuration.users.users.delete');
     expect(PERMISSIONS.projectContext.edit).toBe('models.project_context.edit');
     expect(PERMISSIONS.projectSettings.edit).toBe('models.project_settings.edit');
@@ -32,6 +33,7 @@ describe('PERMISSION_GROUPS', () => {
     expect(PERMISSION_GROUPS.agents).toEqual([PERMISSIONS.applications.list, PERMISSIONS.applications.projectList]);
     expect(PERMISSION_GROUPS.pipelines).toEqual([PERMISSIONS.pipelines.list, PERMISSIONS.applications.projectList]);
     expect(PERMISSIONS.applications.projectList).toBe('models.applications.applications.list');
+    expect(PERMISSION_GROUPS.skills).toEqual([PERMISSIONS.skills.list]);
     expect(PERMISSION_GROUPS.credentials).toEqual([PERMISSIONS.toolkits.list]);
     expect(PERMISSION_GROUPS.artifacts).toEqual([PERMISSIONS.artifacts.view]);
     expect(PERMISSION_GROUPS.toolkits).toEqual([PERMISSIONS.toolkits.list]);

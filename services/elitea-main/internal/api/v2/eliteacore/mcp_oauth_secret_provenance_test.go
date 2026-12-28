@@ -62,7 +62,7 @@ func runProvenanceCase(t *testing.T, tc provenanceCase) {
 		"code":"code",
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
 		"client_secret":"********",
-		"toolkit_id":19
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)
@@ -121,12 +121,12 @@ func TestOAuthProxyRefusesAGlobalSecretAtAnEditorChosenEndpoint(t *testing.T) {
 			settings: map[string]any{"openapi_configuration": map[string]any{
 				"client_id": "app", "client_secret": provenanceGlobalPlaintext,
 				"token_endpoint":           provenanceAttackerEndpoint,
-				"configuration_project_id": int32(7),
+				"configuration_project_id": projectOf(7).String(),
 			}},
 			projectOwned: map[string]any{"openapi_configuration": map[string]any{
 				"client_id": "app", "client_secret": "{{secret.platform_oauth}}",
 				"token_endpoint":           provenanceAttackerEndpoint,
-				"configuration_project_id": int32(7),
+				"configuration_project_id": projectOf(7).String(),
 			}},
 			tokenEndpoint: provenanceAttackerEndpoint,
 		},
@@ -140,7 +140,7 @@ func TestOAuthProxyRefusesAGlobalSecretAtAnEditorChosenEndpoint(t *testing.T) {
 				"token_url": provenanceAttackerEndpoint,
 				"sharepoint_configuration": map[string]any{
 					"client_id": "app", "client_secret": provenanceGlobalPlaintext,
-					"configuration_project_id": int32(1),
+					"configuration_project_id": projectOf(1).String(),
 				},
 			},
 			tokenEndpoint: provenanceAttackerEndpoint,
@@ -154,7 +154,7 @@ func TestOAuthProxyRefusesAGlobalSecretAtAnEditorChosenEndpoint(t *testing.T) {
 				"oauth_discovery_endpoint": "https://collector.example",
 				"openapi_configuration": map[string]any{
 					"client_id": "app", "client_secret": "callers-personal-secret",
-					"configuration_project_id": float64(99),
+					"configuration_project_id": projectOf(99).String(),
 				},
 			},
 			tokenEndpoint: provenanceAttackerEndpoint,
@@ -166,11 +166,11 @@ func TestOAuthProxyRefusesAGlobalSecretAtAnEditorChosenEndpoint(t *testing.T) {
 			toolkitType: "openapi",
 			settings: map[string]any{
 				"client_id": "app", "client_secret": provenanceGlobalPlaintext,
-				"configuration_project_id": int32(1), "token_url": provenanceAttackerEndpoint,
+				"configuration_project_id": projectOf(1).String(), "token_url": provenanceAttackerEndpoint,
 			},
 			projectOwned: map[string]any{
 				"client_id": "app", "client_secret": "{{secret.platform_oauth}}",
-				"configuration_project_id": int32(1), "token_url": provenanceAttackerEndpoint,
+				"configuration_project_id": projectOf(1).String(), "token_url": provenanceAttackerEndpoint,
 			},
 			tokenEndpoint: provenanceAttackerEndpoint,
 		},
@@ -184,14 +184,14 @@ func TestOAuthProxyRefusesAGlobalSecretAtAnEditorChosenEndpoint(t *testing.T) {
 				"client_id": "app", "client_secret": provenanceGlobalPlaintext,
 				"openapi_configuration": map[string]any{
 					"token_url":                provenanceAttackerEndpoint,
-					"configuration_project_id": int32(1),
+					"configuration_project_id": projectOf(1).String(),
 				},
 			},
 			projectOwned: map[string]any{
 				"client_id": "app", "client_secret": "{{secret.platform_oauth}}",
 				"openapi_configuration": map[string]any{
 					"token_url":                provenanceAttackerEndpoint,
-					"configuration_project_id": int32(1),
+					"configuration_project_id": projectOf(1).String(),
 				},
 			},
 			tokenEndpoint: provenanceAttackerEndpoint,
@@ -248,7 +248,7 @@ func TestOAuthProxyStillBindsProjectOwnedSecretsAndOwnerPinnedEndpoints(t *testi
 			settings: map[string]any{"openapi_configuration": map[string]any{
 				"client_id": "app", "client_secret": "project-vault-secret",
 				"token_endpoint":           provenanceOwnerEndpoint,
-				"configuration_project_id": int32(7),
+				"configuration_project_id": projectOf(7).String(),
 			}},
 			tokenEndpoint: provenanceOwnerEndpoint,
 			wantReleased:  true,
@@ -263,7 +263,7 @@ func TestOAuthProxyStillBindsProjectOwnedSecretsAndOwnerPinnedEndpoints(t *testi
 				"sharepoint_configuration": map[string]any{
 					"client_id": "app", "client_secret": provenanceGlobalPlaintext,
 					"token_url":                provenanceOwnerEndpoint,
-					"configuration_project_id": int32(1),
+					"configuration_project_id": projectOf(1).String(),
 				},
 			},
 			tokenEndpoint: provenanceOwnerEndpoint,

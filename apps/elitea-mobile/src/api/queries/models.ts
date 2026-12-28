@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, objectIdSchema } from '@/api/ids';
+import { type ObjectId, objectIdSchema, requireId } from '@/api/ids';
 
 /**
  * The chat models a project can use (`listConfigurationModels`), and the
@@ -51,7 +51,7 @@ export async function fetchModels(
 ): Promise<ModelCatalogue> {
   const raw = await unwrap(
     client.GET('/configurations/models/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { section: 'llm', include_shared: true } },
+      params: { path: { project_id: projectId }, query: { section: 'llm', include_shared: true } },
       signal,
     }),
   );
@@ -81,9 +81,9 @@ export async function fetchModels(
 
 export function useModels(projectId: ObjectId | null, enabled: boolean = true) {
   return useQuery({
-    queryKey: queryKeys.models(projectId ?? 0),
+    queryKey: queryKeys.models(projectId),
     enabled: enabled && projectId !== null,
-    queryFn: ({ signal }) => fetchModels(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchModels(requireId(projectId), sessionApiClient(), signal),
   });
 }
 
@@ -99,11 +99,7 @@ type CreateConversationRequest = Omit<components['schemas']['ConversationCreateR
 type WireCreateConversationRequest = components['schemas']['ConversationCreateRequest'];
 
 const Created = z.looseObject({
-  id: z
-    .union([z.number(), z.string().regex(/^\d{1,15}$/)])
-    .transform(Number)
-    .refine((n) => Number.isSafeInteger(n) && n > 0),
-  uuid: z.string().nullish(),
+  id: objectIdSchema,
 });
 
 export class StartModelConversationError extends Error {
@@ -118,7 +114,7 @@ export async function startConversationWithModel(
   projectId: ObjectId,
   model: ChatModel,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: ObjectId; uuid: string | null }> {
+): Promise<{ id: ObjectId }> {
   const body: CreateConversationRequest = {
     name: clipToLimit(model.displayName, NAME_MAX_LENGTH),
     is_private: true,
@@ -139,11 +135,11 @@ export async function startConversationWithModel(
   };
   const created = await unwrap(
     client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) } },
+      params: { path: { project_id: projectId } },
       body: body as unknown as WireCreateConversationRequest,
     }),
   );
   const parsed = Created.safeParse(created);
   if (!parsed.success) throw new StartModelConversationError();
-  return { id: parsed.data.id, uuid: parsed.data.uuid ?? null };
+  return { id: parsed.data.id };
 }

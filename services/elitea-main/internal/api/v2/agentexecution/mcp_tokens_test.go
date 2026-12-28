@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +18,7 @@ func TestCurrentRoutesPassSessionTokensAfterPermissionCheck(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			useCase := &currentStartUseCaseStub{}
 			permissions := currentStartPermissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission}}, nil
 			})
 			body, makeRequest := validCurrentStartBody(), currentStartRequest
 			if kind == "adhoc" {

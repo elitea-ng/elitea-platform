@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,10 +39,11 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := r.Context()
-	listingID, listingErr := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	versionID, versionErr := strconv.ParseInt(chi.URLParam(r, "versionID"), 10, 64)
-	if listingErr != nil || versionErr != nil || listingID <= 0 || versionID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid listing or version id"})
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	versionID, versionOK := objectids.Param[objectids.ObjectID](chi.URLParam(r, "versionID"))
+	if !listingOK || !versionOK {
+		// An id that names nothing is an unknown one.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "version not found"})
 		return
 	}
 	var body versionStateBody
@@ -58,7 +58,7 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -72,14 +72,14 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to change the version"})
 		return
 	}
-	isPublisher := publisher > 0 && publisher == caller
+	isPublisher := publisher.Valid() && publisher == caller
 	moderator := h.holdsModerationPermission(ctx)
 	if !isPublisher && !moderator {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the publisher or an administrator may change a version"})
 		return
 	}
 	var currentState string
-	var changedBy *int64
+	var changedBy *objectids.UserID
 	if err := h.pool.QueryRow(ctx, `
 SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE listing_id = $1 AND version_id = $2`,
 		listingID, versionID).Scan(&currentState, &changedBy); errors.Is(err, pgx.ErrNoRows) {
@@ -129,7 +129,7 @@ SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE li
 		return
 	}
 	if body.State == marketplace.VersionYanked && (!wasYanked || body.Suspend) {
-		h.announceYank(ctx, listingID, objectids.ApplicationVersionIDFromInt64(versionID), body.Reason, caller, body.Suspend)
+		h.announceYank(ctx, listingID, versionID, body.Reason, caller, body.Suspend)
 	}
 	slog.InfoContext(ctx, "marketplace: version state changed",
 		"listing_id", listingID, "version_id", versionID, "state", body.State, "by", caller, "moderator", moderator && !isPublisher)
@@ -139,7 +139,7 @@ SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE li
 		})
 	}
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), UserID: caller,
+		ListingID: listingID, ProjectID: parseProjectID(chi.URLParam(r, "projectID")), UserID: caller,
 		PublicSchema: publicTenantSchema(), Moderator: true,
 	})
 	if err != nil {
@@ -148,7 +148,7 @@ SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE li
 		return
 	}
 	for _, version := range detail.Versions {
-		if version.ID == strconv.FormatInt(versionID, 10) {
+		if version.ID == versionID.String() {
 			writeJSON(w, http.StatusOK, version)
 			return
 		}
@@ -171,9 +171,10 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ctx := r.Context()
-	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if err != nil || listingID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid listing id"})
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	if !listingOK {
+		// An id that names nothing is an unknown one.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "listing not found"})
 		return
 	}
 	var body listingUpdateBody
@@ -186,7 +187,7 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 || !h.holdsModerationPermission(ctx) {
+	if !caller.Valid() || !h.holdsModerationPermission(ctx) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only a platform administrator may feature or delist a listing"})
 		return
 	}
@@ -216,7 +217,7 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	slog.InfoContext(ctx, "marketplace: listing changed by an administrator", "listing_id", listingID, "by", caller)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), UserID: caller,
+		ListingID: listingID, ProjectID: parseProjectID(chi.URLParam(r, "projectID")), UserID: caller,
 		PublicSchema: publicTenantSchema(), Moderator: true,
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {

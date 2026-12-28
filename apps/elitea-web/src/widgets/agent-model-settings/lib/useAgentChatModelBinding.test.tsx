@@ -24,12 +24,12 @@ import { AgentModelSettings } from '../ui/AgentModelSettings';
 import { useAgentChatModelBinding } from './useAgentChatModelBinding';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '17';
+const PROJECT_ID = '00000017-0000-4000-8001-000000000000';
 
 const CATALOGUE = {
   items: [
-    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: 17, default: true },
-    { name: 'o3-mini', display_name: 'O3 Mini', project_id: 17, supports_reasoning: true },
+    { name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000017-0000-4000-8001-000000000000', default: true },
+    { name: 'o3-mini', display_name: 'O3 Mini', project_id: '00000017-0000-4000-8001-000000000000', supports_reasoning: true },
   ],
   default_model_name: 'gpt-4o',
 };
@@ -40,7 +40,7 @@ function ChatPickerStandIn({ value, onChange }: { value: AgentLlmSettings | unde
   return (
     <div>
       <output data-testid="chat-model">{typeof llm?.settings?.['model_name'] === 'string' ? llm.settings['model_name'] : 'default'}</output>
-      <button type="button" onClick={() => llm?.onSetSettings({ model_name: 'o3-mini', model_project_id: 17 })}>
+      <button type="button" onClick={() => llm?.onSetSettings({ model_name: 'o3-mini', model_project_id: '00000017-0000-4000-8001-000000000000' })}>
         pick in chat
       </button>
     </div>
@@ -97,7 +97,7 @@ describe('useAgentChatModelBinding', () => {
     await waitFor(() => expect(screen.getByTestId('form-value')).toHaveTextContent('"model_name":"o3-mini"'));
     expect(JSON.parse(screen.getByTestId('form-value').textContent ?? 'null')).toMatchObject({
       model_name: 'o3-mini',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
     });
     // The form's own picker now shows it too: one setting, two views.
     expect(await screen.findByText('O3 Mini')).toBeInTheDocument();

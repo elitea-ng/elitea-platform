@@ -45,7 +45,7 @@ import { AgentAttestationSubjectType } from "./agentAttestationSubjectType.zod";
 
 export const AgentAttestation = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     kind: zod.enum([
       "architecture",
       "legal",
@@ -58,14 +58,14 @@ export const AgentAttestation = zod
     subject_type: AgentAttestationSubjectType,
     subject_id: zod.string(),
     attester: zod.string(),
-    attester_user_id: zod.int().nullable(),
+    attester_user_id: zod.uuid().nullable(),
     valid_until: zod.iso.datetime({ offset: true }).nullable(),
     evidence_url: zod.string(),
     note: zod.string(),
-    recorded_by: zod.int(),
+    recorded_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     revoked_at: zod.iso.datetime({ offset: true }).nullable(),
-    revoked_by: zod.int().nullable(),
+    revoked_by: zod.uuid().nullable(),
     revoke_reason: zod.string(),
     valid: zod.boolean().describe("Not revoked and not expired now."),
   })

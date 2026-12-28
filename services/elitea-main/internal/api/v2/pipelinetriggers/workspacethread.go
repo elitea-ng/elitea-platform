@@ -283,15 +283,6 @@ func (r requestedTarget) scheduleKindError() error {
 	return nil
 }
 
-// triggerKindError: a trigger's `pipeline` or `agent` kind is the version's
-// own kind; a body that names the other one contradicts the version.
-func (r requestedTarget) triggerKindError(versionKind string) error {
-	if r.named && !r.thread && !r.recheck && r.kind != versionKind {
-		return invalidTarget("`target_kind` must be `" + versionKind + "` (this version's kind), `workspace_thread` or `external_condition_recheck`")
-	}
-	return nil
-}
-
 func canonicalUUID(value string) bool {
 	parsed, err := uuid.Parse(value)
 	return err == nil && parsed.String() == strings.ToLower(value)
@@ -477,7 +468,7 @@ func (h *Handler) admitThread(
 	// A schedule's author and a trigger's creator are always users; this
 	// stops a row that holds no identity from running with no owner, or
 	// with the previous turn's policy.
-	if request.ActorUserID <= 0 {
+	if !request.ActorUserID.Valid() {
 		return runOutcome{}, ErrRunForbidden
 	}
 	// The save checked the right to write to the thread (checkThreadTarget);
@@ -490,10 +481,15 @@ func (h *Handler) admitThread(
 	if err != nil {
 		return runOutcome{}, err
 	}
-	if request.TriggerID != 0 {
-		// The agent trigger's run limit, over the thread's turns this
-		// trigger started.
-		if err := h.threadTriggerAdmissible(ctx, schema, request.TriggerID, target.conversation()); err != nil {
+	// The agent trigger's run limit, over the thread's turns this trigger or
+	// this webhook started.
+	if request.TriggerID.Valid() {
+		if err := h.threadTriggerAdmissible(ctx, schema, "trigger_id", request.TriggerID.String(), target.conversation()); err != nil {
+			return runOutcome{}, err
+		}
+	}
+	if request.WebhookID != "" {
+		if err := h.threadTriggerAdmissible(ctx, schema, "webhook_id", request.WebhookID, target.conversation()); err != nil {
 			return runOutcome{}, err
 		}
 	}
@@ -537,7 +533,7 @@ func (h *Handler) admitThread(
 // occurrence never changes the snapshot of a turn that runs. An error
 // refuses the run, as admit's recordRunApprovalPolicy does.
 func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexecutionapp.ThreadRun, error) {
-	run := &agentexecutionapp.ThreadRun{TriggerID: request.TriggerID, ScheduleID: request.ScheduleID}
+	run := &agentexecutionapp.ThreadRun{TriggerID: request.TriggerID, ScheduleID: request.ScheduleID, WebhookID: request.WebhookID}
 	action, err := h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
 	if err != nil {
 		return nil, fmt.Errorf("pipelinetriggers: read the run's approval action: %w", err)
@@ -552,8 +548,8 @@ func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexec
 // participant of the conversation) for the run identity at fire time. A
 // conversation the identity may not write is ErrThreadNotWritable; one that
 // is gone is workspacehandoff.ErrNotFound, the existing missing result.
-func (h *Handler) threadWritable(ctx context.Context, schema string, projectID objectids.ProjectID, userID int64, conversationUUID string) error {
-	id := strconv.FormatInt(userID, 10)
+func (h *Handler) threadWritable(ctx context.Context, schema string, projectID objectids.ProjectID, userID objectids.UserID, conversationUUID string) error {
+	id := userID.String()
 	err := repos.NewConversationsRepo(h.pool).AuthorizeChatWrite(
 		auth.ContextWithUser(ctx, auth.User{ID: id, UserID: id}),
 		projectID.String(), "conversation", conversationUUID)
@@ -562,7 +558,7 @@ func (h *Handler) threadWritable(ctx context.Context, schema string, projectID o
 	case errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusForbidden):
 		var exists bool
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE uuid = $1::uuid)`, schema),
+			`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE id = $1::uuid)`, schema),
 			conversationUUID).Scan(&exists); err != nil {
 			return fmt.Errorf("pipelinetriggers: read the thread: %w", err)
 		}
@@ -582,19 +578,19 @@ func (h *Handler) threadWritable(ctx context.Context, schema string, projectID o
 // `trigger_id` meta, agentexecution.ThreadRun) and the thread's answers
 // that still stream. The limits, the refusal (ErrRunLimited, 429) and the
 // UTC wall-clock window are the same.
-func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema string, triggerID int64, conversationUUID string) error {
+func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema, metaKey, ownerID, conversationUUID string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
-    count(*) FILTER (WHERE question.meta ->> 'trigger_id' = $2
+    count(*) FILTER (WHERE question.meta ->> %[2]s = $2
                        AND question.created_at > (now() AT TIME ZONE 'UTC') - $3::interval),
     count(*) FILTER (WHERE question.is_streaming
                        AND question.created_at > (now() AT TIME ZONE 'UTC') - $4::interval)
   FROM %[1]s.chat_message_group AS question
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = question.conversation_id
- WHERE conversation.uuid = $1::uuid
-   AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		conversationUUID, strconv.FormatInt(triggerID, 10), agentTriggerWindow, agentTriggerInFlightHorizon,
+ WHERE conversation.id = $1::uuid
+   AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema, "'"+metaKey+"'"),
+		conversationUUID, ownerID, agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {
 		return fmt.Errorf("pipelinetriggers: read the thread trigger's run limit: %w", err)
@@ -619,9 +615,9 @@ var scheduleOccurrenceNamespace = uuid.MustParse("6b1f0f9e-2c4d-4e7a-9f31-5d8a0c
 // scheduleQuestionID is the question of one occurrence: derived from the
 // schedule and the tick, so a repeated fire of the same occurrence is the
 // same start.
-func scheduleQuestionID(projectID objectids.ProjectID, scheduleID int64, now time.Time) string {
+func scheduleQuestionID(projectID objectids.ProjectID, scheduleID objectids.ObjectID, now time.Time) string {
 	return uuid.NewSHA1(scheduleOccurrenceNamespace, []byte(projectID.String()+"\x00"+
-		strconv.FormatInt(scheduleID, 10)+"\x00"+strconv.FormatInt(now.UTC().Unix(), 10))).String()
+		scheduleID.String()+"\x00"+strconv.FormatInt(now.UTC().Unix(), 10))).String()
 }
 
 // threadOutcome maps a refused thread occurrence to the schedule's

@@ -57,8 +57,7 @@ export const AgentChangeRequestCreate = zod.object({
     .enum(["release", "recertification"])
     .default(agentChangeRequestCreateKindDefault),
   version_id: zod
-    .int()
-    .min(1)
+    .uuid()
     .optional()
     .describe("The draft version of a release change request."),
   version_name: zod

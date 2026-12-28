@@ -76,7 +76,7 @@ impl InternalToolClient {
         toolkit_id: &str,
     ) -> Result<ProviderToolListing, ToolCallError> {
         let mut request = bearer.request(pb::ProviderToolListRequestV1 {
-            project_id: project_id.as_i64(),
+            project_id: project_id.to_string(),
             toolkit_id: toolkit_id.to_owned(),
         });
         attach_obo_metadata(&mut request, obo);
@@ -118,7 +118,7 @@ impl InternalToolClient {
     ) -> Result<ProviderToolResult, ToolCallError> {
         use pb::provider_tool_invoke_frame_v1::Frame;
         let mut request = bearer.request(pb::ProviderToolInvokeRequestV1 {
-            project_id: invoke.project_id.as_i64(),
+            project_id: invoke.project_id.to_string(),
             toolkit_id: invoke.toolkit_id,
             tool_name: invoke.tool_name,
             tool_params_json: invoke.tool_params,

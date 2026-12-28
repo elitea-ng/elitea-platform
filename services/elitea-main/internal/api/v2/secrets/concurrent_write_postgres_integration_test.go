@@ -28,11 +28,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
+var concurrentProjectGUID = objectids.ProjectIDFromTestNumber(9)
+
 const (
 	// A project of its own, apart from every other file's fixtures.
-	concurrentProjectID    = "9"
-	concurrentProjectInt64 = int64(9)
-	concurrentWriters      = 16
+	concurrentProjectID = "00000000-0000-0000-0000-000000000009"
+	concurrentWriters   = 16
 )
 
 // runAtOnce starts `n` writers behind one barrier so they all read the vault
@@ -129,7 +130,7 @@ func TestHandlerAndRepositoryWritersOnOneVaultKeepEachOthersWrites(t *testing.T)
 		if i%2 == 0 {
 			return handler.StoreSecret(ctx, nil, concurrentProjectID, names[i], "v-"+names[i])
 		}
-		return repository.MutateProject(ctx, objectids.ProjectIDFromInt64(concurrentProjectInt64), []centrysecrets.Mutation{{
+		return repository.MutateProject(ctx, concurrentProjectGUID, []centrysecrets.Mutation{{
 			Collection: centrysecrets.RegularSecrets,
 			Name:       names[i],
 			Value:      "v-" + names[i],

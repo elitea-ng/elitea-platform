@@ -35,6 +35,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -45,28 +46,28 @@ import (
 // lists them, so a new critical entry is one or the other on purpose.
 var CriticalChangeAnnounced = map[string]bool{
 	// The two role assignment routes run the hook before their commit.
-	"POST /api/v2/admin/auth_users/{mode} set_admin_role": true,
-	"POST /api/v2/admin/modes/administration":             true,
-	"DELETE /api/v2/admin/modes/administration":           true,
+	"POST /api/v2/console/auth_users/{mode} set_admin_role": true,
+	"POST /api/v2/console/modes/console":                    true,
+	"DELETE /api/v2/console/modes/console":                  true,
 	// The global provider writes run the configuration change hook.
-	"POST /api/v2/admin/gateway/providers":                 true,
-	"PUT /api/v2/admin/gateway/providers/{configID} route": true,
+	"POST /api/v2/console/gateway/providers":                 true,
+	"PUT /api/v2/console/gateway/providers/{configID} route": true,
 	// The web provider key write runs the same configuration change hook.
-	"PUT /api/v2/admin/web-providers/{provider}": true,
+	"PUT /api/v2/console/web-providers/{provider}": true,
 	// The identity provider and SCIM client stores run the change hook.
-	"PUT /api/v2/admin/identity_providers/administration/{key} disable": true,
-	"PUT /api/v2/admin/identity_providers/administration/{key} trust":   true,
-	"DELETE /api/v2/admin/identity_providers/administration/{key}":      true,
-	"POST /api/v2/admin/identity_providers/administration/{key}/rebind": true,
-	"POST /api/v2/admin/scim_clients/administration":                    true,
-	"POST /api/v2/admin/scim_clients/administration/{id}/rotate":        true,
+	"PUT /api/v2/console/identity_providers/console/{key} disable": true,
+	"PUT /api/v2/console/identity_providers/console/{key} trust":   true,
+	"DELETE /api/v2/console/identity_providers/console/{key}":      true,
+	"POST /api/v2/console/identity_providers/console/{key}/rebind": true,
+	"POST /api/v2/console/scim_clients/console":                    true,
+	"POST /api/v2/console/scim_clients/console/{id}/rotate":        true,
 	// The gateway governance handler classifies the row and runs the hook
 	// before its commit (issue 3087); the project delete runs the change
 	// hook in its deciding transaction.
-	"POST /api/v2/admin/gateway/governance guardrail":        true,
-	"PUT /api/v2/admin/gateway/governance/{id} guardrail":    true,
-	"DELETE /api/v2/admin/gateway/governance/{id} guardrail": true,
-	"DELETE /api/v2/projects/project/{mode}/{projectID}":     true,
+	"POST /api/v2/console/gateway/governance guardrail":        true,
+	"PUT /api/v2/console/gateway/governance/{id} guardrail":    true,
+	"DELETE /api/v2/console/gateway/governance/{id} guardrail": true,
+	"DELETE /api/v2/projects/project/{mode}/{projectID}":       true,
 }
 
 // CriticalAnnouncer is what the announcement writes with: the security
@@ -136,7 +137,7 @@ type CriticalChange struct {
 	// Action is the action table entry the change is.
 	Action Action
 	// ActorUserID is the elevated person.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// SessionRef is the browser session the elevation is bound to.
 	SessionRef int64
 	At         time.Time

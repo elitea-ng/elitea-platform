@@ -30,7 +30,7 @@ func packBody(still string) map[string]any {
 // catalogue mirror, the MCP copy) keeps saving: the editor forwards the
 // stored pack, and a url the version already holds is accepted.
 func TestUpdateVersion_AvatarPackForwardedFromAnotherProjectIsAccepted(t *testing.T) {
-	foreign := packURL("9", "png")
+	foreign := packURL(projectText(9), "png")
 	repo := &recordingRepo{mockRepo: mockRepo{versions: []applications.Version{{
 		ID: "3", AvatarPack: storedPack(t, foreign),
 		Meta: map[string]any{"icon_meta": map[string]any{"url": foreign}},
@@ -40,7 +40,7 @@ func TestUpdateVersion_AvatarPackForwardedFromAnotherProjectIsAccepted(t *testin
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	// A url it does not already hold is still refused.
-	rec = putVersion(t, repo, map[string]any{"avatar_pack": packBody(packURL("8", "png"))})
+	rec = putVersion(t, repo, map[string]any{"avatar_pack": packBody(packURL(projectText(8), "png"))})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("a new foreign url: %d", rec.Code)
 	}
@@ -49,7 +49,7 @@ func TestUpdateVersion_AvatarPackForwardedFromAnotherProjectIsAccepted(t *testin
 // An unchanged pack does not overwrite an icon picked on its own; a new
 // still does.
 func TestUpdateVersion_UnchangedPackKeepsTheChosenIcon(t *testing.T) {
-	still := packURL("1", "png")
+	still := packURL(projectText(1), "png")
 	repo := &recordingRepo{mockRepo: mockRepo{versions: []applications.Version{{
 		ID: "3", AvatarPack: storedPack(t, still),
 		Meta: map[string]any{"icon_meta": map[string]any{"url": "/icons/1/picked.png"}},
@@ -64,7 +64,7 @@ func TestUpdateVersion_UnchangedPackKeepsTheChosenIcon(t *testing.T) {
 	if icon, _ := repo.lastUpdate.Meta["icon_meta"].(map[string]any); icon["url"] != "/icons/1/picked.png" {
 		t.Fatalf("an unchanged pack overwrote the icon: %v", repo.lastUpdate.Meta["icon_meta"])
 	}
-	changed := packURL("1", "webp")
+	changed := packURL(projectText(1), "webp")
 	if rec := putVersion(t, repo, map[string]any{"avatar_pack": packBody(changed)}); rec.Code != http.StatusCreated {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -76,7 +76,7 @@ func TestUpdateVersion_UnchangedPackKeepsTheChosenIcon(t *testing.T) {
 // Clearing the pack clears icon_meta when it shows the removed still, and
 // leaves an icon chosen on its own.
 func TestUpdateVersion_ClearingThePackClearsItsMirroredIcon(t *testing.T) {
-	still := packURL("1", "png")
+	still := packURL(projectText(1), "png")
 	repo := &recordingRepo{mockRepo: mockRepo{versions: []applications.Version{{
 		ID: "3", AvatarPack: storedPack(t, still),
 		Meta: map[string]any{"icon_meta": map[string]any{"url": still}},
@@ -119,14 +119,14 @@ func TestUpdateVersion_EmptyPackKeepsTheStoredDefaultStill(t *testing.T) {
 		t.Fatalf("an empty pack touched icon_meta: %v", repo.lastUpdate.Meta["icon_meta"])
 	}
 
-	noStill := map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL("1", "webp")}}}
+	noStill := map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{"idle": map[string]any{"url": packURL(projectText(1), "webp")}}}
 	if rec := putVersion(t, repo, map[string]any{"avatar_pack": noStill}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a pack with slots but no still: %d", rec.Code)
 	}
 
 	// A create (Save As Version) has no stored pack to keep: storing none
 	// would drop the avatar without a word, so it is still refused.
-	create := sendAgentTypeBody(agentTypeRouter(repo), "POST", "/versions/prompt_lib/1/2",
+	create := sendAgentTypeBody(agentTypeRouter(repo), "POST", "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002",
 		map[string]any{"name": "v2", "avatar_pack": empty})
 	if create.Code != http.StatusBadRequest || !strings.Contains(create.Body.String(), agentmedia.PackCode) {
 		t.Fatalf("an empty pack on a create: %d %s; want 400 %s", create.Code, create.Body, agentmedia.PackCode)

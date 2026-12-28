@@ -55,11 +55,11 @@ import { BASE_URL } from '../../playwright.config';
 import { readStoredAssistantAnswer, fillComposer } from '../fixtures/api';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
 /** `DELETE /elitea_core/task/prompt_lib/{projectID}/{responseMessageID}` — the cancel. */
-const CANCEL_RE = /\/elitea_core\/task\/prompt_lib\/(\d+)\/([0-9a-f-]+)$/;
+const CANCEL_RE = /\/elitea_core\/task\/prompt_lib\/([0-9a-f-]{36})\/([0-9a-f-]+)$/;
 
 /**
  * The mock model, and NOT `E2E_CHAT_MODEL` — see the header.
@@ -153,7 +153,7 @@ test('Stop mid-stream cancels the run and keeps the partial answer', async ({ pa
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = conversation.id ?? '';
-  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(

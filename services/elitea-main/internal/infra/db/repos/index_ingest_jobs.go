@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -73,11 +72,11 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		return indexingapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
 	resourceProject, err := parseProjectID(admission.Record.Job.ResourceProjectID)
-	if err != nil || resourceProject > math.MaxInt32 {
+	if err != nil {
 		return indexingapp.AdmissionOutcome{}, fmt.Errorf("resource project: %w", errors.New("project ID must fit the current integer schema"))
 	}
 	projectionProject, err := parseProjectID(admission.Record.Job.ProjectionProjectID)
-	if err != nil || projectionProject > math.MaxInt32 {
+	if err != nil {
 		return indexingapp.AdmissionOutcome{}, fmt.Errorf("projection project: %w", errors.New("project ID must fit the current integer schema"))
 	}
 
@@ -141,8 +140,8 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	// therefore cannot both observe an empty active set under READ COMMITTED.
 	// A same-target rejection rolls back the allocation with the transaction.
 	indexGeneration, err := txQueries.AllocateIndexGeneration(ctx, sqlcgen.AllocateIndexGenerationParams{
-		ResourceProjectID: int32(resourceProject),
-		ToolkitID:         int32(admission.Binding.ToolkitID.Int64()),
+		ResourceProjectID: resourceProject,
+		ToolkitID:         admission.Binding.ToolkitID,
 		IndexName:         admission.Binding.IndexName,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -159,9 +158,9 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		ctx,
 		sqlcgen.ListActiveIndexIngestTargetParams{
 			TenantID:            admission.Record.Job.TenantID,
-			ResourceProjectID:   int32(resourceProject),
-			ProjectionProjectID: int32(projectionProject),
-			ToolkitID:           int32(admission.Binding.ToolkitID.Int64()),
+			ResourceProjectID:   resourceProject,
+			ProjectionProjectID: projectionProject,
+			ToolkitID:           admission.Binding.ToolkitID,
 			IndexName:           admission.Binding.IndexName,
 		},
 	)
@@ -204,7 +203,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	if err != nil {
 		return indexingapp.AdmissionOutcome{}, err
 	}
-	if err := insertRuntimeInputBundle(ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt); err != nil {
+	if err := insertRuntimeInputBundle(ctx, txQueries, resourceProject, admission.Record, timing.AdmittedAt); err != nil {
 		return indexingapp.AdmissionOutcome{}, err
 	}
 	createdID, err := txQueries.InsertIndexIngestExecutionJob(ctx, sqlcgen.InsertIndexIngestExecutionJobParams{
@@ -212,8 +211,8 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		Generation:          int64(admission.Record.Job.Generation),
 		CommandID:           admission.Record.Job.CommandID,
 		TenantID:            admission.Record.Job.TenantID,
-		ResourceProjectID:   int32(resourceProject),
-		ProjectionProjectID: int32(projectionProject),
+		ResourceProjectID:   resourceProject,
+		ProjectionProjectID: projectionProject,
 		ActorID:             admission.Record.Job.ActorID,
 		PrincipalRef:        admission.Record.Job.ActorID,
 		CapabilityVersion:   r.policy.CapabilityVersion,
@@ -267,7 +266,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		IndexMetaID:                          admission.Binding.IndexMetaID,
 		IndexMetaCorrelationID:               admission.Binding.IndexMetaCorrelationID,
 		IndexMetaInitializationNextAttemptAt: timestamp(timing.AdmittedAt),
-		ToolkitID:                            int32(admission.Binding.ToolkitID.Int64()),
+		ToolkitID:                            admission.Binding.ToolkitID,
 		IndexName:                            admission.Binding.IndexName,
 		Initiator:                            string(admission.Binding.Initiator),
 	}); err != nil {
@@ -291,7 +290,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	}); err != nil {
 		return indexingapp.AdmissionOutcome{}, fmt.Errorf("insert index command outbox: %w", err)
 	}
-	facts := recordFacts(admission.Record, timing.AdmittedAt, 0)
+	facts := recordFacts(admission.Record, timing.AdmittedAt, objectids.ApplicationVersionID{})
 	// A governed scheduled index run carries its toolkit's credential
 	// freeze, made under its mandate's binding (#1473); nil otherwise.
 	facts.governed = agentexecutionapp.UnattendedCredentialFreezeFrom(ctx)
@@ -493,8 +492,8 @@ func (r *IndexIngestJobsRepository) LoadIndexMetaInitializationWork(
 		return indexingapp.IndexMetaInitializationWork{},
 			indexingapp.ErrIndexMetaInitializationMismatch
 	}
-	resourceProject := strconv.FormatInt(int64(row.ResourceProjectID), 10)
-	projectionProject := strconv.FormatInt(int64(row.ProjectionProjectID), 10)
+	resourceProject := row.ResourceProjectID.String()
+	projectionProject := row.ProjectionProjectID.String()
 	work := indexingapp.IndexMetaInitializationWork{
 		Claim: claim,
 		Request: indexingapp.SubmitRequest{
@@ -508,7 +507,7 @@ func (r *IndexIngestJobsRepository) LoadIndexMetaInitializationWork(
 			ClientStreamID:  valueOrEmpty(row.ClientStreamID),
 			ClientMessageID: valueOrEmpty(row.ClientMessageID),
 			SIOEvent:        valueOrEmpty(row.SioEvent),
-			ToolkitID:       objectids.ToolkitIDFromInt64(int64(row.ToolkitID)),
+			ToolkitID:       row.ToolkitID,
 			Initiator:       executiondomain.IndexIngestInitiator(row.Initiator),
 			Inputs: indexingapp.AuthoritativeInputs{
 				ToolkitConfiguration: append(
@@ -753,7 +752,7 @@ func insertRuntimeInputBundle(ctx context.Context, queries *sqlcgen.Queries, res
 		InputBundleID:     bundle.ID,
 		ImmutableVersion:  bundle.Version,
 		MediaType:         bundle.MediaType,
-		ResourceProjectID: int32(resourceProjectID.Int64()),
+		ResourceProjectID: resourceProjectID,
 		ManifestDigest:    append([]byte(nil), bundle.Digest[:]...),
 		ManifestSize:      int64(len(bundle.Manifest)),
 		ManifestBytes:     append([]byte(nil), bundle.Manifest...),

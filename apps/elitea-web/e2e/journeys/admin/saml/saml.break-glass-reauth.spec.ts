@@ -39,7 +39,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../../playwright.config';
 const PERSON = process.env['E2E_SAML_PERSON'] ?? 'e2e-saml-emergency@autotest.local';
 
 /** The administration route the elevation opens: the history needs access.roles.view. */
-const ELEVATED_ROUTE = `${API_BASE}/admin/access/elevations?limit=1`;
+const ELEVATED_ROUTE = `${API_BASE}/console/access/elevations?limit=1`;
 
 interface ElevationView {
   id: string;
@@ -62,11 +62,11 @@ interface AcsPost {
  */
 async function settle(approver: APIRequestContext, request: { id: string; state: string } | null): Promise<void> {
   if (request?.state === 'requested') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/deny`, {
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/deny`, {
       data: { reason_code: 'standing_access_suffices' },
     });
   } else if (request?.state === 'active') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/end`);
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/end`);
   }
 }
 
@@ -110,7 +110,7 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
     });
 
     // 1. The ordinary sign-in.
-    await signInWithSaml(page, '/admin/app/');
+    await signInWithSaml(page, '/console/');
     const requester = page.request;
     const info = await requester.get(`${BASE_URL}/auth/info`);
     expect(await info.json()).toMatchObject({ authenticated: true, email: PERSON });
@@ -118,13 +118,13 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
       { origin: SAML_IDP_ORIGIN, hop: false },
     ]);
 
-    const mine = await requester.get(`${API_BASE}/admin/access/elevations/mine`);
+    const mine = await requester.get(`${API_BASE}/console/access/elevations/mine`);
     expect(mine.status(), await mine.text()).toBe(200);
     await settle(approver, ((await mine.json()) as { request: ElevationView | null }).request);
     expect((await requester.get(ELEVATED_ROUTE)).status(), 'the standing role does not open the route').toBe(403);
 
     // 2. Request, approval by a second person, and the server's 401.
-    const asked = await requester.post(`${API_BASE}/admin/access/elevations`, {
+    const asked = await requester.post(`${API_BASE}/console/access/elevations`, {
       data: {
         reason_code: 'incident',
         reason: 'E2E SAML break-glass journey',
@@ -136,11 +136,11 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
     const id = ((await asked.json()) as ElevationView).id;
     open = { id, state: 'requested' };
 
-    const approved = await approver.post(`${API_BASE}/admin/access/elevations/${id}/approve`);
+    const approved = await approver.post(`${API_BASE}/console/access/elevations/${id}/approve`);
     expect(approved.status(), await approved.text()).toBe(200);
     open = { id, state: 'approved' };
 
-    const refused = await requester.post(`${API_BASE}/admin/access/elevations/${id}/start`);
+    const refused = await requester.post(`${API_BASE}/console/access/elevations/${id}/start`);
     expect(refused.status(), await refused.text()).toBe(401);
     expect(await refused.text()).toContain('reauthentication_required');
     expect(refused.headers()['x-elitea-reauthentication-method']).toBe('saml');
@@ -156,7 +156,7 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
     const forcedBefore = (await readSamlIdpStatus(requester)).force_authn_requests;
     acsPosts.length = 0;
     hopPages.length = 0;
-    await signInWithSaml(page, '/admin/app/', maxAge);
+    await signInWithSaml(page, '/console/', maxAge);
     expect(
       (await readSamlIdpStatus(requester)).force_authn_requests - forcedBefore,
       'the re-authentication forced one',
@@ -171,7 +171,7 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
     expect(after, 'the step-up rotates the cookie value').not.toBe(before);
 
     // 4. The start succeeds in the session that asked.
-    const started = await requester.post(`${API_BASE}/admin/access/elevations/${id}/start`);
+    const started = await requester.post(`${API_BASE}/console/access/elevations/${id}/start`);
     expect(started.status(), await started.text()).toBe(200);
     const active = (await started.json()) as ElevationView;
     expect(active.state).toBe('active');
@@ -181,7 +181,7 @@ test('a SAML re-authentication renews the session, and the elevation starts in i
     const elevated = await requester.get(ELEVATED_ROUTE);
     expect(elevated.status(), await elevated.text()).toBe(200);
 
-    const ended = await requester.post(`${API_BASE}/admin/access/elevations/${id}/end`);
+    const ended = await requester.post(`${API_BASE}/console/access/elevations/${id}/end`);
     expect(ended.status(), await ended.text()).toBe(200);
     expect(((await ended.json()) as ElevationView).end_reason).toBe('holder');
     open = null;

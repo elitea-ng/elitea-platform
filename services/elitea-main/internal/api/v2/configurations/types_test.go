@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -80,15 +81,15 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 		path        string
 		wantSection string
 	}{
-		{name: "absent defaults to credentials", path: "/api/v2/configurations/types/007", wantSection: "credentials"},
-		{name: "explicit empty means all", path: "/api/v2/configurations/types/007?section=", wantSection: ""},
-		{name: "explicit section is unchanged", path: "/api/v2/configurations/types/007?section=AI_credentials", wantSection: "AI_credentials"},
+		{name: "absent defaults to credentials", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", wantSection: "credentials"},
+		{name: "explicit empty means all", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=", wantSection: ""},
+		{name: "explicit section is unchanged", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=AI_credentials", wantSection: "AI_credentials"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			reader := &currentConfigurationTypesReaderStub{
 				list: func(_ context.Context, query configurationapp.CurrentConfigurationTypesQuery) (configurationapp.CurrentConfigurationTypesResult, error) {
-					if query.ProjectID != 7 || query.Section != test.wantSection {
+					if query.ProjectID != objectids.ProjectIDFromTestNumber(7) || query.Section != test.wantSection {
 						t.Fatalf("query=%+v, want project 7 section %q", query, test.wantSection)
 					}
 					return configurationapp.CurrentConfigurationTypesResult{
@@ -99,10 +100,10 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 			permissionCalls := 0
 			permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+				if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 				}
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
 			})
 			route := newCurrentConfigurationTypesRoute(t, reader, permissions)
 
@@ -129,18 +130,18 @@ func TestCurrentConfigurationTypesRouteAuthenticatesAndAuthorizesBeforeService(t
 		allowed    bool
 		wantStatus int
 	}{
-		{name: "missing authentication", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusUnauthorized},
-		{name: "forged X-Auth-* identity without a session", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "192.0.2.9:443", allowed: true, wantStatus: http.StatusUnauthorized},
-		{name: "permission denied", method: http.MethodGet, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", auth: true, wantStatus: http.StatusForbidden},
+		{name: "missing authentication", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", wantStatus: http.StatusUnauthorized},
+		{name: "forged X-Auth-* identity without a session", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "192.0.2.9:443", allowed: true, wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", auth: true, wantStatus: http.StatusForbidden},
 		{name: "invalid project", method: http.MethodGet, path: "/api/v2/configurations/types/not-an-id", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusForbidden},
-		{name: "post is not exposed", method: http.MethodPost, path: "/api/v2/configurations/types/7", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusMethodNotAllowed},
-		{name: "extra path is not exposed", method: http.MethodGet, path: "/api/v2/configurations/types/7/extra", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusNotFound},
+		{name: "post is not exposed", method: http.MethodPost, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusMethodNotAllowed},
+		{name: "extra path is not exposed", method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007/extra", remoteAddr: "10.0.0.8:43120", auth: true, allowed: true, wantStatus: http.StatusNotFound},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			reader := &currentConfigurationTypesReaderStub{}
 			permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				resolved := auth.PermissionResolution{UserID: 11}
+				resolved := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 				if test.allowed {
 					resolved.Permissions = []string{handler.CurrentConfigurationTypesPermission}
 				}
@@ -150,11 +151,11 @@ func TestCurrentConfigurationTypesRouteAuthenticatesAndAuthorizesBeforeService(t
 			request := httptest.NewRequest(test.method, test.path, nil)
 			request.RemoteAddr = test.remoteAddr
 			if test.auth {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			} else {
 				// No credential, but the forged X-Auth-* identity the
 				// retired edge projection used (#1359).
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -190,11 +191,11 @@ func TestCurrentConfigurationTypesRouteUsesSafeServiceErrors(t *testing.T) {
 				},
 			}
 			permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationTypesPermission}}, nil
 			})
 			route := newCurrentConfigurationTypesRoute(t, reader, permissions)
 			response := httptest.NewRecorder()
-			route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/types/7", "10.0.0.8:43120"))
+			route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", "10.0.0.8:43120"))
 			if response.Code != test.wantStatus || response.Body.String() != test.wantBody ||
 				strings.Contains(response.Body.String(), "password") {
 				t.Fatalf("status=%d body=%q", response.Code, response.Body.String())

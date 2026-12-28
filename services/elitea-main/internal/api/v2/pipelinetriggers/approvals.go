@@ -75,7 +75,7 @@ func parseOnApprovalRequired(raw []byte) (platformconfig.OnApprovalRequired, err
 // effectiveOnApprovalRequired reads: the save is skipped. The table is
 // probed first, because a failed statement would abort the transaction.
 func saveOnApprovalRequired(
-	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID objectids.UserID,
 	action platformconfig.OnApprovalRequired,
 ) error {
 	if action == "" {
@@ -90,7 +90,7 @@ func saveOnApprovalRequired(
 		return nil
 	}
 	var updatedBy any
-	if actorID > 0 {
+	if actorID.Valid() {
 		updatedBy = actorID
 	}
 	_, err := tx.Exec(ctx, `
@@ -151,6 +151,28 @@ WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, v
 	return settings.UnattendedDefault, nil
 }
 
+// webhookOnApprovalRequired is the action of a webhook: the one on its own row
+// (ADR-0069 decision 14), so that two webhooks of one version can differ, and
+// the platform default for a row that has none. A value that is not one of the
+// three answers fail, the action that never lets a step run unapproved, as
+// effectiveOnApprovalRequired does for a stored value it cannot read.
+func (h *Handler) webhookOnApprovalRequired(
+	ctx context.Context, stored string,
+) (platformconfig.OnApprovalRequired, error) {
+	if stored != "" {
+		if action := platformconfig.OnApprovalRequired(stored); action.Valid() {
+			return action, nil
+		}
+		return platformconfig.OnApprovalRequiredFail, nil
+	}
+	settings, err := platformconfig.LoadApprovalsSettings(ctx, h.pool)
+	if err != nil {
+		return platformconfig.OnApprovalRequiredFail,
+			fmt.Errorf("pipelinetriggers: read approvals settings: %w", err)
+	}
+	return settings.UnattendedDefault, nil
+}
+
 // viewOnApprovalRequired is the value a settings read shows. A read failure
 // shows fail, which is also what a run would do.
 func (h *Handler) viewOnApprovalRequired(ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID) string {
@@ -173,12 +195,18 @@ func approvalTargetOf(origin string) string {
 // An error refuses the run: a run without a snapshot would fall back to the
 // platform default, not to the action its schedule or trigger set.
 func (h *Handler) recordRunApprovalPolicy(ctx context.Context, request runRequest, conversationUUID string) error {
-	if request.ActorUserID <= 0 {
+	if !request.ActorUserID.Valid() {
 		// No owner to notify or to continue as: Main applies the platform
 		// default, read when the pause happens.
 		return nil
 	}
-	action, err := h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
+	var action platformconfig.OnApprovalRequired
+	var err error
+	if request.WebhookID != "" {
+		action, err = h.webhookOnApprovalRequired(ctx, request.OnApprovalRequired)
+	} else {
+		action, err = h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
+	}
 	if err != nil {
 		return err
 	}

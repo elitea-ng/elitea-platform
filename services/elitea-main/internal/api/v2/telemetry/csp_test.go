@@ -141,7 +141,7 @@ func TestAPostedReportGivesOneSignalWithTheDirectiveAndTheBlockedHost(t *testing
 				t.Fatalf("%d signals, want 1", len(got))
 			}
 			in := got[0]
-			if in.Type != cspreport.Type || in.Origin != securitysignal.OriginClient || in.ProjectID != 0 ||
+			if in.Type != cspreport.Type || in.Origin != securitysignal.OriginClient || !in.ProjectID.IsZero() ||
 				in.Disposition != c.disposition || in.ClientKey != "203.0.113.7" || in.Actor.Type != "unknown" {
 				t.Fatalf("signal %+v", in)
 			}

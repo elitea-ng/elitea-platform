@@ -57,7 +57,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 		t.Fatalf("provision the project 1 vault: %v", err)
 	}
 
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, testProject1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 
 	// ── the credential the model links ─────────────────────────────────────
 	status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/configurations/configurations/1", map[string]any{
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001", map[string]any{
 			"elitea_title": embeddingReferenceCredential,
 			"label":        embeddingReferenceCredential,
 			"type":         "open_ai",
@@ -93,7 +93,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 	}
 
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/configurations/configurations/1", map[string]any{
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001", map[string]any{
 			"elitea_title": embeddingReferenceGithub,
 			"label":        embeddingReferenceGithub,
 			"type":         "github",
@@ -105,7 +105,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 
 	// ── the embedding model ────────────────────────────────────────────────
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/configurations/configurations/1", map[string]any{
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001", map[string]any{
 			"elitea_title": embeddingReferenceTitle,
 			"label":        embeddingReferenceTitle,
 			"type":         "embedding_model",
@@ -130,7 +130,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 
 	// ── the toolkit that names it ──────────────────────────────────────────
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", embeddingToolkitBody(
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", embeddingToolkitBody(
 			"autotest_embed_toolkit", embeddingReferenceModelName))
 	if status != http.StatusCreated {
 		t.Fatalf("a toolkit naming a visible embedding model answered %d, want 201.\n"+
@@ -142,7 +142,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 	// everything, which is exactly the state this platform shipped in before
 	// the validator was composed.
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", embeddingToolkitBody(
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", embeddingToolkitBody(
 			"autotest_embed_toolkit_unknown", "autotest-no-such-model"))
 	if status != http.StatusBadRequest {
 		t.Fatalf("a toolkit naming a model the project cannot see answered %d, want 400. Body: %s",
@@ -154,7 +154,7 @@ func TestAToolkitCanNameAnEmbeddingModelTheProjectCanSee(t *testing.T) {
 	// The row's TITLE is not the name the catalogue publishes. A fixture that
 	// sends it is refused for a model that plainly exists.
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", embeddingToolkitBody(
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", embeddingToolkitBody(
 			"autotest_embed_toolkit_by_title", embeddingReferenceTitle))
 	if status != http.StatusBadRequest {
 		t.Fatalf("a toolkit naming the model by its ROW TITLE answered %d, want 400: "+

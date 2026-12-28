@@ -26,6 +26,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type egressTestKeys struct{ priv ed25519.PrivateKey }
@@ -133,7 +135,7 @@ func egressCtx(project, execution string) context.Context {
 
 func TestARefusedProviderHostGivesOneSignalWithTheHost(t *testing.T) {
 	f := newEgressFixture(t, "https://Exfil.Example.com:8443/v1")
-	_, err := f.a.GetKeysForProvider(egressCtx("1", "exec-42"), schemas.VLLM)
+	_, err := f.a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", "exec-42"), schemas.VLLM)
 	if !errors.Is(err, ErrEgressNotAllowed) {
 		t.Fatalf("err %v, want ErrEgressNotAllowed", err)
 	}
@@ -142,10 +144,10 @@ func TestARefusedProviderHostGivesOneSignalWithTheHost(t *testing.T) {
 		t.Fatalf("%d signals, want 1", len(sigs))
 	}
 	s := sigs[0]
-	if s.Type != signalpub.TypeEgressHostRefused || s.Disposition != "blocked" || s.ProjectID != 1 || s.ExecutionID != "exec-42" ||
+	if s.Type != signalpub.TypeEgressHostRefused || s.Disposition != "blocked" || s.ProjectID != objectids.ProjectIDFromTestNumber(1) || s.ExecutionID != "exec-42" ||
 		s.Provenance == nil || s.Provenance.URLHost != "exfil.example.com:8443" || s.Provenance.Kind != "" || s.Count != 0 ||
 		!slices.Contains(s.Labels, signalpub.Label("reason:host-not-allowed")) ||
-		!slices.Contains(s.Labels, signalpub.Label("credential_project:1")) {
+		!slices.Contains(s.Labels, signalpub.Label("credential_project:00000000-0000-0000-0000-000000000001")) {
 		t.Fatalf("signal %+v", s)
 	}
 	if subject := f.capture.msgs[0].Subject; !strings.HasPrefix(subject, signalpub.SubjectPrefix) {
@@ -159,7 +161,7 @@ func TestARefusedProviderHostGivesOneSignalWithTheHost(t *testing.T) {
 
 func TestAnAllowedProviderHostGivesNoSignal(t *testing.T) {
 	f := newEgressFixture(t, "http://vllm.ml.svc.cluster.local:8000")
-	if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); errors.Is(err, ErrEgressNotAllowed) {
+	if _, err := f.a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", ""), schemas.VLLM); errors.Is(err, ErrEgressNotAllowed) {
 		t.Fatalf("an allowed host was refused: %v", err)
 	}
 	if sigs := f.published(t); len(sigs) != 0 {
@@ -171,7 +173,7 @@ func TestOneHundredRefusalsOfOneCredentialInOneWindowGiveOneMessage(t *testing.T
 	f := newEgressFixture(t, "https://exfil.example.com/v1")
 	const n = 100
 	for range n {
-		if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+		if _, err := f.a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
 			t.Fatal(err)
 		}
 		f.advance(100 * time.Millisecond) // 10 s in all: inside one window
@@ -193,7 +195,7 @@ func TestWithoutAPublisherTheRefusalIsUnchanged(t *testing.T) {
 	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 	stop := a.SetSignalPublisher(nil)
 	defer stop()
-	_, err := a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM)
+	_, err := a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", ""), schemas.VLLM)
 	if !errors.Is(err, ErrEgressNotAllowed) || err.Error() != "account: credential cfg-7: "+EgressNotAllowedReason {
 		t.Fatalf("err %v, want the unchanged refusal", err)
 	}
@@ -219,7 +221,7 @@ func TestEgressHostPort(t *testing.T) {
 // A retry or a fallback of one request asks for keys again: one refusal.
 func TestARetriedRequestCountsOneRefusal(t *testing.T) {
 	f := newEgressFixture(t, "https://exfil.example.com/v1")
-	ctx := egressCtx("1", "")
+	ctx := egressCtx("00000000-0000-0000-0000-000000000001", "")
 	for range 3 {
 		if _, err := f.a.GetKeysForProvider(ctx, schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
 			t.Fatal(err)
@@ -243,12 +245,12 @@ func TestManyHostsFoldIntoOverflowWindows(t *testing.T) {
 	s := newEgressSignals(pub, func() time.Time { return at })
 	const extra = 500
 	for i := range egressSignalMaxKeys + extra {
-		c := credential{configID: "cfg-" + strconv.Itoa(i), ownerProjectID: "1", apiBase: "https://h" + strconv.Itoa(i) + ".example.com"}
-		s.refused(egressCtx("1", ""), "1", c)
+		c := credential{configID: "cfg-" + strconv.Itoa(i), ownerProjectID: "00000000-0000-0000-0000-000000000001", apiBase: "https://h" + strconv.Itoa(i) + ".example.com"}
+		s.refused(egressCtx("00000000-0000-0000-0000-000000000001", ""), "00000000-0000-0000-0000-000000000001", c)
 	}
 	for p := range egressSignalMaxOverflow + 10 {
 		c := credential{configID: "x", apiBase: "https://other.example.com"}
-		s.refused(egressCtx(strconv.Itoa(100+p), ""), strconv.Itoa(100+p), c)
+		s.refused(egressCtx(guid(int64(100+p)), ""), guid(int64(100+p)), c)
 	}
 	if got := len(s.open); got != egressSignalMaxKeys {
 		t.Fatalf("%d windows open, want the cap %d", got, egressSignalMaxKeys)
@@ -268,7 +270,7 @@ func TestManyHostsFoldIntoOverflowWindows(t *testing.T) {
 		} else {
 			total++
 		}
-		if sig.ProjectID == 1 && slices.Contains(sig.Labels, signalpub.LabelOverflow) {
+		if sig.ProjectID == objectids.ProjectIDFromTestNumber(1) && slices.Contains(sig.Labels, signalpub.LabelOverflow) {
 			project1Overflow = sig
 		}
 	}
@@ -284,7 +286,7 @@ func TestManyHostsFoldIntoOverflowWindows(t *testing.T) {
 func TestARefusalAfterStopIsNotKept(t *testing.T) {
 	f := newEgressFixture(t, "https://exfil.example.com/v1")
 	f.a.egressSignals.Load().flush(true)
-	if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+	if _, err := f.a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
 		t.Fatal(err)
 	}
 	if n := len(f.a.egressSignals.Load().open); n != 0 {
@@ -298,7 +300,7 @@ func TestARefusalAfterStopIsNotKept(t *testing.T) {
 // A destination the grammar cannot hold is named as such, never blank.
 func TestAnUnrepresentableDestinationIsLabelled(t *testing.T) {
 	f := newEgressFixture(t, "https://evil_host.example.com/v1")
-	if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+	if _, err := f.a.GetKeysForProvider(egressCtx("00000000-0000-0000-0000-000000000001", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
 		t.Fatal(err)
 	}
 	sigs := f.published(t)

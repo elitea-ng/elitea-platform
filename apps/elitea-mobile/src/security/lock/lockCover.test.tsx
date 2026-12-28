@@ -12,8 +12,9 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 // A secure device whose unlock prompt never answers: the app stays locked.
@@ -39,8 +40,8 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: conversationDetail13 });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: conversationDetail13 });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13()) });
 });

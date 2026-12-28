@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -88,7 +89,7 @@ func TestHandler_DefaultsWithNoSources(t *testing.T) {
 		t.Errorf("native_auth = %v (present %v), want null", v, ok)
 	}
 	policy, _ := doc["client_policy"].(map[string]any)
-	if policy["require_device_lock"] != false || policy["offline_enabled"] != true || policy["min_client_version"] != "" {
+	if policy["require_device_lock"] != false || policy["offline_enabled"] != true || policy["min_client_version"] != clientversion.ContractMinimum {
 		t.Errorf("client_policy = %v", policy)
 	}
 	// Client contract 1.3 data controls, at their defaults.

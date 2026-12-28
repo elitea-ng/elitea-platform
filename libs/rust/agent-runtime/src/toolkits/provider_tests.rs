@@ -57,7 +57,7 @@ fn answer(ok: bool, text: &str) -> pb::ProviderToolResultV1 {
     pb::ProviderToolResultV1 {
         ok,
         result: text.to_owned(),
-        toolkit_id: "41".to_owned(),
+        toolkit_id: "00000000-0000-0000-0000-000000000041".to_owned(),
         toolkit_type: "wikis_query".to_owned(),
         invocation_id: "inv-1".to_owned(),
         ..pb::ProviderToolResultV1::default()
@@ -68,7 +68,7 @@ fn host(fake: &FakeInternalTools) -> ProviderToolHost {
     ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new(ACTOR).expect("bearer"),
-        elitea_object_ids::ProjectId::from_i64(7),
+        elitea_object_ids::ProjectId::from_test_number(7),
     )
     .with_internal_run_token(InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("token"))
 }
@@ -84,7 +84,7 @@ async fn tools(fake: &FakeInternalTools, selected: &[&str]) -> Vec<Arc<dyn Tool>
         &host(fake),
         "Team wiki",
         "wikis_query",
-        41,
+        elitea_object_ids::ToolkitId::from_test_number(41),
         &selection(selected),
         &policy(),
         None,
@@ -121,7 +121,11 @@ async fn the_listed_tools_are_exposed_with_their_schemas_and_the_selection() {
     let call = &fake.calls()[0];
     assert_eq!(
         (call.bearer.as_str(), call.project_id, call.scope.as_str()),
-        (ACTOR, elitea_object_ids::ProjectId::from_i64(7), "41")
+        (
+            ACTOR,
+            elitea_object_ids::ProjectId::from_test_number(7),
+            "00000000-0000-0000-0000-000000000041"
+        )
     );
 }
 
@@ -139,12 +143,15 @@ async fn a_call_runs_as_the_caller_and_returns_the_answer_with_its_toolkit() {
         value["output"],
         "Set it up with <wiki_page: overview#setup>."
     );
-    assert_eq!(value["toolkit_id"], "41");
+    assert_eq!(value["toolkit_id"], "00000000-0000-0000-0000-000000000041");
     assert_eq!(value["toolkit_type"], "wikis_query");
     assert_eq!(value["truncated"], false);
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(invoke.bearer, ACTOR);
-    assert_eq!(invoke.project_id, elitea_object_ids::ProjectId::from_i64(7));
+    assert_eq!(
+        invoke.project_id,
+        elitea_object_ids::ProjectId::from_test_number(7)
+    );
     assert_eq!(invoke.name, "ask");
     let params: Value = serde_json::from_slice(&invoke.arguments).expect("params");
     assert_eq!(params, json!({"query": "how do I set it up?"}));
@@ -196,7 +203,7 @@ async fn a_refused_listing_leaves_the_toolkit_out_as_refused() {
         &host(&fake),
         "Team wiki",
         "wikis_query",
-        41,
+        elitea_object_ids::ToolkitId::from_test_number(41),
         &Map::new(),
         &policy(),
         None,
@@ -210,7 +217,7 @@ async fn a_refused_listing_leaves_the_toolkit_out_as_refused() {
         &host(&unrouted),
         "Team wiki",
         "wikis_query",
-        41,
+        elitea_object_ids::ToolkitId::from_test_number(41),
         &Map::new(),
         &policy(),
         None,

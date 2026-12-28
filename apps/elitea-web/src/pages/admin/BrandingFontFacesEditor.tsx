@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the self-hosted font faces (ADR-0024 WP4).
+ * Console › Branding — the self-hosted font faces (ADR-0024 WP4).
  *
  * Up to two `@font-face` declarations the bootstrap route emits: a family
  * name, an uploaded WOFF2 and optionally a weight and a style. The `url` is

@@ -159,7 +159,7 @@ half-signed-in browser:
 
 * `apimw.Auth` — every `/api/v2` request.
 * `SessionHandler.Info` — the app shell's probe.
-* `adminui.Handler.ServeSPA` — the admin console's page shell, which injects
+* `adminui.Handler.ServeSPA` — the console's page shell, which injects
   the operator's id, address and permission list into the served HTML. It had
   already produced an EMPTY ADMIN SIDEBAR once, by reading one credential
   source and not the other; a cookie it cannot read reproduces that exactly.

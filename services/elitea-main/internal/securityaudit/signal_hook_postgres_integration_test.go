@@ -48,7 +48,7 @@ func credentialDecision(effect securityaudit.Effect) securityaudit.SecurityEvent
 	return securityaudit.SecurityEvent{
 		ID: uuid.NewString(), Type: securityaudit.TypeDecision, Time: time.Now().UTC(), TenantProjectID: 42,
 		Action: securitysignal.CredentialUseAction, Effect: effect, Reasons: []string{"grant_missing"},
-		PrincipalRef: "user:7", ExecutionID: "execution-1", DecisionID: uuid.NewString(),
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ExecutionID: "execution-1", DecisionID: uuid.NewString(),
 		ResourceType: "credential_reference", ResourceID: "ref-1",
 	}
 }

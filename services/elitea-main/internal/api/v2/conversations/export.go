@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -62,7 +63,6 @@ const (
 // exportMessage is one message as an exported document carries it.
 type exportMessage struct {
 	ID          string         `json:"id"`
-	UUID        string         `json:"uid,omitempty"`
 	Role        string         `json:"role"`
 	Author      string         `json:"author,omitempty"`
 	Content     string         `json:"content"`
@@ -87,7 +87,6 @@ type exportMessage struct {
 // describing different conversations.
 type exportDocument struct {
 	ID           string          `json:"id"`
-	UUID         string          `json:"uuid,omitempty"`
 	ProjectID    string          `json:"project_id"`
 	Name         string          `json:"name"`
 	Description  string          `json:"description,omitempty"`
@@ -160,8 +159,8 @@ func exportFilename(name, conversationID, extension string) string {
 // the participating entity rather than to this route. A participant that
 // carries neither simply has no name, and its messages fall back to the role
 // label.
-func participantNames(participants []Participant) map[int]string {
-	names := make(map[int]string, len(participants))
+func participantNames(participants []Participant) map[objectids.ParticipantID]string {
+	names := make(map[objectids.ParticipantID]string, len(participants))
 	for _, p := range participants {
 		for _, candidate := range []any{p.Meta["user_name"], p.EntityMeta["name"], p.EntityMeta["display_name"]} {
 			if value, ok := candidate.(string); ok && strings.TrimSpace(value) != "" {
@@ -277,10 +276,8 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 		return exportDocument{}, nil, err
 	}
 
-	// Every downstream read keys off `conv.ID`, never the path segment: the
-	// path may carry a UUID, and messages and participants join on the
-	// numeric id only. Handler.Get already does this; getting it wrong here
-	// would export an empty transcript for every UUID deep link.
+	// Every downstream read keys off `conv.ID`, never the path segment, as
+	// Handler.Get does.
 	messages, err := h.collectExportMessages(r, projectID, conv.ID)
 	if err != nil {
 		return exportDocument{}, nil, err
@@ -305,9 +302,7 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 	// "mine".
 	messageUUIDs := make([]string, 0, len(messages))
 	for _, message := range messages {
-		if message.UUID != "" {
-			messageUUIDs = append(messageUUIDs, message.UUID)
-		}
+		messageUUIDs = append(messageUUIDs, message.ID)
 	}
 	user, _ := auth.UserFromContext(r.Context())
 	feedbackByMessage, err := h.repo.ListMessageFeedbackBatch(r.Context(), projectID, messageUUIDs, user.ID)
@@ -319,7 +314,6 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 	for _, message := range messages {
 		row := exportMessage{
 			ID:          message.ID,
-			UUID:        message.UUID,
 			Role:        message.Role,
 			Content:     message.Content,
 			ContentType: message.ContentType,
@@ -329,7 +323,7 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 		if message.AuthorParticipantID != nil {
 			row.Author = names[*message.AuthorParticipantID]
 		}
-		if summary, ok := feedbackByMessage[message.UUID]; ok {
+		if summary, ok := feedbackByMessage[message.ID]; ok {
 			row.Feedback = &summary
 		}
 		rows = append(rows, row)
@@ -337,7 +331,6 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 
 	return exportDocument{
 		ID:           conv.ID,
-		UUID:         conv.UUID,
 		ProjectID:    conv.ProjectID,
 		Name:         conv.Name,
 		Description:  conv.Description,

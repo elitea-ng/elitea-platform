@@ -19,6 +19,9 @@
 //! extraction stage 7 can replace this module with the runtime's own
 //! assembly without touching the hosts' adapters.
 
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, MessageId, ParticipantId, ProjectId, SkillId, UserId,
+};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -59,7 +62,6 @@ use elitea_local_tools::policy::{LocalWorkPolicy, SandboxMode};
 use elitea_local_tools::project_instructions::{self, ProjectInstructions, TRUNCATED_NOTE};
 use elitea_local_tools::provider::LocalToolProvider;
 use elitea_local_tools::session::{LocalSession, PROCESS_TOOLS, SessionConfig, TOOLS};
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use futures::{FutureExt as _, StreamExt as _};
 use serde_json::{Map, Value, json};
 
@@ -224,7 +226,7 @@ pub const FULL_AUTO_FORBIDDEN: &str = "full_auto_forbidden";
 pub struct TurnRequest {
     pub workspace_id: String,
     pub project_id: ProjectId,
-    /// The conversation's numeric id or UUID, as the UI holds it.
+    /// The chat's GUID or its conversation UUID, as the UI holds it.
     pub conversation_id: Value,
     pub application_id: ApplicationId,
     pub version_id: ApplicationVersionId,
@@ -254,7 +256,7 @@ pub struct TurnRequest {
     /// Project skills the person picked with "/" (their ids, as the UI
     /// sent them): the host reads each itself and applies it like a
     /// version skill, within the same limits.
-    pub project_skills: Vec<Value>,
+    pub project_skills: Vec<SkillId>,
     /// A custom command the person picked with "/": the host reads and
     /// expands it itself, and the expansion is what the model gets; the
     /// prompt becomes the literal `/<name> <arguments>`.
@@ -270,7 +272,7 @@ pub struct TurnRequest {
     /// The agent participants the person addressed, in order (ADR-0050
     /// decision 7f, contract 1.47): Main routes the message by the floor,
     /// and the host runs the routed agents one at a time.
-    pub addressed_to: Vec<i64>,
+    pub addressed_to: Vec<ParticipantId>,
     /// The agent participant meant to answer (#1927): the one the UI named
     /// (`threadAgentsOf`), or the next agent of a routed message. Used when
     /// it is an agent participant of the conversation on `application_id`,
@@ -278,7 +280,7 @@ pub struct TurnRequest {
     /// version (or an unpinned one listed first) do not resolve to another
     /// participant. `None`, or one that is not: the agent's participant by
     /// its version, as before.
-    pub participant_id: Option<i64>,
+    pub participant_id: Option<ParticipantId>,
     /// A later agent's turn of a message Main routed: the host starts it
     /// itself after the previous agent's commit.
     pub floor_turn: Option<FloorTurn>,
@@ -379,7 +381,7 @@ pub struct PrewarmRequest {
     pub project_id: ProjectId,
     pub application_id: ApplicationId,
     pub version_id: ApplicationVersionId,
-    /// The conversation's numeric id or UUID, when the thread has one.
+    /// The chat's GUID or its conversation UUID, when the thread has one.
     pub conversation_id: Option<Value>,
 }
 
@@ -755,7 +757,7 @@ async fn project_skills(
     request: &TurnRequest,
     pinned: &[SkillId],
 ) -> Result<skills::ProjectSkills, TurnError> {
-    let picked = skills::project_ids(&request.project_skills)?;
+    let picked = &request.project_skills;
     let mut ids: Vec<(SkillId, bool)> = pinned
         .iter()
         .map(|id| (*id, !picked.contains(id)))
@@ -1484,21 +1486,11 @@ pub fn splice_memory(instructions: &str, recall: &str) -> String {
     }
 }
 
-/// A project id as the server takes it: 1 to `i32::MAX` (a Postgres
-/// `integer` key), so it also fits the model call's `u32`.
-fn check_project_id(project_id: ProjectId) -> Result<u32, TurnError> {
-    let number = project_id.as_i64();
-    if (1..=i64::from(i32::MAX)).contains(&number) {
-        return u32::try_from(number).map_err(|_| invalid_project_id());
-    }
-    Err(invalid_project_id())
-}
-
-fn invalid_project_id() -> TurnError {
-    TurnError::new(
-        "invalid_request",
-        format!("project_id must be a project's id (1 to {}).", i32::MAX),
-    )
+/// What a model request's shared `model_project_id` field holds on this path: the nil value,
+/// because the desktop's gateway call never reads it. The turn's project goes in the request
+/// header ([`super::model::GatewayTransport::project_id`]).
+fn model_project_not_used() -> ProjectId {
+    ProjectId::default()
 }
 
 fn conversation_key(value: &Value) -> Result<String, TurnError> {
@@ -1509,10 +1501,9 @@ fn conversation_key(value: &Value) -> Result<String, TurnError> {
         {
             Ok(text.clone())
         }
-        Value::Number(number) if number.as_u64().is_some() => Ok(number.to_string()),
         _ => Err(TurnError::new(
             "invalid_request",
-            "conversation_id must be the conversation's id or UUID",
+            "conversation_id must be the conversation's id (a GUID)",
         )),
     }
 }
@@ -2308,7 +2299,6 @@ impl AgentHost {
         workspace_id: &str,
         project_id: ProjectId,
     ) -> Result<Workspace, TurnError> {
-        check_project_id(project_id)?;
         let _claim = WorkspaceClaim::take(
             &self.busy,
             workspace_id,
@@ -2878,7 +2868,6 @@ impl AgentHost {
     ///
     /// `invalid_request`, `local_work_disabled`, `not_signed_in`.
     pub async fn prewarm(&self, request: PrewarmRequest) -> Result<Prewarmed, TurnError> {
-        check_project_id(request.project_id)?;
         let conversation = request
             .conversation_id
             .as_ref()
@@ -2995,7 +2984,6 @@ impl AgentHost {
         tap: Arc<TurnTap>,
     ) -> Result<Prepared, TurnError> {
         let conversation = conversation_key(&request.conversation_id)?;
-        check_project_id(request.project_id)?;
         if request.prompt.trim().is_empty() {
             return Err(TurnError::new("invalid_request", "The message is empty."));
         }
@@ -5491,7 +5479,7 @@ impl AgentHost {
             }
         });
         let model_request = ModelRequest {
-            model_project_id: check_project_id(request.project_id)?,
+            model_project_id: model_project_not_used(),
             model_name: admitted.model.model_name.clone(),
             system_instruction: instruction,
             max_tokens,
@@ -6128,9 +6116,9 @@ impl AgentHost {
     pub fn exchange_skip(
         &self,
         turn_id: &str,
-        participant_id: i64,
+        participant_id: ParticipantId,
         hand_id: Option<&str>,
-    ) -> Result<Vec<i64>, TurnError> {
+    ) -> Result<Vec<ParticipantId>, TurnError> {
         let skipped = self.exchanges.skip(turn_id, participant_id, hand_id)?;
         if let Some((hand_id, question)) = skipped.hand {
             super::hand_floor::skip_hands(
@@ -6908,13 +6896,7 @@ impl AgentHost {
         skill_id: SkillId,
     ) -> Result<PinOutcome, TurnError> {
         let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
-        check_project_id(project_id)?;
-        let id = skills::project_ids(&[Value::from(skill_id.as_i64())])?
-            .first()
-            .copied()
-            .ok_or_else(|| {
-                TurnError::new("invalid_request", "A project skill's id is not valid.")
-            })?;
+        let id = skill_id;
         let history = self.deps.history.clone().ok_or_else(|| {
             TurnError::new(
                 "storage",
@@ -7170,7 +7152,7 @@ impl AgentHost {
     }
 
     /// Forget one conversation's agent session (best effort: a cache).
-    async fn forget_session(&self, deployment: &str, user_id: i64, conversation_uuid: &str) {
+    async fn forget_session(&self, deployment: &str, user_id: UserId, conversation_uuid: &str) {
         if let Some(sessions) = &self.deps.sessions
             && let Err(error) = sessions
                 .store()
@@ -7184,7 +7166,7 @@ impl AgentHost {
     /// A partial take-back (#1187): the server's message groups
     /// `group_ids` (the cloud turns after the one taken back to) are left
     /// out of every later seed of this conversation's session.
-    pub async fn skip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<i64>) {
+    pub async fn skip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<MessageId>) {
         let Some(sessions) = &self.deps.sessions else {
             return;
         };
@@ -7209,7 +7191,7 @@ impl AgentHost {
 
     /// The remaining cloud turns after a partial take-back were taken back
     /// too (#1187): their message groups are seeded again.
-    pub async fn unskip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<i64>) {
+    pub async fn unskip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<MessageId>) {
         let Some(sessions) = &self.deps.sessions else {
             return;
         };
@@ -8464,21 +8446,6 @@ mod tests {
     }
 
     #[test]
-    fn project_ids_are_the_servers() {
-        assert_eq!(check_project_id(ProjectId::from_i64(1)).unwrap(), 1);
-        assert_eq!(
-            check_project_id(ProjectId::from_i64(i64::from(i32::MAX))).unwrap(),
-            2_147_483_647
-        );
-        for bad in [0, -1, i64::from(i32::MAX) + 1, i64::from(u32::MAX) + 1] {
-            assert_eq!(
-                check_project_id(ProjectId::from_i64(bad)).unwrap_err().code,
-                "invalid_request"
-            );
-        }
-    }
-
-    #[test]
     fn the_memory_splice_is_the_clouds() {
         assert_eq!(splice_memory("Be brief.", ""), "Be brief.");
         assert_eq!(splice_memory("", "Memory"), "Memory");
@@ -8486,9 +8453,16 @@ mod tests {
     }
 
     #[test]
-    fn conversation_ids_are_numbers_or_short_strings() {
-        assert_eq!(conversation_key(&json!(12)).unwrap(), "12");
+    fn conversation_ids_are_short_strings_and_never_numbers() {
         assert_eq!(conversation_key(&json!("6f1c")).unwrap(), "6f1c");
+        assert_eq!(
+            conversation_key(&json!(crate::testutil::guid_text(12))).unwrap(),
+            crate::testutil::guid_text(12)
+        );
+        assert!(
+            conversation_key(&json!(12)).is_err(),
+            "an old number is refused"
+        );
         assert!(conversation_key(&json!(-1)).is_err());
         assert!(conversation_key(&json!("")).is_err());
         assert!(conversation_key(&json!(".")).is_err());

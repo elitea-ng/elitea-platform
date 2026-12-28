@@ -24,7 +24,7 @@ import ArchivedChatsPage from './ArchivedChatsPage';
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
-const row = (id: number, name: string, extra: Record<string, unknown>) => ({ id, name, created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 1, is_pinned: false, is_archived: true, ...extra });
+const row = (id: string, name: string, extra: Record<string, unknown>) => ({ id, name, created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 1, is_pinned: false, is_archived: true, ...extra });
 
 let unarchived: string[];
 let archivedParam: string | null;
@@ -58,24 +58,24 @@ beforeEach(() => {
   archivedParam = null;
   unarchiveStatus = 200;
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
-  useSelectedProjectStore.setState({ project: { id: '42', name: 'Platform' } });
+  useSelectedProjectStore.setState({ project: { id: '00000042-0000-4000-8001-000000000000', name: 'Platform' } });
   server.use(
-    http.get(`${BASE}/elitea_core/conversations/prompt_lib/42`, ({ request }) => {
+    http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
       archivedParam = new URL(request.url).searchParams.get('archived');
       const rows = [
-        row(61, 'Old sprint retro', { archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: hoursAgo(5) }),
-        row(62, 'Spike: socket.io removal', { archived_by: { id: 3, name: '' }, archived_at: hoursAgo(50) }),
+        row('00000061-0000-4000-8001-000000000000', 'Old sprint retro', { archived_by: { id: '00000004-0000-4000-8001-000000000000', name: 'Ana Ruiz' }, archived_at: hoursAgo(5) }),
+        row('00000062-0000-4000-8001-000000000000', 'Spike: socket.io removal', { archived_by: { id: '00000003-0000-4000-8001-000000000000', name: '' }, archived_at: hoursAgo(50) }),
       ].filter((candidate) => !unarchived.includes(String(candidate.id)));
       return HttpResponse.json({ rows, total: rows.length });
     }),
-    http.delete(`${BASE}/elitea_core/conversation_archive/prompt_lib/42/:conversationId`, ({ params }) => {
+    http.delete(`${BASE}/elitea_core/conversation_archive/prompt_lib/00000042-0000-4000-8001-000000000000/:conversationId`, ({ params }) => {
       if (unarchiveStatus !== 200) return HttpResponse.json({ error: 'nope' }, { status: unarchiveStatus });
       unarchived.push(String(params['conversationId']));
       return HttpResponse.json({ ok: true });
     }),
-    http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([{ name: 'models.chat.conversation.edit', enabled: true }])),
+    http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([{ name: 'models.chat.conversation.edit', enabled: true }])),
   );
 });
 
@@ -119,23 +119,23 @@ describe('ArchivedChatsPage', () => {
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
     await waitFor(() => expect(screen.queryByText('Old sprint retro')).not.toBeInTheDocument());
-    expect(unarchived).toEqual(['61']);
+    expect(unarchived).toEqual(['00000061-0000-4000-8001-000000000000']);
     expect(screen.getByText('Spike: socket.io removal')).toBeInTheDocument();
   });
 
   it('brings a Local work thread archived on the desktop back to its folder', async () => {
-    archiveLocalThread('61');
-    archiveLocalThread('99');
+    archiveLocalThread('00000061-0000-4000-8001-000000000000');
+    archiveLocalThread('00000099-0000-4000-8001-000000000000');
     const user = userEvent.setup();
     mount();
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
-    await waitFor(() => expect(unarchived).toEqual(['61']));
-    await waitFor(() => expect([...archivedThreadIds()]).toEqual(['99']));
+    await waitFor(() => expect(unarchived).toEqual(['00000061-0000-4000-8001-000000000000']));
+    await waitFor(() => expect([...archivedThreadIds()]).toEqual(['00000099-0000-4000-8001-000000000000']));
   });
 
   it('offers no Unarchive without the archive right (the server would answer 403)', async () => {
-    server.use(http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([])));
+    server.use(http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
     mount();
     await screen.findByText('Old sprint retro');
     expect(within(rowOf('Old sprint retro')).queryByTestId('archived-conversation-unarchive')).not.toBeInTheDocument();
@@ -155,12 +155,12 @@ describe('ArchivedChatsPage', () => {
 
   it('keeps a Local work thread hidden when the unarchive fails', async () => {
     unarchiveStatus = 500;
-    archiveLocalThread('61');
+    archiveLocalThread('00000061-0000-4000-8001-000000000000');
     const user = userEvent.setup();
     mount();
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
     expect(await screen.findByText('Failed to unarchive the conversation')).toBeInTheDocument();
-    expect(archivedThreadIds().has('61')).toBe(true);
+    expect(archivedThreadIds().has('00000061-0000-4000-8001-000000000000')).toBe(true);
   });
 });

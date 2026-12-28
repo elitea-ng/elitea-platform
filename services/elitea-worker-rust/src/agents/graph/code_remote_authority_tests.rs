@@ -269,7 +269,7 @@ mod signed_grants {
         SandboxJobGrantClaimsV1 {
             revision: 1,
             tenant_id: "tenant-test".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-test".into(),
             activation_id: crate::sandbox::dependency_bundle::hex(activation),
             request_digest: fingerprint.to_vec(),
@@ -371,7 +371,7 @@ mod signed_grants {
             let mut substituted = original.clone();
             match field {
                 0 => substituted.tenant_id = "other-tenant".into(),
-                1 => substituted.project_id = 3,
+                1 => substituted.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => substituted.execution_id = "other-execution".into(),
                 3 => substituted.activation_id = "08".repeat(32),
                 4 => substituted.generation = 2,
@@ -494,7 +494,7 @@ async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
     configured.timeout_seconds = 60;
     let build_with_timeout = |requested_timeout: u32| -> PreparedJob {
         let spec = crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(1),
+            skill_version_id: elitea_object_ids::SkillVersionId::from_test_number(1),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/generate_artifacts.py".into(),
             args: Vec::new(),

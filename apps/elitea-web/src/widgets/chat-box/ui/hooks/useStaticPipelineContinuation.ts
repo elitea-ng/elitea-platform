@@ -13,7 +13,7 @@ import {
 import type { EditorTestRun } from "@/shared/api/generated/model";
 import { blockedNoticeHeadline } from "@/shared/ui/BlockedNotice";
 import type { UseChatBoxSendResult } from "./useChatBoxSend";
-import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 export interface StaticContinuationParams {
   readonly messages: readonly ChatMessage[];
   readonly setChatHistory: Dispatch<SetStateAction<readonly ChatMessage[]>>;
@@ -46,7 +46,7 @@ function submissionIdentity(
     ]) !== key
   )
     return;
-  const projectId = wireIdOrNone(params.projectId);
+  const projectId = idOrNone(params.projectId);
   if (projectId === undefined) return;
   return { pause, projectId, conversationUuid: params.conversationUuid };
 }
@@ -88,13 +88,11 @@ export function useStaticPipelineContinuation(
       const active = latest.current;
       const identity = submissionIdentity(active, key);
       if (inFlight.current || !identity) return false;
-      const { pause: current, projectId } = identity;
+      const { pause: current } = identity;
       let body;
       try {
         body = staticContinuationBody(
           current,
-          projectId,
-          identity.conversationUuid,
           text,
           selected,
         );

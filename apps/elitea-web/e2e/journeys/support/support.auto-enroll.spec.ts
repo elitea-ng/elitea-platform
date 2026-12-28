@@ -81,7 +81,7 @@ import { disableSupportAssistant, enableSupportAssistant } from './helpers';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 const AGENT_NAME = `${AUTOTEST_PREFIX}support_auto_enroll_agent_${RUN_ID}`;
 const FRESH_USER_EMAIL = `${AUTOTEST_PREFIX}fresh_support_user_${RUN_ID}@autotest.local`;
@@ -108,7 +108,7 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
   agentId = agent.id;
   await enableSupportAssistant(request, {
     projectId: SUPPORT_PROJECT_ID,
-    agentId: Number(agentId),
+    agentId: agentId,
     name: `${AUTOTEST_PREFIX}Auto-enroll support`,
     welcomeMessage: `${AUTOTEST_PREFIX}welcome`,
     placeholder: `${AUTOTEST_PREFIX}placeholder`,
@@ -148,9 +148,9 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
     // skipped — see the file header. Project 1 is NOT hidden on this (or any)
     // build, so it DOES appear in this brand-new user's project list; the
     // onetest case's own expectation (it must NOT appear) does not hold here.
-    const projectListResponse = await freshPage.request.get(`${API_BASE}/projects/project/default/1`);
+    const projectListResponse = await freshPage.request.get(`${API_BASE}/projects/project/default`);
     expect(projectListResponse.ok(), 'the current-project-list route must answer').toBe(true);
-    const projectList = (await projectListResponse.json()) as readonly { id?: number | string }[];
+    const projectList = (await projectListResponse.json()) as readonly { id?: string }[];
     expect(
       projectList.some((p) => String(p.id) === DEFAULT_PROJECT_ID),
       'PRODUCT GAP (no Provisioner wired anywhere in cmd/elitea-main/main.go): the support ' +
@@ -163,11 +163,11 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
       data: {},
     });
     expect(createResp.status(), 'conversation creation must succeed (201)').toBe(201);
-    const created = (await createResp.json()) as { uuid?: string };
-    expect(created.uuid, 'the created conversation must carry a uuid').toBeTruthy();
+    const created = (await createResp.json()) as { id?: string };
+    expect(created.id, 'the created conversation must carry a uuid').toBeTruthy();
 
     const predictResp = await freshPage.request.post(
-      `${API_BASE}/support_assistant/predict/${created.uuid}`,
+      `${API_BASE}/support_assistant/predict/${created.id}`,
       {
         data: {
           content: `${AUTOTEST_PREFIX}hello from a brand-new user`,

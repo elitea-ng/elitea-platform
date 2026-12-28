@@ -294,6 +294,40 @@ impl Store {
         Ok(())
     }
 
+    /// Makes sure that `field` has a keyword index in `collection`.
+    ///
+    /// The upgrade to the GUID keys facets and filters on the old `project_id`.
+    /// A collection of the release before has that index, a collection made by
+    /// this release does not, and a facet on a key without an index is an error.
+    /// Like `ensure_indexes`, it reads the schema first and takes a
+    /// concurrent creator's "already exists" as done.
+    ///
+    /// # Errors
+    /// `UNAVAILABLE` when Qdrant fails.
+    pub async fn ensure_keyword_index(&self, collection: &str, field: &str) -> Result<(), Status> {
+        let info =
+            crate::metrics::qdrant("collection_info", self.client.collection_info(collection))
+                .await
+                .map_err(|error| unavailable("collection_info", &error))?;
+        if info
+            .result
+            .is_some_and(|info| info.payload_schema.contains_key(field))
+        {
+            return Ok(());
+        }
+        let builder = CreateFieldIndexCollectionBuilder::new(collection, field, FieldType::Keyword);
+        match crate::metrics::qdrant(
+            "create_field_index",
+            self.client.create_field_index(builder.wait(true)),
+        )
+        .await
+        {
+            Ok(_) => Ok(()),
+            Err(error) if is_already_exists(&error) => Ok(()),
+            Err(error) => Err(unavailable("create_field_index", &error)),
+        }
+    }
+
     /// The dimension and the datatype of the collection's dense vector.
     async fn dense_params(&self, collection: &str) -> Result<(u32, Option<Datatype>), Status> {
         let info =
@@ -411,9 +445,8 @@ struct RequiredIndex {
     kind: FieldType,
 }
 
-/// Every payload index of ADR-0031 decision 2: the tenant keys first. The
-/// GUID keys (ADR-0068) are indexed before any point holds them, so the index
-/// is made in no time and every later write keeps it current.
+/// Every payload index of ADR-0031 decision 2: the tenant key first, which is
+/// the project's GUID (ADR-0068).
 fn required_indexes() -> Vec<RequiredIndex> {
     let mut indexes: Vec<RequiredIndex> = TENANT_KEYS
         .iter()
@@ -618,8 +651,8 @@ mod tests {
         let indexes = required_indexes();
         let names: HashSet<_> = indexes.iter().map(|index| index.name).collect();
         assert_eq!(names.len(), indexes.len());
-        assert_eq!(indexes[0].name, key::PROJECT_ID);
-        for name in [key::PROJECT_GUID, key::TOOLKIT_GUID, key::AGENT_GUID] {
+        assert_eq!(indexes[0].name, key::PROJECT_GUID);
+        for name in [key::PROJECT_GUID, key::TOOLKIT_GUID] {
             assert!(names.contains(name), "{name} is indexed");
         }
         assert!(names.contains(key::TEXT));

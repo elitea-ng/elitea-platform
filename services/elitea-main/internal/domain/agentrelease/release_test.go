@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func decode(t *testing.T, raw string) map[string]any {
@@ -100,19 +102,19 @@ func TestConfigurationReferencesWalksObjectsNotArrays(t *testing.T) {
 }
 
 func TestSplitDefinitionRemovesSettingsAndPutsThemBack(t *testing.T) {
-	definition := []byte(`{"instructions":"x","tools":[{"id":5,"settings":{"token":"secret"}},{"id":6,"settings":null}]}`)
+	definition := []byte(`{"instructions":"x","tools":[{"id":"00000000-0000-0000-0000-000000000005","settings":{"token":"secret"}},{"id":"00000000-0000-0000-0000-000000000006","settings":null}]}`)
 	stripped, settings, err := SplitDefinition(definition)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if encode(t, stripped) != `{"instructions":"x","tools":[{"id":5},{"id":6}]}` {
+	if encode(t, stripped) != `{"instructions":"x","tools":[{"id":"00000000-0000-0000-0000-000000000005"},{"id":"00000000-0000-0000-0000-000000000006"}]}` {
 		t.Fatalf("stripped = %s", encode(t, stripped))
 	}
 	if settings[0]["token"] != "secret" || settings[1] != nil {
 		t.Fatalf("settings = %+v", settings)
 	}
-	if id, ok := ToolkitID(stripped, 1); !ok || id != 6 || ToolCount(stripped) != 2 {
-		t.Fatalf("toolkit 1 = %d %v", id, ok)
+	if id, ok := ToolkitID(stripped, 1); !ok || id != objectids.ToolkitIDFromTestNumber(6) || ToolCount(stripped) != 2 {
+		t.Fatalf("toolkit 1 = %s %v", id, ok)
 	}
 	if _, ok := ToolkitID(stripped, 2); ok {
 		t.Fatal("an index past the tools resolved")
@@ -123,7 +125,7 @@ func TestSplitDefinitionRemovesSettingsAndPutsThemBack(t *testing.T) {
 	if WithToolSettings(stripped, 3, nil) {
 		t.Fatal("settings written past the tools")
 	}
-	if encode(t, stripped) != `{"instructions":"x","tools":[{"id":5,"settings":{"token":"secret"}},{"id":6,"settings":null}]}` {
+	if encode(t, stripped) != `{"instructions":"x","tools":[{"id":"00000000-0000-0000-0000-000000000005","settings":{"token":"secret"}},{"id":"00000000-0000-0000-0000-000000000006","settings":null}]}` {
 		t.Fatalf("restored = %s", encode(t, stripped))
 	}
 	if _, _, err := SplitDefinition([]byte(`{"tools":["not an object"]}`)); !errors.Is(err, ErrDefinitionUnreadable) {
@@ -150,9 +152,32 @@ func TestDiff(t *testing.T) {
 	}
 }
 
+// A tool id that is a number, another text or the nil GUID is no toolkit.
+func TestToolkitIDRefusesWhatIsNotAGUID(t *testing.T) {
+	for name, id := range map[string]string{
+		"number":     `5`,
+		"text":       `"5"`,
+		"upper case": `"0000000A-0000-0000-0000-000000000005"`,
+		"nil GUID":   `"00000000-0000-0000-0000-000000000000"`,
+		"missing":    ``,
+	} {
+		raw := `{"tools":[{"id":` + id + `}]}`
+		if id == "" {
+			raw = `{"tools":[{}]}`
+		}
+		definition, err := DecodeObject([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := ToolkitID(definition, 0); ok {
+			t.Errorf("%s: resolved to %s", name, got)
+		}
+	}
+}
+
 func TestHTTPRefusal(t *testing.T) {
-	status, body, ok := HTTPRefusal(fmt.Errorf("start: %w", &DriftError{ToolkitID: 9, Reason: DriftConfigurationChanged}))
-	if !ok || status != http.StatusConflict || body["code"] != DriftCode || body["reason"] != DriftConfigurationChanged || body["toolkit_id"] != int64(9) {
+	status, body, ok := HTTPRefusal(fmt.Errorf("start: %w", &DriftError{ToolkitID: objectids.ToolkitIDFromTestNumber(9), Reason: DriftConfigurationChanged}))
+	if !ok || status != http.StatusConflict || body["code"] != DriftCode || body["reason"] != DriftConfigurationChanged || body["toolkit_id"] != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("drift = %d %v %v", status, body, ok)
 	}
 	status, body, ok = HTTPRefusal(&DriftError{Reason: DriftDefinitionMismatch})

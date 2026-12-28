@@ -32,8 +32,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import type { LlmProvider } from './api/adminLlmProvidersApi';
 
 const PROVIDER: LlmProvider = {
-  id: 4,
-  uuid: 'uuid-4',
+  id: '00000004-0000-4000-8001-000000000000',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -51,8 +50,7 @@ const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', '
 /** One row of the platform-model listing, filled in around what a test cares about. */
 function platformModel(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
-    id: 91,
-    uuid: 'uuid-91',
+    id: '00000091-0000-4000-8001-000000000000',
     elitea_title: '',
     type: 'llm_model',
     section: 'llm',
@@ -69,11 +67,11 @@ function platformModel(overrides: Record<string, unknown>): Record<string, unkno
 
 function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
   server.use(
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items,
         total: items.length,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: MODEL_TYPES,
         credential_names: ['platform-openai'],
       }),
@@ -83,18 +81,18 @@ function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
 
 function useProviderModels(body: Record<string, unknown>, status = 200): void {
   server.use(
-    http.post('*/admin/gateway/providers/4/models', () => HttpResponse.json(body, { status })),
+    http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => HttpResponse.json(body, { status })),
   );
 }
 
 /** Records every platform-model create the dialog makes. */
 function recordCreates(
   answer: (draft: Record<string, unknown>) => Response = () =>
-    HttpResponse.json({ id: 99 }, { status: 201 }),
+    HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000' }, { status: 201 }),
 ): Array<Record<string, unknown>> {
   const created: Array<Record<string, unknown>> = [];
   server.use(
-    http.post('*/admin/gateway/platform_models', async ({ request }) => {
+    http.post('*/console/gateway/platform_models', async ({ request }) => {
       const draft = (await request.json()) as Record<string, unknown>;
       created.push(draft);
       return answer(draft);
@@ -232,7 +230,7 @@ describe('LlmProviderAdoptModelsDialog', () => {
     const created = recordCreates((draft) =>
       draft['elitea_title'] === 'gpt-4o-mini'
         ? HttpResponse.json({ error: 'Configuration already exists' }, { status: 400 })
-        : HttpResponse.json({ id: 99 }, { status: 201 }),
+        : HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000' }, { status: 201 }),
     );
     let closed = false;
     const user = userEvent.setup();
@@ -259,7 +257,7 @@ describe('LlmProviderAdoptModelsDialog', () => {
     useCatalogue();
     let listed = 0;
     server.use(
-      http.post('*/admin/gateway/providers/4/models', () => {
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => {
         listed += 1;
         return HttpResponse.json({ models: [], total: 0, truncated: false, type: 'open_ai' });
       }),

@@ -5,8 +5,8 @@
  *
  * `entities/secret/api/secretApi.ts` addresses `…/secrets/{secrets,secret}/default/{projectID}`:
  * ONE project's vault, row `project-<id>` in `centry.secrets_data`. This module
- * addresses the `administration` mode of the same routes, which the legacy
- * runtime maps to a different handler over a different row — `admin` — whose
+ * addresses the `administration` routes, a different handler over a different
+ * row — `admin` — whose
  * contents are merged into EVERY project's `{{secret.…}}` resolution
  * (`EngineBase.get_all_secrets` folds in the global vault as `shared_secrets`).
  *
@@ -16,14 +16,10 @@
  * |---|---|---|
  * | list | `[{name, secret_name, is_default}]` | `[{name, secret: "******"}]` |
  * | read one | `{name, secret_name, value, is_hidden}` | `{secret: "<value>"｜null}` |
- * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/administration/0/{name}` `{secret}` |
- * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/administration/0/{name}` `{secret:{old_name, value}}` |
+ * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/console/{name}` `{secret}` |
+ * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/console/{name}` `{secret:{old_name, value}}` |
  *
- * The `0` in every administration path is a PLACEHOLDER. The legacy admin
- * handlers take a `project_id` parameter and ignore it entirely, and admin_ui
- * has always sent `0`; `services/elitea-main/internal/api/v2/secrets/admin.go`
- * ignores it the same way. It is kept because the route shape is the legacy one
- * and inventing a different one is what #137 cost.
+ * The global vault belongs to no project, so its paths name none.
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as `./adminUsersApi`.
@@ -47,19 +43,10 @@ import {
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
-/** The legacy mode that selects the global-vault handler. */
-const ADMIN_MODE = 'administration';
-
-/**
- * The ignored `project_id` segment. See this module's header — it is the legacy
- * route shape, not a project reference, and the server never keys on it.
- */
-const IGNORED_PROJECT_SEGMENT = '0';
-
-const LIST_URL = `/secrets/secrets/${ADMIN_MODE}/${IGNORED_PROJECT_SEGMENT}`;
+const LIST_URL = '/secrets/secrets/console';
 
 function secretUrl(name: string): string {
-  return `/secrets/secret/${ADMIN_MODE}/${IGNORED_PROJECT_SEGMENT}/${encodeURIComponent(name)}`;
+  return `/secrets/secret/console/${encodeURIComponent(name)}`;
 }
 
 /**
@@ -129,7 +116,7 @@ export function adminSecretFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /secrets/secrets/administration/0` — every global secret NAME, masked. */
+/** `GET /secrets/secrets/console` — every global secret NAME, masked. */
 export function useAdminSecrets(): UseQueryResult<AdminSecret[], Error> {
   return useQuery({
     queryKey: adminSecretsKeys.list(),
@@ -141,7 +128,7 @@ export function useAdminSecrets(): UseQueryResult<AdminSecret[], Error> {
 }
 
 /**
- * `GET /secrets/secret/administration/0/{name}` — one plaintext value.
+ * `GET /secrets/secret/console/{name}` — one plaintext value.
  *
  * A mutation on purpose; see this module's header. `null` is the server's answer
  * for a name it does not hold, and is passed through rather than coerced to `''`
@@ -166,7 +153,7 @@ export interface AdminSecretWrite {
   readonly value: string;
 }
 
-/** `POST /secrets/secret/administration/0/{name}` with `{"secret": "<value>"}`. */
+/** `POST /secrets/secret/console/{name}` with `{"secret": "<value>"}`. */
 export function useCreateAdminSecret(): UseMutationResult<void, Error, AdminSecretWrite> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -182,7 +169,7 @@ export function useCreateAdminSecret(): UseMutationResult<void, Error, AdminSecr
 }
 
 /**
- * `PUT /secrets/secret/administration/0/{name}` with the NESTED
+ * `PUT /secrets/secret/console/{name}` with the NESTED
  * `{"secret":{"old_name","value"}}` body the legacy API defined.
  *
  * `old_name` names the entry being replaced and the URL name is what it becomes,
@@ -205,7 +192,7 @@ export function useUpdateAdminSecret(): UseMutationResult<void, Error, AdminSecr
   });
 }
 
-/** `DELETE /secrets/secret/administration/0/{name}` — 204, and the name is gone. */
+/** `DELETE /secrets/secret/console/{name}` — 204, and the name is gone. */
 export function useDeleteAdminSecret(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({

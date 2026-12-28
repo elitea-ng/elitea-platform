@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -38,18 +38,18 @@ func staticConsumerTurn(t *testing.T, tools bool) agentexecutionapp.CurrentConti
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: 7, ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		ResponseMessageID:   "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		ThreadID:            "thread-current-1", Kind: agentexecutionapp.CurrentRegenerationApplication,
-		ApplicationID: 31, ApplicationVersionID: 41, ContinuationKind: agentexecutionapp.CurrentContinuationStatic,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: agentexecutionapp.CurrentContinuationStatic,
 	}
 	if tools {
 		turn.PipelineStaticTools = &agentexecutionapp.CurrentPipelineStaticTools{
 			RootKind:      agentexecutionapp.CurrentStaticInventoryAgentRoot,
-			ApplicationID: 31, ApplicationVersionID: 41, InputDigest: bytes.Repeat([]byte{7}, 32),
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), InputDigest: bytes.Repeat([]byte{7}, 32),
 			Inventory: agentexecutionapp.CurrentStaticToolInventory{Revision: 1, Pauses: []agentexecutionapp.CurrentStaticToolPause{{
 				ToolCallID: "original-call", ChildThreadID: "original-child", OriginalBatchEventID: "original-batch",
 				OriginalOrdinal: 16, Proof: metadata.Proof,
@@ -59,7 +59,7 @@ func staticConsumerTurn(t *testing.T, tools bool) agentexecutionapp.CurrentConti
 		}
 	} else {
 		turn.PipelineStaticPause = &agentexecutionapp.CurrentPipelineStaticPause{
-			Proof: metadata.Proof, ApplicationID: 31, ApplicationVersionID: 41, InputDigest: bytes.Repeat([]byte{8}, 32),
+			Proof: metadata.Proof, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), InputDigest: bytes.Repeat([]byte{8}, 32),
 		}
 	}
 	if err := turn.Validate(); err != nil {
@@ -77,7 +77,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			turn := staticConsumerTurn(t, tools)
 			response, _ := currentPGUUID(turn.ResponseMessageID)
-			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{int32(17), response}}}}
+			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{objectids.PG(objectids.MessageIDFromTestNumber(17)), response}}}}
 			queries := sqlcgen.New(staticConsumerQueryer{fixture})
 			var err error
 			if tools {
@@ -94,13 +94,13 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 			args := fixture.rowCalls[0].args
 			conversation, _ := currentPGUUID(turn.ConversationUUID)
 			question, _ := currentPGUUID(turn.QuestionID)
-			want := []any{int32(21), int64(11), int32(41), int32(31), int32(7), turn.ExecutionGeneration}
+			want := []any{objectids.PG(objectids.ParticipantIDFromTestNumber(21)), pgtype.UUID{Bytes: objectids.UserIDFromTestNumber(11), Valid: true}, turn.ApplicationVersionID, turn.ApplicationID, turn.ProjectID, turn.ExecutionGeneration}
 			for i, expected := range want {
 				if args[i] != expected {
 					t.Fatalf("identity argument %d = %v", i, args[i])
 				}
 			}
-			if args[7] != conversation || args[8] != response || args[9] != question {
+			if args[7] != objectids.ConversationID(conversation.Bytes) || args[8] != response || args[9] != question {
 				t.Fatal("original response identity changed")
 			}
 			var proof []byte
@@ -134,8 +134,10 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				name   string
 				change func(*agentexecutionapp.CurrentContinueTurn)
 			}{
-				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ApplicationID++ }},
-				{"unrepresentable project", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ProjectID = math.MaxInt32 + 1 }},
+				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) {
+					turn.ApplicationID = objectids.ApplicationIDFromTestNumber(999)
+				}},
+				{"no project", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ProjectID = objectids.ProjectID{} }},
 				{"mixed HITL", func(turn *agentexecutionapp.CurrentContinueTurn) {
 					turn.HITLDecisions = []byte(`[{"interrupt_id":"other","action":"approve"}]`)
 				}},
@@ -162,7 +164,7 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				expected error
 			}{
 				{"already consumed", scriptedRow{err: pgx.ErrNoRows}, agentexecutionapp.ErrUnsupportedCurrentAgentStart},
-				{"wrong response", scriptedRow{values: []any{int32(17), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
+				{"wrong response", scriptedRow{values: []any{objectids.PG(objectids.MessageIDFromTestNumber(17)), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					turn := staticConsumerTurn(t, tools)

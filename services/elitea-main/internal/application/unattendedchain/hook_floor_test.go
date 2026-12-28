@@ -49,15 +49,15 @@ func TestSettleKeepsTheChainOpenForAQueuedFloorTurn(t *testing.T) {
 func TestSettleContinuesTheAgentThatStopped(t *testing.T) {
 	chains := &chainsStub{view: cloudView()}
 	chains.view.StepLimitReached = true
-	chains.view.ParticipantID = 9
+	chains.view.ParticipantID = objectids.ParticipantIDFromTestNumber(9)
 	starter := &starterStub{}
 	if err := New(chains, starter, nil).Settle(t.Context(), chains.view.Chain.ExecutionID, executionapp.SettlementSucceeded); err != nil {
 		t.Fatal(err)
 	}
-	if len(starter.applications) != 1 || starter.applications[0].TargetParticipantID != 9 {
+	if len(starter.applications) != 1 || starter.applications[0].TargetParticipantID != objectids.ParticipantIDFromTestNumber(9) {
 		t.Fatalf("starts = %+v", starter.applications)
 	}
-	if chains.view.Chain.Grant.Start.ParticipantID != 5 {
+	if chains.view.Chain.Grant.Start.ParticipantID != objectids.ParticipantIDFromTestNumber(5) {
 		t.Fatal("the grant's start was mutated")
 	}
 }

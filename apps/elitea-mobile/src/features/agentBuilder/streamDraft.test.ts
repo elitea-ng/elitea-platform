@@ -4,6 +4,7 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { fakeStreamTransport, type ScriptedAnswer } from '@/test/fakeStreamTransport';
 
 import { streamAgentDraft } from './streamDraft';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -29,7 +30,7 @@ async function run(answer: ScriptedAnswer, frames: string[] = []) {
     state = draftReducer(state, action);
   };
   const done = streamAgentDraft({
-    projectId: 7,
+    projectId: gid(7),
     input: { request: 'An incident triager', history: [{ role: 'user', content: 'before' }] },
     signal: new AbortController().signal,
     dispatch,
@@ -48,7 +49,7 @@ async function run(answer: ScriptedAnswer, frames: string[] = []) {
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 'tok' });
 });
 
@@ -59,7 +60,7 @@ describe('streamAgentDraft', () => {
       `event: draft.complete\ndata: ${JSON.stringify(DRAFT)}\n\n`,
     ]);
     const [url, init] = transport.mock.calls[0]!;
-    expect(url).toBe(`${ORIGIN}/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/7`);
+    expect(url).toBe(`${ORIGIN}/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/${gid(7)}`);
     expect(init.method).toBe('POST');
     expect(init.headers).toMatchObject({ Accept: 'text/event-stream', Authorization: 'Bearer tok', 'Content-Type': 'application/json' });
     expect(init.headers[CLIENT_VERSION_HEADER]).toBeTruthy();

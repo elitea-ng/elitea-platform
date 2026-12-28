@@ -44,14 +44,14 @@ import * as zod from "zod";
 
 export const ProvisionalMember = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     email: zod.string(),
     name: zod.string(),
     roles: zod
       .array(zod.string())
       .describe("The project role names given provisionally."),
     elevation_id: zod.uuid(),
-    granted_by: zod.int().describe("The elevated person who gave them."),
+    granted_by: zod.uuid().describe("The elevated person who gave them."),
     provisional: zod.boolean(),
   })
   .describe(

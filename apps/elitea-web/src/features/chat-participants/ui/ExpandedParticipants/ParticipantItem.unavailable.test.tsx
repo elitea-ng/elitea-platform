@@ -25,10 +25,10 @@ const BASE = '/api/v2';
 const REASON = "Agents, chats and pipelines can't use this toolkit yet: this deployment's agent worker does not run toolkits from the inventory provider.";
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function toolkitParticipant(id: number, name: string, toolkitType: string): Record<string, unknown> {
+function toolkitParticipant(id: string, name: string, toolkitType: string): Record<string, unknown> {
   return {
     entity_name: 'toolkit',
-    entity_meta: { id, project_id: 1, name },
+    entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: toolkitType },
     meta: { name },
   };
@@ -63,7 +63,7 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
   beforeEach(() => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/elitea_core/toolkits/prompt_lib/1`, () =>
+      http.get(`${BASE}/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           inventory_search: { metadata: { hidden: true, unavailable: true, unavailable_reason: REASON } },
           github: { metadata: { label: 'GitHub' } },
@@ -77,17 +77,17 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
   });
 
   it('shows the reason on an attached inventory_search toolkit', async () => {
-    renderItem(toolkitParticipant(3, 'Code graph', 'inventory_search'));
+    renderItem(toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search'));
     expect(await screen.findByText(REASON)).toBeInTheDocument();
   });
 
   it('shows no warning on a toolkit the catalogue offers', async () => {
-    renderItem(toolkitParticipant(4, 'Repo', 'github'));
+    renderItem(toolkitParticipant('00000004-0000-4000-8001-000000000000', 'Repo', 'github'));
     expect(await screen.findByText('Repo')).toBeInTheDocument();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
   it('keeps an attached unavailable toolkit removable', async () => {
-    renderItem(toolkitParticipant(3, 'Code graph', 'inventory_search'), () => {});
+    renderItem(toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search'), () => {});
     const reason = await screen.findByText(REASON);
     fireEvent.mouseEnter(reason.closest('[class*="MuiBox-root"]')!.parentElement!);
     expect(await screen.findByRole('button', { name: /remove/i })).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
           theme={theme}
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
-          <CollapsedParticipantsList participants={[toolkitParticipant(3, 'Code graph', 'inventory_search')]} />
+          <CollapsedParticipantsList participants={[toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search')]} />
         </ThemeProvider>
       </QueryClientProvider>,
     );

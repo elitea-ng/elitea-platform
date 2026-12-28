@@ -28,10 +28,10 @@ func TestGovernedFlagOff(t *testing.T) {
 
 	t.Run("GOV-001/governed_routes_are_not_mounted", func(t *testing.T) {
 		for _, path := range []string{
-			"/api/v2/admin/agent_identities",
-			"/api/v2/admin/mandates",
-			"/api/v2/admin/external_agent_identities",
-			"/api/v2/admin/credential_references?project_id=" + w.p(),
+			"/api/v2/console/agent_identities",
+			"/api/v2/console/mandates",
+			"/api/v2/console/external_agent_identities",
+			"/api/v2/console/credential_references?project_id=" + w.p(),
 			"/api/v2/projects/" + w.p() + "/credential_grants",
 		} {
 			w.admin.do(ctx, t, http.MethodGet, path, nil, http.StatusNotFound)
@@ -92,7 +92,7 @@ func TestGovernedProfile(t *testing.T) {
 	t.Run("GOV-003/vault_static_secret", func(t *testing.T) {
 		agent := w.governedAgent(ctx, t, agentSpec{Label: "gov003-vault", MandateFor: []*persona{w.user}, Backend: "vault"})
 		// The copy is keyed by the source configuration, so a re-run finds it.
-		want := fmt.Sprintf("elitea/projects/%d/credentials/%s", w.cfg.Project, agent.Reference.ConfigurationUUID)
+		want := fmt.Sprintf("elitea/projects/%s/credentials/%s", w.cfg.Project, agent.Reference.ConfigurationUUID)
 		if agent.Reference.ConfigurationUUID == "" || agent.Reference.Locator != want {
 			t.Fatalf("the vault copy is not at %s: %+v", want, agent.Reference)
 		}
@@ -155,7 +155,7 @@ func gov005(ctx context.Context, t *testing.T, w *world) {
 
 	t.Run("binding", func(t *testing.T) {
 		agent := w.governedAgent(ctx, t, agentSpec{Label: "gov005-binding", MandateFor: []*persona{w.user}})
-		w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/agent_identities/"+agent.BindingID+":suspend", map[string]any{}, http.StatusOK)
+		w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/agent_identities/"+agent.BindingID+":suspend", map[string]any{}, http.StatusOK)
 		agent.turnFixture = w.converse(ctx, t, w.user, agent.turnFixture)
 		result := w.send(ctx, t, w.user, agent.turnFixture, callTool("list_projects", ""))
 		// Admission finds no usable binding, so it freezes no reference, and
@@ -283,13 +283,13 @@ func gov006(ctx context.Context, t *testing.T, w *world) {
 
 	t.Run("binding_revoked_during_stream", func(t *testing.T) {
 		duringStream(t, "gov006-binding", func(agent governedAgent) {
-			w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/agent_identities/"+agent.BindingID+":revoke", map[string]any{}, http.StatusOK)
+			w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/agent_identities/"+agent.BindingID+":revoke", map[string]any{}, http.StatusOK)
 		})
 	})
 
 	t.Run("mandate_revoked_during_stream", func(t *testing.T) {
 		duringStream(t, "gov006-mandate", func(agent governedAgent) {
-			w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/mandates/"+agent.MandateIDs[0]+":revoke", map[string]any{}, http.StatusOK)
+			w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/mandates/"+agent.MandateIDs[0]+":revoke", map[string]any{}, http.StatusOK)
 		})
 	})
 
@@ -307,8 +307,8 @@ const gov008Cron = "*/5 * * * *"
 func gov008(ctx context.Context, t *testing.T, w *world) {
 	applicationID, versionID := w.pipeline(ctx, t, w.admin, "gov008")
 	bindingID := w.bindAgent(ctx, t, applicationID, versionID)
-	schedulePath := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", w.p(), versionID)
-	attachPath := fmt.Sprintf("/api/v2/admin/mandate_attachments/pipeline_schedules/%s/%d", w.p(), versionID)
+	schedulePath := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", w.p(), versionID)
+	attachPath := fmt.Sprintf("/api/v2/console/mandate_attachments/pipeline_schedules/%s/%s", w.p(), versionID)
 	w.admin.do(ctx, t, http.MethodPut, schedulePath,
 		map[string]any{"cron": gov008Cron, "active": true, "input": "GOV-008 scheduled run"}, http.StatusOK, http.StatusCreated)
 
@@ -444,7 +444,7 @@ func gov010(ctx context.Context, t *testing.T, w *world) {
 	})
 	cancel()
 	for _, source := range []string{"outbox", "events"} {
-		if _, stderr, err := w.cfg.mainCLI(ctx, "security-audit", "verify", "--tenant", w.p(), "--source", source); err != nil {
+		if _, stderr, err := w.cfg.mainCLI(ctx, "security-audit", "verify", "--partition", w.p(), "--source", source); err != nil {
 			t.Fatalf("security-audit verify --source %s: %v\n%s", source, err, stderr)
 		}
 	}

@@ -32,11 +32,11 @@ describe('isDetailsLoading', () => {
 
 describe('resolveSelectedVersion', () => {
   const versions = [
-    { id: '1', name: 'base', status: 'draft', agentType: 'chat', createdAt: '2024-01-01' },
-    { id: '2', name: 'v2', status: 'published', agentType: 'chat', createdAt: '2024-02-01' },
+    { id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft', agentType: 'chat', createdAt: '2024-01-01' },
+    { id: '00000002-0000-4000-8001-000000000000', name: 'v2', status: 'published', agentType: 'chat', createdAt: '2024-02-01' },
   ];
   it('finds by id first', () => {
-    expect(resolveSelectedVersion(versions, '2')).toEqual(versions[1]);
+    expect(resolveSelectedVersion(versions, '00000002-0000-4000-8001-000000000000')).toEqual(versions[1]);
   });
   it('falls back to the "base" version', () => {
     expect(resolveSelectedVersion(versions, 'missing')).toEqual(versions[0]);
@@ -48,9 +48,9 @@ describe('resolveSelectedVersion', () => {
 
 describe('isPublicParticipant', () => {
   it('compares entityMeta.projectId against the given public project id', () => {
-    expect(isPublicParticipant({ entityMeta: { projectId: '1' } } as never, '1')).toBe(true);
-    expect(isPublicParticipant({ entityMeta: { projectId: '2' } } as never, '1')).toBe(false);
-    expect(isPublicParticipant(undefined, '1')).toBe(false);
+    expect(isPublicParticipant({ entityMeta: { projectId: '00000001-0000-4000-8001-000000000000' } } as never, '00000001-0000-4000-8001-000000000000')).toBe(true);
+    expect(isPublicParticipant({ entityMeta: { projectId: '00000002-0000-4000-8001-000000000000' } } as never, '00000001-0000-4000-8001-000000000000')).toBe(false);
+    expect(isPublicParticipant(undefined, '00000001-0000-4000-8001-000000000000')).toBe(false);
   });
 });
 

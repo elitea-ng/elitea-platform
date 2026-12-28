@@ -65,13 +65,13 @@ export const DelegationNotice = zod
       .describe("Present on a refusal."),
     edge: zod.object({
       caller_id: zod
-        .int()
+        .uuid()
         .optional()
         .describe(
           "The calling saved agent; absent when the caller has no saved identity.",
         ),
       caller_name: zod.string().optional(),
-      callee_id: zod.int().optional(),
+      callee_id: zod.uuid().optional(),
       callee_name: zod.string(),
       kind: zod.enum([
         "agent_tool",
@@ -102,7 +102,7 @@ export const DelegationNotice = zod
       .int()
       .optional()
       .describe("How many there were when more than `missing` lists."),
-    grant_id: zod.int().optional(),
+    grant_id: zod.uuid().optional(),
     depth: zod.int().optional(),
     max_depth: zod.int().optional(),
     can_review: zod

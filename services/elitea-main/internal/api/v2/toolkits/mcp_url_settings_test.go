@@ -33,7 +33,7 @@ func TestARemoteMCPIsNotSavedWithoutAURL(t *testing.T) {
 		assertMissingMCPURL(t, created, "create "+settings)
 
 		// An update restating no type is judged by the stored row's type.
-		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 			bytes.NewBufferString(`{"settings": `+settings+`}`))
 		request.Header.Set("Content-Type", "application/json")
 		updated := httptest.NewRecorder()
@@ -66,7 +66,7 @@ func TestATypeOnlyUpdateToARemoteMCPIsJudgedOnTheStoredSettings(t *testing.T) {
 	t.Parallel()
 
 	put := func(repo *defaultsRecordingRepo, body string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(body))
+		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011", bytes.NewBufferString(body))
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
 		newDefaultsRouter(t, repo).ServeHTTP(recorder, request)
@@ -86,7 +86,7 @@ func TestRestatingTheStoredMCPTypeIsNotJudged(t *testing.T) {
 	t.Parallel()
 
 	repo := &defaultsRecordingRepo{storedType: "mcp", storedSettings: map[string]any{"url": ""}}
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 		bytes.NewBufferString(`{"name": "renamed", "type": "mcp"}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -118,7 +118,7 @@ func TestAFailedTypeReadDoesNotLetAURLlessMCPThrough(t *testing.T) {
 	t.Parallel()
 
 	repo := &flakyTypeReadRepo{defaultsRecordingRepo: &defaultsRecordingRepo{storedType: "mcp"}}
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(`{"settings": {"url": ""}}`))
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011", bytes.NewBufferString(`{"settings": {"url": ""}}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	newDefaultsRouter(t, repo).ServeHTTP(recorder, request)
@@ -138,7 +138,7 @@ func TestARemoteMCPWithAURLSaves(t *testing.T) {
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
 	// A rename carries no settings and is never judged by them.
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(`{"name": "renamed"}`))
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011", bytes.NewBufferString(`{"name": "renamed"}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

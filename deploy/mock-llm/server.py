@@ -72,6 +72,15 @@ PER-REQUEST MODES, SELECTED BY THE PROMPT (see `_script_for`):
   [[mock:wrong_model]] emit a Responses start event with the wrong model identity.
   [[mock:request_growth]] emit a bounded 512 KiB output-limited continuation prefix.
   [[mock:cached_usage]] report fixed cache and reasoning usage for accounting tests.
+  [[mock:pipeline_draft]] answer a Build with AI pipeline draft with a fixed, valid
+                      pipeline of one llm node that reads one project secret
+                      (`PIPELINE_DRAFT_REPLY`), so the browser journey can
+                      review, accept and apply it. The project must hold the
+                      secret `autotest_draft_secret`.
+  [[mock:console_answer]]
+                      answer with a fixed text that carries an outside image, an outside link,
+                      an HTML image and a link to a console page (the console assistant's
+                      panel draws only the last one as a link).
   [[mock:slow]]       stream a long, scripted reply one word at a time with a
                       per-chunk delay, so a test can act while the turn is
                       still open (press Stop, navigate away, drop the stream).
@@ -166,7 +175,27 @@ CHUNK_DELAY_SECONDS = float(os.environ.get("MOCK_LLM_CHUNK_DELAY_MS", "0")) / 10
 # `apps/elitea-web/e2e/streaming/chat.*.spec.ts`; changing one without the
 # other leaves a spec waiting for a behaviour nothing produces.
 SLOW_MARKER = "[[mock:slow]]"
+PIPELINE_DRAFT_MARKER = "[[mock:pipeline_draft]]"
+# The answer to a Build with AI pipeline draft (ADR-0037 amendment 1): the model's
+# structured document, which the server turns into YAML. One llm node that reads
+# one secret, so the review has one item to read and accept. Not a code node: a
+# stack with no code sandbox, such as the browser journeys', refuses one. The Go test
+# `TestTheMockModelsPipelineDraftReplyIsAValidDraft` reads this text from here and
+# runs it through the real Build route, so it cannot drift from the validator.
+PIPELINE_DRAFT_REPLY = r'''{"state":{"text":{"type":"str","value":"hello"},"summary":{"type":"str"}},"entry_point":"autotest_draft_probe","nodes":[{"id":"autotest_draft_probe","type":"llm","input":["text"],"input_mapping":{"system":{"type":"fixed","value":"Use the token {{secret.autotest_draft_secret}}."},"task":{"type":"fstring","value":"Text: {text}"},"chat_history":{"type":"fixed","value":[]}},"output":["summary"],"transition":"END"}]}'''
 ASK_USER_MARKER = "[[mock:ask_user]]"
+# `[[mock:console_answer]]` — answer with a fixed text that carries what a model led by
+# outside text could write: an image and a link to another host, an HTML image, and a
+# link to a page of the console. The console assistant's panel must draw only the last
+# as a link (`apps/elitea-web/e2e/streaming/chat.console-assistant.spec.ts`). The hosts
+# are reserved names (`.invalid`), so a request to one can only be the panel's fault.
+CONSOLE_ANSWER_MARKER = "[[mock:console_answer]]"
+CONSOLE_ANSWER_REPLY = (
+    "Here is the chart ![chart](https://assistant-outside.invalid/chart.png) "
+    "and the report [open the report](https://assistant-outside.invalid/report) "
+    '<img src="https://assistant-outside.invalid/pixel.png"> '
+    "and the page [Budgets](/console/budgets). CONSOLE_ANSWER_END"
+)
 # `[[mock:call_tool <operationId>]]` — answer with a CALL to one operation of
 # the TOOL API this same process serves under /tool (see TOOL_* below), then —
 # once the tool result comes back — with a normal answer quoting it.
@@ -953,6 +982,10 @@ def _script_for(messages: list[dict]) -> _ChatScript:
     user_text = _last_user_text(messages)
     prompt = user_text or ""
 
+    if PIPELINE_DRAFT_MARKER in prompt:
+        return _ChatScript(PIPELINE_DRAFT_REPLY, None, 0, "pipeline_draft")
+    if CONSOLE_ANSWER_MARKER in prompt:
+        return _ChatScript(CONSOLE_ANSWER_REPLY, None, CHUNK_DELAY_SECONDS, "console_answer")
     if "[[mock:request_growth]]" in prompt:
         prefix = "BYTE_GROWTH_PARTIAL\n"
         return _ChatScript(prefix + "X" * (512 * 1024 - len(prefix)), None, 0, "request_growth", "length")

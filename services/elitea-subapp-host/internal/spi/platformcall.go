@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -100,35 +99,27 @@ func JSONNumber(value any) float64 {
 // JSONInt is JSONNumber as an integer count.
 func JSONInt(value any) int64 { return int64(JSONNumber(value)) }
 
-// JSONToolkitIDs reads a JSON list of integer ids (numbers or digit strings), in
-// order, skipping what is not an id.
+// JSONToolkitIDs reads a JSON list of canonical toolkit GUIDs, in order,
+// skipping what is not one (a number, other text, the nil GUID).
 func JSONToolkitIDs(value any) []objectids.ToolkitID {
 	entries, _ := value.([]any)
 	var ids []objectids.ToolkitID
 	for _, entry := range entries {
-		if id, ok := JSONID(entry); ok {
-			ids = append(ids, objectids.ToolkitIDFromInt64(id))
+		if id, ok := JSONToolkitID(entry); ok {
+			ids = append(ids, id)
 		}
 	}
 	return ids
 }
 
-// JSONID reads one integer id: a JSON number or a string of digits.
-func JSONID(value any) (int64, bool) {
-	switch v := value.(type) {
-	case float64:
-		return int64(v), true
-	case int:
-		return int64(v), true
-	case int32:
-		return int64(v), true
-	case int64:
-		return v, true
-	case string:
-		id, err := strconv.ParseInt(v, 10, 64)
-		return id, err == nil
+// JSONToolkitID reads one toolkit id: a JSON string with a canonical GUID.
+func JSONToolkitID(value any) (objectids.ToolkitID, bool) {
+	text, ok := value.(string)
+	if !ok {
+		return objectids.ToolkitID{}, false
 	}
-	return 0, false
+	id, err := objectids.ParseToolkitID(text)
+	return id, err == nil && id.Valid()
 }
 
 // resultTruthy is Python truthiness for the `success` field of an engine

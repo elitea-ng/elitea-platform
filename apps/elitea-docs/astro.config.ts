@@ -32,7 +32,7 @@ const TOPIC_ICONS: Record<string, string> = {
   Guides: 'document',
   Integrations: 'puzzle',
   Deployment: 'seti:docker',
-  Admin: 'setting',
+  Console: 'setting',
 };
 
 function pageItem(slug: string, label: string): SidebarItem {

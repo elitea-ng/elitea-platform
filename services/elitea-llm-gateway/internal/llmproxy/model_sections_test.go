@@ -285,7 +285,7 @@ func TestModelSections_StatementBindsEveryPairInDeclaredOrder(t *testing.T) {
 		t.Fatalf("got %d model statements, want 1", len(models))
 	}
 	sql := models[0]
-	for _, want := range []string{"unnest($1::text[], $2::text[])", "WITH ORDINALITY", "ORDER BY s.ord, c.id"} {
+	for _, want := range []string{"unnest($1::text[], $2::text[])", "WITH ORDINALITY", "ORDER BY s.ord, c.seq"} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("statement is missing %q:\n%s", want, sql)
 		}

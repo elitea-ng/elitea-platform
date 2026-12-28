@@ -45,6 +45,8 @@ func TestSharedMigration0158CreatesTheFeedbackTableOnAFreshInstall(t *testing.T)
 		"id:integer:NO", "user_id:integer:NO", "referrer:character varying:YES",
 		"description:text:NO", "rating:integer:NO", "user_agent:character varying:YES",
 		"created_at:timestamp without time zone:NO", "project_id:integer:YES",
+		// shared 0435: the GUID of the feedback, at the end.
+		"uuid:uuid:NO",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("columns = %v, want %v", got, want)

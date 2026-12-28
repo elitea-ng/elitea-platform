@@ -21,6 +21,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 )
 
 //go:embed administration_surface.txt
@@ -57,7 +59,7 @@ func AdministrationSurface() []string {
 // call it, so the mode is named here and not in the middleware.
 func ActionsForRequest(method, pattern string, param func(string) string) []Action {
 	pattern = RoutePattern(pattern)
-	if strings.Contains(pattern, "{mode}") && param("mode") != ModeAdministration {
+	if strings.Contains(pattern, "{mode}") && consolemode.OfURL(param("mode")) != ModeAdministration {
 		return nil
 	}
 	return ActionTable().Route(method, pattern)
@@ -77,7 +79,20 @@ func OnAdministrationSurface(method, pattern string, param func(string) string) 
 		return false
 	}
 	if strings.Contains(pattern, "{mode}") {
-		return param != nil && param("mode") == ModeAdministration
+		return param != nil && consolemode.OfURL(param("mode")) == ModeAdministration
 	}
 	return true
+}
+
+// SealedSessionEndRoute reports whether a request of method, routed to
+// pattern, is the one route OFF the administration surface that a sealed
+// session may call: POST /api/v2/console/access/elevations/{elevationID}/end,
+// "End now" of the break-glass banner. The sealed cookie is read there so
+// the session can end the elevation it runs on; the handler refuses every
+// other elevation (ElevationEndRequest.SealedSessionRef), and the route is
+// not added to administration_surface.txt, so no other elevation route
+// (start, request, approve, deny, review, acknowledge, the reads) reads the
+// sealed cookie.
+func SealedSessionEndRoute(method, pattern string) bool {
+	return pattern != "" && strings.EqualFold(method, "POST") && RoutePattern(pattern) == ElevationEndPattern
 }

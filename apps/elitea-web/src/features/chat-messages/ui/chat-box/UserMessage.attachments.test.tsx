@@ -41,7 +41,7 @@ function setConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: '/api/v2',
     vite_base_uri: '/',
-    vite_public_project_id: '1',
+    vite_public_project_id: '00000001-0000-4000-8001-000000000000',
   };
   resetConfigForTests();
 }
@@ -63,7 +63,7 @@ const MESSAGE_WITH_ATTACHMENT = {
   messageItems: [
     {
       item_type: 'attachment_message',
-      uuid: 'att-1',
+      id: 'att-1',
       item_details: {
         name: 'report.pdf',
         filepath: '/my-bucket/folder/report.pdf',

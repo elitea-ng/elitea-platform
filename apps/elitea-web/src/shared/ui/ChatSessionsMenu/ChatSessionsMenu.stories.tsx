@@ -4,19 +4,19 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { ChatSessionsMenu, type ChatSessionSummary } from '.';
 
 const current: ChatSessionSummary = {
-  id: '31',
+  id: '00000031-0000-4000-8001-000000000000',
   name: 'Services with no owner',
   updatedAt: 'Today, 10:42',
   resumable: true,
 };
 const earlier: ChatSessionSummary = {
-  id: '27',
+  id: '00000027-0000-4000-8001-000000000000',
   name: 'Databases in the billing area',
   updatedAt: 'Yesterday, 16:05',
   resumable: true,
 };
 const old: ChatSessionSummary = {
-  id: '12',
+  id: '00000012-0000-4000-8001-000000000000',
   name: 'First look at the inventory',
   updatedAt: '2 December',
   resumable: false,
@@ -111,7 +111,7 @@ export const WithoutAName: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(body.getByRole('button', { name: 'Past chats' }));
-    await expect(body.getByTestId('story-session-option')).toHaveTextContent('31');
+    await expect(body.getByTestId('story-session-option')).toHaveTextContent('00000031-0000-4000-8001-000000000000');
   },
 };
 

@@ -28,13 +28,13 @@ import { usePipelineVersionControls } from './usePipelineVersionControls';
  * choosing a version LOADS that version's graph.
  */
 const versions: readonly ApplicationVersionSummary[] = [
-  { id: '1', name: 'base', status: 'draft', agent_type: 'pipeline', created_at: '2026-01-01T00:00:00Z' },
-  { id: '2', name: 'v1', status: 'draft', agent_type: 'pipeline', created_at: '2026-01-02T00:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft', agent_type: 'pipeline', created_at: '2026-01-01T00:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v1', status: 'draft', agent_type: 'pipeline', created_at: '2026-01-02T00:00:00Z' },
 ];
 
 const activeVersion = {
-  id: '1',
-  application_id: '42',
+  id: '00000001-0000-4000-8001-000000000000',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
@@ -77,8 +77,8 @@ function Probe({ readGraphDraft, version = activeVersion, isGraphAdmissible = tr
     values: { name: 'p', description: 'd', version_details: { conversation_starters: ['live starter'] } },
   });
   const state = usePipelineVersionControls({
-    projectId: '9',
-    applicationId: 42,
+    projectId: '00000009-0000-4000-8001-000000000000',
+    applicationId: '00000042-0000-4000-8001-000000000000',
     tab: 'my',
     versions,
     activeVersion: current,
@@ -97,7 +97,7 @@ function Probe({ readGraphDraft, version = activeVersion, isGraphAdmissible = tr
       <span data-testid="save-version-blocked">{String(state.isSaveNewVersionBlocked)}</span>
       <button
         data-testid="switch-active-version"
-        onClick={() => setCurrent({ ...activeVersion, id: '2' })}
+        onClick={() => setCurrent({ ...activeVersion, id: '00000002-0000-4000-8001-000000000000' })}
       >
         switch active version
       </button>
@@ -109,13 +109,13 @@ function Probe({ readGraphDraft, version = activeVersion, isGraphAdmissible = tr
       </button>
       <button
         data-testid="select"
-        onClick={() => state.handleSelectVersion({ id: 2, name: 'v1' })}
+        onClick={() => state.handleSelectVersion({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' })}
       >
         select
       </button>
       <button
         data-testid="saved"
-        onClick={() => state.handleNewVersionSaved({ id: '7' } as ApplicationVersionDetail)}
+        onClick={() => state.handleNewVersionSaved({ id: '00000007-0000-4000-8001-000000000000' } as ApplicationVersionDetail)}
       >
         saved
       </button>
@@ -135,7 +135,7 @@ function captureVersionPuts(): { url: string; body: Record<string, unknown> }[] 
   server.use(
     http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
       puts.push({ url: request.url, body: (await request.json()) as Record<string, unknown> });
-      return HttpResponse.json({ id: '7', application_id: '42', name: 'v2', status: 'draft' }, { status: 200 });
+      return HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'v2', status: 'draft' }, { status: 200 });
     }),
   );
   return puts;
@@ -152,17 +152,17 @@ beforeEach(() => {
 
 describe('usePipelineVersionControls', () => {
   it('switching versions navigates onto the version route, which is what re-seeds the graph', async () => {
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000');
     await userEvent.setup().click(await screen.findByTestId('select'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/2'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000'));
   });
 
   it('deleting the open version leaves for the pipeline default-version route', async () => {
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
     await userEvent.setup().click(await screen.findByTestId('deleted'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000'));
   });
 
   /**
@@ -171,13 +171,13 @@ describe('usePipelineVersionControls', () => {
    */
   it('carries the LIVE graph onto the created version with a PUT aimed at its id', async () => {
     const puts = captureVersionPuts();
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/42/1');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
     await waitFor(() => expect(puts).toHaveLength(1));
     // Aimed at the id the POST just minted (7), not at the version that was open (1).
-    expect(puts[0]?.url).toContain('/version/prompt_lib/9/42/7');
+    expect(puts[0]?.url).toContain('/version/prompt_lib/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000');
     expect(puts[0]?.body['instructions']).toBe(liveGraph.instructions);
     const settings = puts[0]?.body['pipeline_settings'] as Record<string, unknown>;
     expect(settings['nodes']).toEqual([{ id: 'LLM_9', position: { x: 120, y: 240 } }]);
@@ -185,7 +185,7 @@ describe('usePipelineVersionControls', () => {
 
     // …and the navigation happens AFTER the carry, so the editor re-seeds
     // from a version that already holds the graph.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
   });
 
   /**
@@ -195,11 +195,11 @@ describe('usePipelineVersionControls', () => {
    */
   it('sends no PUT at all when the flow editor holds nothing to carry', async () => {
     const puts = captureVersionPuts();
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
     expect(puts).toHaveLength(0);
   });
 
@@ -214,7 +214,7 @@ describe('usePipelineVersionControls', () => {
         HttpResponse.json({ error: 'nope' }, { status: 500 }),
       ),
     );
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/42/1');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
@@ -223,7 +223,7 @@ describe('usePipelineVersionControls', () => {
         'The new version was created, but its flow graph could not be copied onto it.',
       ),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
   });
 
   /**
@@ -238,17 +238,17 @@ describe('usePipelineVersionControls', () => {
     // answer `undefined` whether the invalidation happened or not — a test
     // that cannot fail for the right reason.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    const key = getGetApplicationQueryKey('9', 42);
-    queryClient.setQueryData(key, { data: { id: '42', versions: [] } });
+    const key = getGetApplicationQueryKey('00000009-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
+    queryClient.setQueryData(key, { data: { id: '00000042-0000-4000-8001-000000000000', versions: [] } });
 
-    renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/42/1', { queryClient });
+    renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000', { queryClient });
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
     await waitFor(() => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
   });
 
   it('clones the live conversation starters and the pipeline agent_type into the create body', async () => {
-    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1');
+    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
     const body = JSON.parse((await screen.findByTestId('body')).textContent ?? '{}') as Record<string, unknown>;
 
     expect(body['agent_type']).toBe('pipeline');
@@ -263,35 +263,35 @@ describe('usePipelineVersionControls', () => {
    * cannot fail: that absence is exactly why the unit suite never saw this.
    *
    * Red without `disarmUnsavedChangesNavBlocker()` in `finishNewVersion`: the
-   * pathname stays on `/pipelines/my/42/1` with the guard's dialog rendered,
+   * pathname stays on `/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000` with the guard's dialog rendered,
    * asking the user whether to discard the changes that were just persisted.
    */
   it('lands on the created version even while the page has the unsaved-changes guard armed', async () => {
     captureVersionPuts();
     useNavBlockerStore.getState().setBlockNav(true);
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/42/1', {
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000', {
       withNavBlocker: true,
     });
 
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
   });
 
   /**
    * The same disarm on the delete path, where being blocked is worse: the
    * navigation is an ESCAPE from a URL whose version no longer exists.
-   * Red without it: pathname stays `/pipelines/my/42/1`.
+   * Red without it: pathname stays `/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`.
    */
   it('escapes the deleted version even while the unsaved-changes guard is armed', async () => {
     useNavBlockerStore.getState().setBlockNav(true);
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1', {
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000', {
       withNavBlocker: true,
     });
 
     await userEvent.setup().click(await screen.findByTestId('deleted'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000'));
   });
 
   /**
@@ -301,14 +301,14 @@ describe('usePipelineVersionControls', () => {
    */
   it('still blocks an ordinary version switch while the guard is armed', async () => {
     useNavBlockerStore.getState().setBlockNav(true);
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1', {
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000', {
       withNavBlocker: true,
     });
 
     await userEvent.setup().click(await screen.findByTestId('select'));
 
     await waitFor(() => expect(screen.getByTestId('nav-blocker-dialog')).toBeInTheDocument());
-    expect(router.state.location.pathname).toBe('/pipelines/my/42/1');
+    expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
   });
 
   /**
@@ -317,7 +317,7 @@ describe('usePipelineVersionControls', () => {
    * the graph the Save veto had refused.
    */
   it('withholds Save As Version while the live graph is inadmissible, and only that button', async () => {
-    renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} isGraphAdmissible={false} />, '/pipelines/my/42/1');
+    renderPipelinesRoute(<Probe readGraphDraft={() => liveGraph} isGraphAdmissible={false} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     expect(await screen.findByTestId('save-version-blocked')).toHaveTextContent('true');
     // The writer gate is untouched: `canSaveNewVersion` also governs "Delete
@@ -334,11 +334,11 @@ describe('usePipelineVersionControls', () => {
    */
   it('refuses to carry an inadmissible graph onto the created version, and says so', async () => {
     const puts = captureVersionPuts();
-    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => inadmissibleGraph} />, '/pipelines/my/42/1');
+    const { router } = renderPipelinesRoute(<Probe readGraphDraft={() => inadmissibleGraph} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('saved'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/42/7'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/my/00000042-0000-4000-8001-000000000000/00000007-0000-4000-8001-000000000000'));
     expect(puts).toHaveLength(0);
     expect(screen.getByTestId('error')).toHaveTextContent('the runtime would refuse that graph');
   });
@@ -350,7 +350,7 @@ describe('usePipelineVersionControls', () => {
    * dialog too (#147); this proves the banner still gets its copy.
    */
   it('routes a refused version delete into the version bar banner', async () => {
-    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1');
+    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('delete-failed'));
 
@@ -364,7 +364,7 @@ describe('usePipelineVersionControls', () => {
    * stays mounted across every version navigation.
    */
   it('clears a stale version-write banner once the active version changes', async () => {
-    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/42/1');
+    renderPipelinesRoute(<Probe readGraphDraft={() => undefined} />, '/pipelines/my/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('delete-failed'));

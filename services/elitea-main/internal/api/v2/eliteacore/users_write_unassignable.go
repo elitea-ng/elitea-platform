@@ -2,7 +2,7 @@ package eliteacore
 
 // Project roles that no client can assign (#4408).
 //
-// PUT /admin/users/{mode}/{projectID} replaces the whole role set of a member.
+// PUT /console/users/{mode}/{projectID} replaces the whole role set of a member.
 // The roles an administrator can pick are the project's own; the internal
 // `system` role is defined in every project but is offered to nobody. A client
 // that sends only the roles it offers used to remove it. The write now keeps
@@ -11,8 +11,9 @@ package eliteacore
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,7 +25,7 @@ import (
 var unassignableProjectRoleNames = []string{"system"}
 
 // unassignableProjectRoleIDs are the ids of the project's unassignable roles.
-func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) ([]int, error) {
+func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) ([]objectids.RoleID, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT id FROM auth_core__project_role WHERE project_id = $1 AND name = ANY($2::text[])`,
 		projectID, unassignableProjectRoleNames)
@@ -32,9 +33,9 @@ func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID object
 		return nil, err
 	}
 	defer rows.Close()
-	ids := []int{}
+	ids := []objectids.RoleID{}
 	for rows.Next() {
-		var id int
+		var id objectids.RoleID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -48,13 +49,13 @@ func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID object
 // now. It reads in tx, under the role-writes lock, so the held set cannot
 // change before the write.
 func keepUnassignableRoles(
-	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs, assignable, reserved []int,
-) (map[int][]int, error) {
-	finals := make(map[int][]int, len(userIDs))
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs []objectids.UserID, assignable, reserved []objectids.RoleID,
+) (map[objectids.UserID][]objectids.RoleID, error) {
+	finals := make(map[objectids.UserID][]objectids.RoleID, len(userIDs))
 	for _, userID := range userIDs {
 		final := slices.Clone(assignable)
 		if len(reserved) > 0 {
-			held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []int{userID})
+			held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []objectids.UserID{userID})
 			if err != nil {
 				return nil, err
 			}

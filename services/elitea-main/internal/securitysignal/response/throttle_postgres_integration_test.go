@@ -12,7 +12,7 @@ package response_test
 import (
 	"context"
 	"errors"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -145,7 +145,7 @@ func TestEarlyEndHappensOnce(t *testing.T) {
 	if _, err := f.engine.End(context.Background(), views[0].ID, operator); !errors.Is(err, response.ErrEnded) {
 		t.Fatalf("second end: %v, want ErrEnded", err)
 	}
-	if _, err := f.engine.End(context.Background(), views[0].ID+1000, operator); !errors.Is(err, response.ErrNotFound) {
+	if _, err := f.engine.End(context.Background(), objectids.V4FromTestNumber[objectids.ObjectID](1000), operator); !errors.Is(err, response.ErrNotFound) {
 		t.Fatalf("unknown end: %v, want ErrNotFound", err)
 	}
 	if f.governanceRows(user) != 0 || f.restrictionSignals("observed") != 1 || f.restrictionAudits(response.AuditActionEnded) != 1 {
@@ -179,7 +179,7 @@ func TestAffectedPersonIsNeverThrottled(t *testing.T) {
 	affected := uuid.NewString()
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
 		_, _, err := f.ing.WriteDerived(context.Background(), tx, securitysignal.Derived{
-			EventID: affected, Time: f.clock.Now(), Type: fixtureRule, ProjectID: 7,
+			EventID: affected, Time: f.clock.Now(), Type: fixtureRule, ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
 			SubjectType: "user", Subject: surrogate, SubjectAffected: true,
 			Count: 3, FirstSeen: f.clock.Now(), LastSeen: f.clock.Now(), Contributing: contributors,
 		})
@@ -254,7 +254,7 @@ func TestErasedPersonIsNotThrottledAndTheEraseEndsTheThrottle(t *testing.T) {
 	}
 	eraser := securitysignal.NewEraser(securitysignal.ErasureConfig{})
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
-		out, err := eraser.EraseUsers(context.Background(), tx, []int64{user})
+		out, err := eraser.EraseUsers(context.Background(), tx, []objectids.UserID{user})
 		if err == nil && out.ResponsesEnded != 1 {
 			t.Errorf("erasure ended %d responses, want 1", out.ResponsesEnded)
 		}
@@ -277,7 +277,7 @@ func TestErasedPersonIsNotThrottledAndTheEraseEndsTheThrottle(t *testing.T) {
 	other := f.user("erased-later@example.com")
 	f.fire(other, securitysignal.OriginServer, securitysignal.OriginServer, securitysignal.OriginServer)
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
-		_, err := eraser.EraseUsers(context.Background(), tx, []int64{other})
+		_, err := eraser.EraseUsers(context.Background(), tx, []objectids.UserID{other})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -336,13 +336,13 @@ CREATE TRIGGER refuse_delete BEFORE DELETE ON gateway.governance_config FOR EACH
 
 // writeDerived writes a derived signal of the fixture rule with userID as
 // subject over contributors, the way the evaluator writes one.
-func writeDerived(t *testing.T, f *fixture, userID int64, contributors []string) string {
+func writeDerived(t *testing.T, f *fixture, userID objectids.UserID, contributors []string) string {
 	t.Helper()
 	id := uuid.NewString()
 	s := surrogate(t, f, userID)
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
 		_, _, err := f.ing.WriteDerived(context.Background(), tx, securitysignal.Derived{
-			EventID: id, Time: f.clock.Now(), Type: fixtureRule, ProjectID: 7, SubjectType: "user", Subject: s,
+			EventID: id, Time: f.clock.Now(), Type: fixtureRule, ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7), SubjectType: "user", Subject: s,
 			Count: int64(len(contributors)), FirstSeen: f.clock.Now(), LastSeen: f.clock.Now(), Contributing: contributors,
 		})
 		if err != nil {
@@ -367,7 +367,7 @@ VALUES ($1, encode(sha256(convert_to($2, 'UTF8')), 'hex'), $3, $3, $4, $2::uuid,
 	return err
 }
 
-func surrogate(t *testing.T, f *fixture, userID int64) string {
+func surrogate(t *testing.T, f *fixture, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
@@ -409,7 +409,7 @@ func TestFailingStartDoesNotHoldBackTheNextSignals(t *testing.T) {
 	f.bind(`{"throttle_user": {}}`)
 	if _, err := f.pool.Exec(context.Background(), `
 CREATE FUNCTION pg_temp_refuse_one() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN IF NEW.target_user_id = `+strconv.FormatInt(blocked, 10)+` THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$;
+BEGIN IF NEW.target_user_id = '`+blocked.String()+`'::uuid THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER refuse_one BEFORE INSERT ON elitea_runtime.security_signal_responses
     FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse_one();`); err != nil {
 		t.Fatal(err)

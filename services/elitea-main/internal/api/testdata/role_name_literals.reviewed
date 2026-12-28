@@ -90,7 +90,7 @@ internal/api/gateway/metered_prices.go | const upsertMeteredPriceSQL | sql:admin
 internal/api/v2/admin/roles.go | var retiredPermissions | literal:admin | 1 | unrelated | A retired permission string, not a role.
 internal/api/v2/secrets/admin.go | const adminVaultKey | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/infra/storage/postgres_secret_vault.go | const currentAdminVaultID | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
-internal/infra/db/repos/model_default.go | func (CurrentSecretVaultRepository).ClearCurrentModelDefault | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
+internal/idforms/idforms.go | const AdminVaultRowID | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/infra/db/repos/secret_vault.go | func (CurrentSecretVaultRepository).MutateAdmin | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/nativeauth/store.go | const ReasonAdmin | literal:admin | 1 | unrelated | The revocation reason of a device session an administrator revoked.
 
@@ -105,3 +105,5 @@ internal/scimdirectory/admin_role_options.go | func classifyOption | const:admin
 internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.
 internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:admin | 1 | kept | ADR-0059 decision 8 rates access.admin_role_changed high for "an administrator role": the two names, by decision, matched in the administration mode against the role names an admin.access.changed event carries. It decides a severity, never access.
 internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:super_admin | 1 | kept | As above: the two names, by decision; a severity, never access.
+internal/api/v2/pipelinetriggers/webhook_store.go | func notifyWebhookSuspended | sql:admin | 1 | kept | ADR-0069 decision 7: names who is told that a webhook was suspended (the project owner and the project role admin). It decides no access; a person who lacks the role gets no notice and loses nothing.
+internal/api/v2/pipelinetriggers/webhook_store.go | func notifyWebhookSuspended | sql:super_admin | 1 | kept | As above, for super_admin.

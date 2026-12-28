@@ -3,10 +3,8 @@ package repos
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -29,8 +27,8 @@ import (
 type ApplicationToolReference struct {
 	ToolID        objectids.ToolkitID
 	Name          string
-	ApplicationID string
-	VersionID     string
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
 // relationReader is satisfied by both *pgxpool.Pool and pgx.Tx.
@@ -87,11 +85,11 @@ func legacyApplicationToolsExists(ctx context.Context, q compositionReader, sche
 // `entity_tool_mapping`, what this service writes) first, then — on a
 // legacy-migrated tenant only — the rows the legacy runtime left in
 // `application_tools`.
-func ListApplicationToolReferences(ctx context.Context, q relationReader, schema, parentVersionID string) ([]ApplicationToolReference, error) {
+func ListApplicationToolReferences(ctx context.Context, q relationReader, schema string, parentVersionID objectids.ApplicationVersionID) ([]ApplicationToolReference, error) {
 	return listApplicationToolReferences(ctx, pgxReader{q}, schema, parentVersionID)
 }
 
-func listApplicationToolReferences(ctx context.Context, q compositionReader, schema, parentVersionID string) ([]ApplicationToolReference, error) {
+func listApplicationToolReferences(ctx context.Context, q compositionReader, schema string, parentVersionID objectids.ApplicationVersionID) ([]ApplicationToolReference, error) {
 	rows, err := q.Query(ctx, fmt.Sprintf(`
 		SELECT tool.id, tool.name,
 		       COALESCE(tool.settings->>'application_id', ''),
@@ -101,7 +99,7 @@ func listApplicationToolReferences(ctx context.Context, q compositionReader, sch
 		WHERE mapping.entity_version_id = $1
 		  AND mapping.entity_type = 'agent'
 		  AND tool.type = 'application'
-		ORDER BY tool.id`, ApplicationToolSettingsVersionSQL, schema, schema), parentVersionID)
+		ORDER BY tool.created_at, tool.id`, ApplicationToolSettingsVersionSQL, schema, schema), parentVersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,9 +107,12 @@ func listApplicationToolReferences(ctx context.Context, q compositionReader, sch
 	var refs []ApplicationToolReference
 	for rows.Next() {
 		var ref ApplicationToolReference
-		if err := rows.Scan(&ref.ToolID, &ref.Name, &ref.ApplicationID, &ref.VersionID); err != nil {
+		var applicationID, versionID string
+		if err := rows.Scan(&ref.ToolID, &ref.Name, &applicationID, &versionID); err != nil {
 			return nil, err
 		}
+		ref.ApplicationID = mustGUIDText[objectids.ApplicationID](applicationID)
+		ref.VersionID = mustGUIDText[objectids.ApplicationVersionID](versionID)
 		refs = append(refs, ref)
 	}
 	if err := rows.Err(); err != nil {
@@ -136,9 +137,12 @@ func listApplicationToolReferences(ctx context.Context, q compositionReader, sch
 	defer legacyRows.Close()
 	for legacyRows.Next() {
 		var ref ApplicationToolReference
-		if err := legacyRows.Scan(&ref.ToolID, &ref.Name, &ref.ApplicationID, &ref.VersionID); err != nil {
+		var applicationID, versionID string
+		if err := legacyRows.Scan(&ref.ToolID, &ref.Name, &applicationID, &versionID); err != nil {
 			return nil, err
 		}
+		ref.ApplicationID = mustGUIDText[objectids.ApplicationID](applicationID)
+		ref.VersionID = mustGUIDText[objectids.ApplicationVersionID](versionID)
 		refs = append(refs, ref)
 	}
 	return refs, legacyRows.Err()
@@ -206,7 +210,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 		SELECT version.application_id, version.id, COALESCE(app.name, ''), COALESCE(version.agent_type, ''),
 		       CASE WHEN version.agent_type = 'pipeline' AND octet_length(COALESCE(version.instructions, '')) <= $3
 		            THEN COALESCE(version.instructions, '') ELSE '' END
-		FROM unnest($1::bigint[], $2::bigint[]) AS wanted(application_id, version_id)
+		FROM unnest($1::uuid[], $2::uuid[]) AS wanted(application_id, version_id)
 		JOIN %s.application_versions AS version
 		  ON version.id = wanted.version_id AND version.application_id = wanted.application_id
 		JOIN %s.applications AS app ON app.id = version.application_id
@@ -215,7 +219,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 	if err != nil {
 		return fmt.Errorf("composition: read versions: %w", err)
 	}
-	found := map[int64]applicationcomposition.Identity{}
+	found := map[objectids.ApplicationVersionID]applicationcomposition.Identity{}
 	for rows.Next() {
 		var id applicationcomposition.Identity
 		var name, agentType, instructions string
@@ -229,7 +233,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 			version.AgentNodes, version.StaticPause, version.ParallelNode, version.LLMBranches = applicationcomposition.ReadPipeline(instructions)
 		}
 		s.cache[id] = cachedVersion{version: version, ok: true}
-		found[id.VersionID.Int64()] = id
+		found[id.VersionID] = id
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -238,7 +242,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 	if len(found) == 0 {
 		return nil
 	}
-	parents := make([]int64, 0, len(found))
+	parents := make([]objectids.ApplicationVersionID, 0, len(found))
 	for versionID := range found {
 		parents = append(parents, versionID)
 	}
@@ -270,10 +274,10 @@ func (s *CompositionSource) Parents(ctx context.Context, ids []applicationcompos
 	}
 	children := make([]string, 0, len(ids))
 	for _, id := range ids {
-		children = append(children, strconv.FormatInt(id.VersionID.Int64(), 10))
+		children = append(children, id.VersionID.String())
 	}
 	sql := fmt.Sprintf(`
-		SELECT DISTINCT version.application_id::bigint, version.id::bigint
+		SELECT DISTINCT version.application_id, version.id
 		FROM %[1]s.entity_tool_mapping AS mapping
 		JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 		JOIN %[1]s.application_versions AS version ON version.id = mapping.entity_version_id
@@ -282,7 +286,7 @@ func (s *CompositionSource) Parents(ctx context.Context, ids []applicationcompos
 	if *s.legacy {
 		sql += fmt.Sprintf(`
 		UNION
-		SELECT version.application_id::bigint, version.id::bigint
+		SELECT version.application_id, version.id
 		FROM %[1]s.application_tools AS tool
 		JOIN %[1]s.application_versions AS version ON version.id = tool.application_version_id
 		WHERE tool.type = 'application' AND %[2]s = ANY($1::text[])`, s.schema, ApplicationToolSettingsVersionSQL)
@@ -304,15 +308,15 @@ func (s *CompositionSource) Parents(ctx context.Context, ids []applicationcompos
 		return nil, fmt.Errorf("composition: read parents: %w", err)
 	}
 	slices.SortFunc(parents, func(a, b applicationcomposition.Identity) int {
-		return cmp.Or(cmp.Compare(a.VersionID, b.VersionID), cmp.Compare(a.ApplicationID, b.ApplicationID))
+		return cmp.Or(a.VersionID.Compare(b.VersionID), a.ApplicationID.Compare(b.ApplicationID))
 	})
 	return parents, nil
 }
 
 // attachments answers the agents and pipelines attached to each parent
 // version, in the order ListApplicationToolReferences gives them. A reference
-// whose ids are not numbers cannot be built and is left out.
-func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (map[int64][]applicationcomposition.Attachment, error) {
+// whose ids are not GUIDs cannot be built and is left out.
+func (s *CompositionSource) attachments(ctx context.Context, parents []objectids.ApplicationVersionID) (map[objectids.ApplicationVersionID][]applicationcomposition.Attachment, error) {
 	if s.legacy == nil {
 		legacy, err := legacyApplicationToolsExists(ctx, s.q, s.schema)
 		if err != nil {
@@ -320,7 +324,7 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 		}
 		s.legacy = &legacy
 	}
-	byParent := map[int64][]applicationcomposition.Attachment{}
+	byParent := map[objectids.ApplicationVersionID][]applicationcomposition.Attachment{}
 	read := func(sql string) error {
 		rows, err := s.q.Query(ctx, sql, parents)
 		if err != nil {
@@ -328,43 +332,42 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var parent int64
+			var parent objectids.ApplicationVersionID
 			var toolID objectids.ToolkitID
 			var name, applicationID, versionID string
 			if err := rows.Scan(&parent, &toolID, &name, &applicationID, &versionID); err != nil {
 				return err
 			}
-			childApplication, appErr := strconv.ParseInt(applicationID, 10, 64)
-			childVersion, versionErr := strconv.ParseInt(versionID, 10, 64)
-			if appErr != nil || versionErr != nil {
+			childApplication, childVersion := mustGUIDText[objectids.ApplicationID](applicationID), mustGUIDText[objectids.ApplicationVersionID](versionID)
+			if !childApplication.Valid() || !childVersion.Valid() {
 				continue
 			}
 			byParent[parent] = append(byParent[parent], applicationcomposition.Attachment{
 				Alias:    name,
-				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(childApplication), VersionID: objectids.ApplicationVersionIDFromInt64(childVersion)},
+				Identity: applicationcomposition.Identity{ApplicationID: childApplication, VersionID: childVersion},
 			})
 		}
 		return rows.Err()
 	}
 	if err := read(fmt.Sprintf(`
-		SELECT mapping.entity_version_id::bigint, tool.id, tool.name,
+		SELECT mapping.entity_version_id, tool.id, tool.name,
 		       COALESCE(tool.settings->>'application_id', ''), COALESCE(%s, '')
 		FROM %s.entity_tool_mapping AS mapping
 		JOIN %s.elitea_tools AS tool ON tool.id = mapping.tool_id
-		WHERE mapping.entity_version_id = ANY($1::bigint[])
+		WHERE mapping.entity_version_id = ANY($1::uuid[])
 		  AND mapping.entity_type = 'agent'
 		  AND tool.type = 'application'
-		ORDER BY mapping.entity_version_id, tool.id`, ApplicationToolSettingsVersionSQL, s.schema, s.schema)); err != nil {
+		ORDER BY mapping.entity_version_id, tool.created_at, tool.id`, ApplicationToolSettingsVersionSQL, s.schema, s.schema)); err != nil {
 		return nil, err
 	}
 	if !*s.legacy {
 		return byParent, nil
 	}
 	err := read(fmt.Sprintf(`
-		SELECT tool.application_version_id::bigint, tool.id, tool.name,
+		SELECT tool.application_version_id, tool.id, tool.name,
 		       COALESCE(tool.settings->>'application_id', ''), COALESCE(%s, '')
 		FROM %s.application_tools AS tool
-		WHERE tool.application_version_id = ANY($1::bigint[])
+		WHERE tool.application_version_id = ANY($1::uuid[])
 		  AND tool.type = 'application'
 		ORDER BY tool.application_version_id, tool.id`, ApplicationToolSettingsVersionSQL, s.schema))
 	return byParent, err
@@ -385,12 +388,12 @@ func checkParticipantComposition(ctx context.Context, q relationReader, conversa
 	if entityName != "application" && entityName != "pipeline" {
 		return nil
 	}
-	applicationID, okApplication := positiveInteger(meta["id"])
-	versionID, okVersion := positiveInteger(settings["version_id"])
+	applicationID, okApplication := guidOf[objectids.ApplicationID](meta["id"])
+	versionID, okVersion := guidOf[objectids.ApplicationVersionID](settings["version_id"])
 	if !okApplication || !okVersion {
 		return nil
 	}
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID)}
+	root := applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID}
 	schema, err := participantSchema(ctx, q, conversationSchema, meta["project_id"], root)
 	if err != nil {
 		return err
@@ -417,11 +420,11 @@ func participantSchema(ctx context.Context, q relationReader, conversationSchema
 	if project == nil {
 		return conversationSchema, nil
 	}
-	owner, ok := positiveInteger(project)
+	owner, ok := guidOf[objectids.ProjectID](project)
 	if !ok {
 		return "", errParticipantNotFound
 	}
-	ownerSchema, err := tenantschema.Quote(strconv.FormatInt(owner, 10))
+	ownerSchema, err := tenantschema.Quote(owner.String())
 	if err != nil {
 		return "", errParticipantNotFound
 	}
@@ -441,7 +444,7 @@ func participantSchema(ctx context.Context, q relationReader, conversationSchema
 	if member {
 		return ownerSchema, nil
 	}
-	if owner != int64(publicproject.ID()) {
+	if owner != publicproject.ID() {
 		return "", errParticipantNotFound
 	}
 	var published bool
@@ -457,44 +460,22 @@ func participantSchema(ctx context.Context, q relationReader, conversationSchema
 	return ownerSchema, nil
 }
 
-// positiveInteger reads a JSON id: a number, or a decimal string.
-func positiveInteger(value any) (int64, bool) {
-	var parsed int64
-	switch typed := value.(type) {
-	case int:
-		parsed = int64(typed)
-	case int64:
-		parsed = typed
-	case int32:
-		parsed = int64(typed)
-	case float64:
-		if typed != float64(int64(typed)) {
-			return 0, false
-		}
-		parsed = int64(typed)
-	case json.Number:
-		number, err := typed.Int64()
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	case string:
-		number, err := strconv.ParseInt(typed, 10, 64)
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	default:
-		return 0, false
+// guidOf reads a JSON id: the canonical text of a GUID. A number, other text
+// and the nil GUID are not an id.
+func guidOf[T ~[16]byte](value any) (T, bool) {
+	text, ok := value.(string)
+	if !ok {
+		var zero T
+		return zero, false
 	}
-	return parsed, parsed > 0
+	return objectids.Param[T](text)
 }
 
 // checkStartComposition refuses a run whose stored composition breaks a bound
 // (FU-244, PLAN §8.8) with the typed composition refusal, read in the start's
 // own project transaction.
 func checkStartComposition(ctx context.Context, q sqlExecutor, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))}
+	root := applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID}
 	err := applicationcomposition.Check(ctx, newCompositionSource(q, schema), root, nil)
 	if applicationcomposition.Refusal(err) != nil {
 		return applicationcomposition.AtStart(err)

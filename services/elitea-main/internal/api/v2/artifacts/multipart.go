@@ -97,7 +97,7 @@ func (h *Handler) multipartObjectRef(w http.ResponseWriter, r *http.Request, pro
 		h.writeInternal(w, r, "get grant bucket", err)
 		return storage.ObjectRef{}, repos.BucketRow{}, false
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucketRow.Name, grant.Key)
+	ref, err := storage.NewObjectRef(projectID.String(), bucketRow.Name, grant.Key)
 	if err != nil {
 		h.writeInternal(w, r, "build object ref", err)
 		return storage.ObjectRef{}, repos.BucketRow{}, false

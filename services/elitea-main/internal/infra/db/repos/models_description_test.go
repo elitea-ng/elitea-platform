@@ -23,7 +23,7 @@ func TestCurrentModelsRepositoryReadsTheDescriptionTolerantly(t *testing.T) {
 			`{"name":"long","description":"`+strings.Repeat("y", 70)+`"}`),
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(context.Background(), g7Project(7), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestCurrentModelsRepositoryIgnoresTheDescriptionOutsideLLM(t *testing.T) {
 			`{"name":"e","description":"text"}`),
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionEmbedding, false)
+	items, err := repository.List(context.Background(), g7Project(7), configurationapp.CurrentModelSectionEmbedding, false)
 	if err != nil {
 		t.Fatal(err)
 	}

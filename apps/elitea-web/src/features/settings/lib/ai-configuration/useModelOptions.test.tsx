@@ -26,7 +26,7 @@ import { server } from '../../../../test/setup';
 import { useModelOptions } from './useModelOptions';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 
 /**
  * The shape `GET /configurations/models/{projectId}?section=llm` really
@@ -37,23 +37,23 @@ const PROJECT_ID = '1';
 const LLM = {
   total: 3,
   items: [
-    { id: '1_luna', name: 'global.openai.gpt-5.6-luna', display_name: 'GPT-5.6-Luna', project_id: 1, low_tier: true, high_tier: false },
-    { id: '1_terra', name: 'global.openai.gpt-5.6-terra', display_name: 'GPT-5.6-Terra', project_id: 1, low_tier: false, high_tier: true },
-    { id: '1_bare', name: 'gpt-4.1', project_id: 1, low_tier: false, high_tier: false },
+    { id: '1_luna', name: 'global.openai.gpt-5.6-luna', display_name: 'GPT-5.6-Luna', project_id: '00000001-0000-4000-8001-000000000000', low_tier: true, high_tier: false },
+    { id: '1_terra', name: 'global.openai.gpt-5.6-terra', display_name: 'GPT-5.6-Terra', project_id: '00000001-0000-4000-8001-000000000000', low_tier: false, high_tier: true },
+    { id: '1_bare', name: 'gpt-4.1', project_id: '00000001-0000-4000-8001-000000000000', low_tier: false, high_tier: false },
   ],
   default_model_name: 'global.openai.gpt-5.6-luna',
-  default_model_project_id: '1',
+  default_model_project_id: '00000001-0000-4000-8001-000000000000',
   low_tier_default_model_name: 'global.openai.gpt-5.6-luna',
-  low_tier_default_model_project_id: '1',
+  low_tier_default_model_project_id: '00000001-0000-4000-8001-000000000000',
   high_tier_default_model_name: 'global.openai.gpt-5.6-terra',
-  high_tier_default_model_project_id: '1',
+  high_tier_default_model_project_id: '00000001-0000-4000-8001-000000000000',
 };
 
 const EMBEDDING = {
   total: 1,
-  items: [{ id: '1_emb', name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: 1 }],
+  items: [{ id: '1_emb', name: 'text-embedding-3-small', display_name: 'Embedding Small', project_id: '00000001-0000-4000-8001-000000000000' }],
   default_model_name: 'text-embedding-3-small',
-  default_model_project_id: '1',
+  default_model_project_id: '00000001-0000-4000-8001-000000000000',
 };
 
 function mockSections(): void {
@@ -85,9 +85,9 @@ describe('useModelOptions', () => {
 
     await waitFor(() => expect(result.current.modelOptions).toHaveLength(3));
     expect(result.current.modelOptions.map((option) => option.value)).toEqual([
-      'global.openai.gpt-5.6-luna<<>>1',
-      'global.openai.gpt-5.6-terra<<>>1',
-      'gpt-4.1<<>>1',
+      'global.openai.gpt-5.6-luna<<>>00000001-0000-4000-8001-000000000000',
+      'global.openai.gpt-5.6-terra<<>>00000001-0000-4000-8001-000000000000',
+      'gpt-4.1<<>>00000001-0000-4000-8001-000000000000',
     ]);
 
     // The value the section's Default select carries, built the same way the
@@ -130,7 +130,7 @@ describe('useModelOptions', () => {
 
     await waitFor(() => expect(result.current.embeddingModelOptions).toHaveLength(1));
     expect(result.current.embeddingModelOptions[0]).toEqual({
-      value: 'text-embedding-3-small<<>>1',
+      value: 'text-embedding-3-small<<>>00000001-0000-4000-8001-000000000000',
       label: 'Embedding Small',
     });
     // A section the server has nothing for stays empty rather than borrowing

@@ -129,7 +129,7 @@ func newAdapter(t *testing.T, handoffs *fakeHandoffs, objects Objects, threads *
 func idleThread() *fakeThreads {
 	admitted := time.Now()
 	return &fakeThreads{
-		row: workspacehandoff.Handoff{ProjectID: 7, ConversationUUID: conversation, State: workspacestore.StateCloudIdle,
+		row: workspacehandoff.Handoff{ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation, State: workspacestore.StateCloudIdle,
 			Epoch: 2, StateChangedAt: admitted.Add(-time.Minute)},
 		present:   true,
 		execution: Execution{ResponseMessageID: response, ConversationUUID: conversation, AdmittedAt: admitted},
@@ -138,7 +138,7 @@ func idleThread() *fakeThreads {
 }
 
 func claim() workspaceruntime.TurnClaim {
-	return workspaceruntime.TurnClaim{ExecutionID: "exec", Generation: 1, ProjectID: 7, ConversationUUID: conversation}
+	return workspaceruntime.TurnClaim{ExecutionID: "exec", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation}
 }
 
 func TestResolveCloudTurnStartsTheTurnAtClaimWithItsAnswer(t *testing.T) {
@@ -211,7 +211,7 @@ func TestResolveCloudTurnRefusesATurnTheThreadIsNotTheCloudsFor(t *testing.T) {
 
 func TestStoreMapsConflictAndBusyAndChecksTheClaimsBelief(t *testing.T) {
 	handoffs := &fakeHandoffs{running: map[string]workspacehandoff.Handoff{
-		"exec": {ProjectID: 7, ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2, RunningExecutionID: "exec"},
+		"exec": {ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2, RunningExecutionID: "exec"},
 	}}
 	current := cloudSHA
 	request := workspaceruntime.PublishRequest{Kind: "COMPACT", SegmentSHA256: strings.Repeat("a", 64), Bytes: 3, ObjectFormat: "sha1",
@@ -254,7 +254,7 @@ func TestStoreMapsConflictAndBusyAndChecksTheClaimsBelief(t *testing.T) {
 }
 
 func TestFinishIsIdempotentAndReconcileEndsTerminalTurns(t *testing.T) {
-	running := workspacehandoff.Handoff{ProjectID: 7, ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2, RunningExecutionID: "exec"}
+	running := workspacehandoff.Handoff{ProjectID: objectids.ProjectIDFromTestNumber(7), ConversationUUID: conversation, State: workspacestore.StateCloudRunning, Epoch: 2, RunningExecutionID: "exec"}
 	handoffs := &fakeHandoffs{running: map[string]workspacehandoff.Handoff{"exec": running}}
 	threads := idleThread()
 	adapter := newAdapter(t, handoffs, fakeObjects{}, threads)
@@ -275,7 +275,7 @@ func TestFinishIsIdempotentAndReconcileEndsTerminalTurns(t *testing.T) {
 
 func TestPolicyCarriesTheChartResources(t *testing.T) {
 	adapter := newAdapter(t, &fakeHandoffs{}, fakeObjects{}, idleThread())
-	policy, err := adapter.EffectiveCloudPolicy(context.Background(), 7, conversation)
+	policy, err := adapter.EffectiveCloudPolicy(context.Background(), objectids.ProjectIDFromTestNumber(7), conversation)
 	if err != nil || !policy.Enabled || policy.MaxSegmentBytes != 10 || policy.MaxFiles != 3 || policy.TurnWallSeconds != 60 {
 		t.Fatalf("policy = %+v %v", policy, err)
 	}

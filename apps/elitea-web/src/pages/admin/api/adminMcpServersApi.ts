@@ -10,9 +10,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/mcp_prebuilt.go`.
  *
- *   GET    /admin/mcp_prebuilt_servers/administration
- *   PUT    /admin/mcp_prebuilt_servers/administration/{key}
- *   DELETE /admin/mcp_prebuilt_servers/administration/{key}
+ *   GET    /console/mcp_prebuilt_servers/console
+ *   PUT    /console/mcp_prebuilt_servers/console/{key}
+ *   DELETE /console/mcp_prebuilt_servers/console/{key}
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -46,11 +46,12 @@ import {
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { getListToolkitsQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** The catalogue is platform-wide; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const CATALOGUE_URL = `/admin/mcp_prebuilt_servers/${ADMIN_MODE}`;
+const CATALOGUE_URL = `/console/mcp_prebuilt_servers/${ADMIN_MODE}`;
 
 function serverUrl(key: string): string {
   return `${CATALOGUE_URL}/${encodeURIComponent(key)}`;
@@ -110,7 +111,7 @@ async function invalidateCatalogueQueries(queryClient: QueryClient): Promise<voi
   ]);
 }
 
-/** `GET /admin/mcp_prebuilt_servers/administration`. */
+/** `GET /console/mcp_prebuilt_servers/console`. */
 export function useAdminMcpServers(): UseQueryResult<readonly AdminMcpServer[], Error> {
   return useQuery({
     queryKey: adminMcpServerKeys.list(),
@@ -142,7 +143,7 @@ export interface AdminMcpServerDraft {
   readonly enabled: boolean;
 }
 
-/** `PUT /admin/mcp_prebuilt_servers/administration/{key}`. */
+/** `PUT /console/mcp_prebuilt_servers/console/{key}`. */
 export function useSaveAdminMcpServer(): UseMutationResult<void, Error, AdminMcpServerDraft> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -176,7 +177,7 @@ export function useSaveAdminMcpServer(): UseMutationResult<void, Error, AdminMcp
   });
 }
 
-/** `DELETE /admin/mcp_prebuilt_servers/administration/{key}`. */
+/** `DELETE /console/mcp_prebuilt_servers/console/{key}`. */
 export function useDeleteAdminMcpServer(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({

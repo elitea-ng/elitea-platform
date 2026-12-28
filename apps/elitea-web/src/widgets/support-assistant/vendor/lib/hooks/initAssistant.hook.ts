@@ -24,12 +24,12 @@ type TInitAssistantResult = {
   title: string;
   welcomeMessage: string;
   placeholder: string;
-  supportProjectId: number | null;
+  supportProjectId: string | null;
   history: TConversationListItem[];
   lastConversation: TRawConversation | null;
   isLoading: boolean;
   user: {
-    id: number;
+    id: string;
     name: string;
     avatar: string;
   };
@@ -56,7 +56,7 @@ export const useInitAssistant = (props: TInitAssistantProps): TInitAssistantResu
         const mostRecent = items[0];
         if (mostRecent) {
           try {
-            const conversation = await api.getConversation(mostRecent.uuid);
+            const conversation = await api.getConversation(mostRecent.id);
             if (!cancelled) setLastConversation(conversation);
           } catch {
             // last conversation details unavailable — chat will show welcome messages
@@ -89,7 +89,7 @@ export const useInitAssistant = (props: TInitAssistantProps): TInitAssistantResu
     // wire, so a present block with a missing avatar must still yield a usable
     // shape rather than an object with holes in it.
     user: {
-      id: config.user?.id ?? 0,
+      id: config.user?.id ?? '',
       name: config.user?.name ?? 'Guest',
       avatar: config.user?.avatar ?? '',
     },

@@ -24,6 +24,7 @@ import Typography from '@mui/material/Typography';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { adminWritableWhen } from './adminWriteAccess';
 import { useAdminConsole } from './api/adminConsoleApi';
@@ -72,9 +73,9 @@ function Answer({ answer }: { readonly answer: SecuritySignalReidentification })
   return (
     <Alert severity="warning" data-testid="security-signal-reidentify-answer" data-role={answer.role} data-outcome="resolved">
       <Typography variant="bodySmall">
-        {t('pages.admin.securitySignals.reidentify.person', '{{role}}: user {{id}}, {{name}}, {{email}}', {
+        <ShortIds text={t('pages.admin.securitySignals.reidentify.person', '{{role}}: user {{id}}, {{name}}, {{email}}', {
           role: roleLabel(answer.role), id: person.user_id, name: person.display_name ?? unknown, email: person.email ?? unknown,
-        })}
+        })} />
       </Typography>
     </Alert>
   );

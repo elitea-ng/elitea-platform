@@ -6,8 +6,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -25,12 +23,12 @@ const (
 
 type CurrentRegenerationResolveRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentRegenerationResolveRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -40,7 +38,7 @@ func (request CurrentRegenerationResolveRequest) Validate() error {
 type CurrentRegenerationTarget struct {
 	Kind                CurrentRegenerationKind
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	// QuestionIsOwn: the regenerated answer's own turn wrote QuestionID (no
@@ -57,7 +55,7 @@ type CurrentRegenerationTarget struct {
 
 func (target CurrentRegenerationTarget) Validate() error {
 	if (target.Kind != CurrentRegenerationApplication && target.Kind != CurrentRegenerationAdhoc) ||
-		target.TargetParticipantID <= 0 || !validUUID(target.ConversationUUID) ||
+		target.TargetParticipantID.IsZero() || !validUUID(target.ConversationUUID) ||
 		!validUUID(target.QuestionID) ||
 		!validCurrentAgentText(target.UserInput, maxCurrentAgentUserInputBytes) {
 		return ErrUnsupportedCurrentAgentStart
@@ -74,12 +72,12 @@ type CurrentRegenerationResolver interface {
 
 type CurrentRegenerationRequest struct {
 	ProjectID              objectids.ProjectID
-	ActorUserID            int64
+	ActorUserID            objectids.UserID
 	ConversationUUID       string
 	QuestionID             string
 	ResponseMessageID      string
 	RegenerationID         string
-	RequestedParticipantID int64
+	RequestedParticipantID objectids.ParticipantID
 	LLMSettings            json.RawMessage
 	MCPTokens              json.RawMessage
 	// EditedQuestion is the rewritten question this regeneration runs from
@@ -129,8 +127,7 @@ func (edit CurrentRegenerationEdit) Validate() error {
 }
 
 func (request CurrentRegenerationRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 ||
-		request.RequestedParticipantID < 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
 		!validJSONObject(request.LLMSettings) || !validCurrentMCPTokens(request.MCPTokens) ||
@@ -146,9 +143,9 @@ func (request CurrentRegenerationRequest) Validate() error {
 // ownership and reply-edge recheck in the admission transaction.
 type CurrentRegenerateTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	Kind                 CurrentRegenerationKind
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -166,7 +163,7 @@ type CurrentRegenerateTurn struct {
 }
 
 func (turn CurrentRegenerateTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validUUID(turn.ExecutionGeneration) {
 		return ErrInvalidCurrentAgentStart
@@ -176,11 +173,11 @@ func (turn CurrentRegenerateTurn) Validate() error {
 	}
 	switch turn.Kind {
 	case CurrentRegenerationApplication:
-		if turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 {
+		if !turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() {
 			return ErrInvalidCurrentAgentStart
 		}
 	case CurrentRegenerationAdhoc:
-		if turn.ApplicationID != 0 || turn.ApplicationVersionID != 0 {
+		if !turn.ApplicationID.IsZero() || !turn.ApplicationVersionID.IsZero() {
 			return ErrInvalidCurrentAgentStart
 		}
 	default:
@@ -206,7 +203,7 @@ func (service *CurrentApplicationStartService) RegenerateCurrentAgent(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Regenerating agent execution response"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.String("question_id", request.QuestionID),
@@ -235,9 +232,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err := target.Validate(); err != nil ||
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
-		(request.RequestedParticipantID > 0 && target.TargetParticipantID != request.RequestedParticipantID) ||
-		request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
-		target.TargetParticipantID > math.MaxInt32 {
+		(request.RequestedParticipantID.Valid() && target.TargetParticipantID != request.RequestedParticipantID) {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
 
@@ -245,8 +240,8 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	projectID := request.ProjectID.String()
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: projectID, ResourceProjectID: projectID,
@@ -263,7 +258,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Regenerating agent execution response",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", target.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -282,17 +277,10 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 	request CurrentRegenerationRequest,
 	target CurrentRegenerationTarget,
 ) (*runtimev1.AgentExecutionInputV1, *CurrentRegenerateTurn, string, error) {
-	// Narrow the ids once, before the branch, because BOTH arms freeze a version
-	// with them. int64->int32 truncates silently and these address rows, so an
-	// out-of-range value would freeze against a DIFFERENT, valid project rather
-	// than fail. Refusing is the only correct answer: the columns are Postgres
-	// `integer`, so such an id cannot denote a real row.
-	projectID32, ok := narrowRowID(request.ProjectID.Int64())
-	if !ok {
+	if !request.ProjectID.Valid() {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
-	actorUserID32, ok := narrowRowID(request.ActorUserID)
-	if !ok {
+	if !request.ActorUserID.Valid() {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
 	turn := &CurrentRegenerateTurn{
@@ -342,7 +330,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 				VersionDetails: resolved.VersionDetails,
 				InternalTools:  resolved.InternalTools,
 				Delegated:      resolved.DelegatedChild,
@@ -416,17 +404,17 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		if err != nil {
 			return nil, nil, "", err
 		}
-		if err = service.captureAdhocSource(ctx, request.ProjectID.Int64(), request.ActorUserID, &resolved, snapshot); err != nil {
+		if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &resolved, snapshot); err != nil {
 			return nil, nil, "", err
 		}
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
+				ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 				VersionDetails: snapshot,
 			},
 			target.ConversationUUID,
-			0,
+			objectids.ApplicationID{},
 		)
 		if err != nil {
 			return nil, nil, "", err
@@ -465,24 +453,4 @@ func regeneratedQuestionID(target CurrentRegenerationTarget) *string {
 	}
 	id := target.QuestionID
 	return &id
-}
-
-// narrowRowID converts a domain id (int64) to the int32 the freeze request and
-// the sqlc params use, refusing anything the target type cannot hold.
-//
-// Go's int64->int32 conversion is a SILENT TRUNCATION and these ids address
-// rows: 4294967300 becomes 4, so an out-of-range id would not fail — it would
-// freeze a version against a DIFFERENT, valid project. The columns are Postgres
-// `integer`, so a value above MaxInt32 cannot denote a real row and refusing is
-// the only correct answer.
-//
-// The API boundary (positiveCanonicalID) already bounds ids on the way in; this
-// is defence in depth at the point of narrowing, and unlike the boundary check
-// it is local enough for CodeQL's dataflow to see
-// (go/incorrect-integer-conversion).
-func narrowRowID(value int64) (int32, bool) {
-	if value < 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }

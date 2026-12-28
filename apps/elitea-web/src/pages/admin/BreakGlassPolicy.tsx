@@ -4,10 +4,11 @@
  * `break_glass` configuration section).
  *
  * This is the one editor of the section (issue 4200). The Configuration page
- * keeps the section's row, and the row opens the Break-glass page
- * (`./ConfigurationMovedSection`); it mounts no second form. The form is the
- * Configuration page's own, over the one section, so the save, its dangerous
- * action guard and the server's section access are the same.
+ * has no row for it (issue 4788) and the old address opens this page
+ * (`./configurationAnchors`); it mounts no second form. The form is the
+ * shared section form (`./ConfigSectionView`) over the one section, so the
+ * save, its dangerous action guard and the server's section access are the
+ * same.
  */
 import type { ReactNode } from 'react';
 
@@ -26,7 +27,9 @@ function Banners({ state }: { readonly state: AdminConfigurationPageState }): Re
     <>
       {state.saveError === undefined ? null : (
         <Alert severity="error" onClose={state.onDismissError} data-testid="break-glass-policy-error">
-          {state.saveError === 'save' ? t('pages.admin.configuration.error.save', 'Failed to save this section.') : state.saveError}
+          {state.saveError === 'save'
+            ? t('pages.admin.configuration.error.save', 'Failed to save this section.')
+            : state.saveError}
         </Alert>
       )}
       {state.savedAt === undefined ? null : (
@@ -57,7 +60,10 @@ export function BreakGlassPolicy(): ReactNode {
       <Banners state={state} />
       {state.sectionReadOnly ? (
         <Alert severity="info" data-testid="break-glass-policy-view-only">
-          {t('pages.admin.configuration.sectionViewOnly', 'View only. Your roles can see this section but not change it.')}
+          {t(
+            'pages.admin.configuration.sectionViewOnly',
+            'View only. Your roles can see this section but not change it.',
+          )}
         </Alert>
       ) : null}
       {failure === undefined ? null : (

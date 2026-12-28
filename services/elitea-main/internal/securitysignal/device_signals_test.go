@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
 
@@ -48,7 +49,7 @@ func TestDeviceSignalTypeTable(t *testing.T) {
 
 func deviceCommit() localturn.DeviceCommit {
 	return localturn.DeviceCommit{
-		ProjectID: 3, ActorUserID: 42, ExecutionID: "exec-2700", SignalContract: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), ActorUserID: objectids.UserIDFromTestNumber(42), ExecutionID: "exec-2700", SignalContract: 1,
 		Steps: []localturn.DeviceStep{
 			{StepKey: "run-1", Toolkit: "computer", Tool: "computer_type", OutcomeKind: "refused_secure_field", BundleID: "com.Example.Notes"},
 			{StepKey: "run-2", Toolkit: "browser", Tool: "browser_type", OutcomeKind: "refused_secure_field"},
@@ -67,8 +68,8 @@ func TestDeriveDeviceSignals(t *testing.T) {
 	var types []string
 	for _, in := range signals {
 		types = append(types, in.Type)
-		if in.Origin != OriginClient || in.Disposition != DispositionBlocked || in.ProjectID != 3 ||
-			in.ExecutionID != "exec-2700" || in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) {
+		if in.Origin != OriginClient || in.Disposition != DispositionBlocked || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(3)) ||
+			in.ExecutionID != "exec-2700" || in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) {
 			t.Fatalf("signal = %+v", in)
 		}
 		assertNoPlanted(t, in)
@@ -105,8 +106,8 @@ func TestDeriveDeviceSignals(t *testing.T) {
 func TestDeriveDeviceSignalsBelowTheContract(t *testing.T) {
 	for name, mutate := range map[string]func(*localturn.DeviceCommit){
 		"no contract":  func(c *localturn.DeviceCommit) { c.SignalContract = 0 },
-		"no person":    func(c *localturn.DeviceCommit) { c.ActorUserID = 0 },
-		"no project":   func(c *localturn.DeviceCommit) { c.ProjectID = 0 },
+		"no person":    func(c *localturn.DeviceCommit) { c.ActorUserID = objectids.UserID{} },
+		"no project":   func(c *localturn.DeviceCommit) { c.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0)) },
 		"no execution": func(c *localturn.DeviceCommit) { c.ExecutionID = "" },
 	} {
 		commit := deviceCommit()

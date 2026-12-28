@@ -15,12 +15,13 @@ package admin_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"path/filepath"
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -91,11 +92,11 @@ func TestSharedMigrationGrantsTheParityPermissionsToAnExistingDeployment(t *test
 	// four permissions do not.
 	for _, statement := range []string{
 		`CREATE TABLE public.auth_core__role (
-			id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL,
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL,
 			UNIQUE (name, mode))`,
 		`CREATE TABLE public.auth_core__role_permission (
 			id serial PRIMARY KEY,
-			role_id integer NOT NULL REFERENCES public.auth_core__role(id) ON DELETE CASCADE,
+			role_id uuid NOT NULL REFERENCES public.auth_core__role(id) ON DELETE CASCADE,
 			permission varchar(64), UNIQUE (role_id, permission))`,
 		`INSERT INTO public.auth_core__role (name, mode) VALUES
 			('super_admin', 'administration'), ('admin', 'administration'),

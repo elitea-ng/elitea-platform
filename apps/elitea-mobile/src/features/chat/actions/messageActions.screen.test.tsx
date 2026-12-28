@@ -15,8 +15,9 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { copyableTexts, selectableTexts } from '@/test/selectable';
+import { gid } from '@/test/ids';
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -27,8 +28,8 @@ const FEEDBACK = `/elitea_core/message_feedback/prompt_lib/${P}/${CAPTURE.answer
 function installServer(): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: conversationDetail13 });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: conversationDetail13 });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   return server;
 }
@@ -136,16 +137,6 @@ describe('message actions on a captured answer', () => {
     expect(copyableTexts(screen.toJSON())).toEqual([]);
   });
 
-  it('before client contract 1.3 there is no feedback (and no request for it)', async () => {
-    const server = installServer();
-    workspace('1.1');
-    await renderWithQueries(<ThreadScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Answer actions' }));
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Good answer' })).toBeNull();
-    expect(server.requests.some((r) => r.url.pathname.includes('message_feedback'))).toBe(false);
-  });
-
   it('reads the answer aloud on the device, and stops it', async () => {
     installServer();
     workspace('1.3');
@@ -173,8 +164,8 @@ describe('the action row sits under the latest answer only', () => {
     ...conversationDetail13,
     message_count: 4,
     message_groups: [
-      { ...answer, id: 8, reply_to_id: 7, content: 'A newer answer', uuid: '0661c34b-1930-5cfe-9dca-c204d0ed0048', created_at: '2026-10-06 21:00:02.000000', message_items: [{ ...answer.message_items[0], id: 9, item_details: { content: 'A newer answer' } }] },
-      { ...question, id: 7, content: 'And again', uuid: '36f70ef8-6009-411e-b4e3-ad99917eb648', created_at: '2026-10-06 21:00:01.000000', message_items: [{ ...question.message_items[0], id: 8, item_details: { content: 'And again' } }] },
+      { ...answer, id: '0661c34b-1930-5cfe-9dca-c204d0ed0048', reply_to_id: '36f70ef8-6009-411e-b4e3-ad99917eb648', content: 'A newer answer', created_at: '2026-10-06 21:00:02.000000', message_items: [{ ...answer.message_items[0], id: gid(9), item_details: { content: 'A newer answer' } }] },
+      { ...question, id: '36f70ef8-6009-411e-b4e3-ad99917eb648', content: 'And again', created_at: '2026-10-06 21:00:01.000000', message_items: [{ ...question.message_items[0], id: gid(8), item_details: { content: 'And again' } }] },
       answer,
       question,
     ],
@@ -182,7 +173,7 @@ describe('the action row sits under the latest answer only', () => {
 
   function installTwoTurns() {
     const server = installServer();
-    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: twoTurns });
+    server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: twoTurns });
     server.on('GET', `/elitea_core/message_feedback/prompt_lib/${P}/`, { status: 200, body: feedbackEmpty });
   }
 

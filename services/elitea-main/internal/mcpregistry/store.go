@@ -48,8 +48,8 @@ func (s *Store) Save(ctx context.Context, registration Registration) error {
 	if name == "" {
 		return fmt.Errorf("mcpregistry: server name is empty")
 	}
-	if registration.ProjectID <= 0 {
-		return fmt.Errorf("mcpregistry: project id is not positive")
+	if !registration.ProjectID.Valid() {
+		return fmt.Errorf("mcpregistry: project id is not a GUID")
 	}
 	if len(registration.Tools) == 0 {
 		return fmt.Errorf("mcpregistry: server %q published no tools", name)
@@ -74,7 +74,7 @@ func (s *Store) Save(ctx context.Context, registration Registration) error {
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
-	var serverID int64
+	var serverID objectids.ObjectID
 	if err := transaction.QueryRow(ctx, `
 		INSERT INTO elitea_mcp.registered_servers
 			(project_id, name, server_url, server_group, timeout_tools_list, timeout_tools_call)
@@ -137,7 +137,7 @@ func (s *Store) ListForProject(ctx context.Context, projectID objectids.ProjectI
 	if s == nil || s.pool == nil {
 		return nil, ErrNoPool
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil, nil
 	}
 
@@ -159,10 +159,10 @@ func (s *Store) ListForProject(ctx context.Context, projectID objectids.ProjectI
 	defer rows.Close()
 
 	servers := make([]Server, 0)
-	indexByID := make(map[int64]int)
+	indexByID := make(map[objectids.ObjectID]int)
 	for rows.Next() {
 		var (
-			serverID                  int64
+			serverID                  objectids.ObjectID
 			serverName, serverGroup   string
 			listTimeout, callTimeout  int
 			toolName, toolDescription *string

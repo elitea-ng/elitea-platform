@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -16,22 +17,22 @@ func TestApplicationsRepoPostgres_ListReportsSwarmModeOfTheDefaultVersion(t *tes
 	ctx := testContext(t)
 	seedUser(t, pool, 43, "swarm@elitea.ai")
 
-	swarm := createTestApplication(t, repo, "swarm-on", 43, &applications.Version{
+	swarm := createTestApplication(t, repo, "swarm-on", objectids.UserIDFromTestNumber(43), &applications.Version{
 		Name: "base",
 		Meta: map[string]any{"internal_tools": []any{"planner", "swarm"}},
 	})
-	plain := createTestApplication(t, repo, "swarm-off", 43, &applications.Version{
+	plain := createTestApplication(t, repo, "swarm-off", objectids.UserIDFromTestNumber(43), &applications.Version{
 		Name: "base",
 		Meta: map[string]any{"internal_tools": []any{"planner"}},
 	})
-	malformed := createTestApplication(t, repo, "swarm-malformed", 43, &applications.Version{
+	malformed := createTestApplication(t, repo, "swarm-malformed", objectids.UserIDFromTestNumber(43), &applications.Version{
 		Name: "base",
 		Meta: map[string]any{"internal_tools": "swarm"},
 	})
-	later := createTestApplication(t, repo, "swarm-on-a-later-version", 43, &applications.Version{Name: "base"})
+	later := createTestApplication(t, repo, "swarm-on-a-later-version", objectids.UserIDFromTestNumber(43), &applications.Version{Name: "base"})
 	laterVersion, err := repo.CreateVersion(ctx, testProjectID, later.ID, applications.Version{
 		Name:     "v2",
-		AuthorID: 43,
+		AuthorID: objectids.UserIDFromTestNumber(43),
 		Meta:     map[string]any{"internal_tools": []any{"swarm"}},
 	})
 	if err != nil {

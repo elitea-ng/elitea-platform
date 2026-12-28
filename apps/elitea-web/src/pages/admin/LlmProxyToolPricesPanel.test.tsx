@@ -1,6 +1,6 @@
 /**
  * The Tools pricing tab (#1238): the metered operations' per-unit prices,
- * saved through PUT /admin/gateway/metered-prices.
+ * saved through PUT /console/gateway/metered-prices.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
@@ -34,8 +34,8 @@ describe('LlmProxyToolPricesPanel', () => {
   it('lists each operation with its unit and saves an edited price', async () => {
     let saved: unknown;
     server.use(
-      http.get('*/admin/gateway/metered-prices', () => HttpResponse.json(PRICES)),
-      http.put('*/admin/gateway/metered-prices', async ({ request }) => {
+      http.get('*/console/gateway/metered-prices', () => HttpResponse.json(PRICES)),
+      http.put('*/console/gateway/metered-prices', async ({ request }) => {
         saved = await request.json();
         return HttpResponse.json({ ...PRICES.prices[0], price_per_unit_usd: '0.01', price_overridden: true });
       }),
@@ -65,8 +65,8 @@ describe('LlmProxyToolPricesPanel', () => {
   it('shows and sends a sub-micro price as a decimal string, never an exponent', async () => {
     let saved: unknown;
     server.use(
-      http.get('*/admin/gateway/metered-prices', () => HttpResponse.json(PRICES)),
-      http.put('*/admin/gateway/metered-prices', async ({ request }) => {
+      http.get('*/console/gateway/metered-prices', () => HttpResponse.json(PRICES)),
+      http.put('*/console/gateway/metered-prices', async ({ request }) => {
         saved = await request.json();
         return HttpResponse.json({ ...PRICES.prices[2], price_per_unit_usd: '0.0000004' });
       }),
@@ -90,7 +90,7 @@ describe('LlmProxyToolPricesPanel', () => {
   });
 
   it('says every tool call is refused when nothing is priced', async () => {
-    server.use(http.get('*/admin/gateway/metered-prices', () => HttpResponse.json({ currency: 'USD', prices: [] })));
+    server.use(http.get('*/console/gateway/metered-prices', () => HttpResponse.json({ currency: 'USD', prices: [] })));
     renderAdminRoute(<LlmProxyToolPricesPanel />);
 
     expect(await screen.findByTestId('metered-prices-empty')).toBeVisible();

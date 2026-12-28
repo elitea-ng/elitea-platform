@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -34,9 +35,9 @@ func (f *fakeService) ChainState(context.Context) ([]auditexport.ChainBreak, err
 
 func post(t *testing.T, h *Handler, body string, user bool) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodPost, "/api/v2/admin"+ReanchorPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, "/api/v2/console"+ReanchorPath, strings.NewReader(body))
 	if user {
-		r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "12", UserID: "12", CredentialKind: auth.CredentialKindSession}))
+		r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000012", UserID: "00000000-0000-0000-0000-000000000012", CredentialKind: auth.CredentialKindSession}))
 	}
 	w := httptest.NewRecorder()
 	h.Reanchor(w, r)
@@ -51,7 +52,7 @@ func TestReanchorRoutePassesTheActorAndReason(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	if svc.got.ActorUserID != 12 || svc.got.Reason != "restored" || svc.got.AcknowledgedSequence != 9 {
+	if svc.got.ActorUserID != objectids.UserIDFromTestNumber(12) || svc.got.Reason != "restored" || svc.got.AcknowledgedSequence != 9 {
 		t.Fatalf("request %+v", svc.got)
 	}
 	var link Link
@@ -97,7 +98,7 @@ func TestChainStateRouteListsTheBreaks(t *testing.T) {
 	svc := &fakeService{state: []auditexport.ChainBreak{{Stream: "admin_audit", Partition: "0", Status: "broken",
 		BrokenSinceSequence: 4, AcknowledgedAtSequence: &ack}}}
 	w := httptest.NewRecorder()
-	NewHandler(svc).State(w, httptest.NewRequest(http.MethodGet, "/api/v2/admin"+StatePath, nil))
+	NewHandler(svc).State(w, httptest.NewRequest(http.MethodGet, "/api/v2/console"+StatePath, nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}

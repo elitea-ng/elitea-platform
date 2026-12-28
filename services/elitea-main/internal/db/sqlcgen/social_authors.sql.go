@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -24,14 +25,14 @@ JOIN public.auth_core__user AS user_account
     ON user_account.id = assignment.user_id
 LEFT JOIN centry.social_users AS social_user
     ON social_user.user_id = user_account.id
-WHERE assignment.project_id = $1::integer
+WHERE assignment.project_id = $1
   AND user_account.email IS DISTINCT FROM
-      ('system_user_' || $1::integer::text || '@centry.user')
-ORDER BY user_account.id
+      ('system_user_' || $1::uuid::text || '@centry.user')
+ORDER BY user_account.email, user_account.id
 `
 
 type ListCurrentProjectAuthorsRow struct {
-	ID        int32            `db:"id" json:"id"`
+	ID        objectids.UserID `db:"id" json:"id"`
 	Email     *string          `db:"email" json:"email"`
 	Name      *string          `db:"name" json:"name"`
 	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
@@ -39,7 +40,7 @@ type ListCurrentProjectAuthorsRow struct {
 	Avatar    *string          `db:"avatar" json:"avatar"`
 }
 
-func (q *Queries) ListCurrentProjectAuthors(ctx context.Context, projectID int32) ([]ListCurrentProjectAuthorsRow, error) {
+func (q *Queries) ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]ListCurrentProjectAuthorsRow, error) {
 	rows, err := q.db.Query(ctx, listCurrentProjectAuthors, projectID)
 	if err != nil {
 		return nil, err

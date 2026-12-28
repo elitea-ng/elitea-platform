@@ -53,14 +53,12 @@ export const localChildTurnRequestIdempotencyKeyRegExp = new RegExp(
 export const LocalChildTurnRequest = zod
   .object({
     application_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "The nested agent (an `application` tool's `application_id` in the turn's resolved version).",
       ),
     version_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe("Its version (the tool's `application_version_id`)."),
     input: zod
       .string()

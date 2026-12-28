@@ -43,8 +43,8 @@
 import * as zod from "zod";
 
 export const MandateAttachment = zod.object({
-  origin: zod.enum(["pipeline_schedule", "pipeline_trigger", "index_schedule"]),
-  project_id: zod.int(),
+  origin: zod.enum(["pipeline_schedule", "index_schedule"]),
+  project_id: zod.uuid(),
   resource_id: zod
     .string()
     .describe(

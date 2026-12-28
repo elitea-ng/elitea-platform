@@ -9,17 +9,18 @@ import { SyncManager } from '@/sync/syncManager';
 import { conversationDelta, conversationRow, messageDelta, notificationDelta } from '@/sync/__fixtures__/wp6';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { openNodeSqlite } from '@/test/nodeSqlite';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const CONV = '/elitea_core/conversations/prompt_lib/7';
-const NOTIF = '/notifications/notifications/prompt_lib/7';
-const READ = '/elitea_core/conversation_read/prompt_lib/7/41';
-const msgs = (id: number) => `/elitea_core/messages/prompt_lib/7/${id}`;
+const CONV = `/elitea_core/conversations/prompt_lib/${gid(7)}`;
+const NOTIF = `/notifications/notifications/prompt_lib/${gid(7)}`;
+const READ = `/elitea_core/conversation_read/prompt_lib/${gid(7)}/${gid(41)}`;
+const msgs = (id: number) => `/elitea_core/messages/prompt_lib/${gid(7)}/${gid(id)}`;
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'oauth', token: 'elnat_test' });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'info').mockImplementation(() => {});
@@ -41,22 +42,22 @@ describe('conversation activity in the offline copy (contract 1.12)', () => {
     server.on('GET', msgs(41), { status: 200, body: messageDelta([], { next: 'm41-1' }) });
     const running = { activity: { state: 'running', since: '2026-10-21T10:00:00Z' }, last_activity_at: '2026-10-21T10:00:00Z', unread: false };
     server.on('GET', CONV, { status: 200, body: conversationDelta([conversationRow(41, running)], { next: 'c-1' }) });
-    await manager.syncProject(7);
-    expect((await readConversationRows(db, 7, 10, 0)).rows[0]).toMatchObject(running);
+    await manager.syncProject(gid(7));
+    expect((await readConversationRows(db, gid(7), 10, 0)).rows[0]).toMatchObject(running);
 
     // The turn finished elsewhere: the delta re-delivers the row, now unread.
     const finished = { activity: { state: 'idle', since: '2026-10-21T10:05:00Z' }, last_activity_at: '2026-10-21T10:05:00Z', unread: true };
     server.on('GET', CONV, { status: 200, body: conversationDelta([conversationRow(41, finished)], { next: 'c-2' }) });
     server.on('GET', msgs(41), { status: 200, body: messageDelta([], { next: 'm41-2' }) });
-    await manager.syncProject(7);
-    expect((await readConversationRows(db, 7, 10, 0)).rows[0]).toMatchObject(finished);
+    await manager.syncProject(gid(7));
+    expect((await readConversationRows(db, gid(7), 10, 0)).rows[0]).toMatchObject(finished);
 
     // Opened on this device: the read is written into the stored row (and the loaded page).
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['p', 7, 'conversations'], { pages: [{ rows: [conversationRow(41, finished)], total: 1, offset: 0 }], pageParams: [0] });
+    queryClient.setQueryData(['p', gid(7), 'conversations'], { pages: [{ rows: [conversationRow(41, finished)], total: 1, offset: 0 }], pageParams: [0] });
     server.on('PUT', READ, { status: 200, body: { conversation_id: 41, read_at: '2026-10-21T10:06:00Z', unread: false } });
-    expect(await runMarkConversationRead(7, 41, { queryClient, getDb: () => db, client: server.client })).toEqual({ kind: 'read', unread: false });
-    expect((await readConversationRows(db, 7, 10, 0)).rows[0]).toMatchObject({ ...finished, unread: false, name: 'Conversation 41' });
+    expect(await runMarkConversationRead(gid(7), gid(41), { queryClient, getDb: () => db, client: server.client })).toEqual({ kind: 'read', unread: false });
+    expect((await readConversationRows(db, gid(7), 10, 0)).rows[0]).toMatchObject({ ...finished, unread: false, name: 'Conversation 41' });
     queryClient.clear();
   });
 });

@@ -216,7 +216,7 @@ func (t Type) Category() string {
 }
 
 // typeNamePattern is the signal.type pattern of the envelope schema
-// (libs/jsonschema/audit/v1/event.schema.json).
+// (libs/jsonschema/audit/v2/event.schema.json).
 var typeNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 
 // attributeNamePattern is the name of a severity attribute.

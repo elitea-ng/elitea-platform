@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,11 +37,13 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // TriggerConversationSource marks the conversations this package creates.
@@ -88,7 +89,8 @@ var (
 	// answers it with the one 401 refusal; a rotation re-issues the trigger.
 	ErrTriggerKindChanged = errors.New("pipelinetriggers: the version changed kind since the trigger was issued")
 	// ErrRunLimited is an AGENT trigger that already has too many runs in
-	// flight, or started too many in the recent window (agentTriggerAdmissible).
+	// flight, or started too many in the recent window (agentTriggerAdmissible),
+	// and a webhook that has reached one of its limits (webhook_limits.go).
 	ErrRunLimited = errors.New("pipelinetriggers: the trigger has reached its run limit")
 	// ErrInputTooLarge is a body this package refuses before touching storage.
 	ErrInputTooLarge = errors.New("pipelinetriggers: run input is too large")
@@ -201,7 +203,7 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
 //
 // FAIL CLOSED. No resolver means no decision, and no decision must not mean
 // "allowed" for the one capability here that spends money and drives tools.
-func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
+func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	allowed, err := HoldsRunPermission(ctx, h.permissions, projectID, userID)
 	if err != nil || !allowed {
 		return ErrRunForbidden
@@ -219,18 +221,27 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // cannot drift apart. No resolver is no decision, as a resolver error is:
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
-func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID int64) (bool, error) {
+func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
+	return holdsPermission(ctx, permissions, projectID, userID, RunPermission)
+}
+
+// holdsPermission resolves whether userID holds permission in projectID, in
+// RunPermissionMode.
+func holdsPermission(
+	ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID,
+	userID objectids.UserID, permission string,
+) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
 		RunPermissionMode, projectID.String())
 	if err != nil {
 		return false, err
 	}
-	for _, permission := range resolution.Permissions {
-		if permission == RunPermission {
+	for _, held := range resolution.Permissions {
+		if held == permission {
 			return true, nil
 		}
 	}
@@ -249,7 +260,7 @@ func (h *Handler) authorizeRun(ctx context.Context, request runRequest) (context
 	}
 	if request.Authority != nil {
 		ctx = securitycontext.WithRunAuthority(ctx, *request.Authority)
-		if request.Authority.SubjectUserID > 0 {
+		if request.Authority.SubjectUserID.Valid() {
 			request.ActorUserID = request.Authority.SubjectUserID
 			if err := h.authorizeRunIdentity(ctx, request.ProjectID, request.ActorUserID); err != nil {
 				return ctx, request, err
@@ -266,7 +277,10 @@ type runOutcome struct {
 	ConversationUUID  string
 	ResponseMessageID string
 	ApplicationID     objectids.ApplicationID
-	VersionID         objectids.ApplicationVersionID
+	// VersionID is the version the run executed, and ReleaseID the release,
+	// zero when the run executed none (ADR-0069 decision 8).
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
 	// InputSource is `input` or `payload` for an agent run, and empty for a
 	// pipeline run. The inbound audit row records it.
 	InputSource string
@@ -277,7 +291,7 @@ type runRequest struct {
 	ProjectID objectids.ProjectID
 	// ActorUserID is the identity the run executes as: the trigger's creator,
 	// or the schedule's author. Never a value from the request.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	VersionID   objectids.ApplicationVersionID
 	// Input is the text placed in front of the pipeline. It may be empty; a
 	// pipeline started with no input runs its graph from its own entry node,
@@ -302,7 +316,18 @@ type runRequest struct {
 	// TriggerID is the inbound trigger row that admitted this run, and is
 	// zero for a schedule. It is stamped on the conversation, and it is what
 	// the agent run limit counts (agentTriggerAdmissible).
-	TriggerID int64
+	TriggerID objectids.ObjectID
+	// WebhookID is the id of the inbound webhook that admitted this run, and
+	// is empty for a legacy trigger and for a schedule. It takes the place of
+	// TriggerID in the conversation meta and in the run limit.
+	WebhookID string
+	// WebhookOverrides are the limits the webhook sets for itself; the zero
+	// value takes the platform defaults (webhook_limits.go).
+	WebhookOverrides platformconfig.WebhookOverrides
+	// OnApprovalRequired is the webhook's own action at an approval; empty
+	// takes the platform default. A legacy trigger and a schedule leave it
+	// empty and are read from elitea_runtime.unattended_approval_settings.
+	OnApprovalRequired string
 	// TriggerKind is the kind the inbound trigger was issued for. When it is
 	// set, a version of another kind is refused with ErrTriggerKindChanged.
 	TriggerKind string
@@ -311,7 +336,7 @@ type runRequest struct {
 	// this schedule's previous run still streaming" is answerable from the
 	// transcript alone, so no extra column has to be kept in step with the
 	// runtime's own state.
-	ScheduleID int64
+	ScheduleID objectids.ObjectID
 	// Authority is the mandate a governed run runs under (governed.go); nil
 	// with credential governance off. Its subject, when it has one, is the
 	// run identity in place of ActorUserID.
@@ -323,6 +348,19 @@ type runRequest struct {
 	// Resolution is the credential governance mode the mandate check was
 	// made under; nil with credential governance off.
 	Resolution *profile.Resolution
+}
+
+// triggerRef is what the conversation of the run and the run limit know the
+// trigger by: the GUID of a legacy trigger, or the GUID of a webhook. Empty
+// for a schedule.
+func (r runRequest) triggerRef() string {
+	if r.WebhookID != "" {
+		return r.WebhookID
+	}
+	if r.TriggerID.Valid() {
+		return r.TriggerID.String()
+	}
+	return ""
 }
 
 // checkRunInput is the check of a run's caller or stored input, before
@@ -358,6 +396,12 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	if request.TriggerKind != "" && request.TriggerKind != targetKindOf(target) {
 		return runOutcome{}, ErrTriggerKindChanged
 	}
+	// The limits of a webhook (webhook_limits.go): a pipeline has them too.
+	if request.WebhookID != "" {
+		if err := h.webhookAdmissible(ctx, schema, request); err != nil {
+			return runOutcome{}, err
+		}
+	}
 	var variables []agentVariable
 	inputSource := ""
 	if !target.IsPipeline {
@@ -374,12 +418,14 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			inputSource = inputSourcePayload
 		}
 		variables = agentVariables(target.DeclaredVariables, request.Variables)
-		if request.TriggerID != 0 {
-			if err := h.agentTriggerAdmissible(ctx, schema, request.TriggerID); err != nil {
+		// A webhook has its own limits, for both kinds (below); the limit of an
+		// agent trigger stays for the old triggers.
+		if ref := request.triggerRef(); ref != "" && request.WebhookID == "" {
+			if err := h.agentTriggerAdmissible(ctx, schema, ref); err != nil {
 				return runOutcome{}, err
 			}
 		}
-	} else if request.Origin == OriginWebhook {
+	} else if isWebhookOrigin(request.Origin) {
 		var fromPayload bool
 		request.Input, fromPayload = pipelineWebhookInput(request.Input, request.Payload, request.PayloadSource)
 		if fromPayload {
@@ -398,7 +444,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		return runOutcome{}, err
 	}
 
-	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
+	startRequest := agentexecutionapp.CurrentApplicationStartRequest{
 		ProjectID:           request.ProjectID,
 		ActorUserID:         request.ActorUserID,
 		ConversationUUID:    conversationUUID,
@@ -415,7 +461,36 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		// active-user reads do not count ActorUserID as active because this
 		// unattended run executed under their name (legacy issue 6802).
 		TriggerOrigin: executionTriggerOrigin(request.Origin),
-	})
+	}
+	// The grant of the webhook (webhook_grant_admit.go): the run does not ask
+	// only if the stored grant still holds against the world as it is now.
+	// The start admits it again with the frozen toolkits of this very run.
+	var giveBackRun func()
+	startRequest.WebhookGrant, giveBackRun = h.webhookGrantFor(ctx, schema, request, target)
+	// The place the delivery took in the hour is given back when the run does not
+	// start, or starts without the grant, so a sender that retries is not counted
+	// twice.
+	defer func() {
+		if giveBackRun != nil && (startRequest.WebhookGrant == nil || err != nil) {
+			giveBackRun()
+		}
+	}()
+	outcome, err := h.start.StartCurrentApplication(ctx, startRequest)
+	if reason, refused := grantRefusalLapse(err); refused && startRequest.WebhookGrant != nil {
+		// The grant, not the run, was refused. It ends, and the run starts
+		// again as a run that asks.
+		if reason != "" {
+			if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), reason); voidErr != nil {
+				h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "reason", reason, "err", voidErr)
+			}
+		}
+		startRequest.WebhookGrant = nil
+		outcome, err = h.start.StartCurrentApplication(ctx, startRequest)
+	} else if errors.Is(err, safety.ErrExecutionSuspended) && startRequest.WebhookGrant != nil {
+		if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), repos.WebhookGrantLapseAgentSuspended); voidErr != nil {
+			h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "err", voidErr)
+		}
+	}
 	if err != nil {
 		// NOT relabelled as ErrInvalidInput, even when the use case answers
 		// ErrInvalidCurrentAgentStart. Every input refusal that use case can
@@ -454,7 +529,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			"version_id":        target.VersionID,
 			"origin":            request.Origin,
 		})
-		if request.ScheduleID != 0 {
+		if request.ScheduleID.Valid() {
 			h.events.Emit(ctx, projectID, "schedule.fired", map[string]any{
 				"schedule_id":       request.ScheduleID,
 				"execution_id":      outcome.ExecutionID,
@@ -497,12 +572,20 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		}
 	}
 
+	// The version the run executed: the start says so, and the target is what
+	// the caller asked for when it does not (a rollback to an earlier release
+	// makes the two differ).
+	executed := outcome.VersionID
+	if !executed.Valid() {
+		executed = target.VersionID
+	}
 	return runOutcome{
 		ExecutionID:       outcome.ExecutionID,
 		ConversationUUID:  conversationUUID,
 		ResponseMessageID: outcome.ResponseMessageID,
 		ApplicationID:     target.ApplicationID,
-		VersionID:         target.VersionID,
+		VersionID:         executed,
+		ReleaseID:         outcome.ReleaseID,
 		InputSource:       inputSource,
 	}, nil
 }
@@ -510,10 +593,10 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 func (h *Handler) prepareRunConversation(
 	ctx context.Context, schema string, request runRequest, target runTarget, variables []agentVariable,
 	inputSource string,
-) (string, int64, error) {
+) (string, objectids.ParticipantID, error) {
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
@@ -522,16 +605,14 @@ func (h *Handler) prepareRunConversation(
 		"trigger_origin":    request.Origin,
 		"started_at":        time.Now().UTC().Format(time.RFC3339),
 	}
-	if request.ScheduleID > 0 {
-		// A STRING, because the overlap check compares it with `->>`, which
-		// yields text. A number here would compare `"7"` against `7` and never
-		// match, so every scheduled run would look like the first one.
-		metaFields["schedule_id"] = strconv.FormatInt(request.ScheduleID, 10)
+	if request.ScheduleID.Valid() {
+		// The text of the GUID: the overlap check compares it with `->>`.
+		metaFields["schedule_id"] = request.ScheduleID.String()
 	}
-	if request.TriggerID > 0 {
-		// A STRING, for the same reason as `schedule_id`: the agent run
+	if ref := request.triggerRef(); ref != "" {
+		// The text of the GUID of the trigger or of the webhook: the agent run
 		// limit compares it with `->>`.
-		metaFields["trigger_id"] = strconv.FormatInt(request.TriggerID, 10)
+		metaFields["trigger_id"] = ref
 	}
 	if inputSource != "" {
 		// A person opening the transcript can tell a sender's payload (data
@@ -540,31 +621,31 @@ func (h *Handler) prepareRunConversation(
 	}
 	meta, err := json.Marshal(metaFields)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema),
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema),
 		runConversationName(request.Origin, target.Name), request.ActorUserID,
 		string(meta), TriggerConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
 	}
 
 	authorMeta, err := json.Marshal(map[string]any{"id": request.ActorUserID})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	authorParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, userEntityName, authorMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, authorParticipantID, []byte(`{}`)); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
@@ -572,11 +653,11 @@ RETURNING id, uuid::text`, schema),
 		"project_id": request.ProjectID,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	agentParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, applicationEntityName, agentMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	// `version_id` goes on the MAPPING, not on the participant: the participant
 	// is shared across conversations, while the version this run is pinned to
@@ -593,14 +674,14 @@ RETURNING id, uuid::text`, schema),
 	}
 	agentSettings, err := json.Marshal(settings)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, agentParticipantID, agentSettings); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	if err := transaction.Commit(ctx); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
 	}
 	return conversationUUID, agentParticipantID, nil
 }
@@ -637,7 +718,7 @@ const (
 // UTC wall clock, so the window is cut from now() AT TIME ZONE 'UTC'. A bare
 // now() would be cast through the session time zone and, west of UTC, count
 // no run at all.
-func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema string, triggerID int64) error {
+func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema, triggerRef string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
@@ -651,7 +732,7 @@ SELECT
  WHERE conversation.source = $1
    AND conversation.meta ->> 'trigger_id' = $2
    AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		TriggerConversationSource, strconv.FormatInt(triggerID, 10),
+		TriggerConversationSource, triggerRef,
 		agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {
@@ -688,26 +769,26 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 // create-first shape would make a second participant on every run.
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
-) (int64, error) {
-	var participantID int64
+) (objectids.ParticipantID, error) {
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 	if err == nil {
 		return participantID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
 	}
 	return participantID, nil
 }
@@ -715,7 +796,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // mapParticipant attaches a participant to the conversation. ON CONFLICT names
 // the COLUMNS and not the constraint, for the reason in repos/conversations.go.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

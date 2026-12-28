@@ -20,8 +20,8 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 describe('setToolkitRelation', () => {
-  it('sends the agent and its version as numbers when the page holds them as text', async () => {
-    await setToolkitRelation({ projectId: '2', applicationId: '5', versionId: '9', toolkitId: '3', hasRelation: true });
-    expect(bodies[0]).toMatchObject({ entity_id: 5, entity_version_id: 9, has_relation: true });
+  it('sends the agent and its version as the ids the page holds', async () => {
+    await setToolkitRelation({ projectId: '00000002-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', versionId: '00000009-0000-4000-8001-000000000000', toolkitId: '00000003-0000-4000-8001-000000000000', hasRelation: true });
+    expect(bodies[0]).toMatchObject({ entity_id: '00000005-0000-4000-8001-000000000000', entity_version_id: '00000009-0000-4000-8001-000000000000', has_relation: true });
   });
 });

@@ -13,13 +13,13 @@ import (
 type refreshRecord struct {
 	project  objectids.ProjectID
 	toolkit  objectids.ToolkitID
-	actor    int64
+	actor    objectids.UserID
 	settings map[string]any
 }
 
 type recordingRefresh struct{ calls []refreshRecord }
 
-func (r *recordingRefresh) Record(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actor int64, settings map[string]any) error {
+func (r *recordingRefresh) Record(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actor objectids.UserID, settings map[string]any) error {
 	r.calls = append(r.calls, refreshRecord{project, toolkit, actor, settings})
 	return nil
 }
@@ -41,22 +41,22 @@ func TestTheAdministrationMCPRecordsTheCallerOfAnInventoryToolkitWrite(t *testin
 	for name, operation := range map[string]internalToolkitOperation{"create": internalCreateToolkit, "update": internalUpdateToolkit} {
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeInternalToolkitRepo{
-				created: map[string]any{"id": "40", "type": "inventory", "name": "kg", "settings": settings},
-				updated: map[string]any{"id": "40", "type": "inventory", "name": "kg", "settings": settings},
+				created: map[string]any{"id": guidText(40), "type": "inventory", "name": "kg", "settings": settings},
+				updated: map[string]any{"id": guidText(40), "type": "inventory", "name": "kg", "settings": settings},
 			}
 			recorder := &recordingRefresh{}
 			executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo,
 				toolkitsapi.WithDynamicTypeSchemas(inventoryTypeSchemas{}), toolkitsapi.WithInventoryRefreshGrants(recorder)))
 			arguments := map[string]any{"name": "kg", "type": "inventory", "settings": settings,
-				"_author_id": "999", "author_id": json.Number("999")}
+				"_author_id": "00000000-0000-0000-0000-000000000999", "author_id": json.Number("999")}
 			if operation == internalUpdateToolkit {
-				arguments["toolkit_id"] = json.Number("40")
+				arguments["toolkit_id"] = guidText(40)
 			}
-			result, err := executor.Execute(context.Background(), 9, 41, operation, arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), operation, arguments)
 			if err != nil || result.status >= http.StatusMultipleChoices {
 				t.Fatalf("status %d err %v body %s", result.status, err, result.body)
 			}
-			if len(recorder.calls) != 1 || recorder.calls[0].actor != 41 || recorder.calls[0].project != 9 || recorder.calls[0].toolkit != 40 {
+			if len(recorder.calls) != 1 || recorder.calls[0].actor != objectids.UserIDFromTestNumber(41) || recorder.calls[0].project != objectids.ProjectIDFromTestNumber(9) || recorder.calls[0].toolkit != objectids.ToolkitIDFromTestNumber(40) {
 				t.Fatalf("recorded %+v, want the caller 41", recorder.calls)
 			}
 		})

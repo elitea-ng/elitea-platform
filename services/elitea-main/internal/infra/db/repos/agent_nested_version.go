@@ -71,13 +71,13 @@ func (repository *CurrentNestedApplicationVersionRepository) ReadCurrentApplicat
 			"current nested application version repository is unavailable",
 		)
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return storage.CurrentApplicationVersionRecord{}, errors.New(
 			"current nested application project is required",
 		)
 	}
-	applicationKey, applicationKeyValid := currentAgentDatabaseID(applicationID.Int64())
-	versionKey, versionKeyValid := currentAgentDatabaseID(versionID.Int64())
+	applicationKey, applicationKeyValid := currentAgentDatabaseID(applicationID)
+	versionKey, versionKeyValid := currentAgentDatabaseID(versionID)
 	if !applicationKeyValid || !versionKeyValid {
 		return storage.CurrentApplicationVersionRecord{}, storage.ErrContentNotFound
 	}
@@ -110,8 +110,8 @@ func (repository *CurrentNestedApplicationVersionRepository) ReadCurrentApplicat
 				return storage.ErrContentNotFound
 			}
 			record = storage.CurrentApplicationVersionRecord{
-				ApplicationID:  objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
-				VersionID:      objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
+				ApplicationID:  row.ApplicationID,
+				VersionID:      row.ApplicationVersionID,
 				VersionDetails: versionDetails,
 			}
 			return nil

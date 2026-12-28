@@ -21,22 +21,21 @@ export type ChatSource = 'agent' | 'pipeline';
 
 /** Loose, client-owned chat-history row shape — no wire schema exists for it (real backend gap, see `usePipelineChat.hooks.ts`'s module doc comment). */
 export interface ChatHistoryMessage {
-  readonly id: string | number;
+  readonly id: string;
   readonly role: string;
   content?: unknown;
   isLoading?: boolean | undefined;
   isStreaming?: boolean | undefined;
   isRegenerating?: boolean | undefined;
   task_id?: string | undefined;
-  participant_id?: string | number | undefined;
+  participant_id?: string | undefined;
   question_id?: string | undefined;
   created_at?: number | undefined;
   [key: string]: unknown;
 }
 
 export interface ChatConversation {
-  id?: string | number | undefined;
-  uuid?: string | undefined;
+  id?: string | undefined;
   name?: string | undefined;
   is_private?: boolean | undefined;
   source?: ChatSource | undefined;
@@ -51,7 +50,7 @@ export interface ChatConversation {
 }
 
 export interface ChatPipelineVersionDetails {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly description?: string;
   readonly welcome_message?: string;
   readonly variables?: readonly unknown[];
@@ -83,7 +82,7 @@ interface CreateConversationAdapterInput {
 }
 
 export interface CreateConversationAdapterResult {
-  readonly data?: ChatConversation & { readonly id: string | number; readonly uuid: string };
+  readonly data?: ChatConversation & { readonly id: string };
   readonly error?: unknown;
 }
 
@@ -112,7 +111,7 @@ export interface ChatConversationAdapter {
   readonly deleteMessage: (input: {
     readonly conversationId: ChatId | undefined;
     readonly projectId: string | undefined;
-    readonly id: string | number;
+    readonly id: string;
   }) => Promise<{ readonly error?: unknown; readonly deleted?: readonly string[] }>;
   readonly deleteAllMessages: (input: {
     readonly conversationId: ChatId | undefined;
@@ -120,12 +119,12 @@ export interface ChatConversationAdapter {
   }) => Promise<{ readonly error?: unknown }>;
   readonly stopChatTask: (input: {
     readonly projectId: string | undefined;
-    readonly messageGroupUuid: string | number;
+    readonly messageGroupUuid: string;
   }) => Promise<void>;
 }
 
 export interface UsePipelineChatParams {
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly pipelineName: string | undefined;
   readonly pipelineVersionDetails: ChatPipelineVersionDetails | undefined;
   readonly projectId: string | undefined;
@@ -172,9 +171,9 @@ export interface UsePipelineChatResult {
   readonly setActiveConversation: (
     update: ChatConversation | null | ((prev: ChatConversation | null) => ChatConversation | null),
   ) => void;
-  readonly onDeleteMessage: (messageIdToDelete: string | number, callback?: () => void) => Promise<void>;
+  readonly onDeleteMessage: (messageIdToDelete: string, callback?: () => void) => Promise<void>;
   readonly onDeleteAllMessages: (callback?: () => void) => Promise<void>;
-  readonly onChangeParticipantSettings: (participantId: string | number, updates: Readonly<Record<string, unknown>>) => void;
+  readonly onChangeParticipantSettings: (participantId: string, updates: Readonly<Record<string, unknown>>) => void;
   readonly onSetLLMSettings: (newSettings: Readonly<Record<string, unknown>>) => void;
   readonly onSend: (messageData: SendMessageData) => Promise<SendResult>;
   readonly onSelectThisParticipant: () => void;

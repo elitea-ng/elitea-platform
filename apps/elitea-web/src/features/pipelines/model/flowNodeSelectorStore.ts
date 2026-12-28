@@ -21,6 +21,8 @@ export type FlowNodeSelector = (nodeId: string) => void;
 
 interface FlowNodeSelectorState {
   readonly selectNode: FlowNodeSelector | null;
+  /** The nodes selected on the canvas now, for the AI draft dialog (it sends them as the scope of a large pipeline). */
+  readonly selectedNodeIds: readonly string[];
 }
 
 type FlowNodeSelectorStore = UseBoundStore<StoreApi<FlowNodeSelectorState>>;
@@ -28,7 +30,7 @@ type FlowNodeSelectorStore = UseBoundStore<StoreApi<FlowNodeSelectorState>>;
 let instance: FlowNodeSelectorStore | undefined;
 
 function resolveStore(): FlowNodeSelectorStore {
-  instance ??= create<FlowNodeSelectorState>(() => ({ selectNode: null }));
+  instance ??= create<FlowNodeSelectorState>(() => ({ selectNode: null, selectedNodeIds: [] }));
   return instance;
 }
 
@@ -51,4 +53,25 @@ export function useRegisterFlowNodeSelector(selector: FlowNodeSelector | null): 
       if (store.getState().selectNode === selector) store.setState({ selectNode: null });
     };
   }, [selector]);
+}
+
+const sameIds = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every((id, at) => id === right[at]);
+
+/** Publishes the selected node ids while the caller is mounted; the list is cleared on unmount and only written when it changes. */
+export function usePublishSelectedNodeIds(ids: readonly string[]): void {
+  useEffect(() => {
+    const store = resolveStore();
+    if (!sameIds(store.getState().selectedNodeIds, ids)) store.setState({ selectedNodeIds: ids });
+  }, [ids]);
+  useEffect(
+    () => () => {
+      resolveStore().setState({ selectedNodeIds: [] });
+    },
+    [],
+  );
+}
+
+/** The node ids selected on the canvas; empty when none is, or no canvas is mounted. */
+export function useSelectedNodeIds(): readonly string[] {
+  return resolveStore()((state) => state.selectedNodeIds);
 }

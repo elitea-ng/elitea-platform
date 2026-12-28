@@ -3,7 +3,7 @@ title: "Post-install configuration"
 description: "Console and operator settings: identity, e-mail, egress, budgets, workers, observability and maintenance."
 ---
 
-Once the chart has installed and you have signed in as the first administrator (see [Install with Helm](/deployment/helm-install#first-admin-bootstrap)), most day-to-day configuration moves into the admin console rather than back into a values file. This page is the map of what still lives where.
+Once the chart has installed and you have signed in as the first administrator (see [Install with Helm](/deployment/helm-install#first-admin-bootstrap)), most day-to-day configuration moves into the console rather than back into a values file. This page is the map of what still lives where.
 
 ## Release-wide settings
 
@@ -54,7 +54,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 - The ring must hold every key id a stored project key or a live sealed credential names; elitea-main refuses to start otherwise. `legacy` is the key every row written before the ring was wrapped under, and can leave the ring once the [Vault key rotation runbook](/deployment/vault-key-rotation-runbook) has moved every row off it. elitea-main refuses an `active` key id other than `legacy` unless `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true`. The LLM gateway reads no project vault from the release with [#2974](https://github.com/elitea-ng/elitea-platform/issues/2974): it receives every provider secret from elitea-main (see [Provider credential resolution](#provider-credential-resolution)). Set the flag only when every gateway replica runs that release or later. An older gateway opens project vaults with `SECRETS_MASTER_KEY` alone, and that key must stay the ring's `legacy` key.
 - The file wins. When `SECRETS_MASTER_KEY` or the older `ELITEA_VAULT_MASTER_KEY_FILE` is also set, its key must be the ring's `legacy` key, or elitea-main refuses to start.
 - elitea-main refuses to start when the file is missing, unreadable, not the format above, writable by group or others, or executable, and when a stored project key names a key id the ring does not hold. The errors name the variable, the file rule or the key id, never a key.
-- With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it.
+- With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it; on the standalone-full stack add `deploy/docker-compose.vault-keyring-upgrade.yml` after it, so the upgrade job reads the same file.
 - elitea-main reads the file once, at start-up. Restart elitea-main (a rollout) after you change the key-ring Secret or file.
 
 **Secret file modes and the fsGroup.** The chart sets `main.podSecurityContext.fsGroup: 65532` (the image's non-root group) for elitea-main and its migrate Jobs. The kubelet gives the pod's Secret files this group, so they mount `0440`, not `0444`: the vault key ring, the signing keys, the client certificates, the runtime and sign-in material, and the egress, export, assertion, signal and NATS keys. Other users in the pod cannot read them.
@@ -130,7 +130,7 @@ On the gateway's metrics route, `gateway_credential_resolve_duration_seconds` (b
 
 ## Signed assembler of model calls
 
-Elitea signs who built each model request (the agent worker, or a DeepWiki or Inventory engine) into the identity it sends the LLM gateway. The gateway trusts the untrusted-content envelopes only from a trusted assembler. See [Trusted assemblers](/admin/llm-proxy#trusted-assemblers).
+Elitea signs who built each model request (the agent worker, or a DeepWiki or Inventory engine) into the identity it sends the LLM gateway. The gateway trusts the untrusted-content envelopes only from a trusted assembler. See [Trusted assemblers](/console/llm-proxy#trusted-assemblers).
 
 | Setting | Component | Chart value | Default |
 | --- | --- | --- | --- |
@@ -143,12 +143,12 @@ Each identity is `dns:<name>` or a `spiffe://` URI. elitea-main refuses to start
 
 ## Identity: OIDC, SAML, SCIM
 
-Configure identity providers under **People and access › Identity providers** in the admin console — see [Authentication](/admin/authentication) for the click-through. What matters at the deployment level:
+Configure identity providers under **People and projects › Identity providers** in the console — see [Authentication](/console/authentication) for the click-through. What matters at the deployment level:
 
 - **Sign-in is OIDC or SAML.** The local username/password (Form) sign-in is **off by default**: `main.env.ELITEA_FORM_LOGIN_ENABLED` must be `"true"` for the Form users file to be a sign-in path. With it off, the authentication document is still read (the gateway edge and the runtime depend on it), but no Form login page is mounted and no configured password is accepted. Every Form user needs a real address (`email`, or `attributes.email`); one without is refused at sign-in. See `docs/UPGRADING.md` in the platform repository.
 - **The first global admin** is a chart/environment setting, not a console one — `identity.initial_global_admins` in the auth document, or `main.env.ELITEA_INITIAL_GLOBAL_ADMINS`. See the Helm install guide.
 - **An OIDC-only install now gets the configuration plane.** Before, only a Form authentication document (`ELITEA_AUTH_CONFIG_FILE`) composed the principal validator the configuration write path needs; now `env.OIDC_ISSUER_URL` alone composes it too, as long as `ELITEA_AI_PROJECT_ID` is set. A deployment with no authentication at all is still refused, in both the chart and the binary.
-- **SCIM** provisions accounts and groups at `/api/v2/scim/v2`. It authenticates with a dedicated SCIM client credential (a bearer secret, or OAuth2 client credentials at `/api/v2/scim/oauth/token`), not with a personal access token. Create the client and bind groups to project roles in the console (see [Authentication](/admin/authentication#connect-an-identity-provider-with-scim)). `ELITEA_SCIM_ACCESS_TOKEN_TTL` sets the access token lifetime (default `1h`).
+- **SCIM** provisions accounts and groups at `/api/v2/scim/v2`. It authenticates with a dedicated SCIM client credential (a bearer secret, or OAuth2 client credentials at `/api/v2/scim/oauth/token`), not with a personal access token. Create the client and bind groups to project roles in the console (see [Authentication](/console/authentication#connect-an-identity-provider-with-scim)). `ELITEA_SCIM_ACCESS_TOKEN_TTL` sets the access token lifetime (default `1h`).
 
 ### "Sign-in could not continue" at the callback
 
@@ -163,13 +163,13 @@ The server logs `OIDC: the callback carried no state cookie` with the host the c
 
 ## The first global administrator
 
-A fresh database seeds only `dev@elitea.ai`. On a single-sign-on deployment, this account has no password. Set `identity.initial_global_admins` or the equivalent environment variable before you rely on the admin console.
+A fresh database seeds only `dev@elitea.ai`. On a single-sign-on deployment, this account has no password. Set `identity.initial_global_admins` or the equivalent environment variable before you rely on the console.
 
-The list is a bootstrap only. It grants `super_admin` at first sign-in only while no active account holds `super_admin`. After that, a listed sign-in gets no role and logs a warning. Add later administrators from the console of an existing administrator, and empty the list once the first administrator has signed in. See [The first global administrator](/admin/authentication#the-first-global-administrator).
+The list is a bootstrap only. It grants `super_admin` at first sign-in only while no active account holds `super_admin`. After that, a listed sign-in gets no role and logs a warning. Add later administrators from the console of an existing administrator, and empty the list once the first administrator has signed in. See [The first global administrator](/console/authentication#the-first-global-administrator).
 
 ## E-mail: SMTP bootstrap defaults
 
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS`, `EMAIL_FROM`, `EMAIL_REPLY_TO` and `PUBLIC_BASE_URL` are a **default layer**, not the whole configuration. **Admin → E-mail** writes a second layer into the database, and `internal/emailsettings` merges the two field by field on every send — the database wins where it has a value.
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS`, `EMAIL_FROM`, `EMAIL_REPLY_TO` and `PUBLIC_BASE_URL` are a **default layer**, not the whole configuration. **Console → E-mail** writes a second layer into the database, and `internal/emailsettings` merges the two field by field on every send — the database wins where it has a value.
 
 <Steps>
 <Step title="Set the bootstrap defaults">
@@ -181,9 +181,9 @@ A change in the console needs no restart or re-sync — the merge runs per messa
 <Step title="Check what resolved">
 ```bash
 curl -s -H "Authorization: Bearer $ADMIN_PAT" \
-  https://elitea.example.com/api/v2/admin/email/administration | jq
+  https://elitea.example.com/api/v2/console/email/console | jq
 ```
-`$ADMIN_PAT` must be a personal access token that carries administration rights: a new token carries none (see [Which credential carries which administration rights](/admin/authentication#which-credential-carries-which-administration-rights)). `.settings` is what the console stored, `.effective` is the merged document the next message uses, `.sources` names `database`/`environment`/`unset` per field, and `.configured`/`.reason` say whether a message can be sent.
+`$ADMIN_PAT` must be a personal access token that carries administration rights: a new token carries none (see [Which credential carries which administration rights](/console/authentication#which-credential-carries-which-administration-rights)). `.settings` is what the console stored, `.effective` is the merged document the next message uses, `.sources` names `database`/`environment`/`unset` per field, and `.configured`/`.reason` say whether a message can be sent.
 </Step>
 </Steps>
 
@@ -197,15 +197,15 @@ Separate allowlists guard separate outbound paths:
 
 <Tabs>
 <Tab title="LLM gateway — GATEWAY_EGRESS_ALLOWLIST">
-Names the hosts a saved provider credential's `api_base` may point at. It is the **floor**: the gateway also reads `egress_allowlist` rows from `gateway.governance_config` (edit them at **Admin → Model limits and rules → New entry**, type **Egress allowlist**, no re-sync needed) and enforces the **union**. An authored row can only *add* a destination — nothing an admin authors can withdraw a host the chart named. For a host that a running deployment needs, add a governance entry first; change this variable for hosts that every deployment of the configuration needs.
+Names the hosts a saved provider credential's `api_base` may point at. It is the **floor**: the gateway also reads `egress_allowlist` rows from `gateway.governance_config` (edit them at **Console → Model limits and rules → New entry**, type **Egress allowlist**, no re-sync needed) and enforces the **union**. An authored row can only *add* a destination — nothing an admin authors can withdraw a host the chart named. For a host that a running deployment needs, add a governance entry first; change this variable for hosts that every deployment of the configuration needs.
 
-When the list refuses a host, **Test connection** names the host and both places to add it. See [When the egress allowlist refuses a provider](/admin/llm-proxy#when-the-egress-allowlist-refuses-a-provider). Vertex AI needs its regional host, `<location>-aiplatform.googleapis.com`, and the token host `oauth2.googleapis.com`.
+When the list refuses a host, **Test connection** names the host and both places to add it. See [When the egress allowlist refuses a provider](/console/llm-proxy#when-the-egress-allowlist-refuses-a-provider). Vertex AI needs its regional host, `<location>-aiplatform.googleapis.com`, and the token host `oauth2.googleapis.com`.
 
 One grammar for both sources: a bare host, `host:port`, a `*.domain` wildcard, or a CIDR block. **The first entry anywhere turns the restriction on** — with none in either source, a credential may name any public host.
 
 A private endpoint needs its **address** named, not only a hostname — bifrost's SSRF-safe dialer refuses RFC 1918 and loopback destinations unless an entry explicitly names a private address or block, because the gateway never resolves a name before deciding (that would reopen the DNS-rebinding race the allowlist exists to close). Link-local addresses (`169.254.0.0/16`, `fe80::/10` — cloud metadata endpoints) are refused no matter what the allowlist says.
 
-`GET /governance/status` on the gateway (proxied at `GET /api/v2/admin/gateway/status`, and shown on **Admin → LLM Proxy → Status**) reports the merged list by source and whether a private destination is actually reachable.
+`GET /governance/status` on the gateway (proxied at `GET /api/v2/console/gateway/status`, and shown on **Console → LLM Proxy → Status**) reports the merged list by source and whether a private destination is actually reachable.
 </Tab>
 <Tab title="Webhooks — ELITEA_WEBHOOK_EGRESS_ALLOWLIST">
 Governs where a tenant-created webhook may dial. **Unset is the safe default**: every RFC 1918, ULA and loopback destination is refused, both when a webhook is created and again at dial time (the destination is re-resolved, not trusted from create time). Set it only to let webhooks reach a private receiver you control; link-local and multicast addresses are refused unconditionally regardless of this variable.
@@ -223,16 +223,16 @@ Governs where elitea-main may dial for a Remote MCP server: **Load Tools**, the 
 ```
 </Tab>
 <Tab title="Identity providers — ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST">
-Governs where elitea-main may dial for OpenID Connect discovery, the JWKS fetch and the token exchange, for `OIDC_ISSUER_URL` and for every provider on the admin **Authentication** page. **Unset refuses every private address**; a public identity provider needs nothing. Name the range or IP of an identity provider on a private address (an in-cluster Keycloak, an on-premises AD FS). Link-local and cloud-metadata addresses are always refused, loopback is never admitted in a cluster, and no proxy is used. See [Identity providers on a private address](/admin/authentication#identity-providers-on-a-private-address).
+Governs where elitea-main may dial for OpenID Connect discovery, the JWKS fetch and the token exchange, for `OIDC_ISSUER_URL` and for every provider on the admin **Authentication** page. **Unset refuses every private address**; a public identity provider needs nothing. Name the range or IP of an identity provider on a private address (an in-cluster Keycloak, an on-premises AD FS). Link-local and cloud-metadata addresses are always refused, loopback is never admitted in a cluster, and no proxy is used. See [Identity providers on a private address](/console/authentication#identity-providers-on-a-private-address).
 
 ```bash
 --set-string main.env.ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST="10.20.0.0/16"
 ```
 </Tab>
-<Tab title="Agent tools — Agent rules › Worker Egress">
+<Tab title="Agent tools — Agent rules › Worker egress">
 Governs the public hosts an agent's tools reach from the **worker**: web fetches, toolkit clients, OpenAPI tools, remote MCP servers, index runs and the workspace pull-request push. It is a console setting, not an environment variable: section `worker_egress`, with `mode` (`open`, the default, or `allowlist`) and `allowlist` (at most 512 entries, the same grammar as above). A project adds its own entries with a `worker_egress` project configuration (at most 256). In `allowlist` mode each run may reach the platform's entries, its project's entries and the hosts its own toolkits and MCP servers are configured with. Runs under the governed credential profile always use `allowlist` mode.
 
-**Private destinations.** In both modes the worker checks every address a toolkit, OpenAPI tool, index run or remote MCP server connects to, IP literals included. It refuses loopback, RFC 1918, unique-local (`fc00::/7`), CGNAT (`100.64.0.0/10`), link-local, multicast and cloud metadata addresses. It connects only to the address it checked. To let toolkits reach on-premises hosts on a private network (a self-hosted Jira, GitLab or Confluence), list them in **Private Permit** (`private_permit`, at most 128 entries, the same grammar):
+**Private destinations.** In both modes the worker checks every address a toolkit, OpenAPI tool, index run or remote MCP server connects to, IP literals included. It refuses loopback, RFC 1918, unique-local (`fc00::/7`), CGNAT (`100.64.0.0/10`), link-local, multicast and cloud metadata addresses. It connects only to the address it checked. To let toolkits reach on-premises hosts on a private network (a self-hosted Jira, GitLab or Confluence), list them in **Private hosts** (`private_permit`, at most 128 entries, the same grammar):
 
 - A host name, `host:port` or `*.domain` admits the private addresses that name resolves to.
 - A CIDR block or IP literal admits the addresses inside it.
@@ -245,16 +245,16 @@ The worker and the egress proxy report the hosts each run reached and was refuse
 --set-string main.env.ELITEA_EGRESS_AUDIT_RETENTION_DAYS="90"
 ```
 
-See [Least privilege and trust](/admin/enterprise-controls/least-privilege-and-trust) for what is enforced and the evidence it produces.
+See [Least privilege and trust](/console/enterprise-controls/least-privilege-and-trust) for what is enforced and the evidence it produces.
 </Tab>
 </Tabs>
 
 ## Budgets need GATEWAY_NATS_URL
 
-Admin → Budgets writes spend-ceiling rows, but the LLM gateway is what **enforces** them, through a NATS JetStream counter — `GATEWAY_NATS_URL` names that server. In Kubernetes the chart derives it from the top-level `nats` block as `tls://elitea-nats.<namespace>.svc.cluster.local:4222`, in the platform's own namespace, and mounts the gateway's NATS client certificate beside it; an override must also be `tls://` and carry no credential.
+Console → Budgets writes spend-ceiling rows, but the LLM gateway is what **enforces** them, through a NATS JetStream counter — `GATEWAY_NATS_URL` names that server. In Kubernetes the chart derives it from the top-level `nats` block as `tls://elitea-nats.<namespace>.svc.cluster.local:4222`, in the platform's own namespace, and mounts the gateway's NATS client certificate beside it; an override must also be `tls://` and carry no credential.
 
 <Warning>
-Leave it unset and the gateway starts, logs a warning, and serves `/llm` with **no budget enforcement**: every budget write still answers 200, every limit reads back exactly as authored, Settings → Usage still reports accrued spend — and no call is ever refused. `GET /governance/status`'s `rate_limits_enforceable` is `false` exactly when this is the case, and Admin → Budgets raises its own warning banner from that field once any budget row exists. The Compose standalone stack runs no NATS service and leaves this unset deliberately, for the same reason.
+Leave it unset and the gateway starts, logs a warning, and serves `/llm` with **no budget enforcement**: every budget write still answers 200, every limit reads back exactly as authored, Settings → Usage still reports accrued spend — and no call is ever refused. `GET /governance/status`'s `rate_limits_enforceable` is `false` exactly when this is the case, and Console → Budgets raises its own warning banner from that field once any budget row exists. The Compose standalone stack runs no NATS service and leaves this unset deliberately, for the same reason.
 </Warning>
 
 ## Worker implementation: rust (the only one)
@@ -331,13 +331,13 @@ The overlay sets `ELITEA_RUNTIME_SANDBOX_AUDIENCES` and `ELITEA_CODE_SANDBOX_LAN
 
 ### Code package allowlist
 
-A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaScript and TypeScript, a `[dependencies]` table in Rust, and `micropip.install` requirements in Python. The sandbox resolves them once, when it prepares the node, and every later run uses that prepared copy offline. The **Code Packages** section of Configuration (`code_packages`, next to Worker Egress) controls which packages preparation may resolve.
+A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaScript and TypeScript, a `[dependencies]` table in Rust, and `micropip.install` requirements in Python. The sandbox resolves them once, when it prepares the node, and every later run uses that prepared copy offline. The **Code packages** section of Configuration (`code_packages`, next to Worker egress) controls which packages preparation may resolve.
 
 | Mode | Effect |
 |---|---|
 | `open` | Any package, from the public registries. This is the default, and the behaviour of earlier releases. |
-| `allowlist` | Only the packages in **Allowed Packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
-| `mirror` | Packages come only from your mirror registries (see [Registry mirrors](#registry-mirrors)). A package of an ecosystem with no mirror is refused with the same message. If **Allowed Packages** has entries, they narrow the mirror exactly as in `allowlist`; an empty list does not. |
+| `allowlist` | Only the packages in **Allowed packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
+| `mirror` | Packages come only from your mirror registries (see [Registry mirrors](#registry-mirrors)). A package of an ecosystem with no mirror is refused with the same message. If **Allowed packages** has entries, they narrow the mirror exactly as in `allowlist`; an empty list does not. |
 
 Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the ecosystem is `npm`, `jsr`, `pypi` or `crates`. The matching rule is exact:
 
@@ -420,11 +420,45 @@ The adapter itself is not a boundary. Treat Code on native Python like any other
 
 **Small differences from Pyodide.** A last expression that ends with a semicolon gives no result, as in Pyodide (`df.describe();` returns nothing; a semicolon inside a string or a comment does not count). `sys.exit()` ends the node without a result and is a failure. An error in the node's code shows its Python traceback. Numbers in the node's input keep their type: `1.0` stays a float and a large integer stays exact, where Pyodide turned them into JavaScript numbers.
 
+### Native Node.js (opt-in)
+
+By default JavaScript and TypeScript Code runs in Deno. On Kubernetes you can switch it to Node.js 26 with `sandboxKubernetes.code.jsRuntime: node` (default `deno`). It needs `sandboxKubernetes.code.denoNative.enabled: true`, because Node.js runs on that same profile. Docker Compose and the native install have no switch; they stay on Deno.
+
+**What changes for protection.** Node.js runs under its own permission model. The code can read only the runner's adapter files, its request, its prepared packages and its scratch folder, and write only the scratch folder and the result file. It cannot start processes or workers, load native addons or WASI, use the inspector or open the network. Node.js documents this model as a guard against mistakes, not as a defence against hostile code, so treat it as one layer. What also protects the node:
+
+- the container itself: no network (the `elitea-code-deny-network` policy), a read-only root file system, no added capabilities, a cleared environment with no tokens, and the CPU, memory and time limits;
+- the runtime class (gVisor by default);
+- the same platform bridge, package allowlist, mirror and package lock checks as before.
+
+**Process limit.** Set `podPidsLimit` in the kubelet configuration of the nodes that run Code pods (128 matches Docker) before you turn native Node.js on, as for native Python.
+
+**One setting for both sides.** `jsRuntime` sets the policy revision of the Code supervisor (`node-native-v1`) and of the JavaScript and TypeScript preparation supervisors (`node-preparation-v1`). The Worker's JavaScript and TypeScript entries in `worker.runtime.sandboxRuntimes` follow it; a hand-written revision that disagrees stops the render with a message that names both values.
+
+**Order.** Upgrade elitea-main, the Worker and the runner images first, with `jsRuntime: deno`. An older elitea-main refuses the `node` dependency kind. Turn on `node` last.
+
+**Going back.** Set `jsRuntime: deno` (or remove the setting) and upgrade the release. Prepared copies of nodes are bound to their runtime, so affected nodes prepare again on their next run. Nothing in the database changes.
+
+**Differences from Deno.**
+
+- TypeScript is run by removing the types only. Enums, namespaces and constructor parameter properties do not work; use plain objects and fields. Write `import type` for imports that are only types, and write the `.ts` extension in relative imports.
+- JSX is not supported.
+- Packages are named as before (`npm:name@version`). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared. The message of the run says what was refused; see the table below.
+- Anything the code or a package prints goes to the node's log; it cannot change the result.
+
+**Refused imports and packages.** The Worker reads the imports before it prepares the node. When it refuses one, the run stops with one of these messages, and a "Details" line names the import or the package and says what to write instead. Of an import from an address, only the start is shown (for example `https:`).
+
+| Message | When |
+|---------|------|
+| "The Code node did not run because its code has an import that the Node.js runtime does not support." | `require(...)`, `import(...)` with a computed name, `import name = ...`, a file (`./helper.js`), an address (`https:`, `data:`), or a `node:` name that is not a module name |
+| "The Code node did not run because its code names a package that the Node.js runtime cannot install." | A name without `npm:` or `jsr:` (`lodash`), a reference that is not valid, one package with two versions, or more than 128 packages |
+
+A package that the registry does not have, or one that fails to install, still gives the general message about dependency preparation. The reason is in the log of the preparation job.
+
 ## Object storage and artifacts
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.
 
-`main.env.STORAGE_GUID_COPIES` prepares the object store for a later release, in which the names of stored objects hold the GUID of a project in place of its number. Leave it empty until you prepare that switch.
+The names of stored objects hold the GUID of a project, not its number. The [upgrade to GUIDs](/deployment/guid-upgrade) copies the objects itself, inside its window. `main.env.STORAGE_GUID_COPIES` is only for an operator who wants to copy them earlier, to shorten that window (see [Operations](/deployment/operations#prepare-the-object-store-for-guids)). Leave it empty otherwise.
 
 | Value | Effect |
 |---|---|
@@ -477,7 +511,7 @@ The chart generates the collector's configuration from values, so pointing the p
 
 - One `otlp` receiver (gRPC 4317, HTTP 4318).
 - The processors `memory_limiter` (first, so the collector refuses data before it reaches its memory limit) and `batch`.
-- The pipelines `traces`, `metrics` and `logs`. `traces` is always there, because every service sends its spans to the collector; while no exporter takes traces it ends in the `nop` exporter, which drops them. `metrics` and `logs` exist only while an exporter lists them. No service sends OTLP metrics by default (metrics are scraped from `/metrics`, logs go to stdout). The logs pipeline receives the optional OTLP export of audit evidence and, while elitea-main exports OTLP over gRPC (`OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, as `otelCollector.mtls.enabled` configures), the apps' error reports (event name `elitea.client.error`, see [Client telemetry](/admin/enterprise-controls/client-telemetry#forward-to-the-collector)); both pipelines also serve your own OTLP senders. A logs pipeline is never rendered without a backend, so a sender of logs is refused rather than having its records accepted and dropped.
+- The pipelines `traces`, `metrics` and `logs`. `traces` is always there, because every service sends its spans to the collector; while no exporter takes traces it ends in the `nop` exporter, which drops them. `metrics` and `logs` exist only while an exporter lists them. No service sends OTLP metrics by default (metrics are scraped from `/metrics`, logs go to stdout). The logs pipeline receives the optional OTLP export of audit evidence and, while elitea-main exports OTLP over gRPC (`OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, as `otelCollector.mtls.enabled` configures), the apps' error reports (event name `elitea.client.error`, see [Client telemetry](/console/enterprise-controls/client-telemetry#forward-to-the-collector)); both pipelines also serve your own OTLP senders. A logs pipeline is never rendered without a backend, so a sender of logs is refused rather than having its records accepted and dropped.
 - No pipeline exports to `debug`, which writes every record in detail to the collector log. `otelCollector.debug.enabled` adds it to the traces pipeline for troubleshooting only.
 
 Each entry of `otelCollector.exporters` is one backend:
@@ -651,7 +685,7 @@ Each carries the labels `http_method`, `http_route` (the registered route patter
 
 The metrics are read locally from the listener and are never sent anywhere, so `OTEL_SDK_DISABLED` and the OTLP endpoint do not affect them: those two govern trace export only.
 
-The LLM gateway serves its own Prometheus text on `GET /metrics` of its listener: requests, latency and refusals by route class and reason, guardrail outcomes, and requests, errors and latency by provider and by model, prompt and completion tokens, time to first token of streamed responses and guardrail latency by stage. The `model` label is limited to the global model catalogue (`gateway.gateway_models`) and to 500 distinct names per replica; any other model is `other`. No gateway series is labelled by user, project, agent, key or prompt. The families, their labels and buckets are listed in [Gateway metrics](/admin/llm-proxy#gateway-metrics).
+The LLM gateway serves its own Prometheus text on `GET /metrics` of its listener: requests, latency and refusals by route class and reason, guardrail outcomes, and requests, errors and latency by provider and by model, prompt and completion tokens, time to first token of streamed responses and guardrail latency by stage. The `model` label is limited to the global model catalogue (`gateway.gateway_models`) and to 500 distinct names per replica; any other model is `other`. No gateway series is labelled by user, project, agent, key or prompt. The families, their labels and buckets are listed in [Gateway metrics](/console/llm-proxy#gateway-metrics).
 
 ### Agent worker metrics
 
@@ -767,7 +801,7 @@ monitoring:
 
 ## Export audit evidence to a SIEM
 
-Set any of these as `main.env` keys. Both endpoints empty (the default) means export is off: no relay starts and nothing dials out. The metrics listener still opens when its address is set (see [Metrics](#metrics)). A bad value refuses the boot. What the export does and does not guarantee is in [Audit trail](/admin/audit-trail#export-to-your-siem); the event format is in the [audit event schema reference](/reference/audit-event-schema).
+Set any of these as `main.env` keys. Both endpoints empty (the default) means export is off: no relay starts and nothing dials out. The metrics listener still opens when its address is set (see [Metrics](#metrics)). A bad value refuses the boot. What the export does and does not guarantee is in [Audit trail](/console/audit-trail#export-to-your-siem); the event format is in the [audit event schema reference](/reference/audit-event-schema).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -785,11 +819,11 @@ Set any of these as `main.env` keys. Both endpoints empty (the default) means ex
 | `ELITEA_AUDIT_EXPORT_METRICS_ADDR` | `:9464` | elitea-main's metrics listener (Prometheus `/metrics`), with or without an export: the export's series and every other series of elitea-main ([Metrics](#metrics)). `host:port` or `:port`; any other value stops elitea-main at start. Empty disables it. |
 | `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` | `true` | Also export the security signal ledger as the stream `security_signal`. While `false`, no signal leaves on any sink, whatever a sink's own switch says; while `true`, each sink's switch decides (on for a fresh install, off for an upgrade). Set from `main.securitySignals.exportEnabled`; a `main.env` entry of this name, from before that key existed, still wins, so remove it to let the key decide. The event format, the order per chain partition and the OTLP severities are in the [audit event schema reference](/reference/audit-event-schema#signals-on-the-export). |
 | `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` | unset | The security signal switch of the two environment sinks, consulted only while `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true`. `true` or `false` (no other spelling) turns signals on or off for both sinks. Unset (not the same as `false`) leaves each sink to its record: on for a fresh install, off after an upgrade, until an operator turns it on. Set from `main.auditExport.signals.enabled`, which renders nothing while unset (a `main.env` entry of this name is refused). Order and notices: [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export). |
-| `ELITEA_AUDIT_EXPORT_SINKS_FILE` | unset | The operator export sinks file: the sinks of `main.auditExport.sinks[]`, rendered by the chart to a mounted ConfigMap file without any secret value. Set by the chart only when the list is not empty (a `main.env` entry of this name beside a list is refused). The file is checked at start, with every secret file it names, and an invalid entry stops elitea-main, naming the entry. These sinks add to the two environment sinks; see [Sink records and operator sinks](/admin/audit-trail#sink-records-and-operator-sinks). |
-| `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` | unset | The allowlist of administrator and project sink targets, `main.auditExport.allowedTargets[]`, rendered by the chart to a mounted ConfigMap file. Set by the chart only when the list is not empty (a `main.env` entry of this name is refused). A wildcard on a multi-tenant vendor domain, a Logs Ingestion host without its ids, or fingerprints without the deployment HMAC key stop elitea-main, naming the entry. Operator sinks are not subject to it; see [Allowed sink targets](/admin/audit-trail#allowed-sink-targets). |
-| `ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED` | `true` | The operator switch of administrator export sinks, `main.auditExport.administratorSinks.enabled`. `false` refuses every create and update (`administrator_sinks_disabled`) and stops the delivery to the existing administrator sinks; their records, positions and sealed secrets are kept. An explicit `main.env` entry wins. Operator sinks are not affected. See [Administrator sinks](/admin/audit-trail#administrator-sinks). |
-| `ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE` | `720h` | How far back a sink backfill may start (`main.auditExport.backfillMaxAge`), from `1h` to `8760h`. Read at each request. See [A new sink starts at the newest event](/admin/audit-trail#a-new-sink-starts-at-the-newest-event). |
-| `ELITEA_AUDIT_EXPORT_EXPIRY_GRACE` | `72h` | How long the run step retention keeps an expired run that an enabled sink has not received, 1h to 2160h. After it, the run is deleted and the loss is counted and signalled. Set from `main.auditExport.expiryGrace`, which also sets the scheduler's `AUDIT_RETENTION_EXPORT_GRACE`; read even when export is off, and a value that does not parse or is out of bounds stops elitea-main from starting; see [Expiry before export](/admin/enterprise-controls/audit-evidence-and-retention#expiry-before-export). |
+| `ELITEA_AUDIT_EXPORT_SINKS_FILE` | unset | The operator export sinks file: the sinks of `main.auditExport.sinks[]`, rendered by the chart to a mounted ConfigMap file without any secret value. Set by the chart only when the list is not empty (a `main.env` entry of this name beside a list is refused). The file is checked at start, with every secret file it names, and an invalid entry stops elitea-main, naming the entry. These sinks add to the two environment sinks; see [Sink records and operator sinks](/console/audit-trail#sink-records-and-operator-sinks). |
+| `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` | unset | The allowlist of administrator and project sink targets, `main.auditExport.allowedTargets[]`, rendered by the chart to a mounted ConfigMap file. Set by the chart only when the list is not empty (a `main.env` entry of this name is refused). A wildcard on a multi-tenant vendor domain, a Logs Ingestion host without its ids, or fingerprints without the deployment HMAC key stop elitea-main, naming the entry. Operator sinks are not subject to it; see [Allowed sink targets](/console/audit-trail#allowed-sink-targets). |
+| `ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED` | `true` | The operator switch of administrator export sinks, `main.auditExport.administratorSinks.enabled`. `false` refuses every create and update (`administrator_sinks_disabled`) and stops the delivery to the existing administrator sinks; their records, positions and sealed secrets are kept. An explicit `main.env` entry wins. Operator sinks are not affected. See [Administrator sinks](/console/audit-trail#administrator-sinks). |
+| `ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE` | `720h` | How far back a sink backfill may start (`main.auditExport.backfillMaxAge`), from `1h` to `8760h`. Read at each request. See [A new sink starts at the newest event](/console/audit-trail#a-new-sink-starts-at-the-newest-event). |
+| `ELITEA_AUDIT_EXPORT_EXPIRY_GRACE` | `72h` | How long the run step retention keeps an expired run that an enabled sink has not received, 1h to 2160h. After it, the run is deleted and the loss is counted and signalled. Set from `main.auditExport.expiryGrace`, which also sets the scheduler's `AUDIT_RETENTION_EXPORT_GRACE`; read even when export is off, and a value that does not parse or is out of bounds stops elitea-main from starting; see [Expiry before export](/console/enterprise-controls/audit-evidence-and-retention#expiry-before-export). |
 
 The webhook keys and OTLP headers are files, never environment values. Put them in a Kubernetes Secret and let the chart mount it:
 
@@ -819,18 +853,18 @@ To rotate, give your receiver the new key first, then list it beside the old one
 
 `main.securitySignals` sets the boot defaults of the security signal store (ADR-0058). Each key renders one `ELITEA_SECURITY_SIGNALS_*` variable in elitea-main's ConfigMap, always, so the ConfigMap states every value. `values.schema.json` holds the same bounds elitea-main checks at start-up: `helm lint` and `helm template` refuse a value outside them, an unknown key under the block, and a `main.env` or `llmGateway.env` entry of one of these variables, and elitea-main refuses to start on a bad value with an error that names the variable and the chart key. Do not set these variables in `main.env`. The Docker Compose and native stacks set none of them, so they run with the defaults below.
 
-**Precedence.** A key that also exists in the console's **Security Signals** section (`security_signals`, see [Configure security signals](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)) is only the default the section shows until a platform administrator saves it. Once saved, the section wins and the chart value no longer matters for that key. The other keys have no console setting, so the chart value is the value.
+**Precedence.** A key that also exists in the console's **Security signals** section (`security_signals`, see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)) is only the default the section shows until a platform administrator saves it. Once saved, the section wins and the chart value no longer matters for that key. The other keys have no console setting, so the chart value is the value.
 
 | Key | Variable | Default | Values | Console key |
 | --- | --- | --- | --- | --- |
 | `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (see [The store switch](#the-store-switch)) | none |
 | `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
-| `noticeShowControlName` | `ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME` | `false` | `true`, `false`; `true` lets a chat blocked notice name the control ([What Elitea sends](/admin/enterprise-controls/content-controls#what-elitea-sends)) | `notice_show_control_name` |
+| `noticeShowControlName` | `ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME` | `false` | `true`, `false`; `true` lets a chat blocked notice name the control ([What Elitea sends](/console/enterprise-controls/content-controls#what-elitea-sends)) | `notice_show_control_name` |
 | `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
 | `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |
 | `addressTruncation.export` | `ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION` | `truncated` | `truncated`, `full` | `address_truncation` |
-| `projectSinks.enabled` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINKS_ENABLED` | `false` | `true`, `false`; allows [project export sinks](/admin/audit-trail#project-export-sinks) | `project_sinks_enabled` |
+| `projectSinks.enabled` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINKS_ENABLED` | `false` | `true`, `false`; allows [project export sinks](/console/audit-trail#project-export-sinks) | `project_sinks_enabled` |
 | `projectSinks.identityCeiling` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINK_IDENTITY_CEILING` | `pseudonymous` | `identified`, `pseudonymous` | `project_sink_identity_ceiling` |
 | `projectSinks.contentCeiling` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINK_CONTENT_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `project_sink_content_ceiling` |
 | `addressTruncation.ledgerDelayHours` | `ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY` (rendered `<n>h`; `0` renders empty) | `0` (automatic) | `0`, or 24 to 720 | none |
@@ -863,19 +897,19 @@ To rotate, give your receiver the new key first, then list it beside the old one
 - **Every other signal is refused before it is written.** Each refusal is counted in `elitea_security_signals_dropped_total` with the reason `rejected_store_disabled`. That reason does not fire `EliteaSecuritySignalsDropped`, because the switch-off raised its own floor-type signal: at the start that saw the switch go off, at the first start of an install that begins with it off, and once at the first start after upgrading from a release that did not apply it. A signal the registry does not know, or of a bad shape, keeps its own `rejected_*` reason, which does alert. A reported batch (from the sub-application host or the scheduler) keeps its floor-type signals; only the others are left out.
 - **Background work waits.** The reconcile routine skips its rounds, and coalescing windows that hold repeats stay open, to be summarised once the switch is on again.
 - **Nothing downstream sees those types.** Detection rules and the derived signals they raise, notifications, the console's signal counts, and sink export only read what is in the ledger. For non-floor types, counts read zero, rules do not fire and sinks receive nothing. **Zero here does not mean a quiet period.** No signal was recorded, so nothing can be read back for the time the switch was off, even after you turn it on again.
-- **Not affected:** the [security audit event](/admin/enterprise-controls/audit-evidence-and-retention) chain and the [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) work as with the switch on. The breaker reads agent runs, not signals, so it still suspends agents; only the `runtime.*` signals it raises are refused.
+- **Not affected:** the [security audit event](/console/enterprise-controls/audit-evidence-and-retention) chain and the [agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) work as with the switch on. The breaker reads agent runs, not signals, so it still suspends agents; only the `runtime.*` signals it raises are refused.
 
-Nothing in the console says that the store is off yet; the console's security posture card comes with a later release. Until then, two places tell you. elitea-main logs a warning at every start (`security signal store switch is off`), and the signal posture, which elitea-main logs at start-up, has an entry with the source `store` and the reason `store_disabled`. A change of `enabled` from `true` to `false` between two starts also raises `platform.control_disabled` with `change:store_disabled` (see [Changes between two starts](/admin/enterprise-controls/audit-evidence-and-retention#changes-between-two-starts-and-the-security-contact)).
+Nothing in the console says that the store is off yet; the console's security posture card comes with a later release. Until then, two places tell you. elitea-main logs a warning at every start (`security signal store switch is off`), and the signal posture, which elitea-main logs at start-up, has an entry with the source `store` and the reason `store_disabled`. A change of `enabled` from `true` to `false` between two starts also raises `platform.control_disabled` with `change:store_disabled` (see [Changes between two starts](/console/enterprise-controls/audit-evidence-and-retention#changes-between-two-starts-and-the-security-contact)).
 
 To stop only the export of signals to sinks while still recording them, set `exportEnabled: false` instead.
 
-**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security Signals** section wins over it (see [Configure security signals](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` is the most content any sink's signals can carry; a sink gets the lower of it and its own `contentLevel` (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)). A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
+**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security signals** section wins over it (see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` is the most content any sink's signals can carry; a sink gets the lower of it and its own `contentLevel` (see [Content levels](/console/enterprise-controls/audit-evidence-and-retention#content-levels)). A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
 
 **Security contact.** `securityContact` is mailed on every floor-type signal, independent of notification routes, with no content beyond the type, severity, time and ids. It needs outbound e-mail. A value that is not one plain address is refused by `helm lint` and stops elitea-main at start-up.
 
-**Addresses.** `addressTruncation.ledgerDelayHours` is how long the ledger keeps the clear client address of an `access.*` signal before the address sweeper shortens it to its /24 or /48. `0`, the default, is automatic: the longest registered rule window, at least 24 hours, so a later release with a longer rule window lengthens it. elitea-main never waits less than that, and refuses to start when a value you set is shorter than the longest rule window, so the clear address lives at least that long. Each sweep reads at most 20 slices of `sweepBatch` rows per replica and resumes where the previous one stopped, so raise `sweepBatch` to drain a large backlog faster. See [Client addresses on signals](/admin/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
+**Addresses.** `addressTruncation.ledgerDelayHours` is how long the ledger keeps the clear client address of an `access.*` signal before the address sweeper shortens it to its /24 or /48. `0`, the default, is automatic: the longest registered rule window, at least 24 hours, so a later release with a longer rule window lengthens it. elitea-main never waits less than that, and refuses to start when a value you set is shorter than the longest rule window, so the clear address lives at least that long. Each sweep reads at most 20 slices of `sweepBatch` rows per replica and resumes where the previous one stopped, so raise `sweepBatch` to drain a large backlog faster. See [Client addresses on signals](/console/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
 
-**Keys.** Each `keys.*` value names a file, or for `sinkKeysDir` a directory, where a key Secret is mounted, never a key value. Empty means the key is missing: elitea-main and the gateway start, the feature that needs the key is off, and posture names the missing key (see [Security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys)). The chart does not mount the key Secrets yet; the bootstrap Job and the mounts come with a later release (ADR-0058 E0.14c). Until then mount them with your own overlay and point these keys at the mounted paths.
+**Keys.** Each `keys.*` value names a file, or for `sinkKeysDir` a directory, where a key Secret is mounted, never a key value. Empty means the key is missing: elitea-main and the gateway start, the feature that needs the key is off, and posture names the missing key (see [Security signal keys](/console/enterprise-controls/audit-evidence-and-retention#security-signal-keys)). The chart does not mount the key Secrets yet; the bootstrap Job and the mounts come with a later release (ADR-0058 E0.14c). Until then mount them with your own overlay and point these keys at the mounted paths.
 
 Other security signal settings already had chart keys and keep them: the stream and its retention (`natsBootstrap.securitySignals`), the internal signal clients (`main.runtime.securitySignalService.extraClients`), the signed assembler (`main.runtime.modelService.signAssembler`, see [Signed assembler of model calls](#signed-assembler-of-model-calls)) and the gateway's first-party engines (`llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES`).
 
@@ -910,11 +944,11 @@ Two signals tell you whether the switch to `reject` is safe. The Access posture 
 
 ## Enterprise credential governance
 
-Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins every new run to a governed profile and an immutable policy revision, mounts the agent identity admin API, and can require an external Vault/OpenBao store. See [Enterprise credential governance](/deployment/credential-governance) before you turn it on.
+Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins every new run to a governed profile and an immutable policy revision, mounts the agent identity console API, and can require an external Vault/OpenBao store. See [Enterprise credential governance](/deployment/credential-governance) before you turn it on.
 
 ## Break-glass policy
 
-The durations, caps and approval switch of break-glass elevations are console settings, not chart values: **Security › Break-glass › Policy** (the **Break-glass** section of **Configuration** links there), which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/admin/break-glass#settings) for every setting and its default.
+The durations, caps and approval switch of break-glass elevations are console settings, not chart values: **Security › Break-glass › Policy** (the old Configuration address opens it), which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/console/break-glass#settings) for every setting and its default.
 
 ### The out-of-band notice webhook
 
@@ -943,12 +977,12 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 
 ## Agentic administration
 
-Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic Administration** ([Agentic administration](/admin/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
+Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic administration** ([Agentic administration](/console/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
 
-Coding clients (the project MCP server and the model endpoint that clients sign in to) are off on every install; a global administrator switches each one in **Configuration › Coding clients** ([Agentic administration](/admin/agentic-administration#the-addresses-a-sign-in-can-name)), and a change applies on every replica without a restart. Three start-up settings on Main stay: `ELITEA_CODING_CLIENTS_ENABLED` (empty leaves the section in charge; `true` makes both switches read as on until a value is saved; `false` keeps both closed whatever is saved), `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` (the default of the issuer setting) and `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` (the default of the consent window). The flags never open more than the section allows.
+Coding clients (the project MCP server and the model endpoint that clients sign in to) are off on every install; a global administrator switches each one in **Configuration › Coding clients** ([Agentic administration](/console/agentic-administration#the-addresses-a-sign-in-can-name)), and a change applies on every replica without a restart. Three start-up settings on Main stay: `ELITEA_CODING_CLIENTS_ENABLED` (empty leaves the section in charge; `true` makes both switches read as on until a value is saved; `false` keeps both closed whatever is saved), `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` (the default of the issuer setting) and `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` (the default of the consent window). The flags never open more than the section allows.
 
 ## Maintenance and the banner
 
-Both are console-editable under **Configuration**, not chart settings: a dismissible banner with its own icon/style/message, and a maintenance mode that answers `503` with a splash screen to every caller without administration access (the admin console and authentication routes stay reachable, so the window is reversible from inside itself). See [Features and configuration](/admin/features-and-configuration#configuration) for the click-through.
+Both are console-editable under **Configuration**, not chart settings: a dismissible banner with its own icon/style/message, and a maintenance mode that answers `503` with a splash screen to every caller without administration access (the console and authentication routes stay reachable, so the window is reversible from inside itself). See [Features and configuration](/console/features-and-configuration#configuration) for the click-through.
 
 {/* source: deploy/helm/elitea/templates/_globals.tpl (global.*, certManager.issuers, OTel defaults, placeholders), templates/certManager/issuers.yaml, templates/externalSecrets/_inventory.tpl (sharedProperties); deploy/helm/tests/render-shared-settings.sh; deploy/README.md:343-388 (SMTP layering), deploy/README.md:766-857 (egress, GATEWAY_NATS_URL); services/elitea-main/internal/api/webhook/ssrf.go:1-90 (webhook allowlist); deploy/helm/elitea/values.yaml:3266, 3965, 4015 (index-types/deepwiki/inventory env keys), 6579-7370 (deepwiki/inventory blocks), 8008-8010 (worker.implementation removed), 8716-8926 (otelCollector); deploy/helm/elitea/templates/main/configmap.yaml:8,64 (main.env is a free-form map) */}

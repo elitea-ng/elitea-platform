@@ -57,7 +57,7 @@ export const UpdateConversationRequest = zod
         "`false` publishes the conversation in its project. Making a public conversation private is the author's alone.\n",
       ),
     folder_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe(
         "One of the caller's own folders; `null` takes it out of its folder.",

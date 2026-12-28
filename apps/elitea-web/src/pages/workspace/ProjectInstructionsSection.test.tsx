@@ -17,7 +17,7 @@ import { ProjectInstructionsSection } from './ProjectInstructionsSection';
 
 const IDLE = { turnId: null, view: replayView([]) };
 
-function mount(ipc: FakeWorkspaceIpc, conversationId = '77', turn: Parameters<typeof ProjectInstructionsSection>[0]['turn'] = IDLE) {
+function mount(ipc: FakeWorkspaceIpc, conversationId = '00000077-0000-4000-8001-000000000000', turn: Parameters<typeof ProjectInstructionsSection>[0]['turn'] = IDLE) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderWithTheme(
     <QueryClientProvider client={client}>
@@ -36,7 +36,7 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
       turnId: 'turn-1',
       view: replayView([{ turn_id: 'turn-1', seq: 1, kind: 'status', payload: { phase: 'running', project_instructions: ['AGENTS.md', 'apps/web/AGENTS.md'], project_instructions_applied: true } }]),
     };
-    mount(ipc, '77', turn);
+    mount(ipc, '00000077-0000-4000-8001-000000000000', turn);
     expect(await respectSwitch()).toBeChecked();
     await waitFor(() => expect(screen.getAllByTestId('project-instructions-file').map((node) => node.textContent)).toEqual(['AGENTS.md', 'SOUL.md', 'apps/web/AGENTS.md']));
     expect(screen.getByText('Project instructions')).toBeInTheDocument();
@@ -49,18 +49,18 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     mount(ipc);
     const user = userEvent.setup();
     await user.click(await respectSwitch());
-    await waitFor(() => expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '77', respect: false }]));
+    await waitFor(() => expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '00000077-0000-4000-8001-000000000000', respect: false }]));
     expect(await screen.findByTestId('agents-md-ignored')).toHaveTextContent('Project instructions ignored in this thread');
     await waitFor(async () => expect(await respectSwitch()).not.toBeChecked());
     await user.click(await respectSwitch());
-    await waitFor(() => expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-1', conversationId: '77', respect: true }));
+    await waitFor(() => expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-1', conversationId: '00000077-0000-4000-8001-000000000000', respect: true }));
     await waitFor(() => expect(screen.queryByTestId('agents-md-ignored')).toBeNull());
   });
 
   it('shows the choice the host kept when the thread is opened again', async () => {
     const ipc = createFakeWorkspaceIpc();
     ipc.setInstructionFiles('ws-1', ['AGENTS.md']);
-    await ipc.setThreadRespectAgentsMd('ws-1', '77', false);
+    await ipc.setThreadRespectAgentsMd('ws-1', '00000077-0000-4000-8001-000000000000', false);
     const first = mount(ipc);
     await waitFor(async () => expect(await respectSwitch()).not.toBeChecked());
     first.unmount();
@@ -95,10 +95,10 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     expect(screen.getByTestId('agents-md-ignored')).toBeInTheDocument();
     // Nothing reaches the host until the thread exists: the send that creates it hands the choice over.
     expect(ipc.calls.respects).toEqual([]);
-    await applyPendingRespect(ipc, 'ws-1', '90', false);
+    await applyPendingRespect(ipc, 'ws-1', '00000090-0000-4000-8001-000000000000', false);
     expect(ipc.calls.respects).toEqual([]);
-    await applyPendingRespect(ipc, 'ws-1', '90', true);
-    expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '90', respect: false }]);
+    await applyPendingRespect(ipc, 'ws-1', '00000090-0000-4000-8001-000000000000', true);
+    expect(ipc.calls.respects).toEqual([{ workspaceId: 'ws-1', conversationId: '00000090-0000-4000-8001-000000000000', respect: false }]);
     // Handed over once: the folder's next new thread is on again.
     await waitFor(async () => expect(await respectSwitch()).toBeChecked());
     await applyPendingRespect(ipc, 'ws-1', '91', true);
@@ -116,9 +116,9 @@ describe('the project instructions of a Local work thread (issue 3130)', () => {
     );
     await userEvent.setup().click(await respectSwitch());
     ipc.failNext('setThreadRespectAgentsMd', 'storage', 'The thread history could not be written.');
-    await expect(applyPendingRespect(ipc, 'ws-2', '92', true)).rejects.toBeDefined();
+    await expect(applyPendingRespect(ipc, 'ws-2', '00000092-0000-4000-8001-000000000000', true)).rejects.toBeDefined();
     expect(await respectSwitch()).not.toBeChecked();
-    await applyPendingRespect(ipc, 'ws-2', '92', true);
-    expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-2', conversationId: '92', respect: false });
+    await applyPendingRespect(ipc, 'ws-2', '00000092-0000-4000-8001-000000000000', true);
+    expect(ipc.calls.respects.at(-1)).toEqual({ workspaceId: 'ws-2', conversationId: '00000092-0000-4000-8001-000000000000', respect: false });
   });
 });

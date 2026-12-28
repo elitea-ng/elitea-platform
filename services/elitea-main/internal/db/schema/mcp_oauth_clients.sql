@@ -2,8 +2,8 @@
 CREATE SCHEMA IF NOT EXISTS elitea_auth;
 CREATE TABLE elitea_auth.mcp_oauth_clients (
     id text PRIMARY KEY,
-    project_id integer NOT NULL,
-    actor_id integer NOT NULL,
+    project_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
     client_id text NOT NULL,
     token_endpoint text NOT NULL,
     resource text NOT NULL DEFAULT '',

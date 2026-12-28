@@ -32,6 +32,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -120,7 +121,7 @@ func deriveElevationSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		signalType, rating = TypeBreakGlassReviewOverdue, RatingTerminal
 		labels = append(labels, LabelPath+c.Path, LabelLevel+c.Level)
 	case securityaudit.ElevationLocalAdminSignin:
-		if c.UserID <= 0 {
+		if !c.UserID.Valid() {
 			// The window is per person: a sign-in that names nobody would
 			// share one window with every other such sign-in. The Form
 			// sign-in recorder never writes one (formsignin.Record).
@@ -217,7 +218,7 @@ const TypeControlDisabled = "platform.control_disabled"
 type ReviewOverdue struct {
 	ElevationID uuid.UUID
 	// UserID is the person elevated.
-	UserID int64
+	UserID objectids.UserID
 	Level  string
 	Path   string
 	// At is the reconciler's time of the raise; its UTC day keys the event
@@ -261,8 +262,8 @@ func signalEventID(source, signalType string) string {
 	return uuid.NewSHA1(breakGlassSignalNamespace, []byte(source+"\x00"+signalType)).String()
 }
 
-func elevatedPerson(userID int64) InputActor {
-	if userID > 0 {
+func elevatedPerson(userID objectids.UserID) InputActor {
+	if userID.Valid() {
 		return InputActor{Type: "user", UserID: userID, Role: "subject"}
 	}
 	return InputActor{Type: "unknown", Role: "subject"}

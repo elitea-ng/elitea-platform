@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import { toLlmModel, type LLMModel } from '@/widgets/llm-model-selector';
-import { type ProjectId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, sameId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxModelSelectionParams {
   readonly projectId: ProjectId | undefined;
@@ -90,11 +90,11 @@ function findSelectedModel<T extends ModelLike>(items: readonly T[], keys: Model
   if (named.length === 0) {
     return findFallbackModel(items, keys);
   }
-  const own = chatProjectId === undefined ? undefined : named.find((m) => String(m.project_id) === String(chatProjectId));
+  const own = chatProjectId === undefined ? undefined : named.find((m) => sameId(m.project_id, chatProjectId));
   return own ?? named[0];
 }
 
-function projectIdOrNone(value: string | number | undefined): ProjectId | undefined {
+function projectIdOrNone(value: string | undefined): ProjectId | undefined {
   return parseObjectId(value) ?? undefined;
 }
 

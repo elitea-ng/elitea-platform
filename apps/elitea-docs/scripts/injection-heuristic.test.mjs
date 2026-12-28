@@ -3,7 +3,7 @@
  * decision 3, story E1.11, issue 2352) must not go stale: the gateway's
  * corpus test records the recall and the false-positive rate in
  * services/elitea-llm-gateway/internal/guardrail/testdata/injection_corpus/floor.json,
- * and the page admin/enterprise-controls/guardrail-adapters/prompt-injection.mdx
+ * and the page console/enterprise-controls/guardrail-adapters/prompt-injection.mdx
  * states both, as percentages with one decimal, with the corpus size, and
  * names the classifier adapters as the real control.
  */
@@ -19,7 +19,7 @@ const FLOOR = JSON.parse(
   ),
 );
 const PAGE = readFileSync(
-  new URL('../src/content/docs/admin/enterprise-controls/guardrail-adapters/prompt-injection.mdx', import.meta.url),
+  new URL('../src/content/docs/console/enterprise-controls/guardrail-adapters/prompt-injection.mdx', import.meta.url),
   'utf8',
 );
 

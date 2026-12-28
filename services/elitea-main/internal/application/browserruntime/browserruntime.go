@@ -206,7 +206,7 @@ func (r *Resolver) ResolveBrowserContext(ctx context.Context, claim Claim) (*Run
 	if r == nil {
 		return nil, nil
 	}
-	if claim.ExecutionID == "" || claim.ProjectID <= 0 {
+	if claim.ExecutionID == "" || !claim.ProjectID.Valid() {
 		return nil, ErrInvalidClaim
 	}
 	setting, err := r.project.BrowserProjectSetting(ctx, claim.ProjectID)

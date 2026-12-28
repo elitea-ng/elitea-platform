@@ -22,7 +22,7 @@ export interface ProposalRowProps {
   readonly projectId: string;
   readonly agent: AgentWorkforceAgent;
   readonly proposal: AgentWorkforceProposal;
-  readonly callerId: number | undefined;
+  readonly callerId: string | undefined;
 }
 
 function ProposalSummary({ proposal }: { readonly proposal: AgentWorkforceProposal }): ReactNode {
@@ -58,7 +58,7 @@ function ProposalSummary({ proposal }: { readonly proposal: AgentWorkforcePropos
 }
 
 interface ActionBarProps {
-  readonly id: number;
+  readonly id: string;
   readonly abilities: ProposalAbilities;
   readonly onApprove: () => void;
   readonly onReject: () => void;

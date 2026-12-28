@@ -2,6 +2,7 @@
 //! The compiled graph runs on the in-memory fan-out authority of
 //! `map_fanout_tests`; the Code runtime is a fake that records each attempt.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::sync::Mutex as StdMutex;
 
 use elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient;
@@ -53,7 +54,10 @@ impl CodeSandboxRuntime for FakeCode {
     fn admit_fanout(
         &self,
         request: &FanoutCodeAdmission<'_>,
-    ) -> Result<(), FanoutDeadlineInsufficient> {
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        FanoutDeadlineInsufficient,
+    > {
         self.admissions.lock().unwrap().push((
             request.children.iter().map(Vec::len).collect(),
             request.concurrency,
@@ -64,7 +68,7 @@ impl CodeSandboxRuntime for FakeCode {
                 remaining: Duration::from_secs(1),
             });
         }
-        Ok(())
+        Ok(None)
     }
 
     async fn execute(&self, invocation: CodeInvocation<'_>) -> Result<Vec<u8>, GraphError> {
@@ -969,8 +973,8 @@ fn saved_resolver(
     if owned {
         runtimes = runtimes.with_saved_code_owner(
             crate::agents::pipeline::saved_code_child::SavedCodeOwner::new(
-                23,
-                29,
+                ApplicationId::from_test_number(23),
+                ApplicationVersionId::from_test_number(29),
                 &[0xab; 32],
                 child.code_node_ids(),
             ),

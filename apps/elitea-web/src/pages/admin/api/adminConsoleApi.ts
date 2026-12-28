@@ -1,7 +1,7 @@
 /**
  * The console capability document (ADR-0059 decision 6, R3.1b, issue 2611).
  *
- * `GET /admin/console` names the areas and items the caller can open, the
+ * `GET /console/capabilities` names the areas and items the caller can open, the
  * level of each, the actions the caller holds (the controls narrower than
  * their item, R4.9), the caller's administration roles and the active
  * elevation.
@@ -73,6 +73,12 @@ export interface AdminConsole {
   readonly roles: readonly AdminConsoleRole[] | undefined;
   /** The active elevation; `null` when there is none; `undefined` while unknown. */
   readonly elevation: AdminConsoleElevation | null | undefined;
+  /**
+   * Whether the console assistant may be offered to the caller now: the
+   * server's one answer (switches, elevation, session, permission). False
+   * while unknown and for a document without the field (an older server).
+   */
+  readonly assistantAvailable: boolean;
 }
 
 /** One read, aborted after `CONSOLE_TIMEOUT_MS` or when the query is cancelled. */
@@ -85,7 +91,7 @@ async function readConsoleDocument(signal: AbortSignal): Promise<AdminConsoleDoc
     const response = await getAdminConsoleDocument({ signal: controller.signal });
     // eliteaFetch rejects every non-2xx, so this is the 200; the check keeps
     // the error bodies of the generated union out of the type.
-    if (response.status !== 200) throw new Error(`admin console: unexpected status ${String(response.status)}`);
+    if (response.status !== 200) throw new Error(`console: unexpected status ${String(response.status)}`);
     return response.data;
   } finally {
     clearTimeout(timer);
@@ -150,6 +156,7 @@ export function useAdminConsole(): AdminConsole {
     holdsAction: (action) => known?.actions?.includes(action),
     roles: known?.roles,
     elevation: known === undefined ? undefined : known.elevation,
+    assistantAvailable: known?.assistant_available === true,
   };
 }
 

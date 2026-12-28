@@ -6,7 +6,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"reflect"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -21,8 +20,8 @@ import (
 // release and an unpublish never leaves a reverted version's release
 // published. *repos.AgentReleases satisfies it.
 type ReleaseRecorder interface {
-	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error)
-	WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error
+	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (objectids.ReleaseID, error)
+	WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error
 }
 
 // WithReleases wires the release recorder. Unwired, Publish and Unpublish
@@ -41,31 +40,30 @@ func WithReleases(recorder ReleaseRecorder) Option {
 }
 
 // releaseActorID is the numeric id of the caller, zero when none.
-func releaseActorID(r *http.Request) int64 {
+func releaseActorID(r *http.Request) objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	id, ok := user.OwningUserID()
-	if !ok || id <= 0 {
-		return 0
+	if !ok || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
 
 // recordPublishedRelease records the release of the version a publish
-// created, in the publish transaction. It answers 0 when the deployment
-// records no releases.
-func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID int64, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID, name string) (int64, error) {
+// created, in the publish transaction. It answers the zero id when the
+// deployment records no releases.
+func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID objectids.UserID, projectID string, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string) (objectids.ReleaseID, error) {
 	if h.releases == nil {
-		return 0, nil
+		return objectids.ReleaseID{}, nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
-		return 0, fmt.Errorf("project id %q is not a number", projectID)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ReleaseID{}, fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
-	source, _ := strconv.ParseInt(sourceVersionID, 10, 64)
-	return h.releases.RecordPublishedTx(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(applicationID)), objectids.ApplicationVersionIDFromInt64(int64(versionID)), objectids.ApplicationVersionIDFromInt64(source), name, actorID)
+	return h.releases.RecordPublishedTx(ctx, tx, project, applicationID, versionID, sourceVersionID, name, actorID)
 }
 
 // withdrawReleases withdraws the releases of the versions an unpublish
@@ -74,9 +72,9 @@ func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Reque
 	if h.releases == nil || len(versionIDs) == 0 {
 		return nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || project <= 0 {
-		return fmt.Errorf("project id %q is not a number", projectID)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
-	return h.releases.WithdrawVersionsTx(ctx, tx, objectids.ProjectIDFromInt64(project), versionIDs, releaseActorID(r))
+	return h.releases.WithdrawVersionsTx(ctx, tx, project, versionIDs, releaseActorID(r))
 }

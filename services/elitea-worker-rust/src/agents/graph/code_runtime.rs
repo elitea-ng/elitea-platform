@@ -42,6 +42,12 @@ pub(crate) enum CodePreparationFailure {
     /// A resolved package differs from the node author's package lock
     /// (#3493, #3667). Nothing was prepared.
     LockMismatch,
+    /// The code has an import the native Node.js runtime does not support
+    /// (#4666). Nothing was prepared.
+    ImportRefused,
+    /// The code names a package the native Node.js runtime cannot install
+    /// (#4666). Nothing was prepared.
+    PackageRefused,
 }
 
 impl CodePreparationFailure {
@@ -54,6 +60,8 @@ impl CodePreparationFailure {
             Self::LockMismatch => {
                 elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
             }
+            Self::ImportRefused => elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str(),
+            Self::PackageRefused => elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str(),
         }
     }
     pub(super) fn graph_error(self) -> GraphError {
@@ -192,6 +200,9 @@ pub(crate) struct FanoutCodeAdmission<'a> {
     /// flag of each of its Code nodes, each node once (Q2).
     pub(super) children: Vec<Vec<(CodeLanguage, bool)>>,
     pub(super) concurrency: u32,
+    /// Run-wide shared budget tracking sibling/outer active Code fan-outs.
+    pub(super) run_budget:
+        Option<&'a Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>>,
 }
 
 #[async_trait]
@@ -209,9 +220,11 @@ pub(in crate::agents) trait CodeSandboxRuntime: Send + Sync {
     fn admit_fanout(
         &self,
         _request: &FanoutCodeAdmission<'_>,
-    ) -> Result<(), elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient>
-    {
-        Ok(())
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient,
+    > {
+        Ok(None)
     }
 
     /// Remaining run-deadline budget and required attempt window (in ms) for
@@ -227,7 +240,9 @@ pub(in crate::agents) trait CodeSandboxRuntime: Send + Sync {
 
     /// Persist bounded failure detail strictly for a claim-fenced,
     /// non-continued terminal stop (SEC-5B1B-01 / #2240).
-    async fn record_terminal_failure_detail(&self, _detail: Option<&str>) {}
+    /// `code` says what the detail is: the line of a refused import or package
+    /// (#4666), or the output of the failed program.
+    async fn record_terminal_failure_detail(&self, _code: &'static str, _detail: Option<&str>) {}
 
     /// Bind only the actual Main registered saved family at the compiler seam.
     /// Default runtimes cannot acquire scoped authority from a child definition.
@@ -685,8 +700,10 @@ impl NodeAttemptBody for CodeNode {
         Ok(())
     }
 
-    async fn record_terminal_failure_detail(&self, detail: Option<&str>) {
-        self.runtime.record_terminal_failure_detail(detail).await;
+    async fn record_terminal_failure_detail(&self, code: &'static str, detail: Option<&str>) {
+        self.runtime
+            .record_terminal_failure_detail(code, detail)
+            .await;
     }
 
     fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
@@ -727,6 +744,112 @@ fn activation(
 
 fn code_error(error: impl std::fmt::Display) -> GraphError {
     GraphError::Other(format!("graph.code.execution_failed: {error}"))
+}
+
+#[cfg(test)]
+pub(in crate::agents) fn scope_capturing_code_runtime(
+    expected_scope_ref: crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+    captured: Arc<
+        std::sync::Mutex<
+            Vec<(
+                String,
+                String,
+                crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+            )>,
+        >,
+    >,
+) -> Arc<dyn CodeSandboxRuntime> {
+    use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildPurpose, SavedChildScopeProvider,
+    };
+
+    struct ScopeCapturingCodeRuntime {
+        bound: Option<Arc<dyn SavedChildScopeProvider>>,
+        captured: Arc<std::sync::Mutex<Vec<(String, String, SavedChildScopeRef)>>>,
+        expected_scope_ref: SavedChildScopeRef,
+    }
+
+    #[async_trait]
+    impl CodeSandboxRuntime for ScopeCapturingCodeRuntime {
+        fn bind_saved_child_scope(
+            &self,
+            provider: Arc<dyn SavedChildScopeProvider>,
+        ) -> Result<Arc<dyn CodeSandboxRuntime>, GraphError> {
+            Ok(Arc::new(Self {
+                bound: Some(provider),
+                captured: Arc::clone(&self.captured),
+                expected_scope_ref: self.expected_scope_ref.clone(),
+            }))
+        }
+
+        async fn execute(&self, invocation: CodeInvocation<'_>) -> Result<Vec<u8>, GraphError> {
+            let provider = self
+                .bound
+                .as_ref()
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: "tidy".to_owned(),
+                    message: "missing scope provider".to_owned(),
+                })?;
+            let decl = invocation
+                .original
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: "tidy".to_owned(),
+                    message: "missing original declaration".to_owned(),
+                })?;
+            let scope = provider
+                .for_visit(
+                    &decl.graph_thread_id,
+                    &decl.node_id,
+                    SavedChildPurpose::CodeRecovery,
+                )
+                .await
+                .map_err(|_| GraphError::NodeExecutionFailed {
+                    node: decl.node_id.clone(),
+                    message: "scope denied".to_owned(),
+                })?;
+            let scope_ref = scope
+                .registered_scope_ref()
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: decl.node_id.clone(),
+                    message: "expected registered scope ref".to_owned(),
+                })?
+                .clone();
+            assert_eq!(scope_ref, self.expected_scope_ref);
+            self.captured
+                .lock()
+                .unwrap()
+                .push((decl.graph_thread_id, decl.node_id, scope_ref));
+            Ok(serde_json::to_vec(&serde_json::json!({
+                "revision": 1,
+                "status": "completed",
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": serde_json::json!({"revision": 1, "result": "ok"}).to_string(),
+            }))
+            .unwrap())
+        }
+
+        async fn execute_attempt(
+            &self,
+            invocation: CodeInvocation<'_>,
+            _authority: &NodeAttemptAuthority,
+        ) -> Result<Vec<u8>, CodeAttemptFailure> {
+            self.execute(invocation).await.map_err(|_| {
+                CodeAttemptFailure::new(
+                    CodeAttemptPhase::Admission,
+                    NodeFailureClass::InvalidConfiguration,
+                    ReplaySafety::NoExternalEffect,
+                )
+            })
+        }
+    }
+
+    Arc::new(ScopeCapturingCodeRuntime {
+        bound: None,
+        captured,
+        expected_scope_ref,
+    })
 }
 
 #[cfg(test)]

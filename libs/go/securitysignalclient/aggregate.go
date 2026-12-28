@@ -34,7 +34,6 @@ package securitysignalclient
 import (
 	"context"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -357,7 +356,7 @@ func reasonKey(s Signal) string {
 	b.WriteByte(0)
 	b.WriteString(s.ProjectID.String())
 	b.WriteByte(0)
-	b.WriteString(strconv.FormatInt(s.ActorUserID, 10))
+	b.WriteString(s.ActorUserID.String())
 	for _, l := range s.Labels {
 		b.WriteByte(0)
 		b.WriteString(l)

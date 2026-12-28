@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -17,8 +18,8 @@ import (
 // one bad row. `meta` is annotation; a null there names no lost value.
 func TestConfigurationMetadataReadsAStoredNullAsAnEmptyObject(t *testing.T) {
 	row := sqlcgen.GetCurrentConfigurationRow{
-		ID:        1,
-		ProjectID: 1,
+		ID:        objectids.ConfigurationIDFromTestNumber(1),
+		ProjectID: g7Project(1),
 		Data:      []byte(`{"base_url":"https://example.invalid"}`),
 		Meta:      []byte("null"),
 		CreatedAt: pgtype.Timestamp{Valid: true},
@@ -39,8 +40,8 @@ func TestConfigurationMetadataReadsAStoredNullAsAnEmptyObject(t *testing.T) {
 // which is a claim about its contents rather than an absent annotation.
 func TestConfigurationDataStillRefusesAStoredNull(t *testing.T) {
 	row := sqlcgen.GetCurrentConfigurationRow{
-		ID:        1,
-		ProjectID: 1,
+		ID:        objectids.ConfigurationIDFromTestNumber(1),
+		ProjectID: g7Project(1),
 		Data:      []byte("null"),
 		Meta:      []byte("{}"),
 		CreatedAt: pgtype.Timestamp{Valid: true},
@@ -55,8 +56,8 @@ func TestConfigurationDataStillRefusesAStoredNull(t *testing.T) {
 func TestConfigurationMetadataRefusesOtherMalformedValues(t *testing.T) {
 	for _, meta := range []string{`[]`, `"text"`, `{} {}`, ``, `{`} {
 		row := sqlcgen.GetCurrentConfigurationRow{
-			ID:        1,
-			ProjectID: 1,
+			ID:        objectids.ConfigurationIDFromTestNumber(1),
+			ProjectID: g7Project(1),
 			Data:      []byte(`{}`),
 			Meta:      []byte(meta),
 			CreatedAt: pgtype.Timestamp{Valid: true},

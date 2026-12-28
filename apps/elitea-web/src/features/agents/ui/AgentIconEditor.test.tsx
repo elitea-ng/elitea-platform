@@ -23,7 +23,7 @@ const BASE = '/api/v2';
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/elitea_core/default_icons/prompt_lib/7`, () =>
+    http.get(`${BASE}/elitea_core/default_icons/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json([{ name: 'image_0.png', url: '/app/default_entity_icons/image_0.png' }]),
     ),
   );
@@ -38,9 +38,9 @@ describe('AgentIconEditor', () => {
     const user = userEvent.setup();
     renderWithProviders(
       <AgentIconEditor
-        projectId="7"
-        applicationId={9}
-        versionId="42"
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000009-0000-4000-8001-000000000000'}
+        versionId={'00000042-0000-4000-8001-000000000000'}
         agentName="My Agent"
         iconMeta={null}
       />,
@@ -54,7 +54,7 @@ describe('AgentIconEditor', () => {
   it('selecting a default icon repaints the button on the SAME render — no reload, no stale src', async () => {
     let putBody: unknown;
     server.use(
-      http.put(`${BASE}/elitea_core/upload_icon/prompt_lib/7/42`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/upload_icon/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         putBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
@@ -62,9 +62,9 @@ describe('AgentIconEditor', () => {
     const user = userEvent.setup();
     renderWithProviders(
       <AgentIconEditor
-        projectId="7"
-        applicationId={9}
-        versionId="42"
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000009-0000-4000-8001-000000000000'}
+        versionId={'00000042-0000-4000-8001-000000000000'}
         agentName="My Agent"
         iconMeta={null}
       />,
@@ -94,8 +94,8 @@ describe('AgentIconEditor', () => {
   it('disables the button while there is no saved version to bind to', () => {
     renderWithProviders(
       <AgentIconEditor
-        projectId="7"
-        applicationId={9}
+        projectId={'00000007-0000-4000-8001-000000000000'}
+        applicationId={'00000009-0000-4000-8001-000000000000'}
         versionId={undefined}
         agentName="Draft agent"
         iconMeta={null}

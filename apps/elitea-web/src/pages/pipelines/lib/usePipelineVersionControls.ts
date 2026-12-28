@@ -18,7 +18,7 @@ import type {
 import { carryPipelineGraphToVersion } from './carryPipelineGraphToVersion';
 import { toNewPipelineVersionBody, toVersionOptions, type EditPipelineVersionOption } from './editPipelineMappers';
 import type { EditPipelineVersionFields } from './useEditPipelineVersionFields';
-import { wireId, type AgentId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
+import { type AgentId, parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 export interface PipelineVersionControlsArgs {
   readonly projectId: string | undefined;
@@ -192,7 +192,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
 
   const invalidateDetail = useCallback(() => {
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
   }, [queryClient, projectId, applicationId]);
 
   const finishNewVersion = useCallback(
@@ -331,7 +331,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
     showVersionControls: !isFetching && applicationId !== undefined,
     applicationIdText: applicationId === undefined ? '' : String(applicationId),
     versionOptions,
-    activeVersionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
+    activeVersionId: activeVersion === undefined ? undefined : activeVersion.id,
     versionBody,
     canSaveNewVersion: !isReadOnly && activeVersion !== undefined,
     isSaveNewVersionBlocked: !isGraphAdmissible,

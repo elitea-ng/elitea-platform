@@ -27,10 +27,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -43,14 +43,14 @@ var ErrLastAdministrator = errors.New("scimdirectory: the account is the last ad
 // LastAdministratorError is a refused deprovisioning of the last
 // administrator, after its access was ended.
 type LastAdministratorError struct {
-	UserID int
+	UserID objectids.UserID
 	// AuditEventID is the id of the critical security audit event; empty
 	// when the refusal found no live access left to end (a retry).
 	AuditEventID string
 }
 
 func (e *LastAdministratorError) Error() string {
-	return "scimdirectory: account " + strconv.Itoa(e.UserID) +
+	return "scimdirectory: account " + e.UserID.String() +
 		" is the last administrator; it stays active, its sessions and tokens are revoked"
 }
 
@@ -66,7 +66,7 @@ const auditSource = "elitea-main/scim"
 // administrator it ends the account's access, COMMITS tx, and returns a
 // *LastAdministratorError; the caller returns that error and writes nothing
 // else.
-func refuseLastAdministratorDeactivation(ctx context.Context, tx pgx.Tx, id int) error {
+func refuseLastAdministratorDeactivation(ctx context.Context, tx pgx.Tx, id objectids.UserID) error {
 	guard, err := adminaccess.BeginLastAdministratorGuard(ctx, tx)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func refuseLastAdministratorDeactivation(ctx context.Context, tx pgx.Tx, id int)
 	if IsReservedAddress(email) {
 		return nil
 	}
-	refusal, err := guard.CheckWithout(ctx, tx, int64(id))
+	refusal, err := guard.CheckWithout(ctx, tx, id)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func refuseLastAdministratorDeactivation(ctx context.Context, tx pgx.Tx, id int)
 SELECT (SELECT count(*) FROM elitea_auth.native_sessions WHERE user_id = $1 AND revoked_at IS NULL)
      + (SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = $1 AND revoked_at IS NULL)
      + (SELECT count(*) FROM elitea_auth.form_sessions WHERE `+nativeauth.FormSessionsOfPerson+`)
-     + (SELECT count(*) FROM public.auth_core__token WHERE user_id = $1)`, int64(id)).Scan(&live); err != nil {
+     + (SELECT count(*) FROM public.auth_core__token WHERE user_id = $1)`, id).Scan(&live); err != nil {
 		return fmt.Errorf("scimdirectory: read the live access of the last administrator: %w", err)
 	}
 	if err := revokeOnDeactivation(ctx, tx, id); err != nil {
@@ -126,7 +126,7 @@ SELECT (SELECT count(*) FROM elitea_auth.native_sessions WHERE user_id = $1 AND 
 		Action:        adminaccess.AccessActionDeprovisionRefused,
 		Source:        rolegrants.SourceSCIM,
 		PrincipalRef:  "scim",
-		SubjectUserID: int64(id),
+		SubjectUserID: id,
 		Severity:      adminaccess.SeverityCritical,
 		Reasons: []string{
 			"code:" + adminaccess.CodeLastAdministrator,
@@ -146,4 +146,4 @@ SELECT (SELECT count(*) FROM elitea_auth.native_sessions WHERE user_id = $1 AND 
 // revokeSealedCredentials is the hook for the sealed credentials of story
 // R2.6 (issue 2520): story R2.11 (issue 2525) revokes the person's sealed
 // credentials here, in the same transaction, once the table exists.
-func revokeSealedCredentials(context.Context, pgx.Tx, int) error { return nil }
+func revokeSealedCredentials(context.Context, pgx.Tx, objectids.UserID) error { return nil }

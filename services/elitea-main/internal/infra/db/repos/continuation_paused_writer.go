@@ -36,7 +36,7 @@ SELECT COALESCE(g.task_id, ''), s.generation
 FROM chat_message_group g
 LEFT JOIN elitea_runtime.execution_settlements s
   ON s.execution_id = g.task_id AND s.disposition = 'SUCCEEDED'
-WHERE g.uuid = $1::uuid`
+WHERE g.id = $1::uuid`
 	if lock {
 		query += `
 FOR UPDATE OF g`

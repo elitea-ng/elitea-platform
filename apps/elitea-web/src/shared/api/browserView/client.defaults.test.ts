@@ -106,7 +106,7 @@ describe('the default socket and URL', () => {
       return socket;
     });
     resetConfigForTests();
-    globals['elitea_ui_config'] = { vite_server_url: 'https://api.example/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: 'https://api.example/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     openBrowserView(SESSION, {});
     expect(made.map((socket) => socket.url)).toEqual([`wss://api.example/api/v2${VIEW_PATH}`]);
   });

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const Webhook = zod
   .object({
     id: zod.string(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     url: zod
       .string()
       .describe("The destination Elitea POSTs signed events to."),

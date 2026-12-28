@@ -99,7 +99,7 @@ export function usageOf(data: unknown): UsageSummary | null {
 /** The scope's usage, or null when the workspace does not answer it (an older server, no access, a bad body). */
 export async function fetchUsage(projectId: ObjectId, scope: UsageScope, client: ApiClient = sessionApiClient()): Promise<UsageSummary | null> {
   const { data, response } = await client.GET('/elitea_core/usage/prompt_lib/{project_id}/usage', {
-    params: { path: { project_id: String(projectId) }, query: { scope } },
+    params: { path: { project_id: projectId }, query: { scope } },
   });
   if (!response.ok) return null;
   return usageOf(data);
@@ -107,7 +107,7 @@ export async function fetchUsage(projectId: ObjectId, scope: UsageScope, client:
 
 export function useUsage(projectId: ObjectId | null, scope: UsageScope, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.usage(projectId ?? 0), scope],
+    queryKey: [...queryKeys.usage(projectId), scope],
     queryFn: () => fetchUsage(projectId!, scope),
     enabled: enabled && projectId !== null,
     staleTime: 60_000,

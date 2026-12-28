@@ -277,6 +277,7 @@ export function cardToInterrupt(card: FanoutInterruptCard, ledger: LedgerState =
     action_label: text(display['action_label']),
     tool_args: toolArgs(display['tool_args_json']),
     policy_message: text(display['policy_message']),
+    resolved_target: text(display['resolved_target']),
     interrupt_id: card.interrupt_id,
     tool_call_id: text(display['tool_call_id']),
     child_thread_id: '',

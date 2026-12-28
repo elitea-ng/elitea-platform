@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type fakeConn struct {
@@ -39,16 +40,16 @@ func TestPublisherWritesContentFreeEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	p.RowChanged(ctx, 7, "6f1c2d4e-0000-4000-8000-000000000001")
-	p.VaultChanged(ctx, 1)
-	p.RowChanged(ctx, 9, "")
-	p.ModelsChanged(ctx, 1)
+	p.RowChanged(ctx, objectids.ProjectIDFromTestNumber(7), "6f1c2d4e-0000-4000-8000-000000000001")
+	p.VaultChanged(ctx, objectids.ProjectIDFromTestNumber(1))
+	p.RowChanged(ctx, objectids.ProjectIDFromTestNumber(9), "")
+	p.ModelsChanged(ctx, objectids.ProjectIDFromTestNumber(1))
 
 	want := []string{
-		`{"v":1,"owner_project_id":7,"configuration_id":"6f1c2d4e-0000-4000-8000-000000000001"}`,
-		`{"v":1,"owner_project_id":1}`,
-		`{"v":1,"owner_project_id":9}`,
-		`{"v":1,"owner_project_id":1,"models":true}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","configuration_id":"6f1c2d4e-0000-4000-8000-000000000001"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000001"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000009"}`,
+		`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000001","models":true}`,
 	}
 	if len(conn.data) != len(want) {
 		t.Fatalf("published %d events, want %d", len(conn.data), len(want))
@@ -66,8 +67,8 @@ func TestPublisherWritesContentFreeEvents(t *testing.T) {
 func TestPublisherNeverPublishesAnInvalidChange(t *testing.T) {
 	conn := &fakeConn{}
 	p, _ := NewPublisher(conn, nil, nil)
-	p.RowChanged(context.Background(), 0, "42")
-	p.RowChanged(context.Background(), 7, "{{secret.openai}}")
+	p.RowChanged(context.Background(), objectids.ProjectID{}, "42")
+	p.RowChanged(context.Background(), objectids.ProjectIDFromTestNumber(7), "{{secret.openai}}")
 	if len(conn.data) != 0 {
 		t.Fatalf("published %s", conn.data)
 	}
@@ -75,7 +76,7 @@ func TestPublisherNeverPublishesAnInvalidChange(t *testing.T) {
 
 func TestPublishFailureDoesNotPanicOrBlock(t *testing.T) {
 	p, _ := NewPublisher(&fakeConn{err: errors.New("nats: connection closed")}, nil, nil)
-	p.VaultChanged(context.Background(), 7)
+	p.VaultChanged(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if got := publishErrorClass(errors.New("nats: connection closed")); got != "closed" {
 		t.Fatalf("class = %q", got)
 	}

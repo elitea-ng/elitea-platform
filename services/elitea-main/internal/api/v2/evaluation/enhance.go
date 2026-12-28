@@ -174,7 +174,11 @@ func buildEnhancePrompt(instructions string, run Run, rows []missedRow) string {
 	for id := range run.Snapshot.Dimensions {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	// By name: an id says nothing about the order of the dimensions.
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := run.Snapshot.Dimensions[ids[i]].Name, run.Snapshot.Dimensions[ids[j]].Name
+		return a < b || (a == b && ids[i] < ids[j])
+	})
 	for _, id := range ids {
 		dimension := run.Snapshot.Dimensions[id]
 		fmt.Fprintf(&out, "- id=%s name=%q scale=%s %s..%s polarity=%s", id, dimension.Name, dimension.ScaleType,

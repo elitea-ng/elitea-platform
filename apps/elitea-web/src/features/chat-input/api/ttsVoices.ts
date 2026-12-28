@@ -57,7 +57,7 @@ export function useTtsVoices(params: UseTtsVoicesParams, options: { enabled?: bo
   const { projectId, modelName } = params;
   return useQuery({
     queryKey: ['chat-input', 'tts-voices', projectId, modelName],
-    queryFn: ({ signal }) => getTtsVoices(projectId as string | number, modelName, signal),
+    queryFn: ({ signal }) => getTtsVoices(projectId as string, modelName, signal),
     enabled: (options.enabled ?? true) && projectId !== undefined,
   });
 }

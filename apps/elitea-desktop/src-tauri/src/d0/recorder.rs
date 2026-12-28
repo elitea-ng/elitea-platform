@@ -13,6 +13,7 @@
 //! [`MAX_IMAGE_BYTES`], or known only by its size) is listed with its size
 //! before and after and no line diff.
 
+use elitea_object_ids::MemoryId;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -230,8 +231,8 @@ struct State {
     /// `(from, to)` of renames a patch made.
     renames: Vec<(String, String)>,
     /// The memories this turn saved and deleted (#1233), in call order.
-    memories_saved: Vec<u64>,
-    memories_deleted: Vec<u64>,
+    memories_saved: Vec<MemoryId>,
+    memories_deleted: Vec<MemoryId>,
     /// What each changed file held when the turn ended ([`Recorder::seal`]);
     /// a file that could not be read then is missing.
     after: BTreeMap<String, PostState>,
@@ -772,12 +773,12 @@ impl Recorder {
     }
 
     /// A memory this turn saved (`save_memory`).
-    pub fn memory_saved(&self, id: u64) {
+    pub fn memory_saved(&self, id: MemoryId) {
         self.with(|state| state.memories_saved.push(id));
     }
 
     /// A memory this turn deleted (`delete_memory`).
-    pub fn memory_deleted(&self, id: u64) {
+    pub fn memory_deleted(&self, id: MemoryId) {
         self.with(|state| state.memories_deleted.push(id));
     }
 

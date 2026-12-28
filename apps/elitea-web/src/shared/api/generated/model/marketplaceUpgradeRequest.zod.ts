@@ -45,7 +45,7 @@ import { MarketplaceBinding } from "./marketplaceBinding.zod";
 
 export const MarketplaceUpgradeRequest = zod
   .object({
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     bindings: zod
       .array(MarketplaceBinding)
       .optional()

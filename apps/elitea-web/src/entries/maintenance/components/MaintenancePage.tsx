@@ -52,7 +52,7 @@ const MaintenancePage = memo(() => {
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'auto',
-        background: theme.vars.palette.background.default,
+        background: theme.vars.palette.role.bg,
         position: 'relative',
       })}
     >
@@ -66,7 +66,7 @@ const MaintenancePage = memo(() => {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'flex-start',
-          gap: '2rem',
+          gap: 4,
           '@media (max-width: 900px)': {
             width: '34.5rem',
             height: 'auto',
@@ -79,7 +79,7 @@ const MaintenancePage = memo(() => {
             // `currentColor`, so the box sets the strong text colour.
             width: '5.75rem',
             height: '1.25rem',
-            color: theme.vars.palette.text.secondary,
+            color: theme.vars.palette.role.text,
           })}
         >
           <LogoIcon aria-hidden style={{ width: '100%', height: '100%' }} />
@@ -105,12 +105,12 @@ const MaintenancePage = memo(() => {
               height: 'auto',
               background: theme.vars.palette.background.onboardingBody,
               borderRadius: `calc(${theme.vars.shape.radiusLg} - 0.0625rem)`,
-              padding: '2rem',
+              padding: 4,
               boxSizing: 'border-box',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              gap: '2rem',
+              gap: 4,
             })}
           >
             <Box
@@ -125,13 +125,13 @@ const MaintenancePage = memo(() => {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: '0.5rem',
+                gap: 1,
               }}
             >
               <Typography
                 component="div"
                 variant="headingLarge"
-                sx={(theme) => ({ color: theme.vars.palette.text.secondary })}
+                sx={(theme) => ({ color: theme.vars.palette.role.text })}
               >
                 {published.title || maintenanceHeadline}
               </Typography>
@@ -140,7 +140,7 @@ const MaintenancePage = memo(() => {
                   data-testid="maintenance-published-html"
                   sx={(theme) => ({
                     width: '100%',
-                    color: theme.vars.palette.text.secondary,
+                    color: theme.vars.palette.role.text,
                     textAlign: 'center',
                     overflowX: 'auto',
                   })}
@@ -157,7 +157,7 @@ const MaintenancePage = memo(() => {
                   data-testid="maintenance-published-message"
                   sx={(theme) => ({
                     width: '100%',
-                    color: theme.vars.palette.text.secondary,
+                    color: theme.vars.palette.role.text,
                     textAlign: 'center',
                   })}
                 >

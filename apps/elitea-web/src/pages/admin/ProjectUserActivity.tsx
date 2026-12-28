@@ -28,6 +28,7 @@ import { memo, useMemo } from 'react';
 
 import type { ProjectUserActivityRow } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
 
 import type { ProjectMemberRow } from './api/adminProjectsApi';
 
@@ -39,7 +40,7 @@ export interface ProjectUserActivityProps {
 }
 
 interface MemberSquare {
-  readonly id: number;
+  readonly id: string;
   readonly label: string;
   readonly email: string;
   readonly eventCount: number;
@@ -54,20 +55,19 @@ function buildSquares(
   members: readonly ProjectMemberRow[],
   activity: readonly ProjectUserActivityRow[],
 ): MemberSquare[] {
-  const counts = new Map<number, number>();
+  const counts = new Map<string, number>();
   for (const row of activity) counts.set(row.user_id, row.event_count);
   const busiest = Math.max(0, ...counts.values());
 
   return members.map((member) => {
-    const eventCount = counts.get(Number(member.id)) ?? 0;
+    const eventCount = counts.get(member.id) ?? 0;
     const share = busiest > 0 ? eventCount / busiest : 0;
     return {
-      id: Number(member.id),
+      id: member.id,
       label: member.name || member.email,
       email: member.email,
       eventCount,
-      intensity:
-        eventCount > 0 ? MINIMUM_ACTIVE_INTENSITY + (1 - MINIMUM_ACTIVE_INTENSITY) * share : 0,
+      intensity: eventCount > 0 ? MINIMUM_ACTIVE_INTENSITY + (1 - MINIMUM_ACTIVE_INTENSITY) * share : 0,
     };
   });
 }
@@ -78,6 +78,7 @@ export const ProjectUserActivity = memo(function ProjectUserActivity({
   isFetching,
   isError,
 }: ProjectUserActivityProps) {
+  const scroll = useScrollAccess(t('pages.admin.projectActivity.scroll', 'Project members'), true);
   const squares = useMemo(() => buildSquares(members, activity), [members, activity]);
   const activeCount = squares.filter((square) => square.eventCount > 0).length;
 
@@ -111,6 +112,8 @@ export const ProjectUserActivity = memo(function ProjectUserActivity({
         {`${t('pages.admin.projects.activity.title', 'User activity')} · ${activeCount} / ${squares.length} ${t('pages.admin.projects.activity.active', 'active')}`}
       </Typography>
       <Box
+        ref={scroll.ref}
+        {...scroll.props}
         data-testid="project-user-activity"
         sx={{
           display: 'flex',
@@ -151,8 +154,7 @@ export const ProjectUserActivity = memo(function ProjectUserActivity({
                 // The colour carries the count; `success.main` at a computed
                 // opacity so it reads in both themes without a hardcoded hex
                 // (R-T1 forbids raw colour literals).
-                backgroundColor:
-                  square.eventCount > 0 ? 'success.main' : 'action.disabledBackground',
+                backgroundColor: square.eventCount > 0 ? 'success.main' : 'action.disabledBackground',
                 opacity: square.eventCount > 0 ? square.intensity : 1,
                 transition: 'transform 120ms',
                 '&:hover': { transform: 'scale(1.2)' },

@@ -27,6 +27,7 @@ const AdminSecuritySignalRedirect = lazyRouteComponent(() => import('./SecurityS
 const AdminSecurityRules = lazyRouteComponent(() => import('./SecurityRules'), 'AdminSecurityRules');
 const AdminSecurityResponses = lazyRouteComponent(() => import('./SecurityResponses'), 'AdminSecurityResponses');
 const AdminSecurityExport = lazyRouteComponent(() => import('./SecurityExport'), 'AdminSecurityExport');
+const AdminSecuritySignalSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminSecuritySignalSettings');
 
 /** The parent route with its tab children, under `rootRoute`. */
 export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
@@ -44,6 +45,7 @@ export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
   // E5.14c (issue 2677): the active and recent responses.
   const responsesTab = createRoute({ getParentRoute: () => parent, path: '/responses', component: AdminSecurityResponses });
   const exportTab = createRoute({ getParentRoute: () => parent, path: '/export', component: AdminSecurityExport });
+  const settingsTab = createRoute({ getParentRoute: () => parent, path: '/settings', component: AdminSecuritySignalSettings });
   const signal = createRoute({ getParentRoute: () => parent, path: '/$signalId', component: AdminSecuritySignalRedirect });
-  return parent.addChildren([overview, signals, rulesTab, responsesTab, exportTab, signal]);
+  return parent.addChildren([overview, signals, rulesTab, responsesTab, exportTab, settingsTab, signal]);
 }

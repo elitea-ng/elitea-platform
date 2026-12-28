@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func routingRow(name, cel string, priority float64, targets ...map[string]any) Row {
@@ -32,7 +34,7 @@ func TestRouteMatchesAndRewrites(t *testing.T) {
 			target("anthropic", "claude-sonnet", 1.0)),
 	}, testNow)
 
-	sub := Subject{ProjectID: 1, Provider: "openai", Model: "gpt-4o"}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "openai", Model: "gpt-4o"}
 	dec := snap.Route(sub, RoutingInputs{Provider: "openai", Model: "gpt-4o"}, nil, nil)
 	if !dec.Matched {
 		t.Fatalf("rule did not match; rejections: %+v", snap.Rejected)
@@ -58,7 +60,7 @@ func TestHighestPriorityRuleWins(t *testing.T) {
 		routingRow("high", `true`, 99, target("openai", "high", 1.0)),
 	}, testNow)
 
-	dec := snap.Route(Subject{ProjectID: 1}, RoutingInputs{}, nil, nil)
+	dec := snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, RoutingInputs{}, nil, nil)
 	if dec.Rule != "high" || dec.Target.Model != "high" {
 		t.Errorf("rule = %q target = %q, want the priority-99 rule", dec.Rule, dec.Target.Model)
 	}
@@ -87,7 +89,7 @@ func TestWeightedTargetsFollowTheDraw(t *testing.T) {
 		{0.99, "gpt-4o"},
 	}
 	for _, tc := range cases {
-		dec := snap.Route(Subject{ProjectID: 1}, RoutingInputs{},
+		dec := snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, RoutingInputs{},
 			func(total float64) float64 { return tc.draw * total }, nil)
 		if dec.Target.Model != tc.wantModel {
 			t.Errorf("draw %v selected %q, want %q", tc.draw, dec.Target.Model, tc.wantModel)
@@ -128,7 +130,7 @@ func TestErroringRuleIsSkippedNotMatched(t *testing.T) {
 
 	var gotRule string
 	var gotErr error
-	dec := snap.Route(Subject{ProjectID: 1}, RoutingInputs{}, nil, func(rule string, err error) {
+	dec := snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, RoutingInputs{}, nil, func(rule string, err error) {
 		gotRule, gotErr = rule, err
 	})
 	if gotRule != "indexes-missing-key" || gotErr == nil {
@@ -149,7 +151,7 @@ func TestBudgetUsedIsResolvedLazilyAndOnce(t *testing.T) {
 
 	// A rule set that never names budget_used must not pay for it.
 	noRef := Compile([]Row{routingRow("plain", `true`, 1, target("openai", "a", 1.0))}, testNow)
-	noRef.Route(Subject{ProjectID: 1}, in, nil, nil)
+	noRef.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, in, nil, nil)
 	if calls != 0 {
 		t.Errorf("budget_used was read %d times by a rule set that does not reference it", calls)
 	}
@@ -158,7 +160,7 @@ func TestBudgetUsedIsResolvedLazilyAndOnce(t *testing.T) {
 	twice := Compile([]Row{
 		routingRow("hot", `budget_used > 0.9 && budget_used < 2.0`, 1, target("anthropic", "cheap", 1.0)),
 	}, testNow)
-	dec := twice.Route(Subject{ProjectID: 1}, in, nil, nil)
+	dec := twice.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, in, nil, nil)
 	if !dec.Matched {
 		t.Fatalf("the budget_used rule did not match at 0.95: %+v", twice.Rejected)
 	}
@@ -229,7 +231,7 @@ func TestRoutingRulesArrayShapeLoads(t *testing.T) {
 	if got := snap.Diagnostics().RoutingRules; got != 2 {
 		t.Errorf("loaded %d rules, want 2", got)
 	}
-	dec := snap.Route(Subject{ProjectID: 1, Provider: "openai"}, RoutingInputs{Provider: "openai"}, nil, nil)
+	dec := snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "openai"}, RoutingInputs{Provider: "openai"}, nil, nil)
 	if !dec.Matched || dec.Target.Model != "claude" {
 		t.Errorf("array-shaped rule did not route: %+v", dec)
 	}
@@ -389,7 +391,7 @@ func TestRoutingCELCostLimit(t *testing.T) {
 	}
 	var gotRule string
 	var gotErr error
-	dec := snap.Route(Subject{ProjectID: 1}, RoutingInputs{Params: map[string]any{"items": items}}, nil,
+	dec := snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, RoutingInputs{Params: map[string]any{"items": items}}, nil,
 		func(rule string, err error) { gotRule, gotErr = rule, err })
 	if gotRule != "quadratic" || gotErr == nil || !strings.Contains(gotErr.Error(), "cost limit") {
 		t.Fatalf("the costly rule was not stopped: rule=%q err=%v", gotRule, gotErr)
@@ -399,7 +401,7 @@ func TestRoutingCELCostLimit(t *testing.T) {
 	}
 
 	// The same rule over a small list is under the limit and matches.
-	dec = snap.Route(Subject{ProjectID: 1}, RoutingInputs{Params: map[string]any{"items": items[:3]}}, nil, nil)
+	dec = snap.Route(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, RoutingInputs{Params: map[string]any{"items": items[:3]}}, nil, nil)
 	if !dec.Matched || dec.Rule != "quadratic" {
 		t.Fatalf("a cheap evaluation was stopped: %+v", dec)
 	}

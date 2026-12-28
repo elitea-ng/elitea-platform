@@ -15,6 +15,8 @@ import { memo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { isObjectId } from '@elitea/client-core/ids';
+
 import { useCardLike } from '@/entities/application';
 import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
@@ -35,7 +37,7 @@ export interface ListingLikeProps {
 
 /** A listing whose public twin was deleted (an unpublish) has no id to like. */
 export function hasLikeTarget(entityId: string): boolean {
-  return /^[1-9][0-9]*$/.test(entityId);
+  return isObjectId(entityId);
 }
 
 export const ListingLike = memo(function ListingLike(props: ListingLikeProps) {

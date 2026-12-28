@@ -13,6 +13,7 @@ use elitea_inventory_engine::config::Settings;
 use elitea_inventory_engine::native::NativeRunner;
 use elitea_inventory_engine::runner::Runner;
 use elitea_inventory_engine::store::{self, GraphKey};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -87,11 +88,11 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
 
     let arguments = json!({
         "family": "inventory",
-        "project_id": 7,
-        "application_id": "70",
+        "project_id": guid(7),
+        "application_id": guid(70),
         "params": {
             "source": {
-                "toolkit_id": 5, "type": "github", "name": "repo",
+                "toolkit_id": guid(5), "type": "github", "name": "repo",
                 "github_configuration": {"base_url": format!("http://127.0.0.1:{git_port}")},
                 "repository": "o/r"
             },
@@ -124,7 +125,11 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
         "{thinking:?}"
     );
 
-    let key = GraphKey::new(7, 70).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(7),
+        ToolkitId::from_test_number(70),
+    )
+    .expect("key");
     let (graph, _) = store::load(&pool, key)
         .await
         .expect("load")
@@ -154,7 +159,7 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
     let generation = || async {
         sqlx::query_scalar::<_, Option<String>>(
             "SELECT vector_generation FROM inventory_graph.graphs
-              WHERE project_id = 7 AND application_id = 70",
+              WHERE project_id = '00000000-0000-0000-0000-000000000007' AND application_id = '00000000-0000-0000-0000-000000000070'",
         )
         .fetch_one(&pool)
         .await
@@ -216,7 +221,8 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
         .unwrap_or_default()
         .to_owned();
     assert!(
-        text.starts_with("Removed ") && text.ends_with(" entities from toolkit 5"),
+        text.starts_with("Removed ")
+            && text.ends_with(&format!(" entities from toolkit {}", guid(5))),
         "{removed:?}"
     );
     let (graph, _) = store::load(&pool, key)
@@ -242,6 +248,14 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
     // generation, and the first ranking with one backfills the graph.
     assert_eq!(generation().await, None);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+fn guard_key() -> GraphKey {
+    GraphKey::new(
+        ProjectId::from_test_number(7),
+        ToolkitId::from_test_number(71),
+    )
+    .expect("key")
 }
 
 /// The size guard (#3889) over the socket: with a threshold of one file, an
@@ -290,10 +304,10 @@ async fn a_run_above_the_threshold_needs_a_confirmation() {
         std::future::pending::<()>(),
     ));
     let mut arguments = json!({
-        "family": "inventory", "project_id": 7, "application_id": "71",
+        "family": "inventory", "project_id": guid(7), "application_id": guid(71),
         "params": {
             "source": {
-                "toolkit_id": 5, "type": "github", "name": "repo",
+                "toolkit_id": guid(5), "type": "github", "name": "repo",
                 "github_configuration": {"base_url": format!("http://127.0.0.1:{git_port}")},
                 "repository": "o/r"
             },
@@ -311,7 +325,7 @@ async fn a_run_above_the_threshold_needs_a_confirmation() {
     assert!(message.contains("was not started"), "{refused:?}");
     assert!(message.contains("3 files to read"), "{message}");
     assert!(message.contains("confirm=true"), "{message}");
-    let key = GraphKey::new(7, 71).expect("key");
+    let key = guard_key();
     assert!(
         store::load(&pool, key).await.expect("load").is_none(),
         "a refused run writes no graph"
@@ -355,4 +369,9 @@ async fn a_run_above_the_threshold_needs_a_confirmation() {
     let last = ran.last().cloned().unwrap_or_default();
     assert_eq!(last["result"]["success"], json!(true), "{last}");
     assert!(store::load(&pool, key).await.expect("load").is_some());
+}
+
+/// The canonical GUID text of test number `n`.
+fn guid(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
 }

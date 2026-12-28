@@ -19,10 +19,11 @@ function asText(value: unknown): string {
 
 /**
  * The tool name a parent agent calls a saved child agent or pipeline by:
- * `elitea_agent_<application>_v_<version>` (the worker's selector). It is an
- * internal id, never a label (#4019).
+ * `elitea_agent_` and 24 hex digits, a digest of the two GUIDs (`SavedApplicationCallName` in
+ * elitea-main, `application_tool_name` in the worker). It is an internal id, never a label
+ * (#4019). Chats from before the change to GUIDs hold `elitea_agent_<number>_v_<number>`.
  */
-const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
+const SAVED_CHILD_TOOL_NAME = /^elitea_agent_(?:[0-9a-f]{24}|\d+_v_\d+)$/;
 
 /** #4019: a call to a saved child names the child, as `launch_capability` does; `undefined` for any other tool. */
 export function savedChildCallPresentation(

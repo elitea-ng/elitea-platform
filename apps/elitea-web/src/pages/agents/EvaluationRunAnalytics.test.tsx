@@ -17,11 +17,11 @@ import { server } from '@/test/setup';
 import { EvaluationRunAnalytics } from './EvaluationRunAnalytics';
 import { useEvaluationRunsLink } from './lib/useEvaluationRunsLink';
 
-const ADDRESS = '/agents/latest/42/evaluation-runs/9';
+const ADDRESS = '/agents/latest/00000042-0000-4000-8001-000000000000/evaluation-runs/9';
 
 /** Stands in for the editor: the link it gives to the page, and where it opens. */
 function Editor() {
-  const link = useEvaluationRunsLink('latest', '42');
+  const link = useEvaluationRunsLink('latest', '00000042-0000-4000-8001-000000000000');
   return (
     <button type="button" onClick={() => link.onOpenAnalytics('9')}>
       {link.startOnRuns ? 'editor on runs' : 'editor'}
@@ -47,7 +47,7 @@ function open(address: string) {
   const router = createRouter({
     routeTree: root.addChildren([editor, page]),
     history: createMemoryHistory({ initialEntries: [address] }),
-    context: { auth: { getSelectedProjectId: () => '1' } },
+    context: { auth: { getSelectedProjectId: () => '00000001-0000-4000-8001-000000000000' } },
   });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -63,13 +63,13 @@ function serve(analytics: () => Response, run: unknown = RUN): void {
   const list = (rows: readonly unknown[]) => () => HttpResponse.json({ rows, total: rows.length });
   server.use(
     getGetApplicationMockHandler({
-      id: '42',
+      id: '00000042-0000-4000-8001-000000000000',
       name: 'My Agent',
       description: '',
       icon: '',
       owner_id: '1',
       created_at: '2026-01-01T00:00:00Z',
-      versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
+      versions: [{ id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft', agent_type: 'classic', created_at: '2026-01-01T00:00:00Z' }],
     }),
     http.get('*/auth/permissions/prompt_lib/:projectId', () =>
       HttpResponse.json(
@@ -135,7 +135,7 @@ describe('the Analytics page of a run', () => {
   });
 
   it('does not show a run of another agent', async () => {
-    serve(usage(), { ...RUN, application_id: 7 });
+    serve(usage(), { ...RUN, application_id: '00000007-0000-4000-8001-000000000000' });
     open(ADDRESS);
     expect(await screen.findByTestId('run-analytics-no-run')).toBeInTheDocument();
     expect(screen.queryByTestId('run-analytics')).not.toBeInTheDocument();
@@ -179,7 +179,7 @@ describe('the Analytics page of a run', () => {
 
   it('returns with Back to the Runs list that opened it', async () => {
     serve(usage());
-    const router = open('/agents/latest/42');
+    const router = open('/agents/latest/00000042-0000-4000-8001-000000000000');
     await userEvent.click(await screen.findByRole('button', { name: 'editor' }));
     await screen.findByTestId('run-analytics-costs');
     // A tab is not a step of the history: one Back leaves the page.

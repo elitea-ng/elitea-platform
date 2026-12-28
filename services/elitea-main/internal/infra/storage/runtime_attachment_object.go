@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
-	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -123,7 +122,7 @@ type DocumentExtractor interface {
 // upsert in queries/artifact_storage.sql sets it), so an extraction of the
 // old bytes never answers for the new ones.
 type AttachmentObjectVersion struct {
-	ObjectID   int64
+	ObjectID   objectids.ObjectID
 	ByteLength int64
 	UpdatedAt  int64 // Unix microseconds, PostgreSQL's own precision.
 	// MediaType is the upload's recorded media type, for diagnostics only.
@@ -358,7 +357,7 @@ const (
 // skipped: the first turn then extracts, as before.
 func (service *RuntimeAttachmentObjectService) WarmAttachmentExtraction(projectID objectids.ProjectID, bucket, name string) {
 	if service == nil || service.cache == nil || service.objects == nil ||
-		service.extractor == nil || service.extractions == nil || projectID <= 0 ||
+		service.extractor == nil || service.extractions == nil || !projectID.Valid() ||
 		!addressableAttachmentBucket(bucket) || !addressableAttachmentKey(name) {
 		return
 	}
@@ -438,8 +437,7 @@ func (service *RuntimeAttachmentObjectService) Resolve(
 			runtimeContextStageClaimAuthorize,
 		)
 	}
-	if authorization.ResourceProjectID <= 0 ||
-		authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeAttachmentObjectContext{}, runtimeContextUnavailable(
 			runtimeContextStageProjectIdentity,
 		)
@@ -519,8 +517,8 @@ func (service *RuntimeAttachmentObjectService) extraction(
 	// The key names the object VERSION, so a re-upload under the same key
 	// starts its own extraction rather than joining the old one.
 	key := strings.Join([]string{
-		strconv.FormatInt(projectID.Int64(), 10), bucket, name,
-		strconv.FormatInt(version.ObjectID, 10), strconv.FormatInt(version.UpdatedAt, 10),
+		projectID.String(), bucket, name,
+		version.ObjectID.String(), strconv.FormatInt(version.UpdatedAt, 10),
 		extract.Version,
 	}, "\x00")
 	detached := context.WithoutCancel(ctx)

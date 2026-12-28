@@ -93,11 +93,11 @@ func TestTheHostStampsTheVerifiedProjectOverACallersOwn(t *testing.T) {
 	}
 	t.Cleanup(server.Stop)
 	wire := spitest.Handler(t, server)
-	signed := spi.Identity{ProjectID: "17", UserID: "5"}
+	signed := spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017", UserID: "5"}
 
-	encoded, _ := json.Marshal(forgedAsk("90200"))
+	encoded, _ := json.Marshal(forgedAsk("00000000-0000-0000-0000-000000090200"))
 	request := httptest.NewRequest(http.MethodPost, "/tools/Wikis/ask/invoke", bytes.NewReader(encoded))
-	spi.SignHeaders(request.Header, spi.Identity{ProjectID: "17", UserID: "5"}, []byte(identitySecret))
+	spi.SignHeaders(request.Header, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017", UserID: "5"}, []byte(identitySecret))
 	recorder := httptest.NewRecorder()
 	wire.ServeHTTP(recorder, request)
 	var accepted map[string]any
@@ -111,8 +111,8 @@ func TestTheHostStampsTheVerifiedProjectOverACallersOwn(t *testing.T) {
 		t.Fatalf("%v", body)
 	}
 	project, arguments := sentProject(t, sidecar)
-	if project != "17" {
-		t.Fatalf("the engine was told project %v, not the signed 17: %v", project, arguments)
+	if project != "00000000-0000-0000-0000-000000000017" {
+		t.Fatalf("the engine was told project %v, not the signed 00000000-0000-0000-0000-000000000017: %v", project, arguments)
 	}
 	// The override still travels; it can only name a wiki of project 17.
 	if arguments["repo_identifier_override"] != "acme/widgets:main" {
@@ -166,11 +166,11 @@ func TestWithoutAnIdentitySecretTheFacadesOrganizationIsTheProject(t *testing.T)
 	if runner.VerifiedIdentity {
 		t.Fatal("no identity secret is configured")
 	}
-	if _, err := invokeFamily(t, runner, spi.Family{Name: "main"}, "ask", forgedAsk("90200")); err != nil {
+	if _, err := invokeFamily(t, runner, spi.Family{Name: "main"}, "ask", forgedAsk("00000000-0000-0000-0000-000000090200")); err != nil {
 		t.Fatal(err)
 	}
-	if project, arguments := sentProject(t, sidecar); project != "90200" {
-		t.Fatalf("the engine was told project %v, not the facade's 90200: %v", project, arguments)
+	if project, arguments := sentProject(t, sidecar); project != "00000000-0000-0000-0000-000000090200" {
+		t.Fatalf("the engine was told project %v, not the facade's 00000000-0000-0000-0000-000000090200: %v", project, arguments)
 	}
 }
 
@@ -211,14 +211,16 @@ func TestTrustedProject(t *testing.T) {
 		params   run.Params
 		want     string
 	}{
-		{"the verified identity wins", spi.Identity{ProjectID: "17"}, true, withOrganization("90200"), "17"},
-		{"an identity is used on an unverifying host too", spi.Identity{ProjectID: "17"}, false, withOrganization("90200"), "17"},
-		{"a verifying host never falls back", spi.Identity{}, true, withOrganization("90200"), ""},
-		{"an unverifying host reads the facade's organization", spi.Identity{}, false, withOrganization("90200"), "90200"},
-		{"a JSON number organization", spi.Identity{}, false, withOrganization(float64(7)), "7"},
+		{"the verified identity wins", spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017"}, true, withOrganization("00000000-0000-0000-0000-000000090200"), "00000000-0000-0000-0000-000000000017"},
+		{"an identity is used on an unverifying host too", spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017"}, false, withOrganization("00000000-0000-0000-0000-000000090200"), "00000000-0000-0000-0000-000000000017"},
+		{"a verifying host never falls back", spi.Identity{}, true, withOrganization("00000000-0000-0000-0000-000000090200"), ""},
+		{"an unverifying host reads the facade's organization", spi.Identity{}, false, withOrganization("00000000-0000-0000-0000-000000090200"), "00000000-0000-0000-0000-000000090200"},
+		{"a JSON number organization is no project", spi.Identity{}, false, withOrganization(float64(7)), ""},
 		{"a malformed identity", spi.Identity{ProjectID: "x"}, true, nil, ""},
 		{"a zero organization", spi.Identity{}, false, withOrganization("0"), ""},
-		{"leading zeros are normalised", spi.Identity{ProjectID: "007"}, true, nil, "7"},
+		{"the nil GUID", spi.Identity{}, false, withOrganization("00000000-0000-0000-0000-000000000000"), ""},
+		{"upper case is another spelling", spi.Identity{}, false, withOrganization("0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B"), ""},
+		{"a canonical GUID is kept as it is", spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000007"}, true, nil, "00000000-0000-0000-0000-000000000007"},
 	} {
 		got, err := run.TrustedProject(c.identity, c.verified, c.params)
 		if got != c.want || (c.want == "") != (err != nil) {

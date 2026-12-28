@@ -32,7 +32,7 @@ export interface MemoryEditDialogProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
   /** The entry being edited; `undefined` closes the dialog. */
-  readonly entry: { readonly id: number; readonly content: string; readonly kind?: string | undefined } | undefined;
+  readonly entry: { readonly id: string; readonly content: string; readonly kind?: string | undefined } | undefined;
   /** The caller may change the kind (a manager). */
   readonly canChangeKind: boolean;
   readonly onClose: () => void;

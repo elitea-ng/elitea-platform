@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -112,19 +113,20 @@ func ParseAssemblerKeyRegistration(deviceID, publicKey, proof string) (ed25519.P
 // userID whose anchor is the token that authenticated the call. Any other
 // device, a revoked one included, is ErrDeviceNotFound; a device that is not
 // a desktop is ErrAssemblerKeyDesktopOnly.
-func callerDevice(ctx context.Context, q pgx.Tx, userID int64, tokenID, deviceID string, lock bool) error {
-	if !validUUID(deviceID) || tokenID == "" || userID <= 0 {
+func callerDevice(ctx context.Context, q pgx.Tx, userID objectids.UserID, tokenID, deviceID string, lock bool) error {
+	token, tokenOK := objectids.Param[objectids.TokenID](tokenID)
+	if !validUUID(deviceID) || !tokenOK || !userID.Valid() {
 		return ErrDeviceNotFound
 	}
 	query := `
 		SELECT platform FROM elitea_auth.native_sessions
 		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND token_id IS NOT NULL
-		  AND token_id::text = $3`
+		  AND token_id = $3`
 	if lock {
 		query += ` FOR UPDATE`
 	}
 	var platform string
-	err := q.QueryRow(ctx, query, deviceID, userID, tokenID).Scan(&platform)
+	err := q.QueryRow(ctx, query, deviceID, userID, token).Scan(&platform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDeviceNotFound
 	}
@@ -140,7 +142,7 @@ func callerDevice(ctx context.Context, q pgx.Tx, userID int64, tokenID, deviceID
 // RegisterAssemblerKey registers key for the caller's own desktop device, or
 // replaces the key it has (the replacement takes effect at once; there is no
 // history). It answers the stored key's info and whether a key was replaced.
-func (s *Store) RegisterAssemblerKey(ctx context.Context, userID int64, tokenID, deviceID string,
+func (s *Store) RegisterAssemblerKey(ctx context.Context, userID objectids.UserID, tokenID, deviceID string,
 	key ed25519.PublicKey) (AssemblerKeyInfo, bool, error) {
 	if len(key) != ed25519.PublicKeySize {
 		return AssemblerKeyInfo{}, false, ErrAssemblerKeyInvalid
@@ -178,7 +180,7 @@ func (s *Store) RegisterAssemblerKey(ctx context.Context, userID int64, tokenID,
 // own desktop device: ErrDeviceNotFound for any other device,
 // ErrAssemblerKeyDesktopOnly for a mobile one, ErrAssemblerKeyNotRegistered
 // when it has none.
-func (s *Store) AssemblerKeyOf(ctx context.Context, userID int64, tokenID, deviceID string) (AssemblerKeyInfo, error) {
+func (s *Store) AssemblerKeyOf(ctx context.Context, userID objectids.UserID, tokenID, deviceID string) (AssemblerKeyInfo, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return AssemblerKeyInfo{}, unavailable("begin assembler key read", err)
@@ -205,7 +207,8 @@ func (s *Store) AssemblerKeyOf(ctx context.Context, userID int64, tokenID, devic
 // that device's access token. A revoked session, or one without a key, is
 // ErrAssemblerKeyNotRegistered.
 func (s *Store) AssemblerKeyByAnchor(ctx context.Context, tokenID string) (AssemblerKey, error) {
-	if tokenID == "" {
+	token, ok := objectids.Param[objectids.TokenID](tokenID)
+	if !ok {
 		return AssemblerKey{}, ErrAssemblerKeyNotRegistered
 	}
 	var key AssemblerKey
@@ -214,8 +217,8 @@ func (s *Store) AssemblerKeyByAnchor(ctx context.Context, tokenID string) (Assem
 		SELECT k.session_id::text, k.public_key, k.key_id, k.registered_at
 		FROM elitea_auth.native_device_assembler_keys AS k
 		JOIN elitea_auth.native_sessions AS s ON s.id = k.session_id
-		WHERE s.revoked_at IS NULL AND s.token_id IS NOT NULL AND s.token_id::text = $1`,
-		tokenID).Scan(&key.SessionID, &raw, &key.KeyID, &key.RegisteredAt)
+		WHERE s.revoked_at IS NULL AND s.token_id IS NOT NULL AND s.token_id = $1`,
+		token).Scan(&key.SessionID, &raw, &key.KeyID, &key.RegisteredAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AssemblerKey{}, ErrAssemblerKeyNotRegistered
 	}

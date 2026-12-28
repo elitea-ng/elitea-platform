@@ -7,7 +7,7 @@ package nativeauth
 // that resource accepts its token. This file is the only place that says which
 // resources exist and how long a session of each lives, with no new column:
 //
-//	{origin}/mcp/admin          the administration MCP endpoint
+//	{origin}/mcp/console          the administration MCP endpoint
 //	{origin}/app/{project}/mcp  the project MCP server of one project
 //	{origin}/llm                the model endpoint
 //
@@ -25,12 +25,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -38,14 +39,14 @@ import (
 )
 
 // AdminMCPPath is the path of the administration MCP endpoint.
-const AdminMCPPath = "/mcp/admin"
+const AdminMCPPath = "/mcp/console"
 
 // ModelPath is the path of the model endpoint.
 const ModelPath = "/llm"
 
 // ProjectMCPPath is the path of the project MCP server of a project.
 func ProjectMCPPath(projectID objectids.ProjectID) string {
-	return "/app/" + strconv.FormatInt(projectID.Int64(), 10) + "/mcp"
+	return "/app/" + projectID.String() + "/mcp"
 }
 
 // ResourceKind says which of the three protected resources a Resource is.
@@ -252,34 +253,27 @@ func (r Resources) ByPath(path string) (Resource, bool) {
 		if !ok {
 			return Resource{}, false
 		}
-		resource.Kind, resource.ProjectID = ResourceProjectMCP, objectids.ProjectIDFromInt64(project)
+		resource.Kind, resource.ProjectID = ResourceProjectMCP, project
 	}
 	resource.URI = r.publicOrigin + path
 	resource.Lifetimes = r.lifetimes.of(resource.Kind)
 	return resource, true
 }
 
-// projectOfPath reads `/app/{project}/mcp`. The project is a positive number
-// in decimal with no sign and no leading zero, so one project has one path.
-func projectOfPath(path string) (int64, bool) {
+// projectOfPath reads `/app/{project}/mcp`. The project is a canonical
+// lower-case GUID, so one project has one path.
+func projectOfPath(path string) (objectids.ProjectID, bool) {
 	rest, ok := strings.CutPrefix(path, "/app/")
 	if !ok {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	digits, ok := strings.CutSuffix(rest, "/mcp")
-	if !ok || digits == "" || digits[0] == '0' || len(digits) > 10 {
-		return 0, false
+	text, ok := strings.CutSuffix(rest, "/mcp")
+	if !ok {
+		return objectids.ProjectID{}, false
 	}
-	for _, c := range digits {
-		if c < '0' || c > '9' {
-			return 0, false
-		}
-	}
-	id, err := strconv.ParseInt(digits, 10, 32)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
+	// Only the canonical GUID text names a project: an old number, upper case
+	// and the nil GUID are no resource (ADR-0068).
+	return objectids.Param[objectids.ProjectID](text)
 }
 
 // maxResourceURILength bounds what is parsed.
@@ -366,7 +360,7 @@ type Querier interface {
 
 // ResourcePerson is the person an admission decides on.
 type ResourcePerson struct {
-	UserID int64
+	UserID objectids.UserID
 	Email  string
 	At     time.Time
 }
@@ -479,18 +473,18 @@ func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) 
 }
 
 // audienceAtPath holds a `resource` column to a path under any origin. The
-// whole path is compared: `/app/1/mcp/admin` is not `/mcp/admin`.
+// whole path is compared: `/app/1/mcp/admin` is not `/mcp/console`.
 const audienceAtPath = `resource IS NOT NULL AND regexp_replace(resource, '^https?://[^/]+', '') = $1`
 
 // audienceOfKind holds a `resource` column to every path of a kind of resource
 // under any origin: the one path of the administration endpoint and of the
 // model endpoint, and the path of every project of the project MCP server (the
-// form projectOfPath reads: a positive number with no leading zero).
+// form projectOfPath reads: a canonical lower-case GUID).
 const audienceOfKind = `resource IS NOT NULL AND (
 	CASE $1::text
 		WHEN 'admin_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + AdminMCPPath + `'
 		WHEN 'model' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + ModelPath + `'
-		WHEN 'project_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') ~ '^/app/[1-9][0-9]{0,9}/mcp$'
+		WHEN 'project_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') ~ '^/app/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/mcp$'
 		ELSE FALSE
 	END)`
 

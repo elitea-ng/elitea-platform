@@ -18,15 +18,19 @@ import (
 type PublishRecord struct {
 	Snapshot        Snapshot
 	SourceProjectID objectids.ProjectID
-	// SourceEntityID is the agent or skill in the source project.
-	SourceEntityID int64
-	// EntityID is the public catalogue agent or skill, and VersionID the
-	// catalogue version this publish made.
-	EntityID     int64
-	VersionID    int64
-	VersionName  string
-	ReleaseNotes string
-	PublisherID  int64
+	// SourceEntityID is the agent, skill or team in the source project; its kind
+	// is the listing kind, so it is an ObjectID.
+	SourceEntityID objectids.ObjectID
+	// EntityID is the public catalogue agent or skill (zero for a team), and
+	// VersionID the catalogue version this publish made. A team version has no
+	// catalogue twin: VersionID is a GUID of its own (zero means RecordPublish
+	// makes one) and VersionNumber is its counter from 1, which people see.
+	EntityID      objectids.ObjectID
+	VersionID     objectids.ObjectID
+	VersionNumber int64
+	VersionName   string
+	ReleaseNotes  string
+	PublisherID   objectids.UserID
 	// Category overrides the snapshot's: a skill's category is a tag on the
 	// catalogue version.
 	Category string
@@ -57,7 +61,7 @@ func searchText(parts ...string) string {
 // RecordPublish creates the listing on the first publish of a source entity and
 // adds the version to it. A republish after an unpublish finds the same listing
 // and lists it again, unless an administrator delisted it.
-func RecordPublish(ctx context.Context, db DB, rec PublishRecord) (int64, error) {
+func RecordPublish(ctx context.Context, db DB, rec PublishRecord) (objectids.ListingID, error) {
 	snap := rec.Snapshot
 	category := snap.Category
 	if rec.Category != "" {
@@ -68,11 +72,14 @@ func RecordPublish(ctx context.Context, db DB, rec PublishRecord) (int64, error)
 		tags = []string{}
 	}
 	var publisher any
-	if rec.PublisherID > 0 {
+	if rec.PublisherID.Valid() {
 		publisher = rec.PublisherID
 	}
 	types := snap.Requirements.Types()
-	var listingID int64
+	if rec.VersionID.IsZero() {
+		rec.VersionID = objectids.New[objectids.ObjectID]()
+	}
+	var listingID objectids.ListingID
 	err := db.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings
     (kind, source_project_id, source_entity_id, entity_id, name, description, icon, category, tags,
@@ -89,28 +96,28 @@ ON CONFLICT ON CONSTRAINT listings_origin_key DO UPDATE SET
     delist_reason = CASE WHEN listings.delisted_by IS NOT NULL THEN listings.delist_reason ELSE '' END,
     updated_at = clock_timestamp()
 RETURNING id`,
-		snap.Kind, rec.SourceProjectID.Int64(), rec.SourceEntityID, nullablePositive(rec.EntityID),
+		snap.Kind, rec.SourceProjectID, rec.SourceEntityID, nullableID(rec.EntityID),
 		clamp(snap.Name, 255), snap.Description, snap.Icon, clamp(category, 64), tags, types,
 		snap.Requirements.HasWriteTools, searchText(snap.Name, snap.Description, snap.SoulSummary, strings.Join(tags, " ")),
 		publisher, snap.Tier).Scan(&listingID)
 	if err != nil {
-		return 0, fmt.Errorf("marketplace: write the listing: %w", err)
+		return objectids.ListingID{}, fmt.Errorf("marketplace: write the listing: %w", err)
 	}
 	reqs, err := json.Marshal(snap.Requirements)
 	if err != nil {
-		return 0, fmt.Errorf("marketplace: encode the requirements: %w", err)
+		return objectids.ListingID{}, fmt.Errorf("marketplace: encode the requirements: %w", err)
 	}
 	if _, err := db.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions
-    (listing_id, version_id, name, digest, definition, requirements, release_notes, published_by, published_at)
-VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, COALESCE($9::timestamptz, clock_timestamp()))
+    (listing_id, version_id, version_number, name, digest, definition, requirements, release_notes, published_by, published_at)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, COALESCE($10::timestamptz, clock_timestamp()))
 ON CONFLICT (listing_id, version_id) DO NOTHING`,
-		listingID, rec.VersionID, clamp(rec.VersionName, 128), snap.Digest[:], string(snap.Definition), string(reqs),
+		listingID, rec.VersionID, nullablePositive(rec.VersionNumber), clamp(rec.VersionName, 128), snap.Digest[:], string(snap.Definition), string(reqs),
 		ClampReleaseNotes(rec.ReleaseNotes), publisher, nullableTime(rec.PublishedAt)); err != nil {
-		return 0, fmt.Errorf("marketplace: write the listing version: %w", err)
+		return objectids.ListingID{}, fmt.Errorf("marketplace: write the listing version: %w", err)
 	}
 	if err := refreshFromCurrent(ctx, db, listingID); err != nil {
-		return 0, err
+		return objectids.ListingID{}, err
 	}
 	return listingID, nil
 }
@@ -129,6 +136,14 @@ func nullableTime(t time.Time) any {
 	return t
 }
 
+// nullableID is the id, or NULL for no object.
+func nullableID(id objectids.ObjectID) any {
+	if id.IsZero() {
+		return nil
+	}
+	return id
+}
+
 func nullablePositive(v int64) any {
 	if v <= 0 {
 		return nil
@@ -139,7 +154,7 @@ func nullablePositive(v int64) any {
 // refreshFromCurrent sets the listing's tier, required types and write flag
 // from its current version, the newest that is neither yanked nor withdrawn.
 // A listing with no such version keeps the values it has.
-func refreshFromCurrent(ctx context.Context, db DB, listingID int64) error {
+func refreshFromCurrent(ctx context.Context, db DB, listingID objectids.ListingID) error {
 	if _, err := db.Exec(ctx, `
 UPDATE elitea_marketplace.listings AS l SET
     required_types = COALESCE(ARRAY(
@@ -166,22 +181,22 @@ WHERE l.id = $1`, listingID); err != nil {
 // delists a listing that has no hireable version left. The snapshots stay: a
 // project may have them installed or as a fork origin. kind is the listing
 // kind and sourceProjectID the project that published them.
-func Withdraw(ctx context.Context, db DB, kind string, sourceProjectID objectids.ProjectID, catalogueVersionIDs []int64) error {
+func Withdraw(ctx context.Context, db DB, kind string, sourceProjectID objectids.ProjectID, catalogueVersionIDs []objectids.ObjectID) error {
 	if len(catalogueVersionIDs) == 0 {
 		return nil
 	}
 	rows, err := db.Query(ctx, `
 UPDATE elitea_marketplace.listing_versions AS v SET withdrawn_at = COALESCE(v.withdrawn_at, clock_timestamp())
 FROM elitea_marketplace.listings AS l
-WHERE l.id = v.listing_id AND l.kind = $1 AND l.source_project_id = $2 AND v.version_id = ANY($3::bigint[])
-RETURNING v.listing_id`, kind, sourceProjectID.Int64(), catalogueVersionIDs)
+WHERE l.id = v.listing_id AND l.kind = $1 AND l.source_project_id = $2 AND v.version_id = ANY($3::uuid[])
+RETURNING v.listing_id`, kind, sourceProjectID, catalogueVersionIDs)
 	if err != nil {
 		return fmt.Errorf("marketplace: withdraw the versions: %w", err)
 	}
-	seen := map[int64]bool{}
-	var listings []int64
+	seen := map[objectids.ListingID]bool{}
+	var listings []objectids.ListingID
 	for rows.Next() {
-		var id int64
+		var id objectids.ListingID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return err
@@ -213,7 +228,7 @@ WHERE l.id = $1 AND l.state = 'listed' AND l.delisted_by IS NULL
 
 // SetVersionState sets available, deprecated or yanked on a version. who is
 // the person acting.
-func SetVersionState(ctx context.Context, db DB, listingID, versionID int64, state, reason string, who int64) (bool, error) {
+func SetVersionState(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID, state, reason string, who objectids.UserID) (bool, error) {
 	switch state {
 	case VersionAvailable, VersionDeprecated, VersionYanked:
 	default:
@@ -234,11 +249,11 @@ WHERE listing_id = $1 AND version_id = $2`, listingID, versionID, state, reason,
 }
 
 // SetFeatured sets the editorial Featured flag.
-func SetFeatured(ctx context.Context, db DB, listingID int64, featured bool, who int64) (bool, error) {
+func SetFeatured(ctx context.Context, db DB, listingID objectids.ListingID, featured bool, who objectids.UserID) (bool, error) {
 	tag, err := db.Exec(ctx, `
 UPDATE elitea_marketplace.listings SET featured = $2,
     featured_at = CASE WHEN $2 THEN clock_timestamp() ELSE NULL END,
-    featured_by = CASE WHEN $2 THEN $3::bigint ELSE NULL END, updated_at = clock_timestamp()
+    featured_by = CASE WHEN $2 THEN $3::uuid ELSE NULL END, updated_at = clock_timestamp()
 WHERE id = $1`, listingID, featured, who)
 	if err != nil {
 		return false, fmt.Errorf("marketplace: set the featured flag: %w", err)
@@ -248,7 +263,7 @@ WHERE id = $1`, listingID, featured, who)
 
 // SetListed lists or delists a listing for an administrator. A delisted listing
 // leaves search and cannot be hired.
-func SetListed(ctx context.Context, db DB, listingID int64, listed bool, reason string, who int64) (bool, error) {
+func SetListed(ctx context.Context, db DB, listingID objectids.ListingID, listed bool, reason string, who objectids.UserID) (bool, error) {
 	var tag interface{ RowsAffected() int64 }
 	var err error
 	if listed {
@@ -269,18 +284,19 @@ WHERE id = $1`, listingID, clamp(strings.TrimSpace(reason), 500), who)
 	return tag.RowsAffected() > 0, nil
 }
 
-// PublisherOf is the person who published the listing last; 0 when unknown.
-func PublisherOf(ctx context.Context, db DB, listingID int64) (int64, error) {
-	var id *int64
+// PublisherOf is the person who published the listing last; the zero id when
+// unknown.
+func PublisherOf(ctx context.Context, db DB, listingID objectids.ListingID) (objectids.UserID, error) {
+	var id *objectids.UserID
 	err := db.QueryRow(ctx, `SELECT publisher_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrNotFound
+		return objectids.UserID{}, ErrNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("marketplace: read the publisher: %w", err)
+		return objectids.UserID{}, fmt.Errorf("marketplace: read the publisher: %w", err)
 	}
 	if id == nil {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	return *id, nil
 }

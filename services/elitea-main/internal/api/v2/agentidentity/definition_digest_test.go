@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,7 +30,7 @@ func (f *fakeDefinitions) DefinitionDigest(_ context.Context, _ objectids.Projec
 	if f.err != nil {
 		return [32]byte{}, false, f.err
 	}
-	return f.digest, version == 4, nil
+	return f.digest, version == objectids.ApplicationVersionIDFromTestNumber(4), nil
 }
 
 // listingService lists two bindings of version 4 and one of version 5.
@@ -39,7 +40,7 @@ func (s *listingService) ListBindings(context.Context, agentidentity.ListFilter)
 	out := []agentidentity.AgentIdentityBinding{}
 	for _, version := range []int64{4, 4, 5} {
 		b := s.binding()
-		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = 7, 3, objectids.ApplicationVersionIDFromInt64(version)
+		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(uint64(version))
 		out = append(out, b)
 	}
 	return out, nil
@@ -61,7 +62,7 @@ func digestRouter(t *testing.T, service Service, definitions DefinitionDigests) 
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "42"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	r.Get("/agent_identities", h.ListBindings)
@@ -85,9 +86,9 @@ func TestRepinPinsTheComputedDigest(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("repin = %d %s", rec.Code, rec.Body)
 	}
-	if service.lastID != bindingID || service.lastActor != "42" || view.DefinitionDigest != want ||
+	if service.lastID != bindingID || service.lastActor != "00000000-0000-0000-0000-000000000042" || view.DefinitionDigest != want ||
 		view.ComputedDefinitionDigest == nil || *view.ComputedDefinitionDigest != want ||
-		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "42" || view.ApprovedBy != nil {
+		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "00000000-0000-0000-0000-000000000042" || view.ApprovedBy != nil {
 		t.Fatalf("repinned %+v (service %+v)", view, service)
 	}
 
@@ -132,7 +133,7 @@ type unreadableVersion struct {
 func (s *unreadableVersion) RepinBinding(ctx context.Context, _, _ string,
 	digestOf func(context.Context, agentidentity.AgentIdentityBinding) ([32]byte, error)) (agentidentity.AgentIdentityBinding, error) {
 	current := s.binding()
-	current.ApplicationVersionID = 5
+	current.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(5)
 	_, s.err = digestOf(ctx, current)
 	return agentidentity.AgentIdentityBinding{}, s.err
 }
@@ -162,7 +163,7 @@ func TestBindingViewsCarryTheComputedDefinitionDigest(t *testing.T) {
 		t.Fatalf("reads = %d, want one per version", definitions.reads)
 	}
 
-	body := `{"tenant_project_id":7,"application_id":3,"application_version_id":4,"definition_digest":"` +
+	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004","definition_digest":"` +
 		strings.Repeat("0", 64) + `","mode":"dedicated_agent"}`
 	rec = serve(h, http.MethodPost, "/agent_identities", body)
 	var created bindingView

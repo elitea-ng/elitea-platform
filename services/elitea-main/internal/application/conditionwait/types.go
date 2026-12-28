@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"net/url"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -31,7 +32,7 @@ type RunContext struct {
 	ExecutionID       string
 	Generation        int64
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ApplicationID     objectids.ApplicationID
 	ConversationUUID  string
 	ResponseMessageID string
@@ -71,14 +72,14 @@ type AdmitResult struct {
 // Toolkit is the toolkit configuration that polls: its type and its GitHub
 // source (claim mode: the credential resolved for the actor).
 type Toolkit struct {
-	ID     int64
+	ID     objectids.ToolkitID
 	Type   string
 	Source githubci.Source
 }
 
 // Toolkits resolves a toolkit configuration of the project for the actor.
 type Toolkits interface {
-	Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (Toolkit, error)
+	Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID) (Toolkit, error)
 }
 
 // ErrToolkitNotFound is a toolkit the actor cannot use in the project.
@@ -87,6 +88,13 @@ var ErrToolkitNotFound = errors.New("toolkit not found")
 // GitHub opens one poll's session.
 type GitHub interface {
 	Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (Session, error)
+	// OpenWithToken opens a governed poll's session with the token the
+	// credential broker released for it (A1.6).
+	OpenWithToken(ctx context.Context, projectID objectids.ProjectID, base *url.URL, repository, token string,
+		expiresAt time.Time, revoke bool) (Session, error)
+	// RevokeToken ends an App installation token the broker minted for a poll
+	// that never became a session, best effort and bounded.
+	RevokeToken(ctx context.Context, base *url.URL, token string, expiresAt time.Time)
 }
 
 // Session is one poll's reads (githubci.Session).
@@ -157,13 +165,17 @@ type TargetWait struct {
 	WaitID         string
 	ProjectID      objectids.ProjectID
 	ApplicationID  objectids.ApplicationID
-	ActorUserID    int64
+	ActorUserID    objectids.UserID
 	Spec           externalwait.Spec
 	CreatedAt      time.Time
 	WaitUntil      time.Time
 	TimeoutLowered bool
 	Governed       bool
 	ToolkitID      objectids.ToolkitID
+	// ExecutionID and Generation are the parked run: the identity a governed
+	// poll's credential-use decision is made for.
+	ExecutionID string
+	Generation  int64
 }
 
 // Target is one claimed target with its open waits.
@@ -171,6 +183,7 @@ type Target struct {
 	ID               string
 	Provider         string
 	Host             string
+	APIPath          string
 	Repository       string
 	SHA              string
 	CredentialKey    string
@@ -221,7 +234,7 @@ type Decision struct {
 	Status    string
 	ResumedBy externalwait.ResumedBy
 	// PersonID is the person of a Continue now (C3), else 0.
-	PersonID int64
+	PersonID objectids.UserID
 	Summary  []byte
 }
 
@@ -245,6 +258,10 @@ type Store interface {
 	// project's lock: it refuses with too_many_waits or
 	// one_wait_per_response.
 	InsertWait(ctx context.Context, wait NewWait) (refusal string, err error)
+	// WaitLimitRefusal answers, without writing, the refusal InsertWait would
+	// give for the run's response or project (one_wait_per_response,
+	// too_many_waits), or "" when there is none yet.
+	WaitLimitRefusal(ctx context.Context, run RunContext, maxPerProject int) (refusal string, err error)
 	// RecordRefusal writes the run.external_wait.refused audit event.
 	RecordRefusal(ctx context.Context, run RunContext, toolkitID objectids.ToolkitID, conditionType, repository, reason string) error
 	// Sweep closes waits that can no longer resume (not parked, suspended)

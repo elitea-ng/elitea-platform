@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,7 +65,7 @@ const (
 // approval.
 type unattendedPolicy struct {
 	Action        platformconfig.OnApprovalRequired
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	TriggerOrigin string
 	Wait          time.Duration
 }
@@ -117,10 +116,10 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&or
 		return unattendedPolicy{}, false, err
 	}
 	policy := unattendedPolicy{Action: settings.UnattendedDefault, TriggerOrigin: origin, Wait: settings.UnattendedWait}
-	policy.OwnerUserID, _ = strconv.ParseInt(actor, 10, 64)
+	policy.OwnerUserID, _ = objectids.ParseUserID(actor)
 	if _, parseErr := uuid.Parse(conversationUUID); parseErr == nil {
 		var action string
-		var owner int64
+		var owner objectids.UserID
 		err = tx.QueryRow(ctx, `
 SELECT on_approval_required, owner_user_id FROM elitea_runtime.unattended_run_policies
 WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversationUUID).Scan(&action, &owner)
@@ -129,7 +128,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversation
 			if parsed := platformconfig.OnApprovalRequired(action); parsed.Valid() {
 				policy.Action = parsed
 			}
-			if owner > 0 {
+			if owner.Valid() {
 				policy.OwnerUserID = owner
 			}
 		case !errors.Is(err, pgx.ErrNoRows):
@@ -150,7 +149,32 @@ const (
 	rootPauseWaits rootPauseOutcome = iota
 	// rootPauseFailed ends the response with approval_required_unattended.
 	rootPauseFailed
+	// rootPauseFailedWaitLimit is the same end, for a webhook run that would
+	// wait while the webhook already has as many waiting runs as it may.
+	rootPauseFailedWaitLimit
 )
+
+// ended reports that the response ends with approval_required_unattended
+// instead of the pause.
+func (outcome rootPauseOutcome) ended() bool {
+	return outcome == rootPauseFailed || outcome == rootPauseFailedWaitLimit
+}
+
+// failureMessage is what the ended response says.
+func (outcome rootPauseOutcome) failureMessage() string {
+	if outcome == rootPauseFailedWaitLimit {
+		return approvalWaitLimitMessage
+	}
+	return approvalFailedMessage
+}
+
+// failureCode is the typed error the ended response carries.
+func (outcome rootPauseOutcome) failureCode() string {
+	if outcome == rootPauseFailedWaitLimit {
+		return ApprovalTooManyWaitingCode
+	}
+	return ApprovalRequiredUnattendedCode
+}
 
 // projectRootApprovalPause records the pause rows of a root HITL pause on the
 // terminal transaction, and applies the run's unattended action. mixed is a
@@ -171,7 +195,7 @@ func projectRootApprovalPause(
 	if len(order) == 0 {
 		return rootPauseWaits, nil
 	}
-	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ExecutionID, expected.ClientStreamID)
+	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, projectID, expected.ExecutionID, expected.ClientStreamID)
 	if err != nil {
 		return rootPauseWaits, err
 	}
@@ -179,7 +203,7 @@ func projectRootApprovalPause(
 	entries := make([]approvalEntry, 0, len(order))
 	for _, id := range order {
 		entry := approvalEntry{
-			ProjectID: objectids.ProjectIDFromInt64(projectID), ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
+			ProjectID: projectID, ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
 			ConversationUUID: expected.ClientStreamID, InterruptID: id, Path: approvalPathRoot,
 			Phase: approvalPhasePause, Outcome: ApprovalOutcomePaused, TriggerOrigin: origin,
 			Call: approvalCallOf(pauses[id]),
@@ -210,6 +234,18 @@ func projectRootApprovalPause(
 		// notify and nobody to continue as: it fails.
 		action = platformconfig.OnApprovalRequiredFail
 	}
+	// A webhook that already has as many runs waiting as it may does not get
+	// another one (webhook limit, approval_webhook_wait_cap.go).
+	capped := false
+	if action == platformconfig.OnApprovalRequiredNotifyAndWait {
+		if capped, err = webhookWaitCapReached(ctx, tx, projectID, expected.ExecutionID,
+			expected.ClientStreamID); err != nil {
+			return rootPauseWaits, err
+		}
+		if capped {
+			action = platformconfig.OnApprovalRequiredFail
+		}
+	}
 	switch action {
 	case platformconfig.OnApprovalRequiredSkip:
 		for _, entry := range entries {
@@ -235,9 +271,15 @@ func projectRootApprovalPause(
 			failed := entry
 			failed.Phase, failed.Outcome, failed.Reason = approvalPhaseDecision, ApprovalOutcomeUnattendedFailed,
 				ApprovalRequiredUnattendedCode
+			if capped {
+				failed.Reason = ApprovalTooManyWaitingCode
+			}
 			if _, err := recordApproval(ctx, tx, failed); err != nil {
 				return rootPauseWaits, err
 			}
+		}
+		if capped {
+			return rootPauseFailedWaitLimit, nil
 		}
 		return rootPauseFailed, nil
 	}
@@ -246,8 +288,8 @@ func projectRootApprovalPause(
 // finalizeUnattendedApprovalFailure ends a root response with the typed
 // error instead of the pause: nothing can answer it.
 func finalizeUnattendedApprovalFailure(
-	ctx context.Context, tx sqlExecutor, messageGroupID int64, threadID string, invokedSkills []byte,
-	skipped json.RawMessage,
+	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, threadID string, invokedSkills []byte,
+	skipped json.RawMessage, message, code string,
 ) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
@@ -262,7 +304,7 @@ SET is_streaming = FALSE,
         || CASE WHEN jsonb_typeof($6::jsonb) = 'object'
             THEN jsonb_build_object('skipped_capabilities', $6::jsonb) ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $1`, messageGroupID, threadID, approvalFailedMessage, ApprovalRequiredUnattendedCode,
+WHERE id = $1`, messageGroupID, threadID, message, code,
 		string(invokedSkills), string(cloneJSONOrDefault(skipped, []byte("null"))))
 	if err != nil || tag.RowsAffected() != 1 {
 		return fmt.Errorf("end the unattended response that needs an approval: %w", terminalWriteError(err))
@@ -301,7 +343,7 @@ func skipRefusal(actions []string) string {
 // run's action falls back to fail.
 func canKeepUnattendedIntent(entry approvalEntry, policy unattendedPolicy) bool {
 	_, err := uuid.Parse(entry.ConversationUUID)
-	return policy.OwnerUserID > 0 && err == nil && entry.ResponseMessageID != ""
+	return policy.OwnerUserID.Valid() && err == nil && entry.ResponseMessageID != ""
 }
 
 // insertUnattendedAction records the intent of a skip or a wait. The caller
@@ -337,7 +379,7 @@ ON CONFLICT (execution_id, interrupt_id) DO NOTHING`,
 // through the notification bell (centry.notifications), in the pause's
 // transaction. The uuid is derived from the wait, so a replay writes one.
 func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntry, policy unattendedPolicy) error {
-	if policy.OwnerUserID <= 0 || policy.OwnerUserID > math.MaxInt32 || entry.ProjectID > math.MaxInt32 {
+	if !policy.OwnerUserID.Valid() {
 		return nil
 	}
 	meta, err := json.Marshal(map[string]any{
@@ -355,11 +397,11 @@ func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntr
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`,
+ON CONFLICT (id) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
-		int32(entry.ProjectID), int32(policy.OwnerUserID), string(meta), string(ApprovalNotificationEventType)); err != nil {
+		entry.ProjectID, policy.OwnerUserID, string(meta), string(ApprovalNotificationEventType)); err != nil {
 		return fmt.Errorf("notify the unattended run's owner: %w", err)
 	}
 	return nil
@@ -404,6 +446,16 @@ func projectInterruptApprovalRaise(
 	refusal := skipRefusal(actions)
 	if (action == platformconfig.OnApprovalRequiredSkip && refusal == "") || !canKeepUnattendedIntent(entry, policy) {
 		action = platformconfig.OnApprovalRequiredFail
+	}
+	capped := false
+	if action == platformconfig.OnApprovalRequiredNotifyAndWait {
+		if capped, err = webhookWaitCapReached(ctx, tx, input.ProjectID, input.ExecutionID,
+			conversationUUID); err != nil {
+			return err
+		}
+		if capped {
+			action = platformconfig.OnApprovalRequiredFail
+		}
 	}
 	switch action {
 	case platformconfig.OnApprovalRequiredNotifyAndWait:
@@ -494,8 +546,8 @@ SELECT decided.revision FROM decided, bumped`,
 	// The frame-accepting transaction has no project search_path, and the
 	// resolved frame reads the conversation's readers from the tenant
 	// tables: the project's path is installed for this one write only.
-	return withProjectSearchPath(ctx, tx, objectids.ProjectIDFromInt64(projectID), func() error {
-		_, emitErr := emitInterruptResolved(ctx, tx, objectids.ProjectIDFromInt64(projectID), rootResponseID, []domain.Resolved{{
+	return withProjectSearchPath(ctx, tx, projectID, func() error {
+		_, emitErr := emitInterruptResolved(ctx, tx, projectID, rootResponseID, []domain.Resolved{{
 			InterruptKey: interruptKey, InterruptID: interruptID, State: domain.StateDecided, Revision: revision,
 			Action: &decided,
 		}})
@@ -530,7 +582,7 @@ func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID object
 // card a person decided, in the Decide transaction. A row that already
 // exists is the racing approver that lost: domain.ErrAlreadyResolved.
 func recordInterruptApprovalDecision(
-	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID int64,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID objectids.UserID,
 ) error {
 	var executionID, interruptID, origin string
 	var conversationUUID *string
@@ -572,13 +624,13 @@ WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
 	return finishUnattendedAction(ctx, tx, executionID, interruptID, "DONE")
 }
 
-func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (int64, error) {
+func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (objectids.ProjectID, error) {
 	var projectID objectids.ProjectID
 	if err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses
 WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID); err != nil {
-		return 0, fmt.Errorf("read the card's project: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("read the card's project: %w", err)
 	}
-	return projectID.Int64(), nil
+	return projectID, nil
 }
 
 // cancelRunForApproval stops a running unattended run with a typed reason
@@ -635,9 +687,9 @@ FROM elitea_runtime.agent_execution_jobs AS agent,
      %s AS conversation
 WHERE agent.execution_id = $1
   AND agent.generation = $2
-  AND message_group.uuid::text = agent.client_message_id
+  AND message_group.id::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
-  AND conversation.uuid::text = agent.client_stream_id`,
+  AND conversation.id::text = agent.client_stream_id`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
 	), record.ExecutionID, int64(record.Generation), approvalMessageOf(code), code); err != nil {

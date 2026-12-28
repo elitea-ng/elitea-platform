@@ -96,7 +96,7 @@ var (
 	}
 )
 
-const slotURL = "https://platform.test/admin/app/plans/" + planID + "/slots/"
+const slotURL = "https://platform.test/console/plans/" + planID + "/slots/"
 
 // outcomeOf names the form of an answer.
 func outcomeOf(a answer) string {
@@ -319,6 +319,90 @@ func TestACapabilityIsAnObject(t *testing.T) {
 	} {
 		if got := [2]bool{declaresFormElicitation(json.RawMessage(raw)), declaresURLElicitation(json.RawMessage(raw))}; got != want {
 			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// ADR-0064 section 5, branches 5, 6 and 7 for a critical plan.
+var (
+	// approvalOf is a critical plan of a client whose person may approve it on its
+	// page: `critical_in_client` is on, and no step is `console_only`.
+	approvalOf = func(status plans.ApprovalStatus, available bool) func(*plans.Plan) {
+		return func(p *plans.Plan) {
+			p.Level = plans.LevelCritical
+			p.Approval = &plans.ApprovalState{Available: available, Status: status, ClientName: "Coding agent"}
+		}
+	}
+)
+
+func TestACriticalPlanWithoutApprovalSendsThePersonToItsPage(t *testing.T) {
+	const both = `{"elicitation":{"form":{},"url":{}}}`
+	for _, tc := range []struct {
+		version, capabilities, want string
+	}{
+		{Version20260728, both, "url"},
+		{Version20260728, `{"elicitation":{"form":{}}}`, "link"},
+		{Version20251125, "", "-32042"},
+		{Version20250618, "", "link"},
+	} {
+		r := newApplyRig(t, approvalOf(plans.ApprovalNone, true))
+		got, body := r.send(tc.version, tc.capabilities, "")
+		if outcomeOf(got) != tc.want || slices.Contains(r.store.calls, "apply") {
+			t.Fatalf("%s: got %s, want %s: %s", tc.version, outcomeOf(got), tc.want, body)
+		}
+		if !strings.Contains(body, "approval") && !strings.Contains(body, "approve") {
+			t.Fatalf("the answer does not ask for the approval: %s", body)
+		}
+	}
+	// A request that was made and not answered asks the same; it applies nothing.
+	r := newApplyRig(t, approvalOf(plans.ApprovalRequested, true))
+	if got, body := r.send(Version20250618, "", ""); outcomeOf(got) != "link" || slices.Contains(r.store.calls, "apply") {
+		t.Fatalf("a requested approval: %s", body)
+	}
+}
+
+func TestAnApprovedCriticalPlanIsAppliedByTheCallAndTheLeaseDecides(t *testing.T) {
+	r := newApplyRig(t, approvalOf(plans.ApprovalApproved, true))
+	got, body := r.send(Version20250618, "", "")
+	if out := structured(got); out["state"] != "applied" || !slices.Contains(r.store.calls, "apply") {
+		t.Fatalf("an approved plan: %s", body)
+	}
+}
+
+func TestACriticalPlanTheConsoleAppliesIsNeverAppliedByACall(t *testing.T) {
+	// `critical_in_client` off or a `console_only` step: Available is false, and
+	// an approval row that stands makes no difference.
+	for name, change := range map[string]func(*plans.Plan){
+		"setting off":  approvalOf(plans.ApprovalApproved, false),
+		"console only": func(p *plans.Plan) { approvalOf(plans.ApprovalApproved, false)(p); p.ConsoleOnly = true },
+		"no approval":  criticalPlan,
+	} {
+		r := newApplyRig(t, change)
+		got, body := r.send(Version20250618, "", "")
+		if outcomeOf(got) != "link" || slices.Contains(r.store.calls, "apply") {
+			t.Fatalf("%s: %s", name, body)
+		}
+		if strings.Contains(body, "sign in again") {
+			t.Fatalf("%s: the answer offers an approval: %s", name, body)
+		}
+	}
+}
+
+func TestARefusedApprovalAtTheLeaseIsAnErrorTheModelReads(t *testing.T) {
+	for reason, code := range map[string]string{
+		"approval_expired":       "admin_mcp.plan_approval_expired",
+		"approval_used":          "admin_mcp.plan_approval_used",
+		"approval_changed":       "admin_mcp.plan_approval_changed",
+		"approval_other_grant":   "admin_mcp.plan_approval_other_grant",
+		"critical_in_client_off": "admin_mcp.plan_approval_off",
+		"console_only_step":      "admin_mcp.plan_console_only",
+		"approval_required":      "admin_mcp.plan_approval_required",
+	} {
+		r := newApplyRig(t, approvalOf(plans.ApprovalApproved, true))
+		r.store.err = plans.ApprovalRefusal(reason)
+		got, body := r.send(Version20250618, "", "")
+		if got.Result["isError"] != true || !strings.Contains(body, code) {
+			t.Fatalf("%s: want %s: %s", reason, code, body)
 		}
 	}
 }

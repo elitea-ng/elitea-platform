@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -28,9 +29,9 @@ type Auditor interface {
 
 // Actor is who made a change, for updated_by and the audit event.
 type Actor struct {
-	// UserID is the admin's user id; 0 for the platform itself (the Helm seed).
-	UserID int
-	// Ref is the audit principal reference, "user:<id>" or "helm-seed".
+	// UserID is the admin's user id; the zero id for the platform itself (the Helm seed).
+	UserID objectids.UserID
+	// Ref is the audit principal reference, "user:<GUID>" or "helm-seed".
 	Ref string
 }
 
@@ -38,14 +39,14 @@ func (a Actor) ref() string {
 	if a.Ref != "" {
 		return a.Ref
 	}
-	if a.UserID > 0 {
-		return "user:" + strconv.Itoa(a.UserID)
+	if a.UserID.Valid() {
+		return userref.Ref(a.UserID)
 	}
 	return "platform"
 }
 
-func (a Actor) id() *int {
-	if a.UserID > 0 {
+func (a Actor) id() *objectids.UserID {
+	if a.UserID.Valid() {
 		id := a.UserID
 		return &id
 	}
@@ -156,11 +157,11 @@ SELECT app_id::text, tenant_project_id FROM elitea_identity.microsoft_oauth_app_
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		var project int64
+		var project objectids.ProjectID
 		if err := rows.Scan(&id, &project); err != nil {
 			return err
 		}
-		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, objectids.ProjectIDFromInt64(project))
+		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, project)
 	}
 	return rows.Err()
 }
@@ -455,7 +456,7 @@ func changedFields(current App, in Input) []string {
 	add("auto_refresh_token", current.AutoRefreshToken != in.AutoRefreshToken)
 	add("project_scope", current.ProjectScope != in.ProjectScope)
 	nowProjects := append([]objectids.ProjectID(nil), current.ProjectIDs...)
-	sort.Slice(nowProjects, func(i, j int) bool { return nowProjects[i] < nowProjects[j] })
+	slices.SortFunc(nowProjects, objectids.Compare[objectids.ProjectID])
 	add("project_ids", fmt.Sprint(nowProjects) != fmt.Sprint(in.ProjectIDs))
 	add("secret_expires_at", !sameTime(current.SecretExpiresAt, in.SecretExpiresAt))
 	return changed

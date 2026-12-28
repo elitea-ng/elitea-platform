@@ -1,7 +1,7 @@
 package securitysignal_test
 
 // The tenant-scope property over the security signal live feed (ADR-0058
-// E5.12, issue 2414). GET /admin/security_signals/stream sends only signals
+// E5.12, issue 2414). GET /console/security_signals/stream sends only signals
 // newer than the connection, so its entry in tenantScopeSurfaces names
 // tsLiveFeedProbe: tsStreamProbeWriting opens the stream as each principal,
 // and once it is open one new signal in project A, one in project B and one
@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -163,7 +164,7 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
 		}); err != nil {
-			t.Fatalf("seed %d: ingest a stream signal (%s in %s): %v", f.seed, in.in.Type, strconv.FormatInt(in.in.ProjectID.Int64(), 10), err)
+			t.Fatalf("seed %d: ingest a stream signal (%s in %s): %v", f.seed, in.in.Type, strconv.FormatInt(numberOfTestProject(in.in.ProjectID), 10), err)
 		}
 		out[in.in.EventID] = in.partition
 	}
@@ -202,5 +203,5 @@ func tsOwnWindow(in *securitysignal.Input) {
 		in.ClientKey = fmt.Sprintf("10.0.%d.%d", n/256%256, n%256)
 		return
 	}
-	in.Target = &securitysignal.Target{Type: "application", ID: strconv.FormatInt(1_000_000_000+n, 10)}
+	in.Target = &securitysignal.Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(uint64(1_000_000_000 + n)).String()}
 }

@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -57,7 +58,9 @@ func (f *fakeHandoff) Reclaim(_ context.Context, request handoffapp.ReclaimReque
 	f.reclaimed = request
 	return f.handoff, f.err
 }
-func (f *fakeHandoff) RequestReclaim(context.Context, handoffapp.Thread, int64) error { return f.err }
+func (f *fakeHandoff) RequestReclaim(context.Context, handoffapp.Thread, objectids.UserID) error {
+	return f.err
+}
 func (f *fakeHandoff) Release(_ context.Context, request handoffapp.ReleaseRequest) (handoffapp.Handoff, error) {
 	f.released = request
 	return f.handoff, f.err
@@ -116,13 +119,13 @@ type grantResolver []string
 func (g grantResolver) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
 	id, ok := user.OwningUserID()
 	if !ok {
-		id = 7
+		id = objectids.UserIDFromTestNumber(7)
 	}
 	return auth.PermissionResolution{UserID: id, Permissions: g}, nil
 }
 
 func nativeUser() *auth.User {
-	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
+	return &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
 }
 
 // serve runs one handler as the router would: the principal on the context,
@@ -155,15 +158,15 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 	return body
 }
 
-const handoffURL = "/api/v2/elitea_core/workspace_handoff/prompt_lib/1/" + conversation
+const handoffURL = "/api/v2/elitea_core/workspace_handoff/prompt_lib/00000000-0000-0000-0000-000000000001/" + conversation
 
 func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 	handoff := &fakeHandoff{}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	body := `{"device_id":"d1","history_mode":"none","stats":{"files":42,"bytes":1234567,"unpacked_bytes":5555555,"excluded":["./.env"],"scan_findings":0},"has_upstream":true,"note":"n"}`
 	for name, user := range map[string]*auth.User{
-		"a browser session": {ID: "7", UserID: "7", AuthType: "session"},
-		"a PAT":             {ID: "7", UserID: "7", TokenID: "71", AuthType: "token"},
+		"a browser session": {ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"},
+		"a PAT":             {ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"},
 	} {
 		response := serve(t, h.begin, user, []string{SendPermission}, http.MethodPost, HandoffPath, handoffURL, body)
 		if response.Code != http.StatusForbidden || decode(t, response)["error"] != "handoff_requires_token" {
@@ -182,7 +185,7 @@ func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 		expected[workspacestore.RefBase] != nil {
 		t.Fatalf("begin answer = %v", answer)
 	}
-	if handoff.began.ActorUserID != 7 || handoff.began.TokenID != "70" || handoff.began.Stats.Files != 42 ||
+	if handoff.began.ActorUserID != objectids.UserIDFromTestNumber(7) || handoff.began.TokenID != "00000000-0000-0000-0000-000000000070" || handoff.began.Stats.Files != 42 ||
 		handoff.began.Stats.Excluded[0] != "./.env" || !handoff.began.HasUpstream || handoff.began.DeviceID != "d1" {
 		t.Fatalf("begin request = %+v", handoff.began)
 	}
@@ -195,7 +198,7 @@ func TestPublishConflictCarriesTheCurrentRefsInDetails(t *testing.T) {
 	}}}
 	h := &handler{handoff: &fakeHandoff{}, store: store, conversations: fakeConversations{}}
 	response := serve(t, h.publish, nativeUser(), []string{SendPermission}, http.MethodPost, PublishPath,
-		"/api/v2/elitea_core/workspace_store_publish/prompt_lib/1/"+conversation,
+		"/api/v2/elitea_core/workspace_store_publish/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation,
 		`{"epoch":1,"kind":"COMPACT","segment_sha256":"`+strings.Repeat("a", 64)+`","bytes":3,"prerequisites":[],
 		  "refs":[{"name":"refs/elitea/base","old":null,"new":"`+sha1Value+`"}],"object_format":"sha1"}`)
 	answer := decode(t, response)
@@ -271,7 +274,7 @@ func TestErrorsMapToTheContractCodes(t *testing.T) {
 
 func TestStateAnswersLocalForAThreadNeverSentAndHidesAnUnreadableConversation(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serve(t, h.state, session, []string{ReadPermission}, http.MethodGet, HandoffPath, handoffURL, "")
 	if answer := decode(t, response); response.Code != http.StatusOK || answer["state"] != "LOCAL" || answer["epoch"] != float64(0) || len(answer) != 2 {
 		t.Fatalf("state = %d %v", response.Code, answer)
@@ -293,7 +296,7 @@ func TestStateAnswersLocalForAThreadNeverSentAndHidesAnUnreadableConversation(t 
 // them. Anyone else who may read the conversation gets the count.
 func TestStateShowsExcludedPathsToTheOwnerOnly(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, Handoff: handoffapp.Handoff{
-		State: workspacestore.StateCloudIdle, Epoch: 2, OwnerUserID: 7, UpdatedAt: time.Unix(0, 0),
+		State: workspacestore.StateCloudIdle, Epoch: 2, OwnerUserID: objectids.UserIDFromTestNumber(7), UpdatedAt: time.Unix(0, 0),
 		Stats: json.RawMessage(`{"files":3,"excluded":["./.env","./secrets/key.pem"],"scan_findings":0}`),
 	}}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	statsOf := func(user *auth.User) map[string]any {
@@ -306,11 +309,11 @@ func TestStateShowsExcludedPathsToTheOwnerOnly(t *testing.T) {
 		}
 		return stats
 	}
-	owner := statsOf(&auth.User{ID: "7", UserID: "7", AuthType: "session"})
+	owner := statsOf(&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"})
 	if paths, _ := owner["excluded"].([]any); len(paths) != 2 || paths[0] != "./.env" || owner["excluded_count"] != float64(2) {
 		t.Fatalf("owner stats = %v, want the paths", owner)
 	}
-	other := statsOf(&auth.User{ID: "8", UserID: "8", AuthType: "session"})
+	other := statsOf(&auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008", AuthType: "session"})
 	if _, present := other["excluded"]; present || other["excluded_count"] != float64(2) || other["files"] != float64(3) {
 		t.Fatalf("another reader's stats = %v, want the count only", other)
 	}
@@ -330,7 +333,7 @@ func TestEraseMarksAProjectAdministratorAsManager(t *testing.T) {
 	} {
 		handoff := &fakeHandoff{handoff: handoffapp.Handoff{State: workspacestore.StateLocal, Epoch: 3}}
 		h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
-		response := serve(t, h.erase, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, tc.granted,
+		response := serve(t, h.erase, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, tc.granted,
 			http.MethodDelete, HandoffPath, handoffURL, "")
 		if response.Code != http.StatusOK || handoff.erased.Manager != tc.manager || decode(t, response)["epoch"] != float64(3) {
 			t.Fatalf("granted %v: %d %s manager=%t", tc.granted, response.Code, response.Body, handoff.erased.Manager)
@@ -343,7 +346,7 @@ func TestReclaimDuringATurnAnswers202(t *testing.T) {
 		State: workspacestore.StateCloudRunning, Epoch: 2, ReclaimPending: true, RunningExecutionID: "exec-1",
 	}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.reclaim, nativeUser(), []string{SendPermission}, http.MethodPost, ReclaimPath,
-		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/1/"+conversation, `{"epoch":2,"device_id":"d1"}`)
+		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":2,"device_id":"d1"}`)
 	answer := decode(t, response)
 	if response.Code != http.StatusAccepted || answer["reclaim_pending"] != true || answer["waiting_for_execution_id"] != "exec-1" {
 		t.Fatalf("reclaim = %d %v", response.Code, answer)
@@ -355,20 +358,20 @@ func TestRestTakeBackFieldsReachTheServiceAndTheState(t *testing.T) {
 	handoff := &fakeHandoff{handoff: handoffapp.Handoff{State: workspacestore.StateReclaiming, Epoch: 5, RestPending: true}}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.reclaim, nativeUser(), []string{SendPermission}, http.MethodPost, ReclaimPath,
-		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/1/"+conversation, `{"epoch":4,"rest":true}`)
+		"/api/v2/elitea_core/workspace_handoff_reclaim/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":4,"rest":true}`)
 	if answer := decode(t, response); response.Code != http.StatusOK || !handoff.reclaimed.Rest ||
 		answer["state"] != "RECLAIMING" || answer["epoch"] != float64(5) {
 		t.Fatalf("rest take back = %d %v (rest %t)", response.Code, answer, handoff.reclaimed.Rest)
 	}
 
 	response = serve(t, h.release, nativeUser(), []string{SendPermission}, http.MethodPost, ReleasePath,
-		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/1/"+conversation,
+		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation,
 		`{"epoch":3,"outcome":"applied","turns_not_taken":2}`)
 	if response.Code != http.StatusOK || handoff.released.TurnsNotTaken == nil || *handoff.released.TurnsNotTaken != 2 {
 		t.Fatalf("release = %d %s, turns_not_taken %v", response.Code, response.Body, handoff.released.TurnsNotTaken)
 	}
 	response = serve(t, h.release, nativeUser(), []string{SendPermission}, http.MethodPost, ReleasePath,
-		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/1/"+conversation, `{"epoch":3,"outcome":"applied"}`)
+		"/api/v2/elitea_core/workspace_handoff_release/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":3,"outcome":"applied"}`)
 	if response.Code != http.StatusOK || handoff.released.TurnsNotTaken != nil {
 		t.Fatalf("a release without turns_not_taken = %d, turns_not_taken %v", response.Code, handoff.released.TurnsNotTaken)
 	}
@@ -376,7 +379,7 @@ func TestRestTakeBackFieldsReachTheServiceAndTheState(t *testing.T) {
 	viewing := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, RestPending: true, Handoff: handoffapp.Handoff{
 		State: workspacestore.StateLocal, Epoch: 4, UpdatedAt: time.Unix(0, 0),
 	}}}, store: &fakeStore{}, conversations: fakeConversations{}}
-	response = serve(t, viewing.state, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{ReadPermission},
+	response = serve(t, viewing.state, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{ReadPermission},
 		http.MethodGet, HandoffPath, handoffURL, "")
 	if answer := decode(t, response); answer["rest_pending"] != true || answer["state"] != "LOCAL" {
 		t.Fatalf("state = %v, want rest_pending", answer)
@@ -389,7 +392,7 @@ func TestUploadGrantShape(t *testing.T) {
 		ExpiresAt: time.Unix(0, 0),
 	}}, conversations: fakeConversations{}}
 	response := serve(t, h.upload, nativeUser(), []string{SendPermission}, http.MethodPost, UploadPath,
-		"/api/v2/elitea_core/workspace_store_upload/prompt_lib/1/"+conversation, `{"epoch":1,"sha256":"`+strings.Repeat("a", 64)+`","bytes":3}`)
+		"/api/v2/elitea_core/workspace_store_upload/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation, `{"epoch":1,"sha256":"`+strings.Repeat("a", 64)+`","bytes":3}`)
 	answer := decode(t, response)
 	put, _ := answer["put"].(map[string]any)
 	if response.Code != http.StatusOK || answer["exists"] != false || put["url"] != "https://store.test/put" || answer["multipart"] != nil {
@@ -400,7 +403,7 @@ func TestUploadGrantShape(t *testing.T) {
 func TestFetchRefusesANegativeSinceSeq(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.fetch, nativeUser(), []string{SendPermission}, http.MethodGet, FetchPath,
-		"/api/v2/elitea_core/workspace_store_fetch/prompt_lib/1/"+conversation+"?since_seq=-1", "")
+		"/api/v2/elitea_core/workspace_store_fetch/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversation+"?since_seq=-1", "")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("fetch = %d", response.Code)
 	}
@@ -459,8 +462,8 @@ func TestPolicyAnswersTheEffectivePolicy(t *testing.T) {
 		AllowUserInclude: true, EnvHarvest: true, EnvDeny: []string{"PATH"}, EnvAllow: &allow,
 		Limits: workspacestore.Limits{MaxSegmentBytes: 10, MaxProjectWorkspaceBytes: 5000},
 	}}, store: &fakeStore{}, conversations: fakeConversations{}}
-	response := serve(t, h.policy, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{SendPermission},
-		http.MethodGet, PolicyPath, "/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+	response := serve(t, h.policy, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{SendPermission},
+		http.MethodGet, PolicyPath, "/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	answer := decode(t, response)
 	limits, _ := answer["limits"].(map[string]any)
 	envLimits, _ := answer["env_limits"].(map[string]any)
@@ -477,7 +480,7 @@ func TestPolicyAnswersTheEffectivePolicy(t *testing.T) {
 	}
 	unset := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response = serve(t, unset.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if answer := decode(t, response); answer["env_allow"] != nil || answer["enabled"] != false ||
 		len(answer["exclusions_platform"].([]any)) != 0 || len(answer["exclusions_project"].([]any)) != 0 {
 		t.Fatalf("an empty policy = %v", answer)
@@ -499,7 +502,7 @@ func TestDisabledNamesItsReason(t *testing.T) {
 		h := &handler{handoff: &fakeHandoff{policy: handoffapp.Policy{DisabledReason: reason}},
 			store: &fakeStore{}, conversations: fakeConversations{}}
 		response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-			"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+			"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 		if got := decode(t, response); got["enabled"] != false || got["disabled_reason"] != reason {
 			t.Fatalf("policy %s = %v", reason, got)
 		}
@@ -511,12 +514,12 @@ func TestDisabledNamesItsReason(t *testing.T) {
 	}
 	h := &handler{handoff: &fakeHandoff{policy: handoffapp.Policy{Enabled: true}}, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", "")
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if got := decode(t, response); got["enabled"] != true || got["disabled_reason"] != nil {
 		t.Fatalf("enabled policy = %v", got)
 	}
 	if _, present := decode(t, serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,
-		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/1", ""))["disabled_reason"]; !present {
+		"/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", ""))["disabled_reason"]; !present {
 		t.Fatal("disabled_reason is always present (null while enabled)")
 	}
 }

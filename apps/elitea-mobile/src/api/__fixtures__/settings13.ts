@@ -1,24 +1,25 @@
 /**
  * Client contract 1.3 settings shapes, CAPTURED 2026-10-06 from the mobile-wave
  * stack (elitea-platform client contract 1.3, the same document as the v4.7.0
- * pin) as the admin persona (user 3) in its personal project 90503, and, for
- * usage, as Alice (owner) and Bob (editor) in the team project 90504. The
+ * pin) as the admin persona (user 3) in its personal project (a GUID from the contract examples), and, for
+ * usage, as Alice (owner) and Bob (editor) in the team project (likewise). The
  * bodies are verbatim; only the variable names are ours. The notification rows
  * were inserted for the capture (event types as the server writes them).
  */
 
-export const SETTINGS_CAPTURE = { projectId: 90503, teamProjectId: 90504 } as const;
+import { gid, OTHER_PROJECT, THIRD_PROJECT } from '@/test/ids';
+
+export const SETTINGS_CAPTURE = { projectId: OTHER_PROJECT, teamProjectId: THIRD_PROJECT } as const;
 
 /** listNotifications `changes_since=0`: three rows, no tombstones. */
 export const notificationsDeltaFull = {
   "total": 3,
   "rows": [
     {
-      "id": 8,
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
+      "id": gid(8),
       "is_seen": false,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "message": "Your project request was approved"
@@ -28,11 +29,10 @@ export const notificationsDeltaFull = {
       "event_type": "moderation_approved"
     },
     {
-      "id": 9,
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
+      "id": gid(9),
       "is_seen": false,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "initiator_name": "Bob Elitea",
@@ -43,11 +43,10 @@ export const notificationsDeltaFull = {
       "event_type": "chat_user_mentioned"
     },
     {
-      "id": 10,
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
+      "id": gid(10),
       "is_seen": true,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -66,11 +65,10 @@ export const notificationsPage = {
   "total": 3,
   "rows": [
     {
-      "id": 10,
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
+      "id": gid(10),
       "is_seen": true,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -79,11 +77,10 @@ export const notificationsPage = {
       "event_type": "agent_finished"
     },
     {
-      "id": 9,
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
+      "id": gid(9),
       "is_seen": false,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "initiator_name": "Bob Elitea",
@@ -94,11 +91,10 @@ export const notificationsPage = {
       "event_type": "chat_user_mentioned"
     },
     {
-      "id": 8,
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
+      "id": gid(8),
       "is_seen": false,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "message": "Your project request was approved"
@@ -132,11 +128,10 @@ export const notificationsDeltaAfterDelete = {
   "total": 1,
   "rows": [
     {
-      "id": 10,
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
+      "id": gid(10),
       "is_seen": true,
-      "project_id": 90503,
-      "user_id": 3,
+      "project_id": OTHER_PROJECT,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -147,14 +142,12 @@ export const notificationsDeltaAfterDelete = {
   ],
   "tombstones": [
     {
-      "id": 8,
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
+      "id": gid(8),
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.85884Z"
     },
     {
-      "id": 9,
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
+      "id": gid(9),
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.882039Z"
     }
@@ -167,8 +160,8 @@ export const notificationsDeltaAfterDelete = {
 export const memoriesList = {
   "items": [
     {
-      "id": "2",
-      "project_id": "90503",
+      "id": gid(2),
+      "project_id": OTHER_PROJECT,
       "content": "My team ships on Thursdays.",
       "tags": [],
       "enabled": true,
@@ -176,8 +169,8 @@ export const memoriesList = {
       "updated_at": "2026-10-06T23:37:01.921215Z"
     },
     {
-      "id": "1",
-      "project_id": "90503",
+      "id": gid(1),
+      "project_id": OTHER_PROJECT,
       "content": "I prefer answers in British English.",
       "tags": [
         "style"
@@ -215,7 +208,7 @@ export const usageProjectOwner = {
   "period": "202610",
   "period_end": "2026-10-31",
   "period_start": "2026-10-01",
-  "project_id": 90504,
+  "project_id": THIRD_PROJECT,
   "remaining": null,
   "resets_at": "2026-11-01T00:00:00Z",
   "scope": "project",
@@ -240,14 +233,14 @@ export const usageUserOwner = {
   "period": "202610",
   "period_end": "2026-10-31",
   "period_start": "2026-10-01",
-  "project_id": 90504,
+  "project_id": THIRD_PROJECT,
   "remaining": null,
   "resets_at": "2026-11-01T00:00:00Z",
   "scope": "user",
   "spend": 0,
   "spend_available": false,
   "usage_events_available": false,
-  "user_id": 8,
+  "user_id": gid(8),
   "warning_active": false,
   "warning_pct": 80
 } as const;
@@ -263,7 +256,7 @@ export const usageProjectMember = {
   "period": "202610",
   "period_end": "2026-10-31",
   "period_start": "2026-10-01",
-  "project_id": 90504,
+  "project_id": THIRD_PROJECT,
   "resets_at": "2026-11-01T00:00:00Z",
   "scope": "project",
   "spend_available": false,
@@ -283,12 +276,12 @@ export const usageUserMember = {
   "period": "202610",
   "period_end": "2026-10-31",
   "period_start": "2026-10-01",
-  "project_id": 90504,
+  "project_id": THIRD_PROJECT,
   "resets_at": "2026-11-01T00:00:00Z",
   "scope": "user",
   "spend_available": false,
   "usage_events_available": false,
-  "user_id": 10,
+  "user_id": gid(10),
   "warning_active": false,
   "warning_pct": 80
 } as const;

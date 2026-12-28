@@ -6,7 +6,7 @@ import { expect, within } from 'storybook/test';
 
 import { PageChromeProvider, PageCrumbFallback, usePageCrumbs, useShellCrumbs, type PageCrumb } from '.';
 
-const crumbs: readonly PageCrumb[] = [{ label: 'Research helper', to: '/agents/7' }, { label: 'Run history' }];
+const crumbs: readonly PageCrumb[] = [{ label: 'Research helper', to: '/agents/00000007-0000-4000-8001-000000000000' }, { label: 'Run history' }];
 
 /** A page that names itself, as an editor or an archive does. */
 function Page() {

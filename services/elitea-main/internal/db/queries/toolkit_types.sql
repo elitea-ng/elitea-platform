@@ -10,28 +10,28 @@ SELECT DISTINCT type
 FROM elitea_tools
 WHERE (
         (
-          sqlc.arg('filter_mcp')::boolean
+          sqlc.arg(filter_mcp)::boolean
           AND (
             COALESCE((meta ->> 'mcp')::boolean, false)
             OR type = 'mcp'
           )
         )
         OR (
-          NOT sqlc.arg('filter_mcp')::boolean
+          NOT sqlc.arg(filter_mcp)::boolean
           AND NOT COALESCE((meta ->> 'mcp')::boolean, false)
           AND type <> 'mcp'
         )
       )
   AND (
         (
-          sqlc.arg('filter_application')::boolean
+          sqlc.arg(filter_application)::boolean
           AND (
             COALESCE((meta ->> 'application')::boolean, false)
             OR type = 'application'
           )
         )
         OR (
-          NOT sqlc.arg('filter_application')::boolean
+          NOT sqlc.arg(filter_application)::boolean
           AND NOT COALESCE((meta ->> 'application')::boolean, false)
           AND type <> 'application'
         )

@@ -63,7 +63,7 @@ func (m *recordingMinter) Mint(_ string, _ objectids.ProjectID, _ []string, ttl 
 func TestEgressForMintsOnlyInProxyMode(t *testing.T) {
 	minter := &recordingMinter{}
 	e := Egress{ProxyURL: "http://proxy:3128", Minter: minter}
-	claim := TurnClaim{ExecutionID: "x", ProjectID: 1}
+	claim := TurnClaim{ExecutionID: "x", ProjectID: objectids.ProjectIDFromTestNumber(1)}
 	for _, tc := range []struct {
 		policy    Policy
 		allowlist []string

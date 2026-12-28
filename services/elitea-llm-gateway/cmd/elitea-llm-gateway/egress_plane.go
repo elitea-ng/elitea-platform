@@ -111,7 +111,7 @@ func startEgressAllowlistPlane(ctx context.Context, p egressPlane) {
 		logger.Warn("PRIVATE-NETWORK EGRESS CLOSED: no allowlist entry names a private host or CIDR, so " +
 			"bifrost's SSRF-safe dialer refuses RFC-1918 and loopback destinations for every provider. " +
 			"Add the host AND its block (for example 192.168.29.60:8000 and 192.168.29.0/24) in " +
-			"Admin > LLM Proxy > Governance to reach a self-hosted endpoint")
+			"Models and spend › Model limits and rules to reach a self-hosted endpoint")
 	}
 
 	var refresher providerRefresher

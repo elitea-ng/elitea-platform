@@ -32,7 +32,6 @@ package securitysignal
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
 
@@ -120,7 +119,7 @@ func DeriveCredentialDeniedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	in := Input{
 		EventID:     refusalEventID("audit_event:"+e.ID, TypeCredentialDenied),
 		Time:        e.Time,
-		ProjectID:   max(e.TenantProjectID, 0),
+		ProjectID:   e.Project(),
 		Actor:       userActorOf(e.PrincipalRef),
 		ExecutionID: e.ExecutionID,
 		TraceID:     traceIDOf(e.CorrelationID),
@@ -149,7 +148,7 @@ func traceIDOf(correlation string) string {
 // person.
 func userActorOf(principal string) InputActor {
 	if id, ok := strings.CutPrefix(principal, "user:"); ok {
-		if userID, err := strconv.ParseInt(id, 10, 64); err == nil && userID > 0 {
+		if userID, err := objectids.ParseUserID(id); err == nil && userID.Valid() {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}
@@ -166,8 +165,8 @@ func DeriveDelegationRefusedSignal(r delegationnotice.Refusal) (Input, bool) {
 		return Input{}, false
 	}
 	actor := InputActor{Type: "agent", Role: "subject"}
-	if n.Edge.CallerID > 0 {
-		actor.ID = strconv.FormatInt(n.Edge.CallerID, 10)
+	if n.Edge.CallerID.Valid() {
+		actor.ID = n.Edge.CallerID.String()
 	} else {
 		actor.Type = "unknown"
 	}
@@ -182,7 +181,7 @@ func DeriveDelegationRefusedSignal(r delegationnotice.Refusal) (Input, bool) {
 	return Input{
 		EventID:     refusalEventID("delegation_notice:"+r.ExecutionID+"\x00"+n.ID, TypeDelegationRefused),
 		Time:        at,
-		ProjectID:   max(r.ProjectID, 0),
+		ProjectID:   r.ProjectID,
 		Actor:       actor,
 		ExecutionID: r.ExecutionID,
 		Type:        TypeDelegationRefused,
@@ -225,7 +224,7 @@ type RemoteAgentRefusal struct {
 	Time      time.Time
 	ProjectID objectids.ProjectID
 	// UserID is the authenticated person (0: none).
-	UserID int64
+	UserID objectids.UserID
 	// Code is the refusal code (remoteagent.Code*).
 	Code string
 	// Operation is the operation the refused call named (mcp.endpoint,
@@ -242,7 +241,7 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 		return Input{}, false
 	}
 	actor := InputActor{Type: "unknown", Role: "subject"}
-	if r.UserID > 0 {
+	if r.UserID.Valid() {
 		actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}
 	}
 	labels := []string{LabelCode + r.Code}
@@ -256,7 +255,7 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 	return Input{
 		EventID:     refusalEventID("remote_agent:"+r.RefusalID, TypeDelegationRefused),
 		Time:        at,
-		ProjectID:   max(r.ProjectID, 0),
+		ProjectID:   r.ProjectID,
 		Actor:       actor,
 		TraceID:     traceIDOf(r.TraceID),
 		Type:        TypeDelegationRefused,

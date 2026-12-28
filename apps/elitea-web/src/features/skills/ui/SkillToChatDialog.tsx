@@ -32,7 +32,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { chatRoute } from '@/shared/lib/chatAddress';
 
 import { publishErrorMessage } from '../api/skillPublishApi';
-import { wireId, type SkillId } from '@elitea/client-core/ids';
+import { type SkillId } from '@elitea/client-core/ids';
 
 /** The value of the "new chat" choice; a conversation's own value is its id. */
 const NEW_CHAT = 'new';
@@ -57,8 +57,7 @@ export interface SkillToChatDialogProps {
 }
 
 interface ConversationRow {
-  readonly id?: string | number;
-  readonly uuid?: string;
+  readonly id?: string;
   readonly name?: string;
 }
 
@@ -77,12 +76,12 @@ function pinRefusalText(error: unknown): string {
 }
 
 /** The caller's own conversations, newest first as the server lists them, with a name to read. */
-function useConversationChoices(projectId: string | undefined, open: boolean): readonly { readonly id: string; readonly uuid?: string | undefined; readonly name: string }[] {
+function useConversationChoices(projectId: string | undefined, open: boolean): readonly { readonly id: string; readonly name: string }[] {
   const query = useListConversations(projectId ?? '', { mine: true, limit: 100, offset: 0 }, { query: { enabled: open && projectId !== undefined } });
   return useMemo(
     () =>
       unwrapList<ConversationRow>(query.data, 'skills.toChat.conversations').flatMap((row) =>
-        row.id === undefined ? [] : [{ id: String(row.id), uuid: row.uuid, name: row.name === undefined || row.name === '' ? t('skills.toChat.untitled', 'Untitled chat') : row.name }],
+        row.id === undefined ? [] : [{ id: String(row.id), name: row.name === undefined || row.name === '' ? t('skills.toChat.untitled', 'Untitled chat') : row.name }],
       ),
     [query.data],
   );
@@ -96,7 +95,7 @@ function useConversationChoices(projectId: string | undefined, open: boolean): r
  */
 async function checkTarget(projectId: string, choice: string): Promise<void> {
   if (choice === NEW_CHAT) return;
-  if ((await findLocalThreadPin(choice, wireId(projectId))) !== null) return;
+  if ((await findLocalThreadPin(choice, projectId)) !== null) return;
   // A list that cannot be read leaves the answer to the pin itself, which says why it was refused.
   const pins = await listConversationSkills(projectId, choice).then(
     (page) => unwrapListPage(page, 'conversationSkills').rows,
@@ -143,7 +142,7 @@ export function SkillToChatDialog({
           onClose();
           return;
         }
-        const local = await findLocalThreadPin(choice, wireId(projectId));
+        const local = await findLocalThreadPin(choice, projectId);
         if (local === null) {
           await pinConversationSkill(projectId, choice, pin);
         } else {

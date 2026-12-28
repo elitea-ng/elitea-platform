@@ -9,14 +9,15 @@ import type { Project } from '@/entities/project';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
-import { remToPx, renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { remToPx, renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { ProjectSwitcher } from '../ui/ProjectSwitcher';
 
 const projects: readonly Project[] = [
-  { id: 11, name: 'Public', suspended: false },
-  { id: 2, name: 'Acme', suspended: false },
+  { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
 ];
 
 /**
@@ -56,7 +57,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -67,7 +68,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -81,7 +82,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -110,7 +111,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -126,7 +127,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -141,7 +142,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -158,7 +159,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -174,7 +175,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -186,7 +187,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -199,7 +200,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
         collapsed
       />,
@@ -212,7 +213,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -271,14 +272,14 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
     const trigger = screen.getByRole('button');
     await user.click(trigger);
     await user.click(screen.getByRole('option', { name: /Public/ }));
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -289,14 +290,14 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
     await user.click(screen.getByRole('button'));
     screen.getByRole('option', { name: /Public/ }).focus();
     await user.keyboard('{Enter}');
-    expect(onSelect).toHaveBeenCalledWith('11', 'Public');
+    expect(onSelect).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'Public');
   });
 
   /**
@@ -310,7 +311,7 @@ describe('ProjectSwitcher', () => {
       'light',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -324,7 +325,7 @@ describe('ProjectSwitcher', () => {
       'light',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -348,7 +349,7 @@ describe('ProjectSwitcher', () => {
       'dark',
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -417,7 +418,7 @@ describe('ProjectSwitcher', () => {
       <div>
         <ProjectSwitcher
           projects={projects}
-          selectedProjectId="2"
+          selectedProjectId={'00000002-0000-4000-8001-000000000000'}
           onSelect={onSelect}
         />
         <button type="button">outside</button>
@@ -440,7 +441,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -464,7 +465,7 @@ describe('ProjectSwitcher', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -490,14 +491,14 @@ describe('ProjectSwitcher', () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const withSuspended: readonly Project[] = [
-      { id: 11, name: 'Public', suspended: false },
-      { id: 2, name: 'Acme', suspended: false },
-      { id: 90002, name: 'e2e-team-suspended', suspended: true },
+      { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
+      { id: '00090002-0000-4000-8001-000000000000', name: 'e2e-team-suspended', suspended: true },
     ];
     renderWithTheme(
       <ProjectSwitcher
         projects={withSuspended}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={onSelect}
       />,
     );
@@ -531,14 +532,14 @@ describe('ProjectSwitcher — request a project', () => {
   });
 
   it('opens the request-a-project dialog from the footer row, closing the switcher popup', async () => {
-    server.use(http.get(`${BASE}/admin/moderation_status/project_requests/mine`, () => HttpResponse.json({ total: 0, rows: [] })));
+    server.use(http.get(`${BASE}/console/moderation_status/project_requests/mine`, () => HttpResponse.json({ total: 0, rows: [] })));
     const user = userEvent.setup();
 
     render(
       <AppProviders>
         <ProjectSwitcher
           projects={projects}
-          selectedProjectId="2"
+          selectedProjectId={'00000002-0000-4000-8001-000000000000'}
           onSelect={vi.fn()}
         />
       </AppProviders>,
@@ -560,7 +561,7 @@ describe('ProjectSwitcher — request a project', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -569,11 +570,11 @@ describe('ProjectSwitcher — request a project', () => {
 
   it('issue 6712: fades the list edges only where projects are hidden, and updates on scroll', async () => {
     const user = userEvent.setup();
-    const many: Project[] = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `Project ${String(index + 1)}`, suspended: false }));
+    const many: Project[] = Array.from({ length: 30 }, (_, index) => ({ id: `${String(index + 1).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `Project ${String(index + 1)}`, suspended: false }));
     renderWithTheme(
       <ProjectSwitcher
         projects={many}
-        selectedProjectId="1"
+        selectedProjectId={'00000001-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -604,7 +605,7 @@ describe('ProjectSwitcher — request a project', () => {
     renderWithTheme(
       <ProjectSwitcher
         projects={projects}
-        selectedProjectId="2"
+        selectedProjectId={'00000002-0000-4000-8001-000000000000'}
         onSelect={vi.fn()}
       />,
     );
@@ -612,5 +613,34 @@ describe('ProjectSwitcher — request a project', () => {
     fireEvent.scroll(await screen.findByTestId('project-switcher-list'));
     expect(screen.queryByTestId('project-switcher-fade-top')).not.toBeInTheDocument();
     expect(screen.queryByTestId('project-switcher-fade-bottom')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSwitcher — spacing steps and colour roles', () => {
+  async function openSwitcher() {
+    renderWithTheme(<ProjectSwitcher projects={projects} selectedProjectId={'00000002-0000-4000-8001-000000000000'} onSelect={vi.fn()} />);
+    const trigger = screen.getByRole('button');
+    await userEvent.setup().click(trigger);
+    const listbox = screen.getByRole('listbox');
+    return { trigger, listbox, rule: listbox.querySelector('hr') as HTMLElement, request: screen.getByTestId('project-switcher-request-project') };
+  }
+
+  it('spaces the control and its panel on the spacing scale', async () => {
+    const { trigger, listbox, rule, request } = await openSwitcher();
+    const control = getComputedStyle(trigger);
+    expect(control.gap).toBe(spacingStep(1));
+    expect([control.paddingTop, control.paddingRight, control.paddingBottom, control.paddingLeft]).toEqual([spacingStep(1), spacingStep(2), spacingStep(1), spacingStep(2)]);
+
+    expect(rulesOf(listbox)).toContain(`padding: ${spacingStep(1)} 0px`);
+    expect(rulesOf(rule)).toContain(`margin: ${spacingStep(0.5)} 0px`);
+    expect(getComputedStyle(request).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(screen.getByRole('option', { name: /Acme/ })).gap).toBe(spacingStep(1));
+  });
+
+  it('paints the panel, its rule and the request row in the colour roles', async () => {
+    const { listbox, rule, request } = await openSwitcher();
+    expect(rulesOf(listbox)).toContain('border: 0.0625rem solid var(--el-palette-role-border)');
+    expect(rulesOf(rule)).toContain('border-top: 0.0625rem solid var(--el-palette-role-border)');
+    expect(rulesOf(request)).toContain('color: var(--el-palette-role-signal)');
   });
 });

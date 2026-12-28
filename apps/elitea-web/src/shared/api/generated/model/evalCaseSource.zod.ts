@@ -47,7 +47,7 @@ export const EvalCaseSource = zod
     message_id: zod
       .uuid()
       .describe("The id of the answer. addEvalDatasetCaseFromTurn takes it."),
-    conversation_id: zod.string(),
+    conversation_id: zod.uuid(),
     conversation_name: zod.string(),
     is_private: zod
       .boolean()

@@ -88,15 +88,16 @@ func inventoryFixture(t *testing.T, parts ...string) []byte {
 // directory's README for which four and why. It moved to legacy-v2 when the
 // native engine's graph import and export became tools, and to legacy-v3 when
 // Ask's file reads (read_file, search_code) became inventory_search tools
-// (#4008), and to legacy-v4 when get_index_status was added to it.
+// (#4008), to legacy-v4 when get_index_status was added to it, and to legacy-v5
+// when object ids became GUIDs.
 //
 // legacy-v0 stays in the fixtures. It is the record of what the legacy plugin
 // ACTUALLY declared, which is what a parity question is asked against; the test
 // below reads it as well, so deleting it fails rather than passing quietly.
-const DescriptorRevision = "legacy-v4"
+const DescriptorRevision = "legacy-v5"
 
 func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
-	// The served descriptor is the frozen legacy-v4 document, byte for byte
+	// The served descriptor is the frozen legacy-v5 document, byte for byte
 	// after canonical whitespace — key ORDER included, which a map-based
 	// encoder would lose. The fixture's location is the settings default.
 	t.Run("the descriptor is byte-identical to the golden fixture", func(t *testing.T) {
@@ -392,6 +393,14 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		if !bytes.Equal(before, after) {
 			t.Fatalf("legacy-v4 changed more than the one inventory_search tool")
 		}
+	})
+
+	// legacy-v5 differs from legacy-v4 by the type of the id fields only.
+	t.Run("legacy-v5 only retypes the id fields", func(t *testing.T) {
+		assertOnlyIDFieldsRetyped(t,
+			inventoryFixture(t, "descriptor", "legacy-v4", "provider_descriptor.json"),
+			inventoryFixture(t, "descriptor", "legacy-v5", "provider_descriptor.json"),
+			[]string{"toolkit_id", "toolkit_id", "toolkit_id", "inventory_toolkit"})
 	})
 
 	// The admission table and the advertised document are the same list.

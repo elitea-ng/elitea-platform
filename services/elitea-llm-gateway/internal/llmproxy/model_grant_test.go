@@ -62,7 +62,7 @@ func TestCatalogueModelGrantedToNoProjectIsNotDispatchable(t *testing.T) {
 // only checked the granted project would pass against a gateway that ignored
 // the field entirely.
 func TestCatalogueModelGrantedToSelectedProjects(t *testing.T) {
-	row := grantedRow("selected", modelShareScopeProjects, "["+modelCaller+"]")
+	row := grantedRow("selected", modelShareScopeProjects, `["`+modelCaller+`"]`)
 	seed := func() *fakeModelDB {
 		return &fakeModelDB{bySchema: map[string][]fakeModelRow{
 			modelCaller: {},
@@ -92,7 +92,7 @@ func TestCatalogueModelGrantedToSelectedProjects(t *testing.T) {
 func TestAnUngrantedModelCannotBeFetchedById(t *testing.T) {
 	db := &fakeModelDB{bySchema: map[string][]fakeModelRow{
 		modelCaller: {},
-		modelPublic: {grantedRow("selected", modelShareScopeProjects, "["+modelOther+"]")},
+		modelPublic: {grantedRow("selected", modelShareScopeProjects, `["`+modelOther+`"]`)},
 	}}
 
 	if _, found := newSharedResolver(db).Get(context.Background(), modelCaller, "selected"); found {
@@ -151,11 +151,10 @@ func TestAMalformedGrantIsReadAsEveryProject(t *testing.T) {
 	}
 }
 
-// TestGrantIdsAreComparedAsNumbers: a client that stringified its project ids,
-// or wrote one with a leading zero, still granted the project it named. A
-// grant that failed to parse is a grant that silently does not apply.
-func TestGrantIdsAreComparedAsNumbers(t *testing.T) {
-	for _, spelling := range []string{`["7"]`, `["07"]`, `[7.0]`, `[9,7]`} {
+// TestGrantIdsAreCanonicalGUIDs: a grant names a project by the canonical GUID
+// text and by nothing else. Another list entry beside it does not hide it.
+func TestGrantIdsAreCanonicalGUIDs(t *testing.T) {
+	for _, spelling := range []string{`["` + modelCaller + `"]`, `["` + modelOther + `","` + modelCaller + `"]`, `[7,"` + modelCaller + `"]`} {
 		t.Run(spelling, func(t *testing.T) {
 			db := &fakeModelDB{bySchema: map[string][]fakeModelRow{
 				modelCaller: {},
@@ -173,7 +172,7 @@ func TestGrantIdsAreComparedAsNumbers(t *testing.T) {
 // TestGrantDoesNotMatchAnUnrelatedId is the negative of the reader above: a
 // lenient parse must not become a lenient MATCH.
 func TestGrantDoesNotMatchAnUnrelatedId(t *testing.T) {
-	for _, spelling := range []string{`[]`, `[70]`, `["seven"]`, `"7"`, `[null]`} {
+	for _, spelling := range []string{`[]`, `[7]`, `[7.0]`, `["7"]`, `["seven"]`, `["000000000000000000000000000000007"]`, `["00000000-0000-0000-0000-000000000007 "]`, `"` + modelCaller + `"`, `[null]`, `["00000000-0000-0000-0000-000000000000"]`} {
 		t.Run(spelling, func(t *testing.T) {
 			db := &fakeModelDB{bySchema: map[string][]fakeModelRow{
 				modelCaller: {},

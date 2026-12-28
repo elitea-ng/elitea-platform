@@ -9,7 +9,7 @@ describe('filtersToParams', () => {
 
   it('maps every filter to its query parameter', () => {
     const params = filtersToParams(
-      { query: '  short  ', kind: 'fact', status: 'pending', personId: '12', source: 'person', from: '2026-11-01', to: '2026-11-03' },
+      { query: '  short  ', kind: 'fact', status: 'pending', personId: '00000012-0000-4000-8001-000000000000', source: 'person', from: '2026-11-01', to: '2026-11-03' },
       100,
       200,
     );
@@ -17,7 +17,7 @@ describe('filtersToParams', () => {
       query: 'short',
       kind: 'fact',
       status: 'pending',
-      subject_user_id: 12,
+      subject_user_id: '00000012-0000-4000-8001-000000000000',
       source: 'person',
       created_after: new Date(2026, 10, 1).toISOString(),
       // "to" covers the whole day: the bound is the start of the next one.
@@ -27,7 +27,7 @@ describe('filtersToParams', () => {
     });
   });
 
-  it('drops a person id that is not a positive integer', () => {
+  it('drops a person id that is no GUID', () => {
     expect(filtersToParams({ ...EMPTY_MEMORY_FILTERS, personId: '0' }, 0)).toEqual({ limit: 50 });
     expect(filtersToParams({ ...EMPTY_MEMORY_FILTERS, personId: 'x' }, 0)).toEqual({ limit: 50 });
   });

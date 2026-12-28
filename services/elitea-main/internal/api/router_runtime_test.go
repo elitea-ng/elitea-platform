@@ -18,7 +18,7 @@ func TestMountRuntimeRoutesRequiresCompletePair(t *testing.T) {
 	incomplete := chi.NewRouter()
 	mountRuntimeRoutes(incomplete, RuntimeRoutes{Validation: handler})
 	response := httptest.NewRecorder()
-	incomplete.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/configurations/validation/42/revision-1", nil))
+	incomplete.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", nil))
 	if response.Code != http.StatusNotFound || called != 0 {
 		t.Fatalf("partial routes status=%d calls=%d", response.Code, called)
 	}
@@ -26,12 +26,12 @@ func TestMountRuntimeRoutesRequiresCompletePair(t *testing.T) {
 	complete := chi.NewRouter()
 	mountRuntimeRoutes(complete, RuntimeRoutes{Validation: handler, ExecutionEvents: handler})
 	response = httptest.NewRecorder()
-	complete.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/configurations/validation/42/revision-1", nil))
+	complete.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", nil))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("validation route status = %d", response.Code)
 	}
 	response = httptest.NewRecorder()
-	complete.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/executions/42/execution-1/events", nil))
+	complete.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil))
 	if response.Code != http.StatusNoContent || called != 2 {
 		t.Fatalf("event route status=%d calls=%d", response.Code, called)
 	}

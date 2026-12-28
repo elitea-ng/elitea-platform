@@ -171,7 +171,7 @@ export function createSendQuestion(
     const participantId = resolveParticipantId(participant);
     const bubble = (files?: readonly unknown[]) => buildOptimisticUserMessage(questionId, question, userParticipant, participantId, files);
     const early = showEarly(deps, bubble());
-    const { uuid: resolvedConversationUuid, createdConversation } =
+    const { conversationId: resolvedConversationUuid, createdConversation } =
       await beforeTurn(deps, early, questionId, () => resolveConversationForSend(deps, question));
     // The conversation's UUID, not its numeric id — see
     // `resolveUploadConversationId`: the object key it becomes is what

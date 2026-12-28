@@ -43,9 +43,9 @@
 import * as zod from "zod";
 
 export const GetAnalyticsAgentDetailParams = zod.object({
-  application_id: zod.string().optional(),
-  agent_id: zod.string().optional(),
-  entity_id: zod.string().optional(),
+  application_id: zod.uuid().optional(),
+  agent_id: zod.uuid().optional(),
+  entity_id: zod.uuid().optional(),
   date_from: zod.iso.date().optional(),
   date_to: zod.iso.date().optional(),
 });

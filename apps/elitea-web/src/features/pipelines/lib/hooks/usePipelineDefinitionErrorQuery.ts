@@ -20,7 +20,7 @@ import type { VersionDefinitionError } from '@/shared/api/generated/model';
 
 import type { PipelineDefinitionErrorState } from '../flow-editor/definitionErrorContext';
 import { usePipelineYamlStore } from '../../model/pipelineYamlStore';
-import { wireIdOrNone, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 interface DefinitionErrorScope {
   readonly projectId: string | undefined;
@@ -39,7 +39,7 @@ export function usePipelineDefinitionErrorQuery(scope: DefinitionErrorScope): Pi
   const { projectId, applicationId, versionId } = scope;
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
   const query = useQuery(
-    getValidateApplicationVersionQueryOptions(projectId ?? '', wireIdOrNone(applicationId) ?? 0, wireIdOrNone(versionId) ?? 0, {
+    getValidateApplicationVersionQueryOptions(projectId ?? '', applicationId ?? '', versionId ?? '', {
       query: { enabled },
     }),
   );

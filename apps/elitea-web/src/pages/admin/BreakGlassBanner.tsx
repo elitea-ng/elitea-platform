@@ -18,13 +18,19 @@
  *    reload and without a page of its own knowing about elevations.
  *
  * "End now" ends the elevation (`POST .../end`) and reads the document
- * again; the banner is then gone, with no ended notice.
+ * again; the banner is then gone, with no ended notice. A failed end says why
+ * under the text of the banner, on its own line (a failure beside the button
+ * had no room, and the document read that follows rebuilt the banner and took
+ * the message with it: the mutation lives above the countdown now). In a
+ * break-glass (sealed) session the end signs the person out: the console
+ * shows `SealedSessionEnded` in place of its pages (`AdminLayout`).
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 
 import type { AdminConsoleElevation } from '@/shared/api/generated/model';
@@ -60,31 +66,47 @@ function anchorOf(elevation: AdminConsoleElevation): ClockAnchor {
   return { server: Number.isNaN(server) ? client : server, client };
 }
 
+type EndMutation = ReturnType<typeof useEndElevation>;
+
 interface CountdownProps {
   readonly elevation: AdminConsoleElevation;
   readonly onExpired: (id: string) => void;
+  /** The end of the elevation, owned above the countdown so a failure outlives its rebuild. */
+  readonly end: EndMutation;
 }
 
-function EndNow({ elevationId }: { readonly elevationId: string }) {
-  const access = useAdminWritable(ADMIN_ITEM.breakGlass);
-  const end = access.guard(useEndElevation());
+function EndNow({ elevationId, end }: { readonly elevationId: string; readonly end: EndMutation }) {
   return (
-    <>
-      <Button
-        color="inherit"
-        size="small"
-        variant="outlined"
-        disabled={end.isPending}
-        data-testid="break-glass-banner-end"
-        onClick={() => end.mutate(elevationId)}>
-        {t('pages.admin.breakGlass.banner.endNow', 'End now')}
-      </Button>
-      {end.isError ? <span data-testid="break-glass-banner-end-error"> {elevationFailureReason(end.error)}</span> : null}
-    </>
+    <Button
+      color="inherit"
+      size="small"
+      variant="outlined"
+      disabled={end.isPending}
+      data-testid="break-glass-banner-end"
+      onClick={() => end.mutate(elevationId)}
+    >
+      {t('pages.admin.breakGlass.banner.endNow', 'End now')}
+    </Button>
   );
 }
 
-function ElevationCountdown({ elevation, onExpired }: CountdownProps): ReactNode {
+/** Why End now failed, on a line of its own under the text of the banner. */
+function EndFailure({ end, elevationId }: { readonly end: EndMutation; readonly elevationId: string }): ReactNode {
+  // Only the failure of THIS elevation's end: a later elevation starts clean.
+  if (!end.isError || end.variables !== elevationId) return null;
+  return (
+    <Box
+      component="span"
+      role="alert"
+      data-testid="break-glass-banner-end-error"
+      sx={{ display: 'block', fontWeight: 600 }}
+    >
+      {elevationFailureReason(end.error)}
+    </Box>
+  );
+}
+
+function ElevationCountdown({ elevation, onExpired, end }: CountdownProps): ReactNode {
   const [anchor] = useState(() => anchorOf(elevation));
   const [clientNow, setClientNow] = useState(anchor.client);
   useEffect(() => {
@@ -105,7 +127,8 @@ function ElevationCountdown({ elevation, onExpired }: CountdownProps): ReactNode
       variant="filled"
       data-testid="break-glass-banner"
       data-state={expiring ? 'expiring' : 'active'}
-      action={<EndNow elevationId={elevation.id} />}>
+      action={<EndNow elevationId={elevation.id} end={end} />}
+    >
       <span data-testid="break-glass-banner-text">
         {expiring
           ? t(
@@ -118,6 +141,7 @@ function ElevationCountdown({ elevation, onExpired }: CountdownProps): ReactNode
               left: formatTimeLeft(left),
             })}
       </span>
+      <EndFailure end={end} elevationId={elevation.id} />
     </Alert>
   );
 }
@@ -129,7 +153,8 @@ function EndedNotice({ onDismiss }: { readonly onDismiss?: () => void }): ReactN
       variant="filled"
       data-testid="break-glass-banner"
       data-state="ended"
-      {...(onDismiss === undefined ? {} : { onClose: onDismiss })}>
+      {...(onDismiss === undefined ? {} : { onClose: onDismiss })}
+    >
       {t(
         'pages.admin.breakGlass.banner.ended',
         'The break-glass elevation ended. The pages show what your own roles allow.',
@@ -141,6 +166,8 @@ function EndedNotice({ onDismiss }: { readonly onDismiss?: () => void }): ReactN
 export function BreakGlassBanner(): ReactNode {
   const { elevation } = useAdminConsole();
   const queryClient = useQueryClient();
+  const access = useAdminWritable(ADMIN_ITEM.breakGlass);
+  const end = access.guard(useEndElevation());
   // The elevation that ran out while this console was open: its ended notice
   // stays until the person dismisses it or another elevation starts. An
   // elevation ended with End now leaves none: it never ran out.
@@ -161,6 +188,7 @@ export function BreakGlassBanner(): ReactNode {
         key={`${elevation.id}:${elevation.server_time}`}
         elevation={elevation}
         onExpired={onExpired}
+        end={end}
       />
     );
   }

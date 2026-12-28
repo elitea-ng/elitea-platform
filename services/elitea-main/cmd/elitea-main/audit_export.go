@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
@@ -376,6 +377,6 @@ func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.P
 type standingPermissions struct{ pool *pgxpool.Pool }
 
 // HasPermission implements auditexport.PermissionChecker.
-func (s standingPermissions) HasPermission(ctx context.Context, userID int64, permission string) (bool, error) {
+func (s standingPermissions) HasPermission(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 	return adminaccess.HoldsStandingPermission(ctx, s.pool, userID, permission)
 }

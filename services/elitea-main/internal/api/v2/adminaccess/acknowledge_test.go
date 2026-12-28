@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -63,14 +64,14 @@ func TestOnlyAStandingSuperAdminAcknowledgesAnUnreviewedElevation(t *testing.T) 
 	body := `{"note":"the holder was the only administrator on call"}`
 
 	// A holder of admin, and the auditor, are refused by the gate.
-	for _, person := range []int64{approver, auditor} {
+	for _, person := range []objectids.UserID{approver, auditor} {
 		if rec := call(t, h, browser(person), http.MethodPost, path, body); rec.Code != http.StatusForbidden {
-			t.Errorf("%d: %d %s, want 403", person, rec.Code, rec.Body)
+			t.Errorf("%s: %d %s, want 403", person, rec.Code, rec.Body)
 		}
 	}
 	// A token of the super_admin is refused before the gate.
 	token := auth.User{ID: itoa(superAdmin), UserID: itoa(superAdmin), AuthType: "token",
-		CredentialKind: auth.CredentialKindToken, TokenID: "77"}
+		CredentialKind: auth.CredentialKindToken, TokenID: objectids.TokenIDFromTestNumber(77).String()}
 	if rec := call(t, h, token, http.MethodPost, path, body); rec.Code != http.StatusForbidden ||
 		refusalCode(t, rec) != console.CodeElevationCredentialRefused {
 		t.Errorf("a token: %d %s, want 403 %s", rec.Code, rec.Body, console.CodeElevationCredentialRefused)

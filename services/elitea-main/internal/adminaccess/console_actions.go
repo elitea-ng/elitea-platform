@@ -30,9 +30,9 @@ func consoleAction(id string, permissions ...string) ConsoleAction {
 	return ConsoleAction{ID: id, Permissions: permissions}
 }
 
-// The elevation list and the Access reads: GET /admin/access/roles and
-// GET /admin/access/elevations accept access.roles.view or one of the two
-// broader names it narrows. GET /admin/access/elevations?awaiting_review=true
+// The elevation list and the Access reads: GET /console/access/roles and
+// GET /console/access/elevations accept access.roles.view or one of the two
+// broader names it narrows. GET /console/access/elevations?awaiting_review=true
 // (the caller's own review queue) also accepts access.breakglass.review
 // (issue 3191); that is the break_glass_review action, not access_read.
 var accessReadPermissions = []string{AccessRolesView, AdminAuthUsers, ModesUsers}
@@ -122,6 +122,25 @@ func ConsoleActionsHeld(held Set) []string {
 				break
 			}
 		}
+	}
+	return ids
+}
+
+// elevationRouteActions are the console actions whose controls call the
+// elevation routes (request, approve, review, the reverts list): routes a
+// sealed session cannot use, except the end of its own elevation.
+var elevationRouteActions = []string{
+	"break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review",
+}
+
+// ConsoleActionsHeldBy is ConsoleActionsHeld for a caller whose credential is
+// known: a sealed session is not told it holds an action that only calls an
+// elevation route, so the console does not call a route that would refuse it.
+// It adds nothing for any caller and removes only those four ids.
+func ConsoleActionsHeldBy(held Set, sealed bool) []string {
+	ids := ConsoleActionsHeld(held)
+	if sealed {
+		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(elevationRouteActions, id) })
 	}
 	return ids
 }

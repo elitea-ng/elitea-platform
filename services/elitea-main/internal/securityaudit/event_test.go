@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 )
 
 func sampleEvent() SecurityEvent {
@@ -22,8 +25,8 @@ func sampleEvent() SecurityEvent {
 		Action:               "credential.use",
 		Effect:               EffectDeny,
 		Reasons:              []string{"grant.missing", "epoch.stale"},
-		PrincipalRef:         "user:7",
-		ActorChain:           []string{"agent:binding-1", "user:7"},
+		PrincipalRef:         "user:00000000-0000-0000-0000-000000000007",
+		ActorChain:           []string{"agent:binding-1", "user:00000000-0000-0000-0000-000000000007"},
 		ActorFidelity:        FidelityConfiguredAct,
 		CallingApplicationID: "client-abc",
 		AuthenticationRef:    "pat:991",
@@ -252,7 +255,7 @@ func jsonbLike(t *testing.T, canonical []byte) []byte {
 // sampleAccessEvent is a role assignment as the admin routes append it.
 func sampleAccessEvent() SecurityEvent {
 	event := NewAdminAccessChanged(AdminAccessChanged{
-		ActorUserID: 7,
+		ActorUserID: objectids.UserIDFromTestNumber(7),
 		SubjectType: "user",
 		SubjectID:   "42",
 		Change: AccessChange{
@@ -263,6 +266,10 @@ func sampleAccessEvent() SecurityEvent {
 			After:  []string{"admin", "editor"},
 		},
 	})
+	// The event is built on the chain that is named by a GUID. The locked forms
+	// below are those of the number-named chains, which hold the old evidence
+	// and verify as before, so the sample is put back on the platform chain 0.
+	event.TenantProjectID, event.GUIDChain, event.ProjectGUID = 0, false, uuid.Nil
 	event.ID = "0192f0c1-7b6e-7c3a-8f00-000000000009"
 	event.Source = "elitea-main/test"
 	event.Time = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
@@ -302,7 +309,7 @@ func TestAdminAccessChangedCanonicalCarriesTheSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if decoded.Subject != "user/42" || decoded.Data.Action != "admin.access.role_assignment" ||
-		decoded.Data.PrincipalRef != "user:7" {
+		decoded.Data.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("decoded = %+v", decoded)
 	}
 	access := decoded.Data.Access
@@ -397,7 +404,7 @@ func TestAccessChangeHasNoReasonText(t *testing.T) {
 		}
 	}
 
-	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v1/event.schema.json")
+	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

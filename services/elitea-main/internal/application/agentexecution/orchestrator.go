@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -44,15 +45,15 @@ var ErrCapabilityNotFound = errors.New("capability not found")
 
 // CapabilityEntry is one actor-visible capability in Stage 1 / SearchCapabilities.
 type CapabilityEntry struct {
-	ID int64 `json:"id"`
+	ID objectids.ObjectID `json:"id"`
 	// VersionID is an agent version for an agent or a pipeline and a skill
-	// version for a skill, so it stays a plain number (Kind says which).
-	VersionID int64    `json:"version_id,omitempty"`
-	Kind      string   `json:"kind"`
-	Name      string   `json:"name"`
-	Tags      []string `json:"tags,omitempty"`
-	Summary   string   `json:"summary,omitempty"`
-	Trust     string   `json:"trust"`
+	// version for a skill, so it is a GUID whose kind Kind tells.
+	VersionID objectids.ObjectID `json:"version_id,omitzero"`
+	Kind      string             `json:"kind"`
+	Name      string             `json:"name"`
+	Tags      []string           `json:"tags,omitempty"`
+	Summary   string             `json:"summary,omitempty"`
+	Trust     string             `json:"trust"`
 }
 
 // CapabilityIndex is the frozen Stage 1 index attached to OrchestratorConfigV1.
@@ -118,7 +119,7 @@ func (b *RootBudget) Clone() *RootBudget {
 
 // Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
 type Stage1CapabilityReader interface {
-	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID int64) ([]CapabilityEntry, error)
+	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID) ([]CapabilityEntry, error)
 }
 
 // WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
@@ -137,7 +138,7 @@ func BuildCapabilityIndex(raw []CapabilityEntry) (CapabilityIndex, error) {
 	}
 	normalized := make([]CapabilityEntry, 0, len(raw))
 	for _, entry := range raw {
-		if entry.ID <= 0 || entry.Name == "" || !validCapabilityKind(entry.Kind) {
+		if !entry.ID.Valid() || entry.Name == "" || !validCapabilityKind(entry.Kind) {
 			continue
 		}
 		normalized = append(normalized, normalizeCapabilityEntry(entry))
@@ -149,7 +150,7 @@ func BuildCapabilityIndex(raw []CapabilityEntry) (CapabilityIndex, error) {
 		if normalized[i].Name != normalized[j].Name {
 			return normalized[i].Name < normalized[j].Name
 		}
-		return normalized[i].ID < normalized[j].ID
+		return normalized[i].ID.Compare(normalized[j].ID) < 0
 	})
 	total := uint32(len(normalized))
 	if len(normalized) > MaxCapabilityIndexItems {
@@ -205,7 +206,18 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	if err != nil {
 		return nil, err
 	}
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, catalogueAllowed && orchestratorSkillsAllowed(ctx, request.ActorUserID)))
+	skillsAllowed := catalogueAllowed && orchestratorSkillsAllowed(ctx, request.ActorUserID)
+	if person, _ := cataloguePerson(ctx, request.ActorUserID); skillsAllowed && person != request.ActorUserID {
+		// A mandated run whose holder is someone else: the skills are the
+		// ones the holder can read, as the catalogue of every other turn.
+		// The agents, pipelines and toolkits stay the actor's.
+		held, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+		if err != nil {
+			return nil, err
+		}
+		entries = withHolderSkills(entries, held)
+	}
+	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
 	if err != nil {
 		return nil, err
 	}
@@ -218,20 +230,38 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	}, nil
 }
 
+// withHolderSkills is the actor's entries with their skills replaced by the
+// skills in holder's, the entries the mandate holder can read.
+func withHolderSkills(actor, holder []CapabilityEntry) []CapabilityEntry {
+	out := make([]CapabilityEntry, 0, len(actor))
+	for _, entry := range actor {
+		if entry.Kind != "skill" {
+			out = append(out, entry)
+		}
+	}
+	for _, entry := range holder {
+		if entry.Kind == "skill" {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+// orchestratorSkillsAllowed decides, once for the index and for the turn's
+// skill catalogue, whether an Orchestrator turn may offer project skills
+// (ADR-0050 amendment 3, decision 4): when the turn has a person to read them
+// as, the holder of the run's mandate or the caller. A mandate with no subject
+// acts for nobody and gets no skill. The index reads the skills as that
+// person (buildOrchestratorConfig), so the index and list_skills never
+// disagree about whose skills a turn sees.
+func orchestratorSkillsAllowed(ctx context.Context, actorUserID objectids.UserID) bool {
+	_, ok := cataloguePerson(ctx, actorUserID)
+	return ok
+}
+
 // catalogueCapabilities applies the skill catalogue's rules to the
 // Orchestrator's capability index: no skill when the conversation turned the
 // catalogue off, and never an untrusted one.
-// orchestratorSkillsAllowed decides, once for the index and for the turn's
-// skill catalogue, whether an Orchestrator turn may offer project skills
-// (ADR-0050 amendment 3, decision 4). The index reads folder access as the
-// actor, so on a mandated run whose holder is someone else neither offers
-// any: the index and list_skills never disagree about whose skills a turn
-// sees. Known gap: such a run gets no skills rather than the holder's.
-func orchestratorSkillsAllowed(ctx context.Context, actorUserID int64) bool {
-	person, ok := cataloguePerson(ctx, actorUserID)
-	return ok && person == actorUserID
-}
-
 func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []CapabilityEntry {
 	out := make([]CapabilityEntry, 0, len(entries))
 	for _, entry := range entries {
@@ -246,7 +276,7 @@ func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []C
 // SearchCapabilitiesRequest filters project capabilities for Stage 1 overflow.
 type SearchCapabilitiesRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Query       string
 	Kinds       []string
 	Tags        []string
@@ -262,17 +292,17 @@ type SearchCapabilitiesOutcome struct {
 // DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
 type DescribeCapabilityRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Kind        string
-	ID          int64
-	VersionID   objectids.ApplicationVersionID
+	ID          objectids.ObjectID
+	VersionID   objectids.ObjectID
 }
 
 // DescribeCapabilityOutcome holds bounded Stage 2 metadata.
 type DescribeCapabilityOutcome struct {
-	ID int64
+	ID objectids.ObjectID
 	// VersionID follows the rule of CapabilityEntry.VersionID.
-	VersionID int64
+	VersionID objectids.ObjectID
 	Kind      string
 	Name      string
 	Trust     string
@@ -283,14 +313,22 @@ type DescribeCapabilityOutcome struct {
 // AdmitDelegatedLaunchRequest validates a Stage 3 capability launch.
 type AdmitDelegatedLaunchRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ParentExecutionID string
 	ParentGeneration  uint64
 	Kind              string
-	ID                int64
-	VersionID         objectids.ApplicationVersionID
+	ID                objectids.ObjectID
+	VersionID         objectids.ObjectID
 	ActiveAncestorIDs []objectids.ApplicationID
 	CurrentDepth      uint32
+	ClaimID           string
+	FenceToken        []byte
+	PeerCertificate   *x509.Certificate
+	ParentLaunchID    string
+	CallID            string
+	BatchEventID      string
+	Ordinal           uint32
+	ArgumentsSHA256   string
 }
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
@@ -306,6 +344,11 @@ type AdmitDelegatedLaunchOutcome struct {
 	GrantJSON             []byte
 	RequiredToolkitTypes  []string
 	RequiredDataClasses   []string
+	LaunchID              string
+	LaunchDigestSHA256    string
+	DefinitionSHA256      string
+	AdmittedDepth         uint32
+	AllowedPurposes       []string
 }
 
 // OrchestratorCapabilityBackend backs SearchCapabilities, DescribeCapability,
@@ -337,7 +380,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if s == nil || s.backend == nil {
 		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
 	}
-	if req.ProjectID <= 0 || req.ActorUserID <= 0 {
+	if !req.ProjectID.Valid() || !req.ActorUserID.Valid() {
 		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
 	}
 	limit := req.Limit
@@ -381,7 +424,7 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 ) (DescribeCapabilityOutcome, error) {
 	// A skill is described by list_skills, under the catalogue's rules (see
 	// SearchCapabilities).
-	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 ||
+	if s == nil || s.backend == nil || !req.ProjectID.Valid() || !req.ActorUserID.Valid() || !req.ID.Valid() ||
 		!validCapabilityKind(req.Kind) || req.Kind == "skill" {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
@@ -407,7 +450,7 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 	ctx context.Context,
 	req AdmitDelegatedLaunchRequest,
 ) (AdmitDelegatedLaunchOutcome, error) {
-	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 {
+	if s == nil || s.backend == nil || !req.ProjectID.Valid() || !req.ActorUserID.Valid() || !req.ID.Valid() {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
 	if req.Kind != "agent" && req.Kind != "pipeline" {
@@ -431,7 +474,7 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	if slices.Contains(req.ActiveAncestorIDs, objectids.ApplicationIDFromInt64(req.ID)) {
+	if slices.Contains(req.ActiveAncestorIDs, objectids.ApplicationID(req.ID)) {
 		return AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    LaunchRefusalCompositionInvalid,
@@ -463,7 +506,7 @@ func FilterAndRankCapabilities(entries []CapabilityEntry, req SearchCapabilities
 	}
 	var matches []scored
 	for _, entry := range entries {
-		if !validCapabilityKind(entry.Kind) || entry.ID <= 0 || entry.Name == "" {
+		if !validCapabilityKind(entry.Kind) || !entry.ID.Valid() || entry.Name == "" {
 			continue
 		}
 		if len(kindFilter) > 0 {
@@ -493,7 +536,7 @@ func FilterAndRankCapabilities(entries []CapabilityEntry, req SearchCapabilities
 		if matches[i].entry.Name != matches[j].entry.Name {
 			return matches[i].entry.Name < matches[j].entry.Name
 		}
-		return matches[i].entry.ID < matches[j].entry.ID
+		return matches[i].entry.ID.Compare(matches[j].entry.ID) < 0
 	})
 	total := uint32(len(matches))
 	limit := req.Limit

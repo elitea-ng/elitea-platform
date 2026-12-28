@@ -53,7 +53,6 @@ package supportassistant
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -100,7 +99,7 @@ func pinProjectID(w http.ResponseWriter, r *http.Request, projectID objectids.Pr
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return false
 	}
-	routeCtx.URLParams.Add("projectID", strconv.FormatInt(projectID.Int64(), 10))
+	routeCtx.URLParams.Add("projectID", projectID.String())
 	return true
 }
 
@@ -122,11 +121,11 @@ func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversationUUID := chi.URLParam(r, "conversationID")
-	if _, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID); err != nil {
+	if _, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID); err != nil {
 		h.writeConversationError(w, err, "resolve conversation for attachment upload")
 		return
 	}
-	if !pinProjectID(w, r, objectids.ProjectIDFromInt64(projectID)) {
+	if !pinProjectID(w, r, projectID) {
 		return
 	}
 	h.attachmentUploader.AddAttachments(w, r)
@@ -159,11 +158,11 @@ func (h *Handler) GetAttachment(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "attachment not found")
 		return
 	}
-	if _, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID); err != nil {
+	if _, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID); err != nil {
 		h.writeConversationError(w, err, "resolve conversation for attachment download")
 		return
 	}
-	if !pinProjectID(w, r, objectids.ProjectIDFromInt64(projectID)) {
+	if !pinProjectID(w, r, projectID) {
 		return
 	}
 	h.attachmentDownloader.DownloadObject(w, r)

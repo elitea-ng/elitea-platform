@@ -33,7 +33,7 @@ const VERSIONS = [
 
 function detail() {
   return {
-    id: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     name: 'QA SDLC Copilot',
     description: 'A helpful agent',
     icon: '',
@@ -42,7 +42,7 @@ function detail() {
     versions: VERSIONS,
     version_details: {
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
       instructions: 'Be helpful.',
@@ -57,7 +57,7 @@ beforeEach(() => {
     getGetApplicationMockHandler(detail()),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
@@ -77,7 +77,7 @@ afterEach(() => resetGeneratedClient());
 
 function openAs(grants: readonly string[]): void {
   server.use(editorGrants(grants));
-  renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+  renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 }
 
 describe('EditApplication as a Viewer (issue 3509)', () => {

@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -146,7 +147,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 	if strings.Contains(clause, "DROP") {
 		t.Fatalf("ORDER BY = %q", clause)
 	}
-	if clause != "ORDER BY created_at DESC, id ASC" {
+	if clause != "ORDER BY created_at DESC, seq ASC" {
 		t.Fatalf("default ORDER BY = %q, want the stable created_at page", clause)
 	}
 	for _, column := range []string{"id", "elitea_title", "type", "section", "updated_at"} {
@@ -155,7 +156,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 		}
 	}
 	// A nullable column keeps the NULLS LAST the reviewed query gives it.
-	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, id ASC" {
+	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, seq ASC" {
 		t.Fatalf("ORDER BY label asc = %q", got)
 	}
 }
@@ -165,28 +166,28 @@ func TestSharedBlockReadsThePublicProjectOnly(t *testing.T) {
 	shared := parseConfigurationListQuery(url.Values{"include_shared": []string{"true"}})
 
 	unwired := &Handler{}
-	if _, ok := unwired.sharedConfigurationSchema("7", shared); ok {
+	if _, ok := unwired.sharedConfigurationSchema("00000000-0000-0000-0000-000000000007", shared); ok {
 		t.Fatal("with no public project id the block must stay empty, not read the caller's schema")
 	}
 
-	wired := &Handler{publicProjectID: 1}
-	schema, ok := wired.sharedConfigurationSchema("7", shared)
+	wired := &Handler{publicProjectID: objectids.ProjectIDFromTestNumber(1)}
+	schema, ok := wired.sharedConfigurationSchema("00000000-0000-0000-0000-000000000007", shared)
 	// The block reads the PUBLIC project's schema, as a quoted identifier
 	// ready to interpolate with %s. The expected value is built the same way
 	// the handlers build theirs, so the test cannot drift from the quoting.
-	wantSchema, err := tenantschema.QuoteInt(1)
+	wantSchema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(1).String())
 	if err != nil {
-		t.Fatalf("QuoteInt(1) failed: %v", err)
+		t.Fatalf("Quote failed: %v", err)
 	}
 	if !ok || schema != wantSchema {
 		t.Fatalf("schema = %q ok = %v, want %q, the public project's schema", schema, ok, wantSchema)
 	}
 	// The public project does not read its own rows as "shared with me".
-	if _, ok := wired.sharedConfigurationSchema("1", shared); ok {
+	if _, ok := wired.sharedConfigurationSchema("00000000-0000-0000-0000-000000000001", shared); ok {
 		t.Fatal("the public project must not receive a shared block of its own rows")
 	}
 	// No include_shared, no block.
-	if _, ok := wired.sharedConfigurationSchema("7", parseConfigurationListQuery(url.Values{})); ok {
+	if _, ok := wired.sharedConfigurationSchema("00000000-0000-0000-0000-000000000007", parseConfigurationListQuery(url.Values{})); ok {
 		t.Fatal("the block must be served only when include_shared is true")
 	}
 }
@@ -224,7 +225,7 @@ func TestADuplicateTitleIsABadRequestWithItsField(t *testing.T) {
 	}
 
 	updated := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), updated, "7", "11", duplicate)
+	writeConfigurationUpdateFailure(t.Context(), updated, "7", objectids.ConfigurationIDFromTestNumber(11), duplicate)
 	if updated.Code != http.StatusBadRequest {
 		t.Fatalf("update status = %d, want %d. A rename onto a taken name reported a missing row.",
 			updated.Code, http.StatusBadRequest)
@@ -262,7 +263,7 @@ func TestAPrimaryKeyCollisionAnswersAServerFault(t *testing.T) {
 	}
 
 	updated := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), updated, "7", "11", collision)
+	writeConfigurationUpdateFailure(t.Context(), updated, "7", objectids.ConfigurationIDFromTestNumber(11), collision)
 	if updated.Code != http.StatusInternalServerError {
 		t.Fatalf("update status = %d, want %d", updated.Code, http.StatusInternalServerError)
 	}
@@ -271,13 +272,13 @@ func TestAPrimaryKeyCollisionAnswersAServerFault(t *testing.T) {
 // Only an absent row is a 404 on update. A database failure is a 500.
 func TestUpdateSeparatesAnAbsentRowFromAFailure(t *testing.T) {
 	absent := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), absent, "7", "11", pgx.ErrNoRows)
+	writeConfigurationUpdateFailure(t.Context(), absent, "7", objectids.ConfigurationIDFromTestNumber(11), pgx.ErrNoRows)
 	if absent.Code != http.StatusNotFound {
 		t.Fatalf("absent row status = %d, want %d", absent.Code, http.StatusNotFound)
 	}
 
 	broken := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), broken, "7", "11", errors.New("connection reset by peer"))
+	writeConfigurationUpdateFailure(t.Context(), broken, "7", objectids.ConfigurationIDFromTestNumber(11), errors.New("connection reset by peer"))
 	if broken.Code != http.StatusInternalServerError {
 		t.Fatalf("failure status = %d, want %d. A failed update reported a missing row.",
 			broken.Code, http.StatusInternalServerError)

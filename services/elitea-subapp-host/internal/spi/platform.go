@@ -368,9 +368,9 @@ func authorizeCall(ctx context.Context, method string, allowed []string, logger 
 }
 
 func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.DeleteProjectRequest) (*subappv1.DeleteProjectResponse, error) {
-	project := objectids.ProjectIDFromInt64(int64(request.GetProjectId()))
-	if !project.Valid() {
-		return nil, status.Error(codes.InvalidArgument, "project_id must be a positive integer")
+	project, err := objectids.ParseProjectID(request.GetProjectId())
+	if err != nil || !project.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "project_id must be a canonical GUID")
 	}
 	caller, _ := ctx.Value(platformCaller{}).(string)
 	p.logger.Info("platform operation", "op", "delete_project", "project_id", project, "caller", caller)
@@ -380,20 +380,20 @@ func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.D
 		return nil, platformStatus(err)
 	}
 	response := &subappv1.DeleteProjectResponse{
-		ProjectId:          request.GetProjectId(),
+		ProjectId:          project.String(),
 		LiveBuilds:         result.LiveBuilds,
 		StaleBuildsRemoved: result.StaleBuildsRemoved,
 		Errors:             result.Errors,
-		GraphToolkitIds:    toolkitInt64s(result.GraphToolkits),
+		GraphToolkitIds:    toolkitStrings(result.GraphToolkits),
 		Incomplete:         result.Incomplete,
-		BusyToolkitIds:     toolkitInt64s(result.BusyToolkits),
+		BusyToolkitIds:     toolkitStrings(result.BusyToolkits),
 	}
 	if len(result.GraphToolkits) > 0 {
 		response.Graphs = graphDeletionOf(result.Graphs)
 	}
 	for _, toolkit := range result.ToolkitGraphs {
 		response.ToolkitGraphs = append(response.ToolkitGraphs, &subappv1.ToolkitGraphDeletion{
-			ToolkitId: toolkit.ToolkitID.Int64(), Removed: graphDeletionOf(toolkit.Removed),
+			ToolkitId: toolkit.ToolkitID.String(), Removed: graphDeletionOf(toolkit.Removed),
 		})
 	}
 	if result.Incomplete {
@@ -417,13 +417,13 @@ func graphDeletionOf(removed GraphDeletion) *subappv1.GraphDeletion {
 }
 
 func (t *toolkitService) DeleteToolkit(ctx context.Context, request *subappv1.DeleteToolkitRequest) (*subappv1.DeleteToolkitResponse, error) {
-	project := objectids.ProjectIDFromInt64(int64(request.GetProjectId()))
-	toolkit := objectids.ToolkitIDFromInt64(int64(request.GetToolkitId()))
-	if !project.Valid() {
-		return nil, status.Error(codes.InvalidArgument, "project_id must be a positive integer")
+	project, err := objectids.ParseProjectID(request.GetProjectId())
+	if err != nil || !project.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "project_id must be a canonical GUID")
 	}
-	if !toolkit.Valid() {
-		return nil, status.Error(codes.InvalidArgument, "toolkit_id must be a positive integer")
+	toolkit, err := objectids.ParseToolkitID(request.GetToolkitId())
+	if err != nil || !toolkit.Valid() {
+		return nil, status.Error(codes.InvalidArgument, "toolkit_id must be a canonical GUID")
 	}
 	caller, _ := ctx.Value(platformCaller{}).(string)
 	t.logger.Info("platform operation", "op", "delete_toolkit", "project_id", project, "toolkit_id", toolkit, "caller", caller)
@@ -433,7 +433,7 @@ func (t *toolkitService) DeleteToolkit(ctx context.Context, request *subappv1.De
 		return nil, platformStatus(err)
 	}
 	return &subappv1.DeleteToolkitResponse{
-		ProjectId: request.GetProjectId(), ToolkitId: request.GetToolkitId(),
+		ProjectId: project.String(), ToolkitId: toolkit.String(),
 		Deleted: result.Deleted, Removed: graphDeletionOf(result.Removed),
 	}, nil
 }
@@ -458,14 +458,14 @@ func platformStatus(err error) error {
 	return status.Error(codes.Internal, err.Error())
 }
 
-// toolkitInt64s converts toolkit ids to the numbers the proto fields carry.
-func toolkitInt64s(ids []objectids.ToolkitID) []int64 {
+// toolkitStrings converts toolkit ids to the canonical text the proto fields carry.
+func toolkitStrings(ids []objectids.ToolkitID) []string {
 	if ids == nil {
 		return nil
 	}
-	out := make([]int64, len(ids))
+	out := make([]string, len(ids))
 	for i, id := range ids {
-		out[i] = id.Int64()
+		out[i] = id.String()
 	}
 	return out
 }

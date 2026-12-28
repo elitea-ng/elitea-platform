@@ -29,7 +29,7 @@ func TestSuiteOverridesAreStoredAppliedAndFrozenIntoARun(t *testing.T) {
 
 	createBody := fmt.Sprintf(`{"name":"Strict","dimension_overrides":{%q:{"weight":4,"target":3,"target_operator":">="}},"excluded_case_ids":[%q]}`,
 		dimensionID, f.caseIDs[1])
-	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", createBody)
+	created := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", createBody)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create suite: %d %s", created.Code, created.Body.String())
 	}
@@ -44,11 +44,11 @@ func TestSuiteOverridesAreStoredAppliedAndFrozenIntoARun(t *testing.T) {
 
 	start := func(withSuite bool) evaluation.Run {
 		t.Helper()
-		body := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%d,"dimension_ids":[%q]`, f.dataset, f.version, dimensionID)
+		body := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%q,"dimension_ids":[%q]`, f.dataset, f.version.String(), dimensionID)
 		if withSuite {
 			body += fmt.Sprintf(`,"suite_id":%q`, suite.ID)
 		}
-		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body+"}")
+		response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body+"}")
 		if response.Code != http.StatusCreated {
 			t.Fatalf("start run: %d %s", response.Code, response.Body.String())
 		}
@@ -73,7 +73,7 @@ func TestSuiteOverridesAreStoredAppliedAndFrozenIntoARun(t *testing.T) {
 	}
 
 	// An update that omits both fields keeps them; an empty object and list clear them.
-	keep := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID, `{"name":"Strict 2"}`)
+	keep := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID, `{"name":"Strict 2"}`)
 	if keep.Code != http.StatusOK {
 		t.Fatalf("rename: %d %s", keep.Code, keep.Body.String())
 	}
@@ -81,14 +81,14 @@ func TestSuiteOverridesAreStoredAppliedAndFrozenIntoARun(t *testing.T) {
 	if err := json.Unmarshal(keep.Body.Bytes(), &renamed); err != nil || len(renamed.DimensionOverrides) != 1 || len(renamed.ExcludedCaseIDs) != 1 {
 		t.Fatalf("an update that omitted the fields dropped them: %+v %v", renamed, err)
 	}
-	clear := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/1/"+suite.ID, `{"name":"Strict 2","dimension_overrides":{},"excluded_case_ids":[]}`)
+	clear := callEvalRoute(t, router, http.MethodPut, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID, `{"name":"Strict 2","dimension_overrides":{},"excluded_case_ids":[]}`)
 	var cleared evaluation.Suite
 	if err := json.Unmarshal(clear.Body.Bytes(), &cleared); err != nil || len(cleared.DimensionOverrides) != 0 || len(cleared.ExcludedCaseIDs) != 0 {
 		t.Fatalf("empty values did not clear: %+v %v", cleared, err)
 	}
 
 	// Neither the edit nor a delete reaches a run that started.
-	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/1/"+suite.ID, ""); response.Code != http.StatusNoContent {
+	if response := callEvalRoute(t, router, http.MethodDelete, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/"+suite.ID, ""); response.Code != http.StatusNoContent {
 		t.Fatalf("delete suite: %d", response.Code)
 	}
 	again := f.readRun(t, withSuite.ID).Snapshot
@@ -98,11 +98,11 @@ func TestSuiteOverridesAreStoredAppliedAndFrozenIntoARun(t *testing.T) {
 
 	// A suite that leaves out every case, and a target off the scale, are refused.
 	both := fmt.Sprintf(`{"name":"Empty","excluded_case_ids":[%q,%q]}`, f.caseIDs[0], f.caseIDs[1])
-	empty := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", both)
+	empty := callEvalRoute(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", both)
 	var emptySuite evaluation.Suite
 	_ = json.Unmarshal(empty.Body.Bytes(), &emptySuite)
-	body := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%d,"dimension_ids":[%q],"suite_id":%q}`, f.dataset, f.version, dimensionID, emptySuite.ID)
-	if response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/1", body); response.Code != http.StatusUnprocessableEntity {
+	body := fmt.Sprintf(`{"dataset_id":%q,"application_version_id":%q,"dimension_ids":[%q],"suite_id":%q}`, f.dataset, f.version.String(), dimensionID, emptySuite.ID)
+	if response := callEvalRoute(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("a suite that leaves no case: %d %s", response.Code, response.Body.String())
 	}
 }

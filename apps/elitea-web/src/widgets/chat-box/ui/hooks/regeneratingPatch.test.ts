@@ -20,9 +20,9 @@ describe('regeneratingPatch', () => {
           id: 'pipeline_node:delegate',
           kind: 'refused',
           reason: 'no_grant',
-          callerId: 174,
+          callerId: '00000174-0000-4000-8001-000000000000',
           callerName: 'P0r',
-          calleeId: 171,
+          calleeId: '00000171-0000-4000-8001-000000000000',
           calleeName: 'delegate',
           edgeKind: 'pipeline_node',
           missing: [{ kind: 'toolkit', name: 'git' }],
@@ -32,8 +32,8 @@ describe('regeneratingPatch', () => {
         },
       ],
       messageItems: [
-        { id: 1, item_type: 'text_message', item_details: { content: 'old text' } },
-        { id: 2, item_type: 'canvas_message', item_details: { content: 'canvas' } },
+        { id: '00000001-0000-4000-8001-000000000000', item_type: 'text_message', item_details: { content: 'old text' } },
+        { id: '00000002-0000-4000-8001-000000000000', item_type: 'canvas_message', item_details: { content: 'canvas' } },
       ] as unknown as ChatMessage['messageItems'],
     };
 

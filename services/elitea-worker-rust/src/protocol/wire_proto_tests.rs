@@ -68,6 +68,7 @@ const MESSAGES: &[(Schema, &str)] = &[
     (Schema::WorkerContentControls, "WorkerContentControlsV1"),
     (Schema::RootBudgetEnvelope, "RootBudgetEnvelopeV1"),
     (Schema::WorkerCodePackages, "WorkerCodePackagesV1"),
+    (Schema::WorkerRunOrigin, "WorkerRunOriginV1"),
     #[cfg(feature = "sandbox-supervisor")]
     (Schema::SandboxGrant, "SandboxJobGrantClaimsV1"),
     #[cfg(feature = "sandbox-supervisor")]

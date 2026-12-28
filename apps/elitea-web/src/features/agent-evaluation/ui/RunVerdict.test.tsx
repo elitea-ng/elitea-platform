@@ -105,7 +105,7 @@ describe('the verdict beside the other judgements of a run', () => {
         HttpResponse.json({ error: 'forbidden' }, { status: 403 }),
       ),
     );
-    renderWithEvaluationProviders(<RunScorecard projectId="1" runId="9" onClose={() => undefined} />);
+    renderWithEvaluationProviders(<RunScorecard projectId={'00000001-0000-4000-8001-000000000000'} runId="9" onClose={() => undefined} />);
 
     await waitFor(() => expect(screen.getByTestId('run-comparison-slower')).toHaveTextContent('Slower than reference'));
     expect(screen.getByTestId('scorecard-verdict-label')).toHaveTextContent('Passed');

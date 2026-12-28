@@ -28,12 +28,12 @@ describe('useAgentVersionDetail (adversarial-review fix, cluster A13-agents-hub,
       getGetPublicApplicationMockHandler((info) => {
         requestedPath = new URL(info.request.url).pathname;
         return {
-          id: '42',
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Research Agent',
           description: '',
           version_details: {
             id: 'v-1',
-            application_id: '42',
+            application_id: '00000042-0000-4000-8001-000000000000',
             name: 'v1',
             status: 'published',
             welcome_message: 'Hello!',
@@ -43,11 +43,11 @@ describe('useAgentVersionDetail (adversarial-review fix, cluster A13-agents-hub,
       }),
     );
 
-    const { result } = renderHook(() => useAgentVersionDetail('42', 'v1'), { wrapper });
+    const { result } = renderHook(() => useAgentVersionDetail('00000042-0000-4000-8001-000000000000', 'v1'), { wrapper });
 
     await waitFor(() => expect(result.current.versionDetails?.welcome_message).toBe('Hello!'));
     expect(result.current.versionDetails?.conversation_starters).toEqual(['Find a paper']);
-    expect(requestedPath).toBe('/api/v2/elitea_core/public_application/prompt_lib/42/v1');
+    expect(requestedPath).toBe('/api/v2/elitea_core/public_application/prompt_lib/00000042-0000-4000-8001-000000000000/v1');
   });
 
   it('does not fetch when versionName is empty', async () => {
@@ -57,15 +57,15 @@ describe('useAgentVersionDetail (adversarial-review fix, cluster A13-agents-hub,
       getGetPublicApplicationMockHandler(() => {
         called = true;
         return {
-          id: '42',
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Research Agent',
           description: '',
-          version_details: { id: 'v-1', application_id: '42', name: 'v1', status: 'published' },
+          version_details: { id: 'v-1', application_id: '00000042-0000-4000-8001-000000000000', name: 'v1', status: 'published' },
         };
       }),
     );
 
-    const { result } = renderHook(() => useAgentVersionDetail('42', ''), { wrapper });
+    const { result } = renderHook(() => useAgentVersionDetail('00000042-0000-4000-8001-000000000000', ''), { wrapper });
 
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(called).toBe(false);

@@ -46,6 +46,13 @@ func (p *AgentExecutionProducer) WithContentControls(resolver ContentControlsRes
 	return p
 }
 
+// WithRunOrigin makes the agent execution commands of a webhook run carry
+// their run origin (ADR-0069 decision 14.3).
+func (p *AgentExecutionProducer) WithRunOrigin(resolver RunOriginResolver) *AgentExecutionProducer {
+	p.producer.WithRunOrigin(resolver)
+	return p
+}
+
 // WithCodePackages makes the agent execution commands carry their Code
 // package allowlist (#2969).
 func (p *AgentExecutionProducer) WithCodePackages(resolver CodePackagesResolver) *AgentExecutionProducer {

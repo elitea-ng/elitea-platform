@@ -2,10 +2,12 @@ package indexing
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"math"
 	"time"
 )
@@ -26,6 +28,10 @@ import (
 // The interfaces below are the seams. The Postgres repository implements
 // them; nothing in this file knows about SQL.
 
+// maxRegistryTargetBytes is the bound of a stored target or branch
+// (index_registry.target, shared/0441).
+const maxRegistryTargetBytes = 512
+
 // RegistryInitialRun is the exact first write of one admitted run.
 type RegistryInitialRun struct {
 	ProjectID       objectids.ProjectID
@@ -39,11 +45,16 @@ type RegistryInitialRun struct {
 	// Configuration is the `index_data` arguments, a JSON object, stored as the
 	// index_configuration the next reindex replays.
 	Configuration []byte
-	AdmittedAt    time.Time
+	// Target and TargetBranch are what this run reads: the repository or
+	// project, and the branch, in the form of the toolkit's allowed-targets
+	// list (ADR-0044 amendment 2). Empty for a family with no targets.
+	Target       string
+	TargetBranch string
+	AdmittedAt   time.Time
 }
 
 func (r RegistryInitialRun) Validate() error {
-	if r.ProjectID <= 0 || r.ToolkitID <= 0 ||
+	if !r.ProjectID.Valid() || !r.ToolkitID.Valid() ||
 		r.IndexName == "" || len(r.IndexName) > maxIndexAdmissionStringBytes ||
 		!validOptionalText(r.MetaID, maxIndexAdmissionStringBytes) || r.MetaID == "" ||
 		!validOptionalText(r.ExecutionID, maxIndexAdmissionStringBytes) || r.ExecutionID == "" ||
@@ -51,7 +62,8 @@ func (r RegistryInitialRun) Validate() error {
 		r.Generation == 0 || r.Generation > math.MaxInt64 ||
 		r.IndexGeneration == 0 || r.IndexGeneration > math.MaxInt64 ||
 		len(r.Configuration) == 0 || len(r.Configuration) > MaxCurrentInitialIndexMetaBytes ||
-		!validBoundedJSONObject(r.Configuration) || r.AdmittedAt.IsZero() {
+		!validBoundedJSONObject(r.Configuration) || r.AdmittedAt.IsZero() ||
+		len(r.Target) > maxRegistryTargetBytes || len(r.TargetBranch) > maxRegistryTargetBytes {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return nil
@@ -92,7 +104,7 @@ func (i *RegistryIndexMetaInitializer) MaterializeInitialIndexMeta(
 	// The same identity checks CurrentIndexMetaInitializer applies: the row is
 	// written for the project the admission was made in, by the admitting
 	// actor's toolkit, and no other.
-	if request.ToolkitID <= 0 || request.Inputs.validate() != nil ||
+	if !request.ToolkitID.Valid() || request.Inputs.validate() != nil ||
 		request.Identity.TenantID != request.Identity.ResourceProjectID ||
 		request.Identity.ProjectionProjectID != request.Identity.ResourceProjectID ||
 		outcome.ExecutionID == "" || outcome.Generation == 0 ||
@@ -112,9 +124,11 @@ func (i *RegistryIndexMetaInitializer) MaterializeInitialIndexMeta(
 	}
 	// The parameters are stored as the configuration; decode only to prove they
 	// are one bounded JSON object.
-	if _, err := decodeCurrentIndexMetaObject(request.Inputs.ToolParameters); err != nil {
+	parameters, err := decodeCurrentIndexMetaObject(request.Inputs.ToolParameters)
+	if err != nil {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
+	target, branch := runTarget(request.Inputs.ToolkitConfiguration, parameters)
 	run := RegistryInitialRun{
 		ProjectID:       projectID,
 		ToolkitID:       request.ToolkitID,
@@ -125,6 +139,8 @@ func (i *RegistryIndexMetaInitializer) MaterializeInitialIndexMeta(
 		Generation:      outcome.Generation,
 		IndexGeneration: outcome.IndexGeneration,
 		Configuration:   append([]byte(nil), request.Inputs.ToolParameters...),
+		Target:          target,
+		TargetBranch:    branch,
 		AdmittedAt:      outcome.AdmittedAt.UTC(),
 	}
 	if err := run.Validate(); err != nil {
@@ -145,7 +161,7 @@ type RegistryTerminal struct {
 }
 
 func (t RegistryTerminal) Validate() error {
-	if t.ProjectID <= 0 {
+	if !t.ProjectID.Valid() {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return t.CurrentTerminalIndexMeta.Validate()
@@ -292,7 +308,7 @@ type RegistryManualStop struct {
 }
 
 func (s RegistryManualStop) Validate() error {
-	if s.ProjectID <= 0 {
+	if !s.ProjectID.Valid() {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return s.CurrentManualStopCleanup.Validate()
@@ -378,4 +394,27 @@ func (c *RegistryManualStopCleaner) Cleanup(
 		return currentIndexMetaInitializationError(ctx, err)
 	}
 	return nil
+}
+
+// runTarget is the target and branch an admitted run reads, from the frozen
+// toolkit configuration (its settings, with the target a scheduled run was
+// held to already in them) and the `index_data` arguments. Both are empty for
+// a toolkit type with no targets, or one whose settings name none.
+func runTarget(toolkitConfiguration json.RawMessage, parameters map[string]any) (string, string) {
+	var frozen struct {
+		Type     string         `json:"type"`
+		Settings map[string]any `json:"settings"`
+	}
+	if err := json.Unmarshal(toolkitConfiguration, &frozen); err != nil || !toolkittargets.HasTargets(frozen.Type) {
+		return "", ""
+	}
+	target, ok := toolkittargets.Default(frozen.Type, frozen.Settings)
+	if !ok || len(target) > maxRegistryTargetBytes {
+		return "", ""
+	}
+	branch := toolkittargets.Branch(frozen.Type, frozen.Settings, parameters)
+	if len(branch) > maxRegistryTargetBytes {
+		branch = ""
+	}
+	return target, branch
 }

@@ -124,7 +124,7 @@ describe('ApplicationListPanel', () => {
       <ApplicationListPanel
         {...BASE_PROPS}
         rows={[
-          { id: '1', name: 'With icon', description: '', iconUrl: '/icons/1/picked.png' },
+          { id: '1', name: 'With icon', description: '', iconUrl: '/icons/00000001-0000-4000-8001-000000000000/picked.png' },
           { id: '2', name: 'Without icon', description: '' },
         ]}
         isLoading={false}
@@ -133,7 +133,7 @@ describe('ApplicationListPanel', () => {
     );
     const images = container.querySelectorAll('img[data-testid="application-card-icon"]');
     expect(images).toHaveLength(1);
-    expect(images[0]).toHaveAttribute('src', '/icons/1/picked.png');
+    expect(images[0]).toHaveAttribute('src', '/icons/00000001-0000-4000-8001-000000000000/picked.png');
   });
 
   describe('the rich Agents card (issue 3133)', () => {

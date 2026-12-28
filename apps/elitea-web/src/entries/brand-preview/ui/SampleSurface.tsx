@@ -35,7 +35,7 @@ function MockTab({ pack, assets }: SurfaceProps) {
         gap: 1,
         padding: '0.375rem 0.75rem',
         backgroundColor: theme.vars.palette.background.paper,
-        borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
       })}
     >
       {favicon === undefined ? (
@@ -45,7 +45,7 @@ function MockTab({ pack, assets }: SurfaceProps) {
             width: '1rem',
             height: '1rem',
             borderRadius: theme.vars.shape.radiusSm,
-            backgroundColor: theme.vars.palette.primary.main,
+            backgroundColor: theme.vars.palette.role.primary,
           })}
         />
       ) : (
@@ -87,7 +87,7 @@ function Sidebar() {
         flexDirection: 'column',
         gap: 0.5,
         padding: 1,
-        borderRight: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        borderRight: `0.0625rem solid ${theme.vars.palette.role.border}`,
       })}
     >
       {items.map((item) => (
@@ -133,7 +133,7 @@ function ChatTurns() {
           padding: 1,
           borderRadius: theme.vars.shape.radiusMd,
           backgroundColor: theme.vars.palette.background.aiAnswerBkg,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         })}
       >
         <Typography variant="bodySmall">
@@ -182,9 +182,9 @@ export function SampleSurface({ pack, assets }: SurfaceProps) {
       sx={(theme) => ({
         borderRadius: theme.vars.shape.radiusMd,
         overflow: 'hidden',
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-        backgroundColor: theme.vars.palette.background.default,
-        color: theme.vars.palette.text.primary,
+        border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+        backgroundColor: theme.vars.palette.role.bg,
+        color: theme.vars.palette.role.textMuted,
         fontFamily: theme.typography.fontFamily,
       })}
     >

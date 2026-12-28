@@ -25,7 +25,7 @@ import { handleCopy } from '@/shared/lib/clipboard';
 
 /** The subset of a chat-history row's shape this hook reads — loose, matching `features/agents/lib/hooks/applicationChat.types.ts`'s own `ChatHistoryMessage` convention (no wire schema exists for chat-history rows; see that file's doc comment). */
 export interface CopyableChatMessage {
-  readonly id: string | number;
+  readonly id: string;
   readonly exception?: unknown;
   readonly message_items?: readonly { readonly content?: string; readonly item_details?: { readonly content?: string } }[];
   readonly content?: unknown;
@@ -47,9 +47,9 @@ function extractCopyableContent(message: CopyableChatMessage): string {
  * message up in `chatHistory`, extracts its copyable text, and copies it.
  * Resolves `false` (no-op, no throw) if the message id isn't found.
  */
-export function useChatCopyToClipboard(chatHistory: readonly CopyableChatMessage[] | undefined): (id: string | number) => Promise<boolean> {
+export function useChatCopyToClipboard(chatHistory: readonly CopyableChatMessage[] | undefined): (id: string) => Promise<boolean> {
   return useCallback(
-    async (id: string | number): Promise<boolean> => {
+    async (id: string): Promise<boolean> => {
       const message = chatHistory?.find((item) => item.id === id);
       if (!message) return false;
       try {

@@ -39,7 +39,7 @@ func TestNodeRecoveryRepeatedVisitsRefuseHistoricalAckOnCurrentReplacementClaim(
 			for i := range rows {
 				rows[i].values[3] = desired
 			}
-			rows = append(rows, scriptedRow{values: []any{currentActivation, currentRevision}}, scriptedRow{values: []any{raw, digest, "RESUMED", action, "11", "prior-A-claim", ack.AppliedRevision, saved}})
+			rows = append(rows, scriptedRow{values: []any{currentActivation, currentRevision}}, scriptedRow{values: []any{raw, digest, "RESUMED", action, "00000000-0000-0000-0000-000000000011", "prior-A-claim", ack.AppliedRevision, saved}})
 			e := &scriptedExecutor{rowResults: rows}
 			s := &recoveryTxStore{scriptedExecutor: e}
 			out, err := recoveryRepo(t, s).AcknowledgeNodeRecovery(t.Context(), claim, ack)

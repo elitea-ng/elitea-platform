@@ -57,6 +57,7 @@ async fn database(with_phase_clocks: bool) -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     if with_phase_clocks {
         migrate_current_phase_schema(&database.pool).await;
     }
@@ -77,7 +78,11 @@ fn request() -> PreparedJob {
 
 fn scope(request: &PreparedJob, key: u8) -> JobScope {
     request
-        .scope("deadline-tenant".into(), 2, [key; 32])
+        .scope(
+            "deadline-tenant".into(),
+            elitea_object_ids::ProjectId::from_test_number(2),
+            [key; 32],
+        )
         .unwrap()
 }
 
@@ -539,7 +544,7 @@ async fn insert_old_writer(
     runtime_id: Option<&str>,
 ) {
     // The old writer omits both phase clocks, before and after the migration.
-    sqlx::query("INSERT INTO elitea_runtime.sandbox_jobs (tenant_id,project_id,job_key,request_digest,phase,runtime_id,created_at) VALUES ('deadline-tenant',2,$1,$2,$3,$4,clock_timestamp()-interval '2 hours')")
+    sqlx::query("INSERT INTO elitea_runtime.sandbox_jobs (tenant_id,project_id,job_key,request_digest,phase,runtime_id,created_at) VALUES ('deadline-tenant','00000000-0000-0000-0000-000000000002',$1,$2,$3,$4,clock_timestamp()-interval '2 hours')")
         .bind([key; 32].as_slice()).bind(request.fingerprint().unwrap().as_slice())
         .bind(phase).bind(runtime_id).execute(pool).await.unwrap();
 }

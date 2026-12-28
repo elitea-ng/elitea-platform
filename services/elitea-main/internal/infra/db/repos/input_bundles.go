@@ -105,7 +105,7 @@ func insertInputBundle(ctx context.Context, tx sqlExecutor, resourceProjectID ob
 	if err := bundle.Validate(); err != nil {
 		return err
 	}
-	if resourceProjectID <= 0 || actorID == "" || createdAt.IsZero() {
+	if !resourceProjectID.Valid() || actorID == "" || createdAt.IsZero() {
 		return errors.New("input bundle owner is invalid")
 	}
 	if _, err := tx.Exec(ctx, `

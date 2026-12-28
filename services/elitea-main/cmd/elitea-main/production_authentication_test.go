@@ -128,7 +128,7 @@ func TestConfigurationsWriteRouteIsRegisteredAndGatedOnOIDCOnly(t *testing.T) {
 		request := httptest.NewRequest(http.MethodPost, path, nil)
 		request.AddCookie(&http.Cookie{
 			Name:  "elitea_session",
-			Value: signedSessionCookie(t, apiGroupTestSecret, "42", time.Now().Add(time.Hour)),
+			Value: signedSessionCookie(t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour)),
 		})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)

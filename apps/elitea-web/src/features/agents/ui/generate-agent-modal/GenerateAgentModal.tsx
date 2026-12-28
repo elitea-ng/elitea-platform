@@ -123,11 +123,11 @@ export function GenerateAgentModal({
   // comment's "abort-on-close, one disclosed deviation" section.
   const generationTokenRef = useRef(0);
 
-  const toolkits = useToggleSet<number | string>();
-  const mcp = useToggleSet<number | string>();
-  const pipelines = useToggleSet<number | string>();
-  const agents = useToggleSet<number | string>();
-  const skills = useToggleSet<number | string>();
+  const toolkits = useToggleSet<string>();
+  const mcp = useToggleSet<string>();
+  const pipelines = useToggleSet<string>();
+  const agents = useToggleSet<string>();
+  const skills = useToggleSet<string>();
 
   const resetSelections = useCallback(() => {
     toolkits.reset();

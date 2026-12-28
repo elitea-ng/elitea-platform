@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -28,8 +29,8 @@ func TestTheSuggestionNeedsTheAccessReadAndTheAuditTrail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin" + v2adminconsole.SuggestionPath}
-	variant := adminsurface.Variant{Params: map[string]string{"user_id": "7"}, OtherModes: []string{}}
+	route := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console" + v2adminconsole.SuggestionPath}
+	variant := adminsurface.Variant{Params: map[string]string{"user_id": "00000000-0000-0000-0000-000000000007"}, OtherModes: []string{}}
 	send := func(permissions []string) int {
 		t.Helper()
 		return adminsurface.Send(composed.Handler, route, variant, opts, permissions).Status
@@ -68,7 +69,7 @@ type fakeSuggestions struct {
 	limit  int
 }
 
-func (f *fakeSuggestions) RecentActions(_ context.Context, _ int64, since time.Time, limit int) (v2adminconsole.RecentActions, error) {
+func (f *fakeSuggestions) RecentActions(_ context.Context, _ objectids.UserID, since time.Time, limit int) (v2adminconsole.RecentActions, error) {
 	f.since, f.limit = since, limit
 	return f.recent, nil
 }
@@ -88,10 +89,10 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 	reader := &fakeSuggestions{recent: v2adminconsole.RecentActions{
 		Found: true, Truncated: true, Oldest: &oldest,
 		Actions: []registry.RecordedAction{
-			{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 5000},
+			{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 5000},
 		},
 	}}
-	recorder := serveSuggestion(t, reader, "7")
+	recorder := serveSuggestion(t, reader, "00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -129,13 +130,13 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 
 func TestTheSuggestionOfAMissingUserIs404(t *testing.T) {
 	t.Parallel()
-	for _, id := range []string{"0", "x", "9"} {
+	for _, id := range []string{"0", "x", "9", "00000000-0000-0000-0000-000000000009"} {
 		recorder := serveSuggestion(t, &fakeSuggestions{}, id)
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("user %s: %d, want 404", id, recorder.Code)
 		}
 	}
-	if recorder := serveSuggestion(t, nil, "9"); recorder.Code != http.StatusServiceUnavailable {
+	if recorder := serveSuggestion(t, nil, "00000000-0000-0000-0000-000000000009"); recorder.Code != http.StatusServiceUnavailable {
 		t.Errorf("no reader: %d, want 503", recorder.Code)
 	}
 }

@@ -23,14 +23,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -38,26 +36,15 @@ import (
 )
 
 const (
-	activatePath   = "/api/v2/elitea_core/register_descriptor/17/activate?provider_name=deepwiki"
-	deactivatePath = "/api/v2/elitea_core/register_descriptor/17/deactivate?provider_name=deepwiki"
+	activatePath   = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/activate?provider_name=deepwiki"
+	deactivatePath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/deactivate?provider_name=deepwiki"
 )
 
-// overlayPool is admissionPool with 0109 on top — the migration that gives this
+// overlayPool is the pool with 0109 applied: the migration that gives this
 // deployment an overlay issuer at all.
 func overlayPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := admissionPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	sql, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "..", "migrations", "shared", "0109_provider_policy_overlay.sql"))
-	if err != nil {
-		t.Fatalf("read 0109: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatalf("apply 0109: %v", err)
-	}
-	return pool
+	return providerHubPool(t)
 }
 
 // activationRouter mounts all five verbs the way internal/api/router.go does,
@@ -86,7 +73,7 @@ func activationRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 		resolver, auth.PermissionModeAdministration, eliteacore.ServiceDescriptorListPermission)
 
 	router.Route("/api/v2/elitea_core", func(r chi.Router) {
-		r.With(listing).Get("/admin/administration", handler.ServiceDescriptors)
+		r.With(listing).Get("/console/console", handler.ServiceDescriptors)
 		r.With(register).Post("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(register).Delete("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(activate).Post("/register_descriptor/{projectID}/activate", handler.ActivateDescriptor)
@@ -97,7 +84,7 @@ func activationRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 
 func activationRouterFor(t *testing.T, pool *pgxpool.Pool) chi.Router {
 	t.Helper()
-	return activationRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: admissionOperator})
+	return activationRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: admissionOperator})
 }
 
 func postActivation(t *testing.T, router http.Handler, target, body string) *httptest.ResponseRecorder {
@@ -235,7 +222,7 @@ func TestActivationRefusalsCarryTheirOwnStatusCodes(t *testing.T) {
 			// answering 200 would send the operator away believing they had
 			// turned something on.
 			name:   "a provider nobody registered",
-			target: "/api/v2/elitea_core/register_descriptor/17/activate?provider_name=nowhere",
+			target: "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/activate?provider_name=nowhere",
 			body:   activationBody(digest, "reviewed", `{}`),
 			want:   http.StatusNotFound,
 		},
@@ -354,13 +341,13 @@ func TestRegisterAloneDoesNotGrantActivation(t *testing.T) {
 
 	// A real role with a curated grant set, not a stub resolver: what is being
 	// measured is that the two permission STRINGS differ in a database.
-	const registrarUser = int64(4109)
+	registrarUser := objectids.UserIDFromTestNumber(4109)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO auth_core__user (id, email, name) VALUES ($1, 'registrar@autotest.local', 'Registrar')
 ON CONFLICT (id) DO NOTHING`, registrarUser); err != nil {
 		t.Fatalf("seed the registrar: %v", err)
 	}
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO auth_core__role (name, mode) VALUES ('descriptor_registrar', 'administration')
 RETURNING id`).Scan(&roleID); err != nil {
@@ -379,7 +366,7 @@ INSERT INTO auth_core__user_role (user_id, role_id) VALUES ($1, $2)`,
 	}
 
 	router := activationRouter(t, pool, auth.User{
-		ID: "4109", UserID: "4109", Email: "registrar@autotest.local"})
+		ID: objectids.UserIDFromTestNumber(4109).String(), UserID: objectids.UserIDFromTestNumber(4109).String(), Email: "registrar@autotest.local"})
 
 	// The register verb WORKS for them, which is what makes the next assertion
 	// about the permission rather than about a broken principal.

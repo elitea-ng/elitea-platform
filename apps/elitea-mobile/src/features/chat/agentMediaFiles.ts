@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { OBJECT_ID_PATTERN } from '@/api/ids';
 import { originOf } from '@/api/paths';
 import { log } from '@/lib/log';
 import { sha256Hex } from '@/lib/sha256';
@@ -22,10 +23,12 @@ import { SECURE_KEYS, getSecureItemIn } from '@/security/secureStorage';
 
 export const AGENT_MEDIA_DIR = 'agent-media';
 
+const MEDIA_PATH = new RegExp(`/api/v2/agent_media/${OBJECT_ID_PATTERN}/([0-9a-f]{64}\\.(?:png|jpg|webp|mp4|webm))$`);
+
 /** The file name a pack url ends in (`<sha256>.<ext>`), or null for anything else. */
 export function agentMediaFileName(uri: string): string | null {
   const path = uri.split(/[?#]/, 1)[0];
-  return path.match(/\/api\/v2\/agent_media\/[1-9][0-9]{0,17}\/([0-9a-f]{64}\.(?:png|jpg|webp|mp4|webm))$/)?.[1] ?? null;
+  return MEDIA_PATH.exec(path)?.[1] ?? null;
 }
 
 function mediaDirectory(origin: string): Directory {

@@ -1,5 +1,5 @@
 /**
- * The words of Admin › Security signals › Rules (E5.13c, issue 2675): the
+ * The words of Console › Security signals › Rules (E5.13c, issue 2675): the
  * group key the server names (`SecuritySignalRule.group_key`) and the change
  * kinds a weakening raises.
  */

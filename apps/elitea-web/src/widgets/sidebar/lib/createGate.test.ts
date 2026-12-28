@@ -4,7 +4,7 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import { canCreate, isCreatable } from './createGate';
 
-const base = { projectId: '2', personalProjectId: '5', creatingChat: false, isPublicProject: false } as const;
+const base = { projectId: '00000002-0000-4000-8001-000000000000', personalProjectId: '00000005-0000-4000-8001-000000000000', creatingChat: false, isPublicProject: false } as const;
 
 describe('canCreate', () => {
   it('needs any one of the kind\'s create permissions', () => {
@@ -20,7 +20,7 @@ describe('canCreate', () => {
 
   it('creates nothing in the public project for a person with no personal project', () => {
     const permissions = new Set([PERMISSIONS.applications.create]);
-    const inPublic = { ...base, permissions, projectId: '11', isPublicProject: true } as const;
+    const inPublic = { ...base, permissions, projectId: '00000011-0000-4000-8001-000000000000', isPublicProject: true } as const;
     expect(canCreate('agents', { ...inPublic, personalProjectId: undefined })).toBe(false);
     expect(canCreate('artifacts', { ...inPublic, personalProjectId: '' })).toBe(false);
     expect(canCreate('agents', inPublic)).toBe(true);

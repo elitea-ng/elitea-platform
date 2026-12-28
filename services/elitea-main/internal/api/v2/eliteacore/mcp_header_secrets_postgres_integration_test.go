@@ -45,15 +45,15 @@ func TestMCPSyncToolsSendsASealedSecretOnlyToItsOwnServer(t *testing.T) {
 	settings, _ := json.Marshal(map[string]any{"url": saved, "headers": map[string]any{"Authorization": reference}})
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
 		VALUES ('remote', 'mcp', $1::jsonb, $2, $3, '', '{}'::jsonb, now() AT TIME ZONE 'UTC')`, tenantSchema(importProjectID)),
-		string(settings), importProjectID, importCallerID); err != nil {
+		string(settings), projectOf(importProjectID), importCallerID); err != nil {
 		t.Fatal(err)
 	}
 
 	load := func(url string) string {
 		encoded, _ := json.Marshal(map[string]any{"url": url, "headers": map[string]string{"Authorization": reference}})
-		request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/mcp_sync_tools/prompt_lib/%d", importProjectID), strings.NewReader(string(encoded)))
+		request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/mcp_sync_tools/prompt_lib/%s", projectOf(importProjectID)), strings.NewReader(string(encoded)))
 		route := chi.NewRouteContext()
-		route.URLParams.Add("projectID", fmt.Sprint(importProjectID))
+		route.URLParams.Add("projectID", projectOf(importProjectID).String())
 		request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, route))
 		recorder := httptest.NewRecorder()
 		eliteacore.NewHandler(pool, eliteacore.WithHTTPClient(server.Client()),

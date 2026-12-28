@@ -196,7 +196,7 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
     slots,
   } = props;
 
-  const [restoredConversationID, setRestoredConversationID] = useState<string | number | null>(null);
+  const [restoredConversationID, setRestoredConversationID] = useState<string | null>(null);
   const [isTestPanelOpen, setIsTestPanelOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -269,7 +269,7 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
   const handleCloseTestPanel = useCallback(() => setIsTestPanelOpen(false), []);
 
   const handleShowHistory = useCallback(() => setShowHistory(true), []);
-  const handleRestoreConversation = useCallback((id: string | number) => {
+  const handleRestoreConversation = useCallback((id: string) => {
     // The chat stays mounted behind the history, so a run may still be streaming: stop it before swapping the conversation.
     if (handleHasRunsInProgress()) chatPanelRef.current?.stopRun();
     setRestoredConversationID(id);

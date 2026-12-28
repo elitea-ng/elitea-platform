@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Agent identities (ADR-0039, issue 4133): the
+ * Console › Agent registry › Agent identities (ADR-0039, issue 4133): the
  * bindings that give one agent version an identity for governed runs, with
  * their approval, suspension, revocation and re-pin.
  *
@@ -21,8 +21,10 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import type { GridTableColumn } from '@/shared/ui/grid-table';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AgentIdentityCreateDialog } from './AgentIdentityCreateDialog';
+import { ItemTabsHere } from './AdminItemTabs';
 import {
   GovernanceConfirm,
   GovernanceFilters,
@@ -66,14 +68,21 @@ function canRepin(row: AgentIdentityBinding): boolean {
 function AgentCell({ row }: { readonly row: AgentIdentityBinding }): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <Link href={`/app/${row.tenant_project_id}/agents/all/${row.application_id}`} data-testid={`${STEM}-agent-${row.id}`}>
-        {t('pages.admin.agentIdentities.agent', 'Agent {{agent}}, version {{version}}', {
-          agent: row.application_id,
-          version: row.application_version_id,
-        })}
+      <Link
+        href={`/app/${row.tenant_project_id}/agents/all/${row.application_id}`}
+        data-testid={`${STEM}-agent-${row.id}`}
+      >
+        <ShortIds
+          text={t('pages.admin.agentIdentities.agent', 'Agent {{agent}}, version {{version}}', {
+            agent: row.application_id,
+            version: row.application_version_id,
+          })}
+        />
       </Link>
       <Typography variant="bodySmall" component="span" sx={{ color: 'role.textMuted' }}>
-        {t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id })}
+        <ShortIds
+          text={t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id })}
+        />
       </Typography>
     </Box>
   );
@@ -82,14 +91,24 @@ function AgentCell({ row }: { readonly row: AgentIdentityBinding }): ReactNode {
 function DefinitionCell({ row }: { readonly row: AgentIdentityBinding }): ReactNode {
   const status = (): string => {
     if (row.computed_definition_digest === null) {
-      return t('pages.admin.agentIdentities.definition.unreadable', 'The version cannot be read. Its runs get no identity.');
+      return t(
+        'pages.admin.agentIdentities.definition.unreadable',
+        'The version cannot be read. Its runs get no identity.',
+      );
     }
     return definitionChanged(row)
-      ? t('pages.admin.agentIdentities.definition.changed', 'The definition changed. Runs get no identity until you re-pin it.')
+      ? t(
+          'pages.admin.agentIdentities.definition.changed',
+          'The definition changed. Runs get no identity until you re-pin it.',
+        )
       : t('pages.admin.agentIdentities.definition.current', 'Matches the current definition');
   };
   return (
-    <Box title={row.definition_digest} data-testid={`${STEM}-definition-${row.id}`} data-changed={String(definitionChanged(row))}>
+    <Box
+      title={row.definition_digest}
+      data-testid={`${STEM}-definition-${row.id}`}
+      data-changed={String(definitionChanged(row))}
+    >
       <GovernanceLines lines={[`${row.definition_digest.slice(0, 12)}…`, status()]} />
     </Box>
   );
@@ -102,7 +121,9 @@ function identityDetails(row: AgentIdentityBinding): readonly string[] {
     identityModeLabel(row.mode),
     row.external_agent_identity_id === null
       ? ''
-      : t('pages.admin.agentIdentities.detail.external', 'External identity: {{id}}', { id: row.external_agent_identity_id }),
+      : t('pages.admin.agentIdentities.detail.external', 'External identity: {{id}}', {
+          id: row.external_agent_identity_id,
+        }),
     row.workload_identity,
     t('pages.admin.agentIdentities.detail.digest', 'Definition digest: {{digest}}', { digest: row.definition_digest }),
   ];
@@ -110,22 +131,46 @@ function identityDetails(row: AgentIdentityBinding): readonly string[] {
 
 function columns(onAction: (pending: Pending) => void): readonly GridTableColumn<AgentIdentityBinding>[] {
   return [
-    { field: 'agent', label: t('pages.admin.agentIdentities.column.agent', 'Agent'), width: 'minmax(12rem, 1.5fr)', render: (row) => <AgentCell row={row} /> },
+    {
+      field: 'agent',
+      label: t('pages.admin.agentIdentities.column.agent', 'Agent'),
+      width: 'minmax(12rem, 1.5fr)',
+      render: (row) => <AgentCell row={row} />,
+    },
     {
       field: 'identity',
       label: t('pages.admin.agentIdentities.column.identity', 'Identity'),
       width: 'minmax(12rem, 1.5fr)',
-      render: (row) => <GovernanceLines lines={[identityModeLabel(row.mode), row.external_agent_identity_id ?? '', row.workload_identity]} />,
+      render: (row) => (
+        <GovernanceLines
+          lines={[identityModeLabel(row.mode), row.external_agent_identity_id ?? '', row.workload_identity]}
+        />
+      ),
     },
-    { field: 'definition', label: t('pages.admin.agentIdentities.column.definition', 'Definition'), width: 'minmax(12rem, 1.5fr)', render: (row) => <DefinitionCell row={row} /> },
-    { field: 'state', label: t('pages.admin.agentGovernance.column.state', 'State'), width: '11rem', render: (row) => <GovernanceStateChip state={row.state} /> },
+    {
+      field: 'definition',
+      label: t('pages.admin.agentIdentities.column.definition', 'Definition'),
+      width: 'minmax(12rem, 1.5fr)',
+      render: (row) => <DefinitionCell row={row} />,
+    },
+    {
+      field: 'state',
+      label: t('pages.admin.agentGovernance.column.state', 'State'),
+      width: '11rem',
+      render: (row) => <GovernanceStateChip state={row.state} />,
+    },
     {
       field: 'people',
       label: t('pages.admin.agentGovernance.column.people', 'Proposed and approved'),
       width: 'minmax(10rem, 1fr)',
       render: (row) => <GovernancePeople proposer={row.proposed_by} approver={row.approved_by} />,
     },
-    { field: 'updated', label: t('pages.admin.agentGovernance.column.updated', 'Last change'), width: '11rem', render: (row) => governanceTime(row.updated_at) },
+    {
+      field: 'updated',
+      label: t('pages.admin.agentGovernance.column.updated', 'Last change'),
+      width: '11rem',
+      render: (row) => governanceTime(row.updated_at),
+    },
     {
       field: 'actions',
       label: t('pages.admin.agentGovernance.column.actions', 'Actions'),
@@ -230,6 +275,7 @@ function AgentIdentitiesPage(): ReactNode {
           </AdminWriteControl>
         }
       />
+      <ItemTabsHere />
       <AdminViewOnlyNotice />
       <GovernanceFilters stem={STEM} filter={filter} states={GOVERNANCE_STATES} onChange={setFilter} />
       <GovernanceList
@@ -238,7 +284,10 @@ function AgentIdentitiesPage(): ReactNode {
         query={list}
         columns={columns(open)}
         emptyMessage={t('pages.admin.agentIdentities.empty', 'No agent identities match.')}
-        forbiddenMessage={t('pages.admin.agentIdentities.forbidden', 'Your roles do not let you read agent identities. You need the right to manage or approve them.')}
+        forbiddenMessage={t(
+          'pages.admin.agentIdentities.forbidden',
+          'Your roles do not let you read agent identities. You need the right to manage or approve them.',
+        )}
       />
       {creating ? (
         <AgentIdentityCreateDialog

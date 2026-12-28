@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -54,11 +53,11 @@ const destinationRefused = "DB action rule destination does not resolve to a per
 // Repository is the rule store (repos.DBActionRulesRepo).
 type Repository interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleRecord, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (repos.DBActionRuleRecord, error)
 	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleName, error)
-	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
-	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
-	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, configurationID objectids.ConfigurationID, dialect string) (repos.DBActionConfigurationTarget, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -94,7 +93,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	items, err := h.repo.List(r.Context(), projectID)
 	if err != nil {
 		h.fail(w, r, "list", err)
 		return
@@ -107,7 +106,7 @@ func (h *Handler) names(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListNames(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	items, err := h.repo.ListNames(r.Context(), projectID)
 	if err != nil {
 		h.fail(w, r, "list names", err)
 		return
@@ -124,7 +123,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	record, err := h.repo.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID)
+	record, err := h.repo.Get(r.Context(), projectID, ruleID)
 	if err != nil {
 		h.fail(w, r, "get", err)
 		return
@@ -137,11 +136,11 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), 0)
+	rule, _, actorID, target, ok := h.admit(w, r, projectID, objectids.ObjectID{})
 	if !ok {
 		return
 	}
-	created, err := h.repo.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, rule, target)
+	created, err := h.repo.Create(r.Context(), projectID, actorID, rule, target)
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
@@ -159,11 +158,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), ruleID)
+	rule, revision, actorID, target, ok := h.admit(w, r, projectID, ruleID)
 	if !ok {
 		return
 	}
-	updated, err := h.repo.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID, actorID, rule, *revision, target)
+	updated, err := h.repo.Update(r.Context(), projectID, ruleID, actorID, rule, *revision, target)
 	if err != nil {
 		h.fail(w, r, "update", err)
 		return
@@ -176,36 +175,36 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 // zero value is meaningful (and marker_table, where omitted defaults on write
 // while explicit empty string is refused).
 type writeRequest struct {
-	Name            string  `json:"name"`
-	ConfigurationID *int32  `json:"configuration_id"`
-	Dialect         string  `json:"dialect"`
-	DatabaseName    string  `json:"database_name"`
-	Mode            string  `json:"mode"`
-	MarkerTable     *string `json:"marker_table"`
-	Enabled         *bool   `json:"enabled"`
-	Revision        *int64  `json:"revision"`
+	Name            string                     `json:"name"`
+	ConfigurationID *objectids.ConfigurationID `json:"configuration_id"`
+	Dialect         string                     `json:"dialect"`
+	DatabaseName    string                     `json:"database_name"`
+	Mode            string                     `json:"mode"`
+	MarkerTable     *string                    `json:"marker_table"`
+	Enabled         *bool                      `json:"enabled"`
+	Revision        *int64                     `json:"revision"`
 }
 
 // admit decodes, validates, checks configuration access, verifies project-scoped
 // rule existence for updates, and egress-checks the referenced SQL configuration's
 // host/port. Returns the validated target so Create/Update can verify inside the
 // FOR SHARE lock that no drift occurred.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID objectids.ObjectID) (dbaction.Rule, *int64, objectids.UserID, repos.DBActionConfigurationTarget, bool) {
 	var zeroTarget repos.DBActionConfigurationTarget
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
 	if !ok {
 		apierr.Write(w, apierr.Forbidden("a DB action rule write needs a user principal"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if h.guard == nil {
 		apierr.Write(w, apierr.BadRequest("this deployment cannot validate DB action rule destinations; contact an administrator"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	body, err := decode(w, r)
 	if err != nil {
 		apierr.Write(w, err)
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	for _, required := range []struct {
 		field   string
@@ -216,7 +215,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	} {
 		if required.missing {
 			apierr.Write(w, apierr.BadRequest("DB action rule "+required.field+" is required"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
 	markerTable := ""
@@ -236,41 +235,41 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	}
 	if rule.Mode == dbaction.ModeWrite && explicitEmptyMarker {
 		apierr.Write(w, apierr.BadRequest("DB action rule marker_table is required when mode is write"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	rule.Normalize()
 	if err := rule.Validate(); err != nil {
 		apierr.Write(w, ruleRefusal(err))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
-	if updateRuleID > 0 && (body.Revision == nil || *body.Revision <= 0) {
+	if updateRuleID.Valid() && (body.Revision == nil || *body.Revision <= 0) {
 		apierr.Write(w, apierr.BadRequest("DB action rule revision is required: send the revision you read"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
-	if rule.ConfigurationID > 0 {
+	if rule.ConfigurationID.Valid() {
 		if h.resolver == nil {
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
-		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
+		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, projectID.String())
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("a DB action rule referencing a configuration requires configuration access"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
-	if updateRuleID > 0 {
+	if updateRuleID.Valid() {
 		// Verify rule existence in this project before touching configuration
 		// lookup or egress DNS so cross-project and nonexistent rule updates
 		// answer the same 404 without probing external destinations.
 		if _, err := h.repo.Get(r.Context(), projectID, updateRuleID); err != nil {
 			h.fail(w, r, "update", err)
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
 	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID, actorID, rule.ConfigurationID, rule.Dialect)
 	if err != nil {
 		h.fail(w, r, "lookup configuration", err)
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if err := h.guard.ValidateHostPort(r.Context(), target.Host, target.Port); err != nil {
 		// Never echo the resolved host or IP: prevents turning rule writes into
@@ -280,7 +279,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		} else {
 			h.fail(w, r, "check destination", err)
 		}
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	return rule, body.Revision, actorID, target, true
 }
@@ -313,12 +312,12 @@ func ruleRefusal(err error) error {
 	return apierr.BadRequest("DB action rule is invalid")
 }
 
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.repo == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "DB action rules are not available on this deployment")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, ok := positiveID(chi.URLParam(r, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
 		apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 	}
@@ -326,17 +325,12 @@ func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) 
 }
 
 // ruleIDFrom answers a malformed id exactly as a missing rule.
-func ruleIDFrom(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	ruleID, ok := positiveID(chi.URLParam(r, "ruleID"))
+func ruleIDFrom(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	ruleID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "ruleID"))
 	if !ok {
 		apierr.Write(w, apierr.NotFound(repos.ErrDBActionRuleNotFound.Error()))
 	}
 	return ruleID, ok
-}
-
-func positiveID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == value
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string, err error) {
@@ -361,7 +355,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string,
 
 func annotate(ctx context.Context, record repos.DBActionRuleRecord) {
 	id, projectID := record.ID, record.ProjectID
-	audit.Annotate(ctx, audit.Annotation{EntityType: AuditEntityType, EntityID: &id, EntityName: record.Name, ProjectID: &projectID})
+	audit.Annotate(ctx, audit.Annotation{EntityType: AuditEntityType, EntityGUID: audit.GUID(id), EntityName: record.Name, ProjectID: &projectID})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

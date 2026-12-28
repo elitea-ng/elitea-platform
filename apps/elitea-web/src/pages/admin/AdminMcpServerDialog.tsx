@@ -354,7 +354,7 @@ function McpSecretFields({
       )
     : t(
         'pages.admin.mcpServers.dialog.secretNew',
-        'Sealed into the platform vault. It is never returned by any endpoint.',
+        'Stored encrypted. Never shown again.',
       );
   return (
     <>

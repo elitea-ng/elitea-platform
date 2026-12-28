@@ -9,10 +9,11 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -22,7 +23,7 @@ import (
 
 type vaultChanges struct {
 	mu     sync.Mutex
-	vaults []int64
+	vaults []objectids.ProjectID
 }
 
 func (*vaultChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
@@ -30,15 +31,15 @@ func (*vaultChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 func (v *vaultChanges) VaultChanged(_ context.Context, ownerProjectID objectids.ProjectID) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.vaults = append(v.vaults, ownerProjectID.Int64())
+	v.vaults = append(v.vaults, ownerProjectID)
 }
 
 func (*vaultChanges) ModelsChanged(context.Context, objectids.ProjectID) {}
 
-func (v *vaultChanges) seen() []int64 {
+func (v *vaultChanges) seen() []objectids.ProjectID {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return append([]int64(nil), v.vaults...)
+	return append([]objectids.ProjectID(nil), v.vaults...)
 }
 
 func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
@@ -50,7 +51,7 @@ func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 		projectprovisioning.WithCredentialChanges(changes))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Vault Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vault Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -74,7 +75,7 @@ func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
 	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
 	}
-	if got := changes.seen(); len(got) != 1 || objectids.ProjectIDFromInt64(got[0]) != projectID {
-		t.Fatalf("announced %v, want the vault of project %d once", got, projectID)
+	if got := changes.seen(); len(got) != 1 || got[0] != projectID {
+		t.Fatalf("announced %v, want the vault of project %s once", got, projectID)
 	}
 }

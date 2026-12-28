@@ -29,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -61,7 +62,7 @@ func (a acceptEveryToken) ValidateToken(context.Context, string) (auth.User, err
 
 func absentValidatorConfig() apimw.AuthConfig {
 	return apimw.AuthConfig{
-		Validator:     acceptEveryToken{user: auth.User{ID: "7", UserID: "7", AuthType: "user"}},
+		Validator:     acceptEveryToken{user: auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "user"}},
 		SessionSecret: absentValidatorSessionSecret,
 		// PrincipalValidator is deliberately absent. That is the deployment
 		// shape under test.
@@ -87,7 +88,7 @@ func refusedWithoutReachingHandler(t *testing.T, decorate func(*http.Request)) (
 func TestAnAbsentPrincipalValidatorRefusesASessionCookie(t *testing.T) {
 	// The sharpest case: an HMAC-valid cookie with no database read behind it.
 	cookie := sessionCookieFor(t, map[string]any{
-		"uid": 7,
+		"uid": "00000000-0000-0000-0000-000000000007",
 		"exp": float64(time.Now().Add(time.Hour).Unix()),
 	})
 
@@ -131,7 +132,7 @@ func TestAnAbsentPrincipalValidatorRefusesABearerToken(t *testing.T) {
 
 func TestAnAbsentPrincipalValidatorRefusesAFormSession(t *testing.T) {
 	status, reached := refusedWithoutReachingHandler(t, func(r *http.Request) {
-		authtest.SignIn(r, "7")
+		authtest.SignIn(r, "00000000-0000-0000-0000-000000000007")
 	})
 
 	if reached {
@@ -146,7 +147,7 @@ func TestAnAbsentPrincipalValidatorRefusesAFormSession(t *testing.T) {
 // Without this, "refuse everything" would pass all four tests above.
 func TestEveryPathStillAuthenticatesWhenTheValidatorIsPresent(t *testing.T) {
 	cookie := sessionCookieFor(t, map[string]any{
-		"uid": 7,
+		"uid": "00000000-0000-0000-0000-000000000007",
 		"exp": float64(time.Now().Add(time.Hour).Unix()),
 	})
 
@@ -156,7 +157,7 @@ func TestEveryPathStillAuthenticatesWhenTheValidatorIsPresent(t *testing.T) {
 		},
 		"api key":      func(r *http.Request) { r.Header.Set("X-API-Key", "a-valid-key") },
 		"bearer":       func(r *http.Request) { r.Header.Set("Authorization", "Bearer a-valid-token") },
-		"form session": func(r *http.Request) { authtest.SignIn(r, "7") },
+		"form session": func(r *http.Request) { authtest.SignIn(r, "00000000-0000-0000-0000-000000000007") },
 	}
 
 	for name, decorate := range cases {

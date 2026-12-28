@@ -61,7 +61,7 @@ export const getListWebhooksResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    project_id: faker.string.uuid(),
     url: faker.string.alpha({ length: { min: 10, max: 20 } }),
     events: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -77,7 +77,7 @@ export const getListWebhooksResponseMock = (
 
 export const getCreateWebhookResponseMock = (): WebhookWithSecret => ({
   id: "6f1c1d2e-7a1b-4c39-9d0e-2b6a5c4d3e21",
-  project_id: "1",
+  project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
   url: "https://hooks.example.com/elitea",
   events: ["conversation.created"],
   has_secret: true,
@@ -91,7 +91,7 @@ export const getGetWebhookResponseMock = (
   overrideResponse: Partial<Extract<Webhook, object>> = {},
 ): Webhook => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   events: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
@@ -108,7 +108,7 @@ export const getUpdateWebhookResponseMock = (
   overrideResponse: Partial<Extract<Webhook, object>> = {},
 ): Webhook => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   events: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
@@ -123,7 +123,7 @@ export const getUpdateWebhookResponseMock = (
 
 export const getRotateWebhookSecretResponseMock = (): WebhookWithSecret => ({
   id: "6f1c1d2e-7a1b-4c39-9d0e-2b6a5c4d3e21",
-  project_id: "1",
+  project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
   url: "https://hooks.example.com/elitea",
   events: ["conversation.created"],
   has_secret: true,
@@ -142,7 +142,7 @@ export const getListWebhookDeliveriesResponseMock = (
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     webhook_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    project_id: faker.string.uuid(),
     event: faker.string.alpha({ length: { min: 10, max: 20 } }),
     status: faker.helpers.arrayElement([
       "pending",
@@ -175,7 +175,7 @@ export const getRedeliverWebhookDeliveryResponseMock = (
 ): WebhookDelivery => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   webhook_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   event: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement([
     "pending",

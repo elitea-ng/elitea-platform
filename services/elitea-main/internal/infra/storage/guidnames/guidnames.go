@@ -31,7 +31,9 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -40,7 +42,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -86,6 +87,8 @@ type Set struct {
 
 	pendingGrace time.Duration
 	pageSize     int32
+
+	ignored sync.Once
 }
 
 // NewSet answers an empty set.
@@ -108,6 +111,23 @@ func storeName(cfg storage.Config) string {
 // the setting off and no copies from an earlier setting it returns inner itself.
 func (s *Set) Wrap(ctx context.Context, inner storage.ObjectStore, cfg storage.Config) (storage.ObjectStore, error) {
 	name := storeName(cfg)
+	if converted, err := Converted(ctx, s.pool); err != nil {
+		return nil, fmt.Errorf("guid copies: read the project table: %w", err)
+	} else if converted {
+		// The switch is done: the objects under the GUID are the live files, the
+		// project's number is gone, and the old names are only removed by
+		// RemoveOldNames, which works on the raw store. An operator is told to set
+		// copy before the upgrade, so the upgraded server starts with it: the
+		// setting is ignored, and the mode goes to off so that no pass starts.
+		if s.mode != ModeOff {
+			s.ignored.Do(func() {
+				s.logger.WarnContext(ctx, "guid copies: the switch to GUIDs is done and the setting is ignored: remove it",
+					"setting", ModeEnv, "value", string(s.mode))
+			})
+			s.mode = ModeOff
+		}
+		return inner, nil
+	}
 	wrapped := &store{ObjectStore: inner, set: s, name: name, keyPrefix: cfg.KeyPrefix, countRunes: cfg.Backend == "azure"}
 	if s.mode == ModeOff {
 		var copies bool
@@ -130,6 +150,19 @@ ON CONFLICT (store) DO UPDATE SET mode = EXCLUDED.mode, updated_at = clock_times
 	}
 	s.stores = append(s.stores, wrapped)
 	return wrapped, nil
+}
+
+// Converted reports whether the switch to GUIDs has run: centry.project.id is a
+// uuid then, and no project has a number any more.
+func Converted(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var kind string
+	err := pool.QueryRow(ctx, `
+SELECT COALESCE((SELECT data_type FROM information_schema.columns
+                  WHERE table_schema = 'centry' AND table_name = 'project' AND column_name = 'id'), '')`).Scan(&kind)
+	if err != nil {
+		return false, err
+	}
+	return kind == "uuid", nil
 }
 
 func isUndefinedTable(err error) bool {
@@ -207,7 +240,7 @@ func (s *store) write(ctx context.Context, ref storage.ObjectRef, do func() (sto
 	if !ok || s.set.mode != ModeCopy {
 		return do()
 	}
-	marks, err := s.mark(ctx, objectids.ProjectIDFromInt64(projectID), []string{ref.InProject().Key()}, true)
+	marks, err := s.mark(ctx, projectID, []string{ref.InProject().Key()}, true)
 	if err != nil {
 		return storage.ObjectInfo{}, err
 	}
@@ -238,7 +271,7 @@ func (s *store) write(ctx context.Context, ref storage.ObjectRef, do func() (sto
 
 func (s *store) PresignPut(ctx context.Context, ref storage.ObjectRef, ttl time.Duration, opts storage.PutOptions) (string, error) {
 	if projectID, ok := projectOf(ref); ok && s.set.mode == ModeCopy {
-		if err := s.expectUpload(ctx, objectids.ProjectIDFromInt64(projectID), ttl); err != nil {
+		if err := s.expectUpload(ctx, projectID, ttl); err != nil {
 			return "", err
 		}
 	}
@@ -261,7 +294,7 @@ func (s *store) Delete(ctx context.Context, ref storage.ObjectRef) error {
 // failed: the caller repeats the delete, and so does the background copy.
 func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (storage.BatchResult, error) {
 	type group struct {
-		projectID objectids.ProjectID
+		projectID int64
 		refs      []storage.ObjectRef
 	}
 	groups := map[string]*group{}
@@ -270,7 +303,7 @@ func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 		one, ok := groups[ref.ProjectID()]
 		if !ok {
 			projectID, _ := projectOf(ref)
-			one = &group{projectID: objectids.ProjectIDFromInt64(projectID)}
+			one = &group{projectID: projectID}
 			groups[ref.ProjectID()] = one
 			order = append(order, ref.ProjectID())
 		}
@@ -290,7 +323,7 @@ func (s *store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 }
 
 // deleteOf deletes objects of one project, or of the platform (project 0).
-func (s *store) deleteOf(ctx context.Context, projectID objectids.ProjectID, refs []storage.ObjectRef) (storage.BatchResult, error) {
+func (s *store) deleteOf(ctx context.Context, projectID int64, refs []storage.ObjectRef) (storage.BatchResult, error) {
 	names := make([]string, len(refs))
 	for i, ref := range refs {
 		names[i] = ref.InProject().Key()
@@ -381,14 +414,14 @@ func (s *store) deleteOf(ctx context.Context, projectID objectids.ProjectID, ref
 
 // mark is one object of a project and the revision of its row.
 type mark struct {
-	projectID objectids.ProjectID
+	projectID int64
 	guid      uuid.UUID
 	name      string // inside the project: b/<bucket>/o/<key>
 	revision  int64
 }
 
 func (m mark) old() storage.ObjectRef {
-	project, _ := storage.NewProjectRef(fmt.Sprint(m.projectID))
+	project, _ := storage.NewPreSwitchProjectRef(fmt.Sprint(m.projectID))
 	return project.Named(m.name)
 }
 
@@ -400,8 +433,9 @@ func projectOf(ref storage.ObjectRef) (int64, bool) {
 	if ref.ProjectID() == storage.PlatformScopeID {
 		return 0, false
 	}
-	var id int64
-	if _, err := fmt.Sscan(ref.ProjectID(), &id); err != nil {
+	// A whole number and nothing else: Sscan reads "31c3ce65-..." as 31.
+	id, err := strconv.ParseInt(ref.ProjectID(), 10, 64)
+	if err != nil || strconv.FormatInt(id, 10) != ref.ProjectID() {
 		return 0, false
 	}
 	return id, true
@@ -411,7 +445,7 @@ func projectOf(ref storage.ObjectRef) (int64, bool) {
 // answers none for a project that has no GUID. A deleted project still has the
 // one its copies are under. Without create it marks only for a project that has
 // copies.
-func (s *store) mark(ctx context.Context, projectID objectids.ProjectID, names []string, create bool) ([]mark, error) {
+func (s *store) mark(ctx context.Context, projectID int64, names []string, create bool) ([]mark, error) {
 	rows, err := s.set.pool.Query(ctx, `
 WITH project AS (
     SELECT COALESCE((SELECT uuid FROM centry.project WHERE id = $2),
@@ -472,7 +506,7 @@ RETURNING c.name`, s.name, marks[0].projectID, names, revisions)
 
 // expectUpload records until when a client can store bytes this process does not
 // see.
-func (s *store) expectUpload(ctx context.Context, projectID objectids.ProjectID, ttl time.Duration) error {
+func (s *store) expectUpload(ctx context.Context, projectID int64, ttl time.Duration) error {
 	if _, err := s.set.pool.Exec(ctx, `
 INSERT INTO elitea_storage.guid_projects AS p (store, project_id, guid, uploads_until)
 SELECT $1, $2::bigint, uuid, clock_timestamp() + $3::interval FROM centry.project WHERE id = $2::bigint
@@ -635,7 +669,7 @@ func (s *store) duplicate(ctx context.Context, m mark) (storage.ObjectInfo, erro
 	return info, err
 }
 
-func (s *store) rows(ctx context.Context, projectID objectids.ProjectID, names []string) (map[string]row, error) {
+func (s *store) rows(ctx context.Context, projectID int64, names []string) (map[string]row, error) {
 	found, err := s.set.pool.Query(ctx, `
 SELECT name, revision, pending, marked_at, source_etag, COALESCE(source_modified, 'epoch'), copy_etag
   FROM elitea_storage.guid_copies WHERE store = $1 AND project_id = $2 AND name = ANY($3::text[])`, s.name, projectID, names)

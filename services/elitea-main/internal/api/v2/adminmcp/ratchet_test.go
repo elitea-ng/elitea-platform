@@ -63,6 +63,13 @@ func realCatalogue(t *testing.T) *Tools {
 		all = append(all, tool)
 	}
 	all = append(all, BudgetTools(BudgetDeps{})...)
+	all = append(all, OnboardTools(OnboardDeps{})...)
+	all = append(all, AccessTools(AccessDeps{})...)
+	all = append(all, SSOTools(SSODeps{})...)
+	all = append(all, ConfigTools(ConfigDeps{})...)
+	all = append(all, BrandingEmailTools(BrandingEmailDeps{})...)
+	all = append(all, UserTools(UserDeps{})...)
+	all = append(all, ProviderTools(ProviderDeps{})...)
 	tools, err := NewTools(all...)
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +117,7 @@ func TestANewAdminRouteFailsTheRatchetUntilItIsDecided(t *testing.T) {
 	for _, entry := range parseNotExposed(t) {
 		listed[entry.route] = true
 	}
-	const route = "POST /api/v2/admin/a_new_admin_route"
+	const route = "POST /api/v2/console/a_new_admin_route"
 	surface := append(slices.Clone(adminaccess.AdministrationSurface()), route)
 	problems := undecided(surface, reached, listed)
 	if len(problems) != 1 || !strings.Contains(problems[0], route) {
@@ -177,7 +184,7 @@ func TestReachedRoutesAreDerivedFromTheTools(t *testing.T) {
 	}
 	// A tool that names a route that is not METHOD /api/v2/... is refused.
 	bad := testTool("bad", "admin:platform:read", func(context.Context, auth.User, json.RawMessage) (any, error) { return nil, nil })
-	bad.Reaches = []string{"/api/v2/admin/console"}
+	bad.Reaches = []string{"/api/v2/console/capabilities"}
 	if _, err := NewTools(bad); err == nil {
 		t.Error("a reached route without its method was accepted")
 	}

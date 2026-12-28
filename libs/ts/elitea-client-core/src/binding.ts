@@ -3,7 +3,7 @@
  *
  * One file format, shared with the other coding clients:
  *
- *     { "version": 1, "project_id": 42 }
+ *     { "version": 1, "project_id": "254d24d7-d582-43db-8eba-218657890e39" }
  *
  * The file is untrusted input. A repository that someone else wrote can hold
  * any text in it, so it is read only after Pi trusts the project, it names a
@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { ApiError } from "./api.ts";
 import { prepareDestination, writeStreamTo } from "./safe-fs.ts";
 import { Readable } from "node:stream";
-import { isObjectId, parseObjectId, type ObjectId } from "./ids.ts";
+import { isOldNumberId, parseObjectId, type ObjectId } from "./ids.ts";
 
 /** The code of an error that is about the flag or the binding file, so the footer can tell it from a failing server. */
 export const OVERRIDE_CODE = "project_override";
@@ -57,8 +57,14 @@ export function parseBinding(text: string): ObjectId {
   const record = value as Record<string, unknown>;
   if (record.version !== 1) throw unusable('must have "version": 1');
   const id = record.project_id;
-  const parsed = isObjectId(id) ? parseObjectId(id) : null;
-  if (parsed === null) throw unusable('"project_id" must be a project id: a positive whole number or a GUID');
+  const parsed = parseObjectId(id);
+  if (parsed === null) {
+    throw unusable(
+      isOldNumberId(id)
+        ? '"project_id" is an old project number, which the platform no longer accepts. Choose the project again and write its GUID (the project id) there'
+        : '"project_id" must be a project id (a GUID)',
+    );
+  }
   return parsed;
 }
 

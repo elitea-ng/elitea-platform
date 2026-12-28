@@ -294,10 +294,10 @@ func TestCleanDatabaseGrantsEveryRemainingPermission(t *testing.T) {
 // An admin of a Go-provisioned project resolves every default-mode string, so
 // every one of those gates admits them.
 func TestAnAdminPassesEveryDefaultModeGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3861, "admin", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for surface, grants := range defaultModeSurfaces {
 		for _, grant := range grants {
@@ -315,7 +315,7 @@ func TestAnAdminPassesEveryDefaultModeGate(t *testing.T) {
 // operator at each of these gates, and the operator could not grant their way
 // out: the admin write APIs are themselves gated on strings in this list.
 func TestAnAdministrationAdminPassesEveryAdminPanelGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 1, "admin")
 
 	resolution := resolveAdministrationModeFor(t, pool, "1")
@@ -336,10 +336,10 @@ func TestAnAdministrationAdminPassesEveryAdminPanelGate(t *testing.T) {
 // rest, in ONE resolution. A migration that granted a write string too widely
 // fails here, and a migration that granted nothing fails the entitled half.
 func TestAViewerIsRefusedTheRestrictedGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3862, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for surface, grants := range defaultModeSurfaces {
 		for _, grant := range grants {
@@ -362,7 +362,7 @@ func TestAViewerIsRefusedTheRestrictedGates(t *testing.T) {
 // 0060 seeds an administration `viewer` role and grants it nothing. 0082 keeps
 // it that way. So the operator's panel refuses a viewer at every gate.
 func TestAnAdministrationViewerIsRefusedEveryAdminPanelGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedAdministrationRole(t, pool, 2, "viewer")
 
 	resolution := resolveAdministrationModeFor(t, pool, "2")
@@ -381,16 +381,16 @@ func TestAnAdministrationViewerIsRefusedEveryAdminPanelGate(t *testing.T) {
 // project roles, so a non-member has no row to fall back from. This is what
 // keeps 40 central grants from becoming a leak across projects.
 func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (386, 'out@example.com', 'Out')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'out@example.com', 'Out')`, seededID(pool, 386)); err != nil {
 		t.Fatalf("seed the non-member: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "386", "1")
+	resolution := resolveDefaultModeFor(t, pool, "386", projectOne)
 	if len(resolution.Permissions) != 0 {
 		t.Fatalf("a non-member resolves %v, want nothing", resolution.Permissions)
 	}
@@ -404,18 +404,18 @@ func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
 // end-to-end stack, so these migrations cannot change what an existing
 // deployment's members may do.
 func TestAProjectWithItsOwnGrantsIsRefusedEveryGate(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	roleID := seedRoleMembership(t, pool, 3863, "admin", 1)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.something.else')`, roleID); err != nil {
 		t.Fatalf("seed the per-project grant: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 	if !slices.Equal(resolution.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions = %v, want only the project's own grant; the central fallback must "+
 			"not apply to a project that carries per-project rows", resolution.Permissions)
@@ -472,7 +472,7 @@ func resolveAdministrationModeFor(t *testing.T, pool *pgxpool.Pool, userID strin
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
 		ctx,
-		auth.User{ID: userID, UserID: userID, CredentialKind: auth.CredentialKindSession},
+		auth.User{ID: seededUserText(pool, userID), UserID: seededUserText(pool, userID), CredentialKind: auth.CredentialKindSession},
 		auth.PermissionModeAdministration,
 		"",
 	)
@@ -503,13 +503,13 @@ func seedAdministrationRole(t *testing.T, pool *pgxpool.Pool, userID int, roleNa
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES ($1, $2, 'Administration caller')
-ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
+ON CONFLICT (id) DO NOTHING`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed the administration caller: %v", err)
 	}
 
-	var roleID int
+	var roleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__role WHERE name = $1 AND mode = 'administration'`,
+		`SELECT id::text FROM public.auth_core__role WHERE name = $1 AND mode = 'administration'`,
 		roleName).Scan(&roleID); err != nil {
 		t.Fatalf("find the administration %q role: %v.\n"+
 			"  001_initial.sql seeds the four administration roles; without them the admin panel "+
@@ -517,7 +517,7 @@ ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
 	}
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ($1, $2)
-ON CONFLICT (user_id, role_id) DO NOTHING`, userID, roleID); err != nil {
+ON CONFLICT (user_id, role_id) DO NOTHING`, seededID(pool, userID), roleID); err != nil {
 		t.Fatalf("assign the administration %q role: %v", roleName, err)
 	}
 }

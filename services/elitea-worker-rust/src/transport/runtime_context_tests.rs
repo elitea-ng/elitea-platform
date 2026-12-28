@@ -1,3 +1,4 @@
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::future::pending;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,7 +10,7 @@ use super::runtime_context::{
     AgentMemoryForgetRequest, AgentMemoryRecallRequest, AgentMemoryRememberRequest,
     ArtifactDeleteRequest, ArtifactListRequest, ArtifactReadRequest, ArtifactWriteRequest,
     ProposeAgentProfile, ProposeAgentRequest, ProposeAgentSeed, RuntimeContextClient,
-    RuntimeContextConfig, RuntimeContextError,
+    RuntimeContextConfig, RuntimeContextError, WebhookGrantUseRequest,
 };
 use crate::agents::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 use crate::protocol::control::test_runtime_context_authority;
@@ -53,21 +54,26 @@ fn config(deadline: Duration, max_response_bytes: usize) -> RuntimeContextConfig
     }
 }
 
-fn body(project_id: u64, token: &str) -> String {
+/// The canonical GUID text of test object number `n`.
+fn guid_text(n: u128) -> String {
+    format!("00000000-0000-0000-0000-{n:012}")
+}
+
+fn body(project_id: u128, token: &str) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": project_id,
+        "project_id": guid_text(project_id),
         "token": token,
     })
     .to_string()
 }
 
-fn application_body(project_id: u64, application_id: u64, version_id: u64) -> String {
+fn application_body(project_id: u128, application_id: u128, version_id: u128) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": project_id,
-        "application_id": application_id,
-        "version_id": version_id,
+        "project_id": guid_text(project_id),
+        "application_id": guid_text(application_id),
+        "version_id": guid_text(version_id),
         "version_details": {
             "agent_type": "agent",
             "instructions": "Use the configured tools.",
@@ -138,13 +144,18 @@ async fn authorized_claim_redeems_under_its_scope_and_claim_metadata() {
         .await
         .expect("claim-scoped runtime context");
 
-    assert_eq!(context.project_id(), 17);
+    assert_eq!(context.project_id(), ProjectId::from_test_number(17));
     assert_eq!(context.token(), TOKEN);
     assert_eq!(
         *captured.lock().expect("captured call"),
         [expected_call(
             "elitea-client-token",
-            &["workspace", "browser", "internal-run-token"]
+            &[
+                "workspace",
+                "browser",
+                "internal-run-token",
+                "console-assistant-grant"
+            ]
         )]
     );
 }
@@ -156,12 +167,22 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
     let authority = test_runtime_context_authority();
 
     let resolved = client
-        .load_application_version(&authority, 31, 41)
+        .load_application_version(
+            &authority,
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .expect("claim-bound child version");
 
-    assert_eq!(resolved.application_id(), 31);
-    assert_eq!(resolved.version_id(), 41);
+    assert_eq!(
+        resolved.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        resolved.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert!(resolved.saved_agent_fingerprint().is_none());
     assert_eq!(
         resolved
@@ -172,7 +193,10 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
     );
     assert_eq!(
         *captured.lock().expect("captured call"),
-        [expected_call("applications/31/versions/41", &[])]
+        [expected_call(
+            "applications/00000000-0000-0000-0000-000000000031/versions/00000000-0000-0000-0000-000000000041",
+            &[]
+        )]
     );
 }
 
@@ -180,7 +204,7 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
 async fn runtime_context_parses_valid_internal_run_token_and_rejects_malformed() {
     let valid_raw = serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
         "internal_run_token": "eio1.payload.sig"
     })
@@ -200,7 +224,7 @@ async fn runtime_context_parses_valid_internal_run_token_and_rejects_malformed()
 
     let invalid_raw = serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
         "internal_run_token": "not-an-eio1-token"
     })
@@ -225,12 +249,22 @@ async fn saved_agent_fingerprint_uses_only_the_authenticated_top_level_digest() 
         serde_json::json!({"frozen_definition_sha256":"34".repeat(32)});
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     let fingerprint = loaded.saved_agent_fingerprint().unwrap();
-    assert_eq!(fingerprint.application_id(), 31);
-    assert_eq!(fingerprint.version_id(), 41);
+    assert_eq!(
+        fingerprint.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        fingerprint.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert_eq!(fingerprint.definition_digest(), [0x12; 32]);
 }
 
@@ -242,7 +276,11 @@ async fn legacy_response_cannot_mint_fingerprint_from_editable_version_metadata(
         serde_json::json!({"frozen_definition_sha256":"34".repeat(32)});
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     assert!(loaded.saved_agent_fingerprint().is_none());
@@ -269,7 +307,11 @@ async fn present_saved_agent_fingerprint_requires_exact_lowercase_hex() {
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         assert!(matches!(
             client
-                .load_application_version(&test_runtime_context_authority(), 31, 41)
+                .load_application_version(
+                    &test_runtime_context_authority(),
+                    ApplicationId::from_test_number(31),
+                    ApplicationVersionId::from_test_number(41)
+                )
                 .await,
             Err(RuntimeContextError::InvalidResponse(_))
         ));
@@ -288,7 +330,11 @@ async fn saved_agent_fingerprint_preserves_opaque_digest_across_credential_redem
         ]);
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         let loaded = client
-            .load_application_version(&test_runtime_context_authority(), 31, 41)
+            .load_application_version(
+                &test_runtime_context_authority(),
+                ApplicationId::from_test_number(31),
+                ApplicationVersionId::from_test_number(41),
+            )
             .await
             .unwrap();
         observed.push(loaded.saved_agent_fingerprint().unwrap());
@@ -305,7 +351,11 @@ async fn saved_agent_fingerprint_keeps_claim_bound_identity_validation() {
         let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
         assert!(matches!(
             client
-                .load_application_version(&test_runtime_context_authority(), 31, 41)
+                .load_application_version(
+                    &test_runtime_context_authority(),
+                    ApplicationId::from_test_number(31),
+                    ApplicationVersionId::from_test_number(41)
+                )
                 .await,
             Err(RuntimeContextError::AuthorizationFailed(_))
         ));
@@ -319,9 +369,9 @@ async fn saved_agent_fingerprint_accepts_the_main_public_definition_vector() {
     struct Fixture {
         schema_version: String,
         domain_utf8: String,
-        project_id: u64,
-        application_id: u64,
-        version_id: u64,
+        project_id: String,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         frozen_pre_redemption_json: String,
         frozen_pre_redemption_length: usize,
         frozen_definition_sha256: String,
@@ -337,7 +387,7 @@ async fn saved_agent_fingerprint_accepts_the_main_public_definition_vector() {
     );
     assert_eq!(
         fixture.domain_utf8,
-        "elitea.runtime.application-definition.v1\0"
+        "elitea.runtime.application-definition.v2\0"
     );
     assert_eq!(
         fixture.frozen_pre_redemption_json.len(),
@@ -363,14 +413,20 @@ async fn saved_agent_fingerprint_accepts_the_main_public_definition_vector() {
         .await
         .unwrap();
     let fingerprint = loaded.saved_agent_fingerprint().unwrap();
-    assert_eq!(fingerprint.application_id(), 31);
-    assert_eq!(fingerprint.version_id(), 41);
+    assert_eq!(
+        fingerprint.application_id(),
+        ApplicationId::from_test_number(31)
+    );
+    assert_eq!(
+        fingerprint.version_id(),
+        ApplicationVersionId::from_test_number(41)
+    );
     assert_eq!(
         fingerprint.definition_digest(),
         [
-            0x31, 0xe7, 0xaf, 0xf6, 0xb7, 0x02, 0x37, 0x5b, 0x6e, 0xac, 0xa2, 0x4b, 0x12, 0x4c,
-            0xf4, 0x65, 0xff, 0x9b, 0x9c, 0x58, 0x77, 0x56, 0xb6, 0x55, 0xe5, 0x3b, 0x82, 0x56,
-            0x34, 0x23, 0x95, 0xd5,
+            0x78, 0xf8, 0xb1, 0x27, 0x10, 0xe9, 0xd9, 0x4c, 0xbd, 0xbe, 0x52, 0x83, 0xeb, 0x6d,
+            0xc2, 0x39, 0x92, 0xb1, 0xe0, 0x77, 0x31, 0x4c, 0x47, 0x91, 0xb3, 0xa7, 0x47, 0x58,
+            0x64, 0xaf, 0x9f, 0x8d,
         ]
     );
 }
@@ -381,7 +437,11 @@ async fn syntactically_valid_zero_definition_digest_remains_opaque() {
     raw["frozen_definition_sha256"] = serde_json::json!("0".repeat(64));
     let (client, _) = fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
     let loaded = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -397,7 +457,16 @@ async fn syntactically_valid_zero_definition_digest_remains_opaque() {
 async fn child_identity_and_materialized_response_are_exact_and_bounded() {
     let authority = test_runtime_context_authority();
     let raw = application_body(17, 31, 41);
-    for (application_id, version_id) in [(0, 41), (31, 0)] {
+    for (application_id, version_id) in [
+        (
+            ApplicationId::default(),
+            ApplicationVersionId::from_test_number(41),
+        ),
+        (
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::default(),
+        ),
+    ] {
         let (client, captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
             client
@@ -412,12 +481,12 @@ async fn child_identity_and_materialized_response_are_exact_and_bounded() {
         application_body(18, 31, 41),
         application_body(17, 32, 41),
         application_body(17, 31, 42),
-        r#"{"schema_version":"elitea.runtime.application-version.v1","project_id":17,"application_id":31,"version_id":41,"version_details":{},"extra":true}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017","application_id": "00000000-0000-0000-0000-000000000031","version_id": "00000000-0000-0000-0000-000000000041","version_details":{},"extra":true}"#.to_owned(),
     ] {
         let (client, _) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
             client
-                .load_application_version(&authority, 31, 41)
+                .load_application_version(&authority, ApplicationId::from_test_number(31), ApplicationVersionId::from_test_number(41))
                 .await
                 .is_err()
         );
@@ -442,7 +511,11 @@ async fn a_deleted_nested_application_version_is_terminal_and_not_retryable() {
     );
 
     let Err(error) = client
-        .load_application_version(&test_runtime_context_authority(), 31, 41)
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
         .await
     else {
         panic!("a nested application version main no longer has must fail")
@@ -523,11 +596,11 @@ async fn response_documents_are_bounded() {
 #[tokio::test(flavor = "current_thread")]
 async fn unique_schema_project_and_secret_shape_are_authoritative() {
     for raw in [
-        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"project_id":17,"token":"fixture"}"#.to_owned(),
-        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"fixture","extra":true}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture"}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture","extra":true}"#.to_owned(),
         body(18, TOKEN),
         body(17, "bad\ncredential"),
-        r#"{"schema_version":"wrong","project_id":17,"token":"fixture"}"#.to_owned(),
+        r#"{"schema_version":"wrong","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture"}"#.to_owned(),
     ] {
         let (client, _) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
@@ -647,10 +720,10 @@ fn runtime_context_failures_preserve_terminal_taxonomy() {
 // The `artifact` toolkit family's four calls (#906)
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn artifact_read_body(project_id: u64, content: &str, over_limit: bool) -> String {
+fn artifact_read_body(project_id: u128, content: &str, over_limit: bool) -> String {
     serde_json::json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": project_id,
+        "project_id": guid_text(project_id),
         "bucket": "agent-artifacts",
         "name": "reports/one.txt",
         "media_type": "text/plain",
@@ -671,7 +744,7 @@ fn artifact_read_body(project_id: u64, content: &str, over_limit: bool) -> Strin
 async fn artifact_operations_use_one_claim_bound_call_each() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.artifact-list.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "files": [{
             "name": "reports/one.txt",
@@ -778,7 +851,7 @@ async fn an_artifact_read_that_contradicts_its_own_verdict_is_refused() {
 async fn an_artifact_write_for_another_project_is_refused() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.artifact-write.v1",
-        "project_id": 18,
+        "project_id": "00000000-0000-0000-0000-000000000018",
         "bucket": "agent-artifacts",
         "name": "reports/one.txt",
         "media_type": "text/plain",
@@ -887,7 +960,7 @@ async fn propose_agent_is_bounded_by_its_own_ceiling() {
 async fn agent_memory_calls_carry_the_entry_under_the_claim() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-remember.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entry_id": "42",
         "status": "pending",
     })
@@ -924,7 +997,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-recall.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entries": [{"entry_id": "42", "kind": "fact", "content": "The repo uses pnpm.", "pinned": false}],
     })
     .to_string();
@@ -951,7 +1024,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-forget.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "forgotten": true,
     })
     .to_string();
@@ -983,7 +1056,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-remember.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entry_id": "99",
         "status": "pending",
     })
@@ -997,8 +1070,8 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
                 content: "Nested note.".to_owned(),
                 about_user: false,
                 from_tool_output: false,
-                target_application_id: Some(77),
-                target_version_id: Some(88),
+                target_application_id: Some(ApplicationId::from_test_number(77)),
+                target_version_id: Some(ApplicationVersionId::from_test_number(88)),
             },
         )
         .await
@@ -1006,8 +1079,14 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
     {
         let captured = captured.lock().expect("captured");
         let body: serde_json::Value = serde_json::from_slice(&captured[0].body).unwrap();
-        assert_eq!(body["target_application_id"], 77);
-        assert_eq!(body["target_version_id"], 88);
+        assert_eq!(
+            body["target_application_id"],
+            ApplicationId::from_test_number(77).to_string()
+        );
+        assert_eq!(
+            body["target_version_id"],
+            ApplicationVersionId::from_test_number(88).to_string()
+        );
     }
 
     // Old Main with DisallowUnknownFields answers InvalidArgument; client
@@ -1026,8 +1105,8 @@ async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
             &AgentMemoryRecallRequest {
                 query: "note".to_owned(),
                 limit: 5,
-                target_application_id: Some(77),
-                target_version_id: Some(88),
+                target_application_id: Some(ApplicationId::from_test_number(77)),
+                target_version_id: Some(ApplicationVersionId::from_test_number(88)),
             },
         )
         .await
@@ -1048,8 +1127,8 @@ async fn agent_memory_answers_are_checked_and_refusals_are_terminal() {
         target_version_id: None,
     };
     for raw in [
-        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-forget.v1", "project_id": 18, "forgotten": true}),
-        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-recall.v1", "project_id": 17, "forgotten": true}),
+        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-forget.v1", "project_id": "00000000-0000-0000-0000-000000000018", "forgotten": true}),
+        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-recall.v1", "project_id": "00000000-0000-0000-0000-000000000017", "forgotten": true}),
     ] {
         let (client, _captured) =
             fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);
@@ -1468,4 +1547,97 @@ async fn register_saved_child_scope_validates_bounds_and_scope_ref_fail_closed()
             .unwrap_err(),
         HttpActionRpcError::PolicyDenied
     );
+}
+
+fn webhook_grant_request() -> WebhookGrantUseRequest {
+    WebhookGrantUseRequest {
+        interrupt_id: "webhook_grant_call-1".to_owned(),
+        toolkit_name: "github".to_owned(),
+        toolkit_type: "github".to_owned(),
+        tool_name: "create_issue".to_owned(),
+        argument_digest: format!("sha256:{}", "a".repeat(64)),
+        target: "acme/service".to_owned(),
+    }
+}
+
+/// ADR-0069 decision 14.2a: one claim-bound call for one granted call, the
+/// call in the request and the answer read strictly.
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_grant_check_is_one_claim_bound_call_and_reads_the_answer() {
+    for (allowed, reason) in [(true, ""), (false, "limit_reached")] {
+        let raw = serde_json::json!({
+            "schema_version": "elitea.runtime.webhook-grant-use.v1",
+            "allowed": allowed,
+            "reason": reason,
+        })
+        .to_string();
+        let (client, captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
+        let answer = client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await
+            .expect("an answer");
+        assert_eq!((answer.allowed, answer.reason.as_str()), (allowed, reason));
+        let calls = captured.lock().expect("captured call");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].route, "webhook-grants/use");
+        let sent: serde_json::Value = serde_json::from_slice(&calls[0].body).expect("a JSON body");
+        assert_eq!(sent["tool_name"], "create_issue");
+        assert_eq!(sent["target"], "acme/service");
+        assert_eq!(sent["interrupt_id"], "webhook_grant_call-1");
+    }
+}
+
+/// An answer that does not read, a refusal and a timeout are errors, and an
+/// error is never a yes: the caller asks a person.
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_grant_check_that_fails_is_an_error_never_a_yes() {
+    let wrong_schema = serde_json::json!({
+        "schema_version": "elitea.runtime.other.v1", "allowed": true,
+    })
+    .to_string();
+    let extra_field = serde_json::json!({
+        "schema_version": "elitea.runtime.webhook-grant-use.v1", "allowed": true, "grant": "x",
+    })
+    .to_string();
+    for raw in [
+        "not json",
+        wrong_schema.as_str(),
+        extra_field.as_str(),
+        "{}",
+    ] {
+        let (client, _) = fake_client(ok(raw), Duration::from_secs(1), 32 * 1_024);
+        let result = client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await;
+        assert!(
+            matches!(result, Err(RuntimeContextError::InvalidResponse(_))),
+            "{raw}"
+        );
+    }
+    let (client, _) = fake_client(
+        Err(Status::unimplemented("UseWebhookGrant")),
+        Duration::from_secs(1),
+        32 * 1_024,
+    );
+    assert!(
+        client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await
+            .is_err()
+    );
+    let client = RuntimeContextClient::with_rpc(
+        Routes(FakeRpc {
+            captured: Arc::new(Mutex::new(Vec::new())),
+            reply: Mutex::new(None),
+            hangs: true,
+        }),
+        config(Duration::from_millis(20), 32 * 1_024),
+    )
+    .expect("runtime-context client");
+    assert!(matches!(
+        client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await,
+        Err(RuntimeContextError::Timeout(_))
+    ));
 }

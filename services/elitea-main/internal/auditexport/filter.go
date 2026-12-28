@@ -47,7 +47,7 @@ type Filter struct {
 	Categories []string
 	// Projects admits only events of these tenant projects; empty is every
 	// project and the platform partition.
-	Projects []int64
+	Projects []objectids.ProjectID
 	// Types admits signals of these types whatever MinSeverity and
 	// Categories say. A type of OptInSignalTypes reaches the sink only when
 	// named here.
@@ -58,10 +58,13 @@ type Filter struct {
 	// Project scopes the filter to one tenant project (a project sink,
 	// E4.13a): an event of any other tenant, and an event without one, is
 	// refused before anything else is read, a checkpoint, a chain link and
-	// a floor type included. 0 is no scope (a platform sink). The relay
-	// sets it from the sink record's project_id (ScopedFilter), whatever
-	// the stored filter says.
-	Project int64
+	// a floor type included. Scoped turns the scope on and Project is the
+	// project; a scope whose Project is not usable admits nothing. Not
+	// Scoped is no scope (a platform sink). The relay sets both from the
+	// sink record's project_id (ScopedFilter), whatever the stored filter
+	// says.
+	Project objectids.ProjectID
+	Scoped  bool
 }
 
 // OptInSignalTypes are signal types a persisted filter admits only when
@@ -76,10 +79,10 @@ const DefaultMinSeverity = securitysignal.SeverityLow
 // signal, a chain checkpoint and a chain link are always admitted: the
 // rule reads the event type first and the filter second.
 func (f Filter) Admits(e Event) bool {
-	if f.Project != 0 && (e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != f.Project) {
+	if f.Scoped && !e.Tenant.InProject(f.Project) {
 		// A project sink receives its own project's events only: the
-		// platform partition (tenant 0), another project and an event
-		// without a tenant never pass, whatever kind of event it is.
+		// platform partition, another project and an event without a
+		// tenant never pass, whatever kind of event it is.
 		return false
 	}
 	if e.EventType == EventTypeCheckpoint || e.EventType == EventTypeChainLink {
@@ -91,7 +94,7 @@ func (f Filter) Admits(e Event) bool {
 	if len(f.Sources) > 0 && !slices.Contains(f.Sources, e.Source) {
 		return false
 	}
-	if len(f.Projects) > 0 && (e.Tenant.ProjectID == nil || !slices.Contains(f.Projects, e.Tenant.ProjectID.Int64())) {
+	if len(f.Projects) > 0 && (e.Tenant.ProjectID == nil || !slices.Contains(f.Projects, *e.Tenant.ProjectID)) {
 		return false
 	}
 	if e.Signal == nil {
@@ -143,19 +146,20 @@ const ownPartitionSQL = `(k.origin <> 'project' OR c.partition_key = '' OR c.par
 
 // sinkScopeColumns read a sink record's scope (alias k), in the order of
 // SinkScope.
-const sinkScopeColumns = `k.origin, coalesce(k.project_id, 0)`
+const sinkScopeColumns = `k.origin, coalesce(k.project_id, '00000000-0000-0000-0000-000000000000'::uuid)`
 
-// Project is the project a sink is scoped to, 0 for a platform sink. A
-// record of origin project without a usable project id is scoped to -1,
-// which no event carries: it receives nothing.
-func (s SinkScope) Project() int64 {
-	if s.Origin != SinkOriginProject {
-		return 0
+// Scoped reports whether the sink is a project sink. A record of origin
+// project without a usable project id is scoped to a project no event
+// carries: it receives nothing.
+func (s SinkScope) Scoped() bool { return s.Origin == SinkOriginProject }
+
+// Project is the project a sink is scoped to, the zero id for a platform sink
+// and for a project record without a usable project id.
+func (s SinkScope) Project() objectids.ProjectID {
+	if !s.Scoped() || !s.ProjectID.Valid() {
+		return objectids.ProjectID{}
 	}
-	if !s.ProjectID.Valid() {
-		return -1
-	}
-	return s.ProjectID.Int64()
+	return s.ProjectID
 }
 
 // ScopedFilter is the filter the relay applies to a stored record: its
@@ -164,8 +168,8 @@ func (s SinkScope) Project() int64 {
 // sink's project, whatever a row written by hand says.
 func ScopedFilter(stored StoredFilter, scope SinkScope) Filter {
 	f := FilterOf(stored)
-	if p := scope.Project(); p != 0 {
-		f.Project = p
+	if scope.Scoped() {
+		f.Project, f.Scoped = scope.Project(), true
 		f.Projects = nil
 	}
 	return f
@@ -176,7 +180,7 @@ type StoredFilter struct {
 	Sources      []string
 	MinSeverity  string
 	Categories   []string
-	Projects     []int64
+	Projects     []objectids.ProjectID
 	Types        []string
 	ContentLevel string
 }
@@ -241,15 +245,26 @@ func CheckFilter(s *StoredFilter) error {
 		}
 	}
 	for _, p := range s.Projects {
-		if p <= 0 {
+		if !p.Valid() {
 			return definitionError("filter.projects must be project ids")
 		}
 	}
 	s.Sources = sortedUnique(s.Sources)
 	s.Categories = sortedUnique(s.Categories)
 	s.Types = sortedUnique(s.Types)
-	s.Projects = sortedUnique(s.Projects)
+	s.Projects = sortedUniqueProjects(s.Projects)
 	return nil
+}
+
+// sortedUniqueProjects is sortedUnique for project ids: by GUID bytes (the order
+// of a PostgreSQL uuid), nothing a person reads.
+func sortedUniqueProjects(in []objectids.ProjectID) []objectids.ProjectID {
+	if len(in) == 0 {
+		return nil
+	}
+	out := slices.Clone(in)
+	slices.SortFunc(out, objectids.Compare[objectids.ProjectID])
+	return slices.Compact(out)
 }
 
 func sortedUnique[T cmp.Ordered](in []T) []T {

@@ -120,7 +120,7 @@ export interface ModelForm {
    */
   readonly shareScope: ShareScope;
   /** Read only for `projects`, and cleared by the submit for every other scope. */
-  readonly sharedWith: readonly number[];
+  readonly sharedWith: readonly string[];
 }
 
 /** One stored boolean, or the registry default when the row carries none. */

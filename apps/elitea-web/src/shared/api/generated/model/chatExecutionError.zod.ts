@@ -85,7 +85,7 @@ export const ChatExecutionError = zod
         "Client contract 1.123. With `execution_suspended`, the key of the scope (the project or agent id, or the toolkit type); absent for the platform scope.",
       ),
     suspension_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "Client contract 1.123. With `execution_suspended`, the id of the suspension.",

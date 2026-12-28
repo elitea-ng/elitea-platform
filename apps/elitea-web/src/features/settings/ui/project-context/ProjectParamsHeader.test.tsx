@@ -28,7 +28,7 @@ const EDIT_LABEL = 'Edit the project icon';
 function renderHeader(canEdit: boolean): void {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/elitea_core/project_info/prompt_lib/1/project-info`, () =>
+    http.get(`${BASE}/elitea_core/project_info/prompt_lib/00000001-0000-4000-8001-000000000000/project-info`, () =>
       HttpResponse.json({ name: 'Demo', icon_meta: null, teammates_count: 3 }),
     ),
   );
@@ -40,7 +40,7 @@ function renderHeader(canEdit: boolean): void {
     <>
       {wrap(
         <ProjectParamsHeader
-          projectId="1"
+          projectId={'00000001-0000-4000-8001-000000000000'}
           projectName="Demo"
           canEdit={canEdit}
           onIconChange={vi.fn()}
@@ -80,7 +80,7 @@ describe('ProjectParamsHeader', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let requests = 0;
     server.use(
-      http.get(`${BASE}/elitea_core/project_info/prompt_lib/1/project-info`, () => {
+      http.get(`${BASE}/elitea_core/project_info/prompt_lib/00000001-0000-4000-8001-000000000000/project-info`, () => {
         requests += 1;
         return HttpResponse.json(
           { error: 'project info is not available on this deployment', code: 'project_info_not_available' },
@@ -91,7 +91,7 @@ describe('ProjectParamsHeader', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={queryClient}>
-        <ProjectParamsHeader projectId="1" projectName="Demo" canEdit={false} onIconChange={vi.fn()} />
+        <ProjectParamsHeader projectId={'00000001-0000-4000-8001-000000000000'} projectName="Demo" canEdit={false} onIconChange={vi.fn()} />
       </QueryClientProvider>,
     );
 

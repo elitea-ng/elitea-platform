@@ -112,7 +112,7 @@ func writeWebhookNotice(ctx context.Context, tx pgx.Tx, notice ElevationNotice, 
 INSERT INTO elitea_auth.admin_access_notices
     (kind, channel, elevation_id, recipient_user_id, recipient_email, actor_user_id, detail,
      created_at, next_attempt_at)
-VALUES ($1, '`+NoticeChannelWebhook+`', $2, NULL, '', NULLIF($3::bigint, 0), $4::jsonb, $5, $5)`,
+VALUES ($1, '`+NoticeChannelWebhook+`', $2, NULL, '', NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $4::jsonb, $5, $5)`,
 		string(notice.Kind), notice.Elevation.ID, notice.ActorUserID, detail, at)
 	if err != nil {
 		return 0, fmt.Errorf("write the webhook notice: %w", err)

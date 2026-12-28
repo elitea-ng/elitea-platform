@@ -32,7 +32,7 @@ afterEach(() => {
 describe('AnalyticsUsers', () => {
   it('renders the table with user rows once the list resolves', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ user_id: 'u1', email: 'bob@example.com', run_count: 6, last_active_at: '2026-07-22T00:00:00Z' }],
         }),
@@ -40,7 +40,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -54,13 +54,13 @@ describe('AnalyticsUsers', () => {
   // headers and the count label are asserted absent too.
   it('shows the load error and NO table when the list query fails', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ detail: 'analytics: no data source' }, { status: 500 }),
       ),
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -76,7 +76,7 @@ describe('AnalyticsUsers', () => {
   // Control: without it, an always-erroring component would look correct.
   it('still renders the table with its headers and count when the list query succeeds', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ user_id: 'u1', email: 'bob@example.com', run_count: 6, last_active_at: '2026-07-22T00:00:00Z' }],
         }),
@@ -84,7 +84,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText, getByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -104,10 +104,10 @@ describe('AnalyticsUsers', () => {
   // would strand them there.
   it('keeps the drill-down (and its Back route) usable when the LIST query fails', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ detail: 'analytics: no data source' }, { status: 500 }),
       ),
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ entity_name: '', kpis: {}, agents: [], tools: [], daily_usage: [] }),
       ),
     );
@@ -115,7 +115,7 @@ describe('AnalyticsUsers', () => {
     let backToSourceCalls = 0;
     const { findByRole, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
         initialUserId="u1"
@@ -140,7 +140,7 @@ describe('AnalyticsUsers', () => {
    */
   it('renders real figures in every column, with no dash placeholders left', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             {
@@ -156,7 +156,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText, getByText, queryAllByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -173,7 +173,7 @@ describe('AnalyticsUsers', () => {
   /** A display name, when the identity join produced one, beats the email. */
   it('prefers the display name over the email', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             {
@@ -190,7 +190,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -206,7 +206,7 @@ describe('AnalyticsUsers', () => {
    */
   it('falls back to the user id when the identity join produced nothing', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             {
@@ -222,7 +222,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -232,7 +232,7 @@ describe('AnalyticsUsers', () => {
 
   it('filters rows client-side to the selected date range using last_active_at (the date-picker-is-inert defect fix)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             // Inside RANGE (2026-07-20..2026-07-27).
@@ -247,7 +247,7 @@ describe('AnalyticsUsers', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -261,12 +261,12 @@ describe('AnalyticsUsers', () => {
 
   it('drills into AnalyticsUserDetailed sending user_id, and clicking Back returns to the list', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ user_id: 'u1', email: 'bob@example.com', run_count: 6, last_active_at: '2026-07-22T00:00:00Z' }],
         }),
       ),
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         expect(new URL(request.url).searchParams.get('user_id')).toBe('u1');
         return HttpResponse.json({ entity_name: '', kpis: {}, agents: [], tools: [], daily_usage: [] });
       }),
@@ -274,7 +274,7 @@ describe('AnalyticsUsers', () => {
     const user = userEvent.setup();
     const { findByText, findByRole, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -288,8 +288,8 @@ describe('AnalyticsUsers', () => {
 
   it('routes "Back" to onBackToSource instead of the local list when opened via initialUserId (cross-tab navigation)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ entity_name: '', kpis: {}, agents: [], tools: [], daily_usage: [] }),
       ),
     );
@@ -297,7 +297,7 @@ describe('AnalyticsUsers', () => {
     let backToSourceCalls = 0;
     const { findByRole } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
         initialUserId="u1"
@@ -322,7 +322,7 @@ describe('AnalyticsUsers truncation', () => {
    */
   it('says the list is a top-N when the server reports it cut one', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           truncated: true,
           items: [
@@ -339,7 +339,7 @@ describe('AnalyticsUsers truncation', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -350,7 +350,7 @@ describe('AnalyticsUsers truncation', () => {
 
   it('reports a plain count when the list is complete', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           truncated: false,
           items: [
@@ -367,7 +367,7 @@ describe('AnalyticsUsers truncation', () => {
     );
     const { findByText, queryByText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,
@@ -379,7 +379,7 @@ describe('AnalyticsUsers truncation', () => {
   /** Search matches what the column DISPLAYS, not only the email. */
   it('finds a member by their display name', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           truncated: false,
           items: [
@@ -404,7 +404,7 @@ describe('AnalyticsUsers truncation', () => {
     );
     const { findByText, queryByText, findByPlaceholderText } = renderScreen(
       <AnalyticsUsers
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         dateFrom={RANGE.dateFrom}
         dateTo={RANGE.dateTo}
       />,

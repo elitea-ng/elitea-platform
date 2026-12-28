@@ -1,0 +1,42 @@
+{
+ "properties": {
+  "apiVersion": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "metadata": {
+   "type": "object"
+  },
+  "spec": {
+   "properties": {
+    "redirectToHttps": {
+     "properties": {
+      "enabled": {
+       "default": false,
+       "type": "boolean"
+      },
+      "responseCodeName": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "enabled"
+     ],
+     "type": "object",
+     "additionalProperties": false
+    },
+    "sslPolicy": {
+     "type": "string"
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
+  "status": {
+   "type": "object"
+  }
+ },
+ "type": "object"
+}

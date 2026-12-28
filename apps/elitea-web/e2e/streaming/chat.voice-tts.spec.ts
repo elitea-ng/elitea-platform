@@ -54,8 +54,8 @@ import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
 import { ensureChatPanelExpanded, PIPELINE_STARTER_TEMPLATE } from '../fixtures/pipelines';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
 /** What the page-side stub records, read back with `ttsState`. */
@@ -542,7 +542,7 @@ test('the pipeline editor test chat offers a working Read out on its answer', as
   // the chat persona works inside its OWN personal project (#290), and the
   // create POST's URL is the only place that project id is published.
   const created = page.waitForResponse(
-    (r) => /\/elitea_core\/applications\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
+    (r) => /\/elitea_core\/applications\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
     { timeout: 30_000 },
   );
   await page.goto(`${BASE_URL}/app/pipelines/create`);
@@ -552,11 +552,11 @@ test('the pipeline editor test chat offers a working Read out on its answer', as
   await page.getByTestId('pipeline-save-button').click();
   const createResponse = await created;
   expect(createResponse.status(), `the pipeline must be created: ${(await createResponse.text()).slice(0, 300)}`).toBe(201);
-  const projectId = /\/prompt_lib\/(\d+)$/.exec(new URL(createResponse.url()).pathname)?.[1] ?? '';
+  const projectId = /\/prompt_lib\/([0-9a-f-]{36})$/.exec(new URL(createResponse.url()).pathname)?.[1] ?? '';
   const body = (await createResponse.json()) as { id?: string; version_details?: { id?: string; name?: string } };
   const pipelineId = String(body.id ?? '');
   const versionId = String(body.version_details?.id ?? '');
-  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
 
   try {
     // The starter graph, written by version PUT — the YAML pane is a CodeMirror

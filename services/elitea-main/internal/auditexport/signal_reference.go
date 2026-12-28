@@ -54,11 +54,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -197,9 +198,11 @@ func signalRowID(e Event) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
+// projectOf is the project of an event: the zero value for the platform and for
+// an event that names none.
 func projectOf(e Event) objectids.ProjectID {
 	if e.Tenant.ProjectID == nil {
-		return 0
+		return objectids.ProjectID{}
 	}
 	return *e.Tenant.ProjectID
 }
@@ -288,7 +291,7 @@ func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel stri
 			return err
 		}
 		ceiling = read
-		if scope.Project() != 0 {
+		if scope.Scoped() {
 			project, err := projectSinkContentCeiling(ctx, r.db)
 			if err != nil {
 				return err

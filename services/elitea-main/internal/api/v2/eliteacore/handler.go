@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -50,7 +51,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -209,14 +209,25 @@ type Handler struct {
 	// transaction that attaches or detaches it (ADR-0044 amendment 1). Nil
 	// leaves attachments as they were.
 	delegation DelegationGrantHook
+	// The setup step of a team import (team_setup.go). Each is optional.
+	importDelegations       ImportDelegations
+	importTierSetter        ImportTierSetter
+	importToolkitDefs       toolkits.ToolkitSettingsDefinitionSource
+	importSettingsValidator toolkits.ToolkitSettingsValidator
 	// runCaps refuses an imported agent's meta.run_caps above the platform's
 	// cap for a new agent's tier (import_validation.go, ADR-0041 decision 3).
 	// Nil checks the caps' shape only.
 	runCaps *workerruncaps.Checker
+	// memoryAuto limits meta.memory.write auto to the agent's tier on the
+	// plan and apply routes of an agent file. Nil checks nothing more.
+	memoryAuto MemoryAutoGate
 
 	// importModels is the model catalogue an import pins each agent's model
 	// against (issue 3143, import_model.go); nil stores the file's settings.
 	importModels ImportModelCatalog
+	// webhookGrants says which webhooks of a version hold an active grant
+	// (agentfile_bindings.go); nil reads the grants table when it exists.
+	webhookGrants WebhookGrantReader
 }
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
@@ -268,7 +279,7 @@ func eventEmitterPresent(emitter EventEmitter) bool {
 // It is deliberately NOT the stronger claim "enforcement is on". Enforcement
 // additionally needs GATEWAY_NATS_URL, and the gateway reports that itself
 // through `GET /governance/status`, proxied at
-// `GET /api/v2/admin/gateway/status`. Folding that into this flag would make an
+// `GET /api/v2/console/gateway/status`. Folding that into this flag would make an
 // unreachable gateway hide a Usage tab whose accumulator history is still
 // perfectly readable from PostgreSQL — a network fault silently removing a
 // screenful of real data. The admin Budgets page reads the status route
@@ -367,7 +378,7 @@ type DelegatedAuthToolkitSettingsResolver interface {
 	ResolveDelegatedAuthToolkitSettings(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		objectids.ToolkitID,
 	) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error)
 }
@@ -467,7 +478,7 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 		if !schemaOK {
 			return
 		}
-		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' LIMIT 1`, s)
+		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' ORDER BY seq LIMIT 1`, s)
 		var data []byte
 		if err := h.pool.QueryRow(ctx, q).Scan(&data); err == nil && len(data) > 0 {
 			var dbSettings map[string]any
@@ -605,12 +616,14 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	// `environment_settings` row must not be able to tell a client that some
 	// OTHER project is the public one.
 	//
-	// A NUMBER, not a string. `p_{id}` schema names, `model_project_id` in
-	// llm_settings and the `project_id` in every entity_meta are numeric, and
-	// the one client-side comparison that matters is against a project id the
-	// SPA already holds as a string — one conversion at the edge is safer than
-	// two representations on the wire.
-	defaults["public_project_id"] = publicproject.ID()
+	// The GUID text, the form every project id has on the wire. A deployment
+	// with no public project sends null, never the nil GUID: the client reads
+	// null as "use the build-time copy", and the nil GUID would name a project.
+	if public := publicproject.ID(); public.Valid() {
+		defaults["public_project_id"] = public
+	} else {
+		defaults["public_project_id"] = nil
+	}
 	// The cost-budget switch, which gates Settings → Usage exactly as the
 	// reference's own platform_settings endpoint gated it
 	// (legacy/plugins/elitea_core/api/v2/platform_settings.py
@@ -829,7 +842,16 @@ func reservedProjectName(name string) bool {
 // Zero rows changed is not success. It is an unknown project (404), a
 // personal project (409), a reserved new name (400), or a no-op rename to the
 // same name (200).
-func (h *Handler) renameProject(ctx context.Context, w http.ResponseWriter, projectID, name string) bool {
+func (h *Handler) renameProject(ctx context.Context, w http.ResponseWriter, projectText, name string) bool {
+	projectID, known := objectids.Param[objectids.ProjectID](projectText)
+	if !known {
+		// A malformed id answers like a project nobody has (ADR-0068).
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error": "project not found",
+			"code":  "project_not_found",
+		})
+		return false
+	}
 	reserved := reservedProjectName(name)
 	if !reserved {
 		tag, err := h.pool.Exec(ctx, `
@@ -954,15 +976,15 @@ func (h *Handler) writeProjectIcon(
 	if !schemaOK {
 		return errors.New("invalid project id")
 	}
-	numericProjectID, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || numericProjectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, known := objectids.Param[objectids.ProjectID](projectID)
+	if !known {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return errors.New("invalid project id")
 	}
 
 	// json.Marshal of a map[string]any built above cannot fail.
 	data, _ := json.Marshal(map[string]any{"icon_meta": iconMeta})
-	title := fmt.Sprintf("project_icon_%d", numericProjectID)
+	title := "project_icon_" + project.String()
 
 	query := fmt.Sprintf(`
 		INSERT INTO %s.configuration
@@ -970,7 +992,7 @@ func (h *Handler) writeProjectIcon(
 		VALUES ($1, 'Project Icon', $2, 'project_icon', 'project_settings', $3, true, (NOW() AT TIME ZONE 'UTC'))
 		ON CONFLICT (elitea_title) DO UPDATE
 			SET data = EXCLUDED.data, updated_at = (NOW() AT TIME ZONE 'UTC')`, schema)
-	if _, err := h.pool.Exec(ctx, query, numericProjectID, title, data); err != nil {
+	if _, err := h.pool.Exec(ctx, query, project, title, data); err != nil {
 		slog.ErrorContext(ctx, "update project info: icon write failed", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"error": projectInfoWriteFailed,
@@ -1077,15 +1099,16 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	total := 0
 	provisional := []provisionalMember{}
 
-	if pidNum, err := strconv.Atoi(projectID); err == nil && pidNum > 0 {
-		provisional = h.provisionalMembers(ctx, objectids.ProjectIDFromInt64(int64(pidNum)))
-		_ = h.pool.QueryRow(ctx, usersCountQuery, pidNum, pattern).Scan(&total) // failure leaves total=0, which is safe
+	// A malformed project id lists nobody, like a GUID no project has.
+	if project, known := objectids.Param[objectids.ProjectID](projectID); known {
+		provisional = h.provisionalMembers(ctx, project)
+		_ = h.pool.QueryRow(ctx, usersCountQuery, project, pattern).Scan(&total) // failure leaves total=0, which is safe
 
-		rows, err := h.pool.Query(ctx, usersPageQuery, pidNum, limit, offset, pattern)
+		rows, err := h.pool.Query(ctx, usersPageQuery, project, limit, offset, pattern)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.UserID
 				var email, name string
 				var roles []string
 				if rows.Scan(&id, &email, &name, &roles) != nil {
@@ -1095,7 +1118,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 					roles = []string{"viewer"}
 				}
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "email": email, "name": name, "roles": roles,
+					"id": id, "email": email, "name": name, "roles": roles,
 				})
 			}
 		}
@@ -1110,18 +1133,18 @@ func (h *Handler) Roles(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 
-	if _, err := strconv.Atoi(projectID); err == nil {
-		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY id`
-		rows, err := h.pool.Query(ctx, q, projectID)
+	if project, known := objectids.Param[objectids.ProjectID](projectID); known {
+		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY seq`
+		rows, err := h.pool.Query(ctx, q, project)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.RoleID
 				var name string
 				if rows.Scan(&id, &name) != nil {
 					continue
 				}
-				items = append(items, map[string]any{"id": fmt.Sprintf("%d", id), "name": name})
+				items = append(items, map[string]any{"id": id, "name": name})
 			}
 		}
 	}
@@ -1152,7 +1175,7 @@ func (h *Handler) ChatConfig(w http.ResponseWriter, r *http.Request) {
 		SELECT elitea_title, type, data
 		FROM %s.configuration
 		WHERE section = 'llm' AND status_ok = true
-		ORDER BY created_at`, s)
+		ORDER BY created_at, seq`, s)
 
 	rows, err := h.pool.Query(ctx, q)
 
@@ -1203,28 +1226,34 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	project, known := objectids.Param[objectids.ProjectID](projectID)
+	if !known {
+		// A malformed project id lists nothing, like a GUID no project has.
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []map[string]any{}, "total": 0})
+		return
+	}
 	rows, err := h.pool.Query(ctx, `
-		SELECT id, uuid, is_seen, meta, event_type, created_at
+		SELECT id, is_seen, meta, event_type, created_at
 		FROM centry.notifications
 		WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2
-		ORDER BY created_at DESC
-		LIMIT 50`, projectID, user.ID)
+		ORDER BY created_at DESC, seq DESC
+		LIMIT 50`, project, user.ID)
 
 	items := make([]map[string]any, 0)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var id int
-			var uuid, eventType string
+			var id objectids.NotificationID
+			var eventType string
 			var isSeen bool
 			var meta []byte
 			// timestamptz since shared 0316: written in UTC, as before.
 			var createdAt time.Time
-			if rows.Scan(&id, &uuid, &isSeen, &meta, &eventType, &createdAt) == nil {
+			if rows.Scan(&id, &isSeen, &meta, &eventType, &createdAt) == nil {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "uuid": uuid, "is_seen": isSeen,
+					"id": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
@@ -1247,19 +1276,22 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 // leaves the key OUT of the meta bag, so the dashboard reports `null` — "this
 // platform does not know who published it" — rather than user 0, which reads
 // as a real account and belongs to nobody.
-func publishActorID(ctx context.Context, fallbackAuthorID int) (int64, bool) {
+func publishActorID(ctx context.Context, fallbackAuthorID objectids.UserID) (objectids.UserID, bool) {
 	if actor, ok := importPrincipalUserID(ctx); ok {
-		return actor.Int64(), true
+		return actor.ID(), true
 	}
-	if fallbackAuthorID > 0 {
-		return int64(fallbackAuthorID), true
+	if fallbackAuthorID.Valid() {
+		return fallbackAuthorID, true
 	}
-	return 0, false
+	return objectids.UserID{}, false
 }
 
 func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	versionID := chi.URLParam(r, "versionID")
+	// A project or version id that is not a GUID is the zero id: it matches no
+	// row and no whitelist entry, so it answers like a GUID nobody has.
+	project, _ := objectids.Param[objectids.ProjectID](projectID)
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	ctx := r.Context()
 
 	// The publishing guardrail, enforced.
@@ -1275,7 +1307,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// looked up. A refusal that arrives after validation leaks which version
 	// ids exist and whether their names collide, to a caller the platform has
 	// just decided may not publish at all.
-	if guard := h.publishGuardrail(ctx); !guard.allows(objectids.ProjectIDFromInt64(parseProjectID(projectID))) {
+	if guard := h.publishGuardrail(ctx); !guard.allows(project) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "publishing is blocked on this deployment",
 		})
@@ -1345,7 +1377,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 		var versionAppID objectids.ApplicationID
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 			`SELECT application_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&versionAppID); err == nil {
-			if err := h.governor.CheckDirectPublish(ctx, objectids.ProjectIDFromInt64(parseProjectID(projectID)), versionAppID); err != nil {
+			if err := h.governor.CheckDirectPublish(ctx, project, versionAppID); err != nil {
 				writeGovernanceError(ctx, w, err)
 				return
 			}
@@ -1382,7 +1414,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// approval of a change request locks in that order too, so the two
 	// publish paths cannot deadlock on one agent.
 	if h.governor != nil {
-		if err := h.governor.LockRegistryTx(ctx, tx, objectids.ProjectIDFromInt64(parseProjectID(projectID)), objectids.ApplicationIDFromInt64(int64(appID))); err != nil {
+		if err := h.governor.LockRegistryTx(ctx, tx, project, appID); err != nil {
 			writeGovernanceError(ctx, w, err)
 			return
 		}
@@ -1403,10 +1435,9 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// The change request of this direct publish, approved by the publisher
 	// alone, recorded in the same transaction for the audit trail.
 	if h.governor != nil {
-		source, _ := strconv.ParseInt(versionID, 10, 64)
 		if err := h.governor.RecordDirectPublishTx(ctx, tx, agentlifecycle.DirectPublish{
-			ProjectID: objectids.ProjectIDFromInt64(parseProjectID(projectID)), ApplicationID: objectids.ApplicationIDFromInt64(int64(appID)),
-			SourceVersionID: objectids.ApplicationVersionIDFromInt64(source), PublishedVersionID: objectids.ApplicationVersionIDFromInt64(int64(outcome.cloneID)),
+			ProjectID: project, ApplicationID: appID,
+			SourceVersionID: versionID, PublishedVersionID: outcome.cloneID,
 			ReleaseID: outcome.releaseID, VersionName: body.VersionName, Category: body.Category,
 			ActorID: releaseActorID(r),
 		}); err != nil {
@@ -1441,14 +1472,14 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 // the two halves of this function now agree on what an embedded copy is. A
 // reference whose version cannot be read leaves the application alone: an
 // orphaned copy costs storage, and the alternative costs somebody their agent.
-func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier, schema string, versionID string) {
+func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier, schema string, versionID objectids.ApplicationVersionID) {
 	refs, err := listApplicationToolReferences(ctx, q, schema, versionID)
 	if err != nil {
 		return
 	}
-	var embeddedAppIDs []string
+	var embeddedAppIDs []objectids.ApplicationID
 	for _, ref := range refs {
-		if ref.ApplicationID == "" || ref.VersionID == "" {
+		if ref.ApplicationID.IsZero() || ref.VersionID.IsZero() {
 			continue
 		}
 		var refStatus string
@@ -1481,10 +1512,10 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 		// `status = 'embedded'` is the discriminator because embedSubAgents
 		// writes exactly that status on every copy it makes, at every level, and
 		// nothing else does.
-		var eVerID string
+		var eVerID objectids.ApplicationVersionID
 		_ = q.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.application_versions WHERE application_id = $1 AND status = 'embedded' LIMIT 1`, schema), eAppID).Scan(&eVerID) // failure leaves eVerID empty, safe
-		if eVerID == "" {
+			`SELECT id FROM %s.application_versions WHERE application_id = $1 AND status = 'embedded' LIMIT 1`, schema), eAppID).Scan(&eVerID) // failure leaves eVerID zero, safe
+		if eVerID.IsZero() {
 			continue
 		}
 		// Recursively delete sub-agents of this embedded agent
@@ -1495,16 +1526,16 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 		versionRows, versionErr := q.Query(ctx, fmt.Sprintf(
 			`SELECT id FROM %s.application_versions WHERE application_id = $1`, schema), eAppID)
 		if versionErr == nil {
-			var embeddedVersionIDs []string
+			var embeddedVersionIDs []objectids.ApplicationVersionID
 			for versionRows.Next() {
-				var id string
+				var id objectids.ApplicationVersionID
 				if versionRows.Scan(&id) == nil {
 					embeddedVersionIDs = append(embeddedVersionIDs, id)
 				}
 			}
 			versionRows.Close()
 			for _, embeddedVersionID := range embeddedVersionIDs {
-				_, _ = deleteApplicationToolReferences(ctx, q, schema, embeddedVersionID, "", "")
+				_, _ = deleteApplicationToolReferences(ctx, q, schema, embeddedVersionID, objectids.ApplicationID{}, objectids.ApplicationVersionID{})
 			}
 		}
 		// The skill attachments of the embedded versions go with them, so the
@@ -1522,7 +1553,7 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.applications WHERE id = $1`, schema), eAppID)
 	}
 	// Clean up the sub-agent references on this version itself
-	_, _ = deleteApplicationToolReferences(ctx, q, schema, versionID, "", "")
+	_, _ = deleteApplicationToolReferences(ctx, q, schema, versionID, objectids.ApplicationID{}, objectids.ApplicationVersionID{})
 }
 
 // embedSubAgents clones application-type tools from sourceVersionID onto targetVersionID.
@@ -1536,22 +1567,22 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 //
 // It answers the skill-check findings of the skill texts the embed froze
 // (#3714), for the publish to refuse.
-func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID objectids.ApplicationVersionID) ([]map[string]any, error) {
+func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID objectids.ApplicationVersionID) ([]map[string]any, error) {
 	var findings []map[string]any
 	err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0, &findings)
 	return findings, err
 }
 
-func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID objectids.ApplicationVersionID, depth int, findings *[]map[string]any) error {
+func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID objectids.ApplicationVersionID, depth int, findings *[]map[string]any) error {
 	if depth > 5 {
 		return nil
 	}
 
 	// Look up the parent published app ID (the application that owns targetVersionID)
-	var parentAppID int
+	var parentAppID objectids.ApplicationID
 	if err := q.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id FROM %s.application_versions WHERE id = $1`, schema), targetVersionID).Scan(&parentAppID); err != nil {
-		return fmt.Errorf("read the parent of version %d: %w", targetVersionID, err)
+		return fmt.Errorf("read the parent of version %s: %w", targetVersionID, err)
 	}
 
 	refs, err := listApplicationToolReferences(ctx, q, schema, sourceVersionID)
@@ -1559,9 +1590,9 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		return fmt.Errorf("read the sub-agent references of version %s: %w", sourceVersionID, err)
 	}
 
-	ownerProjectID, err := strconv.Atoi(projectID)
-	if err != nil && len(refs) > 0 {
-		return fmt.Errorf("project id %q is not a number: %w", projectID, err)
+	ownerProjectID, known := objectids.Param[objectids.ProjectID](projectID)
+	if !known && len(refs) > 0 {
+		return fmt.Errorf("project id %q is not a project GUID", projectID)
 	}
 
 	for _, ref := range refs {
@@ -1582,7 +1613,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		}
 
 		// Clone the sub-agent application
-		var embeddedAppID int
+		var embeddedAppID objectids.ApplicationID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at)
 			SELECT name, description, owner_id, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
@@ -1597,7 +1628,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// projectID is the caller's validated project id. It is NOT recovered
 		// from schema: schema is a quoted identifier, so trimming the "p_"
 		// prefix off it would leave the quotes in source_project_id.
-		var embeddedVerID objectids.SkillVersionID
+		var embeddedVerID objectids.ApplicationVersionID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.application_versions
 				(application_id, name, status, author_id, llm_settings, instructions,
@@ -1615,8 +1646,8 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 				   now() AT TIME ZONE 'UTC'
 			FROM %s.application_versions WHERE id = $2
 			RETURNING id`, schema, schema),
-			embeddedAppID, ref.VersionID, ref.VersionID, ref.ApplicationID, projectID,
-			strconv.Itoa(parentAppID), strconv.Itoa(int(targetVersionID.Int64()))).Scan(&embeddedVerID); err != nil {
+			embeddedAppID, ref.VersionID, ref.VersionID.String(), ref.ApplicationID.String(), projectID,
+			parentAppID.String(), targetVersionID.String()).Scan(&embeddedVerID); err != nil {
 			return fmt.Errorf("clone sub-agent version %s: %w", ref.VersionID, err)
 		}
 
@@ -1634,11 +1665,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// to copy the attachment rows as they were (#406), so the embedded
 		// sub-agent pinned the author's editable skill versions and ran every
 		// later edit of them.
-		subVersionID, convErr := strconv.Atoi(ref.VersionID)
-		if convErr != nil {
-			return fmt.Errorf("sub-agent version id %q is not a number: %w", ref.VersionID, convErr)
-		}
-		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, objectids.ApplicationVersionIDFromInt64(int64(subVersionID)), objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)))
+		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, ref.VersionID, embeddedVerID)
 		if err != nil {
 			return fmt.Errorf("copy the skill attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
@@ -1651,22 +1678,22 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// Link the embedded copy onto the published version through the real
 		// pair of tables. The author is the embedded version's own author and
 		// the owner is the project, mirroring the attach path.
-		var embeddedAuthorID int
+		var embeddedAuthorID objectids.UserID
 		if err := q.QueryRow(ctx, fmt.Sprintf(
-			`SELECT COALESCE(author_id, 0) FROM %s.application_versions WHERE id = $1`, schema),
+			`SELECT COALESCE(author_id, '00000000-0000-0000-0000-000000000000'::uuid) FROM %s.application_versions WHERE id = $1`, schema),
 			embeddedVerID).Scan(&embeddedAuthorID); err != nil {
-			return fmt.Errorf("read embedded version %d: %w", embeddedVerID, err)
+			return fmt.Errorf("read embedded version %s: %w", embeddedVerID, err)
 		}
 		if err := insertApplicationToolReference(
 			ctx, q, schema, targetVersionID, ref.Name,
-			int64(embeddedAppID), objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)),
-			objectids.ProjectIDFromInt64(int64(ownerProjectID)), int64(embeddedAuthorID),
+			embeddedAppID, embeddedVerID,
+			ownerProjectID, embeddedAuthorID,
 		); err != nil {
-			return fmt.Errorf("link embedded version %d: %w", embeddedVerID, err)
+			return fmt.Errorf("link embedded version %s: %w", embeddedVerID, err)
 		}
 
 		// Recursively embed sub-agents of this sub-agent
-		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)), depth+1, findings); err != nil {
+		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1, findings); err != nil {
 			return err
 		}
 	}
@@ -1675,7 +1702,9 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 
 func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	versionID := chi.URLParam(r, "versionID")
+	// A version id that is not a GUID is the zero id: no row has it, so it
+	// answers 404 like a GUID nobody has.
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -1690,7 +1719,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// Check version exists and get meta
 	var status string
 	var metaStr string
-	var authorID *int
+	var authorID *objectids.UserID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT status, COALESCE(meta::text, '{}'), author_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&status, &metaStr, &authorID)
 	if err != nil {
@@ -1731,14 +1760,12 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 			return
 		}
-		if numericVersionID, convErr := strconv.Atoi(versionID); convErr == nil {
-			revertedVersionIDs = append(revertedVersionIDs, objectids.ApplicationVersionIDFromInt64(int64(numericVersionID)))
-		}
+		revertedVersionIDs = append(revertedVersionIDs, versionID)
 	case "draft":
 		// Unpublish via the source draft version: find all published clones and delete them
-		var appID int
+		var appID objectids.ApplicationID
 		_ = tx.QueryRow(ctx, fmt.Sprintf(
-			`SELECT application_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&appID) // failure leaves appID=0
+			`SELECT application_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&appID) // failure leaves appID zero
 		pubRows, err := tx.Query(ctx, fmt.Sprintf(
 			`SELECT id FROM %s.application_versions WHERE application_id = $1 AND status IN ('published','embedded') AND id != $2`, s), appID, versionID)
 		if err != nil {
@@ -1746,9 +1773,9 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 			return
 		}
-		var pubVerIDs []string
+		var pubVerIDs []objectids.ApplicationVersionID
 		for pubRows.Next() {
-			var pvid string
+			var pvid objectids.ApplicationVersionID
 			if pubRows.Scan(&pvid) != nil {
 				continue
 			}
@@ -1761,9 +1788,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, pvid := range pubVerIDs {
 			h.deleteEmbeddedSubAgents(ctx, tx, s, pvid)
-			if numericVersionID, convErr := strconv.Atoi(pvid); convErr == nil {
-				revertedVersionIDs = append(revertedVersionIDs, objectids.ApplicationVersionIDFromInt64(int64(numericVersionID)))
-			}
+			revertedVersionIDs = append(revertedVersionIDs, pvid)
 		}
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
 			`UPDATE %s.application_versions SET status = 'draft' WHERE application_id = $1 AND status IN ('published', 'embedded')`, s), appID); err != nil {
@@ -1783,7 +1808,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// keeps its digest; the Marketplace snapshot keeps its own copy of the
 	// text.
 	for _, revertedID := range revertedVersionIDs {
-		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, objectids.ApplicationVersionIDFromInt64(int64(revertedID))); err != nil {
+		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, revertedID); err != nil {
 			slog.ErrorContext(ctx, "unpublish: thaw the skill attachments", "schema", s, "version_id", revertedID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 			return
@@ -1828,7 +1853,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// wrote (issue 854). The reverted row used to keep its name, which
 	// spent the name for good.
 	for _, revertedID := range revertedVersionIDs {
-		h.releaseWithdrawnVersionName(ctx, s, strconv.Itoa(int(revertedID.Int64())))
+		h.releaseWithdrawnVersionName(ctx, s, revertedID)
 	}
 
 	if h.events != nil {
@@ -1910,7 +1935,7 @@ var genericPublishTags = map[string]bool{
 // a stable order. An unreadable association table answers an EMPTY list, which
 // the tags rules read as "no tags" — the same thing the count-based query it
 // replaced did on failure.
-func (h *Handler) versionTagNames(ctx context.Context, schema, versionID string) []string {
+func (h *Handler) versionTagNames(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) []string {
 	names := make([]string, 0)
 	if h.pool == nil || schema == "" {
 		return names
@@ -1989,14 +2014,14 @@ var semverPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
 // so a model call there is latency the publish waits for and throws away.
 // Only validate_for_publish, whose caller reads the recommendations, runs it.
 func (h *Handler) runPublishValidation(
-	ctx context.Context, s, projectID, callerID, versionID, versionName string, withAIStep bool,
+	ctx context.Context, s, projectID, callerID string, versionID objectids.ApplicationVersionID, versionName string, withAIStep bool,
 ) (map[string]any, int) {
 	criticalIssues := []map[string]any{}
 	warnings := []map[string]any{}
 	recommendations := []map[string]any{}
 
 	var vName, vStatus string
-	var appID int
+	var appID objectids.ApplicationID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id, name, status FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&appID, &vName, &vStatus)
 	if err != nil {
@@ -2070,8 +2095,8 @@ func (h *Handler) runPublishValidation(
 	// Collect sub-agent references
 	type subAgentInfo struct {
 		name      string
-		appID     string
-		versionID string
+		appID     objectids.ApplicationID
+		versionID objectids.ApplicationVersionID
 		appName   string
 		verName   string
 		agentType string
@@ -2092,30 +2117,28 @@ func (h *Handler) runPublishValidation(
 	// circular reference through agents OR pipelines, at most 3 agent levels.
 	// (This used to be its own walk that counted pipeline hops as levels and
 	// never looked inside a pipeline's Agent nodes.)
-	if numericVersionID, err := strconv.ParseInt(versionID, 10, 64); err == nil {
-		root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(appID)), VersionID: objectids.ApplicationVersionIDFromInt64(numericVersionID)}
-		err := applicationcomposition.Check(ctx, repos.NewCompositionSource(h.pool, s), root, nil)
-		if refusal := applicationcomposition.Refusal(err); refusal != nil {
-			return map[string]any{
-				"status": "FAIL",
-				"critical_issues": []map[string]any{{
-					"field":   "sub_agents",
-					"issue":   refusal.Message,
-					"source":  "deterministic",
-					"context": nil,
-					"fix":     "Remove or change the attachment named in the issue",
-				}},
-				"warnings":                []map[string]any{},
-				"recommendations":         []map[string]any{},
-				"summary":                 fmt.Sprintf("Validation FAIL for version %s", versionID),
-				"counts":                  map[string]any{"critical": 1, "warnings": 0, "suggestions": 0},
-				"ai_validation_available": false,
-				"validation_token":        nil,
-			}, http.StatusUnprocessableEntity
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "publish validation: composition check failed", "error", err)
-		}
+	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
+	err = applicationcomposition.Check(ctx, repos.NewCompositionSource(h.pool, s), root, nil)
+	if refusal := applicationcomposition.Refusal(err); refusal != nil {
+		return map[string]any{
+			"status": "FAIL",
+			"critical_issues": []map[string]any{{
+				"field":   "sub_agents",
+				"issue":   refusal.Message,
+				"source":  "deterministic",
+				"context": nil,
+				"fix":     "Remove or change the attachment named in the issue",
+			}},
+			"warnings":                []map[string]any{},
+			"recommendations":         []map[string]any{},
+			"summary":                 fmt.Sprintf("Validation FAIL for version %s", versionID),
+			"counts":                  map[string]any{"critical": 1, "warnings": 0, "suggestions": 0},
+			"ai_validation_available": false,
+			"validation_token":        nil,
+		}, http.StatusUnprocessableEntity
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "publish validation: composition check failed", "error", err)
 	}
 
 	// Load version details for content validation
@@ -2140,7 +2163,7 @@ func (h *Handler) runPublishValidation(
 	// Placeholder text and secret-shaped values in the instructions and in
 	// every attached skill's content — issue 3534 (publish_content_checks.go).
 	criticalIssues = append(criticalIssues, instructionsContentFindings(instructions, "")...)
-	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID, "")...)
+	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID.String(), "")...)
 
 	// No conversation starters
 	if len(starters) == 0 {
@@ -2223,9 +2246,9 @@ func (h *Handler) runPublishValidation(
 		}
 
 		// Recursively validate sub-agents (skip pipelines)
-		contentChecked := map[string]bool{}
-		var validateSubAgents func(verID string, depth int)
-		validateSubAgents = func(verID string, depth int) {
+		contentChecked := map[objectids.ApplicationVersionID]bool{}
+		var validateSubAgents func(verID objectids.ApplicationVersionID, depth int)
+		validateSubAgents = func(verID objectids.ApplicationVersionID, depth int) {
 			if depth > 5 {
 				return
 			}
@@ -2260,7 +2283,7 @@ func (h *Handler) runPublishValidation(
 				if !contentChecked[ref.VersionID] {
 					contentChecked[ref.VersionID] = true
 					criticalIssues = append(criticalIssues, instructionsContentFindings(saInstr, saContext)...)
-					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID, saContext)...)
+					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID.String(), saContext)...)
 				}
 
 				// Sub-agent Description — #912: a placeholder-text description is a
@@ -2436,7 +2459,7 @@ func (h *Handler) runPublishValidation(
 		aiAvailable bool
 	)
 	if withAIStep {
-		aiFindings, aiAvailable = h.runPublishAIValidation(ctx, s, projectID, callerID, versionID)
+		aiFindings, aiAvailable = h.runPublishAIValidation(ctx, s, projectID, callerID, versionID.String())
 	}
 	recommendations = append(recommendations, aiFindings...)
 
@@ -2456,7 +2479,7 @@ func (h *Handler) runPublishValidation(
 
 // versionModelName is the model_name of a version's llm_settings, or "" when
 // it names none.
-func (h *Handler) versionModelName(ctx context.Context, schema, versionID string) string {
+func (h *Handler) versionModelName(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) string {
 	var raw *string
 	_ = h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw) // failure leaves nil, safe
 	if raw == nil {
@@ -2470,7 +2493,8 @@ func (h *Handler) versionModelName(ctx context.Context, schema, versionID string
 
 func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	versionID := chi.URLParam(r, "versionID")
+	// A version id that is not a GUID is the zero id and finds no version.
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -2527,8 +2551,9 @@ func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) VersionValidator(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	applicationID := chi.URLParam(r, "applicationID")
-	versionID := chi.URLParam(r, "versionID")
+	// An id that is not a GUID is the zero id and finds nothing.
+	applicationID, _ := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -2552,14 +2577,16 @@ func (h *Handler) VersionValidator(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors, "definition_errors": definitionErrors})
 }
 
-func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request, ctx context.Context, applicationID string) {
+func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request, ctx context.Context, applicationText string) {
+	// An id that is not a GUID is the zero id and finds no application.
+	applicationID, _ := objectids.Param[objectids.ApplicationID](applicationText)
 	versionName := chi.URLParam(r, "versionName")
 	publicProjectID := publicProjectIDOrDefault()
 	schema := publicTenantSchema()
 
 	// Find the application and its published version
 	var appName, appDesc string
-	var appID int
+	var appID objectids.ApplicationID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id, name, COALESCE(description, '')
 		FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&appID, &appName, &appDesc)
@@ -2586,13 +2613,13 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				COALESCE(pipeline_settings::text, '{}'), author_id
 			FROM %s.application_versions
 			WHERE application_id = $1 AND status = 'published'
-			ORDER BY id DESC LIMIT 1`, schema)
+			ORDER BY created_at DESC, id DESC LIMIT 1`, schema)
 	}
 
-	var vID int
+	var vID objectids.ApplicationVersionID
 	var vName, vStatus, agentType, instrVal, welcomeVal string
 	var llmJSON, metaJSON, startersJSON, pipelineJSON []byte
-	var authorID *int
+	var authorID *objectids.UserID
 
 	var scanErr error
 	if versionName != "" {
@@ -2615,12 +2642,10 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	_ = json.Unmarshal(startersJSON, &starters)         // DB jsonb columns
 	_ = json.Unmarshal(pipelineJSON, &pipelineSettings) // DB jsonb columns
 
-	projIDInt, _ := strconv.Atoi(publicProjectID)
-
 	// Fetch tools
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2629,12 +2654,11 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
-			if toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
+			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
 				continue
 			}
 			var selectedTools any
@@ -2644,7 +2668,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				_ = json.Unmarshal(tSettings, &settings) // DB jsonb column
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -2677,29 +2701,29 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	// generic tool read above walks, but the baseline serialises them as their
 	// own entries with the settings pair surfaced, so the expanded view keeps
 	// that shape.
-	if subAgentRefs, refErr := listApplicationToolReferences(ctx, h.pool, schema, strconv.Itoa(vID)); refErr == nil {
+	if subAgentRefs, refErr := listApplicationToolReferences(ctx, h.pool, schema, vID); refErr == nil {
 		for _, ref := range subAgentRefs {
 			tools = append(tools, map[string]any{
-				"id":   ref.ToolID.Int64(),
+				"id":   ref.ToolID,
 				"name": ref.Name,
 				"type": "application",
 				"settings": map[string]any{
-					"application_id":         jsonNumberIfNumeric(ref.ApplicationID),
-					"application_version_id": jsonNumberIfNumeric(ref.VersionID),
+					"application_id":         ref.ApplicationID,
+					"application_version_id": ref.VersionID,
 				},
-				"project_id": projIDInt,
+				"project_id": publicProjectID,
 			})
 		}
 	}
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	versionDetails := map[string]any{
-		"id":                    strconv.Itoa(vID),
-		"application_id":        strconv.Itoa(appID),
+		"id":                    vID.String(),
+		"application_id":        appID.String(),
 		"name":                  vName,
 		"status":                vStatus,
 		"agent_type":            agentType,
@@ -2715,7 +2739,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	}
 
 	resp := map[string]any{
-		"id":              strconv.Itoa(appID),
+		"id":              appID.String(),
 		"name":            appName,
 		"description":     appDesc,
 		"version_details": versionDetails,
@@ -2729,7 +2753,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 // `adoption` as two hardcoded zeroes and returned no pagination at all. The
 // real listing is internal/api/v2/eliteacore/admin_published_agents.go, which
 // reads the public project the way the legacy original does and is registered
-// on `GET /elitea_core/admin_published_agents/administration`.
+// on `GET /elitea_core/published_agents/console`.
 
 func (h *Handler) TrendingAuthors(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, []any{})
@@ -2743,7 +2767,8 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) ApplicationRelation(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	versionID := chi.URLParam(r, "versionID")
+	// A version id that is not a GUID is the zero id and finds nothing.
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -2758,7 +2783,7 @@ func (h *Handler) ApplicationRelation(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var skillID string
+			var skillID objectids.SkillID
 			if rows.Scan(&skillID) != nil {
 				continue
 			}
@@ -2772,7 +2797,7 @@ func (h *Handler) ApplicationRelation(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer rows2.Close()
 		for rows2.Next() {
-			var toolID string
+			var toolID objectids.ToolkitID
 			if rows2.Scan(&toolID) != nil {
 				continue
 			}
@@ -2823,14 +2848,15 @@ func (h *Handler) ApplicationRelation(w http.ResponseWriter, r *http.Request) {
 // Every read is best-effort in the way the rest of this handler is: a failure
 // answers "nothing references it", which is what the route answered for its
 // whole life before this. It never turns a delete into a 500.
-func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (parents []map[string]any, replacements []map[string]any, versionName string, applicationID string) {
+func (h *Handler) versionUsage(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) (parents []map[string]any, replacements []map[string]any, versionName string, applicationID string) {
 	parents = make([]map[string]any, 0)
 	replacements = make([]map[string]any, 0)
+	var application objectids.ApplicationID
 	if h.pool == nil {
 		return parents, replacements, "", ""
 	}
 
-	var appID *int64
+	var appID *objectids.ApplicationID
 	var name *string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id, name FROM %s.application_versions WHERE id = $1`, schema),
@@ -2842,7 +2868,8 @@ func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (p
 		versionName = *name
 	}
 	if appID != nil {
-		applicationID = strconv.FormatInt(*appID, 10)
+		applicationID = appID.String()
+		application = *appID
 	}
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
@@ -2855,7 +2882,7 @@ func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (p
 		JOIN %s.applications AS parentApp ON parentApp.id = parentVersion.application_id
 		WHERE tool.type = 'application'
 		  AND %s = $1
-		ORDER BY parentApp.id, parentVersion.id, tool.id`,
+		ORDER BY parentApp.created_at, parentApp.id, parentVersion.created_at, parentVersion.id, tool.created_at, tool.id`,
 		schema, schema, schema, schema, applicationToolSettingsVersionSQL), versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "version usage: referencing parents read failed", "schema", schema, "version_id", versionID, "err", err)
@@ -2864,7 +2891,7 @@ func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (p
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			parentAppID     int64
+			parentAppID     objectids.ApplicationID
 			parentVersionID objectids.ApplicationVersionID
 			toolID          objectids.ToolkitID
 		)
@@ -2890,14 +2917,14 @@ func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (p
 		SELECT id, name, created_at
 		FROM %s.application_versions
 		WHERE application_id = $1 AND id <> $2
-		ORDER BY created_at, id`, schema), applicationID, versionID)
+		ORDER BY created_at, id`, schema), application, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "version usage: replacement versions read failed", "schema", schema, "version_id", versionID, "err", err)
 		return parents, replacements, versionName, applicationID
 	}
 	defer versionRows.Close()
 	for versionRows.Next() {
-		var id int64
+		var id objectids.ApplicationVersionID
 		var siblingName string
 		var createdAt *time.Time
 		if err := versionRows.Scan(&id, &siblingName, &createdAt); err != nil {
@@ -2926,8 +2953,8 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 		FROM %s.applications a
 		LEFT JOIN %s.social_likes sl ON sl.entity_id = a.id AND sl.entity_name = 'application'
 		WHERE COALESCE(a.meta ->> 'system', '') = ''
-		GROUP BY a.id, a.name, a.description
-		ORDER BY likes DESC
+		GROUP BY a.id, a.name, a.description, a.created_at
+		ORDER BY likes DESC, a.created_at DESC, a.id DESC
 		LIMIT 10`, s, s)
 
 	rows, err := h.pool.Query(ctx, q)
@@ -2935,14 +2962,14 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var id int
+			var id objectids.ApplicationID
 			var name, desc string
 			var likes int
 			if rows.Scan(&id, &name, &desc, &likes) != nil {
 				continue
 			}
 			items = append(items, map[string]any{
-				"id": fmt.Sprintf("%d", id), "name": name, "description": desc, "likes": likes,
+				"id": id.String(), "name": name, "description": desc, "likes": likes,
 			})
 		}
 	}
@@ -2951,14 +2978,23 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) UpdateAttachmentStorage(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	versionID := chi.URLParam(r, "versionID")
+	// A version id that is not a GUID is the zero id and matches no row.
+	versionID, _ := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
 		return
 	}
 
+	// The toolkit is named by its GUID. A text that is not one is a malformed
+	// body; an absent toolkit_id stays an empty one, as before.
 	toolkitID, _ := body["toolkit_id"].(string)
+	if toolkitID != "" {
+		if _, ok := objectids.Param[objectids.ToolkitID](toolkitID); !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
+			return
+		}
+	}
 	s, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -3535,21 +3571,21 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		// and a reference to it can still resolve to the versions that landed.
 		// The error is kept beside the result, which is the shape a failed
 		// toolkit link already answers with (#420).
-		if created.id != 0 {
+		if !created.id.IsZero() {
 			if se.importUUID != "" {
 				importedSkills[se.importUUID] = created
 			}
 			resultSkills = append(resultSkills, map[string]any{
-				"id": strconv.Itoa(created.id), "name": skillName,
+				"id": created.id.String(), "name": skillName,
 			})
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "import: skill import failed",
 				"schema", s, "name", skillName, "skill_id", created.id, "error", err)
 			message := "Import function has been failed: " + err.Error()
-			if created.id != 0 {
+			if !created.id.IsZero() {
 				message = fmt.Sprintf(
-					"Import function has been failed: skill %d was written and is incomplete: %s",
+					"Import function has been failed: skill %s was written and is incomplete: %s",
 					created.id, err.Error())
 			}
 			errorSkills = append(errorSkills, map[string]any{
@@ -3559,14 +3595,17 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 	}
 
 	// Phase 1: Import agents and build import_uuid -> appID maps
-	agentImportUUIDToAppID := map[string]int{}
+	agentImportUUIDToAppID := map[string]objectids.ApplicationID{}
 	importedByUUID := map[string]importedAgentRef{}
-	agentVersionImportUUIDToVerID := map[string]int{}
+	agentVersionImportUUIDToVerID := map[string]objectids.ApplicationVersionID{}
 
 	type importedAgentInfo struct {
-		appID    int
+		// appID is the zero id for an agent that was not written.
+		appID    objectids.ApplicationID
 		versions [][]map[string]any // per-version tool refs to resolve later
 		skills   [][]any            // per-version skill refs, in the same order
+		// versionIDs are the ids of the versions written, in the same order.
+		versionIDs []objectids.ApplicationVersionID
 	}
 	importedAgents := make([]importedAgentInfo, 0)
 	// One catalogue read for every agent of the import (issue 3143).
@@ -3585,7 +3624,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		versions, hasVersions := app["versions"].([]any)
 		if !hasVersions || len(versions) == 0 {
 			errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: no versions provided"})
-			importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
+			importedAgents = append(importedAgents, importedAgentInfo{})
 			continue
 		}
 
@@ -3593,20 +3632,20 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			at, _ := firstVer["agent_type"].(string)
 			if _, ok := storedAgentType(at); !ok {
 				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type: " + agenttype.Message(at)})
-				importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
+				importedAgents = append(importedAgents, importedAgentInfo{})
 				continue
 			}
 		}
 
 		if err := importedVersionsRefusal(versions); err != nil {
 			errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: " + err.Error()})
-			importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
+			importedAgents = append(importedAgents, importedAgentInfo{})
 			continue
 		}
 
 		if destinationOwnerErr != nil {
 			errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: " + destinationOwnerErr.Error()})
-			importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
+			importedAgents = append(importedAgents, importedAgentInfo{})
 			continue
 		}
 		// `applications.owner_id` is the DESTINATION PROJECT (#533), the same
@@ -3614,14 +3653,14 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		// put the caller user id there, which made the agent invisible to every
 		// legacy read: the legacy runtime filters `Application.owner_id ==
 		// project_id`. The caller is the version author, one statement below.
-		var appID int
+		var appID objectids.ApplicationID
 		err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at)
 			VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, s),
-			name, desc, destinationOwnerID.Int64()).Scan(&appID)
+			name, desc, destinationOwnerID.ID()).Scan(&appID)
 		if err != nil {
 			errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: " + err.Error()})
-			importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
+			importedAgents = append(importedAgents, importedAgentInfo{})
 			continue
 		}
 
@@ -3634,6 +3673,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		var versionDetails map[string]any
 		var versionToolRefs [][]map[string]any
 		var versionSkillRefs [][]any
+		var createdVersionIDs []objectids.ApplicationVersionID
 		// The model the agent's first version runs on, as the import pinned it.
 		var agentModel *importModelResolution
 
@@ -3690,11 +3730,11 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				continue
 			}
 
-			var vID int
+			var vID objectids.ApplicationVersionID
 			err = q.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
 			if err != nil {
 				// Sibling of the tool-link defect below (#420). The bare
 				// `continue` dropped the version and told nobody. The insert
@@ -3780,7 +3820,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// the editor, the version-detail GET, the publish validation and the
 			// next export all use. See importVersionTags for the store, the
 			// conflict rule and why each failure is reported.
-			importedTags, tagFailures := h.importVersionTags(ctx, q, s, vName, objectids.ApplicationVersionIDFromInt64(int64(vID)), v)
+			importedTags, tagFailures := h.importVersionTags(ctx, q, s, vName, vID, v)
 			for _, message := range tagFailures {
 				slog.ErrorContext(ctx, "import: application version tag write failed",
 					"schema", s, "version_id", vID, "message", message)
@@ -3804,10 +3844,11 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// Appended beside the tool refs and after the same successful
 			// insert, so phase 3 can index all three against `createdVersions`.
 			versionSkillRefs = append(versionSkillRefs, versionSkillReferences(v))
+			createdVersionIDs = append(createdVersionIDs, vID)
 
 			createdVersions = append(createdVersions, map[string]any{
-				"id":             fmt.Sprintf("%d", vID),
-				"application_id": fmt.Sprintf("%d", appID),
+				"id":             vID.String(),
+				"application_id": appID.String(),
 				"name":           vName,
 				"status":         "draft",
 			})
@@ -3832,11 +3873,11 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// (applications/handler.go, versionTagsOrEmpty). `meta` is the value
 			// the column took.
 			versionDetails = map[string]any{
-				"id":                    fmt.Sprintf("%d", vID),
-				"application_id":        fmt.Sprintf("%d", appID),
+				"id":                    vID.String(),
+				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -3866,11 +3907,10 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 
 		if appImportUUID != "" && len(createdVersions) > 0 {
-			firstVersion, _ := strconv.Atoi(createdVersions[0]["id"].(string))
-			importedByUUID[appImportUUID] = importedAgentRef{index: ae.entityIdx, appID: appID, versionID: objectids.ApplicationVersionIDFromInt64(int64(firstVersion)), name: name}
+			importedByUUID[appImportUUID] = importedAgentRef{index: ae.entityIdx, appID: appID, versionID: createdVersionIDs[0], name: name}
 		}
 		agentResult := map[string]any{
-			"id":              fmt.Sprintf("%d", appID),
+			"id":              appID.String(),
 			"name":            name,
 			"description":     desc,
 			"owner_id":        projectID,
@@ -3882,12 +3922,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 		resultAgents = append(resultAgents, agentResult)
 		importedAgents = append(importedAgents, importedAgentInfo{
-			appID: appID, versions: versionToolRefs, skills: versionSkillRefs,
+			appID: appID, versions: versionToolRefs, skills: versionSkillRefs, versionIDs: createdVersionIDs,
 		})
 	}
 
 	// Phase 2: Import toolkits, resolving settings.import_uuid for type=application
-	importUUIDToToolID := map[string]int{}
+	importUUIDToToolID := map[string]objectids.ToolkitID{}
 	failedToolkitImportUUIDs := map[string]bool{}
 
 	// What each imported toolkit IS, by the row id the link phase resolves to.
@@ -3909,13 +3949,13 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		name        string
 		toolkitType string
 	}
-	importedToolkitByID := map[int]importedToolkitSummary{}
+	importedToolkitByID := map[objectids.ToolkitID]importedToolkitSummary{}
 	// The toolkit entries that use an existing toolkit (import_toolkit_reuse.go),
 	// by import uuid: the file's own settings, whose `selected_tools` is the
 	// tool list a link of this toolkit carries when the link names none. A link
 	// to one of them is merged per version and never edits the row.
 	reusedFileSettings := map[string]map[string]any{}
-	reusedToolIDs := map[int]bool{}
+	reusedToolIDs := map[objectids.ToolkitID]bool{}
 
 	// elitea_tools.owner_id is the DESTINATION PROJECT and is NOT NULL on a
 	// schema this repository's migration corpus made — see
@@ -3953,7 +3993,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// The person connects it only when it holds no connection of its
 			// own and the file's toolkit needed one. dropped_settings is not
 			// set: nothing of the file was applied.
-			imported := map[string]any{"id": strconv.Itoa(existing.id), "name": existing.name, "type": existing.toolkitType, "reused": true}
+			imported := map[string]any{"id": existing.id.String(), "name": existing.name, "type": existing.toolkitType, "reused": true}
 			if !existing.connected && len(unbound) > 0 {
 				imported["needs_connection"] = true
 			}
@@ -3995,23 +4035,23 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			settingsImportUUID, _ := settings["import_uuid"].(string)
 			if settingsImportUUID != "" {
 				if resolvedAppID, found := agentImportUUIDToAppID[settingsImportUUID]; found {
-					// #3464: the settings are written as the id pair ALONE,
-					// the shape insertApplicationToolReference writes and the
-					// run's freeze admits (agentexecution,
-					// freezeCurrentStoredApplicationReference: exactly the
-					// two keys). Kept beside the import keys, the attached
+					// #3464: the settings are written as the id pair and the
+					// project of the child (#4690) ALONE, the shape
+					// insertApplicationToolReference writes and the run's
+					// freeze admits (agentexecution,
+					// freezeCurrentStoredApplicationReference). Kept beside the import keys, the attached
 					// pipeline listed under Tools and refused to run. A
 					// version key that names no imported version takes the
 					// child's first imported version.
 					versionID := importedByUUID[settingsImportUUID].versionID
 					settingsVersionUUID, _ := settings["import_version_uuid"].(string)
 					if vID, vfound := agentVersionImportUUIDToVerID[settingsVersionUUID]; vfound {
-						versionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
+						versionID = vID
 					}
 					// A child none of whose versions was written has nothing to
 					// point at: a link to version 0 would list under Tools and
 					// refuse at run time, so it is refused here instead.
-					if versionID <= 0 {
+					if versionID.IsZero() {
 						errorToolkits = append(errorToolkits, map[string]any{
 							"index": tk.entityIdx,
 							"name":  tkName,
@@ -4020,7 +4060,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						failedToolkitImportUUIDs[tk.importUUID] = true
 						continue
 					}
-					settings = map[string]any{"application_id": resolvedAppID, "application_version_id": versionID}
+					settings = map[string]any{
+						"application_id":         resolvedAppID,
+						"application_version_id": versionID,
+						// The child was imported into this project (#4690).
+						"application_project_id": toolkitOwnerID.ID(),
+					}
 				} else {
 					errorToolkits = append(errorToolkits, map[string]any{
 						"index": tk.entityIdx,
@@ -4061,13 +4106,13 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, q, s, projectID, tkName, tkType, settings,
-			toolkitOwnerID.Int64(), userID.Int64(), tkDesc)
+			toolkitOwnerID.ID(), userID.ID(), tkDesc)
 		if err == nil {
 			if tk.importUUID != "" {
 				importUUIDToToolID[tk.importUUID] = toolID
 			}
 			importedToolkitByID[toolID] = importedToolkitSummary{name: tkName, toolkitType: tkType}
-			imported := map[string]any{"id": strconv.Itoa(toolID), "name": tkName, "type": tkType}
+			imported := map[string]any{"id": toolID.String(), "name": tkName, "type": tkType}
 			if len(unbound) > 0 {
 				imported["needs_connection"] = true
 				imported["dropped_settings"] = unbound
@@ -4083,7 +4128,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 	resultIdx := 0
 	for i, ae := range agentEntries {
 		info := importedAgents[i]
-		if info.appID < 0 {
+		if info.appID.IsZero() {
 			continue
 		}
 		agentResult := resultAgents[resultIdx]
@@ -4111,18 +4156,13 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			if vIdx >= len(createdVersions) {
 				break
 			}
-			vIDStr, _ := createdVersions[vIdx]["id"].(string)
-			var vID int
-			// This reads back a value phase 1 wrote with fmt.Sprintf("%d", vID)
-			// on the line that created the entry, so it cannot fail. It is not
-			// the class of substitution #505 repairs, which read a value that
-			// came from the request.
-			_, _ = fmt.Sscanf(vIDStr, "%d", &vID)
+			// The id phase 1 wrote, in the same order as the entry above.
+			vID := info.versionIDs[vIdx]
 
 			// What this version links to the toolkits it reuses, merged: two
 			// entries of the file may name one existing toolkit.
-			reusedLinks := map[int]*reusedLink{}
-			var reusedOrder []int
+			reusedLinks := map[objectids.ToolkitID]*reusedLink{}
+			var reusedOrder []objectids.ToolkitID
 			for _, toolRef := range toolRefs {
 				refUUID, _ := toolRef["import_uuid"].(string)
 				if refUUID == "" {
@@ -4160,7 +4200,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					selToolsJSON, selErr := importedJSONValue(toolRef, "selected_tools", "[]")
 					if selErr != nil {
 						linkInsertFailures = append(linkInsertFailures,
-							"Import function has been failed: unable to link toolkit "+strconv.Itoa(toolID)+": "+selErr.Error())
+							"Import function has been failed: unable to link toolkit "+toolID.String()+": "+selErr.Error())
 						continue
 					}
 					if _, err := q.Exec(ctx, fmt.Sprintf(`
@@ -4170,7 +4210,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						slog.ErrorContext(ctx, "import: tool link insert failed",
 							"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
 						linkInsertFailures = append(linkInsertFailures,
-							"Import function has been failed: unable to link toolkit "+strconv.Itoa(toolID)+": "+err.Error())
+							"Import function has been failed: unable to link toolkit "+toolID.String()+": "+err.Error())
 						// The response must not name a link that has no row.
 						continue
 					}
@@ -4179,7 +4219,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					// the two literals that stood here reported instead.
 					attached := importedToolkitByID[toolID]
 					vTools = append(vTools, map[string]any{
-						"id":   strconv.Itoa(toolID),
+						"id":   toolID.String(),
 						"type": attached.toolkitType,
 						"name": attached.name,
 					})
@@ -4196,12 +4236,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					slog.ErrorContext(ctx, "import: reused tool link insert failed",
 						"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
 					linkInsertFailures = append(linkInsertFailures,
-						"Import function has been failed: unable to link toolkit "+strconv.Itoa(toolID)+": "+err.Error())
+						"Import function has been failed: unable to link toolkit "+toolID.String()+": "+err.Error())
 					continue
 				}
 				attached := importedToolkitByID[toolID]
 				vTools = append(vTools, map[string]any{
-					"id":   strconv.Itoa(toolID),
+					"id":   toolID.String(),
 					"type": attached.toolkitType,
 					"name": attached.name,
 				})
@@ -4209,7 +4249,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 
 			if vIdx < len(info.skills) {
 				skillLinkFailures = append(skillLinkFailures,
-					h.attachImportedSkills(ctx, q, s, objectids.ApplicationVersionIDFromInt64(int64(vID)), info.skills[vIdx], importedSkills)...)
+					h.attachImportedSkills(ctx, q, s, vID, info.skills[vIdx], importedSkills)...)
 			}
 		}
 
@@ -4255,7 +4295,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		resultAgents: resultAgents, errorAgents: errorAgents,
 		resultToolkits: resultToolkits, errorToolkits: errorToolkits,
 		resultSkills: resultSkills, errorSkills: errorSkills,
-		agents: importedByUUID,
+		agents:   importedByUUID,
+		toolkits: newToolkitIDs(importUUIDToToolID, reusedToolIDs),
 	}
 }
 
@@ -4339,6 +4380,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "an authenticated principal is required to fork"})
 		return
 	}
+	forkProject, _ := objectids.Param[objectids.ProjectID](projectID)
 
 	resultAgents := make([]map[string]any, 0)
 	errorAgents := make([]any, 0)
@@ -4438,21 +4480,21 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		// A skill can be written and still fail, because the row is inserted
 		// before its versions are. It is then reported and registered rather
 		// than dropped, for the reason the import states at phase 0.
-		if created.id != 0 {
+		if !created.id.IsZero() {
 			if importUUID, _ := skill["import_uuid"].(string); importUUID != "" {
 				importedSkills[importUUID] = created
 			}
 			resultSkills = append(resultSkills, map[string]any{
-				"id": strconv.Itoa(created.id), "name": skillName,
+				"id": created.id.String(), "name": skillName,
 			})
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: skill import failed",
 				"schema", s, "name", skillName, "skill_id", created.id, "error", err)
 			message := "Fork function has been failed: unable to fork skill " + skillName + ": " + err.Error()
-			if created.id != 0 {
+			if !created.id.IsZero() {
 				message = fmt.Sprintf(
-					"Fork function has been failed: skill %d was written and is incomplete: %s",
+					"Fork function has been failed: skill %s was written and is incomplete: %s",
 					created.id, err.Error())
 			}
 			errorSkills = append(errorSkills, map[string]any{
@@ -4484,8 +4526,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 	// reads in internal/db/queries/agent_chat.sql) select only `agent` rows,
 	// so a forked or imported agent listed its toolkits and ran without them
 	// (#3349). Tenant migration 0259 rewrote the rows written that way.
-	forkToolkitIDs := map[string]int{}
-	forkedToolkitByID := map[int]map[string]any{}
+	forkToolkitIDs := map[string]objectids.ToolkitID{}
+	forkedToolkitByID := map[objectids.ToolkitID]map[string]any{}
 	// The import_uuids of the `type: "application"` entries — the sub-agent
 	// stand-ins the copy loop skips. A version reference to one of them is a
 	// reference the `applications` array already carries, so the link loop must
@@ -4550,7 +4592,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		toolkitName, toolkitDesc = entitylimits.Truncate(toolkitName, entitylimits.MaxNameLength), entitylimits.Truncate(toolkitDesc, entitylimits.MaxDescriptionLength)
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, h.pool, s, projectID, toolkitName, toolkitType, settings,
-			destinationOwnerID.Int64(), userID.Int64(), toolkitDesc)
+			destinationOwnerID.ID(), userID.ID(), toolkitDesc)
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: toolkit insert failed",
 				"schema", s, "name", toolkitName, "error", err)
@@ -4564,9 +4606,9 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			forkToolkitIDs[importUUID] = toolID
 		}
 		forkedToolkitByID[toolID] = map[string]any{
-			"id": strconv.Itoa(toolID), "name": toolkitName, "type": toolkitType,
+			"id": toolID.String(), "name": toolkitName, "type": toolkitType,
 		}
-		forked := map[string]any{"id": strconv.Itoa(toolID), "name": toolkitName, "type": toolkitType}
+		forked := map[string]any{"id": toolID.String(), "name": toolkitName, "type": toolkitType}
 		if len(unbound) > 0 {
 			forked["needs_connection"] = true
 			forked["dropped_settings"] = unbound
@@ -4608,11 +4650,11 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		// statement wrote the caller user id, and the same route reads the
 		// SOURCE row's owner_id back as `parent_project_id` below. One column
 		// held both kinds of number in one request.
-		var appID int
+		var appID objectids.ApplicationID
 		err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at)
 			VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, s),
-			name, desc, destinationOwnerID.Int64()).Scan(&appID)
+			name, desc, destinationOwnerID.ID()).Scan(&appID)
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: application insert failed", "schema", s, "name", name, "error", err)
 			errorAgents = append(errorAgents, map[string]any{
@@ -4712,18 +4754,19 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			sourceOwnerID, _ := app["owner_id"].(string)
 			forkMeta["parent_entity_id"] = sourceAppID
 			forkMeta["parent_project_id"] = sourceOwnerID
-			forkMeta["parent_author_id"] = fmt.Sprintf("%d", userID)
+			forkMeta["parent_author_id"] = userID.String()
 			// A fork of a published version records which listing version it
 			// came from, so an upstream update has a base to diff against
 			// (ADR-0051 decision 3). A fork of anything else has no such version.
-			var originListing, originVersion int64
+			var originListing objectids.ListingID
+			var originVersion objectids.ObjectID
 			var originDigest [32]byte
-			if sourceVersion, parseErr := strconv.ParseInt(fmt.Sprint(v["id"]), 10, 64); parseErr == nil && sourceVersion > 0 {
+			if sourceVersion, isGUID := objectids.Param[objectids.ObjectID](fmt.Sprint(v["id"])); isGUID {
 				if match, found, lookupErr := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindAgent, sourceVersion); lookupErr == nil && found {
 					originListing, originVersion, originDigest = match.ListingID, sourceVersion, match.Digest
 					forkMeta[marketplace.MetaOriginKind] = marketplace.OriginForked
-					forkMeta[marketplace.MetaOriginListingID] = strconv.FormatInt(match.ListingID, 10)
-					forkMeta[marketplace.MetaOriginVersionID] = strconv.FormatInt(sourceVersion, 10)
+					forkMeta[marketplace.MetaOriginListingID] = match.ListingID.String()
+					forkMeta[marketplace.MetaOriginVersionID] = sourceVersion.String()
 					forkMeta[marketplace.MetaOriginDigest] = hex.EncodeToString(match.Digest[:])
 					forkMeta[marketplace.MetaOriginVersionName] = match.VersionName
 					forkMeta[marketplace.MetaOriginListingName] = match.ListingName
@@ -4761,7 +4804,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			var vID int
+			var vID objectids.ApplicationVersionID
 			// The bare `continue` this replaces dropped the version and told
 			// nobody. The application row was already written, so a fork whose
 			// every version failed answered 201 and produced an agent with no
@@ -4769,7 +4812,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
 				slog.ErrorContext(ctx, "fork: application version insert failed",
 					"schema", s, "application_id", appID, "version_name", vName, "error", err)
 				errorAgents = append(errorAgents, map[string]any{
@@ -4778,12 +4821,12 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
-			createdVersionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
-			if originListing > 0 {
+			createdVersionID = vID
+			if originListing.Valid() {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-					ProjectID: objectids.ProjectIDFromInt64(parseProjectID(projectID)), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
+					ProjectID: forkProject, EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
-					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.Int64(),
+					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.ID(),
 				}); err != nil {
 					slog.WarnContext(ctx, "fork: the marketplace record failed", "application_id", appID, "error", err)
 				}
@@ -4830,7 +4873,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						})
 						continue
 					}
-					var tagID int
+					var tagID objectids.ObjectID
 					// Upsert tag
 					if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 						INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
@@ -4909,7 +4952,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						"schema", s, "version_id", vID, "tool_id", toolID, "error", err)
 					errorToolkits = append(errorToolkits, map[string]any{
 						"index": entityIdx, "name": name,
-						"msg": "Fork function has been failed: unable to link toolkit " + strconv.Itoa(toolID) + ": " + err.Error(),
+						"msg": "Fork function has been failed: unable to link toolkit " + toolID.String() + ": " + err.Error(),
 					})
 					continue
 				}
@@ -4931,7 +4974,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						"so the %d skills of version %s were not forked", len(skillReferences), vName),
 				})
 			default:
-				for _, message := range h.attachImportedSkills(ctx, h.pool, s, objectids.ApplicationVersionIDFromInt64(int64(vID)), skillReferences, importedSkills) {
+				for _, message := range h.attachImportedSkills(ctx, h.pool, s, vID, skillReferences, importedSkills) {
 					errorSkills = append(errorSkills, map[string]any{
 						"index": entityIdx, "name": name,
 						"msg": "Fork function has been failed: " + message,
@@ -4940,8 +4983,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			}
 
 			createdVersions = append(createdVersions, map[string]any{
-				"id":             fmt.Sprintf("%d", vID),
-				"application_id": fmt.Sprintf("%d", appID),
+				"id":             vID.String(),
+				"application_id": appID.String(),
 				"name":           vName,
 				"status":         "draft",
 			})
@@ -4971,11 +5014,11 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			}
 
 			versionDetails = map[string]any{
-				"id":                    fmt.Sprintf("%d", vID),
-				"application_id":        fmt.Sprintf("%d", appID),
+				"id":                    vID.String(),
+				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -5019,7 +5062,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		}
 
 		agentResult := map[string]any{
-			"id":              fmt.Sprintf("%d", appID),
+			"id":              appID.String(),
 			"name":            name,
 			"description":     desc,
 			"owner_id":        projectID,
@@ -5027,8 +5070,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			"versions":        createdVersions,
 			"version_details": versionDetails,
 		}
-		if createdVersionID > 0 {
-			agentResult["version_id"] = fmt.Sprintf("%d", createdVersionID)
+		if !createdVersionID.IsZero() {
+			agentResult["version_id"] = createdVersionID.String()
 		}
 		resultAgents = append(resultAgents, agentResult)
 	}
@@ -5080,17 +5123,21 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	// integer column, so a non-numeric one raised a driver error that the
 	// read below reported as "application not found". The status is
 	// unchanged; only the point of refusal moves.
-	if !tenantschema.Valid(entityID) {
+	// An id that is not a GUID names no application.
+	entity, known := objectids.Param[objectids.ApplicationID](entityID)
+	if !known {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "application not found"})
 		return
 	}
 
-	var name, desc, appUUID string
-	var ownerID int
-	var sharedID, sharedOwnerID *int
+	var name, desc string
+	var ownerID objectids.ProjectID
+	var sharedID *objectids.ApplicationID
+	var sharedOwnerID *objectids.ProjectID
+	var storedKey *string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT name, COALESCE(description, ''), uuid::text, owner_id, shared_id, shared_owner_id
-		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entityID).Scan(&name, &desc, &appUUID, &ownerID, &sharedID, &sharedOwnerID)
+		SELECT name, COALESCE(description, ''), owner_id, shared_id, shared_owner_id, to_jsonb(applications) ->> 'key'
+		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entity).Scan(&name, &desc, &ownerID, &sharedID, &sharedOwnerID, &storedKey)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "application not found"})
 		return
@@ -5104,7 +5151,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	var hasPipeline bool
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE application_id = $1 AND agent_type = 'pipeline')`, s),
-		entityID).Scan(&hasPipeline); err != nil {
+		entity).Scan(&hasPipeline); err != nil {
 		slog.ErrorContext(ctx, "export: "+exportReadFailed,
 			"schema", s, "application_id", entityID, "read", "application type", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": exportReadFailed})
@@ -5119,14 +5166,14 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	// never read rows.Err() — the three-part pattern #439 repaired elsewhere.
 	// An export that lost a version answered 200 and served the rest, so the
 	// operator kept a backup file with a version missing from it.
-	toolkits, toolkitMap, err := h.exportedToolkits(ctx, s, entityID)
+	toolkits, toolkitMap, err := h.exportedToolkits(ctx, s, entity)
 	if err != nil {
 		slog.ErrorContext(ctx, "export: "+exportReadFailed,
 			"schema", s, "application_id", entityID, "read", "toolkits", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": exportReadFailed})
 		return
 	}
-	versions, err := h.exportedVersions(ctx, projectID, s, entityID, toolkitMap)
+	versions, err := h.exportedVersions(ctx, projectID, s, entity, toolkitMap)
 	if err != nil {
 		slog.ErrorContext(ctx, "export: "+exportReadFailed,
 			"schema", s, "application_id", entityID, "read", "versions", "error", err)
@@ -5168,8 +5215,19 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		"name":        name,
 		"description": desc,
 		"type":        appType,
-		"import_uuid": appUUID,
+		"import_uuid": entity.String(),
 		"versions":    versions,
+	}
+	// ADR-0070: the stable key of the agent. An agent that has none is
+	// written with the key its name gives, marked as derived, so the file can
+	// be applied to bind it. A fork carries no key: it is a copy.
+	if !isFork {
+		if storedKey != nil && *storedKey != "" {
+			appExport["key"] = *storedKey
+		} else {
+			appExport["key"] = derivedAgentKey(name)
+			appExport["key_derived"] = true
+		}
 	}
 	applications := []map[string]any{appExport}
 
@@ -5178,8 +5236,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	// naming its entry by import key (export_nested.go). Not on a fork: the
 	// client forks each nested agent from its own fork document.
 	if !isFork {
-		rootID, _ := strconv.Atoi(entityID)
-		applications, toolkits, err = h.exportedApplicationClosure(ctx, projectID, s, rootID, appExport, toolkits, len(followed) > 0)
+		applications, toolkits, err = h.exportedApplicationClosure(ctx, projectID, s, entity, appExport, toolkits, len(followed) > 0)
 		if errors.Is(err, errExportClosureTooLarge) {
 			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, err))
 			return
@@ -5207,7 +5264,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	// a fork: a fork copies a published agent, whose datasets belong to the
 	// project that authored them.
 	if !isFork {
-		evaluation, err := h.exportedEvaluation(ctx, s, entityID)
+		evaluation, err := h.exportedEvaluation(ctx, s, entity)
 		if err != nil {
 			slog.ErrorContext(ctx, "export: "+exportReadFailed,
 				"schema", s, "application_id", entityID, "read", "evaluation datasets", "error", err)
@@ -5219,15 +5276,15 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if isFork {
-		appExport["owner_id"] = fmt.Sprintf("%d", ownerID)
+		appExport["owner_id"] = ownerID.String()
 		appExport["original_exported"] = true
 		if sharedID != nil {
-			appExport["shared_id"] = fmt.Sprintf("%d", *sharedID)
+			appExport["shared_id"] = sharedID.String()
 		} else {
 			appExport["shared_id"] = nil
 		}
 		if sharedOwnerID != nil {
-			appExport["shared_owner_id"] = fmt.Sprintf("%d", *sharedOwnerID)
+			appExport["shared_owner_id"] = sharedOwnerID.String()
 		} else {
 			appExport["shared_owner_id"] = nil
 		}
@@ -5261,6 +5318,16 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, errExportClosureTooLarge))
 			return
 		}
+		if strings.EqualFold(r.URL.Query().Get("include_nested"), "false") {
+			// The file of this agent alone; the others stay in the index so
+			// that `nested_agents` still names them.
+			rooted := make(map[string]any, len(result)+1)
+			for key, value := range result {
+				rooted[key] = value
+			}
+			rooted[markdownRootOnlyKey] = true
+			result = rooted
+		}
 		writeMarkdownExport(w, entityID, result)
 		return
 	}
@@ -5291,7 +5358,10 @@ func (h *Handler) ExportConverter(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	notificationID := chi.URLParam(r, "notificationID")
+	// An id that is not a GUID is the zero id: it matches no notification, like a
+	// GUID nobody has.
+	single := chi.URLParam(r, "notificationID") != ""
+	notificationID, _ := objectids.Param[objectids.NotificationID](chi.URLParam(r, "notificationID"))
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
@@ -5300,18 +5370,21 @@ func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A project id that is not a GUID matches no notification, like a GUID no
+	// project has.
+	project, known := objectids.Param[objectids.ProjectID](projectID)
 	switch r.Method {
 	case http.MethodPut:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
-		} else {
-			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, projectID, user.ID)
+		} else if known {
+			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
 		}
 	case http.MethodDelete:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
-		} else {
-			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, projectID, user.ID)
+		} else if known {
+			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -5840,10 +5913,10 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	// (`elitea_sdk/runtime/toolkits/tools.py:_mcp_tools`). A discovery with no
 	// toolkit type is a preview for the toolkit editor — nothing would ever
 	// match it — so it is answered but not stored.
-	projectID, validProject := parsePositiveID(chi.URLParam(r, "projectID"))
+	projectID, validProject := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if serverName := strings.TrimSpace(body.ToolkitType); serverName != "" && validProject && h.pool != nil {
 		registration := mcpregistry.Registration{
-			ProjectID: objectids.ProjectIDFromInt64(projectID),
+			ProjectID: projectID,
 			Name:      serverName,
 			ServerURL: endpoint.String(),
 			Tools:     tools,
@@ -5877,16 +5950,6 @@ const (
 	mcpSyncMaxTimeout     = 300 * time.Second
 )
 
-// parsePositiveID accepts only a plain positive integer, which is what the
-// legacy runtime's `<int:project_id>` converter accepts.
-func parsePositiveID(raw string) (int64, bool) {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 {
-		return 0, false
-	}
-	return value, true
-}
-
 func (h *Handler) SupportConfig(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 }
@@ -5904,11 +5967,8 @@ var defaultAgentCategories = []string{
 }
 
 func (h *Handler) AgentCategories(w http.ResponseWriter, r *http.Request) {
-	projectID := chi.URLParam(r, "projectID")
-	// The project id is validated, and nothing more: the taxonomy is global.
-	if _, schemaOK := tenantSchema(w, projectID); !schemaOK {
-		return
-	}
+	// The taxonomy is global and the project in the path is read for nothing: a
+	// number, a GUID nobody has and a project all get the same answer (ADR-0068).
 	ctx := r.Context()
 
 	// Merge defaults with admin-configured extras from guardrails config
@@ -6002,10 +6062,8 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	user, _ := auth.UserFromContext(r.Context())
-	userID := 1
-	if user.ID != "" {
-		userID, _ = strconv.Atoi(user.ID)
-	}
+	// An id that is not a user GUID is refused below.
+	userID, _ := objectids.ParseUserID(user.ID)
 
 	// `prompt_collections.owner_id` is the PROJECT and `author_id` is the USER
 	// (#533). The legacy runtime set both in one statement:
@@ -6018,7 +6076,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
 		return
 	}
-	authorID, authorErr := ownership.NewUserID(int64(userID))
+	authorID, authorErr := ownership.NewUserID(userID)
 	if authorErr != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "an authenticated principal is required"})
 		return
@@ -6034,7 +6092,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 
 	var id int
 	err := h.pool.QueryRow(ctx, createCollectionInsertSQL(s),
-		name, desc, ownerID.Int64(), authorID.Int64()).Scan(&id)
+		name, desc, ownerID.ID(), authorID.ID()).Scan(&id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
@@ -6115,20 +6173,16 @@ func (h *Handler) GetCollection(w http.ResponseWriter, r *http.Request) {
 		if entityID == nil {
 			entityID = em["entity_id"]
 		}
-		var eidInt int
-		switch v := entityID.(type) {
-		case float64:
-			eidInt = int(v)
-		case string:
-			eidInt, _ = strconv.Atoi(v)
-		}
-		if eidInt == 0 {
+		// An entry that does not name an application by its GUID names nothing.
+		entityText, _ := entityID.(string)
+		entity, named := objectids.Param[objectids.ApplicationID](entityText)
+		if !named {
 			continue
 		}
 		var isPipeline bool
 		_ = h.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE application_id = $1 AND agent_type = 'pipeline')`, s), eidInt).Scan(&isPipeline) // failure leaves isPipeline=false
-		item := map[string]any{"id": strconv.Itoa(eidInt)}
+			`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE application_id = $1 AND agent_type = 'pipeline')`, s), entity).Scan(&isPipeline) // failure leaves isPipeline=false
+		item := map[string]any{"id": entity.String()}
 		if isPipeline {
 			pipelines = append(pipelines, item)
 		} else {
@@ -6186,13 +6240,11 @@ func (h *Handler) PatchCollection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get entity ID
-	var entityID objectids.ApplicationID
-	switch eid := entityRef["id"].(type) {
-	case float64:
-		entityID = objectids.ApplicationIDFromInt64(int64(eid))
-	case string:
-		parsed, _ := strconv.ParseInt(eid, 10, 64)
-		entityID = objectids.ApplicationIDFromInt64(parsed)
+	entityText, _ := entityRef["id"].(string)
+	entityID, named := objectids.Param[objectids.ApplicationID](entityText)
+	if !named {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "entity reference required"})
+		return
 	}
 
 	// Read current applications JSON
@@ -6212,18 +6264,18 @@ func (h *Handler) PatchCollection(w http.ResponseWriter, r *http.Request) {
 		// Add entity to list (avoiding duplicates)
 		found := false
 		for _, a := range apps {
-			if aid, ok := a["id"].(float64); ok && objectids.ApplicationIDFromInt64(int64(aid)) == entityID {
+			if aid, ok := a["id"].(string); ok && aid == entityID.String() {
 				found = true
 				break
 			}
 		}
 		if !found {
-			apps = append(apps, map[string]any{"id": entityID.Int64(), "owner_id": entityRef["owner_id"]})
+			apps = append(apps, map[string]any{"id": entityID, "owner_id": entityRef["owner_id"]})
 		}
 	case "remove":
 		kept := apps[:0]
 		for _, a := range apps {
-			if aid, ok := a["id"].(float64); ok && objectids.ApplicationIDFromInt64(int64(aid)) == entityID {
+			if aid, ok := a["id"].(string); ok && aid == entityID.String() {
 				continue
 			}
 			kept = append(kept, a)

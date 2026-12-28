@@ -17,6 +17,8 @@
  * Every text here is untrusted: render it as plain text.
  */
 
+import { idOrNone, type AgentId } from '../ids';
+
 export type DelegationNoticeKind = 'refused' | 'narrowed';
 export type DelegationNoticeReason = 'no_grant' | 'stale' | 'principal' | 'depth';
 export type DelegationEdgeKind = 'agent_tool' | 'pipeline_child' | 'sub_agent' | 'pipeline_node';
@@ -40,12 +42,12 @@ export interface DelegationNotice {
   readonly edgeKind: DelegationEdgeKind;
   readonly callerName?: string;
   /** The calling saved agent; absent when the caller has no saved identity. */
-  readonly callerId?: number;
-  readonly calleeId?: number;
+  readonly callerId?: AgentId;
+  readonly calleeId?: AgentId;
   readonly missing: readonly DelegationMissing[];
   /** How many there were when more than `missing` lists. */
   readonly missingTotal: number;
-  readonly grantId?: number;
+  readonly grantId?: string;
   readonly depth?: number;
   readonly maxDepth?: number;
   /** True when the viewer may open the grant review. Unset when the server did not say. */
@@ -109,9 +111,9 @@ export function parseDelegationNotice(value: unknown): DelegationNotice | undefi
     .filter((name): name is string => name !== undefined)
     .slice(0, MAX_EDITORS);
   const callerName = text(edge?.caller_name);
-  const callerId = positive(edge?.caller_id);
-  const calleeId = positive(edge?.callee_id);
-  const grantId = positive(raw.grant_id);
+  const callerId = idOrNone(edge?.caller_id);
+  const calleeId = idOrNone(edge?.callee_id);
+  const grantId = idOrNone(raw.grant_id);
   const depth = positive(raw.depth);
   const maxDepth = positive(raw.max_depth);
   return {

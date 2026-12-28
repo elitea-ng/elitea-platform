@@ -2,7 +2,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { getAccessToken, setAccessToken } from '../lib/storage';
 
@@ -85,5 +86,17 @@ describe('McpLogoutModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledWith();
+  });
+
+  it('spaces its three lines on the spacing scale and paints the server line in the text role', () => {
+    renderWithTheme(
+      <McpLogoutModal
+        serverUrl="https://mcp.example.com"
+        open
+      />,
+    );
+    expect(getComputedStyle(screen.getByText(/Remove the saved authorization/)).marginBottom).toBe(spacingStep(2));
+    expect(rulesOf(screen.getByText('Server:'))).toContain('color: var(--el-palette-role-text)');
+    expect(getComputedStyle(screen.getByText('Are you sure to log out?')).marginTop).toBe(spacingStep(3));
   });
 });

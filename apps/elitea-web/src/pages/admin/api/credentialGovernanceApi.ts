@@ -33,7 +33,7 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
-import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export type {
   CredentialGovernanceChange,
@@ -130,7 +130,7 @@ export function useProposeCredentialGovernanceChange() {
       body(
         await proposeCredentialGovernanceChange(
           request,
-          reasonHeaders('POST /api/v2/admin/credential_governance/changes', reason),
+          reasonHeaders('POST /api/v2/console/credential_governance/changes', reason),
         ),
         'proposeCredentialGovernanceChange',
       ),
@@ -160,7 +160,7 @@ export function useDecideCredentialGovernanceChange() {
             await confirmCredentialGovernanceChange(
               id,
               acknowledged === undefined ? {} : { acknowledged_would_deny_count: acknowledged },
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:confirm', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:confirm', reason),
             ),
             'confirmCredentialGovernanceChange',
           );
@@ -168,7 +168,7 @@ export function useDecideCredentialGovernanceChange() {
           return body(
             await declineCredentialGovernanceChange(
               id,
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:decline', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:decline', reason),
             ),
             'declineCredentialGovernanceChange',
           );
@@ -176,7 +176,7 @@ export function useDecideCredentialGovernanceChange() {
           return body(
             await cancelCredentialGovernanceChange(
               id,
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:cancel', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:cancel', reason),
             ),
             'cancelCredentialGovernanceChange',
           );
@@ -193,7 +193,7 @@ export async function fetchDefinitionDigest(
   versionId: VersionId,
 ): Promise<string> {
   const answer = body<{ digest?: unknown }>(
-    await getAgentDefinitionDigest({ project_id: wireId(projectId), application_id: wireId(applicationId), version_id: wireId(versionId) }),
+    await getAgentDefinitionDigest({ project_id: projectId, application_id: applicationId, version_id: versionId }),
     'getAgentDefinitionDigest',
   );
   if (typeof answer.digest !== 'string' || answer.digest === '') {

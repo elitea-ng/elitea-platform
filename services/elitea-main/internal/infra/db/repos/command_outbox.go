@@ -182,7 +182,7 @@ INSERT INTO elitea_runtime.command_outbox (
 	// The context reference is read again at dispatch, where these
 	// commands are signed (loadSecurityContextReference).
 	_, err := admitExecutionProfile(ctx, tx, sharedRows(tx), policy.CredentialProfile,
-		admissionPin{executionID: record.Outbox.ExecutionID}, recordFacts(record, timing.AdmittedAt, 0))
+		admissionPin{executionID: record.Outbox.ExecutionID}, recordFacts(record, timing.AdmittedAt, objectids.ApplicationVersionID{}))
 	return err
 }
 

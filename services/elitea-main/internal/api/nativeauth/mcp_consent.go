@@ -12,7 +12,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -21,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -174,11 +175,11 @@ func (h *Handler) faultPage(w http.ResponseWriter, r *http.Request, status int, 
 // refuseConsent answers a person who may not approve an MCP client, with the
 // audit row and the signal.
 func (h *Handler) refuseConsent(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, userID int64, reason string, code faults.Code,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, userID objectids.UserID, reason string, code faults.Code,
 ) {
 	signalAgentAdminRefused(r, reason, authorization.ClientID, userID)
 	h.record(r.Context(), audit.Event{
-		UserID: int64Ptr(userID), Action: h.refusedAction(authorization.Resource, reason),
+		UserGUID: userPtr(userID), Action: h.refusedAction(authorization.Resource, reason),
 		HTTPMethod: r.Method, HTTPRoute: accesssignal.RouteOf(r), StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
 		EntityName: authorization.DeviceName, Via: audit.ViaMCP, MCPClient: authorization.ClientID,
 	})
@@ -189,7 +190,7 @@ func (h *Handler) refuseConsent(
 // the page is shown and when it is answered. ok is false when an answer was
 // written.
 func (h *Handler) resourceConsent(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID int64,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID objectids.UserID,
 ) (client domain.Client, offer domain.ResourceOffer, ok bool) {
 	unavailable := func(err error) (domain.Client, domain.ResourceOffer, bool) {
 		slog.ErrorContext(r.Context(), "native authorization: consent of an MCP client not decided", "err", err)
@@ -304,8 +305,8 @@ type consentChoice struct {
 	deviceName string
 	notice     string
 	// project is the project the page shows as chosen after an answer that was
-	// not accepted, 0 for the default.
-	project int64
+	// not accepted, the zero id for the default.
+	project objectids.ProjectID
 }
 
 func (h *Handler) renderResourceConsent(
@@ -328,7 +329,7 @@ func (h *Handler) renderResourceConsent(
 		resource.ProjectLabel = projects.Label
 		for _, option := range projects.Options {
 			resource.Projects = append(resource.Projects, browserauth.NativeProject{
-				ID: strconv.FormatInt(option.ID, 10), Name: option.Name, Selected: option.ID == selected,
+				ID: option.ID.String(), Name: option.Name, Selected: option.ID == selected,
 			})
 		}
 	}
@@ -356,7 +357,7 @@ func (h *Handler) renderResourceConsent(
 // approveResource records the approval of an MCP client. ok is false when an
 // answer was written.
 func (h *Handler) approveResource(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID int64,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID objectids.UserID,
 ) (decision domain.Decision, name string, ok bool) {
 	client, offer, ok := h.resourceConsent(w, r, authorization, handle, user, userID)
 	if !ok {
@@ -369,12 +370,12 @@ func (h *Handler) approveResource(
 		// it. What was posted is held to what the person belongs to NOW: a
 		// project of another person, a deleted one or a made-up one is refused,
 		// and nothing is issued.
-		posted, valid := strconv.ParseInt(form.Get("project_id"), 10, 64)
-		if len(form["project_id"]) != 1 || valid != nil || !offer.Projects.Has(posted) {
+		posted, valid := objectids.Param[objectids.ProjectID](form.Get("project_id"))
+		if len(form["project_id"]) != 1 || !valid || !offer.Projects.Has(posted) {
 			h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 			return domain.Decision{}, "", false
 		}
-		defaultProject = objectids.ProjectIDFromInt64(posted)
+		defaultProject = posted
 	} else if form.Has("project_id") {
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 		return domain.Decision{}, "", false
@@ -400,7 +401,7 @@ func (h *Handler) approveResource(
 	}
 	if notice != "" {
 		h.renderResourceConsent(w, r, h.consentPage(client, authorization, handle, user, userID), authorization, offer,
-			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject.Int64()})
+			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject})
 		return domain.Decision{}, "", false
 	}
 	decision, err := h.cfg.Store.DecideResource(r.Context(), authorization.ID, domain.Consent{
@@ -412,7 +413,7 @@ func (h *Handler) approveResource(
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind: accesssignal.KindAgentAdminClientAuthorized, Reason: h.cfg.Consent.Class(scopes), Scopes: scopes,
-		UserID: userID, EntityKind: accesssignal.EntityMCPClient, EntityID: authorization.ClientID,
+		UserGUID: userID, EntityKind: accesssignal.EntityMCPClient, EntityID: authorization.ClientID,
 	}))
 	return decision, name, true
 }

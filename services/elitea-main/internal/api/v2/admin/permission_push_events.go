@@ -2,8 +2,8 @@ package admin
 
 // The project_permissions_pushed events of the estate-wide permission pushes
 // (ADR-0059 R1.5 follow-up, issue 2994): the personal-project and
-// team-project matrix save (PUT /admin/user_project_permissions/administration)
-// and Apply to Projects (POST /admin/permissions/administration/default).
+// team-project matrix save (PUT /console/user_project_permissions/console)
+// and Apply to Projects (POST /console/permissions/console/default).
 //
 // A push writes the same role in every project of its target set at once, on
 // the reference deployment about 15k projects. One event per project would be
@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -91,7 +92,7 @@ func (p pushChanges) changedPermissionsByRole(
 // appendPushEvents appends the summary event of every role the push changed,
 // in role name order, in tx. mode is "default" for Apply to Projects.
 func (h *Handler) appendPushEvents(
-	ctx context.Context, tx pgx.Tx, r *http.Request, actorUserID int64, target, mode string, changes pushChanges,
+	ctx context.Context, tx pgx.Tx, r *http.Request, actorUserID objectids.UserID, target, mode string, changes pushChanges,
 ) error {
 	roles := make([]string, 0, len(changes))
 	for role := range changes {

@@ -13,9 +13,7 @@ package admin_test
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -30,29 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
-
-// adminRoleSeedsDDL is the CREATE SCHEMA and CREATE TABLE of shared 0263, read
-// from the migration so the fixture cannot drift from it.
-func adminRoleSeedsDDL(t *testing.T) string {
-	t.Helper()
-	const file = "shared/0263_builtin_admin_roles.sql"
-	body, err := fs.ReadFile(migrations.Files, file)
-	if err != nil {
-		t.Fatalf("read %s: %v", file, err)
-	}
-	ddl := seedTableDDLPattern.FindString(string(body))
-	if ddl == "" {
-		t.Fatalf("%s has no seed-table DDL", file)
-	}
-	return ddl
-}
-
-// seedTableDDLPattern matches the CREATE SCHEMA and the CREATE TABLE up to the
-// first line that closes the column list, whatever its indentation.
-var seedTableDDLPattern = regexp.MustCompile(
-	`(?s)CREATE SCHEMA IF NOT EXISTS elitea_auth;\s*CREATE TABLE IF NOT EXISTS elitea_auth\.admin_role_seeds \(.*?\n\s*\);`)
 
 // seedBuiltIn creates the administration role if absent and gives it a seed row.
 func seedBuiltIn(t *testing.T, pool *pgxpool.Pool, name string) {
@@ -93,7 +69,7 @@ func roleExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	return exists
 }
 
-const centralRoles = "/r/admin/roles/administration/administration"
+const centralRoles = "/r/console/roles/console/console"
 
 func TestABuiltInRoleCannotBeRenamed(t *testing.T) {
 	env := newEscalationEnvironment(t)
@@ -166,7 +142,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	seedBuiltIn(t, env.pool, "editor")
 	recorder := &eventRecorder{}
-	// The middleware audits the /api/v2/admin/ surface, so the matrix routes
+	// The middleware audits the /api/v2/console/ surface, so the matrix routes
 	// are mounted under /api/v2 behind it, with the real resolver.
 	caller := fmt.Sprint(env.ids[escalationSuper])
 	router := chi.NewRouter()
@@ -175,7 +151,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 		admin.NewHandler(env.pool, admin.WithPermissionResolver(legacyrbac.NewPostgresResolver(env.pool))),
 		nil, &auth.User{ID: caller, UserID: caller, CredentialKind: auth.CredentialKindSession}))
 
-	const path = "/api/v2/admin/permissions/administration/administration"
+	const path = "/api/v2/console/permissions/console/console"
 	refused := saveCell(t, router, path, "models.alpha.view", "editor", true)
 	expectRefusal(t, refused, adminaccess.CodeSetLocked)
 

@@ -28,9 +28,9 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { runErrorMessage } from '../lib/evaluationError';
 import { estimateRequest } from '../lib/runEstimate';
 import type { ExecutionMode } from '../lib/suiteForm';
-import type { EvalDimension } from '../model/types';
+import { EVAL_ENGINE, type EvalDimension } from '../model/types';
 import { RunEstimatePanel } from './RunEstimatePanel';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 const formSx: SxProps<Theme> = {
   display: 'flex',
@@ -214,6 +214,15 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
         />
       ))}
 
+      {dimensions.some((dimension) => dimension.allowed_engines.includes(EVAL_ENGINE.path)) && (
+        <Typography variant="bodySmall" color="role.text" data-testid="run-path-rows-hint">
+          {t(
+            'features.agentEvaluation.runs.pathRowsHint',
+            'Expected path and its three groups (Required tool calls, Forbidden tools, Tool call budget) judge the same rules. Select either Expected path or the groups, not both: the run is refused otherwise.',
+          )}
+        </Typography>
+      )}
+
       <RunEstimatePanel projectId={projectId} runs={runs} request={estimate} />
 
       <BaseBtn
@@ -224,8 +233,8 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
           if (blockedReason !== undefined || applicationVersionId === undefined) return;
           onStart({
             dataset_id: datasetId,
-            application_id: wireId(applicationId ?? null),
-            application_version_id: wireId(applicationVersionId),
+            application_id: applicationId ?? null,
+            application_version_id: applicationVersionId,
             dimension_ids: dimensionIds,
             trigger_type: 'on_demand',
             ...(suiteId === '' ? {} : { suite_id: suiteId }),

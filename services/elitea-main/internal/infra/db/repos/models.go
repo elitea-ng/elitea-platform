@@ -71,7 +71,7 @@ WHERE project_id = $1
   AND section = 'ai_credentials'
   AND status_ok = true
   AND (NOT $2::boolean OR shared = true)
-ORDER BY id ASC
+ORDER BY seq ASC
 LIMIT $3`
 
 func (q currentModelSQL) ListCurrentModelCredentialTypes(
@@ -107,7 +107,7 @@ JOIN unnest(
 WHERE c.project_id = $1
   AND c.status_ok = true
   AND (NOT $2::boolean OR c.shared = true)
-ORDER BY s.ord, c.id
+ORDER BY s.ord, c.seq
 LIMIT $3`
 
 func (q currentModelSQL) ListGatewayModelRows(
@@ -120,7 +120,7 @@ func (q currentModelSQL) ListGatewayModelRows(
 	defer rows.Close()
 	result := make([]configurationapp.GatewayModelRow, 0)
 	for rows.Next() {
-		var id int32
+		var id objectids.ConfigurationID
 		var title string
 		var data []byte
 		if err := rows.Scan(&id, &title, &data); err != nil {
@@ -178,7 +178,7 @@ func newCurrentModelQueries(tx sqlExecutor) (currentModelQueries, error) {
 func (r *CurrentModelsRepository) CredentialTypes(
 	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) (map[string]string, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
 	var rows []currentModelCredentialType
@@ -216,7 +216,7 @@ func (r *CurrentModelsRepository) CredentialTypes(
 func (r *CurrentModelsRepository) GatewayModelRows(
 	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) ([]configurationapp.GatewayModelRow, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
 	var rows []configurationapp.GatewayModelRow
@@ -251,7 +251,7 @@ func (r *CurrentModelsRepository) List(
 	section configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) ([]configurationapp.CurrentModelCatalogItem, error) {
-	if err := validateCurrentModelRepositoryRequest(ctx, objectids.ProjectIDFromInt64(int64(projectID)), section); err != nil {
+	if err := validateCurrentModelRepositoryRequest(ctx, projectID, section); err != nil {
 		return nil, err
 	}
 	// The vector storage section held `pgvector` rows only, and that type is
@@ -262,7 +262,7 @@ func (r *CurrentModelsRepository) List(
 	}
 
 	rows := []sqlcgen.ListCurrentModelConfigurationsRow{}
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -271,7 +271,7 @@ func (r *CurrentModelsRepository) List(
 			return err
 		}
 		bounds, err := queries.GetCurrentModelCatalogBounds(ctx, sqlcgen.GetCurrentModelCatalogBoundsParams{
-			ProjectID:  int32(projectID),
+			ProjectID:  projectID,
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -286,7 +286,7 @@ func (r *CurrentModelsRepository) List(
 			return errCurrentModelCatalogTooLarge
 		}
 		rows, err = queries.ListCurrentModelConfigurations(ctx, sqlcgen.ListCurrentModelConfigurationsParams{
-			ProjectID:  int32(projectID),
+			ProjectID:  projectID,
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -320,7 +320,7 @@ func (r *CurrentModelsRepository) List(
 
 	candidates := make([]currentModelCandidate, 0, len(rows))
 	for _, row := range rows {
-		candidate, err := mapCurrentModelCandidate(row, objectids.ProjectIDFromInt64(int64(projectID)), section, sharedOnly)
+		candidate, err := mapCurrentModelCandidate(row, projectID, section, sharedOnly)
 		if errors.Is(err, errInvalidCurrentModelConfiguration) {
 			// Skip the row. Do not fail the read.
 			//
@@ -364,7 +364,6 @@ func (r *CurrentModelsRepository) List(
 }
 
 type currentModelCandidate struct {
-	id   int32
 	item configurationapp.CurrentModelCatalogItem
 }
 
@@ -377,13 +376,13 @@ func mapCurrentModelCandidate(
 	// A tenant-invariant break is NOT a skippable row. It means the query or
 	// the transaction handed back a row from another scope, so the whole read
 	// is untrustworthy.
-	if row.ID <= 0 || objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
+	if !row.ID.Valid() || row.ProjectID != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
 		return currentModelCandidate{}, errCurrentModelRowNotOwned
 	}
 
 	item := configurationapp.CurrentModelCatalogItem{
 		RowID:     row.ID,
-		ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+		ProjectID: row.ProjectID,
 		Shared:    row.Shared,
 	}
 	// The GRANT is read for the cross-project read alone.
@@ -405,7 +404,7 @@ func mapCurrentModelCandidate(
 	}
 	if section == configurationapp.CurrentModelSectionVectorStorage {
 		item.Name = row.EliteaTitle
-		return currentModelCandidate{id: row.ID, item: item}, nil
+		return currentModelCandidate{item: item}, nil
 	}
 	if row.Label == nil {
 		return currentModelCandidate{}, errInvalidCurrentModelConfiguration
@@ -423,7 +422,7 @@ func mapCurrentModelCandidate(
 	item.Name = name
 	item.DisplayName = &displayName
 	if section != configurationapp.CurrentModelSectionLLM {
-		return currentModelCandidate{id: row.ID, item: item}, nil
+		return currentModelCandidate{item: item}, nil
 	}
 
 	// The description is read tolerantly: it is display text, and a
@@ -464,7 +463,7 @@ func mapCurrentModelCandidate(
 	}
 	item.ReasoningControl, item.ReasoningToolSteps, item.ReasoningOffWithTools = currentModelReasoning(data)
 	item.Credential = currentModelCredentialLink(data)
-	return currentModelCandidate{id: row.ID, item: item}, nil
+	return currentModelCandidate{item: item}, nil
 }
 
 // currentModelCredentialLink reads the row's `data.ai_credentials` link in the
@@ -682,12 +681,9 @@ func orderCurrentLLMDuplicates(candidates []currentModelCandidate) {
 			group[index] = candidates[position]
 		}
 		sort.SliceStable(group, func(left, right int) bool {
-			leftMax := currentModelEffectiveMaxOutput(group[left].item)
-			rightMax := currentModelEffectiveMaxOutput(group[right].item)
-			if leftMax != rightMax {
-				return leftMax < rightMax
-			}
-			return group[left].id < group[right].id
+			// Equal maximums keep the order of the rows, which is the order
+			// of creation (seq).
+			return currentModelEffectiveMaxOutput(group[left].item) < currentModelEffectiveMaxOutput(group[right].item)
 		})
 		for index, position := range positions {
 			candidates[position] = group[index]
@@ -703,7 +699,7 @@ func currentModelEffectiveMaxOutput(item configurationapp.CurrentModelCatalogIte
 }
 
 func validateCurrentModelRepositoryRequest(ctx context.Context, projectID objectids.ProjectID, section configurationapp.CurrentModelSection) error {
-	if ctx == nil || projectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
+	if ctx == nil || !projectID.Valid() || !configurationapp.IsSupportedCurrentModelSection(section) {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	return ctx.Err()

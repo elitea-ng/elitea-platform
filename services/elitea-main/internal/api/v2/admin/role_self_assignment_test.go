@@ -24,16 +24,17 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
 const (
-	usersAction = "/u/admin/auth_users/administration"
-	modesAssign = "/o/admin/modes/administration"
+	usersAction = "/u/console/auth_users/console"
+	modesAssign = "/o/console/modes/console"
 )
 
-func modesRemove(userID int, role string) string {
-	return fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:%s", userID, role)
+func modesRemove(userID objectids.UserID, role string) string {
+	return fmt.Sprintf("/o/console/modes/console?id=%s:administration:%s", userID, role)
 }
 
 // giveRole adds an administration role to a user beside the ones it holds.
@@ -78,7 +79,7 @@ func TestSelfRemovalIsRefusedOnTheUsersRoute(t *testing.T) {
 	expectRoles(t, env, escalationAdmin, "admin")
 }
 
-// POST /admin/modes/administration: empty_role holds nothing, so the subset
+// POST /console/modes/console: empty_role holds nothing, so the subset
 // rule would let it through; the not-yourself rule refuses it.
 func TestSelfAssignmentIsRefusedOnTheModesRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)
@@ -88,7 +89,7 @@ func TestSelfAssignmentIsRefusedOnTheModesRoute(t *testing.T) {
 	expectRoles(t, env, escalationModes, "modes_operator")
 }
 
-// DELETE /admin/modes/administration: the caller holds every permission of
+// DELETE /console/modes/console: the caller holds every permission of
 // its own role, so only the not-yourself rule refuses it.
 func TestSelfRemovalIsRefusedOnTheModesRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)
@@ -192,12 +193,12 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'default' AND name = 'sys
 ON CONFLICT DO NOTHING`, permission); err != nil {
 			t.Fatal(err)
 		}
-		expectRefusal(t, adminDo(t, router, http.MethodPut, "/p/admin/user_project_permissions/administration",
+		expectRefusal(t, adminDo(t, router, http.MethodPut, "/p/console/user_project_permissions/console",
 			map[string]any{"editor": []string{permission}}), adminaccess.CodeReservedPermission)
-		if contains(projectGrantsSQL(t, env.pool, 3, "editor"), permission) {
+		if contains(projectGrantsSQL(t, env.pool, personalProjectID, "editor"), permission) {
 			t.Fatalf("the personal project editor holds %s after the refusal", permission)
 		}
-		expectRefusal(t, saveCell(t, router, "/m/admin/permissions/administration/default", permission, "editor", true),
+		expectRefusal(t, saveCell(t, router, "/m/console/permissions/console/default", permission, "editor", true),
 			adminaccess.CodeReservedPermission)
 		if contains(grantsSQL(t, env.pool, "default", "editor"), permission) {
 			t.Fatalf("the default editor holds %s after the refusal", permission)

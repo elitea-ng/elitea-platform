@@ -40,6 +40,7 @@
  * excluded the blank ones (`has_visible_content`): a listed thinking row is
  * one that HAS something to show, just not in this projection.
  */
+import { idOrNone } from '@elitea/client-core/ids';
 import type { ThinkingStepWire, ToolCallStepWire } from './wire';
 
 /**
@@ -48,8 +49,8 @@ import type { ThinkingStepWire, ToolCallStepWire } from './wire';
  * generated model lives behind the shared API layer.
  */
 export interface TraceStepRow {
-  readonly id: number;
-  readonly message_group_id: number;
+  readonly id: string;
+  readonly message_group_id: string;
   readonly kind: string;
   readonly tool_name?: string | null;
   readonly model_name?: string | null;
@@ -161,7 +162,7 @@ function thinkingStepMetadata(
 }
 
 function thinkingMessageEnvelope(
-  rowId: number,
+  rowId: string,
   attrs: Record<string, unknown> | undefined,
   rowModelName?: string | null,
 ): NonNullable<ThinkingStepWire['message']> {
@@ -209,8 +210,8 @@ function toThinkingStep(row: TraceStepRow): ThinkingStepWire {
 function isThinkingRow(value: unknown): value is TraceStepRow {
   const row = record(value);
   return row?.['kind'] === 'thinking_step'
-    && Number.isSafeInteger(row['id'])
-    && Number.isSafeInteger(row['message_group_id']);
+    && idOrNone(row['id']) !== undefined
+    && idOrNone(row['message_group_id']) !== undefined;
 }
 
 /**
@@ -234,7 +235,7 @@ export function withMemberThinkingSteps(
   const existingIds = new Set(
     (persisted?.thinkingSteps ?? [])
       .map((step) => step.trace_step_id)
-      .filter((id): id is number => id !== undefined),
+      .filter((id): id is string => id !== undefined),
   );
   const missing: ThinkingStepWire[] = [];
   for (const step of thinking) {

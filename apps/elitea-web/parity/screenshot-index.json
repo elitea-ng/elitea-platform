@@ -277,7 +277,7 @@
       "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "notes": "Settings › Security (ADR-0058 E5.11): the selected project's security signals, the console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
       "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-visual-linux.png"
     },
     {
@@ -286,7 +286,7 @@
       "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
       "theme": "light",
       "wiringStatus": "wired",
-      "notes": "The light half: Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "notes": "The light half: Settings › Security (ADR-0058 E5.11): the selected project's security signals, the console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
       "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-light-visual-linux.png"
     },
     {
@@ -616,7 +616,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -626,7 +626,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -636,7 +636,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -646,7 +646,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -656,7 +656,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -666,7 +666,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -676,7 +676,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -686,7 +686,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/",
+      "route": "/console/",
       "targetComponent": "src/pages/admin/Home.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -696,7 +696,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/users",
+      "route": "/console/users",
       "targetComponent": "src/pages/admin/Users.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -706,7 +706,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/users",
+      "route": "/console/users",
       "targetComponent": "src/pages/admin/Users.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -716,7 +716,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/roles",
+      "route": "/console/roles",
       "targetComponent": "src/pages/admin/Roles.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -726,7 +726,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/access",
+      "route": "/console/access",
       "targetComponent": "src/pages/admin/Access.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -736,7 +736,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/access-history",
+      "route": "/console/security/access-history",
       "targetComponent": "src/pages/admin/AccessHistory.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -746,7 +746,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals",
+      "route": "/console/security/signals",
       "targetComponent": "src/pages/admin/SecuritySignals.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -756,7 +756,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals",
+      "route": "/console/security/signals",
       "targetComponent": "src/pages/admin/SecuritySignals.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -766,7 +766,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/",
+      "route": "/console/security/signals/",
       "targetComponent": "src/pages/admin/SecurityOverview.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -776,7 +776,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/",
+      "route": "/console/security/signals/",
       "targetComponent": "src/pages/admin/SecurityOverview.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -786,7 +786,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/",
+      "route": "/console/security/signals/",
       "targetComponent": "src/pages/admin/ClientHealthCard.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -796,7 +796,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/",
+      "route": "/console/security/signals/",
       "targetComponent": "src/pages/admin/ClientHealthCard.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -806,7 +806,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/list",
+      "route": "/console/security/signals/list",
       "targetComponent": "src/pages/admin/SecuritySignalsTab.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -816,7 +816,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/list",
+      "route": "/console/security/signals/list",
       "targetComponent": "src/pages/admin/SecuritySignalsTab.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -826,7 +826,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalDrawer.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -836,7 +836,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalDrawer.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -846,7 +846,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalTriage.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -856,7 +856,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalTriage.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -866,7 +866,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/rules",
+      "route": "/console/security/signals/rules",
       "targetComponent": "src/pages/admin/SecurityRules.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -876,7 +876,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/rules",
+      "route": "/console/security/signals/rules",
       "targetComponent": "src/pages/admin/SecurityRules.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -886,7 +886,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/responses",
+      "route": "/console/security/signals/responses",
       "targetComponent": "src/pages/admin/SecurityResponses.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -896,7 +896,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/responses",
+      "route": "/console/security/signals/responses",
       "targetComponent": "src/pages/admin/SecurityResponses.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -906,7 +906,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -916,7 +916,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/$signalId",
+      "route": "/console/security/signals/$signalId",
       "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -926,7 +926,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/export",
+      "route": "/console/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -936,7 +936,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/export",
+      "route": "/console/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -946,7 +946,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/signals/export",
+      "route": "/console/security/signals/export",
       "targetComponent": "src/pages/admin/SinkFormDialog.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -956,7 +956,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/identity-providers",
+      "route": "/console/identity-providers",
       "targetComponent": "src/pages/admin/IdentityProviders.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -966,7 +966,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/scim",
+      "route": "/console/scim",
       "targetComponent": "src/pages/admin/Scim.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -976,7 +976,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/client-applications",
+      "route": "/console/client-applications",
       "targetComponent": "src/pages/admin/ClientApplications.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -986,7 +986,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/projects",
+      "route": "/console/projects",
       "targetComponent": "src/pages/admin/Projects.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -996,7 +996,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/secrets",
+      "route": "/console/secrets",
       "targetComponent": "src/pages/admin/Secrets.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1006,7 +1006,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/schedules",
+      "route": "/console/schedules",
       "targetComponent": "src/pages/admin/SchedulesTasks.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1016,7 +1016,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/app-requests",
+      "route": "/console/app-requests",
       "targetComponent": "src/pages/admin/AppRequests.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1026,7 +1026,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/configuration",
+      "route": "/console/configuration",
       "targetComponent": "src/pages/admin/Configuration.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1036,7 +1036,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/configuration",
+      "route": "/console/configuration",
       "targetComponent": "src/pages/admin/Configuration.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1046,17 +1046,17 @@
     },
     {
       "file": null,
-      "route": "/admin/app/features",
+      "route": "/console/features",
       "targetComponent": "src/pages/admin/AdminFeaturesRedirect.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "Features is merged into Configuration (#4201): /admin/app/features redirects, so this shot is the Configuration page reached through the old address, the way /admin/app/roles keeps its Matrix shot.",
+      "notes": "Features is merged into Configuration (#4201): /console/features redirects, so this shot is the Configuration page reached through the old address, the way /console/roles keeps its Matrix shot.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-features-visual-linux.png"
     },
     {
       "file": null,
-      "route": "/admin/app/agent-policies",
+      "route": "/console/agent-policies",
       "targetComponent": "src/pages/admin/AgentPolicies.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1066,7 +1066,17 @@
     },
     {
       "file": null,
-      "route": "/admin/app/service-descriptors",
+      "route": "/console/models/circuit-breaker",
+      "targetComponent": "src/pages/admin/CircuitBreakerMoved.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The circuit breaker is an agent rule now (#4788): the old address redirects, so this shot is the breaker's table under Agent rules > Limits reached through it.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-circuit-breaker-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/console/service-descriptors",
       "targetComponent": "src/pages/admin/ServiceDescriptors.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1076,7 +1086,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/toolkits",
+      "route": "/console/toolkits",
       "targetComponent": "src/pages/admin/ToolkitTypes.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1086,7 +1096,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/audit",
+      "route": "/console/audit",
       "targetComponent": "src/pages/admin/AuditTrail.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1096,7 +1106,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/agent-registry",
+      "route": "/console/agent-registry",
       "targetComponent": "src/pages/admin/AgentRegistry.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1106,7 +1116,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/agent-governance",
+      "route": "/console/agent-governance",
       "targetComponent": "src/pages/admin/CredentialGovernanceOverview.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1116,7 +1126,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/agent-identities",
+      "route": "/console/agent-identities",
       "targetComponent": "src/pages/admin/AgentIdentities.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1126,7 +1136,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/credential-grants",
+      "route": "/console/credential-grants",
       "targetComponent": "src/pages/admin/CredentialGrants.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1136,7 +1146,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/agent-mandates",
+      "route": "/console/agent-mandates",
       "targetComponent": "src/pages/admin/AgentMandates.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1146,7 +1156,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/connector-requests",
+      "route": "/console/connector-requests",
       "targetComponent": "src/pages/admin/ConnectorRequests.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1156,7 +1166,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/delegation-review",
+      "route": "/console/delegation-review",
       "targetComponent": "src/pages/admin/DelegationReview.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1166,7 +1176,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/credential-inventory",
+      "route": "/console/credential-inventory",
       "targetComponent": "src/pages/admin/CredentialInventory.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1176,7 +1186,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/permission-trimming",
+      "route": "/console/permission-trimming",
       "targetComponent": "src/pages/admin/PermissionTrimming.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1186,7 +1196,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/retention",
+      "route": "/console/retention",
       "targetComponent": "src/pages/admin/Retention.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1196,7 +1206,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/governance",
+      "route": "/console/governance",
       "targetComponent": "src/pages/admin/GatewayGovernance.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1206,7 +1216,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/budgets",
+      "route": "/console/budgets",
       "targetComponent": "src/pages/admin/Budgets.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1216,7 +1226,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/providers",
+      "route": "/console/models/providers",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1226,7 +1236,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/providers",
+      "route": "/console/models/providers",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1236,7 +1246,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/pricing",
+      "route": "/console/models/pricing",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1246,7 +1256,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/pricing",
+      "route": "/console/models/pricing",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1256,7 +1266,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/tool-prices",
+      "route": "/console/models/tool-prices",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1266,7 +1276,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/tool-prices",
+      "route": "/console/models/tool-prices",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1276,7 +1286,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/web-providers",
+      "route": "/console/models/web-providers",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1286,7 +1296,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/web-providers",
+      "route": "/console/models/web-providers",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1296,7 +1306,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/usage",
+      "route": "/console/models/usage",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1306,7 +1316,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/usage",
+      "route": "/console/models/usage",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1316,7 +1326,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/status",
+      "route": "/console/models/status",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1326,7 +1336,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/status",
+      "route": "/console/models/status",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1336,7 +1346,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/logs",
+      "route": "/console/models/logs",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1346,7 +1356,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/models/logs",
+      "route": "/console/models/logs",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1356,7 +1366,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/budgets/alerts",
+      "route": "/console/budgets/alerts",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1366,7 +1376,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/budgets/alerts",
+      "route": "/console/budgets/alerts",
       "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
       "theme": "light",
       "wiringStatus": "wired",
@@ -1376,7 +1386,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/branding",
+      "route": "/console/branding",
       "targetComponent": "src/pages/admin/Branding.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1386,7 +1396,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/email",
+      "route": "/console/email",
       "targetComponent": "src/pages/admin/Email.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1396,7 +1406,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/kill-switch",
+      "route": "/console/kill-switch",
       "targetComponent": "src/pages/admin/KillSwitch.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1406,7 +1416,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/security/break-glass",
+      "route": "/console/security/break-glass",
       "targetComponent": "src/pages/admin/BreakGlass.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1416,7 +1426,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/break-glass/requests/$requestId",
+      "route": "/console/break-glass/requests/$requestId",
       "targetComponent": "src/pages/admin/BreakGlass.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1426,7 +1436,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/break-glass/reviews/$elevationId",
+      "route": "/console/break-glass/reviews/$elevationId",
       "targetComponent": "src/pages/admin/BreakGlassReview.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1436,7 +1446,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/plans/$planId",
+      "route": "/console/plans/$planId",
       "targetComponent": "src/pages/admin/AgentPlan.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1446,7 +1456,7 @@
     },
     {
       "file": null,
-      "route": "/admin/app/plans/$planId/slots/$step",
+      "route": "/console/plans/$planId/slots/$step",
       "targetComponent": "src/pages/admin/AgentPlanSlot.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
@@ -1456,13 +1466,33 @@
     },
     {
       "file": null,
-      "route": "/admin/app/tasks",
+      "route": "/console/tasks",
       "targetComponent": "src/pages/admin/Tasks.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
       "notes": "The background-job union with its Kind and Status filters. The E2E stack runs no jobs, so the table renders its own empty state (`No background jobs match these filters.`) and the row count reads 0 — a stable screen that is the page's real answer, not scaffolding.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-tasks-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/console/security/signals/settings",
+      "targetComponent": "src/pages/admin/ConfigHomePages.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The Settings tab of Security signals (#4788): the signal settings form.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-settings-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/console/toolkits/settings",
+      "targetComponent": "src/pages/admin/ToolkitTypes.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The Settings tab of Toolkits (#4788): the MCP settings and MCP servers forms.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-toolkits-settings-visual-linux.png"
     }
   ],
   "gaps": [],
@@ -1492,7 +1522,7 @@
     "bothSchemes": true,
     "listAndGridModes": true,
     "emptyAndPopulated": true,
-    "provenance": "63 shots captured from production (see `source`/`captured`); 12 admin shots added by #229 with no production capture — see `adminSurface`; 3 pipeline-editor STATE shots added with no production capture — see `pipelineEditorSurface`. `shots` read 75 while the array held 76: the `/admin/app/governance` row was appended without it, and the number is now the real count rather than a stale one nothing checks (no gate reads this field — `scripts/check-visual-coverage.mjs` counts the array)."
+    "provenance": "63 shots captured from production (see `source`/`captured`); 12 admin shots added by #229 with no production capture — see `adminSurface`; 3 pipeline-editor STATE shots added with no production capture — see `pipelineEditorSurface`. `shots` read 75 while the array held 76: the `/console/governance` row was appended without it, and the number is now the real count rather than a stale one nothing checks (no gate reads this field — `scripts/check-visual-coverage.mjs` counts the array)."
   },
   "pipelineEditorSurface": {
     "added": "2026-08-30",
@@ -1522,10 +1552,10 @@
   "adminSurface": {
     "added": "2026-08-11",
     "issue": "https://github.com/elitea-ng/elitea-platform/issues/229",
-    "what": "The ten /admin/app/* routes, derived from src/pages/admin/router.tsx's own route table (src/pages/admin/adminVisualIndex.test.ts asserts the two cannot drift, the way AdminNav.test.tsx does for the nav).",
-    "whyTheyWereMissing": "This index was captured from next.elitea.ai on 2026-08-06, when /admin/app/ was served by the separate admin_ui SPA and elitea-web's admin entry was a ~160-line placeholder. A parity index of elitea-web reasonably had no admin rows. #200 then ported ten real admin pages into this app and #223 retired the submodule and pinned the published image at target: final (which is FROM e2e), so the admin SPA this bundle builds is the one that ships.",
+    "what": "The ten /console/* routes, derived from src/pages/admin/router.tsx's own route table (src/pages/admin/adminVisualIndex.test.ts asserts the two cannot drift, the way AdminNav.test.tsx does for the nav).",
+    "whyTheyWereMissing": "This index was captured from next.elitea.ai on 2026-08-06, when /console/ was served by the separate admin_ui SPA and elitea-web's admin entry was a ~160-line placeholder. A parity index of elitea-web reasonably had no admin rows. #200 then ported ten real admin pages into this app and #223 retired the submodule and pinned the published image at target: final (which is FROM e2e), so the admin SPA this bundle builds is the one that ships.",
     "file": "null on every admin row, and that is a fact rather than an omission: there is NO production JPEG for these screens. The other 63 rows point at a captured screenshot of the OLD app; the admin rows point at nothing, because the app that served those URLs in production was admin_ui, which no longer exists in this repo. `baseline` names the Playwright PNG instead — that is what these rows are compared against.",
     "humanReference": "apps/admin-ui is gone (#223). The read-only reference each ported page names in its own module header is frontends/admin_ui/frontend/src/pages/**, outside this repo.",
-    "notCaptured": "The admin index route (/admin/app/, which renders AdminUsers rather than redirecting), every dialog and drawer, and the non-default tab of each page. Listed in e2e/visual/admin.visual.spec.ts's NOT COVERED block with the reason for each."
+    "notCaptured": "The admin index route (/console/, which renders AdminUsers rather than redirecting), every dialog and drawer, and the non-default tab of each page. Listed in e2e/visual/admin.visual.spec.ts's NOT COVERED block with the reason for each."
   }
 }

@@ -8,6 +8,7 @@ import type { BaseFetch } from '@/api/middleware';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { CRASH_RETRY, CRASH_TITLE, RouteErrorBoundary, TelemetryErrorBoundary } from '@/telemetry/ErrorBoundary';
 import { createReporter, sendReport, type ErrorSource } from '@/telemetry/reporter';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -63,7 +64,7 @@ function BrokenMessage({ text }: { text: string }) {
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(1) });
   setCredential({ kind: 'oauth', token: 'access-token-value' });
   // React logs the caught render error; the boundary is what is under test.
   jest.spyOn(console, 'error').mockImplementation(() => {});

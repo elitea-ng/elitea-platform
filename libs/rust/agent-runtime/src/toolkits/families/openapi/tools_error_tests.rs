@@ -31,7 +31,10 @@ async fn delegated_openapi_expiry_preserves_bound_authorization_without_automati
     assert_eq!(requirement.server_url(), "https://api.example.test/v1");
     let metadata = requirement.resource_metadata().unwrap();
     assert_eq!(metadata["configuration_uuid"], "config-1");
-    assert_eq!(metadata["toolkit_id"], "27");
+    assert_eq!(
+        metadata["toolkit_id"],
+        "00000000-0000-0000-0000-000000000027"
+    );
     let visible = format!("{error:?} {error} {metadata}");
     for secret in [
         "private-expired-token",

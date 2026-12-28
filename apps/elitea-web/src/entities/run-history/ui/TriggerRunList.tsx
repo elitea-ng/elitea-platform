@@ -16,7 +16,7 @@ export function TriggerRunList({
   readonly projectId: string;
   readonly rows: readonly ConversationSummary[];
   readonly selected: ConversationSummary | undefined;
-  readonly onSelect: (id: number) => void;
+  readonly onSelect: (id: string) => void;
 }): ReactNode {
   return (
     <>

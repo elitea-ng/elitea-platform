@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	recovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -147,12 +148,21 @@ func (s *CodeOwnerGrantSigner) VerifyCodeWorkspaceRead(connection *tls.Connectio
 	if err != nil || job.Workspace == nil {
 		return CodeWorkspaceReadAuthority{}, code.ErrRejected
 	}
+	// The revision is read from the bytes on their own: the claim messages of
+	// the revisions share field numbers with different types (field 35 is the
+	// project text of a job grant and the request digest of a compiled
+	// snapshot grant), so a message of another revision must not be decoded
+	// as a job grant.
+	revision, revisionOK := grantRevision(grant.ClaimsBytes)
+	if !revisionOK {
+		return CodeWorkspaceReadAuthority{}, code.ErrRejected
+	}
 	var prefix runtimev1.SandboxJobGrantClaimsV1
-	if proto.Unmarshal(grant.ClaimsBytes, &prefix) != nil {
+	if revision == 1 && proto.Unmarshal(grant.ClaimsBytes, &prefix) != nil {
 		return CodeWorkspaceReadAuthority{}, code.ErrRejected
 	}
 	var view CodeWorkspaceReadView
-	switch prefix.Revision {
+	switch revision {
 	case 1:
 		if codeWorkspaceUnknown(prefix.ProtoReflect()) || prefix.CancelOnly || len(prefix.DependencyBundleSha256) != 0 {
 			return CodeWorkspaceReadAuthority{}, code.ErrRejected
@@ -162,7 +172,7 @@ func (s *CodeOwnerGrantSigner) VerifyCodeWorkspaceRead(connection *tls.Connectio
 			return CodeWorkspaceReadAuthority{}, code.ErrRejected
 		}
 		view = workspaceExecuteView(intent, job)
-		if !workspaceJobMatches(view, prefix.TenantId, objectids.ProjectIDFromInt64(int64(prefix.ProjectId)), prefix.ExecutionId, prefix.Generation, prefix.ActivationId, prefix.SubmitterWorkloadIdentity, prefix.Audience, prefix.RequestDigest, prefix.IssuedAtUnixMillis, prefix.ExpiresAtUnixMillis, audience, now) {
+		if !workspaceJobMatches(view, prefix.TenantId, mustRequestID[objectids.ProjectID](prefix.ProjectId), prefix.ExecutionId, prefix.Generation, prefix.ActivationId, prefix.SubmitterWorkloadIdentity, prefix.Audience, prefix.RequestDigest, prefix.IssuedAtUnixMillis, prefix.ExpiresAtUnixMillis, audience, now) {
 			return CodeWorkspaceReadAuthority{}, code.ErrRejected
 		}
 		if prefix.ExpiresAtUnixMillis < view.ExpiresAtUnixMillis {
@@ -184,7 +194,7 @@ func (s *CodeOwnerGrantSigner) VerifyCodeWorkspaceRead(connection *tls.Connectio
 			if ref.Validate() != nil {
 				return CodeWorkspaceReadAuthority{}, code.ErrRejected
 			}
-			view = CodeWorkspaceReadView{Mode: CodeWorkspaceCompileMode, SupervisorIdentity: audience, WorkerIdentity: compiled.SubmitterWorkloadIdentity, TenantID: compiled.TenantId, ProjectID: objectids.ProjectIDFromInt64(int64(compiled.ProjectId)), ExecutionID: compiled.ExecutionId, Generation: compiled.Generation, ClaimID: access.ClaimId, ClaimAttempt: access.ClaimAttempt, LeaseEpoch: access.LeaseEpoch, FenceSHA256: hex.EncodeToString(access.FenceSha256), OriginalVisit: ref, JobActivation: compiled.ActivationId, RequestDigest: hex.EncodeToString(compiled.RequestDigest), PreparedSHA256: job.PreparedSHA256, PreparedFingerprint: job.Fingerprint, ExpiresAtUnixMillis: compiled.ExpiresAtUnixMillis}
+			view = CodeWorkspaceReadView{Mode: CodeWorkspaceCompileMode, SupervisorIdentity: audience, WorkerIdentity: compiled.SubmitterWorkloadIdentity, TenantID: compiled.TenantId, ProjectID: mustRequestID[objectids.ProjectID](compiled.ProjectId), ExecutionID: compiled.ExecutionId, Generation: compiled.Generation, ClaimID: access.ClaimId, ClaimAttempt: access.ClaimAttempt, LeaseEpoch: access.LeaseEpoch, FenceSHA256: hex.EncodeToString(access.FenceSha256), OriginalVisit: ref, JobActivation: compiled.ActivationId, RequestDigest: hex.EncodeToString(compiled.RequestDigest), PreparedSHA256: job.PreparedSHA256, PreparedFingerprint: job.Fingerprint, ExpiresAtUnixMillis: compiled.ExpiresAtUnixMillis}
 
 		case runtimev1.RustCompiledSnapshotPurposeV1_RUST_COMPILED_SNAPSHOT_PURPOSE_V1_EXECUTE:
 			if compiled.OriginalCodeVisitAccess != nil || len(compiled.DescriptorSha256) != 32 {
@@ -200,7 +210,7 @@ func (s *CodeOwnerGrantSigner) VerifyCodeWorkspaceRead(connection *tls.Connectio
 			return CodeWorkspaceReadAuthority{}, code.ErrRejected
 
 		}
-		if len(compiled.SnapshotKeySha256) != 32 || len(compiled.CompilationJobKey) != 0 || compiled.CompilationRuntimeId != "" || len(compiled.CompilationRequestDigest) != 0 || compiled.CompilationLeaseEpoch != 0 || !workspaceJobMatches(view, compiled.TenantId, objectids.ProjectIDFromInt64(int64(compiled.ProjectId)), compiled.ExecutionId, compiled.Generation, compiled.ActivationId, compiled.SubmitterWorkloadIdentity, compiled.Audience, compiled.RequestDigest, compiled.IssuedAtUnixMillis, compiled.ExpiresAtUnixMillis, audience, now) {
+		if len(compiled.SnapshotKeySha256) != 32 || len(compiled.CompilationJobKey) != 0 || compiled.CompilationRuntimeId != "" || len(compiled.CompilationRequestDigest) != 0 || compiled.CompilationLeaseEpoch != 0 || !workspaceJobMatches(view, compiled.TenantId, mustRequestID[objectids.ProjectID](compiled.ProjectId), compiled.ExecutionId, compiled.Generation, compiled.ActivationId, compiled.SubmitterWorkloadIdentity, compiled.Audience, compiled.RequestDigest, compiled.IssuedAtUnixMillis, compiled.ExpiresAtUnixMillis, audience, now) {
 			return CodeWorkspaceReadAuthority{}, code.ErrRejected
 		}
 		if compiled.ExpiresAtUnixMillis < view.ExpiresAtUnixMillis {
@@ -217,7 +227,28 @@ func workspaceExecuteView(intent code.IntentClaims, job CodePreparedRequest) Cod
 	binding := code.Binding{Schema: "elitea.sandbox.whole-code-binding.v1", Purpose: intent.Purpose, ExecutionID: intent.ExecutionID, OriginalGeneration: intent.OriginalGeneration, ActivationID: intent.ActivationID, NodeID: intent.NodeID, GraphThread: intent.GraphThread, Step: intent.Step, Attempt: intent.Attempt, DispatchActivation: intent.DispatchActivation, JobKey: intent.JobKey, RequestDigest: intent.RequestDigest, SupervisorAudience: intent.SupervisorAudience, NodeDigest: intent.NodeDigest, Language: intent.Language, PreparedSHA256: intent.PreparedSHA256, SourceSHA256: intent.SourceSHA256, InputSHA256: intent.InputSHA256}
 	return CodeWorkspaceReadView{Mode: CodeWorkspaceExecuteMode, SupervisorIdentity: intent.SupervisorAudience, WorkerIdentity: intent.SubmitterWorkloadIdentity, TenantID: intent.TenantID, ProjectID: intent.ProjectID, ExecutionID: intent.ExecutionID, Generation: intent.OriginalGeneration, ClaimID: intent.ClaimID, ClaimAttempt: intent.ClaimAttempt, LeaseEpoch: intent.LeaseEpoch, FenceSHA256: intent.FenceSHA256, JobActivation: intent.DispatchActivation, RequestDigest: intent.RequestDigest, PreparedSHA256: job.PreparedSHA256, PreparedFingerprint: job.Fingerprint, IntentBinding: binding, ExpiresAtUnixMillis: intent.ExpiresAtMillis}
 }
+
+// grantRevision reads field 1 (the revision, a varint) of a grant claims message.
+func grantRevision(claims []byte) (uint64, bool) {
+	for len(claims) > 0 {
+		number, kind, tagLength := protowire.ConsumeTag(claims)
+		if tagLength < 0 {
+			return 0, false
+		}
+		claims = claims[tagLength:]
+		if number == 1 && kind == protowire.VarintType {
+			value, length := protowire.ConsumeVarint(claims)
+			return value, length >= 0
+		}
+		fieldLength := protowire.ConsumeFieldValue(number, kind, claims)
+		if fieldLength < 0 {
+			return 0, false
+		}
+		claims = claims[fieldLength:]
+	}
+	return 0, false
+}
 func digestCodeBytes(hexadecimal string) []byte { raw, _ := hex.DecodeString(hexadecimal); return raw }
 func workspaceJobMatches(view CodeWorkspaceReadView, tenant string, project objectids.ProjectID, execution string, generation uint64, activation, worker, audience string, request []byte, issued, expires int64, peer string, now time.Time) bool {
-	return code.Identity(tenant) && project > 0 && project <= math.MaxInt32 && recovery.ValidExecutionID(execution) && generation > 0 && generation <= math.MaxInt64 && code.Identity(activation) && code.Identity(worker) && audience == peer && view.SupervisorIdentity == peer && view.TenantID == tenant && view.ProjectID == project && view.ExecutionID == execution && view.Generation == generation && view.JobActivation == activation && view.WorkerIdentity == worker && len(request) == 32 && view.RequestDigest == hex.EncodeToString(request) && validWorkspaceGrantTime(issued, expires, now)
+	return code.Identity(tenant) && project.Valid() && recovery.ValidExecutionID(execution) && generation > 0 && generation <= math.MaxInt64 && code.Identity(activation) && code.Identity(worker) && audience == peer && view.SupervisorIdentity == peer && view.TenantID == tenant && view.ProjectID == project && view.ExecutionID == execution && view.Generation == generation && view.JobActivation == activation && view.WorkerIdentity == worker && len(request) == 32 && view.RequestDigest == hex.EncodeToString(request) && validWorkspaceGrantTime(issued, expires, now)
 }

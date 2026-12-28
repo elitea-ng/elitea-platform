@@ -45,7 +45,7 @@ const MODEL_CATALOGUE_GLOB = '**/configurations/models/**';
 /** One catalogue row, in the shape `toLlmModel.ts` reads. */
 interface MockModel {
   readonly id: string;
-  readonly project_id: number;
+  readonly project_id: string;
   readonly name: string;
   readonly display_name: string;
   readonly default?: boolean;
@@ -60,14 +60,14 @@ const FORTY_CHARACTER_DESCRIPTION = 'Best for images and screenshots, fast ok';
 
 const PLAIN_MODEL: MockModel = {
   id: 'e2e-cap-plain',
-  project_id: Number(DEFAULT_PROJECT_ID),
+  project_id: DEFAULT_PROJECT_ID,
   name: 'e2e-cap-plain',
   display_name: 'E2E Plain Model',
   default: true,
 };
 const VISION_MODEL: MockModel = {
   id: 'e2e-cap-vision',
-  project_id: Number(DEFAULT_PROJECT_ID),
+  project_id: DEFAULT_PROJECT_ID,
   name: 'e2e-cap-vision',
   display_name: 'E2E Vision Model',
   supports_vision: true,
@@ -75,14 +75,14 @@ const VISION_MODEL: MockModel = {
 };
 const REASONING_MODEL: MockModel = {
   id: 'e2e-cap-reasoning',
-  project_id: Number(DEFAULT_PROJECT_ID),
+  project_id: DEFAULT_PROJECT_ID,
   name: 'e2e-cap-reasoning',
   display_name: 'E2E Reasoning Model',
   supports_reasoning: true,
 };
 const BOTH_MODEL: MockModel = {
   id: 'e2e-cap-both',
-  project_id: Number(DEFAULT_PROJECT_ID),
+  project_id: DEFAULT_PROJECT_ID,
   name: 'e2e-cap-both',
   display_name: 'E2E Vision+Reasoning Model',
   supports_vision: true,

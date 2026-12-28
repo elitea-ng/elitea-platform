@@ -22,7 +22,7 @@ import type { AgentId } from '@elitea/client-core/ids';
 
 /** One `version_details.variables[]` entry — same shape as `apps/elitea-ui/src/components/VariableList.jsx:7-24` used for both agents and pipelines. */
 interface PipelineVariable {
-  readonly id?: string | number | undefined;
+  readonly id?: string | undefined;
   readonly name: string;
   readonly value: string;
 }

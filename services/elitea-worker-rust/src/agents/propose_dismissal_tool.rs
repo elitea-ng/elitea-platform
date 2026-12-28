@@ -70,9 +70,9 @@ fn id_list(object: &Map<String, Value>, key: &str) -> Result<Vec<ToolkitId>, ()>
         Some(Value::Array(items)) if items.len() <= MAX_LIST => items
             .iter()
             .map(|item| {
-                item.as_i64()
-                    .filter(|id| *id > 0)
-                    .map(ToolkitId::from_i64)
+                item.as_str()
+                    .and_then(|text| text.parse::<ToolkitId>().ok())
+                    .filter(|id| id.is_valid())
                     .ok_or(())
             })
             .collect(),
@@ -115,7 +115,7 @@ fn narrowing(value: Option<&Value>) -> Result<DismissalNarrowing, Value> {
     let invalid = || {
         error(
             "invalid_arguments",
-            "narrowing is {remove_toolkit_ids: [toolkit ids], memory_review, proactivity_off, remove_lead: booleans, remove_capabilities: [can_propose_agents, can_review_agents], toolkit_type_ceiling: [toolkit types]}.",
+            "narrowing is {remove_toolkit_ids: [toolkit GUIDs], memory_review, proactivity_off, remove_lead: booleans, remove_capabilities: [can_propose_agents, can_review_agents], toolkit_type_ceiling: [toolkit types]}.",
         )
     };
     let object = match value {
@@ -166,9 +166,9 @@ fn validate(arguments: &Value) -> Result<ProposeDismissalRequest, Value> {
     }
     let Some(application_id) = object
         .get("application_id")
-        .and_then(Value::as_i64)
-        .filter(|id| *id > 0 && *id <= i64::from(i32::MAX))
-        .map(ApplicationId::from_i64)
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<ApplicationId>().ok())
+        .filter(|id| id.is_valid())
     else {
         return Err(invalid(
             "application_id must be the id of an agent of this project.",
@@ -237,9 +237,8 @@ impl Tool for ProposeDismissal {
             "type": "object",
             "properties": {
                 "application_id": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "The id of the agent the stage is for."
+                    "type": "string",
+                    "description": "The GUID of the agent the stage is for."
                 },
                 "stage": {
                     "type": "string",
@@ -256,7 +255,7 @@ impl Tool for ProposeDismissal {
                     "type": "object",
                     "description": "Only for demote: exactly what to take away.",
                     "properties": {
-                        "remove_toolkit_ids": {"type": "array", "maxItems": MAX_LIST, "items": {"type": "integer", "minimum": 1}},
+                        "remove_toolkit_ids": {"type": "array", "maxItems": MAX_LIST, "items": {"type": "string"}},
                         "memory_review": {"type": "boolean", "description": "Its memory writes need review."},
                         "proactivity_off": {"type": "boolean", "description": "Turn its heartbeat off."},
                         "remove_capabilities": {"type": "array", "items": {"type": "string", "enum": CAPABILITIES}},

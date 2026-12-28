@@ -20,7 +20,7 @@ type EventMessage struct {
 // BeginRecord is a send.
 type BeginRecord struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	TokenID     string
 	DeviceID    string
 	HistoryMode string
@@ -62,7 +62,7 @@ type BeginResult struct {
 type CompleteRecord struct {
 	ProjectID   objectids.ProjectID
 	HandoffID   string
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Epoch       int64
 	HandoffRef  string
 	SHA         string
@@ -79,7 +79,7 @@ type CompleteRecord struct {
 // ReleaseRecord moves RECLAIMING to LOCAL.
 type ReleaseRecord struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Epoch       int64
 	Grace       time.Duration
 	// RestPending: the release left cloud turns not taken; the owner's
@@ -91,7 +91,7 @@ type ReleaseRecord struct {
 // EraseRecord ends a handoff and erases the cloud copy.
 type EraseRecord struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// Manager is true for a caller holding models.project_settings.edit: they
 	// may erase another user's copy.
 	Manager bool
@@ -136,11 +136,11 @@ type Repository interface {
 	Complete(ctx context.Context, record CompleteRecord) (Handoff, error)
 	// Reclaim takes the thread back: CLOUD_IDLE → RECLAIMING (epoch + 1), or
 	// CLOUD_RUNNING → reclaim_pending. Replayed answers a retried reclaim.
-	Reclaim(ctx context.Context, thread Thread, actorUserID, epoch int64, deviceID string) (TransitionResult, error)
+	Reclaim(ctx context.Context, thread Thread, actorUserID objectids.UserID, epoch int64, deviceID string) (TransitionResult, error)
 	// ReclaimRest takes back the turns a release left: a released,
 	// rest_pending LOCAL row within its return grace → RECLAIMING
 	// (epoch + 1). A retry answers the RECLAIMING row unchanged.
-	ReclaimRest(ctx context.Context, thread Thread, actorUserID, epoch int64, deviceID string) (TransitionResult, error)
+	ReclaimRest(ctx context.Context, thread Thread, actorUserID objectids.UserID, epoch int64, deviceID string) (TransitionResult, error)
 	Release(ctx context.Context, record ReleaseRecord) (TransitionResult, error)
 	Erase(ctx context.Context, record EraseRecord) (EraseResult, error)
 	StartCloudTurn(ctx context.Context, thread Thread, epoch int64, executionID, responseMessageID string) (TransitionResult, error)

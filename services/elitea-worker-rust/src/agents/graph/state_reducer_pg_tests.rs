@@ -12,9 +12,7 @@ use adk_rust::graph::Checkpoint;
 use serde_json::{Value, json};
 
 use super::compiler::PipelineDefinition;
-use super::pipeline_pg_test_support::{
-    CHECKPOINT_MIGRATION, activate, continuation, create_session, history, run,
-};
+use super::pipeline_pg_test_support::{activate, continuation, create_session, history, run};
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
 
 const CHILD_TEST: &str =
@@ -69,10 +67,6 @@ async fn postgres_typed_reducers_accumulate_once_across_process_replacement() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     for phase in ["write", "read"] {
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args(["--exact", CHILD_TEST, "--nocapture", "--test-threads=1"])

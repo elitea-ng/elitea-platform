@@ -18,7 +18,7 @@ const API_URL = 'https://elitea.example.test/llm/v1';
 const MODEL_NAME = 'gpt-4o-mini';
 const AUTH_TOKEN = 'Your_Personal_Token';
 /** The project the user works in — the project that pays. */
-const WORKING_PROJECT_ID = '77';
+const WORKING_PROJECT_ID = '00000077-0000-4000-8001-000000000000';
 
 const sampleFor = (language: string): string =>
   generateCodeExample(language, API_URL, MODEL_NAME, AUTH_TOKEN, WORKING_PROJECT_ID);
@@ -43,7 +43,7 @@ describe('BILLING_PROJECT_HEADER', () => {
 
 describe('generateCodeExample — curl', () => {
   it('sends the billing project in X-Project-Id', () => {
-    expect(sampleFor(CODE_EXAMPLE_TYPES.CURL)).toContain('-H "X-Project-Id: 77"');
+    expect(sampleFor(CODE_EXAMPLE_TYPES.CURL)).toContain('-H "X-Project-Id: 00000077-0000-4000-8001-000000000000"');
   });
 
   it('never mentions OpenAI-Project', () => {
@@ -60,7 +60,7 @@ describe('generateCodeExample — curl', () => {
 describe('generateCodeExample — Node.js', () => {
   it('sends the billing project through defaultHeaders', () => {
     expect(sampleFor(CODE_EXAMPLE_TYPES.NODEJS)).toContain(
-      "defaultHeaders: { 'X-Project-Id': '77' }",
+      "defaultHeaders: { 'X-Project-Id': '00000077-0000-4000-8001-000000000000' }",
     );
   });
 
@@ -91,7 +91,7 @@ describe('generateCodeExample — Node.js', () => {
 describe('generateCodeExample — Python', () => {
   it('sends the billing project through default_headers', () => {
     expect(sampleFor(CODE_EXAMPLE_TYPES.PYTHON)).toContain(
-      'default_headers={"X-Project-Id": "77"}',
+      'default_headers={"X-Project-Id": "00000077-0000-4000-8001-000000000000"}',
     );
   });
 

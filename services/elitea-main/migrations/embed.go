@@ -10,3 +10,11 @@ import "embed"
 //
 //go:embed shared/*.sql tenant/*.sql agentstate/*.sql
 var Files embed.FS
+
+// IDColumns is the list of id columns and JSON id paths (id_columns.json): for
+// each one, whether it becomes a GUID at the switch and what to do with a number
+// whose object is gone. "elitea-migrate switch" reads it; the CI gate keeps it
+// complete.
+//
+//go:embed id_columns.json
+var IDColumns []byte

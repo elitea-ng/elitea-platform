@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +76,7 @@ func TestUploadObjectS3_StoresRawBodyAndReadsBack(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	content := []byte("the quick brown fox\n")
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/notes.txt?project_id=1&format=json", "text/plain; charset=utf-8", content))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/notes.txt?project_id=00000000-0000-0000-0000-000000000001&format=json", "text/plain; charset=utf-8", content))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -101,7 +102,7 @@ func TestUploadObjectS3_StoresRawBodyAndReadsBack(t *testing.T) {
 	}
 
 	// The round trip. Same handler, the read route the SDK would use next.
-	back := getS3Object(t, h, "/artifacts/s3/reports/notes.txt?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/notes.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if back.Code != http.StatusOK {
 		t.Fatalf("download after upload: status = %d, want 200; body=%s", back.Code, back.Body.String())
 	}
@@ -123,7 +124,7 @@ func TestUploadObjectS3_KeyWithSlashes(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 	content := []byte("nested content")
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/folder/sub/file.txt?project_id=1", "text/plain", content))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", content))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 for a key containing slashes; body=%s", rr.Code, rr.Body.String())
 	}
@@ -131,12 +132,12 @@ func TestUploadObjectS3_KeyWithSlashes(t *testing.T) {
 		t.Fatalf(`body["key"] = %v, want the whole path as the key`, got)
 	}
 
-	back := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if back.Code != http.StatusOK || !bytes.Equal(back.Body.Bytes(), content) {
 		t.Fatalf("round trip of a nested key: status = %d body = %q", back.Code, back.Body.Bytes())
 	}
 	// And it must be one key, not a basename that happens to answer.
-	if basename := getS3Object(t, h, "/artifacts/s3/reports/file.txt?project_id=1"); basename.Code != http.StatusNotFound {
+	if basename := getS3Object(t, h, "/artifacts/s3/reports/file.txt?project_id=00000000-0000-0000-0000-000000000001"); basename.Code != http.StatusNotFound {
 		t.Errorf("the key was truncated to its basename: /file.txt answered %d", basename.Code)
 	}
 }
@@ -147,11 +148,11 @@ func TestUploadObjectS3_KeyWithSlashes(t *testing.T) {
 // write side, so nothing else proves they agree.
 func TestUploadObjectS3_ListingSeesTheUploadedKey(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
-	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/docs/a.txt?project_id=1", "text/plain", []byte("x"))); rr.Code != http.StatusOK {
+	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/docs/a.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("x"))); rr.Code != http.StatusOK {
 		t.Fatalf("upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=1&list-type=2")
+	code, body := getS3Listing(t, h, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001&list-type=2")
 	if code != http.StatusOK {
 		t.Fatalf("listing: status = %d; body=%v", code, body)
 	}
@@ -172,16 +173,16 @@ func TestUploadObjectS3_ListingSeesTheUploadedKey(t *testing.T) {
 // out, making the second save of any file fail permanently.
 func TestUploadObjectS3_OverwritesExistingKey(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=1", "text/plain", []byte("first"))); rr.Code != http.StatusOK {
+	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("first"))); rr.Code != http.StatusOK {
 		t.Fatalf("first upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=1", "text/plain", []byte("second")))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("second")))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("overwrite: status = %d, want 200 (S3 PUT is an upsert); body=%s", rr.Code, rr.Body.String())
 	}
 
-	back := getS3Object(t, h, "/artifacts/s3/reports/a.txt?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if got := back.Body.String(); got != "second" {
 		t.Errorf("body after overwrite = %q, want %q", got, "second")
 	}
@@ -198,11 +199,11 @@ func TestUploadObjectS3_OverwritesExistingKey(t *testing.T) {
 func TestUploadObjectS3_FallsBackToExtensionContentType(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/diagram.png?project_id=1", "", []byte("\x89PNG")))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/diagram.png?project_id=00000000-0000-0000-0000-000000000001", "", []byte("\x89PNG")))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
-	back := getS3Object(t, h, "/artifacts/s3/reports/diagram.png?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/diagram.png?project_id=00000000-0000-0000-0000-000000000001")
 	if got := back.Header().Get("Content-Type"); !strings.HasPrefix(got, "image/png") {
 		t.Errorf("Content-Type = %q, want image/png derived from the extension", got)
 	}
@@ -217,11 +218,11 @@ func TestUploadObjectS3_FallsBackToExtensionContentType(t *testing.T) {
 func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 	h, repo, _ := newObjectTestHandler(t)
 
-	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/tracked.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("A"), 42))); rr.Code != http.StatusOK {
+	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/tracked.bin?project_id=00000000-0000-0000-0000-000000000001", "application/octet-stream", bytes.Repeat([]byte("A"), 42))); rr.Code != http.StatusOK {
 		t.Fatalf("upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	bucket, err := repo.GetBucket(t.Context(), 1, "reports")
+	bucket, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -231,7 +232,7 @@ func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 	if count, _ := repo.CountBucketObjects(t.Context(), bucket.ID); count != 1 {
 		t.Errorf("CountBucketObjects = %d, want 1", count)
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 42 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 42 {
 		t.Errorf("SumProjectBytes = %d, want 42", total)
 	}
 }
@@ -244,9 +245,9 @@ func TestUploadObjectS3_RecordsObjectMetadata(t *testing.T) {
 func TestUploadObjectS3_OverMaxObjectBytesReturns413(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	small := int64(10)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxObjectBytes: &small})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxObjectBytes: &small})
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/big.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("A"), 1024)))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/big.bin?project_id=00000000-0000-0000-0000-000000000001", "application/octet-stream", bytes.Repeat([]byte("A"), 1024)))
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413; body=%s", rr.Code, rr.Body.String())
 	}
@@ -267,13 +268,13 @@ func TestUploadObjectS3_OverMaxObjectBytesReturns413(t *testing.T) {
 func TestUploadObjectS3_ExceedingProjectQuotaRollsBack(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
 	limit := int64(150)
-	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, MaxTotalBytes: &limit})
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: objectids.ProjectIDFromTestNumber(1), MaxTotalBytes: &limit})
 
-	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/first.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("A"), 100))); rr.Code != http.StatusOK {
+	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/first.bin?project_id=00000000-0000-0000-0000-000000000001", "application/octet-stream", bytes.Repeat([]byte("A"), 100))); rr.Code != http.StatusOK {
 		t.Fatalf("first upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/second.bin?project_id=1", "application/octet-stream", bytes.Repeat([]byte("B"), 100)))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/second.bin?project_id=00000000-0000-0000-0000-000000000001", "application/octet-stream", bytes.Repeat([]byte("B"), 100)))
 	if rr.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("second upload: status = %d, want 413; body=%s", rr.Code, rr.Body.String())
 	}
@@ -284,10 +285,10 @@ func TestUploadObjectS3_ExceedingProjectQuotaRollsBack(t *testing.T) {
 	if store.objectCount() != 1 {
 		t.Errorf("objectCount = %d, want 1 — second.bin must be rolled back", store.objectCount())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 100 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 100 {
 		t.Errorf("SumProjectBytes = %d, want 100 (only first.bin)", total)
 	}
-	if back := getS3Object(t, h, "/artifacts/s3/reports/first.bin?project_id=1"); back.Code != http.StatusOK {
+	if back := getS3Object(t, h, "/artifacts/s3/reports/first.bin?project_id=00000000-0000-0000-0000-000000000001"); back.Code != http.StatusOK {
 		t.Errorf("first.bin: status = %d, want 200 — it must survive the rollback", back.Code)
 	}
 }
@@ -300,7 +301,7 @@ func TestUploadObjectS3_ExceedingProjectQuotaRollsBack(t *testing.T) {
 func TestUploadObjectS3_ScopesWriteToQueryProject(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/x.txt?project_id=2", "text/plain", []byte("x")))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/x.txt?project_id=00000000-0000-0000-0000-000000000002", "text/plain", []byte("x")))
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for another project's bucket; body=%s", rr.Code, rr.Body.String())
 	}
@@ -323,7 +324,7 @@ func TestUploadObjectS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 	}{
 		{
 			name:       "missing bucket",
-			target:     "/artifacts/s3/nope/a.txt?project_id=1",
+			target:     "/artifacts/s3/nope/a.txt?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusNotFound,
 			wantCode:   "NoSuchBucket",
 		},
@@ -331,7 +332,7 @@ func TestUploadObjectS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 			// Written unescaped on purpose: nothing in the chain cleans the
 			// path, so this is the form that actually reaches the handler.
 			name:       "traversal key",
-			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=1",
+			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusBadRequest,
 			wantCode:   "InvalidArgument",
 		},
@@ -379,14 +380,14 @@ func TestUploadObjectS3_DoesNotSanitizeTheKey(t *testing.T) {
 	const key = "Q4 Summary.txt"
 	const encoded = "Q4%20Summary.txt"
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/"+encoded+"?project_id=1", "text/plain", []byte("x")))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/"+encoded+"?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("x")))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 	if got := decodeS3JSON(t, rr)["key"]; got != key {
 		t.Fatalf(`body["key"] = %v, want the key verbatim (%q)`, got, key)
 	}
-	if back := getS3Object(t, h, "/artifacts/s3/reports/"+encoded+"?project_id=1"); back.Code != http.StatusOK {
+	if back := getS3Object(t, h, "/artifacts/s3/reports/"+encoded+"?project_id=00000000-0000-0000-0000-000000000001"); back.Code != http.StatusOK {
 		t.Errorf("download by the requested key: status = %d, want 200", back.Code)
 	}
 }
@@ -405,11 +406,11 @@ func s3Delete(h *artifacts.Handler, target string) *httptest.ResponseRecorder {
 // project permanently counting storage it no longer has.
 func TestDeleteObjectS3_RemovesObjectAndMetadata(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
-	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/gone.txt?project_id=1", "text/plain", []byte("bytes"))); rr.Code != http.StatusOK {
+	if rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/gone.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("bytes"))); rr.Code != http.StatusOK {
 		t.Fatalf("seed upload: status = %d; body=%s", rr.Code, rr.Body.String())
 	}
 
-	rr := s3Delete(h, "/artifacts/s3/reports/gone.txt?project_id=1")
+	rr := s3Delete(h, "/artifacts/s3/reports/gone.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204; body=%s", rr.Code, rr.Body.String())
 	}
@@ -417,13 +418,13 @@ func TestDeleteObjectS3_RemovesObjectAndMetadata(t *testing.T) {
 		t.Errorf("204 carried a body: %s", rr.Body.String())
 	}
 
-	if back := getS3Object(t, h, "/artifacts/s3/reports/gone.txt?project_id=1"); back.Code != http.StatusNotFound {
+	if back := getS3Object(t, h, "/artifacts/s3/reports/gone.txt?project_id=00000000-0000-0000-0000-000000000001"); back.Code != http.StatusNotFound {
 		t.Errorf("download after delete: status = %d, want 404", back.Code)
 	}
 	if store.objectCount() != 0 {
 		t.Errorf("objectCount = %d, want 0", store.objectCount())
 	}
-	if total, _ := repo.SumProjectBytes(t.Context(), 1); total != 0 {
+	if total, _ := repo.SumProjectBytes(t.Context(), objectids.ProjectIDFromTestNumber(1)); total != 0 {
 		t.Errorf("SumProjectBytes = %d, want 0 — the metadata row must go too", total)
 	}
 }
@@ -433,17 +434,17 @@ func TestDeleteObjectS3_RemovesObjectAndMetadata(t *testing.T) {
 // would remove the wrong file.
 func TestDeleteObjectS3_KeyWithSlashes(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "folder/sub/file.txt", []byte("nested"), "text/plain")
-	store.seedContent("1", "reports", "file.txt", []byte("top level"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "folder/sub/file.txt", []byte("nested"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "file.txt", []byte("top level"), "text/plain")
 
-	if rr := s3Delete(h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1"); rr.Code != http.StatusNoContent {
+	if rr := s3Delete(h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001"); rr.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204; body=%s", rr.Code, rr.Body.String())
 	}
-	if back := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1"); back.Code != http.StatusNotFound {
+	if back := getS3Object(t, h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001"); back.Code != http.StatusNotFound {
 		t.Errorf("nested key after delete: status = %d, want 404", back.Code)
 	}
 	// The same-named key at the root must be untouched.
-	back := getS3Object(t, h, "/artifacts/s3/reports/file.txt?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/file.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if back.Code != http.StatusOK || back.Body.String() != "top level" {
 		t.Errorf("root file.txt: status = %d body = %q — the delete matched the wrong key", back.Code, back.Body.String())
 	}
@@ -460,17 +461,17 @@ func TestDeleteObjectS3_KeyWithSlashes(t *testing.T) {
 // would return exactly the same 204. Do not "simplify" this test to its status.
 func TestDeleteObjectS3_ScopesDeleteToQueryProject(t *testing.T) {
 	h, repo, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "secret.txt", []byte("classified"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "secret.txt", []byte("classified"), "text/plain")
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 2, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 
-	if rr := s3Delete(h, "/artifacts/s3/reports/secret.txt?project_id=2"); rr.Code != http.StatusNoContent {
+	if rr := s3Delete(h, "/artifacts/s3/reports/secret.txt?project_id=00000000-0000-0000-0000-000000000002"); rr.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204 (absent in project 2, idempotent); body=%s", rr.Code, rr.Body.String())
 	}
-	back := getS3Object(t, h, "/artifacts/s3/reports/secret.txt?project_id=1")
+	back := getS3Object(t, h, "/artifacts/s3/reports/secret.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if back.Code != http.StatusOK {
 		t.Fatalf("project 1's object was destroyed by project 2's delete: status = %d", back.Code)
 	}
@@ -485,10 +486,10 @@ func TestDeleteObjectS3_ScopesDeleteToQueryProject(t *testing.T) {
 // object genuinely absent, so a non-idempotent handler 404s on the repeat.
 func TestDeleteObjectS3_IsIdempotent(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "twice.txt", []byte("payload"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "twice.txt", []byte("payload"), "text/plain")
 
 	for _, attempt := range []string{"first", "second"} {
-		rr := s3Delete(h, "/artifacts/s3/reports/twice.txt?project_id=1")
+		rr := s3Delete(h, "/artifacts/s3/reports/twice.txt?project_id=00000000-0000-0000-0000-000000000001")
 		if rr.Code != http.StatusNoContent {
 			t.Fatalf("%s delete: status = %d, want 204; body=%s", attempt, rr.Code, rr.Body.String())
 		}
@@ -498,7 +499,7 @@ func TestDeleteObjectS3_IsIdempotent(t *testing.T) {
 	}
 
 	// A key that never existed at all, in an existing bucket.
-	if rr := s3Delete(h, "/artifacts/s3/reports/never-existed.txt?project_id=1"); rr.Code != http.StatusNoContent {
+	if rr := s3Delete(h, "/artifacts/s3/reports/never-existed.txt?project_id=00000000-0000-0000-0000-000000000001"); rr.Code != http.StatusNoContent {
 		t.Fatalf("absent key: status = %d, want 204; body=%s", rr.Code, rr.Body.String())
 	}
 }
@@ -517,13 +518,13 @@ func TestDeleteObjectS3_ErrorEnvelopeMatchesWhatTheSDKReads(t *testing.T) {
 	}{
 		{
 			name:       "missing bucket",
-			target:     "/artifacts/s3/nope/a.txt?project_id=1",
+			target:     "/artifacts/s3/nope/a.txt?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusNotFound,
 			wantCode:   "NoSuchBucket",
 		},
 		{
 			name:       "traversal key",
-			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=1",
+			target:     "/artifacts/s3/reports/../../etc/passwd?project_id=00000000-0000-0000-0000-000000000001",
 			wantStatus: http.StatusBadRequest,
 			wantCode:   "InvalidArgument",
 		},
@@ -565,9 +566,9 @@ func s3Head(h *artifacts.Handler, target string) *httptest.ResponseRecorder {
 func TestStatObjectS3_ReportsEveryHeaderTheSDKReads(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
 	content := []byte("some bytes here")
-	store.seedContent("1", "reports", "notes.txt", content, "text/plain; charset=utf-8")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "notes.txt", content, "text/plain; charset=utf-8")
 
-	rr := s3Head(h, "/artifacts/s3/reports/notes.txt?project_id=1")
+	rr := s3Head(h, "/artifacts/s3/reports/notes.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -599,9 +600,9 @@ func TestStatObjectS3_AbsentKeyIs404WithNoBody(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
 
 	for name, target := range map[string]string{
-		"absent key":     "/artifacts/s3/reports/absent.txt?project_id=1",
-		"absent bucket":  "/artifacts/s3/nope/a.txt?project_id=1",
-		"another tenant": "/artifacts/s3/reports/a.txt?project_id=2",
+		"absent key":     "/artifacts/s3/reports/absent.txt?project_id=00000000-0000-0000-0000-000000000001",
+		"absent bucket":  "/artifacts/s3/nope/a.txt?project_id=00000000-0000-0000-0000-000000000001",
+		"another tenant": "/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000002",
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := s3Head(h, target)
@@ -620,12 +621,12 @@ func TestStatObjectS3_AbsentKeyIs404WithNoBody(t *testing.T) {
 // other verbs use, for the same reason as above.
 func TestStatObjectS3_MalformedRequestIs400WithNoBody(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "a.txt", []byte("x"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("x"), "text/plain")
 
 	for name, target := range map[string]string{
 		"missing project_id":     "/artifacts/s3/reports/a.txt",
 		"non-numeric project_id": "/artifacts/s3/reports/a.txt?project_id=notanumber",
-		"traversal key":          "/artifacts/s3/reports/../../etc/passwd?project_id=1",
+		"traversal key":          "/artifacts/s3/reports/../../etc/passwd?project_id=00000000-0000-0000-0000-000000000001",
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := s3Head(h, target)
@@ -644,9 +645,9 @@ func TestStatObjectS3_MalformedRequestIs400WithNoBody(t *testing.T) {
 // False}, which reads as "safe to write" to a caller checking before a write.
 func TestStatObjectS3_KeyWithSlashes(t *testing.T) {
 	h, _, store := newObjectTestHandler(t)
-	store.seedContent("1", "reports", "folder/sub/file.txt", []byte("nested"), "text/plain")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "folder/sub/file.txt", []byte("nested"), "text/plain")
 
-	rr := s3Head(h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1")
+	rr := s3Head(h, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001")
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 for a key containing slashes", rr.Code)
 	}
@@ -663,7 +664,7 @@ func TestStatObjectS3_KeyWithSlashes(t *testing.T) {
 // without acting is caught here even if its own test somehow passes.
 func TestS3WriteVerbsRoundTripTogether(t *testing.T) {
 	h, _, _ := newObjectTestHandler(t)
-	const target = "/artifacts/s3/reports/folder/report.txt?project_id=1"
+	const target = "/artifacts/s3/reports/folder/report.txt?project_id=00000000-0000-0000-0000-000000000001"
 	content := []byte("round trip payload")
 
 	if rr := s3Head(h, target); rr.Code != http.StatusNotFound {
@@ -710,13 +711,13 @@ func (s timelessPutStore) Put(ctx context.Context, ref storage.ObjectRef, body i
 func TestUploadObjectS3_FallsBackToRowUpdatedAt(t *testing.T) {
 	repo := newFakeRepo()
 	if _, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: 1, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Name: "reports", DisplayName: "reports", BucketType: "local",
 	}); err != nil {
 		t.Fatalf("seed CreateBucket: %v", err)
 	}
 	h := artifacts.NewHandler(repo, timelessPutStore{newFakeStore()})
 
-	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=1", "text/plain", []byte("x")))
+	rr := serveS3(h, s3PutRequest("/artifacts/s3/reports/a.txt?project_id=00000000-0000-0000-0000-000000000001", "text/plain", []byte("x")))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}

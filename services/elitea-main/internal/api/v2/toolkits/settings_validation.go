@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"net/http"
 	"strings"
 	"unicode"
@@ -226,10 +224,8 @@ func toolkitSettingsFieldErrors(violations []configurationapp.CurrentToolkitSett
 // keeps any later writer of such a user from validating against the wrong
 // user.
 //
-// Substituting the "1" that Create defaults userID to would validate against
-// USER 1's credential visibility instead of the caller's, which is worse than
-// not validating: it would admit a credential the caller cannot see and refuse
-// one they can.
+// No other person is put in the place of a missing caller: that would admit a
+// credential the caller cannot see and refuse one they can.
 func (h *Handler) refuseUnresolvableToolkitSettings(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -273,6 +269,11 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.refuseMalformedAllowedTargets(w, r, save, toolkitType, settings) {
 		return true
 	}
+	// The toolkit target scope (ADR-0044 amendment 2, A2.3): under `required`
+	// a toolkit that can write is saved only with a list.
+	if h.refuseMissingAllowedTargets(w, r, save, toolkitType, settings) {
+		return true
+	}
 	// The bucket the file-store toolkits keep their files in and the server
 	// URL of a Remote MCP, which their schemas declare required and nothing
 	// else enforces on save: like the memory rules, unconditional.
@@ -282,8 +283,8 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.settingsValidator == nil || toolkitType == "" {
 		return false
 	}
-	projectNumber, err := tenantOwnerID(save.projectID)
-	if err != nil || projectNumber > math.MaxInt32 {
+	project, err := tenantOwnerID(save.projectID)
+	if err != nil {
 		return false
 	}
 	user, ok := auth.UserFromContext(r.Context())
@@ -291,15 +292,15 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 		return false
 	}
 	ownerID, ok := user.OwningUserID()
-	if !ok || ownerID > math.MaxInt32 {
+	if !ok {
 		return false
 	}
 
 	if _, err := h.settingsValidator.Resolve(r.Context(), configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkitType,
 		Settings:    settings,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(projectNumber)),
-		UserID:      int32(ownerID),
+		ProjectID:   project,
+		UserID:      ownerID,
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 		// A governed credential reference is written only through the
 		// governed admin API (#1119).

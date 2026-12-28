@@ -19,7 +19,7 @@ import { joinSources, type ConfiguredSource, type ReportedStatus } from './joinS
 
 function configured(overrides: Partial<ConfiguredSource> = {}): ConfiguredSource {
   return {
-    toolkitId: '9010',
+    toolkitId: '00009010-0000-4000-8001-000000000000',
     name: 'Checkout repo',
     type: 'github',
     branch: 'main',
@@ -36,7 +36,7 @@ function configured(overrides: Partial<ConfiguredSource> = {}): ConfiguredSource
 
 function reported(overrides: Partial<ReportedStatus> = {}): ReportedStatus {
   return {
-    source: 'github:9010',
+    source: 'github:00009010-0000-4000-8001-000000000000',
     status: 'completed',
     entityCount: 4,
     relationCount: 3,
@@ -50,7 +50,7 @@ describe('joinSources', () => {
   it('joins a configured source to the status reported under a different label', () => {
     const [row] = joinSources([configured()], [reported()]);
     expect(row).toEqual({
-      toolkitId: '9010',
+      toolkitId: '00009010-0000-4000-8001-000000000000',
       name: 'Checkout repo',
       type: 'github',
       branch: 'main',
@@ -76,7 +76,7 @@ describe('joinSources', () => {
     // and the screen reads that as "not ingested yet".
     const [row] = joinSources([configured()], []);
     expect(row).toMatchObject({
-      toolkitId: '9010',
+      toolkitId: '00009010-0000-4000-8001-000000000000',
       status: '',
       entityCount: null,
       relationCount: null,
@@ -100,7 +100,7 @@ describe('joinSources', () => {
 
   it('orders the configured sources first, in the order they were saved', () => {
     const rows = joinSources(
-      [configured({ toolkitId: '9011', name: 'Docs' }), configured()],
+      [configured({ toolkitId: '00009011-0000-4000-8001-000000000000', name: 'Docs' }), configured()],
       [reported({ source: 'orphan' })],
     );
     expect(rows.map((row) => row.name)).toEqual(['Docs', 'Checkout repo', 'orphan']);
@@ -109,7 +109,7 @@ describe('joinSources', () => {
   it('names a source by its id when the toolkit listing has no label for it', () => {
     // A row a user cannot name is still a row they must be able to act on.
     const [row] = joinSources([configured({ name: '' })], []);
-    expect(row?.name).toBe('9010');
+    expect(row?.name).toBe('00009010-0000-4000-8001-000000000000');
   });
 
   it('carries an ingestion failure onto the row that failed', () => {

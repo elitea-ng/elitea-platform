@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplaceFeedbackActionResult = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     action: zod.string(),
   })
   .describe(

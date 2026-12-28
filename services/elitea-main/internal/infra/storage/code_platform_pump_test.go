@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/jackc/pgx/v5"
@@ -207,7 +208,7 @@ func platformPumpFixture(t *testing.T, compiled bool) (*CodePlatformPump, *platf
 	}
 	intent.BindingSHA256 = strings.Repeat("d", 64)
 	o := &intent.Original
-	o.ActorID = 11
+	o.ActorID = objectids.UserIDFromTestNumber(11)
 	o.ExecutionID = intent.Binding.ExecutionID
 	o.OriginalGeneration = 1
 	o.Reference = code.OriginalVisitRef{VisitID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("c", 64)}
@@ -408,7 +409,7 @@ func TestCodePlatformPumpCompletedRefusesPostIOClaimLossAndSnapshotDrift(t *test
 				case "binding drift":
 					mutate = func() { f.intent.BindingSHA256 = strings.Repeat("e", 64) }
 				case "parent drift":
-					mutate = func() { f.intent.Original.ActorID++ }
+					mutate = func() { f.intent.Original.ActorID = objectids.UserIDFromTestNumber(987651) }
 				case "compiled drift":
 					mutate = func() { f.intent.CompiledExecute.DescriptorSHA256 = strings.Repeat("f", 64) }
 				case "broker drift":
@@ -496,7 +497,7 @@ func TestCodePlatformPumpCompletingRefusesPostIOClaimLossAndSnapshotDrift(t *tes
 				case "binding drift":
 					mutate = func() { f.intent.BindingSHA256 = strings.Repeat("e", 64) }
 				case "parent drift":
-					mutate = func() { f.intent.Original.ActorID++ }
+					mutate = func() { f.intent.Original.ActorID = objectids.UserIDFromTestNumber(987651) }
 				case "compiled drift":
 					mutate = func() { f.intent.CompiledExecute.DescriptorSHA256 = strings.Repeat("f", 64) }
 				case "broker drift":

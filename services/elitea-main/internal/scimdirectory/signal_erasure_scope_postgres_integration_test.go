@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -23,6 +24,8 @@ func TestSCIMDeactivationLeavesTheSignalMappingUntouched(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(body))
 	require.NoError(t, err)
+
+	require.NoError(t, dbtest.RetypeIdentityColumns(ctx, pool))
 
 	const surrogate = "0b6a1f3e-58c2-4d71-9e4a-2f7c3d8b1a60"
 	user, err := store.Create(ctx, User{UserName: "mapped@corp.com", Active: true, ActiveStated: true})

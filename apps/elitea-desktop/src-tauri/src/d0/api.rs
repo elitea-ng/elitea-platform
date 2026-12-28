@@ -7,10 +7,13 @@
 //! redirect is followed. Errors keep the server's machine code and its
 //! human message, never a response body or a header.
 
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, ConversationId, MessageId, ParticipantId, ProjectId,
+    SkillId, ToolkitId, UserId,
+};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, ToolkitId};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -328,7 +331,7 @@ pub struct LocalTurnStarted {
     /// The participant that answers this turn, as Main routed it (contract
     /// 1.47: the floor may answer another agent first).
     #[serde(default)]
-    pub participant_id: Option<i64>,
+    pub participant_id: Option<ParticipantId>,
     /// Where the answering agent runs (contract 1.47): `cloud` relays the
     /// turn to the cloud; absent or anything else is `local`.
     #[serde(default)]
@@ -378,7 +381,7 @@ impl LocalTurnStarted {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct HandOffStarted {
     pub hand_id: String,
-    pub from_participant_id: i64,
+    pub from_participant_id: ParticipantId,
     #[serde(default)]
     pub from_name: String,
     /// The handing agent's message, as Main stored it.
@@ -395,7 +398,7 @@ pub struct HandOffStarted {
 /// One agent `handLocalFloor` queued, in Main's order.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct HandedTo {
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     #[serde(default)]
     pub name: String,
     pub hand_id: String,
@@ -428,7 +431,7 @@ pub struct FloorStarted {
     pub position: usize,
     /// The agents that answer the message, in order.
     #[serde(default)]
-    pub targets: Vec<i64>,
+    pub targets: Vec<ParticipantId>,
     /// The thread's agents.
     #[serde(default)]
     pub agents: Vec<FloorAgent>,
@@ -438,14 +441,14 @@ impl FloorStarted {
     /// The next agent of the routed order, after this turn's, and its
     /// position; `None` when this turn's is the last.
     #[must_use]
-    pub fn next(&self) -> Option<(usize, i64)> {
+    pub fn next(&self) -> Option<(usize, ParticipantId)> {
         let position = self.position.checked_add(1)?;
         self.targets.get(position).map(|id| (position, *id))
     }
 
     /// The display name of the agent `participant_id`, else empty.
     #[must_use]
-    pub fn name_of(&self, participant_id: i64) -> &str {
+    pub fn name_of(&self, participant_id: ParticipantId) -> &str {
         self.agents
             .iter()
             .find(|agent| agent.participant_id == participant_id)
@@ -456,15 +459,15 @@ impl FloorStarted {
 /// One agent of a desktop thread.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct FloorAgent {
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub executor: String,
-    /// The agent's application in this project (contract 1.68), to tell a
+    /// The agent's application in this project (contract 2.0), to tell a
     /// nested-agent tool that is a thread member; absent for another
     /// project's agent or an older platform.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "elitea_object_ids::lenient")]
     pub application_id: Option<ApplicationId>,
 }
 
@@ -472,7 +475,7 @@ pub struct FloorAgent {
 /// turn of a routed message runs (ADR-0050 decision 7f).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FloorTarget {
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     pub application_id: ApplicationId,
     pub version_id: ApplicationVersionId,
     /// It runs in the cloud (`entity_settings.executor: cloud`).
@@ -699,7 +702,7 @@ impl PlatformApi {
 
     /// The conversation's participant that answers with this agent version,
     /// and the conversation's UUID (the local turn route takes only that,
-    /// while the UI may hold the numeric id).
+    /// while the UI may send either form of the chat id).
     ///
     /// # Errors
     ///
@@ -713,7 +716,7 @@ impl PlatformApi {
         conversation_id: &str,
         application_id: ApplicationId,
         version_id: ApplicationVersionId,
-        participant_id: Option<i64>,
+        participant_id: Option<ParticipantId>,
     ) -> Result<AnsweringParticipant, ApiError> {
         let detail: Value = self
             .send(
@@ -740,7 +743,7 @@ impl PlatformApi {
             id,
             application_id,
             conversation_uuid,
-            numeric_id: number_of(detail.get("id")),
+            chat_id: ConversationId::from_field(&detail, "id"),
             message_count: number_of(detail.get("message_count")),
             agents: agent_count(&detail),
             cloud: executor_of(&detail, id) == Some(EXECUTOR_CLOUD),
@@ -778,7 +781,8 @@ impl PlatformApi {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        groups.sort_by_key(|group| group.get("id").and_then(Value::as_i64).unwrap_or(i64::MAX));
+        // The platform answers newest first; the ids say nothing about the order.
+        groups.reverse();
         Ok((groups, participants_of(&detail).to_vec()))
     }
 
@@ -796,7 +800,7 @@ impl PlatformApi {
         &self,
         project_id: ProjectId,
         conversation_id: &str,
-        participant_id: i64,
+        participant_id: ParticipantId,
         defaults: &DefaultVersions,
     ) -> Result<FloorTarget, ApiError> {
         let detail: Value = self
@@ -811,25 +815,22 @@ impl PlatformApi {
             )
             .await?
             .into_ok()?;
-        let (target, pinned) = floor_target_in(&detail, participant_id)?;
-        if pinned {
-            return Ok(target);
+        let found = floor_target_in(&detail, participant_id)?;
+        if let Some(version_id) = found.version_id {
+            return Ok(found.with_version(version_id));
         }
         // An unpinned agent's default version is read once per message, not
         // once per hop of its floor chain (#1942); a new message reads it
         // again, so a default changed since is seen (#1941).
-        if let Some(version_id) = defaults.get(target.application_id) {
-            return Ok(FloorTarget {
-                version_id,
-                ..target
-            });
+        if let Some(version_id) = defaults.get(found.application_id) {
+            return Ok(found.with_version(version_id));
         }
         let application: Value = self
             .send(
                 Method::GET,
                 &format!(
                     "/api/v2/elitea_core/application/prompt_lib/{project_id}/{}",
-                    target.application_id
+                    found.application_id
                 ),
                 None,
                 &[],
@@ -842,11 +843,8 @@ impl PlatformApi {
                 "the next agent of this message has no version to run",
             )
         })?;
-        defaults.keep(target.application_id, version_id);
-        Ok(FloorTarget {
-            version_id,
-            ..target
-        })
+        defaults.keep(found.application_id, version_id);
+        Ok(found.with_version(version_id))
     }
 
     /// The conversation's newest `limit` message groups, oldest first
@@ -869,12 +867,12 @@ impl PlatformApi {
         &self,
         project_id: ProjectId,
         conversation_uuid: &str,
-        numeric_id: Option<i64>,
+        chat_id: Option<ConversationId>,
         limit: u32,
     ) -> Result<
         (
             Vec<Value>,
-            std::collections::HashMap<i64, Vec<crate::seed::ToolStep>>,
+            std::collections::HashMap<MessageId, Vec<crate::seed::ToolStep>>,
             Option<Value>,
             Vec<Value>,
         ),
@@ -898,8 +896,8 @@ impl PlatformApi {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        // Newest first by default; the id is the creation order.
-        groups.sort_by_key(|group| group.get("id").and_then(Value::as_i64).unwrap_or(i64::MAX));
+        // The platform answers newest first; the ids say nothing about the order.
+        groups.reverse();
         let mut steps = std::collections::HashMap::new();
         let forked_from = detail.get("forked_from").filter(|v| v.is_object()).cloned();
         let participants: Vec<Value> = detail
@@ -907,18 +905,18 @@ impl PlatformApi {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let numeric = numeric_id.or_else(|| number_of(detail.get("id")));
-        let answers: Vec<i64> = groups
+        let chat = chat_id.or_else(|| ConversationId::from_field(&detail, "id"));
+        let answers: Vec<MessageId> = groups
             .iter()
             .filter(|group| group.get("reply_to_id").is_some_and(|v| !v.is_null()))
-            .filter_map(|group| group.get("id").and_then(Value::as_i64))
+            .filter_map(|group| MessageId::from_field(group, "id"))
             .collect();
-        let (Some(numeric), false) = (numeric, answers.is_empty()) else {
+        let (Some(chat), false) = (chat, answers.is_empty()) else {
             return Ok((groups, steps, forked_from, participants));
         };
         let ids = answers
             .iter()
-            .map(i64::to_string)
+            .map(MessageId::to_string)
             .collect::<Vec<_>>()
             .join(",");
         // The route answers oldest-first and clamps `limit` at its own page
@@ -926,7 +924,7 @@ impl PlatformApi {
         // past one page, take the newest [`crate::seed::SEED_TOOL_STEPS`]
         // steps by offset.
         let base = format!(
-            "/api/v2/elitea_core/message_traces/prompt_lib/{project_id}/{numeric}?kind=tool_call&message_group_ids={ids}&include_total=true"
+            "/api/v2/elitea_core/message_traces/prompt_lib/{project_id}/{chat}?kind=tool_call&message_group_ids={ids}&include_total=true"
         );
         let listing = self
             .send(Method::GET, &format!("{base}&limit=2000"), None, &[])
@@ -982,13 +980,13 @@ impl PlatformApi {
         };
         // The newest steps only, fetched a few at a time.
         let skip = rows.len().saturating_sub(crate::seed::SEED_TOOL_STEPS);
-        let wanted: Vec<(i64, i64)> = rows
+        let wanted: Vec<(uuid::Uuid, MessageId)> = rows
             .iter()
             .skip(skip)
             .filter_map(|row| {
                 Some((
-                    row.get("id")?.as_i64()?,
-                    row.get("message_group_id")?.as_i64()?,
+                    crate::seed::step_id(row)?,
+                    MessageId::from_field(row, "message_group_id")?,
                 ))
             })
             .collect();
@@ -1264,8 +1262,8 @@ impl PlatformApi {
     ///
     /// # Errors
     ///
-    /// Refused or failed, or the answer carries no numeric `id`.
-    pub async fn current_user_id(&self) -> Result<i64, ApiError> {
+    /// Refused or failed, or the answer carries no GUID as `id`.
+    pub async fn current_user_id(&self) -> Result<UserId, ApiError> {
         let author: Value = self
             .send(Method::GET, "/api/v2/social/author", None, &[])
             .await?
@@ -1281,15 +1279,15 @@ impl PlatformApi {
     pub async fn remote_toolkit_call(
         &self,
         project_id: ProjectId,
-        toolkit_id: ToolkitId,
+        toolkit_id: Option<ToolkitId>,
         idempotency_key: &str,
         body: &Value,
     ) -> Result<Answer, ApiError> {
+        // A platform MCP server is no saved toolkit: its route names no toolkit id.
+        let target = toolkit_id.map_or_else(|| "platform_mcp".to_owned(), |id| id.to_string());
         self.send(
             Method::POST,
-            &format!(
-                "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}"
-            ),
+            &format!("/api/v2/elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{target}"),
             Some(body),
             &[("Idempotency-Key", idempotency_key)],
         )
@@ -1387,8 +1385,8 @@ impl PlatformApi {
     }
 }
 
-/// Percent-encode one path segment (a conversation id is a number or a
-/// UUID, but nothing the webview sends is trusted to be either).
+/// Percent-encode one path segment (a conversation id is a GUID or a
+/// conversation UUID, but nothing the webview sends is trusted to be either).
 ///
 /// Percent-encoding leaves `.` alone, and a URL parser resolves a `.` or
 /// `..` segment (WHATWG also treats `%2e` as a dot), so those and the empty
@@ -1417,17 +1415,17 @@ fn path_segment(value: &str) -> Result<String, ApiError> {
 /// Who answers a local turn, and in which conversation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnsweringParticipant {
-    pub id: i64,
+    pub id: ParticipantId,
     /// The application the participant names: another participant row of
     /// the same application is still the same agent (issue 1603).
     pub application_id: ApplicationId,
     /// Lowercase canonical form, the only one the local turn route accepts.
     pub conversation_uuid: String,
-    /// The conversation's numeric id (the traces routes take only it).
-    pub numeric_id: Option<i64>,
+    /// The conversation's chat id, a GUID (the traces routes take it).
+    pub chat_id: Option<ConversationId>,
     /// How many message groups the conversation holds (`message_count`):
     /// what a desktop session compares its cursor with. A number, or a
-    /// numeric string, as `id` above.
+    /// numeric string.
     pub message_count: Option<i64>,
     /// How many agent (`application`) participants the conversation holds:
     /// with two or more, each agent keeps a session of its own and reads
@@ -1442,10 +1440,10 @@ pub struct AnsweringParticipant {
     pub answer_only: bool,
 }
 
-fn executor_of(detail: &Value, participant_id: i64) -> Option<&str> {
+fn executor_of(detail: &Value, participant_id: ParticipantId) -> Option<&str> {
     participants_of(detail)
         .iter()
-        .find(|participant| participant.get("id").and_then(Value::as_i64) == Some(participant_id))
+        .find(|participant| ParticipantId::from_field(participant, "id") == Some(participant_id))
         .and_then(|participant| participant.get("entity_settings"))
         .and_then(|settings| settings.get("executor"))
         .and_then(Value::as_str)
@@ -1467,40 +1465,56 @@ fn agent_count(detail: &Value) -> usize {
         .count()
 }
 
-/// The agent participant `participant_id` of the conversation, and whether
-/// it is pinned to a version. An unpinned one (no `version_id`, or `null`)
-/// answers with `version_id` 0: its agent's default version is read next.
-fn floor_target_in(detail: &Value, participant_id: i64) -> Result<(FloorTarget, bool), ApiError> {
+/// An agent participant found in a conversation: its pin is read, not yet resolved.
+struct FoundTarget {
+    participant_id: ParticipantId,
+    application_id: ApplicationId,
+    /// The version the participant is pinned to; `None` for an unpinned one, which answers on
+    /// its agent's default version.
+    version_id: Option<ApplicationVersionId>,
+    cloud: bool,
+}
+
+impl FoundTarget {
+    fn with_version(&self, version_id: ApplicationVersionId) -> FloorTarget {
+        FloorTarget {
+            participant_id: self.participant_id,
+            application_id: self.application_id,
+            version_id,
+            cloud: self.cloud,
+        }
+    }
+}
+
+/// The agent participant `participant_id` of the conversation, and the version it is pinned
+/// to. An unpinned one (no `version_id`, or `null`) has none: its agent's default version is
+/// read next.
+fn floor_target_in(detail: &Value, participant_id: ParticipantId) -> Result<FoundTarget, ApiError> {
     participants_of(detail)
         .iter()
         .filter(|participant| {
             participant.get("entity_name").and_then(Value::as_str) == Some("application")
         })
-        .find(|participant| participant.get("id").and_then(Value::as_i64) == Some(participant_id))
+        .find(|participant| ParticipantId::from_field(participant, "id") == Some(participant_id))
         .and_then(|participant| {
             let application_id = participant
                 .get("entity_meta")
-                .and_then(|meta| meta.get("id"))
-                .and_then(Value::as_i64)
-                .map(ApplicationId::from_i64)?;
+                .and_then(|meta| ApplicationId::from_field(meta, "id"))?;
             let pin = participant
                 .get("entity_settings")
                 .and_then(|settings| settings.get("version_id"))
                 .filter(|value| !value.is_null());
-            // A pin this client cannot read is not a version to run.
+            // A pin this client cannot read (an old number) is not a version to run.
             let version_id = match pin {
-                Some(pin) => Some(ApplicationVersionId::from_i64(pin.as_i64()?)),
+                Some(pin) => Some(ApplicationVersionId::from_value(pin)?),
                 None => None,
             };
-            Some((
-                FloorTarget {
-                    participant_id,
-                    application_id,
-                    version_id: version_id.unwrap_or_default(),
-                    cloud: executor_of(detail, participant_id) == Some(EXECUTOR_CLOUD),
-                },
-                version_id.is_some(),
-            ))
+            Some(FoundTarget {
+                participant_id,
+                application_id,
+                version_id,
+                cloud: executor_of(detail, participant_id) == Some(EXECUTOR_CLOUD),
+            })
         })
         .ok_or_else(|| {
             ApiError::local(
@@ -1518,17 +1532,10 @@ fn floor_target_in(detail: &Value, participant_id: i64) -> Result<(FloorTarget, 
 /// would make the desktop run another version than the editor shows.
 fn default_version_of(application: &Value) -> Option<ApplicationVersionId> {
     let versions = application.get("versions").and_then(Value::as_array)?;
-    let id_of = |version: &Value| {
-        number_of(version.get("id"))
-            .map(ApplicationVersionId::from_i64)
-            .filter(|id| id.is_valid())
-    };
-    let meta_default = number_of(
-        application
-            .get("meta")
-            .and_then(|meta| meta.get("default_version_id")),
-    )
-    .map(ApplicationVersionId::from_i64);
+    let id_of = |version: &Value| ApplicationVersionId::from_field(version, "id");
+    let meta_default = application
+        .get("meta")
+        .and_then(|meta| ApplicationVersionId::from_field(meta, "default_version_id"));
     meta_default
         .and_then(|wanted| versions.iter().filter_map(id_of).find(|id| *id == wanted))
         .or_else(|| {
@@ -1542,14 +1549,14 @@ fn default_version_of(application: &Value) -> Option<ApplicationVersionId> {
 
 fn conversation_uuid(detail: &Value) -> Result<String, ApiError> {
     detail
-        .get("uuid")
+        .get("id")
         .and_then(Value::as_str)
         .and_then(|raw| uuid::Uuid::parse_str(raw).ok())
         .map(|parsed| parsed.hyphenated().to_string())
         .ok_or_else(|| {
             ApiError::local(
                 "conversation_without_uuid",
-                "the platform did not return this conversation's UUID",
+                "the platform did not return this conversation's id",
             )
         })
 }
@@ -1562,14 +1569,8 @@ fn number_of(value: Option<&Value>) -> Option<i64> {
     }
 }
 
-fn author_id(author: &Value) -> Result<i64, ApiError> {
-    match author.get("id") {
-        Some(Value::Number(id)) => id.as_i64(),
-        Some(Value::String(id)) => id.parse().ok(),
-        _ => None,
-    }
-    .filter(|id| *id > 0)
-    .ok_or_else(|| {
+fn author_id(author: &Value) -> Result<UserId, ApiError> {
+    UserId::from_field(author, "id").ok_or_else(|| {
         ApiError::local(
             "invalid_response",
             "the platform did not say who is signed in",
@@ -1583,24 +1584,20 @@ fn named_participant(
     detail: &Value,
     application_id: ApplicationId,
     version_id: ApplicationVersionId,
-    participant_id: i64,
+    participant_id: ParticipantId,
 ) -> bool {
     participants_of(detail).iter().any(|participant| {
-        participant.get("id").and_then(Value::as_i64) == Some(participant_id)
+        ParticipantId::from_field(participant, "id") == Some(participant_id)
             && participant.get("entity_name").and_then(Value::as_str) == Some("application")
             && participant
                 .get("entity_meta")
-                .and_then(|meta| meta.get("id"))
-                .and_then(Value::as_i64)
-                .map(ApplicationId::from_i64)
+                .and_then(|meta| ApplicationId::from_field(meta, "id"))
                 == Some(application_id)
             && participant
                 .get("entity_settings")
                 .and_then(|settings| settings.get("version_id"))
                 .filter(|value| !value.is_null())
-                .is_none_or(|pinned| {
-                    pinned.as_i64().map(ApplicationVersionId::from_i64) == Some(version_id)
-                })
+                .is_none_or(|pinned| ApplicationVersionId::from_value(pinned) == Some(version_id))
     })
 }
 
@@ -1608,7 +1605,7 @@ fn participant_for(
     detail: &Value,
     application_id: ApplicationId,
     version_id: ApplicationVersionId,
-) -> Result<i64, ApiError> {
+) -> Result<ParticipantId, ApiError> {
     let participants = participants_of(detail);
     let mut unpinned = None;
     let mut other_versions: Vec<ApplicationVersionId> = Vec::new();
@@ -1616,20 +1613,18 @@ fn participant_for(
         let kind = participant.get("entity_name").and_then(Value::as_str);
         let entity = participant
             .get("entity_meta")
-            .and_then(|meta| meta.get("id"))
-            .and_then(Value::as_i64)
-            .map(ApplicationId::from_i64);
+            .and_then(|meta| ApplicationId::from_field(meta, "id"));
         if kind != Some("application") || entity != Some(application_id) {
             continue;
         }
-        let Some(id) = participant.get("id").and_then(Value::as_i64) else {
+        let Some(id) = ParticipantId::from_field(participant, "id") else {
             continue;
         };
         let pinned = participant
             .get("entity_settings")
             .and_then(|settings| settings.get("version_id"))
             .filter(|value| !value.is_null())
-            .map(|value| value.as_i64().map(ApplicationVersionId::from_i64).ok_or(()));
+            .map(|value| ApplicationVersionId::from_value(value).ok_or(()));
         match pinned {
             Some(Ok(pinned)) if pinned == version_id => return Ok(id),
             Some(Ok(pinned)) => {
@@ -1676,15 +1671,8 @@ fn participant_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
     use serde_json::json;
-
-    fn app(n: i64) -> ApplicationId {
-        ApplicationId::from_i64(n)
-    }
-
-    fn ver(n: i64) -> ApplicationVersionId {
-        ApplicationVersionId::from_i64(n)
-    }
 
     struct Fixed(String);
 
@@ -1804,11 +1792,15 @@ mod tests {
 
     #[test]
     fn the_signed_in_user_is_the_authors_id() {
-        assert_eq!(author_id(&json!({"id": 3, "name": "Me"})).unwrap(), 3);
-        assert_eq!(author_id(&json!({"id": "17"})).unwrap(), 17);
+        assert_eq!(
+            author_id(&json!({"id": guid_text(3), "name": "Me"})).unwrap(),
+            guid(3)
+        );
         for bad in [
             json!({}),
-            json!({"id": 0}),
+            json!({"id": guid_text(0)}),
+            json!({"id": 17}),
+            json!({"id": "17"}),
             json!({"id": "me"}),
             json!(null),
         ] {
@@ -1818,16 +1810,12 @@ mod tests {
 
     #[test]
     fn the_conversation_uuid_comes_from_the_detail_in_canonical_form() {
-        let detail = json!({"id": 42, "uuid": "9F1C2B3A-1111-4222-8333-444455556666"});
+        let detail = json!({"id": "9F1C2B3A-1111-4222-8333-444455556666"});
         assert_eq!(
             conversation_uuid(&detail).unwrap(),
             "9f1c2b3a-1111-4222-8333-444455556666"
         );
-        for missing in [
-            json!({"id": 42}),
-            json!({"uuid": null}),
-            json!({"uuid": "42"}),
-        ] {
+        for missing in [json!({}), json!({"id": null}), json!({"id": "42"})] {
             assert_eq!(
                 conversation_uuid(&missing).unwrap_err().code,
                 "conversation_without_uuid"
@@ -1838,17 +1826,19 @@ mod tests {
     #[test]
     fn the_answering_participant_is_the_agent_on_the_requested_version() {
         let detail = json!({"participants": [
-            {"id": 1, "entity_name": "user", "entity_meta": {"id": 7}},
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 6}, "entity_settings": {"version_id": 10}}
+            {"id": guid_text(1), "entity_name": "user", "entity_meta": {"id": guid_text(7)}},
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(9)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "entity_settings": {"version_id": guid_text(10)}}
         ]});
-        assert_eq!(participant_for(&detail, app(6), ver(10)), Ok(3));
+        assert_eq!(participant_for(&detail, guid(6), guid(10)), Ok(guid(3)));
         assert_eq!(
-            participant_for(&detail, app(5), ver(10)).unwrap_err().code,
+            participant_for(&detail, guid(5), guid(10))
+                .unwrap_err()
+                .code,
             "agent_version_mismatch"
         );
         assert_eq!(
-            participant_for(&detail, app(8), ver(1)).unwrap_err().code,
+            participant_for(&detail, guid(8), guid(1)).unwrap_err().code,
             "agent_not_in_conversation"
         );
     }
@@ -1857,43 +1847,52 @@ mod tests {
     fn an_unpinned_participant_answers_on_the_requested_version() {
         // No entity_settings, an empty one, and an explicit null: all unpinned.
         for settings in [json!(null), json!({}), json!({"version_id": null})] {
-            let mut entry =
-                json!({"id": 4, "entity_name": "application", "entity_meta": {"id": 5}});
+            let mut entry = json!({"id": guid_text(4), "entity_name": "application", "entity_meta": {"id": guid_text(5)}});
             if !settings.is_null() {
                 entry["entity_settings"] = settings;
             }
             let detail = json!({"participants": [entry]});
-            assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(4));
+            assert_eq!(participant_for(&detail, guid(5), guid(9)), Ok(guid(4)));
         }
     }
 
     #[test]
     fn a_pinned_match_wins_and_a_later_unpinned_entry_does_not_hide_a_mismatch() {
         let detail = json!({"participants": [
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}}
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(9)}}
         ]});
-        assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(3));
-        assert_eq!(participant_for(&detail, app(5), ver(10)), Ok(2));
+        assert_eq!(participant_for(&detail, guid(5), guid(9)), Ok(guid(3)));
+        assert_eq!(participant_for(&detail, guid(5), guid(10)), Ok(guid(2)));
 
         // Pinned elsewhere, then an entry of another agent with no pin: the
         // mismatch is still reported, with the version the agent runs.
         let detail = json!({"participants": [
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 7}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 6}}
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(7)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(6)}}
         ]});
-        let error = participant_for(&detail, app(5), ver(9)).unwrap_err();
+        let error = participant_for(&detail, guid(5), guid(9)).unwrap_err();
         assert_eq!(error.code, "agent_version_mismatch");
-        assert!(error.message.contains("version 7"), "{}", error.message);
+        assert!(
+            error.message.contains(&format!("version {}", guid_text(7))),
+            "{}",
+            error.message
+        );
 
         // Two entries pinned to two other versions: both are named.
         let detail = json!({"participants": [
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 7}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 8}}
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(7)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(8)}}
         ]});
-        let error = participant_for(&detail, app(5), ver(9)).unwrap_err();
+        let error = participant_for(&detail, guid(5), guid(9)).unwrap_err();
         assert_eq!(error.code, "agent_version_mismatch");
-        assert!(error.message.contains("versions 7, 8"), "{}", error.message);
+        assert!(
+            error
+                .message
+                .contains(&format!("versions {}, {}", guid_text(7), guid_text(8))),
+            "{}",
+            error.message
+        );
     }
 
     /// Two participants of one agent version, or an unpinned one listed
@@ -1902,20 +1901,20 @@ mod tests {
     #[test]
     fn a_named_participant_of_the_agent_version_answers() {
         let detail = json!({"participants": [
-            {"id": 1, "entity_name": "user", "entity_meta": {"id": 7}},
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
-            {"id": 4, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
-            {"id": 5, "entity_name": "application", "entity_meta": {"id": 6}, "entity_settings": {"version_id": 9}}
+            {"id": guid_text(1), "entity_name": "user", "entity_meta": {"id": guid_text(7)}},
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(9)}},
+            {"id": guid_text(4), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(9)}},
+            {"id": guid_text(5), "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "entity_settings": {"version_id": guid_text(9)}}
         ]});
-        assert_eq!(participant_for(&detail, app(5), ver(9)), Ok(3));
-        assert!(named_participant(&detail, app(5), ver(9), 4));
-        assert!(named_participant(&detail, app(5), ver(9), 2));
+        assert_eq!(participant_for(&detail, guid(5), guid(9)), Ok(guid(3)));
+        assert!(named_participant(&detail, guid(5), guid(9), guid(4)));
+        assert!(named_participant(&detail, guid(5), guid(9), guid(2)));
         // Another agent, another version, or no agent at all.
-        assert!(!named_participant(&detail, app(5), ver(9), 5));
-        assert!(!named_participant(&detail, app(5), ver(10), 4));
-        assert!(!named_participant(&detail, app(5), ver(9), 1));
-        assert!(!named_participant(&detail, app(5), ver(9), 99));
+        assert!(!named_participant(&detail, guid(5), guid(9), guid(5)));
+        assert!(!named_participant(&detail, guid(5), guid(10), guid(4)));
+        assert!(!named_participant(&detail, guid(5), guid(9), guid(1)));
+        assert!(!named_participant(&detail, guid(5), guid(9), guid(99)));
     }
 
     /// A later agent pinned to no version runs its agent's default version
@@ -1923,44 +1922,78 @@ mod tests {
     #[test]
     fn an_unpinned_next_agent_runs_its_default_version() {
         let detail = json!({"participants": [
-            {"id": 2, "entity_name": "application", "entity_meta": {"id": 5}, "entity_settings": {"version_id": 9}},
-            {"id": 3, "entity_name": "application", "entity_meta": {"id": 6}, "entity_settings": {"executor": "cloud"}},
-            {"id": 4, "entity_name": "application", "entity_meta": {"id": 7}, "entity_settings": {"version_id": "x"}}
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": guid_text(9)}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "entity_settings": {"executor": "cloud"}},
+            {"id": guid_text(4), "entity_name": "application", "entity_meta": {"id": guid_text(7)}, "entity_settings": {"version_id": "x"}}
         ]});
-        let (pinned, is_pinned) = floor_target_in(&detail, 2).unwrap();
-        assert!(is_pinned);
-        assert_eq!((pinned.application_id, pinned.version_id), (app(5), ver(9)));
-        let (unpinned, is_pinned) = floor_target_in(&detail, 3).unwrap();
-        assert!(!is_pinned && unpinned.cloud);
-        assert_eq!(unpinned.application_id, app(6));
-        assert!(floor_target_in(&detail, 4).is_err());
-        assert!(floor_target_in(&detail, 99).is_err());
+        let pinned = floor_target_in(&detail, guid(2)).unwrap();
+        assert_eq!(
+            (pinned.application_id, pinned.version_id),
+            (guid(5), Some(guid(9)))
+        );
+        let unpinned = floor_target_in(&detail, guid(3)).unwrap();
+        assert!(unpinned.version_id.is_none() && unpinned.cloud);
+        assert_eq!(unpinned.application_id, guid(6));
+        assert!(floor_target_in(&detail, guid(4)).is_err());
+        assert!(floor_target_in(&detail, guid(99)).is_err());
 
         let versions = json!([
-            {"id": 10, "name": "base"},
-            {"id": 11, "name": "v2"},
-            {"id": "12", "name": "v3"}
+            {"id": guid_text(10), "name": "base"},
+            {"id": guid_text(11), "name": "v2"},
+            {"id": guid_text(12), "name": "v3"}
         ]);
         // A flag that disagrees with `meta.default_version_id` is not the
         // rule (issue 1941): the editor shows the meta's version.
         let marked = json!({
-            "meta": {"default_version_id": "10"},
-            "versions": [{"id": 10, "name": "base"}, {"id": 11, "name": "v2", "is_default": true}]
+            "meta": {"default_version_id": guid_text(10)},
+            "versions": [{"id": guid_text(10), "name": "base"}, {"id": guid_text(11), "name": "v2", "is_default": true}]
         });
-        assert_eq!(default_version_of(&marked), Some(ver(10)));
-        let flag_only = json!({"versions": [{"id": 10, "name": "base"}, {"id": 11, "name": "v2", "is_default": true}]});
-        assert_eq!(default_version_of(&flag_only), Some(ver(10)));
-        let meta = json!({"meta": {"default_version_id": "12"}, "versions": versions});
-        assert_eq!(default_version_of(&meta), Some(ver(12)));
+        assert_eq!(default_version_of(&marked), Some(guid(10)));
+        let flag_only = json!({"versions": [{"id": guid_text(10), "name": "base"}, {"id": guid_text(11), "name": "v2", "is_default": true}]});
+        assert_eq!(default_version_of(&flag_only), Some(guid(10)));
+        let meta = json!({"meta": {"default_version_id": guid_text(12)}, "versions": versions});
+        assert_eq!(default_version_of(&meta), Some(guid(12)));
         assert_eq!(
             default_version_of(&json!({"versions": versions})),
-            Some(ver(10))
+            Some(guid(10))
         );
         assert_eq!(
+            default_version_of(&json!({"versions": [{"id": guid_text(13), "name": "v1"}]})),
+            Some(guid(13))
+        );
+        // An id of an older version of the app (a number) is no version to run.
+        assert_eq!(
             default_version_of(&json!({"versions": [{"id": 13, "name": "v1"}]})),
-            Some(ver(13))
+            None
         );
         assert_eq!(default_version_of(&json!({"versions": []})), None);
+    }
+
+    /// A pin that is an old number is not a version to run (ADR-0068): never matched, never
+    /// sent, and nothing fails.
+    #[test]
+    fn an_old_number_in_a_participant_is_not_an_id() {
+        let detail = json!({"participants": [
+            {"id": guid_text(2), "entity_name": "application", "entity_meta": {"id": 5}},
+            {"id": guid_text(3), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "entity_settings": {"version_id": 9}}
+        ]});
+        assert_eq!(
+            participant_for(&detail, guid(5), guid(9)).unwrap_err().code,
+            "agent_not_in_conversation"
+        );
+        assert!(!named_participant(&detail, guid(5), guid(9), guid(3)));
+        assert!(floor_target_in(&detail, guid(2)).is_err());
+        assert!(floor_target_in(&detail, guid(3)).is_err());
+    }
+
+    #[test]
+    fn a_chat_id_is_read_from_the_detail_as_a_guid_only() {
+        assert_eq!(
+            ConversationId::from_field(&json!({"id": guid_text(42)}), "id"),
+            Some(guid(42))
+        );
+        assert_eq!(ConversationId::from_field(&json!({"id": 42}), "id"), None);
+        assert_eq!(ConversationId::from_field(&json!({"id": "42"}), "id"), None);
     }
 
     #[test]
@@ -1973,11 +2006,14 @@ mod tests {
         for dots in ["", ".", ".."] {
             assert_eq!(path_segment(dots).unwrap_err().code, "invalid_request");
         }
-        let base = url::Url::parse("https://x/api/v2/conversation/prompt_lib/1/").unwrap();
+        let base = url::Url::parse(
+            "https://x/api/v2/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/",
+        )
+        .unwrap();
         let joined = base.join(&path_segment("../x?y").unwrap()).unwrap();
         assert_eq!(
             joined.path(),
-            "/api/v2/conversation/prompt_lib/1/..%2Fx%3Fy"
+            "/api/v2/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/..%2Fx%3Fy"
         );
     }
 

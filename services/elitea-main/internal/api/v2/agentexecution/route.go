@@ -9,10 +9,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -122,7 +120,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentApplicationStartPermission,
@@ -134,7 +132,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentRegenerationPermission,
@@ -146,7 +144,7 @@ func NewCurrentApplicationStartRoute(
 		CurrentApplicationStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveProjectID(projectID)
 			return projectID, valid
 		},
 		CurrentApplicationStartPermission,
@@ -223,14 +221,12 @@ type currentApplicationStartBody struct {
 		// is never accepted from the client; the server reads it by id.
 		Skills json.RawMessage `json:"skills"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	InteractionUUID  string              `json:"interaction_uuid"`
-	AttachmentsInfo  json.RawMessage     `json:"attachments_info"`
-	LLMSettings      json.RawMessage     `json:"llm_settings"`
-	MCPTokens        json.RawMessage     `json:"mcp_tokens"`
+	ParticipantID   objectids.ParticipantID `json:"participant_id"`
+	QuestionID      string                  `json:"question_id"`
+	InteractionUUID string                  `json:"interaction_uuid"`
+	AttachmentsInfo json.RawMessage         `json:"attachments_info"`
+	LLMSettings     json.RawMessage         `json:"llm_settings"`
+	MCPTokens       json.RawMessage         `json:"mcp_tokens"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -255,14 +251,14 @@ type currentApplicationStartBody struct {
 	// ReleaseID runs one agent release of the participant's application
 	// (ADR-0040 decision 2), published or withdrawn. Absent or zero runs
 	// the participant's version.
-	ReleaseID int64 `json:"release_id"`
+	ReleaseID objectids.ReleaseID `json:"release_id"`
 	// Unattended is the person's unattended grant (ADR-0045, client
 	// contract 1.30); absent for an attended run.
 	Unattended *startUnattendedBody `json:"unattended"`
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty or absent: the
 	// conversation's floor decides.
-	AddressedTo []int64 `json:"addressed_to"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
 	// Orchestrator controls whether an unpinned turn runs in autonomous
 	// Orchestrator mode or plain ad-hoc model mode.
 	Orchestrator *startOrchestratorBody `json:"orchestrator"`
@@ -280,21 +276,16 @@ type currentRegenerationBody struct {
 		MCPTokens       json.RawMessage `json:"mcp_tokens"`
 		UserIDs         json.RawMessage `json:"user_ids"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ParticipantID    int64               `json:"participant_id"`
-	ConversationUUID string              `json:"conversation_uuid"`
-	QuestionID       string              `json:"question_id"`
-	MessageID        string              `json:"message_id"`
-	StreamID         string              `json:"stream_id"`
-	RegenerationID   string              `json:"regeneration_id"`
-	UpdatedItems     json.RawMessage     `json:"updated_items"`
+	ParticipantID    objectids.ParticipantID `json:"participant_id"`
+	ConversationUUID string                  `json:"conversation_uuid"`
+	QuestionID       string                  `json:"question_id"`
+	RegenerationID   string                  `json:"regeneration_id"`
+	UpdatedItems     json.RawMessage         `json:"updated_items"`
 }
 
 type currentContinuationBody struct {
 	StaticDecisions        []agentexecutionapp.CurrentStaticLeafDecision `json:"static_decisions"`
 	StaticPauseID          string                                        `json:"static_pause_id"`
-	ProjectID              objectids.ProjectID                           `json:"project_id"`
-	ConversationUUID       string                                        `json:"conversation_uuid"`
 	MessageID              string                                        `json:"message_id"`
 	ThreadID               string                                        `json:"thread_id"`
 	HITLResume             bool                                          `json:"hitl_resume"`
@@ -352,10 +343,9 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
-	if body.ProjectID != projectID || body.ConversationUUID != conversationID ||
-		body.Payload.UserInput == "" || !emptyJSONArray(body.AttachmentsInfo) ||
+	if body.Payload.UserInput == "" || !emptyJSONArray(body.AttachmentsInfo) ||
 		(!absentJSON(body.MCPTokens) && !currentJSONObject(body.MCPTokens)) {
-		writeUnsupportedBecause(writer, []string{"the message is empty or does not match the conversation it was sent to"})
+		writeUnsupportedBecause(writer, []string{"the message is empty, or `attachments_info` or `mcp_tokens` has an unsupported value"})
 		return
 	}
 	// `user_ids` is no longer a parity gate: it is the mention list, and it is
@@ -431,7 +421,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// sender) is an ordinary message. A client that sent it as people-only names
 	// no participant and no model, though, so there is nobody to run it: it is
 	// stored rather than refused (422), and notifies nobody.
-	noAnswerer := body.ParticipantID <= 0 && absentJSON(body.LLMSettings)
+	noAnswerer := body.ParticipantID.IsZero() && absentJSON(body.LLMSettings)
 	if handler.useCase.IsPeopleOnly(request.Context(), peopleRequest) ||
 		(noAnswerer && agentexecutionapp.HumanOrigin(origin) &&
 			agentexecutionapp.PeopleOnly(mentioned, body.SendingToEveryone, body.AddressedTo)) {
@@ -462,7 +452,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	var outcome agentexecutionapp.CurrentApplicationStartOutcome
 	switch contract {
 	case CurrentApplicationStartContract:
-		if body.ParticipantID <= 0 || !absentJSON(body.LLMSettings) {
+		if body.ParticipantID.IsZero() || !absentJSON(body.LLMSettings) {
 			writeUnsupportedBecause(writer, []string{"the message names no agent of this conversation to answer it"})
 			return
 		}
@@ -491,7 +481,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
 		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
 		// orchestrator turns only apply when addressed_to is empty.
-		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
+		if !currentJSONObject(body.LLMSettings) || body.ReleaseID.Valid() ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
@@ -529,13 +519,13 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution start request"),
 			slog.String("contract", contract),
-			slog.Int64("project_id", projectID.Int64()),
+			slog.String("project_id", projectID.String()),
 			slog.String("conversation_uuid", conversationID),
 		)
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution start request",
-		slog.Int64("project_id", projectID.Int64()),
+		slog.String("project_id", projectID.String()),
 		slog.String("conversation_uuid", conversationID),
 		slog.String("contract", contract),
 		slog.String("execution_id", outcome.ExecutionID),
@@ -548,7 +538,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		"execution_id":        outcome.ExecutionID,
 		"command_id":          outcome.CommandID,
 		"response_message_id": outcome.ResponseMessageID,
-		"events_url":          "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url":          "/api/v2/executions/" + projectID.String() + "/" + outcome.ExecutionID + "/events",
 		"created":             outcome.Created,
 	})
 }
@@ -602,9 +592,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		writeUnsupported(writer)
 		return
 	}
-	if body.ProjectID != projectID || body.ParticipantID < 0 ||
-		body.MessageID != responseMessageID || body.StreamID != responseMessageID ||
-		body.Payload.UserInput == "" ||
+	if body.Payload.UserInput == "" ||
 		!emptyJSONArray(body.Payload.AttachmentsInfo) ||
 		(!absentJSON(body.Payload.MCPTokens) && !currentJSONObject(body.Payload.MCPTokens)) || !absentJSON(body.Payload.UserIDs) ||
 		(!absentJSON(body.Payload.LLMSettings) && !currentJSONObject(body.Payload.LLMSettings)) {
@@ -631,13 +619,13 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	if err != nil {
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution regeneration request"),
-			slog.Int64("project_id", projectID.Int64()),
+			slog.String("project_id", projectID.String()),
 			slog.String("response_message_id", responseMessageID),
 		)
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution regeneration request",
-		slog.Int64("project_id", projectID.Int64()),
+		slog.String("project_id", projectID.String()),
 		slog.String("conversation_uuid", body.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -647,7 +635,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
-		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url": "/api/v2/executions/" + projectID.String() + "/" + outcome.ExecutionID + "/events",
 		"created":    outcome.Created,
 	})
 }
@@ -698,7 +686,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
-	if body.ProjectID != projectID || body.ConversationUUID != conversationID || body.MessageID == "" {
+	if body.MessageID == "" {
 		writeUnsupported(writer)
 		return
 	}
@@ -792,7 +780,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	if err != nil {
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution continuation request"),
-			slog.Int64("project_id", projectID.Int64()),
+			slog.String("project_id", projectID.String()),
 			slog.String("conversation_uuid", conversationID),
 			slog.String("continuation_kind", string(continuation.Kind)),
 			slog.String("response_message_id", body.MessageID),
@@ -800,8 +788,8 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution continuation request",
-		slog.Int64("project_id", projectID.Int64()),
-		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("project_id", projectID.String()),
+		slog.String("conversation_uuid", conversationID),
 		slog.String("continuation_kind", string(continuation.Kind)),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -811,7 +799,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
-		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url": "/api/v2/executions/" + projectID.String() + "/" + outcome.ExecutionID + "/events",
 		"created":    outcome.Created,
 	})
 }
@@ -1041,7 +1029,7 @@ func writePipelineLimit(writer http.ResponseWriter, refusal error) {
 
 // ignoredRunInputs names the run inputs of a people-only message that no turn
 // reads (ChatMessagePosted.ignored), in a fixed order.
-func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID int64) []string {
+func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID objectids.ReleaseID) []string {
 	var ignored []string
 	if !absentJSON(llmSettings) {
 		ignored = append(ignored, "llm_settings")
@@ -1055,7 +1043,7 @@ func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids
 	if unattended {
 		ignored = append(ignored, "unattended")
 	}
-	if releaseID != 0 {
+	if releaseID.Valid() {
 		ignored = append(ignored, "release_id")
 	}
 	return ignored
@@ -1086,26 +1074,28 @@ func writeUnsupportedBecause(writer http.ResponseWriter, reasons []string) {
 // deduplicated, bounded slice.
 //
 // ABSENT on both is an ordinary message with no mentions, not an error. A
-// present value must be a JSON array of positive integers: anything else is a
+// present value must be a JSON array of user ids (canonical GUID text): anything
+// else, an old number included, is a
 // client that thinks it tagged somebody and did not, which is worth a 400
 // rather than a quietly empty audience.
 //
 // `maxMentionedUsers` bounds it because the list is attacker-influenced (it is
 // whatever the composer put on the wire) and every entry becomes a row: an
 // unbounded one turns a single message into an unbounded write.
-func parseMentionedUserIDs(snake, camel json.RawMessage) ([]int64, bool) {
-	ids := make([]int64, 0, 4)
-	seen := make(map[int64]struct{}, 4)
+func parseMentionedUserIDs(snake, camel json.RawMessage) ([]objectids.UserID, bool) {
+	ids := make([]objectids.UserID, 0, 4)
+	seen := make(map[objectids.UserID]struct{}, 4)
 	for _, raw := range []json.RawMessage{snake, camel} {
 		if absentJSON(raw) {
 			continue
 		}
-		var parsed []int64
+		var parsed []string
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return nil, false
 		}
-		for _, id := range parsed {
-			if id <= 0 {
+		for _, text := range parsed {
+			id, ok := objectids.Param[objectids.UserID](text)
+			if !ok {
 				return nil, false
 			}
 			if _, duplicate := seen[id]; duplicate {
@@ -1128,9 +1118,9 @@ const maxMentionedUsers = 64
 
 // regenerationUpdatedItem is one entry of `updated_items`, in the shape the
 // browser sends (`UserMessage`'s `handleSubmit`: the edited text, the item's
-// own uuid when the message carries a stored one, and the item type).
+// own id when the message carries a stored one, and the item type).
 type regenerationUpdatedItem struct {
-	UUID     string `json:"uuid"`
+	ID       string `json:"id"`
 	Content  string `json:"content"`
 	ItemType string `json:"item_type"`
 }
@@ -1166,7 +1156,7 @@ func parseRegenerationEdit(raw json.RawMessage) (agentexecutionapp.CurrentRegene
 	if item.ItemType != currentTextMessageItemType || strings.TrimSpace(item.Content) == "" {
 		return agentexecutionapp.CurrentRegenerationEdit{}, false
 	}
-	edit := agentexecutionapp.CurrentRegenerationEdit{Text: item.Content, ItemUUID: item.UUID}
+	edit := agentexecutionapp.CurrentRegenerationEdit{Text: item.Content, ItemUUID: item.ID}
 	if err := edit.Validate(); err != nil {
 		return agentexecutionapp.CurrentRegenerationEdit{}, false
 	}
@@ -1309,31 +1299,6 @@ func currentAuthorizationDecisions(raw json.RawMessage) ([]agentexecutionapp.Cur
 	return decisions, true
 }
 
-// positiveCanonicalID parses a path/body id and rejects anything that cannot
-// address a real row.
-//
-// The upper bound is not cosmetic and not merely a CodeQL appeasement. Every id
-// parsed here is eventually narrowed to int32 for sqlc (the underlying columns
-// are Postgres `integer` — see sqlcgen's ProjectID/ActorUserID/ApplicationID
-// int32 fields), and in Go that narrowing is a silent truncation. Without this
-// bound, `4294967301` truncates to `5`, so a caller could address a DIFFERENT,
-// VALID row by sending an out-of-range id — an aliasing bug, not just a lossy
-// conversion. CodeQL flagged the five int32() sites downstream
-// (go/incorrect-integer-conversion, alerts 74-78); fixing it here fixes the
-// cause rather than each symptom, because this is the only ParseInt in the
-// agentexecution request path.
-//
-// Rejecting is correct rather than clamping: an id above MaxInt32 cannot
-// correspond to any row in an `integer` column, so the honest answer to the
-// caller is "no such id", which is what the false return produces.
-//
-// The FormatInt round-trip additionally rejects non-canonical spellings
-// ("007", "+5"), so two different strings can never denote the same entity.
-func positiveCanonicalID(raw string) (int64, bool) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	return id, err == nil && id > 0 && id <= math.MaxInt32 && strconv.FormatInt(id, 10) == raw
-}
-
 func writeRequestFault(writer http.ResponseWriter, request *http.Request, status int, code faults.Code, err error, attrs ...slog.Attr) {
 	httperr.Write(writer, request, slog.Default(), status, faults.New(code, err, attrs...))
 }
@@ -1409,8 +1374,8 @@ const maxProjectSkillPicks = agentexecutionapp.MaxInvokedSkillsPerMessage
 // (DisallowUnknownFields below): in particular a skill's own text can never
 // ride this field.
 type projectSkillPick struct {
-	Source string `json:"source"`
-	ID     int64  `json:"id"`
+	Source string            `json:"source"`
+	ID     objectids.SkillID `json:"id"`
 }
 
 // parseProjectSkillPicks reads `payload.skills`. Absent or null is no picks.
@@ -1430,16 +1395,16 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]objectids.SkillID, bool) {
 		return nil, false
 	}
 	ids := make([]objectids.SkillID, 0, len(picks))
-	seen := make(map[int64]struct{}, len(picks))
+	seen := make(map[objectids.SkillID]struct{}, len(picks))
 	for _, pick := range picks {
-		if pick.Source != "project" || pick.ID <= 0 || pick.ID > math.MaxInt32 {
+		if pick.Source != "project" || !pick.ID.Valid() {
 			return nil, false
 		}
 		if _, duplicate := seen[pick.ID]; duplicate {
 			return nil, false
 		}
 		seen[pick.ID] = struct{}{}
-		ids = append(ids, objectids.SkillIDFromInt64(pick.ID))
+		ids = append(ids, pick.ID)
 	}
 	return ids, len(ids) <= maxProjectSkillPicks
 }
@@ -1461,14 +1426,14 @@ func callerMayReadProjectSkills(request *http.Request, projectID string) bool {
 }
 
 // validStartAddressedTo is the addressed_to rule (ADR-0050 decision 7c): at
-// most 16 positive, unique participant ids.
-func validStartAddressedTo(ids []int64) bool {
+// most 16 unique participant ids.
+func validStartAddressedTo(ids []objectids.ParticipantID) bool {
 	if len(ids) > 16 {
 		return false
 	}
-	seen := make(map[int64]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || seen[id] {
+		if id.IsZero() || seen[id] {
 			return false
 		}
 		seen[id] = true
@@ -1476,8 +1441,8 @@ func validStartAddressedTo(ids []int64) bool {
 	return true
 }
 
-// positiveProjectID is positiveCanonicalID for a project id.
+// positiveProjectID reads a project id of a path. A number or any other text
+// is not an id and answers like an unknown project.
 func positiveProjectID(raw string) (objectids.ProjectID, bool) {
-	id, ok := positiveCanonicalID(raw)
-	return objectids.ProjectIDFromInt64(id), ok
+	return objectids.Param[objectids.ProjectID](raw)
 }

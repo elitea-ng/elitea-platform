@@ -42,13 +42,13 @@ export interface UseTurnArgs {
   projectId: ObjectId | null;
   /** Route reference the conversation query is keyed by. */
   conversationRef: string;
-  /** The conversation's uuid (from the read), needed for sending. */
+  /** The conversation's id (from the read), needed for sending. */
   conversationUuid: string | null;
   /**
-   * The addressed participant: the single agent, or the model participant (0
-   * when the conversation has none); null when sending is not possible.
+   * The addressed participant: the single agent, or the model participant. Null when a
+   * model conversation has none, or (without a `model`) when sending is not possible.
    */
-  participantId: number | null;
+  participantId: ObjectId | null;
   /** The model of a plain model conversation (adhoc turn); null for an agent. */
   model?: TurnModel | null;
   /**
@@ -83,12 +83,12 @@ export interface SendExtras {
   mentions?: TurnMentions | null;
   attachments?: TurnAttachment[] | null;
   /** The agents the message is addressed to (ADR-0050 7c); empty or absent: the floor decides. */
-  addressedTo?: number[] | null;
+  addressedTo?: ObjectId[] | null;
   /**
    * The participant this send goes to instead of the hook's (a message addressed by mention in
    * a conversation where nothing was chosen yet, issue #1624: its first addressee).
    */
-  participantId?: number;
+  participantId?: ObjectId;
   /** The question_id to use (minted earlier, e.g. before uploading its files). */
   questionId?: string;
 }
@@ -195,8 +195,8 @@ export interface RegenerateTarget {
   answerUuid: string;
   questionUuid: string;
   questionText: string;
-  /** The answer's author participant; 0 lets the server use the answer's own. */
-  participantId: number;
+  /** The answer's author participant; null lets the server use the answer's own. */
+  participantId: ObjectId | null;
   /**
    * After the new answer settled and the transcript was read again: true when
    * the persisted answer is the regenerated one (`answerRegenerated`), false
@@ -306,8 +306,8 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       };
       // A message for people alone (contract 1.53) has no answerer: nothing of the live turn applies to it.
       const forPeople = isPeopleOnlyTurn(fields);
-      const participantId = extras.participantId ?? boundParticipant ?? (forPeople ? 0 : null);
-      if (projectId === null || !conversationUuid || participantId === null || key === null) {
+      const participantId = extras.participantId ?? boundParticipant;
+      if (projectId === null || !conversationUuid || (participantId === null && model === null && !forPeople) || key === null) {
         return 'This conversation cannot be messaged from mobile.';
       }
       if (forPeople) {
@@ -487,8 +487,8 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       const ownMessage = !before.continuation && before.regeneration === null && (before.userText.trim() !== '' || files.length > 0);
       if (!ownMessage) return result(null);
       const detail = freshConversation<{ message_groups?: unknown }>(queryClient, projectId, conversationRef, since);
-      const groups = Array.isArray(detail?.message_groups) ? (detail.message_groups as { uuid?: unknown }[]) : null;
-      const removed = groups !== null && !groups.some((group) => group?.uuid === before.questionId);
+      const groups = Array.isArray(detail?.message_groups) ? (detail.message_groups as { id?: unknown }[]) : null;
+      const removed = groups !== null && !groups.some((group) => group?.id === before.questionId);
       if (!removed) return result(null);
       const text = files.length > 0 && before.userText === ATTACHMENT_ONLY_TEXT ? '' : before.userText;
       return result(null, text, [...files]);

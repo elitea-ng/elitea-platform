@@ -70,7 +70,7 @@ export async function getQuickFixModels(
 
 /** One `service_prompts` configuration row. Not exported: nothing outside this file names it (`knip --max-issues 0`). */
 interface ServicePromptWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly type?: string;
   readonly elitea_title?: string;
   readonly data?: { readonly key?: string; readonly prompt?: string };

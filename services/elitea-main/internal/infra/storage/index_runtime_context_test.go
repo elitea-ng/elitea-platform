@@ -34,9 +34,9 @@ func (f projectTokenValidatorFunc) ValidateToken(ctx context.Context, token stri
 	return f(ctx, token)
 }
 
-type actorTokenIssuerFunc func(context.Context, int64) (string, error)
+type actorTokenIssuerFunc func(context.Context, objectids.UserID) (string, error)
 
-func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID int64) (string, error) {
+func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID objectids.UserID) (string, error) {
 	return f(ctx, userID)
 }
 
@@ -77,20 +77,20 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 			require.Empty(t, claim.ContentID)
 			require.Empty(t, claim.ImmutableVersion)
 			return RuntimeContextAuthorization{
-				ResourceProjectID: 42,
-				ActorID:           "900",
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
+				ActorID:           "00000000-0000-0000-0000-000000000900",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(_ context.Context, actorID int64) (string, error) {
+		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			issueCalls++
-			require.EqualValues(t, 900, actorID)
+			require.Equal(t, objectids.UserIDFromTestNumber(900), actorID)
 			return token, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
 			return auth.User{
-				ID: "900", UserID: "900", TokenID: "901",
+				ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901",
 				Email: "actor@example.test", AuthType: "token",
 			}, nil
 		}),
@@ -107,7 +107,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 	var value EliteaClientTokenContext
 	require.NoError(t, json.Unmarshal(response.Body, &value))
 	require.Equal(t, EliteaClientTokenSchemaVersion, value.SchemaVersion)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Equal(t, 1, issueCalls)
 }
@@ -121,24 +121,24 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: 42,
-				ActorID:           "900",
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
+				ActorID:           "00000000-0000-0000-0000-000000000900",
 				Initiator:         runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
 		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
-			require.EqualValues(t, 42, projectID)
-			return ProjectSystemToken{projectID: 42, userID: 777, token: token}, nil
+			require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
+			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: token}, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
 			return auth.User{
-				ID: "777", UserID: "777", TokenID: "778",
+				ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778",
 				Email: "system_user_42@centry.user", AuthType: "token",
 			}, nil
 		}),
@@ -148,15 +148,15 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 
 	value, err := service.Resolve(context.Background(), ContentClaim{})
 	require.NoError(t, err)
-	require.EqualValues(t, 42, value.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), value.ProjectID)
 	require.Equal(t, token, value.Token)
 	require.Zero(t, actorIssueCalls)
 	require.Equal(t, 1, projectIssueCalls)
 }
 
-type projectSystemIdentityCheckerFunc func(context.Context, objectids.ProjectID) (int64, error)
+type projectSystemIdentityCheckerFunc func(context.Context, objectids.ProjectID) (objectids.UserID, error)
 
-func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
+func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error) {
 	return f(ctx, projectID)
 }
 
@@ -169,25 +169,27 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	service, err := NewProjectSystemIdentityService(projectSystemIdentityCheckerFunc(func(
 		_ context.Context,
 		projectID objectids.ProjectID,
-	) (int64, error) {
+	) (objectids.UserID, error) {
 		calls++
-		require.EqualValues(t, 42, projectID)
-		return 777, nil
+		require.Equal(t, objectids.ProjectIDFromTestNumber(42), projectID)
+		return objectids.UserIDFromTestNumber(777), nil
 	}))
 	require.NoError(t, err)
-	require.NoError(t, service.CheckProjectSystemIdentity(context.Background(), 42))
+	require.NoError(t, service.CheckProjectSystemIdentity(context.Background(), objectids.ProjectIDFromTestNumber(42)))
 	require.Equal(t, 1, calls)
 
 	_, err = NewProjectSystemIdentityService(nil)
 	require.Error(t, err)
 
 	for name, check := range map[string]projectSystemIdentityCheckerFunc{
-		"refused":      func(context.Context, objectids.ProjectID) (int64, error) { return 0, errors.New("identity canary") },
-		"no principal": func(context.Context, objectids.ProjectID) (int64, error) { return 0, nil },
+		"refused": func(context.Context, objectids.ProjectID) (objectids.UserID, error) {
+			return objectids.UserID{}, errors.New("identity canary")
+		},
+		"no principal": func(context.Context, objectids.ProjectID) (objectids.UserID, error) { return objectids.UserID{}, nil },
 	} {
 		refusing, err := NewProjectSystemIdentityService(check)
 		require.NoError(t, err)
-		err = refusing.CheckProjectSystemIdentity(context.Background(), 42)
+		err = refusing.CheckProjectSystemIdentity(context.Background(), objectids.ProjectIDFromTestNumber(42))
 		require.ErrorIs(t, err, ErrContentUnavailable, name)
 		require.Equal(t, runtimeContextStageSystemPATIssuance, runtimeContextUnavailableStage(err), name)
 		require.NotContains(t, err.Error(), "canary", name)
@@ -212,23 +214,23 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 		},
 		{
 			name:          "wrong project",
-			issued:        ProjectSystemToken{projectID: 41, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(41), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			expectedStage: runtimeContextStageSystemPATIssuance,
 		},
 		{
 			name:          "missing system user",
-			issued:        ProjectSystemToken{projectID: 42, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), token: "system-token"},
 			expectedStage: runtimeContextStageSystemPATIssuance,
 		},
 		{
 			name:          "inactive system PAT",
-			issued:        ProjectSystemToken{projectID: 42, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			validate:      errors.New("inactive token canary"),
 			expectedStage: runtimeContextStagePATValidation,
 		},
 		{
 			name:          "different principal",
-			issued:        ProjectSystemToken{projectID: 42, userID: 777, token: "system-token"},
+			issued:        ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "system-token"},
 			principal:     validActorTokenPrincipal(),
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},
@@ -243,19 +245,19 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 			if principal.ID == "" && test.validate == nil &&
 				test.expectedStage != runtimeContextStageSystemPATIssuance {
 				principal = auth.User{
-					ID: "777", UserID: "777", TokenID: "778",
+					ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778",
 					Email: "system_user_42@centry.user", AuthType: "token",
 				}
 			}
 			service, err := NewEliteaClientTokenServiceWithSchedules(
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return RuntimeContextAuthorization{
-						ResourceProjectID: 42,
-						ActorID:           "900",
+						ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
+						ActorID:           "00000000-0000-0000-0000-000000000900",
 						Initiator:         runtimeContextInitiatorSchedule,
 					}, nil
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					t.Fatal("actor issuer must not be called")
 					return "", nil
 				}),
@@ -299,7 +301,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "noncanonical actor",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: 42, ActorID: "0900", Initiator: runtimeContextInitiatorUser,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "0900", Initiator: runtimeContextInitiatorUser,
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -308,7 +310,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "scheduled execution",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: 42, ActorID: "900", Initiator: "schedule",
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: "schedule",
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -334,12 +336,12 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 			authorization: validRuntimeContextAuthorization(),
 			token:         "actor-token",
 			principal: auth.User{
-				ID: "901", UserID: "901", TokenID: "902", Email: "other@example.test", AuthType: "token",
+				ID: "00000000-0000-0000-0000-000000000901", UserID: "00000000-0000-0000-0000-000000000901", TokenID: "00000000-0000-0000-0000-000000000902", Email: "other@example.test", AuthType: "token",
 			},
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},
 	}
-	tests[0].authorization.ResourceProjectID = 0
+	tests[0].authorization.ResourceProjectID = objectids.ProjectID{}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			issueCalls := 0
@@ -347,7 +349,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return test.authorization, nil
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					issueCalls++
 					return test.token, test.issue
 				}),
@@ -395,7 +397,7 @@ func TestIndexRuntimeContextDistinguishesClaimDenialFromDependencyFailure(t *tes
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return RuntimeContextAuthorization{}, test.authorize
 				}),
-				actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 					t.Fatal("issuer must not be called")
 					return "", nil
 				}),
@@ -423,7 +425,7 @@ func TestIndexRuntimeContextRouteRejectsUntrustedOrNonEmptyRequests(t *testing.T
 			calls++
 			return RuntimeContextAuthorization{}, ErrContentUnauthorized
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Fatal("issuer must not be called")
 			return "", nil
 		}),
@@ -465,7 +467,7 @@ func TestIndexRuntimeContextRouteSharesContentCapacityAndIsNotMountedByDefault(t
 			t.Fatal("saturated request must not authorize")
 			return RuntimeContextAuthorization{}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Fatal("saturated request must not issue")
 			return "", nil
 		}),
@@ -503,7 +505,7 @@ func TestIndexRuntimeContextFailureLogContainsOnlyOneBoundedStage(t *testing.T) 
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return validRuntimeContextAuthorization(), nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "", errors.New("issuer-secret-canary")
 		}),
 		projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
@@ -571,15 +573,15 @@ func runtimeContextCall(ctx context.Context, executionID string, generation uint
 
 func validRuntimeContextAuthorization() RuntimeContextAuthorization {
 	return RuntimeContextAuthorization{
-		ResourceProjectID: 42,
-		ActorID:           "900",
+		ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
+		ActorID:           "00000000-0000-0000-0000-000000000900",
 		Initiator:         runtimeContextInitiatorUser,
 	}
 }
 
 func validActorTokenPrincipal() auth.User {
 	return auth.User{
-		ID: "900", UserID: "900", TokenID: "901",
+		ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901",
 		Email: "actor@example.test", AuthType: "token",
 	}
 }

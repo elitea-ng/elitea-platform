@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Rules (ADR-0058 E5.13c, issue 2675) through the
+ * Console › Security signals › Rules (ADR-0058 E5.13c, issue 2675) through the
  * REAL admin router, from the `v2.yaml` examples: the table (with the
  * `derived.admin_membership_spread` row), an edit and a reset sending the
  * right request, no delete control anywhere, a view-only caller without an
@@ -24,7 +24,7 @@ import { testTimeout } from '@/test/timeouts';
 import { SECURITY_RULE_SPREAD_EXAMPLE, SECURITY_RULE_TUNED_EXAMPLE } from '../../../e2e/fixtures/securityRulesExample';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
-const RULES = '*/admin/security_signal_rules';
+const RULES = '*/console/security_signal_rules';
 const [SPREAD] = getListSecuritySignalRulesResponseMock().rules as [SecuritySignalRule];
 const TUNED = getUpdateSecuritySignalRuleResponseMock();
 const DRY_RUN = getDryRunSecuritySignalRuleResponseMock();
@@ -122,7 +122,7 @@ describe('the Security signals rules tab', () => {
   it('saves an edit as the whole override, keeping what the tab does not edit', async () => {
     const bound: SecuritySignalRule = {
       ...TUNED,
-      override: { ...TUNED.override!, notify_route_id: 4, responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } } },
+      override: { ...TUNED.override!, notify_route_id: '00000004-0000-4000-8001-000000000000', responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } } },
     };
     const sent = serveRules([SPREAD, bound]);
     await openRules();
@@ -133,14 +133,14 @@ describe('the Security signals rules tab', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
       method: 'PUT',
-      path: '/admin/security_signal_rules/derived.repeated_prompt_attack',
+      path: '/console/security_signal_rules/derived.repeated_prompt_attack',
       body: {
         enabled: true,
         threshold: 6,
         window_seconds: 7200,
         min_confidence: null,
         params: null,
-        notify_route_id: 4,
+        notify_route_id: '00000004-0000-4000-8001-000000000000',
         responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } },
       },
     });
@@ -194,7 +194,7 @@ describe('the Security signals rules tab', () => {
     drawer = await openRule(TUNED.rule_id);
     fireEvent.click(within(drawer).getByTestId('security-rule-reset'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'POST', path: '/admin/security_signal_rules/derived.repeated_prompt_attack/reset' });
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/console/security_signal_rules/derived.repeated_prompt_attack/reset' });
   }, testTimeout(30_000));
 
   it('warns before a change that weakens detection, and not before one that strengthens it', async () => {

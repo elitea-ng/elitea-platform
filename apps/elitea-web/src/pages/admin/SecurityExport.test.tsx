@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Export (ADR-0058 E5.10, issue 2412) through
+ * Console › Security signals › Export (ADR-0058 E5.10, issue 2412) through
  * the REAL admin router, from fixtures: a failing sink, the banner of a sink
  * with signals off (from the posture entry, and from the sink's own setting
  * when the posture cannot be read), a paused sink with its re-drive (which
@@ -26,7 +26,7 @@ import {
 } from '../../../e2e/fixtures/securityExportExample';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
-const SINKS = '*/admin/audit_export/sinks';
+const SINKS = '*/console/audit_export/sinks';
 
 const PAUSED: AuditExportSink = getGetAuditExportSinkResponseMock();
 
@@ -145,7 +145,7 @@ describe('the Security signals export tab', () => {
 
   it('falls back to the sink setting for the banner when the posture cannot be read', async () => {
     serveSinks([{ ...OK, signals_enabled: false }, { ...FAILING, signals_enabled: null }]);
-    server.use(http.get('*/admin/security_signals/posture', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    server.use(http.get('*/console/security_signals/posture', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     await openExport();
     const off = await screen.findByTestId('security-export-sink-ok_siem');
     expect(await within(off).findByTestId('security-export-signals-off')).toHaveAttribute('data-reason', '');
@@ -230,7 +230,7 @@ describe('the Security signals export tab', () => {
 
   it('shows no signals-off banner while the posture is still being read', async () => {
     serveSinks([{ ...OK, signals_enabled: false }]);
-    server.use(http.get('*/admin/security_signals/posture', () => new Promise<never>(() => undefined)));
+    server.use(http.get('*/console/security_signals/posture', () => new Promise<never>(() => undefined)));
     await openExport();
     const row = await screen.findByTestId('security-export-sink-ok_siem');
     expect(within(row).queryByTestId('security-export-signals-off')).toBeNull();
@@ -247,7 +247,7 @@ describe('the Security signals export tab', () => {
   it('shows the Export tab while the console document cannot be read', async () => {
     serveSinks([OK]);
     // A failed document is unknown, not "no access": the tab stays.
-    server.use(http.get('*/admin/console', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     await mountAdmin('/security/signals/export', 0, 'security-export');
     expect(screen.getByTestId('admin-security-signals-tab-export')).toHaveAttribute('aria-selected', 'true');
   }, testTimeout(30_000));

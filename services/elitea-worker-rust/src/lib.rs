@@ -35,6 +35,8 @@ pub mod state;
 // ADR-0058 E8.19: the sandbox supervisor's series and its metrics listener.
 pub mod supervisor_metrics;
 #[cfg(test)]
+pub(crate) mod test_agentstate;
+#[cfg(test)]
 pub(crate) mod test_content;
 #[cfg(test)]
 pub(crate) mod test_pg;

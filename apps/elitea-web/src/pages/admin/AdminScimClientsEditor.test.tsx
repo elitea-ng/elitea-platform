@@ -37,7 +37,7 @@ const BEARER_CLIENT = {
   auth_method: "bearer" as const,
   secret_hint: "ab12",
   status: "active" as const,
-  created_by: 1,
+  created_by: '00000001-0000-4000-8001-000000000000',
   created_by_name: "admin",
   created_at: "2026-09-01T10:00:00Z",
   last_used_at: null,
@@ -67,7 +67,7 @@ interface RecordedRequest {
 
 let recorded: RecordedRequest[] = [];
 
-const BASE = "*/admin/scim_clients/administration";
+const BASE = "*/console/scim_clients/console";
 
 /** The reason of a bodiless dangerous action travels in its header (ADR-0059 R3.8b). */
 function reasonCode(request: Request): { reasonCode: string | null } {
@@ -147,7 +147,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe("Admin › Authentication › SCIM clients", () => {
+describe("Console › Authentication › SCIM clients", () => {
   it("shows the Tenant URL and the token endpoint for this origin", async () => {
     renderAdminRoute(<AdminScimClientsEditor />);
     await screen.findByText("Entra production");
@@ -361,7 +361,7 @@ describe("Admin › Authentication › SCIM clients", () => {
       await screen.findByTestId("admin-scim-client-reveal-secret"),
     ).toHaveValue(BEARER_SECRET);
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_clients/administration/c1/rotate",
+      "/console/scim_clients/console/c1/rotate",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
@@ -382,7 +382,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     });
     expect(writes()[0]?.method).toBe("POST");
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_clients/administration/c2/revoke",
+      "/console/scim_clients/console/c2/revoke",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "offboarding" });
   });
@@ -399,7 +399,7 @@ describe("Admin › Authentication › SCIM clients", () => {
       expect(writes()).toHaveLength(1);
     });
     expect(writes()[0]?.method).toBe("DELETE");
-    expect(writes()[0]?.url).toContain("/admin/scim_clients/administration/c1");
+    expect(writes()[0]?.url).toContain("/console/scim_clients/console/c1");
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
 
@@ -493,7 +493,7 @@ describe("the SCIM client trust actions", () => {
       const document = JSON.parse(
         readFileSync(join(GOLDEN_DIR, `${holder}.golden.json`), "utf8"),
       ) as Record<string, unknown>;
-      server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+      server.use(http.get("*/console/capabilities", () => HttpResponse.json(document)));
       renderAdminRoute(<AdminScimClientsEditor />);
 
       expect(await screen.findByTestId("admin-identity-trust-notice")).toHaveTextContent(
@@ -511,7 +511,7 @@ describe("the SCIM client trust actions", () => {
     const document = JSON.parse(
       readFileSync(join(GOLDEN_DIR, "super_admin.golden.json"), "utf8"),
     ) as Record<string, unknown>;
-    server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+    server.use(http.get("*/console/capabilities", () => HttpResponse.json(document)));
     renderAdminRoute(<AdminScimClientsEditor />);
 
     expect(await screen.findByTestId("admin-scim-client-rotate-c1")).toBeEnabled();

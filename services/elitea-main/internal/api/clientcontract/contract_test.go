@@ -456,6 +456,14 @@ components:
               items: { $ref: '#/components/schemas/Thing' }
 `
 
+func normalizeErr(doc string) (*clientcontract.Surface, error) {
+	parsed, err := openapi3.NewLoader().LoadFromData([]byte(doc))
+	if err != nil {
+		return nil, err
+	}
+	return clientcontract.Normalize(parsed)
+}
+
 func normalizeYAML(t *testing.T, doc string) *clientcontract.Surface {
 	t.Helper()
 	loader := openapi3.NewLoader()

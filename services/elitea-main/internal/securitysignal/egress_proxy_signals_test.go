@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 )
 
@@ -13,13 +14,13 @@ func egressProxySignal() EgressProxySignal {
 	at := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	return EgressProxySignal{
 		EventID: uuid.NewString(), Type: "egress.host_refused", Reason: "host-not-allowed", Host: "evil.example", Port: 443,
-		ExecutionID: "exec-1", ProjectID: 7, Count: 1, FirstSeen: at, LastSeen: at,
+		ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Count: 1, FirstSeen: at, LastSeen: at,
 	}
 }
 
 func TestDeriveEgressProxySignal(t *testing.T) {
 	in, ok := DeriveEgressProxySignal(egressProxySignal())
-	if !ok || in.Type != "egress.host_refused" || in.Disposition != DispositionBlocked || in.ProjectID != 7 ||
+	if !ok || in.Type != "egress.host_refused" || in.Disposition != DispositionBlocked || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) ||
 		in.ExecutionID != "exec-1" || in.ClientKey != "" || in.Provenance == nil ||
 		in.Provenance.Kind != ProvenanceKindEgress || in.Provenance.URLHost != "evil.example:443" ||
 		len(in.Labels) != 1 || in.Labels[0] != "reason:host-not-allowed" || in.aggregated != nil || in.Origin != OriginServer {
@@ -27,10 +28,10 @@ func TestDeriveEgressProxySignal(t *testing.T) {
 	}
 
 	s := egressProxySignal()
-	s.Type, s.Reason, s.ExecutionID, s.ProjectID, s.ClientKey, s.Port = "egress.token_invalid", "token-expired", "", 0, "203.0.113.9", 0
+	s.Type, s.Reason, s.ExecutionID, s.ProjectID, s.ClientKey, s.Port = "egress.token_invalid", "token-expired", "", objectids.ProjectIDFromTestNumber(uint64(0)), "203.0.113.9", 0
 	s.Count, s.LastSeen = 1000, s.FirstSeen.Add(30*time.Second)
 	in, ok = DeriveEgressProxySignal(s)
-	if !ok || in.Disposition != DispositionRejected || in.ProjectID != 0 || in.ClientKey != "203.0.113.9" ||
+	if !ok || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.ClientKey != "203.0.113.9" ||
 		in.Provenance.URLHost != "evil.example" || in.aggregated == nil || in.aggregated.count != 1000 ||
 		!in.aggregated.first.Equal(s.FirstSeen) || !in.Time.Equal(s.LastSeen) || weight(in) != 1000 {
 		t.Fatalf("%+v", in)

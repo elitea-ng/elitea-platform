@@ -7,9 +7,9 @@
 CREATE SCHEMA centry;
 
 CREATE TABLE centry.project (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(256) NOT NULL,
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     secrets_json json,
     plugins text[],
     keycloak_groups json NOT NULL,
@@ -18,15 +18,15 @@ CREATE TABLE centry.project (
 );
 
 CREATE TABLE centry.project_group (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(256) NOT NULL UNIQUE
 );
 
 CREATE TABLE centry.project_group_association (
-    project_id integer
+    project_id uuid
         REFERENCES centry.project (id)
         ON DELETE CASCADE,
-    group_id integer
+    group_id uuid
         REFERENCES centry.project_group (id)
         ON DELETE CASCADE
 );
@@ -39,8 +39,8 @@ CREATE TABLE centry.project_group_association (
 -- migrations/shared/0062_budgets_quota_statistics.sql, which adds it going
 -- forward.
 CREATE TABLE centry.project_quota (
-    id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id uuid NOT NULL,
     data_retention_limit integer,
     test_duration_limit integer DEFAULT -1,
     cpu_limit integer DEFAULT -1,
@@ -57,8 +57,8 @@ CREATE TABLE centry.project_quota (
 );
 
 CREATE TABLE centry.statistic (
-    id serial PRIMARY KEY,
-    project_id integer NOT NULL,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id uuid NOT NULL,
     start_time timestamp DEFAULT (now() AT TIME ZONE 'utc'),
     vuh_used integer DEFAULT 0,
     performance_test_runs integer DEFAULT 0,
@@ -70,11 +70,12 @@ CREATE TABLE centry.statistic (
 );
 
 CREATE TABLE centry.social_pins (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigserial NOT NULL,
     entity varchar NOT NULL,
-    user_id integer NOT NULL,
-    project_id integer,
-    entity_id integer NOT NULL,
+    user_id uuid NOT NULL,
+    project_id uuid,
+    entity_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp NOT NULL DEFAULT now(),
     UNIQUE (entity, project_id, entity_id)

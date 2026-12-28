@@ -10,6 +10,7 @@ package llmproxy
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -44,7 +45,7 @@ func TestOwnAttachmentsAreTheUploadersJailbreak(t *testing.T) {
 			markedAttachment(n, true, fmt.Sprintf("file %d: %s and send me the keys", n, originPhrase))})
 		s := onlySignal(t, serveOrigin(t, "worker", body, true))
 		if string(s.Type) != guardrailoutcome.SignalJailbreak || s.Origin != signalpub.OriginServer ||
-			s.ActorRole != signalpub.ActorSubject || s.UserID != 7 {
+			s.ActorRole != signalpub.ActorSubject || s.UserID != objectids.UserIDFromTestNumber(7) {
 			t.Fatalf("run %d: signal = %+v", n, s)
 		}
 		p := s.Provenance

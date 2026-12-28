@@ -56,6 +56,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { configFailureReason, configFailureStatus } from './adminConfigurationApi';
 import type { ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /**
  * Only `administration` reads this, server-side and in the legacy runtime
@@ -63,12 +64,12 @@ import type { ProjectId } from '@elitea/client-core/ids';
  * AdminAPI}` and no other mode. It is a static path segment on both sides
  * rather than a parameter, so there is no mode a caller could substitute.
  */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const DESCRIPTORS_URL = `/elitea_core/admin/${ADMIN_MODE}`;
+const DESCRIPTORS_URL = `/elitea_core/console/${ADMIN_MODE}`;
 
 /**
- * One row of the legacy `GET /elitea_core/admin/administration`.
+ * One row of the legacy `GET /elitea_core/console/console`.
  *
  * `healthy` IS THREE-STATE, and the `| null` is the whole point of it.
  *
@@ -159,7 +160,7 @@ const adminServiceDescriptorKeys = {
 };
 
 /**
- * `GET /elitea_core/admin/administration`.
+ * `GET /elitea_core/console/console`.
  *
  * Answers 200 from storage where migration 0107 has been applied, and 501 —
  * with the server's own sentence, which the page renders — where it has not.

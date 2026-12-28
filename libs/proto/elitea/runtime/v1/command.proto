@@ -46,6 +46,8 @@ message WorkerCommandV1 {
   string tenant_id = 11;
   string resource_project_id = 12;
   string projection_project_id = 13;
+  // The user the run is for: the user's GUID in canonical lower-case text;
+  // empty when the run names no user.
   string principal_ref = 14;
   ExecutionInputBundleReferenceV1 input_bundle_ref = 16;
   string capability_id = 17;
@@ -82,7 +84,7 @@ message WorkerCommandV1 {
   WorkerEgressPolicyV1 egress_policy = 66;
 
   // The delegation policy of an agent run (ADR-0044 decision 3, #1501).
-  // Absent means the defaults: a maximum delegation depth of 4, narrowing
+  // Absent means the defaults: a maximum delegation depth of 6, narrowing
   // enforced, and no root data classes. Main omits it while every value is
   // the default, so commands are unchanged byte for byte.
   WorkerDelegationPolicyV1 delegation_policy = 67;
@@ -143,9 +145,27 @@ message WorkerCommandV1 {
   // earlier release run.
   WorkerCodePackagesV1 code_packages = 73;
 
+  // How the run started, from Main's own record of it (ADR-0069 decision
+  // 14.3, #4558). Set only on an agent execution that an inbound webhook
+  // started (and on the later commands of that run); absent on every other
+  // command, so those commands are unchanged byte for byte. Main reads it
+  // from the stored execution, never from the payload or a header the sender
+  // controls. A worker that knows the origin treats the payload as an
+  // untrusted read from the first call. A worker from an earlier release
+  // refuses the unknown field (INCOMPATIBLE_VERSION), so workers are upgraded
+  // before Main.
+  WorkerRunOriginV1 run_origin = 74;
+
   reserved 15, 26 to 31;
   reserved "grant_template_id";
   reserved 37 to 63;
+}
+
+// The origin of a run. `trigger_origin` is `webhook` today; Main sets no other
+// value on a command. A worker refuses any other value.
+message WorkerRunOriginV1 {
+  string trigger_origin = 1;
+  reserved 2 to 10;
 }
 
 // Monotonic resource and wall-clock budget shared across a root turn and
@@ -246,24 +266,26 @@ message WorkerDelegationPolicyV1 {
   // the reserved ranges above are closed.
   repeated WorkerDelegationGrantV1 grants = 21;
   // The saved agent or pipeline the run starts with, the caller of its first
-  // delegation. 0 when the run has none (an ad hoc conversation).
-  uint64 root_application_id = 22;
+  // delegation. Empty when the run has none (an ad hoc conversation).
+  string root_application_id = 31;
   // True when grants are enforced: an edge with a grant is bounded by
   // E(Y) ∪ G and an edge without one is refused (or recorded, in report
   // mode) as today. False leaves delegation exactly as before grants.
   bool grants_enforced = 23;
   reserved 24 to 30;
+  reserved 22;
 }
 
 // One approved delegation grant: what the callee X may use through the caller
 // Y, pinned to its digest.
 message WorkerDelegationGrantV1 {
   // The saved agents or pipelines of the edge.
-  uint64 caller_application_id = 1;
-  uint64 callee_application_id = 2;
+  string caller_application_id = 11;
+  string callee_application_id = 12;
   // sub_agent, agent_tool, pipeline_child or pipeline_node.
   string edge_kind = 3;
-  uint64 grant_id = 4;
+  // The grant, a canonical GUID.
+  string grant_id = 13;
   // The lowercase hex SHA-256 of grant_set, as a delegation step records it.
   string digest = 5;
   // The approved set in its canonical JSON form (schema
@@ -271,6 +293,7 @@ message WorkerDelegationGrantV1 {
   // digest does not match it.
   string grant_set = 6;
   reserved 7 to 10;
+  reserved 1, 2, 4;
 }
 
 // What the run principal may use (ADR-0044 Amendment 1, rule 1). Main
@@ -300,12 +323,13 @@ message WorkerPrincipalBoundV1 {
 
 // One toolkit the principal may use.
 message WorkerPrincipalToolkitV1 {
-  uint64 toolkit_id = 1;
+  string toolkit_id = 8;
   // True: every tool of the toolkit. False: only tool_names.
   bool all_tools = 2;
   // At most 1024, each at most 256 bytes. Ignored when all_tools is set.
   repeated string tool_names = 3;
   reserved 4 to 7;
+  reserved 1;
 }
 
 // A run's approval policy (ADR-0041 decision 5). A tool call needs a

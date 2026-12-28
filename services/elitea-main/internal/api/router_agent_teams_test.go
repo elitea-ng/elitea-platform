@@ -20,14 +20,14 @@ func TestAgentTeamRoutesNeedTheirPermissions(t *testing.T) {
 		method, path string
 		permissions  []string
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/agent_teams/prompt_lib/7", []string{"models.teams.list"}},
-		{http.MethodPost, "/api/v2/elitea_core/agent_teams/prompt_lib/7", []string{"models.teams.create"}},
-		{http.MethodGet, "/api/v2/elitea_core/agent_team/prompt_lib/7/3", []string{"models.teams.list"}},
-		{http.MethodPut, "/api/v2/elitea_core/agent_team/prompt_lib/7/3", []string{"models.teams.update"}},
-		{http.MethodDelete, "/api/v2/elitea_core/agent_team/prompt_lib/7/3", []string{"models.teams.delete"}},
-		{http.MethodPost, "/api/v2/elitea_core/agent_team_from_conversation/prompt_lib/7/1",
+		{http.MethodGet, "/api/v2/elitea_core/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000007", []string{"models.teams.list"}},
+		{http.MethodPost, "/api/v2/elitea_core/agent_teams/prompt_lib/00000000-0000-0000-0000-000000000007", []string{"models.teams.create"}},
+		{http.MethodGet, "/api/v2/elitea_core/agent_team/prompt_lib/00000000-0000-0000-0000-000000000007/3", []string{"models.teams.list"}},
+		{http.MethodPut, "/api/v2/elitea_core/agent_team/prompt_lib/00000000-0000-0000-0000-000000000007/3", []string{"models.teams.update"}},
+		{http.MethodDelete, "/api/v2/elitea_core/agent_team/prompt_lib/00000000-0000-0000-0000-000000000007/3", []string{"models.teams.delete"}},
+		{http.MethodPost, "/api/v2/elitea_core/agent_team_from_conversation/prompt_lib/00000000-0000-0000-0000-000000000007/1",
 			[]string{"models.teams.create", "models.chat.conversation.details"}},
-		{http.MethodPost, "/api/v2/elitea_core/agent_team_conversation/prompt_lib/7/3",
+		{http.MethodPost, "/api/v2/elitea_core/agent_team_conversation/prompt_lib/00000000-0000-0000-0000-000000000007/3",
 			[]string{"models.teams.list", "models.chat.conversations.create"}},
 	}
 	// Every teams string and the two chat strings, so a row that withholds
@@ -37,8 +37,8 @@ func TestAgentTeamRoutesNeedTheirPermissions(t *testing.T) {
 		"models.chat.conversation.details", "models.chat.conversations.create",
 	}
 	serve := func(granted []string, method, path string) *httptest.ResponseRecorder {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-			fakePermissionResolver{granted: granted, forProject: "7"})
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+			fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(method, path, strings.NewReader("{}"))))
 		return recorder
@@ -58,7 +58,7 @@ func TestAgentTeamRoutesNeedTheirPermissions(t *testing.T) {
 			}
 		})
 		t.Run(route.method+" "+route.path+" in another project", func(t *testing.T) {
-			other := strings.Replace(route.path, "/prompt_lib/7", "/prompt_lib/8", 1)
+			other := strings.Replace(route.path, "/prompt_lib/00000000-0000-0000-0000-000000000007", "/prompt_lib/00000000-0000-0000-0000-000000000008", 1)
 			if recorder := serve(all, route.method, other); recorder.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
 			}

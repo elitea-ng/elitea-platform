@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -59,7 +60,7 @@ func newEnvHarnessOn(t *testing.T, pool *pgxpool.Pool) (handoffHarness, *Workspa
 
 func secretPresent(t *testing.T, reader *storage.PostgresSecretVaultLoader, name string) bool {
 	t.Helper()
-	vault, err := reader.LoadProjectVault(context.Background(), 1)
+	vault, err := reader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func secretPresent(t *testing.T, reader *storage.PostgresSecretVaultLoader, name
 func TestPostgresWorkspaceEnvLifecycle(t *testing.T) {
 	h, _, reader := newEnvHarness(t)
 	ctx := context.Background()
-	const owner int64 = 5401
+	var owner = objectids.UserIDFromTestNumber(5401)
 	fixture := seedLocalWorkThread(t, h.pool, owner, "local_work")
 	thread := fixture.thread
 
@@ -134,7 +135,7 @@ func TestPostgresWorkspaceEnvLifecycle(t *testing.T) {
 
 	// The redeem answers only the running turn of the claim's epoch.
 	sha := h.publishSnapshot(t, thread, owner, 1, "env")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: sha}); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ WHERE conversation_uuid = $1::uuid`, thread.ConversationUUID); err != nil {
 func TestPostgresWorkspaceEnvErasedOnCancelAndEraseAndReplacedOrCleared(t *testing.T) {
 	h, _, reader := newEnvHarness(t)
 	ctx := context.Background()
-	const owner int64 = 5411
+	var owner = objectids.UserIDFromTestNumber(5411)
 	thread := seedLocalWorkThread(t, h.pool, owner, "local_work").thread
 	send := beginRequest(thread, owner)
 	send.Env = map[string]string{"DATABASE_URL": harvestedValue}
@@ -210,7 +211,7 @@ func TestPostgresWorkspaceEnvErasedOnCancelAndEraseAndReplacedOrCleared(t *testi
 		t.Fatal(err)
 	}
 	h.publishSnapshot(t, thread, owner, first.Handoff.Epoch, "a")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: first.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: first.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: first.Handoff.Epoch, HandoffRef: workspacestore.RefHandoff1, SHA: sha1Of("snapshot a")}); err != nil {
 		t.Fatal(err)
 	}
@@ -264,12 +265,12 @@ func TestPostgresWorkspaceEnvCreatesAnAbsentProjectVault(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
-CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
+CREATE TABLE IF NOT EXISTS centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
+CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
 		t.Fatal(err)
 	}
 	h, _, reader := newEnvHarnessOn(t, pool)
-	const owner int64 = 5421
+	var owner = objectids.UserIDFromTestNumber(5421)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	send := beginRequest(thread, owner)
 	send.Env = map[string]string{"DATABASE_URL": harvestedValue}
@@ -281,7 +282,7 @@ CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != ni
 		t.Fatalf("the env secret is not in the created vault")
 	}
 	var rows int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM centry.secrets_key WHERE id = 'project-1'`).Scan(&rows)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM centry.secrets_key WHERE id = 'project-' || $1::text`, objectids.ProjectIDFromTestNumber(1).String()).Scan(&rows)
 	if rows != 1 {
 		t.Fatalf("vault key rows = %d, want the created one", rows)
 	}

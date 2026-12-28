@@ -276,7 +276,7 @@ func validDelegatedCredentialReferences(references []*runtimev1.McpTokenReferenc
 		raw, err := base64.RawURLEncoding.DecodeString(reference.GetReference())
 		resource := reference.GetResource()
 		if reference == nil || err != nil || len(raw) != 32 || reference.GetRevision() != 1 ||
-			reference.GetToolkitId() == 0 || reference.GetToolkitId() > math.MaxInt32 ||
+			!validToolkitReference(reference.GetToolkitId()) ||
 			!strings.HasPrefix(resource, "https://") || len(resource) > 4096 ||
 			strings.ContainsAny(resource, "\x00\r\n") || seen[resource] ||
 			len(reference.ProtoReflect().GetUnknown()) != 0 {

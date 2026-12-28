@@ -38,5 +38,8 @@ services:
       OIDC_CLIENT_ID: "elitea-local"
       OIDC_CLIENT_SECRET: "elitea-local-secret"
       OIDC_REDIRECT_URI: "http://localhost/auth/oidc/callback"
-      PUBLIC_PROJECT_ID: "1"
+      # The public project is a GUID (ADR-0068) and has no default. Give the GUID
+      # of the public project of the database this stack runs against. The
+      # database must be converted to GUIDs first (elitea-migrate upgrade).
+      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
 

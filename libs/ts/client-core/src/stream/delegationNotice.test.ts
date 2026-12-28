@@ -17,7 +17,7 @@ const refused = {
   kind: 'refused',
   reason: 'no_grant',
   code: 'DELEGATION_GRANT_MISSING',
-  edge: { caller_id: 2, caller_name: 'Agent2', callee_id: 1, callee_name: 'Agent1', kind: 'agent_tool' },
+  edge: { caller_id: '00000002-0000-4000-8001-000000000000', caller_name: 'Agent2', callee_id: '00000001-0000-4000-8001-000000000000', callee_name: 'Agent1', kind: 'agent_tool' },
   missing: [{ kind: 'toolkit', name: 'Git' }],
   can_review: true,
 };
@@ -34,7 +34,7 @@ describe('parseDelegationNotice', () => {
     assert.equal(notice.id, 'call-1');
     assert.equal(notice.calleeName, 'Agent1');
     assert.equal(notice.callerName, 'Agent2');
-    assert.equal(notice.callerId, 2);
+    assert.equal(notice.callerId, '00000002-0000-4000-8001-000000000000');
     assert.equal(notice.edgeKind, 'agent_tool');
     assert.equal(parsed({ ...refused, edge: { ...refused.edge, kind: 'pipeline_node' } }).edgeKind, 'pipeline_node');
     assert.deepEqual(notice.missing, [{ kind: 'toolkit', name: 'Git' }]);

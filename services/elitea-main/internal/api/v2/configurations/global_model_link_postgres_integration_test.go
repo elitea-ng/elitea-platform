@@ -36,6 +36,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 )
 
@@ -89,12 +90,12 @@ func platformLinkProvider(t *testing.T, router chi.Router, title string) string 
 
 // listedPlatformModel is the one row of the admin listing a test asserts on.
 type listedPlatformModel struct {
-	ID                 int    `json:"id"`
-	Name               string `json:"elitea_title"`
-	CredentialName     string `json:"credential_name"`
-	CredentialResolves bool   `json:"credential_resolves"`
-	LowTier            bool   `json:"low_tier"`
-	HighTier           bool   `json:"high_tier"`
+	ID                 objectids.ConfigurationID `json:"id"`
+	Name               string                    `json:"elitea_title"`
+	CredentialName     string                    `json:"credential_name"`
+	CredentialResolves bool                      `json:"credential_resolves"`
+	LowTier            bool                      `json:"low_tier"`
+	HighTier           bool                      `json:"high_tier"`
 	// Data is the stored `data` object as the listing reports it. It is what
 	// the edit form merges its own fields over, so the fields the form does not
 	// show have to survive the round trip through here.
@@ -130,7 +131,7 @@ func storedModelData(t *testing.T, pool *pgxpool.Pool, title string) map[string]
 	t.Helper()
 	var raw []byte
 	statement := fmt.Sprintf(
-		"SELECT data FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject)
+		"SELECT data FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), statement, title).Scan(&raw); err != nil {
 		t.Fatalf("read the stored data for %q: %v", title, err)
 	}
@@ -229,12 +230,12 @@ func TestAnUnlinkedModelRowIsListedAsUnresolved(t *testing.T) {
 
 	const title = "autotest_legacy_unlinked_model"
 	statement := fmt.Sprintf(`
-		INSERT INTO p_%d.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO %s.configuration
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, $2, $2, 'llm_model', 'llm',
+		VALUES ($1, $2, $2, 'llm_model', 'llm',
 			 '{"name":"autotest-legacy"}'::jsonb, '{}'::jsonb, true, true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`,
-		globalScopeProject)
+		schemaOf(globalScopeProject))
 	if _, err := pool.Exec(context.Background(), statement, globalScopeProject, title); err != nil {
 		t.Fatalf("seed the unlinked model row: %v", err)
 	}
@@ -279,14 +280,14 @@ func TestClearingAPlatformModelsProviderIsRefused(t *testing.T) {
 			created.Code, created.Body.String())
 	}
 	var stored struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &stored); err != nil {
 		t.Fatalf("decode the created model %q: %v", created.Body.String(), err)
 	}
 
 	platformRefusal := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/gateway/platform_models/%d", stored.ID), map[string]any{
+		fmt.Sprintf("/gateway/platform_models/%s", stored.ID), map[string]any{
 			"elitea_title": title,
 			"data":         map[string]any{"name": "autotest-clearable"},
 		})
@@ -300,7 +301,7 @@ func TestClearingAPlatformModelsProviderIsRefused(t *testing.T) {
 	}
 
 	genericRefusal := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/configurations/configuration/%d/%d", globalScopeProject, stored.ID),
+		fmt.Sprintf("/configurations/configuration/%s/%s", globalScopeProject.String(), stored.ID),
 		map[string]any{"data": map[string]any{"name": "autotest-clearable"}})
 	if genericRefusal.Code != http.StatusBadRequest {
 		t.Fatalf("clearing the link through the project route = %d, want 400; body = %s",
@@ -345,7 +346,7 @@ func TestARenameStillNeedsNoProviderRestated(t *testing.T) {
 			created.Code, created.Body.String())
 	}
 	var stored struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &stored); err != nil {
 		t.Fatalf("decode the created model %q: %v", created.Body.String(), err)
@@ -353,7 +354,7 @@ func TestARenameStillNeedsNoProviderRestated(t *testing.T) {
 
 	const renamed = "autotest_renamed_model"
 	update := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/gateway/platform_models/%d", stored.ID),
+		fmt.Sprintf("/gateway/platform_models/%s", stored.ID),
 		map[string]any{"elitea_title": renamed})
 	if update.Code != http.StatusOK {
 		t.Fatalf("renaming a platform model = %d, want 200; body = %s",
@@ -406,7 +407,7 @@ func TestAnEditKeepsTheModelFieldsTheFormDoesNotShow(t *testing.T) {
 			created.Code, created.Body.String())
 	}
 	var stored struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &stored); err != nil {
 		t.Fatalf("decode the created model %q: %v", created.Body.String(), err)
@@ -432,7 +433,7 @@ func TestAnEditKeepsTheModelFieldsTheFormDoesNotShow(t *testing.T) {
 	edited["name"] = "autotest-merge"
 	edited["ai_credentials"] = map[string]any{"elitea_title": provider}
 	update := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/gateway/platform_models/%d", stored.ID),
+		fmt.Sprintf("/gateway/platform_models/%s", stored.ID),
 		map[string]any{"elitea_title": renamed, "data": edited})
 	if update.Code != http.StatusOK {
 		t.Fatalf("renaming a platform model = %d, want 200; body = %s",
@@ -494,7 +495,7 @@ func TestAPlatformModelsDialProtocolIsStoredAndReadBack(t *testing.T) {
 	}
 
 	refused := platformLinkSend(t, router, http.MethodPut,
-		fmt.Sprintf("/gateway/platform_models/%d", listed.ID), map[string]any{
+		fmt.Sprintf("/gateway/platform_models/%s", listed.ID), map[string]any{
 			"type": "llm_model",
 			"data": map[string]any{
 				"name":           "gpt-4o",

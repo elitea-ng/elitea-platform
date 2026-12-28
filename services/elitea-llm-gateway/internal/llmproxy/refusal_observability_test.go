@@ -115,7 +115,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		var logBuf bytes.Buffer
 		logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
 		snap := snapshotOf(t, govRow(policy.TypeModelConfig, "openai-only", map[string]any{
-			"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"openai"}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"openai"}},
 		}))
 		h := newTestHandler(&trackingRouter{}, logger, nil,
 			WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
@@ -123,7 +123,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 
 		req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 			strings.NewReader(`{"model":"bare-model","messages":[{"role":"user","content":"TOP_SECRET_PROMPT"}]}`))
-		req.Header.Set(headerProjectID, "42")
+		req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		req = req.WithContext(faults.WithSupportRef(req.Context(), "sr-modelallow1234"))
 		rec := httptest.NewRecorder()
 		h.Chat(rec, req)
@@ -145,14 +145,14 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		var logBuf bytes.Buffer
 		logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
 		snap := snapshotOf(t, govRow(policy.TypeMCPAllowlist, "approved", map[string]any{
-			"scope": map[string]any{"project_ids": []any{42.0}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 			"mcp":   map[string]any{"allowlist": []any{"github"}},
 		}))
 		h := newTestHandler(&trackingRouter{}, logger, nil,
 			WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
 			WithGovernancePolicy(fixedPolicy{snap}, nil, nil))
 
-		req := mcpChatReq(t, "42", "evil-mcp")
+		req := mcpChatReq(t, "00000000-0000-0000-0000-000000000042", "evil-mcp")
 		req = req.WithContext(faults.WithSupportRef(req.Context(), "sr-mcpallow123456"))
 		rec := httptest.NewRecorder()
 		h.Chat(rec, req)
@@ -171,7 +171,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		var logBuf bytes.Buffer
 		logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
 		snap := snapshotOf(t, govRow(policy.TypeRateLimit, "tight", map[string]any{
-			"scope":      map[string]any{"project_ids": []any{42.0}},
+			"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}))
 		limiter := policy.NewLimiter(policy.LimiterConfig{
@@ -185,7 +185,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		makeReq := func() *http.Request {
 			r := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 				strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"SECRET_RATE_PROMPT"}]}`))
-			r.Header.Set(headerProjectID, "42")
+			r.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 			return r.WithContext(faults.WithSupportRef(r.Context(), "sr-ratelimit12345"))
 		}
 		// Consume the 1-request allowance, then verify the refused 2nd request.
@@ -222,7 +222,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 
 		req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 			strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"my token is `+guardTestSecret+`"}]}`))
-		req.Header.Set(headerProjectID, "42")
+		req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		req = req.WithContext(faults.WithSupportRef(req.Context(), "sr-guardrail12345"))
 		rec := httptest.NewRecorder()
 		h.Chat(rec, req)
@@ -335,7 +335,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 			WithBudgetGate(gate, &fakeCostEstimator{totalNano: 100}))
 		req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations",
 			strings.NewReader(`{"model":"openai/dall-e-3","prompt":"cat"}`))
-		req.Header.Set(headerProjectID, "42")
+		req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 		ctx := gatewaycodes.WithRefusalRecorder(req.Context())
 		rec := httptest.NewRecorder()
 		h.route().ServeHTTP(rec, req.WithContext(ctx))
@@ -361,7 +361,7 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		makeReq := func(ctx context.Context) *http.Request {
 			r := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 				strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
-			r.Header.Set(headerProjectID, "42")
+			r.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 			return r.WithContext(ctx)
 		}
 		for i := 0; i < testLoopThreshold-1; i++ {

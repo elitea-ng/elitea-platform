@@ -20,14 +20,19 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { modeLabel, monitoringError, reasonLabel, statusLabel } from '../lib/monitoring';
 import { useMonitoringRun, useMonitoringTurn } from '../model/useAgentMonitoring';
+import { MonitoringAnalysisSection } from './MonitoringAnalysisSection';
 import type { AgentId } from '@elitea/client-core/ids';
 
 export interface MonitoringRunDetailDialogProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
   readonly agentName: string;
-  readonly runId: number;
+  readonly runId: string;
   readonly canReadTurns: boolean;
+  /** The agent's newest run (any kind). Analyze with AI is offered on this run only. */
+  readonly latestRunId?: string | null | undefined;
+  /** Opens the evaluation start for a version; absent without the permission to start a run. */
+  readonly onEvaluateVersion?: ((versionId: string) => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -43,6 +48,11 @@ function resultOf(run: MonitoringRunFigures): string {
     case 'finished':
       return reasonLabel(run.reason);
   }
+}
+
+/** The run the dialog shows is the agent's newest one, and it has finished: the only run Analyze with AI is offered on. */
+function isLatestFinished(run: MonitoringRunFigures, runId: string, latestRunId: string | null | undefined): boolean {
+  return latestRunId === runId && run.status === 'finished';
 }
 
 interface TurnProps {
@@ -74,7 +84,7 @@ function Turn({ turn, open, onOpen, reading }: TurnProps): ReactNode {
   );
 }
 
-function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: AgentId; readonly runId: number; readonly turnId: number }): ReactNode {
+function Reading({ projectId, applicationId, runId, turnId }: { readonly projectId: string; readonly applicationId: AgentId; readonly runId: string; readonly turnId: string }): ReactNode {
   const turn = useMonitoringTurn(projectId, applicationId, runId, turnId);
   if (turn.isPending) return <LinearProgress />;
   if (turn.isError) return <Alert severity="error">{monitoringError(turn.error)}</Alert>;
@@ -86,9 +96,9 @@ function Reading({ projectId, applicationId, runId, turnId }: { readonly project
 }
 
 export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps): ReactNode {
-  const { projectId, applicationId, agentName, runId, canReadTurns, onClose } = props;
+  const { projectId, applicationId, agentName, runId, canReadTurns, latestRunId, onEvaluateVersion, onClose } = props;
   const run = useMonitoringRun(projectId, applicationId, runId);
-  const [openTurn, setOpenTurn] = useState<number | undefined>(undefined);
+  const [openTurn, setOpenTurn] = useState<string | undefined>(undefined);
   return (
     <BaseModal
       open
@@ -120,6 +130,9 @@ export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps)
                     : t('features.agentMonitoring.runDetail.noTurns', 'No chat turn was judged in this run.')}
                 </Typography>
               )}
+              {canReadTurns && run.data.mode !== 'live' && run.data.fallback !== 'live' && run.data.turns.some((turn) => turn.has_text) ? (
+                <MonitoringAnalysisSection projectId={projectId} applicationId={applicationId} runId={runId} isLatest={isLatestFinished(run.data, runId, latestRunId)} turns={run.data.turns} onOpenTurn={setOpenTurn} onEvaluateVersion={onEvaluateVersion} />
+              ) : null}
               {run.data.turns.map((turn) => (
                 <Turn
                   key={turn.id}

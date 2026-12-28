@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,7 +79,7 @@ func (r *CodeDebugArtifactsRepository) StageCodeDebug(ctx context.Context, c sto
 		if _, err := r.artifacts.authorizeBucket(ctx, auth.ProjectID, auth.ActorID, "code-debug", BucketAccessWrite); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,701))`, auth.TenantID+"/"+strconv.FormatInt(auth.ProjectID.Int64(), 10)+"/"+c.ExecutionID+"/"+strconv.FormatUint(c.Generation, 10)); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,701))`, auth.TenantID+"/"+auth.ProjectID.String()+"/"+c.ExecutionID+"/"+strconv.FormatUint(c.Generation, 10)); err != nil {
 			return err
 		}
 		var stored []byte
@@ -130,7 +131,7 @@ func (r *CodeDebugArtifactsRepository) loadCodeDebug(ctx context.Context, c stor
 func (r *CodeDebugArtifactsRepository) readCodeDebugReservation(ctx context.Context, tx storage.CodeTransaction, c storage.ContentClaim, auth storage.CodeDebugAuthorization, a storage.CodeDebugAdmission) (storage.CodeDebugUpload, error) {
 	var stored []byte
 	var key, state string
-	var actor int64
+	var actor objectids.UserID
 	err := tx.QueryRow(ctx, `SELECT admission_json,object_key,state,actor_id FROM elitea_runtime.code_debug_artifacts WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND original_generation=$4 AND original_visit_id=$5 AND original_visit_revision=$6 AND original_visit_digest=$7 FOR UPDATE`, auth.TenantID, auth.ProjectID, c.ExecutionID, int64(c.Generation), codeDebugBytes(a.OriginalVisit.VisitID), int64(a.OriginalVisit.Revision), codeDebugBytes(a.OriginalVisit.DigestSHA256)).Scan(&stored, &key, &state, &actor)
 	raw, _ := json.Marshal(a)
 	if err != nil || actor != auth.ActorID || !bytes.Equal(stored, raw) || (state != "staging" && state != "committed") || len(key) != 69 || !strings.HasSuffix(key, ".json") || !codeDebugDigest(key[:64]) {
@@ -167,7 +168,7 @@ func (r *CodeDebugArtifactsRepository) CommitCodeDebugUpload(ctx context.Context
 	if err != nil {
 		return empty, err
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(auth.ProjectID.Int64(), 10), "code-debug", upload.ObjectKey)
+	ref, err := storage.NewObjectRef(auth.ProjectID.String(), "code-debug", upload.ObjectKey)
 	if err != nil {
 		return empty, err
 	}

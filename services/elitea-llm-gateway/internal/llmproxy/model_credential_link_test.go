@@ -403,7 +403,7 @@ func TestExpandedLinkShapeGivesTheProvider(t *testing.T) {
 			data: []byte(`{"name":"gpt-4o","ai_credentials":{` +
 				`"configuration_type":"azure_open_ai",` +
 				`"configuration_uuid":"11111111-2222-3333-4444-555555555555",` +
-				`"configuration_project_id":42}}`),
+				`"configuration_project_id":"00000000-0000-0000-0000-000000000042"}}`),
 		}},
 		nil) // no credential read is needed: the row answers by itself
 
@@ -420,7 +420,7 @@ func TestExpandedLinkShapeGivesTheProvider(t *testing.T) {
 		t.Fatal("the expanded shape pinned no credential")
 	}
 	want := account.LinkedCredential{
-		ProjectID: "42",
+		ProjectID: "00000000-0000-0000-0000-000000000042",
 		ConfigID:  "11111111-2222-3333-4444-555555555555",
 	}
 	if link != want {
@@ -456,7 +456,7 @@ func TestPreDebrandingLinkSpellingIsRead(t *testing.T) {
 // account package reads, so the model resolver and the credential resolver
 // agree on what is reachable.
 func TestModelLinksToAPublishedCredential(t *testing.T) {
-	const public = "1"
+	const public = "00000000-0000-0000-0000-000000000001"
 	spy := &linkSpy{dispatchSpy: newDispatchSpy()}
 	db := &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{
@@ -492,7 +492,7 @@ func TestModelLinksToAPublishedCredential(t *testing.T) {
 // half. A credential the platform did NOT publish must not resolve a link, even
 // though it sits in the schema the gateway reads for shared rows.
 func TestUnpublishedCredentialOfThePublicProjectIsNotLinkable(t *testing.T) {
-	const public = "1"
+	const public = "00000000-0000-0000-0000-000000000001"
 	spy := &linkSpy{dispatchSpy: newDispatchSpy()}
 	db := &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{
@@ -524,7 +524,7 @@ func TestUnpublishedCredentialOfThePublicProjectIsNotLinkable(t *testing.T) {
 // The model is the capability; the credential must not become generally
 // linkable as a side effect.
 func TestPublishedModelPinsItsUnpublishedOwnerCredential(t *testing.T) {
-	const public = "1"
+	const public = "00000000-0000-0000-0000-000000000001"
 	spy := &linkSpy{dispatchSpy: newDispatchSpy()}
 	db := &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{
@@ -562,7 +562,7 @@ func TestPublishedModelPinsItsUnpublishedOwnerCredential(t *testing.T) {
 // reference mode. private:true never grants model-owner access and may resolve
 // only the caller's personal credential (or a separately published fallback).
 func TestPublishedModelPrivateLinkUsesTheCallerScope(t *testing.T) {
-	const public = "1"
+	const public = "00000000-0000-0000-0000-000000000001"
 	spy := &linkSpy{dispatchSpy: newDispatchSpy()}
 	db := &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{
@@ -597,7 +597,7 @@ func TestPublishedModelPrivateLinkUsesTheCallerScope(t *testing.T) {
 // between the two scopes. It is the same precedence the model list and the
 // credential list already keep.
 func TestOwnCredentialWinsOverAPublishedOneOfTheSameTitle(t *testing.T) {
-	const public = "1"
+	const public = "00000000-0000-0000-0000-000000000001"
 	spy := &linkSpy{dispatchSpy: newDispatchSpy()}
 	db := &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{

@@ -2,7 +2,7 @@ package admin
 
 // A role that a SCIM group binding gives is managed by the identity provider
 // (ADR-0059 R4.4a, issue 2550): set_admin_role and DELETE
-// /admin/modes/administration refuse to remove it with 409
+// /console/modes/console refuse to remove it with 409
 // role_managed_by_group, and the answer names the binding. Against a database
 // built from the bootstrap schema and the shipped shared corpus.
 
@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -27,13 +28,14 @@ import (
 func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) {
 	pool := newRebindCorpusPool(t)
 	ctx := context.Background()
-	var root, member int
+	var root objectids.UserID
+	var member objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('r44-root@corp.example', 'Root') RETURNING id`).Scan(&root))
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('r44-member@corp.example', 'Member') RETURNING id`).Scan(&member))
 	for _, pair := range []struct {
-		user int
+		user objectids.UserID
 		role string
 	}{{root, "super_admin"}, {member, "project_administrator"}} {
 		_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user_role (user_id, role_id)
@@ -47,7 +49,7 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 		DisplayName: "LLM Managers", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
 	}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{member})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{member})
 	require.NoError(t, err)
 
 	id := fmt.Sprint(root)
@@ -60,9 +62,9 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 				next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 			})
 		})
-		router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
-		router.Post("/admin/modes/administration", handler.ModesAssign)
-		router.Delete("/admin/modes/administration", handler.ModesRemove)
+		router.Post("/console/auth_users/{mode}", handler.AuthUsersAction)
+		router.Post("/console/modes/console", handler.ModesAssign)
+		router.Delete("/console/modes/console", handler.ModesRemove)
 		return router
 	}
 	router := as(principal)
@@ -95,15 +97,15 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 	}
 
 	// A global administrator, through both routes.
-	requireManaged(call(http.MethodPost, "/admin/auth_users/administration", map[string]any{
+	requireManaged(call(http.MethodPost, "/console/auth_users/console", map[string]any{
 		"action": "set_admin_role", "user_id": member, "role_names": []string{"project_administrator"},
 	}))
 	requireManaged(call(http.MethodDelete,
-		fmt.Sprintf("/admin/modes/administration?id=%d:administration:llm_manager", member), nil))
+		fmt.Sprintf("/console/modes/console?id=%s:administration:llm_manager", member), nil))
 
 	// A caller the role rules refuse gets that refusal, not the bindings
 	// (review finding 8).
-	var operator int
+	var operator objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('r44-operator@corp.example', 'Operator') RETURNING id`).Scan(&operator))
 	for _, statement := range []string{
@@ -111,14 +113,14 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'modes.users' FROM public.auth_core__role WHERE name = 'r44_modes'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %d, id FROM public.auth_core__role WHERE name = 'r44_modes'`, operator),
+			SELECT '%s', id FROM public.auth_core__role WHERE name = 'r44_modes'`, operator),
 	} {
 		_, err := pool.Exec(ctx, statement)
 		require.NoError(t, err)
 	}
 	operatorID := fmt.Sprint(operator)
 	status, body := callAs(as(auth.User{ID: operatorID, UserID: operatorID, CredentialKind: auth.CredentialKindSession}),
-		http.MethodDelete, fmt.Sprintf("/admin/modes/administration?id=%d:administration:llm_manager", member), nil)
+		http.MethodDelete, fmt.Sprintf("/console/modes/console?id=%s:administration:llm_manager", member), nil)
 	require.Equal(t, http.StatusForbidden, status, "%v", body)
 	require.NotEqual(t, adminaccess.CodeRoleManagedByGroup, body["code"])
 	require.Nil(t, body["bindings"])
@@ -129,17 +131,17 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 
 	// A role the binding does not give is removed as before.
 	status, body = call(http.MethodDelete,
-		fmt.Sprintf("/admin/modes/administration?id=%d:administration:project_administrator", member), nil)
+		fmt.Sprintf("/console/modes/console?id=%s:administration:project_administrator", member), nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	// And a set that keeps the managed role is accepted.
-	status, body = call(http.MethodPost, "/admin/auth_users/administration", map[string]any{
+	status, body = call(http.MethodPost, "/console/auth_users/console", map[string]any{
 		"action": "set_admin_role", "user_id": member, "role_names": []string{"llm_manager", "project_administrator"},
 	})
 	require.Equal(t, http.StatusOK, status, "%v", body)
 
 	// A console grant of the role the group gives is recorded as a second
 	// source, and the role survives the group (review finding 1).
-	status, body = call(http.MethodPost, "/admin/modes/administration", map[string]any{
+	status, body = call(http.MethodPost, "/console/modes/console", map[string]any{
 		"user_id": member, "mode": "administration", "role": "llm_manager",
 	})
 	require.Equal(t, http.StatusOK, status, "%v", body)

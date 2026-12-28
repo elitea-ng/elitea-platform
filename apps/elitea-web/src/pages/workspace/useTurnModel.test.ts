@@ -6,10 +6,10 @@ describe('useTurnModel helpers', () => {
   it('keeps the catalogue’s chat models only, the first of each name', () => {
     const body = {
       items: [
-        { name: 'gpt-5', project_id: 42, supports_reasoning: true, description: 'Thinks' },
-        { name: 'embed', project_id: 42, type: 'embedding_model' },
-        { name: 'gpt-5', project_id: 1, supports_reasoning: false },
-        { name: 'mini', project_id: 1, type: 'llm_model' },
+        { name: 'gpt-5', project_id: '00000042-0000-4000-8001-000000000000', supports_reasoning: true, description: 'Thinks' },
+        { name: 'embed', project_id: '00000042-0000-4000-8001-000000000000', type: 'embedding_model' },
+        { name: 'gpt-5', project_id: '00000001-0000-4000-8001-000000000000', supports_reasoning: false },
+        { name: 'mini', project_id: '00000001-0000-4000-8001-000000000000', type: 'llm_model' },
         { name: '' },
       ],
     };

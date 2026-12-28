@@ -44,6 +44,8 @@ export const deploymentTab: NavTab = {
         { kind: 'page', slug: 'deployment/emergency-stop-runbook', title: 'Emergency stop runbook' },
         { kind: 'page', slug: 'deployment/break-glass-runbook', title: 'Break-glass runbook' },
         { kind: 'page', slug: 'deployment/vault-key-rotation-runbook', title: 'Vault key rotation runbook' },
+        { kind: 'page', slug: 'deployment/upgrade-to-9', title: 'Upgrade to 9.0.0: the checklist' },
+        { kind: 'page', slug: 'deployment/guid-upgrade', title: 'GUID upgrade: what it does and its log' },
         { kind: 'page', slug: 'deployment/security-signals-runbook', title: 'Security signals runbook' },
         { kind: 'page', slug: 'deployment/operations-alerts-runbook', title: 'Operations alerts runbook' },
         { kind: 'page', slug: 'deployment/upgrade-administrative-roles', title: 'Upgrade: administrative roles' },

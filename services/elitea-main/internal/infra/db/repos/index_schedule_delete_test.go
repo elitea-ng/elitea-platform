@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	queries := &currentIndexScheduleDeleteQueriesStub{
 		meta: []byte(
-			`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"-1":{"enabled":true},"11":{"enabled":false}}},"wiki":{"schedules":{"11":{"enabled":true}}}}}`,
+			`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"-1":{"enabled":true},"00000000-0000-0000-0000-000000000011":{"enabled":false}}},"wiki":{"schedules":{"00000000-0000-0000-0000-000000000011":{"enabled":true}}}}}`,
 		),
 		updated: 1,
 	}
@@ -34,19 +35,19 @@ func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	result, err := repository.Delete(
 		context.Background(),
 		indexscheduleapp.DeleteMutation{
-			ProjectID: 7, ToolkitID: 19, IndexMetaID: "docs",
+			ProjectID: g7Project(7), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 			TargetKey: "-1",
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 7 ||
+	if projects.projectID != g7Project(7) ||
 		projects.options.AccessMode != pgx.ReadWrite ||
-		queries.lockToolkitID != 19 ||
-		queries.update.ToolkitID != 19 {
+		queries.lockToolkitID != g7Toolkit(19) ||
+		queries.update.ToolkitID != g7Toolkit(19) {
 		t.Fatalf(
-			"project=%d lock=%d update=%+v",
+			"project=%s lock=%s update=%+v",
 			projects.projectID,
 			queries.lockToolkitID,
 			queries.update,
@@ -67,12 +68,12 @@ func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	schedules := docs["schedules"].(map[string]any)
 	if _, exists := schedules["-1"]; exists ||
 		!reflect.DeepEqual(
-			schedules["11"],
+			schedules["00000000-0000-0000-0000-000000000011"],
 			map[string]any{"enabled": false},
 		) ||
 		!reflect.DeepEqual(indexes["wiki"], map[string]any{
 			"schedules": map[string]any{
-				"11": map[string]any{"enabled": true},
+				"00000000-0000-0000-0000-000000000011": map[string]any{"enabled": true},
 			},
 		}) ||
 		!reflect.DeepEqual(result.IndexesMeta, indexes) {
@@ -124,8 +125,8 @@ func TestCurrentIndexScheduleDeleteRepositoryDistinguishesNotFound(t *testing.T)
 			_, err = repository.Delete(
 				context.Background(),
 				indexscheduleapp.DeleteMutation{
-					ProjectID: 7, ToolkitID: 19,
-					IndexMetaID: "docs", TargetKey: "11",
+					ProjectID: g7Project(7), ToolkitID: g7Toolkit(19),
+					IndexMetaID: "docs", TargetKey: "00000000-0000-0000-0000-000000000011",
 				},
 			)
 			if !errors.Is(err, test.want) {
@@ -136,7 +137,7 @@ func TestCurrentIndexScheduleDeleteRepositoryDistinguishesNotFound(t *testing.T)
 }
 
 type currentIndexScheduleDeleteQueriesStub struct {
-	lockToolkitID int32
+	lockToolkitID objectids.ToolkitID
 	meta          []byte
 	err           error
 	update        sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams
@@ -146,7 +147,7 @@ type currentIndexScheduleDeleteQueriesStub struct {
 
 func (stub *currentIndexScheduleDeleteQueriesStub) LockCurrentIndexScheduleToolkitMeta(
 	_ context.Context,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) ([]byte, error) {
 	stub.lockToolkitID = toolkitID
 	return append([]byte(nil), stub.meta...), stub.err

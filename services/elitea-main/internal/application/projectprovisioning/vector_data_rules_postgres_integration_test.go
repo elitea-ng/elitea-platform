@@ -10,11 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
@@ -25,12 +26,12 @@ import (
 // recordedByRustReplica decides a delete on a replica that records the vector
 // step with a store that answers retry-later, so the row stays open with the
 // step pending for another replica to drain.
-func recordedByRustReplica(ctx context.Context, t *testing.T, pool *pgxpool.Pool) (int64, *scriptedRemover) {
+func recordedByRustReplica(ctx context.Context, t *testing.T, pool *pgxpool.Pool) (objectids.ProjectID, *scriptedRemover) {
 	t.Helper()
 	remover := &scriptedRemover{err: fmt.Errorf("%w: elitea-vector drop_project: connection refused (Unavailable)", platformops.ErrRetryLater)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Recorded By A Rust Replica", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Recorded By A Rust Replica", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -38,13 +39,13 @@ func recordedByRustReplica(ctx context.Context, t *testing.T, pool *pgxpool.Pool
 	if _, err := deciding.Deprovision(ctx, created.ProjectID); !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("err = %v, want ErrApplicationDataNotRemoved", err)
 	}
-	if apps := journalApps(readJournal(ctx, t, pool, created.ProjectID.Int64())); len(apps) != 1 || apps[0] != "vector" {
+	if apps := journalApps(readJournal(ctx, t, pool, created.ProjectID)); len(apps) != 1 || apps[0] != "vector" {
 		t.Fatalf("apps on the row = %v, want [vector]", apps)
 	}
-	return created.ProjectID.Int64(), remover
+	return created.ProjectID, remover
 }
 
-func makeDue(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
+func makeDue(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
 	if _, err := pool.Exec(ctx, `UPDATE centry.project_deletions SET next_attempt_at = clock_timestamp() WHERE project_id = $1`, projectID); err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestADrainOnlyReplicaRunsTheVectorStepButRecordsNone(t *testing.T) {
 		t.Fatalf("ApplicationsWired = %v on a drain-only replica, want none", wired)
 	}
 	created, err := drainOnly.Provision(ctx, projectprovisioning.Request{
-		Name: "Python Replica", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Python Replica", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +73,7 @@ func TestADrainOnlyReplicaRunsTheVectorStepButRecordsNone(t *testing.T) {
 	if _, err := drainOnly.Deprovision(ctx, created.ProjectID); err != nil {
 		t.Fatalf("a drain-only replica's own delete failed: %v", err)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if !entry.Completed || len(journalApps(entry)) != 0 || drainRemover.calls != 0 {
 		t.Fatalf("journal=%+v calls=%d; a drain-only replica must record no vector step and call no store for its own delete", entry, drainRemover.calls)
 	}
@@ -80,7 +81,7 @@ func TestADrainOnlyReplicaRunsTheVectorStepButRecordsNone(t *testing.T) {
 	// A step another replica recorded: the drain-only replica runs it.
 	recorded, rustRemover := recordedByRustReplica(ctx, t, pool)
 	makeDue(ctx, t, pool, recorded)
-	if completed, err := drainOnly.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(recorded)); err != nil || !completed {
+	if completed, err := drainOnly.ResumeDeletion(ctx, recorded); err != nil || !completed {
 		t.Fatalf("drain: completed=%v err=%v", completed, err)
 	}
 	if drainRemover.calls != 1 || rustRemover.calls != 1 {
@@ -113,7 +114,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 		t.Fatalf("ApplicationsWired = %v on a Rust replica without a client, want [vector]", wired)
 	}
 	created, err := unwiredRust.Provision(ctx, projectprovisioning.Request{
-		Name: "Rust Without A Client", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Rust Without A Client", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +126,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 	if !slices.Contains(result.Pending, projectprovisioning.StepVectorData) {
 		t.Fatalf("pending = %v, want the vector step", result.Pending)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if apps := journalApps(entry); len(apps) != 1 || apps[0] != "vector" {
 		t.Fatalf("apps on the row = %v, want [vector]", apps)
 	}
@@ -138,12 +139,12 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 	// row carries no note.
 	python := newApplicationProvisioner(pool)
 	for run := 1; run <= 2; run++ {
-		makeDue(ctx, t, pool, created.ProjectID.Int64())
+		makeDue(ctx, t, pool, created.ProjectID)
 		if completed, err := python.ResumeDeletion(ctx, created.ProjectID); completed || !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 			t.Fatalf("python resume %d: completed=%v err=%v, want pending", run, completed, err)
 		}
 	}
-	entry = readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry = readJournal(ctx, t, pool, created.ProjectID)
 	if entry.Completed || journalDone(entry, projectprovisioning.StepVectorData) || entry.Attempts != 3 || !entry.BackedOff {
 		t.Fatalf("journal = %+v, want the vector step still pending after three runs", entry)
 	}
@@ -151,7 +152,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 		t.Fatalf("notes = %v, want none: a replica never closes the step on its configuration", notes)
 	}
 	// Nor does a Rust replica without a client, on a later run.
-	makeDue(ctx, t, pool, created.ProjectID.Int64())
+	makeDue(ctx, t, pool, created.ProjectID)
 	if completed, err := unwiredRust.ResumeDeletion(ctx, created.ProjectID); completed || err == nil {
 		t.Fatalf("unwired rust resume: completed=%v err=%v, want pending", completed, err)
 	}
@@ -159,11 +160,11 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 	// The operator's switch, on a replica without a client, closes it with
 	// the note and no store call.
 	abandoned := newApplicationProvisioner(pool, projectprovisioning.WithVectorCleanupAbandoned())
-	makeDue(ctx, t, pool, created.ProjectID.Int64())
+	makeDue(ctx, t, pool, created.ProjectID)
 	if completed, err := abandoned.ResumeDeletion(ctx, created.ProjectID); err != nil || !completed {
 		t.Fatalf("abandon resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry = readJournal(ctx, t, pool, created.ProjectID)
 	if !entry.Completed || !journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want complete", entry)
 	}
@@ -178,7 +179,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 		projectprovisioning.WithVectorCleanupAbandoned(),
 		projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err = wiredAndAbandoned.Provision(ctx, projectprovisioning.Request{
-		Name: "Wired And Abandoned", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Wired And Abandoned", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +187,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 	if _, err := wiredAndAbandoned.Deprovision(ctx, created.ProjectID); err != nil || remover.calls != 1 {
 		t.Fatalf("wired delete: err=%v calls=%d, want the store called once", err, remover.calls)
 	}
-	if notes := journalNotes(readJournal(ctx, t, pool, created.ProjectID.Int64())); notes[projectprovisioning.StepVectorData] != "dropped the project's vectors in 1 collection(s)" {
+	if notes := journalNotes(readJournal(ctx, t, pool, created.ProjectID)); notes[projectprovisioning.StepVectorData] != "dropped the project's vectors in 1 collection(s)" {
 		t.Fatalf("notes = %v", notes)
 	}
 }
@@ -206,7 +207,7 @@ func TestARefusedStepDoesNotDelayTheOtherStepsRetry(t *testing.T) {
 		projectprovisioning.WithApplicationData(vectorclient.App, refusing),
 		projectprovisioning.WithApplicationData(platformops.AppInventory, flaky))
 	created, err := both.Provision(ctx, projectprovisioning.Request{
-		Name: "Refused Beside Flaky", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Refused Beside Flaky", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +221,7 @@ SELECT next_attempt_at BETWEEN clock_timestamp() + interval '30 seconds' AND clo
 FROM centry.project_deletions WHERE project_id = $1`, created.ProjectID).Scan(&soon); err != nil || !soon {
 		t.Fatalf("the row is not on the engine step's first-attempt schedule (err=%v)", err)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if entry.Attempts != 1 || entry.LastError == nil ||
 		!strings.Contains(*entry.LastError, projectprovisioning.StepVectorData) || !strings.Contains(*entry.LastError, projectprovisioning.StepInventoryData) {
 		t.Fatalf("journal = %+v, want one attempt naming both steps", entry)
@@ -228,11 +229,11 @@ FROM centry.project_deletions WHERE project_id = $1`, created.ProjectID).Scan(&s
 	// The engine recovers: its step closes, and now ONLY the refused step is
 	// left — the row parks at the longest pause.
 	flaky.err, flaky.summary = nil, "deleted 1 graph(s)"
-	makeDue(ctx, t, pool, created.ProjectID.Int64())
+	makeDue(ctx, t, pool, created.ProjectID)
 	if completed, err := both.ResumeDeletion(ctx, created.ProjectID); completed || !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry = readJournal(ctx, t, pool, created.ProjectID)
 	if !journalDone(entry, projectprovisioning.StepInventoryData) || journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want the engine step done and the vector step pending", entry)
 	}
@@ -252,7 +253,7 @@ func TestARefusedIdentityKeepsTheVectorStepPendingAtTheLongestBackoff(t *testing
 	remover := &scriptedRemover{err: fmt.Errorf("%w: elitea-vector drop_project 9: as told (PermissionDenied)", platformops.ErrNotAllowed)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Refused", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Refused", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +265,7 @@ func TestARefusedIdentityKeepsTheVectorStepPendingAtTheLongestBackoff(t *testing
 	if !stepFailed(result.RollbackSteps, projectprovisioning.StepVectorData) {
 		t.Fatalf("result = %+v, want the vector step failed", result.RollbackSteps)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if entry.Completed || journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want the step pending", entry)
 	}
@@ -280,7 +281,7 @@ SELECT next_attempt_at > clock_timestamp() + interval '50 minutes' FROM centry.p
 	}
 	// An operator fixes the allowlist: the retry drops the project.
 	remover.err, remover.summary = nil, "dropped the project's vectors in 2 collection(s)"
-	makeDue(ctx, t, pool, created.ProjectID.Int64())
+	makeDue(ctx, t, pool, created.ProjectID)
 	if completed, err := deciding.ResumeDeletion(ctx, created.ProjectID); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
@@ -291,7 +292,7 @@ SELECT next_attempt_at > clock_timestamp() + interval '50 minutes' FROM centry.p
 	engine := &scriptedRemover{err: fmt.Errorf("%w: refused", platformops.ErrNotAllowed)}
 	engines := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(platformops.AppDeepWiki, engine))
 	created, err = engines.Provision(ctx, projectprovisioning.Request{
-		Name: "Engine Refused", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Engine Refused", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -299,7 +300,7 @@ SELECT next_attempt_at > clock_timestamp() + interval '50 minutes' FROM centry.p
 	if _, err := engines.Deprovision(ctx, created.ProjectID); err != nil {
 		t.Fatalf("an engine's refusal closes its step: %v", err)
 	}
-	if notes := journalNotes(readJournal(ctx, t, pool, created.ProjectID.Int64())); notes[projectprovisioning.StepDeepWikiData] != projectprovisioning.NoteRefused {
+	if notes := journalNotes(readJournal(ctx, t, pool, created.ProjectID)); notes[projectprovisioning.StepDeepWikiData] != projectprovisioning.NoteRefused {
 		t.Fatalf("engine notes = %v", notes)
 	}
 }
@@ -312,13 +313,13 @@ func TestTheVectorStepWaitsOutTheClaimTokenCacheAfterAForcedDelete(t *testing.T)
 	remover := &scriptedRemover{summary: "dropped the project's vectors in 1 collection(s)"}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Forced While Ingesting", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Forced While Ingesting", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// An index ingest is running (its job is PENDING).
-	if err := admitOne(ctx, pool, created.ProjectID.Int64(), "ingest"); err != nil {
+	if err := admitOne(ctx, pool, created.ProjectID, "ingest"); err != nil {
 		t.Fatal(err)
 	}
 	// An ordinary delete refuses; the forced one cuts the run off and records
@@ -342,7 +343,7 @@ func TestTheVectorStepWaitsOutTheClaimTokenCacheAfterAForcedDelete(t *testing.T)
 	if remover.calls != 0 {
 		t.Fatalf("DropProject was called %d time(s) inside the settle window", remover.calls)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if entry.Completed || journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want open with the vector step pending", entry)
 	}
@@ -372,11 +373,11 @@ FROM centry.project_deletions WHERE project_id = $1`, created.ProjectID, project
 
 	// Inside the settle window a retry still waits, still without an error or
 	// an attempt.
-	makeDue(ctx, t, pool, created.ProjectID.Int64())
+	makeDue(ctx, t, pool, created.ProjectID)
 	if completed, err := deciding.ResumeDeletion(ctx, created.ProjectID); completed || err != nil || remover.calls != 0 {
 		t.Fatalf("resume inside the settle: completed=%v calls=%d err=%v, want (false, nil) and no call", completed, remover.calls, err)
 	}
-	if entry := readJournal(ctx, t, pool, created.ProjectID.Int64()); entry.Attempts != 0 || entry.LastError != nil {
+	if entry := readJournal(ctx, t, pool, created.ProjectID); entry.Attempts != 0 || entry.LastError != nil {
 		t.Fatalf("journal after the second wait = %+v, want still no attempt", entry)
 	}
 	// Once the window has passed (the decision is moved back in time), the
@@ -395,7 +396,7 @@ WHERE project_id = $1`, created.ProjectID); err != nil {
 	}
 	// A delete that cut off nothing drops at once.
 	created, err = deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Idle", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Idle", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)

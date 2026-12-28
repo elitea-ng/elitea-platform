@@ -3,28 +3,28 @@ package runtimecomposition
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 )
 
 type actorReaderStub struct {
 	project objectids.ProjectID
-	actor   int32
+	actor   objectids.UserID
 	toolkit objectids.ToolkitID
 	visible bool
 }
 
-func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	panic("project-only read used")
 }
-func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor objectids.UserID, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	s.project = project
 	s.actor = actor
 	s.toolkit = toolkit
-	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: int32(toolkit.Int64()), Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
+	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: toolkit, Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
 }
 func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 	for _, visible := range []bool{true, false} {
@@ -33,11 +33,11 @@ func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, found, err := reader.GetCurrentToolkit(context.Background(), 7, 42, 19)
-		if err != nil || found != visible || stub.project != 7 || stub.actor != 42 || stub.toolkit != 19 {
+		result, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19))
+		if err != nil || found != visible || stub.project != objectids.ProjectIDFromTestNumber(7) || stub.actor != objectids.UserIDFromTestNumber(42) || stub.toolkit != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("actor scope changed")
 		}
-		if visible && result.ID != 19 {
+		if visible && result.ID != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("saved identity changed")
 		}
 	}

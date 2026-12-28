@@ -39,6 +39,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use adk_core::{Tool, ToolContext};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
@@ -577,7 +578,7 @@ pub struct IndexToolCall<'a> {
     pub tool: IndexToolName,
     /// The frozen toolkit's `id`, which Main's index delete flow is
     /// addressed by for `remove_index`.
-    pub toolkit_id: u64,
+    pub toolkit_id: ToolkitId,
     /// The toolkit's indexes, shared by the toolkit's tools for the run.
     pub catalog: &'a SharedIndexCatalog,
     /// `code` or `document` (the family's SDK `doctype`).
@@ -831,7 +832,7 @@ impl From<MaterializedToolsetError> for IndexToolsetError {
 /// A malformed `selected_tools`, or the policy's refusal of an identity.
 pub fn build_index_toolset(
     toolkit_name: &str,
-    toolkit_id: u64,
+    toolkit_id: ToolkitId,
     toolkit_type: &str,
     settings: &Map<String, Value>,
     catalog: IndexCatalog,
@@ -875,7 +876,7 @@ pub fn all_index_tools(
         .map(|tool| {
             Arc::new(IndexTool {
                 tool,
-                toolkit_id: 0,
+                toolkit_id: ToolkitId::default(),
                 authority: authority.clone(),
                 catalog: Arc::clone(&catalog),
                 doctype: Arc::clone(&doctype),
@@ -944,7 +945,7 @@ pub fn selection_is_index_only(settings: &Map<String, Value>) -> Result<bool, In
 
 struct IndexTool {
     tool: IndexToolName,
-    toolkit_id: u64,
+    toolkit_id: ToolkitId,
     authority: IndexToolAuthority,
     catalog: Arc<SharedIndexCatalog>,
     doctype: Arc<str>,

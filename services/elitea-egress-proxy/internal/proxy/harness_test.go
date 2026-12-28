@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // lockedBuffer is a log sink the tests read while the proxy writes.
@@ -206,7 +207,7 @@ func (h *harness) tokenAt(executionID string, allow []string, nbf, exp time.Time
 		h.t.Fatal(err)
 	}
 	tok, err := h.signer.Sign(runtoken.Claims{
-		ExecutionID: executionID, ProjectID: 9, Allowlist: allow,
+		ExecutionID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(9), Allowlist: allow,
 		IssuedAt: nbf, NotBefore: nbf, ExpiresAt: exp, Nonce: nonce,
 	})
 	if err != nil {

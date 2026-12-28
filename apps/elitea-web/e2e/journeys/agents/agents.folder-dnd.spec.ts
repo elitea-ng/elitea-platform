@@ -214,9 +214,9 @@ async function keyboardDragOnto(page: Page, live: Locator, folderName: string): 
   await expect(live.first()).toContainText(`is over ${folderName}`);
 }
 
-async function folderItems(request: import('@playwright/test').APIRequestContext, folderId: string): Promise<number[]> {
+async function folderItems(request: import('@playwright/test').APIRequestContext, folderId: string): Promise<string[]> {
   const response = await request.get(FOLDERS);
-  const body = (await response.json()) as { items: { id: string; item_ids: number[] }[] };
+  const body = (await response.json()) as { items: { id: string; item_ids: string[] }[] };
   return body.items.find((folder) => folder.id === folderId)?.item_ids ?? [];
 }
 
@@ -247,7 +247,7 @@ test('T6: four agents into a new folder, three by pointer and one by keyboard wi
   await expect(page.getByTestId('entity-folder-dnd-status')).toContainText(`Moved ${names[3]} to ${folderName}`);
 
   // All four are in the folder, and opening it lists them.
-  expect((await folderItems(request, folderId)).sort()).toEqual(agents.map((agent) => Number(agent.id)).sort());
+  expect((await folderItems(request, folderId)).sort()).toEqual(agents.map((agent) => agent.id).sort());
   await page.getByTestId('entity-folder-row').filter({ hasText: folderName }).click();
   for (const name of names) await expect(page.getByTestId('entity-card').filter({ hasText: name })).toBeVisible();
 });

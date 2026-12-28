@@ -27,7 +27,7 @@ fn owner(label: &str) -> String {
 }
 async fn cleanup(ledger: &JobLedger, scope: &JobScope) {
     sqlx::query("DELETE FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4")
-        .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).execute(&ledger.pool).await.unwrap();
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).execute(&ledger.pool).await.unwrap();
 }
 
 #[tokio::test]
@@ -103,7 +103,7 @@ async fn code_owner_actual_dispatch_versus_seal_has_one_winner_and_never_replays
                     .is_none()
             );
             let row=sqlx::query("SELECT dispatched_at FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-                .bind(&f.scope.tenant).bind(f.scope.project).bind(f.scope.key.as_slice()).fetch_one(&ledger.pool).await.unwrap();
+                .bind(&f.scope.tenant).bind(f.scope.project.as_uuid()).bind(f.scope.key.as_slice()).fetch_one(&ledger.pool).await.unwrap();
             assert!(
                 row.try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("dispatched_at")
                     .unwrap()

@@ -42,13 +42,13 @@ import (
 	"path"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -98,7 +98,7 @@ func blueprintRouter(handler *eliteacore.Handler, media *agentmediaapi.Handler) 
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})
@@ -175,7 +175,7 @@ func uploadBlueprintMedia(t *testing.T, router chi.Router, data []byte) string {
 	}
 	_, _ = part.Write(data)
 	_ = writer.Close()
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/agent_media/prompt_lib/1", &body)
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/agent_media/prompt_lib/00000000-0000-0000-0000-000000000001", &body)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -208,7 +208,7 @@ func importBlueprintAgent(t *testing.T, router chi.Router, asset blueprintAsset)
 	pack, media := blueprintAvatarPack(t, router, file.front["avatar"], files, false)
 	entry, skills := blueprintEntities("agent-1", file, pack, media)
 	document := map[string]any{"applications": []any{entry}, "skills": skills}
-	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", document)
+	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001", document)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import %s: %d %s", asset.label, recorder.Code, recorder.Body)
 	}
@@ -261,7 +261,7 @@ func importBlueprintTeam(t *testing.T, router chi.Router, asset blueprintAsset) 
 		},
 		"applications": applications, "skills": skills,
 	}
-	recorder := teamImportPost(t, router, "/elitea_core/team_import/prompt_lib/1", document)
+	recorder := teamImportPost(t, router, "/elitea_core/team_import/prompt_lib/00000000-0000-0000-0000-000000000001", document)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("team import %s: %d %s", asset.label, recorder.Code, recorder.Body)
 	}
@@ -285,7 +285,7 @@ func importBlueprintTeam(t *testing.T, router chi.Router, asset blueprintAsset) 
 // the file it was imported from.
 func checkBlueprintExport(t *testing.T, router chi.Router, agent blueprintImported) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/elitea_core/export_import/prompt_lib/1/"+agent.appID+"?format=md", nil)
+	request := httptest.NewRequest(http.MethodGet, "/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/"+agent.appID+"?format=md", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -384,8 +384,8 @@ func checkMemorySeeds(t *testing.T, pool *pgxpool.Pool, agent blueprintImported)
 	t.Helper()
 	seeds := toList(agent.source.front["memory_seeds"])
 	rows, err := pool.Query(t.Context(), `
-		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, 0)
-		FROM p_1.agent_memory_entries WHERE application_id = $1 ORDER BY id`, importLinkAtoi(t, agent.appID))
+		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
+		FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1 ORDER BY id`, importLinkAtoi(t, agent.appID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,12 +393,12 @@ func checkMemorySeeds(t *testing.T, pool *pgxpool.Pool, agent blueprintImported)
 	var got []string
 	for rows.Next() {
 		var kind, content, status, writer string
-		var writerID int
+		var writerID objectids.UserID
 		if err := rows.Scan(&kind, &content, &status, &writer, &writerID); err != nil {
 			t.Fatal(err)
 		}
 		if status != "pending" || writer != "person" || writerID != importLinkPrincipal {
-			t.Errorf("seed %q: status %s, written by %s %d; want pending, person %d", content, status, writer, writerID, importLinkPrincipal)
+			t.Errorf("seed %q: status %s, written by %s %s; want pending, person %s", content, status, writer, writerID, importLinkPrincipal)
 		}
 		got = append(got, kind+": "+content)
 	}

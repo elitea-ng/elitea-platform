@@ -63,12 +63,12 @@ interface AgentToolMeta {
 }
 
 export interface AgentToolAssociation {
-  /** `entity_tool_mapping.id` (or `application_tools.id`) — the ASSOCIATION row's own id, not the toolkit's. */
-  readonly id?: string | number | undefined;
+  /** The toolkit (the same id as `tool_id`), or the agent for a sub-agent row of an old tenant (such a row has no `tool_id`). */
+  readonly id?: string | undefined;
   /**
    * `elitea_tools.id` — the attached toolkit INSTANCE's id, present on every
    * `entity_tool_mapping`-sourced row (`applications/handler.go`'s
-   * `fetchVersionDetails` selects `etm.tool_id` alongside `etm.id`). This is
+   * `fetchVersionDetails` selects `etm.tool_id`). This is
    * the id the attach/detach relation endpoint is keyed by; see
    * `lib/toolRelation.ts`'s `resolveToolkitId`.
    */
@@ -89,7 +89,7 @@ export interface AgentToolAssociation {
 
 /** One entry of `AgentPipelineVersionSelector`'s version dropdown — ported field subset of the baseline's `applicationData.versions[]` entry (`AgentPipelineVersionSelector.jsx:62-71`). */
 export interface AgentPipelineVersionOption {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly created_at?: string | undefined;
   readonly status?: string | undefined;

@@ -6,6 +6,7 @@ import { __resetSessionForTests, getSession, setSession } from '@/state/session'
 import type { FakeSecureStore } from '@/test/fakeSecureStore';
 
 import { TEST_WORKSPACE, wsKey } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 const fake = jest.requireMock<FakeSecureStore>('expo-secure-store');
 
@@ -19,31 +20,31 @@ beforeEach(() => {
 
 describe('selectProject', () => {
   it('stops the old project streams, drops its cache and persists the choice', async () => {
-    setSession({ projectId: 1 });
+    setSession({ projectId: gid(1) });
     const oldStream = new AbortController();
     const otherWork = new AbortController();
-    registerAbortable(oldStream, projectScope(1));
+    registerAbortable(oldStream, projectScope(gid(1)));
     registerAbortable(otherWork);
-    queryClient.setQueryData(['p', 1, 'conversations'], 'old');
+    queryClient.setQueryData(['p', gid(1), 'conversations'], 'old');
     queryClient.setQueryData(['projects'], 'list');
 
-    await selectProject(2);
+    await selectProject(gid(2));
 
-    expect(getSession().projectId).toBe(2);
+    expect(getSession().projectId).toBe(gid(2));
     expect(oldStream.signal.aborted).toBe(true);
     expect(otherWork.signal.aborted).toBe(false);
     expect(inFlightCount()).toBe(1);
-    expect(queryClient.getQueryData(['p', 1, 'conversations'])).toBeUndefined();
+    expect(queryClient.getQueryData(['p', gid(1), 'conversations'])).toBeUndefined();
     expect(queryClient.getQueryData(['projects'])).toBe('list');
-    expect(fake.values.get(wsKey(SECURE_KEYS.projectSelected))).toBe('2');
+    expect(fake.values.get(wsKey(SECURE_KEYS.projectSelected))).toBe(gid(2));
   });
 
   it('is a no-op for the current project and rejects invalid ids', async () => {
-    setSession({ projectId: 3 });
-    queryClient.setQueryData(['p', 3, 'conversations'], 'keep');
-    await selectProject(3);
-    expect(queryClient.getQueryData(['p', 3, 'conversations'])).toBe('keep');
-    await expect(selectProject(0)).rejects.toThrow();
+    setSession({ projectId: gid(3) });
+    queryClient.setQueryData(['p', gid(3), 'conversations'], 'keep');
+    await selectProject(gid(3));
+    expect(queryClient.getQueryData(['p', gid(3), 'conversations'])).toBe('keep');
+    await expect(selectProject('7')).rejects.toThrow();
   });
 });
 

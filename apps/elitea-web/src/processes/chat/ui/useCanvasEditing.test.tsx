@@ -23,7 +23,7 @@ import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { toSelectedCodeBlockInfo, useCanvasEditing } from './useCanvasEditing';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 function wrapper({ children }: { children: ReactNode }): ReactElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -43,7 +43,7 @@ function recordSaves(saves: RecordedSave[]): void {
         canvasUUID: String(params['canvasUUID']),
         body: (await request.json()) as Record<string, unknown>,
       });
-      return HttpResponse.json({ uuid: String(params['canvasUUID']) });
+      return HttpResponse.json({ id: String(params['canvasUUID']) });
     }),
   );
 }
@@ -66,7 +66,7 @@ describe('toSelectedCodeBlockInfo', () => {
       language: 'javascript',
       isBlock: true,
       canvasId: 'cv-1',
-      messageItemId: 42,
+      messageItemId: '00000042-0000-4000-8001-000000000000',
       viewOnly: true,
     });
     expect(info).toEqual({
@@ -74,7 +74,7 @@ describe('toSelectedCodeBlockInfo', () => {
       language: 'javascript',
       isBlock: true,
       canvasId: 'cv-1',
-      messageItemId: 42,
+      messageItemId: '00000042-0000-4000-8001-000000000000',
       viewOnly: true,
     });
   });
@@ -288,7 +288,7 @@ describe('useCanvasEditing — a save that fails or is still in flight', () => {
       http.put(`${BASE}/elitea_core/canvas/prompt_lib/${PROJECT}/:canvasUUID`, async ({ request }) => {
         await held;
         saves.push(String(((await request.json()) as Record<string, unknown>)['canvas_content']));
-        return HttpResponse.json({ uuid: 'cv-9' });
+        return HttpResponse.json({ id: 'cv-9' });
       }),
     );
     const { result } = renderHook(() => useCanvasEditing(), { wrapper });

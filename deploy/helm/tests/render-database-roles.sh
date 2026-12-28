@@ -41,17 +41,17 @@ expect() {
 
 echo "== one role (the default): no owner DSN anywhere =="
 one="$(mktemp)"; render >"$one"
-expect "$one" Job elitea-main-migrate elitea-migrate DATABASE_URL elitea-main-db/database-url
-expect "$one" Job elitea-main-migrate elitea-migrate ELITEA_APP_DATABASE_URL ""
+expect "$one" Job elitea-main-upgrade elitea-upgrade DATABASE_URL elitea-main-db/database-url
+expect "$one" Job elitea-main-upgrade elitea-upgrade ELITEA_APP_DATABASE_URL ""
 expect "$one" Deployment elitea-main elitea-main DATABASE_URL elitea-main-db/database-url
 expect "$one" Deployment elitea-main elitea-main DATABASE_OWNER_URL ""
 expect "$one" Deployment elitea-scheduler elitea-scheduler DATABASE_URL elitea-main-db/database-url
 
 echo "== ownerExistingSecret set: migrate as owner, run as app =="
 two="$(mktemp)"; render --set "postgresql.ownerExistingSecret=$OWNER" >"$two"
-expect "$two" Job elitea-main-migrate elitea-migrate DATABASE_URL "$OWNER/database-url"
-expect "$two" Job elitea-main-migrate elitea-migrate ELITEA_APP_DATABASE_URL elitea-main-db/database-url
-expect "$two" Job elitea-main-migrate elitea-migrate DATABASE_OWNER_URL ""
+expect "$two" Job elitea-main-upgrade elitea-upgrade DATABASE_URL "$OWNER/database-url"
+expect "$two" Job elitea-main-upgrade elitea-upgrade ELITEA_APP_DATABASE_URL elitea-main-db/database-url
+expect "$two" Job elitea-main-upgrade elitea-upgrade DATABASE_OWNER_URL ""
 expect "$two" Deployment elitea-main elitea-main DATABASE_URL elitea-main-db/database-url
 expect "$two" Deployment elitea-main elitea-main DATABASE_OWNER_URL "$OWNER/database-url"
 expect "$two" Deployment elitea-scheduler elitea-scheduler DATABASE_URL elitea-main-db/database-url
@@ -61,13 +61,13 @@ expect "$two" Job elitea-db-init db-init OWNER_DSN "$OWNER/database-url"
 echo "== the migrate Job keeps the owner DSN when main points at the pooler =="
 pooled="$(mktemp)"; render --set "postgresql.ownerExistingSecret=$OWNER" \
   --set main.secrets.DATABASE_URL.secretName=pooler --set main.secrets.DATABASE_URL.key=url >"$pooled"
-expect "$pooled" Job elitea-main-migrate elitea-migrate DATABASE_URL "$OWNER/database-url"
+expect "$pooled" Job elitea-main-upgrade elitea-upgrade DATABASE_URL "$OWNER/database-url"
 expect "$pooled" Deployment elitea-main elitea-main DATABASE_URL pooler/url
 
 echo "== main.tenantOwnerPool.enabled=false keeps the owner DSN out of main =="
 off="$(mktemp)"; render --set "postgresql.ownerExistingSecret=$OWNER" --set main.tenantOwnerPool.enabled=false >"$off"
 expect "$off" Deployment elitea-main elitea-main DATABASE_OWNER_URL ""
-expect "$off" Job elitea-main-migrate elitea-migrate DATABASE_URL "$OWNER/database-url"
+expect "$off" Job elitea-main-upgrade elitea-upgrade DATABASE_URL "$OWNER/database-url"
 
 echo "== the same DSN for both roles is refused =="
 if out="$(render --set postgresql.ownerExistingSecret=elitea-main-db 2>&1)"; then

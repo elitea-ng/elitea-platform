@@ -39,12 +39,14 @@ fn db_session_journal_thread_id(
     authority: &CheckpointWriterAuthority,
     key: &DbSessionKey,
 ) -> Result<String, DbActionError> {
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(DB_SESSION_JOURNAL_DOMAIN);
     for field in [
         authority.tenant_id.as_bytes(),
-        &authority.resource_project_id.to_be_bytes(),
-        &authority.projection_project_id.to_be_bytes(),
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         &authority.definition_digest,
         authority.execution_id.as_bytes(),
@@ -243,14 +245,16 @@ fn activation_id_for_domain(
     activation: &NodeAttemptActivation,
     policy: &NodeRecoveryPolicy,
 ) -> Result<[u8; 32], adk_rust::graph::GraphError> {
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(domain);
     let encoded_policy = serde_json::to_vec(policy)
         .map_err(|_| recovery_error("pipeline.node_recovery.invalid_policy"))?;
     for field in [
         authority.tenant_id.as_bytes(),
-        &authority.resource_project_id.to_be_bytes(),
-        &authority.projection_project_id.to_be_bytes(),
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         &authority.definition_digest,
         authority.execution_id.as_bytes(),
@@ -540,6 +544,7 @@ pub(in crate::state) fn session_db_session_journal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ProjectId;
 
     #[test]
     fn validate_pipeline_tool_call_threads_enforces_owner_prefix_traversal_and_bounds() {
@@ -642,8 +647,8 @@ mod tests {
     fn fanout_sibling_journals_are_isolated_per_child_thread() {
         let auth = CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            7,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(7),
             crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),
@@ -706,8 +711,8 @@ mod tests {
     fn db_session_journal_thread_id_isolates_siblings_and_loop_visits() {
         let auth = CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            7,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(7),
             crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),

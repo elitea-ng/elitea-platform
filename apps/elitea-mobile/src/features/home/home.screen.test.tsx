@@ -8,6 +8,7 @@ import { GALLERY_BRANDS } from '@/features/designGallery/DesignGallery';
 import { markTint, scaledMarkSize, WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
 import { workspacePillLines } from '@/features/workspaces/WorkspacePill';
 import { resolveDesign } from '@/design/resolve';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null } }));
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
@@ -23,8 +24,8 @@ function props(over: Partial<HomeViewProps> = {}): HomeViewProps {
     onWorkspace: jest.fn(),
     offline: false,
     recents: [
-      { id: 1, title: 'Elitea launch planning', age: '12m' },
-      { id: 2, title: '', age: '3h' },
+      { id: gid(1), title: 'Elitea launch planning', age: '12m' },
+      { id: gid(2), title: '', age: '3h' },
     ],
     recentsFailed: false,
     onRetry: jest.fn(),
@@ -95,8 +96,8 @@ describe('Home (docs/screens.md §2)', () => {
     const p = props();
     await render(<HomeView {...p} />);
     expect(screen.getByRole('button', { name: 'Untitled conversation, 3h' })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('home-recent-1'));
-    expect(p.onOpenChat).toHaveBeenCalledWith(1);
+    await fireEvent.press(screen.getByTestId(`home-recent-${gid(1)}`));
+    expect(p.onOpenChat).toHaveBeenCalledWith(gid(1));
     await fireEvent.press(screen.getByTestId('home-see-all'));
     expect(p.onSeeAll).toHaveBeenCalled();
   });

@@ -84,8 +84,8 @@ func (c *defaultModelCompleter) resolveReasoning(ctx context.Context, req Comple
 // default and returns the catalogue item of the request's model, or nil when
 // the catalogue has none of that name.
 func (c *defaultModelCompleter) resolveModel(ctx context.Context, req CompletionRequest) (CompletionRequest, *configurationapp.CurrentModelCatalogItem, error) {
-	projectID, err := objectids.ParseProjectID32(req.ProjectID)
-	if err != nil || !projectID.Valid() {
+	projectID, ok := objectids.Param[objectids.ProjectID](req.ProjectID)
+	if !ok {
 		return req, nil, ErrDefaultModelUnavailable
 	}
 	catalog, err := c.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{

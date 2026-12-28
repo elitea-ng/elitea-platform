@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -36,12 +38,12 @@ import (
 
 const (
 	adminMCPOrigin       = "https://elitea.example.test"
-	adminMCPPath         = "/mcp/admin"
+	adminMCPPath         = "/mcp/console"
 	adminMCPResource     = adminMCPOrigin + adminMCPPath
 	adminMCPClientID     = "test.agent.client"
 	adminMCPAppClientID  = "dev.elitea.app"
 	adminMCPHostedOrigin = "https://agent.example.test"
-	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/admin"
+	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/console"
 	adminMCPServerMeta   = "/.well-known/oauth-authorization-server"
 )
 
@@ -106,7 +108,7 @@ type adminMCPFixture struct {
 	router  http.Handler
 	audit   *adminMCPAudit
 	signals *adminMCPSignals
-	person  int64
+	person  objectids.UserID
 }
 
 func (f *adminMCPFixture) exec(sql string, args ...any) {
@@ -116,9 +118,9 @@ func (f *adminMCPFixture) exec(sql string, args ...any) {
 	}
 }
 
-func (f *adminMCPFixture) user(email string) int64 {
+func (f *adminMCPFixture) user(email string) objectids.UserID {
 	f.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		f.t.Fatalf("seed a person: %v", err)
@@ -152,12 +154,12 @@ type adminMCPSession struct {
 	client        string
 	resource      any // nil: no audience
 	scopes        []string
-	person        int64
+	person        objectids.UserID
 	accessExpires time.Duration
 	sessionEnds   time.Duration
 	// defaultProject is the project a model endpoint sign-in bills. Consent
 	// never records such a sign-in without one, so zero means codingProjectA.
-	defaultProject int64
+	defaultProject objectids.ProjectID
 }
 
 func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
@@ -165,7 +167,7 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if s.client == "" {
 		s.client = adminMCPClientID
 	}
-	if s.person == 0 {
+	if s.person == (objectids.UserID{}) {
 		s.person = f.person
 	}
 	if s.accessExpires == 0 {
@@ -177,8 +179,8 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if s.scopes == nil {
 		s.scopes = []string{}
 	}
-	if s.defaultProject == 0 && s.resource == adminMCPOrigin+"/llm" {
-		s.defaultProject = codingProjectA
+	if s.defaultProject.IsZero() && s.resource == adminMCPOrigin+"/llm" {
+		s.defaultProject = codingProject(codingProjectA)
 	}
 	opaque, err := nativeauth.NewOpaque()
 	if err != nil {
@@ -186,7 +188,11 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	}
 	token = nativeauth.PrefixAccessToken + opaque
 	now := time.Now().UTC()
-	var anchor int64
+	var defaultProject any
+	if !s.defaultProject.IsZero() {
+		defaultProject = s.defaultProject.String()
+	}
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES (NULL, NULL, $1, 'native:test') RETURNING id`,
 		s.person).Scan(&anchor); err != nil {
@@ -195,8 +201,8 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes, default_project_id)
-		VALUES ($1, $2, $3, 'Agent on macOS', 'macos', 28800, $4, $5, $6, NULLIF($7::bigint, 0)) RETURNING id::text`,
-		s.person, anchor, s.client, now.Add(s.sessionEnds), s.resource, s.scopes, s.defaultProject).Scan(&sessionID); err != nil {
+		VALUES ($1, $2, $3, 'Agent on macOS', 'macos', 28800, $4, $5, $6, $7::uuid) RETURNING id::text`,
+		s.person, anchor, s.client, now.Add(s.sessionEnds), s.resource, s.scopes, defaultProject).Scan(&sessionID); err != nil {
 		f.t.Fatalf("seed the session: %v", err)
 	}
 	f.exec(`INSERT INTO elitea_auth.native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)`,
@@ -345,11 +351,15 @@ func TestAdminMCPRefusesEveryRequestThatIsNotTheAgentOfALivePerson(t *testing.T)
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"an mcp client with no audience", tokenOf(func(s *adminMCPSession) { s.resource, s.scopes = nil, nil }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
-		{"the audience of a project endpoint", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/app/1/mcp" }),
+		{"the audience of a project endpoint", tokenOf(func(s *adminMCPSession) {
+			s.resource = adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000001/mcp"
+		}),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience of the model gateway", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/llm" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
-		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/admin" }),
+		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/console" }),
+			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
+		{"the address the endpoint had before", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/mcp/admin" }), // Until 9.x: the old address
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience with a trailing slash", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPResource + "/" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
@@ -474,7 +484,7 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 	     requested_at, decision, decided_at, started_at, expires_at)
 	    VALUES ($1, 41, 'super_admin', 'approved', 'incident', 'a test', $1, $2, $3, 'approved', $3, $3, $4)`,
 		elevated, approver, at.Add(-time.Minute), at.Add(30*time.Minute))
-	var reserved int64
+	var reserved objectids.UserID
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'reserved')
 		ON CONFLICT (email) DO UPDATE SET suspended = false RETURNING id`, adminaccess.ReservedBreakGlassEmail).Scan(&reserved); err != nil {
@@ -482,7 +492,7 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 	}
 	for _, tc := range []struct {
 		name, code, reason string
-		person             int64
+		person             objectids.UserID
 	}{
 		{"an active elevation", "admin_mcp.elevation_active", "elevation_active", elevated},
 		{"the reserved break-glass account", "admin_mcp.reserved_account", "reserved_account", reserved},
@@ -498,11 +508,11 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 			}
 			refusals := f.signals.take()
 			if len(refusals) != 1 || refusals[0].Kind != accesssignal.KindAgentAdminRefused || refusals[0].Reason != tc.reason ||
-				refusals[0].UserID != tc.person || refusals[0].EntityID != adminMCPClientID {
+				refusals[0].UserGUID != tc.person || refusals[0].EntityID != adminMCPClientID {
 				t.Fatalf("signals = %+v", refusals)
 			}
 			rows := f.audit.take()
-			if len(rows) != 1 || rows[0].UserID == nil || *rows[0].UserID != tc.person || !rows[0].IsError ||
+			if len(rows) != 1 || rows[0].UserGUID == nil || *rows[0].UserGUID != tc.person || !rows[0].IsError ||
 				rows[0].Via != audit.ViaMCP || rows[0].MCPClient != adminMCPClientID ||
 				rows[0].CredentialKind != audit.CredentialKindMCP || rows[0].HTTPRoute != adminMCPPath {
 				t.Fatalf("audit rows = %+v", rows)
@@ -565,10 +575,10 @@ func TestAnAdminMCPTokenIsRefusedOnEveryOtherRoute(t *testing.T) {
 	for _, target := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/social/author"},
 		{http.MethodGet, "/api/v2/auth/native/devices"},
-		{http.MethodGet, "/api/v2/admin/console"},
-		{http.MethodGet, "/api/v2/admin/native_clients/administration"},
-		{http.MethodGet, "/api/v2/projects/project/default/1"},
-		{http.MethodPost, "/app/1/mcp"},
+		{http.MethodGet, "/api/v2/console/capabilities"},
+		{http.MethodGet, "/api/v2/console/native_clients/console"},
+		{http.MethodGet, "/api/v2/projects/project/default"},
+		{http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp"},
 	} {
 		for _, header := range []string{"Authorization", "X-API-Key"} {
 			value := token

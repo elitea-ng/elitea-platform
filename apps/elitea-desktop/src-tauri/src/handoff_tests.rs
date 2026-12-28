@@ -11,6 +11,7 @@
 //! with other bytes, is refused as S3 refuses it), the state's
 //! `excluded_count`, and `handoff_erased` for a release an erase beat.
 
+use crate::testutil::{guid, guid_text};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::process::Command;
@@ -19,7 +20,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_local_tools::handoff::apply::{Mode, Outcome};
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
+use elitea_object_ids::MessageId;
 use elitea_workspace_store::digest::sha256_hex;
 use elitea_workspace_store::sync::Backoff;
 use serde_json::{Value, json};
@@ -153,7 +154,7 @@ fn checksum_header(bytes: &[u8]) -> String {
 
 fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
     let mut p = platform.lock().unwrap();
-    let conv = format!("prompt_lib/1/{CONVERSATION}");
+    let conv = format!("prompt_lib/00000000-0000-0000-0000-000000000001/{CONVERSATION}");
     let path = req.path.split('?').next().unwrap_or_default().to_owned();
     let body: Value = serde_json::from_str(&req.body).unwrap_or(Value::Null);
     let state = |p: &Platform| {
@@ -228,7 +229,11 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
                                 "headers": {"Content-Type": "application/x-git-bundle", "x-amz-checksum-sha256": bound}}}),
             )
         }
-        ("GET", x) if x == format!("{PREFIX}/workspace_handoff_policy/prompt_lib/1") => {
+        ("GET", x)
+            if x == format!(
+                "{PREFIX}/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001"
+            ) =>
+        {
             match p.policy.clone() {
                 Some(policy) => Res::json(200, &policy),
                 None => Res::json(404, &json!({"error": "not_found", "message": "no route"})),
@@ -295,7 +300,11 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
             p.segment = Some((sha, len, refs.clone()));
             Res::json(200, &json!({"seq": p.seq, "refs": refs, "superseded": []}))
         }
-        ("POST", x) if x == format!("{PREFIX}/workspace_handoff_complete/prompt_lib/1/h1") => {
+        ("POST", x)
+            if x == format!(
+                "{PREFIX}/workspace_handoff_complete/prompt_lib/00000000-0000-0000-0000-000000000001/h1"
+            ) =>
+        {
             assert_eq!(
                 body["sha"].as_str(),
                 p.refs.get("refs/elitea/handoff/1").map(String::as_str)
@@ -428,9 +437,9 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
         }
         ("GET", x) if x == format!("{PREFIX}/conversation/{conv}") => Res::json(
             200,
-            &json!({"uuid": CONVERSATION, "message_groups": p.groups}),
+            &json!({"id": CONVERSATION, "message_groups": p.groups}),
         ),
-        ("GET", "/api/v2/social/author") => Res::json(200, &json!({"id": 7})),
+        ("GET", "/api/v2/social/author") => Res::json(200, &json!({"id": guid_text(7)})),
         _ => Res::json(404, &json!({"error": "not_found", "message": path})),
     }
 }
@@ -508,17 +517,21 @@ fn agent_platform(
     req: &Req,
 ) -> Res {
     let path = req.path.split('?').next().unwrap_or_default();
-    if req.method == "GET" && path == format!("{PREFIX}/conversation/prompt_lib/1/{CONVERSATION}") {
+    if req.method == "GET"
+        && path
+            == format!(
+                "{PREFIX}/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{CONVERSATION}"
+            )
+    {
         let p = platform.lock().unwrap();
         let c = convo.lock().unwrap();
         let mut groups: Vec<Value> = c.groups.iter().chain(p.groups.iter()).cloned().collect();
-        groups.sort_by_key(|g| g["id"].as_i64().unwrap_or(i64::MAX));
         let mut detail = json!({
-            "id": 42, "uuid": CONVERSATION, "message_count": groups.len(),
+            "id": CONVERSATION, "message_count": groups.len(),
             "participants": [
-                {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1},
-                 "entity_settings": {"version_id": 9}}
+                {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                 "entity_settings": {"version_id": guid_text(9)}}
             ]
         });
         if let Some(limit) = crate::d0::tests::query_of(&req.path, "messages_limit")
@@ -600,9 +613,7 @@ async fn harness_scripted(
     std::fs::write(folder.join("notes.md"), "uncommitted\n").unwrap();
     let workspaces = Arc::new(WorkspaceStore::new(app.path().to_owned()));
     let workspace_id = workspaces.add(&folder).unwrap().id;
-    workspaces
-        .bind_project(&workspace_id, ProjectId::from_i64(1))
-        .unwrap();
+    workspaces.bind_project(&workspace_id, guid(1)).unwrap();
     let policy = Arc::new(Policy(Mutex::new(
         json!({"allowed": true, "cloud_handoff": true}),
     )));
@@ -752,12 +763,12 @@ fn cloud_turns_n(h: &Harness, n: usize) -> Vec<String> {
                 format!("Done: turn {turn}."),
             )
         };
-        let id = 10 * turn as i64;
+        let id = 10 * turn as u128;
         let epoch = p.epoch;
-        p.groups.push(json!({"id": id, "uuid": format!("q{turn}"), "meta": {},
+        p.groups.push(json!({"id": guid_text(id), "meta": {},
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index),
             "message_items": [{"item_type": "text_message", "item_details": {"content": question}}]}));
-        p.groups.push(json!({"id": id + 1, "uuid": format!("a{turn}"), "reply_to_id": id,
+        p.groups.push(json!({"id": guid_text(id + 1), "reply_to_id": guid_text(id),
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index + 1),
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
             "message_items": [{"item_type": "text_message", "item_details": {"content": answer}}]}));
@@ -798,12 +809,12 @@ fn cloud_push_turn(h: &Harness, turn: usize) -> String {
         refs,
     ));
     p.objects.insert(written.sha256, written.bytes);
-    let id = 10 * turn as i64;
+    let id = 10 * turn as u128;
     let epoch = p.epoch;
-    p.groups.push(json!({"id": id, "uuid": format!("q{turn}"), "meta": {},
+    p.groups.push(json!({"id": guid_text(id), "meta": {},
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn),
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Turn {turn}, please")}}]}));
-    p.groups.push(json!({"id": id + 1, "uuid": format!("a{turn}"), "reply_to_id": id,
+    p.groups.push(json!({"id": guid_text(id + 1), "reply_to_id": guid_text(id),
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn + 1),
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Done: turn {turn}.")}}]}));
@@ -846,12 +857,12 @@ async fn the_remaining_turns_are_taken_back_after_a_partial_take_back() {
     assert_eq!(status["rest_turns"], json!(2));
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
-    let key = crate::sessions::session_key(&owner.origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&owner.origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        [20, 21, 30, 31]
+        [guid::<MessageId>(20), guid(21), guid(30), guid(31)]
     );
     // The person works on before taking back the rest.
     std::fs::write(h.folder.join("mine.txt"), "my own work\n").unwrap();
@@ -897,10 +908,10 @@ async fn the_remaining_turns_are_taken_back_after_a_partial_take_back() {
         .into_iter()
         .map(|turn| turn.turn_id)
         .collect();
-    assert_eq!(ids, ["cloud:a1", "cloud:a2", "cloud:a3"]);
+    assert_eq!(ids, [11, 21, 31].map(|n| format!("cloud:{}", guid_text(n))));
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        Vec::<i64>::new()
+        Vec::<MessageId>::new()
     );
     let status = h.host.status(CONVERSATION, None).await.unwrap();
     assert_eq!(status["sent_from_here"], json!(false), "the record is gone");
@@ -1124,7 +1135,7 @@ async fn send_take_back_import_and_undo() {
     // The cloud turn is in the thread history, with its changed files.
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
     let turns = h
         .history
@@ -1132,7 +1143,7 @@ async fn send_take_back_import_and_undo() {
         .unwrap();
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].origin, "cloud");
-    assert_eq!(turns[0].turn_id, "cloud:a1");
+    assert_eq!(turns[0].turn_id, format!("cloud:{}", guid_text(11)));
     assert_eq!(turns[0].prompt, "Make it greet the cloud");
     assert_eq!(turns[0].state, "done");
     let changes = turns[0].changes.clone().unwrap();
@@ -1264,10 +1275,10 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -1345,7 +1356,7 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();
@@ -1359,8 +1370,9 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     assert_eq!(seeds(&h), 1, "one seed from the server");
 }
 
+/// ADR-0068: the ids of a version 1 history are old numbers, so it opens empty.
 #[test]
-fn a_version_1_history_gains_the_turn_origin_column() {
+fn a_version_1_history_opens_empty() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("app");
@@ -1390,11 +1402,15 @@ fn a_version_1_history_gains_the_turn_origin_column() {
     let store = HistoryStore::open(&app).unwrap();
     let owner = Owner {
         origin: "https://x".into(),
-        user_id: 7,
+        user_id: guid(7),
     };
-    let turns = store.thread(&owner, "w", "c").unwrap();
-    assert_eq!(turns.len(), 1);
-    assert_eq!(turns[0].origin, "local");
+    assert!(store.thread(&owner, "w", "c").unwrap().is_empty());
+    drop(store);
+    let version: i64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, crate::history::SCHEMA_VERSION);
 }
 
 /// Taking back up to turn 1 of 2 imports only turn 1 into the local
@@ -1434,23 +1450,23 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
     assert_ne!(release["applied_sha"], json!(commits[1]));
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
     let turns = h
         .history
         .thread(&owner, &h.workspace_id, CONVERSATION)
         .unwrap();
-    let ids: Vec<&str> = turns.iter().map(|turn| turn.turn_id.as_str()).collect();
+    let ids: Vec<String> = turns.iter().map(|turn| turn.turn_id.clone()).collect();
     assert_eq!(
         ids,
-        ["cloud:a1"],
+        [format!("cloud:{}", guid_text(11))],
         "the answer after change 1 (no commit) and turn 2 are not local history"
     );
     // And no later seed of the agent's session holds them.
-    let key = crate::sessions::session_key(&owner.origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&owner.origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        [15, 16, 20, 21]
+        [guid::<MessageId>(15), guid(16), guid(20), guid(21)]
     );
 }
 
@@ -1459,10 +1475,15 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
 fn no_commit_turn_after_turn_one(h: &Harness) {
     let mut p = h.platform.lock().unwrap();
     let epoch = p.epoch;
-    let at = p.groups.iter().position(|g| g["uuid"] == "a1").unwrap() + 1;
-    p.groups.insert(at, json!({"id": 15, "uuid": "qx", "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
+    let at = p
+        .groups
+        .iter()
+        .position(|g| g["id"] == guid_text(11))
+        .unwrap()
+        + 1;
+    p.groups.insert(at, json!({"id": guid_text(15), "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
         "message_items": [{"item_type": "text_message", "item_details": {"content": "Just explain the plan"}}]}));
-    p.groups.insert(at + 1, json!({"id": 16, "uuid": "ax", "reply_to_id": 15, "created_at": "2026-10-15 10:01:40.000000",
+    p.groups.insert(at + 1, json!({"id": guid_text(16), "reply_to_id": guid_text(15), "created_at": "2026-10-15 10:01:40.000000",
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch},
         "message_items": [{"item_type": "text_message", "item_details": {"content": "The plan, explained."}}]}));
 }
@@ -2110,10 +2131,10 @@ async fn a_refused_partial_release_lifts_the_seed_boundary() {
     assert_eq!(applied.release_refused.as_deref(), Some("handoff_erased"));
     assert_eq!(applied.turns_not_taken, 1);
     let origin = h.platform.lock().unwrap().origin.clone();
-    let key = crate::sessions::session_key(&origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        Vec::<i64>::new()
+        Vec::<MessageId>::new()
     );
     let status = h.host.status(CONVERSATION, None).await.unwrap();
     assert_eq!(status["state"], "LOCAL");
@@ -2187,7 +2208,7 @@ async fn a_lost_begin_answer_does_not_strand_the_thread() {
     let h = harness_lossy(
         Arc::new(crate::handoff_settings::FixedEnv(Vec::new())),
         Some((
-            "/api/v2/elitea_core/workspace_handoff/prompt_lib/1/c0ffee00-0000-4000-8000-000000000001",
+            "/api/v2/elitea_core/workspace_handoff/prompt_lib/00000000-0000-0000-0000-000000000001/c0ffee00-0000-4000-8000-000000000001",
             1,
         )),
     )
@@ -2249,7 +2270,7 @@ async fn an_abandon_never_deletes_a_completed_handoff() {
     let h = harness().await;
     h.platform.lock().unwrap().state = "CLOUD_IDLE".into();
     h.platform.lock().unwrap().epoch = 3;
-    h.host.abandon(ProjectId::from_i64(1), CONVERSATION).await;
+    h.host.abandon(guid(1), CONVERSATION).await;
     assert_eq!(h.platform.lock().unwrap().deletes, 0);
 }
 
@@ -2269,10 +2290,10 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2344,9 +2365,9 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     {
         let mut p = h.platform.lock().unwrap();
         // The helper wrote cloud turn 1 (groups 10 and 11); add turn 2.
-        p.groups.push(json!({"id": 12, "uuid": "q2", "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
+        p.groups.push(json!({"id": guid_text(12), "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Now add a changelog"}}]}));
-        p.groups.push(json!({"id": 13, "uuid": "a2", "reply_to_id": 12, "created_at": "2026-10-15 10:03:00.000000",
+        p.groups.push(json!({"id": guid_text(13), "reply_to_id": guid_text(12), "created_at": "2026-10-15 10:03:00.000000",
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": 2},
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Changelog added."}}]}));
         assert!(commit.len() > 8);
@@ -2354,9 +2375,9 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     {
         let mut c = convo.lock().unwrap();
         // Their tool calls, as the trace routes hold them.
-        c.steps.push(json!({"id": 901, "message_group_id": 11, "kind": "tool_call", "tool_name": "edit_file",
+        c.steps.push(json!({"id": guid_text(901), "message_group_id": guid_text(11), "kind": "tool_call", "tool_name": "edit_file",
             "tool_inputs": {"path": "README.md"}, "tool_output": "{\"edited\":true}", "is_error": false}));
-        c.steps.push(json!({"id": 902, "message_group_id": 13, "kind": "tool_call", "tool_name": "write_file",
+        c.steps.push(json!({"id": guid_text(902), "message_group_id": guid_text(13), "kind": "tool_call", "tool_name": "write_file",
             "tool_inputs": {"path": "CHANGELOG.md"}, "tool_output": "{\"written\":true}", "is_error": false}));
     }
     h.host.reclaim(CONVERSATION, false).await.unwrap();
@@ -2374,7 +2395,7 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();
@@ -2418,7 +2439,11 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     let rows = h
         .sessions
         .store()
-        .rows(&crate::sessions::session_key(&origin, 7, CONVERSATION))
+        .rows(&crate::sessions::session_key(
+            &origin,
+            guid(7),
+            CONVERSATION,
+        ))
         .await
         .unwrap();
     assert!(
@@ -2454,10 +2479,10 @@ async fn a_partial_take_back_never_seeds_the_later_cloud_turns() {
     .await;
     let request = TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_id: json!(CONVERSATION),
-        application_id: ApplicationId::from_i64(5),
-        version_id: ApplicationVersionId::from_i64(9),
+        application_id: guid(5),
+        version_id: guid(9),
         prompt: "what did the cloud do?".to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2706,10 +2731,10 @@ async fn running_turn_in(
         .agents
         .start(TurnRequest {
             workspace_id: h.workspace_id.clone(),
-            project_id: ProjectId::from_i64(1),
+            project_id: guid(1),
             conversation_id: json!(CONVERSATION),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            application_id: guid(5),
+            version_id: guid(9),
             prompt: "keep going until it is done".into(),
             plan_mode,
             bypass: false,
@@ -2827,7 +2852,7 @@ async fn a_send_stops_the_running_turn_at_a_step_boundary_commits_it_and_continu
         .into_iter()
         .find(|r| {
             r.path.contains(&format!(
-                "/local_turn_commit/prompt_lib/1/{}",
+                "/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{}",
                 run.execution_id
             ))
         })
@@ -3350,4 +3375,39 @@ async fn a_pending_take_back_goes_on_once_reclaimed() {
     h.host.catch_up().await;
     assert_eq!(h.platform.lock().unwrap().state, "LOCAL");
     assert!(h.history.take_back_of(CONVERSATION).unwrap().is_none());
+}
+
+/// ADR-0068: a record of the previous version holds its project as a number. It names no
+/// project now, so it is dropped as if the thread had never been sent from here; a record
+/// that is just broken still fails loud.
+#[test]
+fn a_record_of_the_previous_version_is_dropped_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let records = super::Records {
+        dir: dir.path().join("threads"),
+        lock: Mutex::new(()),
+    };
+    std::fs::create_dir_all(&records.dir).unwrap();
+    let old = records.path(CONVERSATION);
+    std::fs::write(
+        &old,
+        br#"{"conversation_uuid": "c0ffee00-0000-4000-8000-000000000001", "project_id": 7}"#,
+    )
+    .unwrap();
+    assert!(records.get(CONVERSATION).unwrap().is_none());
+    assert!(!old.exists(), "the old record is removed");
+
+    std::fs::write(&old, b"not json").unwrap();
+    assert_eq!(records.get(CONVERSATION).unwrap_err().code, "storage");
+    assert!(old.exists(), "a broken file is left for the person to see");
+}
+
+#[test]
+fn only_an_id_that_is_a_guid_names_a_project() {
+    assert!(super::names_an_old_project(br#"{"project_id": 7}"#));
+    assert!(super::names_an_old_project(br#"{"project_id": "7"}"#));
+    assert!(!super::names_an_old_project(
+        format!(r#"{{"project_id": "{}"}}"#, guid_text(1)).as_bytes()
+    ));
+    assert!(!super::names_an_old_project(br#"{"other": 1}"#));
 }

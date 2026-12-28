@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const copyAgentMemoryBodyEntryIdsMax = 200;
 
 export const CopyAgentMemoryBody = zod.object({
-  source_project_id: zod.int().min(1),
-  source_application_id: zod.int().min(1),
+  source_project_id: zod.uuid(),
+  source_application_id: zod.uuid(),
   entry_ids: zod
-    .array(zod.int().min(1))
+    .array(zod.uuid())
     .max(copyAgentMemoryBodyEntryIdsMax)
     .optional(),
 });

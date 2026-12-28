@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
@@ -41,17 +42,16 @@ type conditionWaitToolkits struct {
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver
 }
 
-func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
-	if projectID <= 0 || projectID > 1<<31-1 || actorUserID <= 0 || actorUserID > 1<<31-1 || toolkitID <= 0 ||
-		toolkitID > 1<<31-1 {
+func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
+	if !projectID.Valid() || !actorUserID.Valid() || !toolkitID.Valid() {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
-	actor := int32(actorUserID)
+	actor := actorUserID
 	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, projectID, actor, toolkitID)
 	if err != nil {
 		return conditionwait.Toolkit{}, err
 	}
-	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != toolkitID {
+	if !found || toolkit.ID != toolkitID {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
 	// A resolve failure is returned as it is: a vault or database blip is
@@ -67,7 +67,7 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit credential: %w", err)
 	}
-	out := conditionwait.Toolkit{ID: toolkitID.Int64(), Type: toolkit.Type}
+	out := conditionwait.Toolkit{ID: toolkitID, Type: toolkit.Type}
 	if toolkit.Type != "github" {
 		return out, nil
 	}
@@ -84,6 +84,19 @@ func (g conditionWaitGitHub) Open(ctx context.Context, projectID objectids.Proje
 		return nil, err
 	}
 	return session, nil
+}
+
+func (g conditionWaitGitHub) OpenWithToken(ctx context.Context, projectID objectids.ProjectID, base *url.URL, repository, token string,
+	expiresAt time.Time, revoke bool) (conditionwait.Session, error) {
+	session, err := g.client.OpenWithToken(ctx, projectID, base, repository, token, expiresAt, revoke)
+	if err != nil {
+		return nil, err
+	}
+	return session, nil
+}
+
+func (g conditionWaitGitHub) RevokeToken(ctx context.Context, base *url.URL, token string, _ time.Time) {
+	g.client.RevokeToken(ctx, base, token)
 }
 
 // conditionWaitSuspensions adapts the kill switch's gate; nil checks
@@ -116,7 +129,7 @@ type externalWaitParts struct {
 func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repos.ExecutionInterruptRepository,
 	continuer agentexecutionapp.ConditionResumeContinuer, reader toolkitexecutionapp.CurrentMCPToolkitReader,
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver, gate *safety.Gate, logger *slog.Logger,
-	schedulerInstanceID string) (*externalWaitParts, error) {
+	schedulerInstanceID string, governed conditionwait.Governed) (*externalWaitParts, error) {
 	if pool == nil || interrupts == nil || continuer == nil || reader == nil || settings == nil {
 		return nil, nil
 	}
@@ -141,7 +154,7 @@ func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repo
 	}
 	service, err := conditionwait.NewService(conditionwait.Config{
 		Store: store, Poller: store, Actions: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
-		GitHub: conditionWaitGitHub{client: client}, Suspensions: conditionWaitSuspensions{gate: gate},
+		GitHub: conditionWaitGitHub{client: client}, Governed: governed, Suspensions: conditionWaitSuspensions{gate: gate},
 		Settings: platformconfig.ExternalWaitSettingsSource{Pool: pool}, Metrics: conditionwait.NewMetrics(nil),
 		Logger: logger,
 	})

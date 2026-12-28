@@ -33,7 +33,7 @@ var ErrGuardrailBlocked = errors.New("agent monitoring: the guardrail blocked th
 
 // Dimension is what the judge scores a turn on.
 type Dimension struct {
-	ID     int64
+	ID     objectids.ObjectID
 	Name   string
 	Rubric string
 }
@@ -56,7 +56,7 @@ type TurnResult struct {
 	ResponseGroupUUID  string
 	Digest             [32]byte
 	AnsweringVersionID objectids.ApplicationVersionID
-	AnsweringReleaseID int64
+	AnsweringReleaseID objectids.ReleaseID
 	Label              string
 	Status             string
 	// Reason is a registry code for Status error or skipped, else empty.
@@ -105,7 +105,7 @@ func (s *Scorer) Score(ctx context.Context, dim Dimension, turn Turn) (TurnResul
 	}
 	result.Status = StatusOK
 	result.Score = &score
-	result.DimensionScores[fmt.Sprint(dim.ID)] = score
+	result.DimensionScores[dim.ID.String()] = score
 	result.Rationale = maskRationale(rationale)
 	return result, nil
 }
@@ -144,7 +144,10 @@ func parseJudgement(answer string) (score float64, rationale string, ok bool) {
 // returns a text that never holds a value that a pass of the masker reports. A
 // text the masker cannot settle becomes the empty string: the model cannot put
 // a value into storage by repeating one that the first pass left in.
-func maskRationale(text string) string {
+func maskRationale(text string) string { return maskRationaleTo(text, MaxRationaleRunes) }
+
+// maskRationaleTo is maskRationale with its own cap.
+func maskRationaleTo(text string, limit int) string {
 	// A control character (a NUL cannot be stored in a text column) becomes a
 	// space before masking.
 	if !utf8.ValidString(text) {
@@ -160,7 +163,7 @@ func maskRationale(text string) string {
 	if !ok {
 		return ""
 	}
-	return capRunes(masked, MaxRationaleRunes)
+	return capRunes(masked, limit)
 }
 
 // capRunes cuts text to at most limit runes without leaving half a token.

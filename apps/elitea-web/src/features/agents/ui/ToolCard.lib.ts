@@ -10,7 +10,7 @@ import type { AgentToolAssociation, AgentToolAvailableToolOption } from '../lib/
 
 import type { ToolCardActionButtonConfig } from './ToolCardActionsCluster';
 import type { ToolCardContext, ToolCardDelegatedAuthProps, ToolCardDisassociateProps, ToolCardValidationProps } from './ToolCard.types';
-import type { AgentId, ProjectId, ToolkitId, VersionId } from '@elitea/client-core/ids';
+import { sameId, type AgentId, type ProjectId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `ToolCard`'s pure computation helpers, split out of `ToolCard.tsx` purely
@@ -130,7 +130,7 @@ function resolveToolFlags(tool: AgentToolAssociation, context: ToolCardContext):
   const isAgentOrPipeline = tool.type === 'application';
   return {
     isMcp: !!tool.meta?.mcp || tool.type === 'mcp' || isPrebuildMcpType(tool.type),
-    isAttachmentToolkit: !!tool.id && context.attachmentToolkitId === tool.id,
+    isAttachmentToolkit: sameId(tool.tool_id, context.attachmentToolkitId),
     isAgentOrPipeline,
     isBlockedToolkit: !isAgentOrPipeline && isToolkitTypeBlocked(tool.type, context.blockedToolkitTypes),
     hasVariables: (tool.variables?.length ?? 0) > 0,
@@ -202,7 +202,7 @@ export function buildOpenInNewTabUrl(params: {
   readonly applicationId: AgentId | undefined;
   readonly applicationVersionId: VersionId | undefined;
   readonly agentType: string | undefined;
-  /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`), not the attachment row's own `id` (issue 3390). */
+  /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`; issue 3390). */
   readonly toolId: ToolkitId | undefined;
   readonly projectId: ProjectId | undefined;
   readonly viewMode: string;

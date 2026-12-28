@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,18 +7,21 @@ import type { Project } from '@/entities/project';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
+import { remToPx, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 import { installWebStorageShim } from '@/test/webstorage';
 
 import { useSidebarCollapsedStore } from '../model/sidebarCollapsed.store';
 import { Sidebar } from '../ui/Sidebar';
+import { SidebarNavItem } from '../ui/SidebarNavItem';
 import { renderAtPath } from './testRouter';
 
 installWebStorageShim();
 
 const projects: readonly Project[] = [
-  { id: 11, name: 'Public', suspended: false },
-  { id: 2, name: 'Alpha Co', suspended: false },
+  { id: '00000011-0000-4000-8001-000000000000', name: 'Public', suspended: false },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Alpha Co', suspended: false },
 ];
 
 const viewPermissions: readonly string[] = Object.values(PERMISSION_GROUPS).flat();
@@ -28,12 +31,12 @@ beforeEach(() => {
   resetConfigForTests();
   vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
   vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '00000011-0000-4000-8001-000000000000');
   useSidebarCollapsedStore.setState({ collapsed: false });
   window.localStorage.clear();
   // The Chats list reads the project's listing.
   server.use(
-    http.get('*/social/author', () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get('*/elitea_core/folder/prompt_lib/:projectId', () => HttpResponse.json({ pinned: { conversations: [] }, folders: [], date_groups: [], total_folders: 0 })),
     http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
   );
@@ -50,7 +53,7 @@ function renderSidebar(permissions: ReadonlySet<string> = allPermissions) {
     <Sidebar
       permissions={permissions}
       projects={projects}
-      selectedProjectId="2"
+      selectedProjectId={'00000002-0000-4000-8001-000000000000'}
       onSelectProject={vi.fn()}
     />,
   );
@@ -70,15 +73,14 @@ describe('Sidebar', () => {
   });
 
   it('hides permission-gated entries when their permission is missing (SHELL-010)', async () => {
-    const user = userEvent.setup();
     await renderSidebar(new Set());
     expect(screen.queryByTestId('shell-chats-caption')).not.toBeInTheDocument();
     expect(screen.queryByText('Credentials')).not.toBeInTheDocument();
     expect(screen.queryByText('Agents')).not.toBeInTheDocument();
-    // Ungated entries still render; Skills sits in the Workshop.
+    expect(screen.queryByTestId('shell-elitea-workshop')).not.toBeInTheDocument();
+    expect(screen.queryByText('Skills')).not.toBeInTheDocument();
+    // Ungated entries still render.
     expect(screen.getByText('Applications')).toBeInTheDocument();
-    await user.click(within(screen.getByTestId('shell-elitea-workshop')).getByRole('button'));
-    expect(screen.getByText('Skills')).toBeInTheDocument();
   });
 
   it('renders the project switcher showing the selected project name', async () => {
@@ -171,24 +173,62 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('href', '/agents');
   });
 
-  it('R3: hides "Skills" when the selected project is the public project', async () => {
+  it('shows "Skills" on the public project when models.applications.skills.list is held', async () => {
     // `projects[0]` (id 11) matches `VITE_PUBLIC_PROJECT_ID=11` stubbed above.
     await renderAtPath(
       '/agents',
       <Sidebar
         permissions={allPermissions}
         projects={projects}
-        selectedProjectId="11"
+        selectedProjectId={'00000011-0000-4000-8001-000000000000'}
+        onSelectProject={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Skills')).toBeInTheDocument();
+    expect(screen.getByText('Toolkits & Indexes')).toBeInTheDocument();
+  });
+
+  it('hides "Skills" on the public project when models.applications.skills.list is missing', async () => {
+    const withoutSkills = new Set([...allPermissions].filter((permission) => permission !== PERMISSIONS.skills.list));
+    await renderAtPath(
+      '/agents',
+      <Sidebar
+        permissions={withoutSkills}
+        projects={projects}
+        selectedProjectId={'00000011-0000-4000-8001-000000000000'}
         onSelectProject={vi.fn()}
       />,
     );
     expect(screen.queryByText('Skills')).not.toBeInTheDocument();
-    // Unrelated siblings stay visible.
     expect(screen.getByText('Toolkits & Indexes')).toBeInTheDocument();
   });
 
-  it('R3: shows "Skills" when the selected project is not the public project', async () => {
+  it('keeps one step between the edge of the rail and its rows', async () => {
     await renderSidebar();
-    expect(screen.getByText('Skills')).toBeInTheDocument();
+    expect(rulesOf(screen.getByRole('navigation', { name: 'Places' }))).toContain(`padding-inline: ${spacingStep(1)};`);
+  });
+
+  it('collapsed: spaces the icons on the spacing scale and paints the current place in the text role', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const current = container.querySelector('a[href="/agents"]') as HTMLElement;
+    expect(rulesOf(current)).toContain(`padding: ${spacingStep(1)};`);
+    expect(rulesOf(current)).toMatch(/ span \{[^}]*color: var\(--el-palette-role-text\)/);
+
+    const column = current.parentElement as HTMLElement;
+    expect(getComputedStyle(column).gap).toBe(spacingStep(1));
+    expect(rulesOf(column)).toContain(`padding-block: ${spacingStep(1)}; padding-inline: ${spacingStep(2)};`);
+  });
+
+  it('collapsed: an icon is a square of one size, whatever its padding', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const icon = getComputedStyle(container.querySelector('a[href="/agents"]') as HTMLElement);
+    expect([icon.width, icon.height, icon.boxSizing]).toEqual([remToPx('2rem'), remToPx('2rem'), 'border-box']);
+  });
+
+  it('a place with its label keeps one step between the icon and the word', async () => {
+    await renderAtPath('/agents', <SidebarNavItem label="Agents" icon={<svg data-testid="glyph" />} to="/agents" selected showLabel />);
+    expect(getComputedStyle(screen.getByTestId('glyph').parentElement as HTMLElement).marginRight).toBe(spacingStep(1));
   });
 });

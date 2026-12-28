@@ -1,4 +1,4 @@
-/** Admin › Agent registry › Overview: the runtime mode of credential governance (ADR-0039 Amendment 2, issue 4133). */
+/** Console › Agent registry › Overview: the runtime mode of credential governance (ADR-0039 Amendment 2, issue 4133). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -12,7 +12,7 @@ import { recordWrites, setField, signInAs } from './__tests__/agentGovernance';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
-const BASE = '*/admin/credential_governance';
+const BASE = '*/console/credential_governance';
 const CHECKS = [
   { id: 'secret_store_ready', status: 'pass', blocking: true },
   { id: 'would_deny_recent', status: 'warning', blocking: false, count: 3 },
@@ -75,8 +75,8 @@ function serve(stateBody: Record<string, unknown>, pf: Record<string, unknown> =
       HttpResponse.json({
         would_deny: [
           {
-            project_id: 7,
-            application_version_id: 4,
+            project_id: '00000007-0000-4000-8001-000000000000',
+            application_version_id: '00000004-0000-4000-8001-000000000000',
             reasons: ['binding_not_active'],
             first_seen: '2026-12-20T00:00:00Z',
             last_seen: '2026-12-21T00:00:00Z',
@@ -113,7 +113,7 @@ describe('AdminCredentialGovernanceOverview', () => {
     expect(await screen.findByTestId('credential-governance-history-row-chg-1')).toHaveTextContent(
       'Audit only to Enforce',
     );
-    expect(await screen.findByText('Version 4, project 7')).toBeInTheDocument();
+    expect(await screen.findByText('Version 00000004…, project 00000007…')).toBeInTheDocument();
   }, 30_000);
 
   it('shows what Enforce would refuse before the person goes on, and asks for the count', async () => {

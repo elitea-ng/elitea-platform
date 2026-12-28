@@ -62,7 +62,7 @@ const publishModelGrantSQL = `
 	 WHERE c.shared = true
 	   AND c.type = ANY($1::text[])
 	   AND (COALESCE(c.elitea_title, '') = $2 OR c.data->>'name' = $2)
-	 ORDER BY c.id
+	 ORDER BY c.seq
 	 LIMIT 1`
 
 // publishModelTypes are the five configuration types that hold a model. The

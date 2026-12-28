@@ -75,7 +75,7 @@ func (c *Checker) Check(ctx context.Context, projectID objectids.ProjectID, appl
 		return fmt.Errorf("read the platform run caps: %w", err)
 	}
 	tier := agentlifecycle.TierLow
-	if projectID > 0 && applicationID > 0 {
+	if projectID.Valid() && applicationID.Valid() {
 		if tier, err = workerapprovalpolicy.ReadTier(ctx, c.tiers, projectID, applicationID); err != nil {
 			return err
 		}
@@ -85,19 +85,53 @@ func (c *Checker) Check(ctx context.Context, projectID objectids.ProjectID, appl
 
 // TierCaps answers an agent's risk tier and the platform's caps at it, for
 // the editor to show beside the author's caps (GET run_caps, issue 3137). An
-// applicationID of 0 is a new agent, whose tier is low. A cap of 0 is no cap.
+// the zero applicationID is a new agent, whose tier is low. A cap of 0 is no cap.
 func (c *Checker) TierCaps(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
 	settings, err := c.settings.Get(ctx)
 	if err != nil {
 		return "", platformconfig.TierRunCaps{}, fmt.Errorf("read the platform run caps: %w", err)
 	}
 	tier := agentlifecycle.TierLow
-	if projectID > 0 && applicationID > 0 {
+	if projectID.Valid() && applicationID.Valid() {
 		if tier, err = workerapprovalpolicy.ReadTier(ctx, c.tiers, projectID, applicationID); err != nil {
 			return "", platformconfig.TierRunCaps{}, err
 		}
 	}
 	return tier, settings.For(tier), nil
+}
+
+// CheckAtTier checks meta.run_caps against the platform's cap for a tier the
+// agent is about to take (the team import's setup step). It is Check for an
+// agent that does not exist yet, at a tier of the caller's choice.
+func (c *Checker) CheckAtTier(ctx context.Context, tier agentlifecycle.Tier, meta map[string]any) error {
+	raw, present := meta[MetaKey]
+	if !present || raw == nil {
+		return nil
+	}
+	author, invalid := AuthorCaps(raw)
+	if len(invalid) > 0 {
+		slices.Sort(invalid)
+		return &CapRaiseError{Code: CodeCapInvalid, Cap: invalid[0]}
+	}
+	settings, err := c.settings.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("read the platform run caps: %w", err)
+	}
+	return AboveTier(settings.For(tier), author, tier)
+}
+
+// CapsByTier answers the platform's caps at every tier, for the setup step to
+// show what a tier means.
+func (c *Checker) CapsByTier(ctx context.Context) (map[agentlifecycle.Tier]platformconfig.TierRunCaps, error) {
+	settings, err := c.settings.Get(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the platform run caps: %w", err)
+	}
+	out := map[agentlifecycle.Tier]platformconfig.TierRunCaps{}
+	for _, tier := range []agentlifecycle.Tier{agentlifecycle.TierLow, agentlifecycle.TierMedium, agentlifecycle.TierHigh, agentlifecycle.TierCritical} {
+		out[tier] = settings.For(tier)
+	}
+	return out, nil
 }
 
 // AboveTier answers the first author cap above the tier's cap, or nil. A

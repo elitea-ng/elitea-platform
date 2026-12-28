@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeLegacyReader answers the to_regclass probe with table (nil: absent) or
@@ -60,16 +62,15 @@ func (r *fakeRows) Close()     {}
 func (r *fakeRows) Err() error { return nil }
 func (r *fakeRows) Scan(dest ...any) error {
 	row := r.rows[r.at]
-	*(dest[0].(*int)) = row[0].(int)
-	*(dest[1].(*string)) = row[1].(string)
-	*(dest[2].(*string)) = row[2].(string)
-	*(dest[3].(*string)) = row[3].(string)
+	for i := range dest {
+		*(dest[i].(*string)) = row[i].(string)
+	}
 	return nil
 }
 
 func TestLegacyApplicationToolsSkipsATenantWithoutTheTable(t *testing.T) {
 	reader := &fakeLegacyReader{}
-	tools, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", nil)
+	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", nil)
 	if err != nil || tools != nil {
 		t.Fatalf("absent table: got %v, %v; want no rows and no error", tools, err)
 	}
@@ -79,30 +80,37 @@ func TestLegacyApplicationToolsSkipsATenantWithoutTheTable(t *testing.T) {
 }
 
 func TestLegacyApplicationToolsFailedReadIsAnError(t *testing.T) {
-	table := `"p_1".application_tools`
+	table := `"p_00000000000000000000000000000001".application_tools`
 	reader := &fakeLegacyReader{table: &table, queryErr: errors.New("permission denied")}
-	if _, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", nil); err == nil {
+	if _, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", nil); err == nil {
 		t.Fatal("a failed read on a legacy tenant returned no error; it would shorten the tools list silently")
 	}
 	probe := &fakeLegacyReader{probeErr: errors.New("connection reset")}
-	if _, err := legacyApplicationTools(context.Background(), probe, `"p_1"`, "7", nil); err == nil {
+	if _, err := legacyApplicationTools(context.Background(), probe, `"p_00000000000000000000000000000001"`, "7", nil); err == nil {
 		t.Fatal("a failed probe returned no error")
 	}
 }
 
 func TestLegacyApplicationToolsReadsAndStampsTheRows(t *testing.T) {
-	table := `"p_1".application_tools`
-	reader := &fakeLegacyReader{table: &table, rows: [][]any{{3, "child", "application", `{"application_id": 9}`}}}
-	tools, err := legacyApplicationTools(context.Background(), reader, `"p_1"`, "7", map[string]any{"author_id": "5", "project_id": 1})
+	table := `"p_00000000000000000000000000000001".application_tools`
+	reader := &fakeLegacyReader{table: &table, rows: [][]any{
+		{"1", "child", "application", `{"application_id": "00000000-0000-4000-8000-000000000009"}`},
+		{"2", "no agent", "application", `{"application_id": 9}`},
+		{"3", "older", "mcp", `{"url": "https://older.example.test/mcp"}`},
+	}}
+	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", map[string]any{"author_id": "00000000-0000-0000-0000-000000000005", "project_id": 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools) != 1 {
-		t.Fatalf("got %d tools, want 1", len(tools))
+	if len(tools) != 2 {
+		t.Fatalf("got %d tools, want 2: a sub-agent row that names no agent points at nothing", len(tools))
+	}
+	if other, ok := objectids.Param[objectids.ObjectID](tools[1]["id"].(string)); !ok || !other.Valid() || tools[1]["name"] != "older" {
+		t.Fatalf("a row of another type is shown under an id of its own: %#v", tools[1])
 	}
 	tool := tools[0]
 	settings, _ := tool["settings"].(map[string]any)
-	if tool["id"] != 3 || tool["name"] != "child" || tool["type"] != "application" || tool["author_id"] != "5" || tool["project_id"] != 1 || settings["application_id"] != float64(9) {
+	if tool["id"] != "00000000-0000-4000-8000-000000000009" || tool["name"] != "child" || tool["type"] != "application" || tool["author_id"] != "00000000-0000-0000-0000-000000000005" || tool["project_id"] != 1 || settings["application_id"] != tool["id"] {
 		t.Fatalf("tool = %#v", tool)
 	}
 }

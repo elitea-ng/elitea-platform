@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const ToolkitImportMatch = zod.object({
-  id: zod.string(),
+  id: zod.uuid(),
   name: zod.string(),
   type: zod.string(),
   created_at: zod.iso.datetime({ offset: true }),

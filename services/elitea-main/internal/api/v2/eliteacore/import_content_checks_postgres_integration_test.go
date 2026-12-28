@@ -47,7 +47,7 @@ func TestImportRefusesAnInvalidCitationsSetting(t *testing.T) {
 			t.Errorf("%s: status %d body %s, want the 422 import refusal", name, recorder.Code, recorder.Body)
 		}
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 0 {
 		t.Errorf("applications rows = %d, want 0: a refused agent must write nothing", count)
 	}
 }
@@ -82,7 +82,7 @@ func TestForkRefusesAnInvalidCitationsSetting(t *testing.T) {
 	if len(answer.Errors.Agents) != 1 || !strings.Contains(answer.Errors.Agents[0].Msg, "meta.citations") {
 		t.Fatalf("errors.agents = %+v, want the citations refusal", answer.Errors.Agents)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 0 {
 		t.Errorf("applications rows = %d, want 0", count)
 	}
 }

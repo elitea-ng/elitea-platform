@@ -75,7 +75,7 @@ afterEach(() => {
 
 async function openGallery(initialTab: 'agents' | 'teams' = 'agents') {
   const user = userEvent.setup();
-  renderWithQueryAndTheme(<BlueprintGalleryButton projectId="7" initialTab={initialTab} testIdPrefix="agents" onAgentCreated={vi.fn()} />);
+  renderWithQueryAndTheme(<BlueprintGalleryButton projectId={'00000007-0000-4000-8001-000000000000'} initialTab={initialTab} testIdPrefix="agents" onAgentCreated={vi.fn()} />);
   await user.click(screen.getByTestId('agents-blueprints-open'));
   return user;
 }

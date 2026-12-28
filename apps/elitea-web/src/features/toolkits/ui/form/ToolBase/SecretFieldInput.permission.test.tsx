@@ -81,7 +81,7 @@ async function openPicker(): Promise<string[]> {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
-  writePersistedProject({ id: 'proj-1', name: 'Acme' });
+  writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Acme' });
 });
 
 afterEach(() => {

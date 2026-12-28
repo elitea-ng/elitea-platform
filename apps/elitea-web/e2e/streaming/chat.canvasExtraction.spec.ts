@@ -45,8 +45,8 @@ import type { Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { describeRefusal, expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -64,7 +64,7 @@ const TAIL_MARKER = 'TAILTEXT';
 
 /** One message group's items, as the per-message read serves them. */
 interface MessageItem {
-  readonly id: number;
+  readonly id: string;
   readonly itemType: string;
   readonly details: Record<string, unknown>;
 }
@@ -93,7 +93,7 @@ async function readMessageItems(
     message_items?: readonly { id?: unknown; item_type?: unknown; item_details?: unknown }[];
   };
   return (body.message_items ?? []).map((item) => ({
-    id: Number(item.id ?? 0),
+    id: String(item.id ?? ''),
     itemType: typeof item.item_type === 'string' ? item.item_type : '',
     details:
       typeof item.item_details === 'object' && item.item_details !== null
@@ -159,7 +159,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);
@@ -177,7 +177,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
     const groups = await readStoredMessageGroups(page, projectId, conversationId);
     const answer = groups.at(-1);
     expect(answer, 'the completed turn stores the question and its answer').toBeDefined();
-    const groupUuid = answer?.uuid ?? '';
+    const groupUuid = answer?.id ?? '';
     expect(groupUuid, 'the per-message read addresses a group by uuid').not.toBe('');
 
     const before = await readMessageItems(page, projectId, groupUuid);
@@ -199,7 +199,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
 
     const inverted = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: before[0]?.id,
         name: 'Inverted selection',
         canvas_type: 'code',
@@ -216,7 +216,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
     // ── 1. the middle slice: one message becomes text / canvas / text ────
     const split = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: before[0]?.id,
         name: 'Edit code',
         canvas_type: 'code',
@@ -255,7 +255,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
 
     const whole = await page.request.post(canvasesURL, {
       data: {
-        message_group_id: Number(answer?.id),
+        message_group_id: answer?.id,
         message_item_id: head?.id,
         name: 'Whole item',
         canvas_type: 'code',

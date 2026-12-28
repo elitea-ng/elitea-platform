@@ -67,6 +67,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // SealedSignInPath is the page's route, GET to render and POST to submit:
@@ -76,7 +77,7 @@ const SealedSignInPath = adminaccess.SealedSignInRoute
 
 // SealedLandingPath is where a successful sign-in sends the browser: the
 // administration console, the only surface the sealed cookie is read on.
-const SealedLandingPath = "/admin/app/"
+const SealedLandingPath = consoleaddr.UIBase + "/"
 
 // DefaultSealedConcurrentChecks bounds the Argon2id comparisons (64 MiB each)
 // one replica runs at once.

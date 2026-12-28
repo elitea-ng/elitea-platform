@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,6 +16,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
 
 var schemaFiles = []string{
@@ -63,6 +65,10 @@ func newAuthStatePool(t *testing.T, files []string) *pgxpool.Pool {
 		if _, err := pool.Exec(ctx, string(raw)); err != nil {
 			t.Fatalf("apply %s: %v", file, err)
 		}
+	}
+	// The scheduler runs only on the converted catalog.
+	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
@@ -115,13 +121,13 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 	for index, expiresAt := range []time.Time{pastBrowser, insideBrowser, live} {
 		exec(`INSERT INTO elitea_auth.browser_sessions
 		          (id, user_id, provider, expires_at, idle_timeout_seconds)
-		      VALUES ($1, 1, 'oidc', $2, 0)`, opaqueID(index), expiresAt)
+		      VALUES ($1, '00000000-0000-0000-0000-000000000001', 'oidc', $2, 0)`, opaqueID(index), expiresAt)
 	}
 	// A revoked session past its deadline goes too: revocation does not keep
 	// a row beyond the grace.
 	exec(`INSERT INTO elitea_auth.browser_sessions
 	          (id, user_id, provider, expires_at, idle_timeout_seconds, revoked_at)
-	      VALUES ($1, 1, 'saml', $2, 0, $3)`, opaqueID(9), pastBrowser, pastBrowser.Add(-time.Hour))
+	      VALUES ($1, '00000000-0000-0000-0000-000000000001', 'saml', $2, 0, $3)`, opaqueID(9), pastBrowser, pastBrowser.Add(-time.Hour))
 
 	sweeper, err := New(pool, func(context.Context) bool { return false }, Config{}, nil)
 	if err != nil {
@@ -212,7 +218,7 @@ func TestSweepSkipsTablesTheDatabaseDoesNotHaveYet(t *testing.T) {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 1, 'oidc', now() - interval '2 days', 0)`, opaqueID(1)); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000001', 'oidc', now() - interval '2 days', 0)`, opaqueID(1)); err != nil {
 		t.Fatal(err)
 	}
 	sweeper, err := New(pool, func(context.Context) bool { return false }, Config{}, nil)
@@ -245,12 +251,12 @@ func TestSweepKeepsFormRowsThatOweAnAuditEvent(t *testing.T) {
 		endMark    bool
 		deleteable bool
 	}{
-		{user: nil, deleteable: true},                                                   // pre-login
-		{user: int64(7), deleteable: false},                                             // start and end owed
-		{user: int64(7), startMark: true, deleteable: false},                            // expiry not yet stamped
-		{user: int64(7), ended: true, startMark: true, deleteable: false},               // end owed
-		{user: int64(7), ended: true, endMark: true, deleteable: false},                 // start owed
-		{user: int64(7), ended: true, startMark: true, endMark: true, deleteable: true}, // fully recorded
+		{user: nil, deleteable: true},                                                                            // pre-login
+		{user: objectids.UserIDFromTestNumber(7), deleteable: false},                                             // start and end owed
+		{user: objectids.UserIDFromTestNumber(7), startMark: true, deleteable: false},                            // expiry not yet stamped
+		{user: objectids.UserIDFromTestNumber(7), ended: true, startMark: true, deleteable: false},               // end owed
+		{user: objectids.UserIDFromTestNumber(7), ended: true, endMark: true, deleteable: false},                 // start owed
+		{user: objectids.UserIDFromTestNumber(7), ended: true, startMark: true, endMark: true, deleteable: true}, // fully recorded
 	}
 	for index, row := range rows {
 		if _, err := pool.Exec(ctx, `
@@ -315,14 +321,14 @@ func TestSweepDeletesFormRowsOfADatabaseWithoutTheMarks(t *testing.T) {
 	}
 }
 
-// purposeTokenTable is auth_core__token as elitea-main's baseline declares
+// purposeTokenTable is auth_core__token as the converted database has
 // the columns this step reads; shared 0375 adds purpose to it.
 const purposeTokenTable = `
 CREATE TABLE public.auth_core__token (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     uuid varchar(36) UNIQUE,
     expires timestamp without time zone,
-    user_id integer,
+    user_id uuid,
     name text,
     secret_hash bytea
 );`
@@ -343,7 +349,7 @@ func TestSweepDeletesExpiredPurposeTokensOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-VALUES ('before-0375', now() - interval '30 days', 1, 'old')`); err != nil {
+VALUES ('before-0375', now() - interval '30 days', '00000000-0000-0000-0000-000000000001', 'old')`); err != nil {
 		t.Fatal(err)
 	}
 	stats, err := sweeper.Sweep(ctx)
@@ -357,15 +363,15 @@ VALUES ('before-0375', now() - interval '30 days', 1, 'old')`); err != nil {
 	for _, statement := range []string{
 		`ALTER TABLE public.auth_core__token ADD COLUMN purpose text`,
 		`CREATE SCHEMA elitea_identity`,
-		`CREATE TABLE elitea_identity.token_project_binding (token_id integer PRIMARY KEY, project_id integer)`,
+		`CREATE TABLE elitea_identity.token_project_binding (token_id uuid PRIMARY KEY, project_id uuid)`,
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose) VALUES
-		    ('run-expired',    now() - interval '2 days', 1, 'Platform: run', '\x00', 'run'),
-		    ('callback-old',   now() - interval '3 days', 1, 'x callback (project 7)', '\x00', 'callback'),
-		    ('run-in-grace',   now() - interval '1 hour', 1, 'Platform: run', '\x00', 'run'),
-		    ('run-live',       now() + interval '1 hour', 1, 'Platform: run', '\x00', 'run'),
-		    ('person-expired', now() - interval '30 days', 1, 'mine', '\x00', NULL)`,
+		    ('run-expired',    now() - interval '2 days', '00000000-0000-0000-0000-000000000001', 'Platform: run', '\x00', 'run'),
+		    ('callback-old',   now() - interval '3 days', '00000000-0000-0000-0000-000000000001', 'x callback (project 7)', '\x00', 'callback'),
+		    ('run-in-grace',   now() - interval '1 hour', '00000000-0000-0000-0000-000000000001', 'Platform: run', '\x00', 'run'),
+		    ('run-live',       now() + interval '1 hour', '00000000-0000-0000-0000-000000000001', 'Platform: run', '\x00', 'run'),
+		    ('person-expired', now() - interval '30 days', '00000000-0000-0000-0000-000000000001', 'mine', '\x00', NULL)`,
 		`INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-		    SELECT id, 7 FROM public.auth_core__token WHERE uuid IN ('callback-old', 'run-live')`,
+		    SELECT id, '00000000-0000-0000-0000-000000000007'::uuid FROM public.auth_core__token WHERE uuid IN ('callback-old', 'run-live')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)

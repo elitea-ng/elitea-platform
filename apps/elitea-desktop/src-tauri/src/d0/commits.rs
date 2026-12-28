@@ -8,11 +8,11 @@
 //! (idempotent on both; `409 local_turn_already_committed` is a success);
 //! a refusal that a retry cannot change is not retried.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use elitea_object_ids::ProjectId;
 use futures::future::BoxFuture;
 use tokio::sync::{mpsc, watch};
 

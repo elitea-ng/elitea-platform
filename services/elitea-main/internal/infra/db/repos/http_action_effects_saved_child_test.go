@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -65,6 +66,10 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 		return valuesRow{values: []any{thread}}
 	case strings.Contains(query, "FROM elitea_runtime.http_action_rules"):
 		now := time.Now()
+		var configurationID any
+		if m.rule.ConfigurationID != nil {
+			configurationID = *m.rule.ConfigurationID
+		}
 		return valuesRow{values: []any{
 			m.rule.ID,
 			m.rule.ProjectID,
@@ -74,7 +79,7 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 			m.rule.PathTemplate,
 			m.rule.Method,
 			m.rule.QueryNames,
-			m.rule.ConfigurationID,
+			configurationID,
 			m.rule.Toolkit,
 			m.rule.Tool,
 			m.rule.OutputBucket,
@@ -137,12 +142,12 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = storage.FreezeHTTPChildVersion(11, 12, raw)
+	raw, err = storage.FreezeHTTPChildVersion(g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := scope.FrozenDefinitionDigest(7, 11, 12, raw)
-	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, raw)
+	full := scope.FrozenDefinitionDigest(g7Project(7), g7App(11), g7Version(12), raw)
+	srcWire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +160,9 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   g7Project(7),
+		ProjectionProjectID: g7Project(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
@@ -174,12 +179,12 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-0"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: full},
+		Selected: scope.SavedSelector{ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: full},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               "m1:item-0",
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          g7App(11),
+			VersionID:              g7Version(12),
 			FrozenDefinitionSHA256: full,
 			YAMLSHA256:             scope.Digest([]byte(childYAML)),
 			AllowedNodeIDs:         []string{"worker"},
@@ -198,16 +203,16 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   g7Project(7),
+		ProjectionProjectID: g7Project(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Parent:              &parentRef,
 		Family: scope.OriginalFamily{
 			Kind:                   "agent_native",
 			ParentThreadID:         "m1:item-0",
 			ChildThreadID:          leafThread,
-			NodeID:                 storage.SavedApplicationCallName(11, 12),
+			NodeID:                 storage.SavedApplicationCallName(g7App(11), g7Version(12)),
 			Ordinal:                1,
 			OriginalInvocationID:   "inv-1",
 			OriginalCallID:         "call-1",
@@ -217,12 +222,12 @@ nodes:
 			CatalogSHA256:          scope.Digest([]byte("cat")),
 			AdmittedThreads:        []string{leafThread},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: full},
+		Selected: scope.SavedSelector{ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: full},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               leafThread,
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          g7App(11),
+			VersionID:              g7Version(12),
 			FrozenDefinitionSHA256: full,
 			YAMLSHA256:             scope.Digest([]byte(childYAML)),
 			AllowedNodeIDs:         []string{"send"},
@@ -234,7 +239,7 @@ nodes:
 	leafWire.Canonicalize()
 	leafRef := leafWire.Reference()
 
-	snap, err := app.FreezeSnapshot(11, 12, childYAML)
+	snap, err := app.FreezeSnapshot(g7App(11), g7Version(12), childYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,8 +262,8 @@ nodes:
 		t.Fatal(err)
 	}
 	rule := app.Rule{
-		ID:           5,
-		ProjectID:    7,
+		ID:           objectids.ObjectIDFromTestNumber(5),
+		ProjectID:    g7Project(7),
 		Revision:     1,
 		Name:         "items.create",
 		Origin:       "https://api.example.com",
@@ -269,10 +274,10 @@ nodes:
 		OutputBucket: "outputs",
 		Replay:       app.ReplayNever,
 		Enabled:      true,
-		UpdatedBy:    9,
+		UpdatedBy:    objectids.UserIDFromTestNumber(9),
 	}
 	rule.Normalize()
-	tpl, err := snap.Verify(11, 12, childYAML, inv)
+	tpl, err := snap.Verify(g7App(11), g7Version(12), childYAML, inv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,8 +288,8 @@ nodes:
 	admitted := app.Admission{
 		ExecutionID:      execID,
 		Generation:       1,
-		ProjectID:        7,
-		ActorID:          9,
+		ProjectID:        g7Project(7),
+		ActorID:          objectids.UserIDFromTestNumber(9),
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,
 		SavedChildScope:  inv.ScopeRef,

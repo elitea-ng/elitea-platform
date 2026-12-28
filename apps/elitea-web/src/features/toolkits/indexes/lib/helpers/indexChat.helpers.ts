@@ -50,7 +50,6 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 interface MockToolkitIndexConversation {
   id: string;
-  uuid: string;
   participants: ReadonlyArray<{
     id: string;
     entity_name: string;
@@ -63,7 +62,6 @@ interface MockToolkitIndexConversation {
 export function getMockToolkitIndexConversation(chatHistory: readonly IndexChatMessage[]): MockToolkitIndexConversation {
   return {
     id: 'toolkit-test',
-    uuid: 'toolkit-test-uuid',
     participants: [
       {
         id: 'user',
@@ -130,7 +128,7 @@ export interface GenerateIndexDataPayloadParams {
   values: {
     type?: string;
     toolkit_name?: string;
-    id?: string | number;
+    id?: string;
     settings?: Record<string, unknown>;
   };
   toolInputVariables: unknown;

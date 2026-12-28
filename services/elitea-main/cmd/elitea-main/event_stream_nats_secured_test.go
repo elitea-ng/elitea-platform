@@ -55,7 +55,7 @@ func TestSecuredLiveUpdatePlaneRunsOnTheChartsPermissions(t *testing.T) {
 
 	// Presence: write on one replica, read on the other (the watcher), remove.
 	key := "canvas:prompt_lib:42:1"
-	ada := v2canvaspresence.Editor{UserID: "1", UserName: "ada"}
+	ada := v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}
 	if err := replicas[0].Touch(ctx, key, ada, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("Touch: %v", err)
 	}

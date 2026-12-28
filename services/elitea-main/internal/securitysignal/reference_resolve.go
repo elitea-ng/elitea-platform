@@ -43,10 +43,10 @@ func (s ReferencedSignal) Carries(ref EvidenceReference) bool {
 		s.StepRef == ref.StepID.String()+":"+ref.Side
 }
 
-const referencedSignalSQL = `
-SELECT id, event_id::text, project_id, signal_type, canonical
-  FROM elitea_runtime.security_signals
- WHERE id = $1 AND signal_type <> 'chain.epoch_link'`
+var referencedSignalSQL = `
+SELECT s.id, s.event_id::text, ` + RowProjectSQL("s") + `, s.signal_type, s.canonical
+  FROM elitea_runtime.security_signals AS s
+ WHERE s.id = $1 AND s.signal_type <> 'chain.epoch_link'`
 
 // ReadReferencedSignal reads ledger row id. It does no access check: the
 // caller checks the partition and the caller's view.
@@ -83,9 +83,9 @@ const TypeEvidenceRead = "access.evidence_read"
 // central read by userID of a signal of projectID, with the reason code the
 // reader stated as its one label. It holds no step id, no run id and no
 // text.
-func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID int64, reasonCode string) Input {
+func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID objectids.UserID, reasonCode string) Input {
 	in := Input{
-		EventID: eventID, Time: at.UTC(), ProjectID: max(projectID, 0), Type: TypeEvidenceRead, Disposition: DispositionObserved,
+		EventID: eventID, Time: at.UTC(), ProjectID: projectID, Type: TypeEvidenceRead, Disposition: DispositionObserved,
 		Actor:  InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Labels: []string{LabelReason + reasonCode},
 	}

@@ -43,8 +43,8 @@
 import * as zod from "zod";
 
 export const CredentialReferenceAttachment = zod.object({
-  project_id: zod.int(),
-  toolkit_id: zod.int(),
+  project_id: zod.uuid(),
+  toolkit_id: zod.uuid(),
   field: zod
     .string()
     .describe("The settings field that holds the configuration reference."),

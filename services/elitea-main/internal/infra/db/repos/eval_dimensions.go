@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,7 +32,6 @@ func NewEvalDimensionsRepo(pool *pgxpool.Pool) *EvalDimensionsRepo {
 // step.
 const dimensionColumns = `
 	id::text,
-	COALESCE(uuid::text, ''),
 	name,
 	COALESCE(description, ''),
 	tier,
@@ -48,6 +46,7 @@ const dimensionColumns = `
 	COALESCE(default_target_operator, ''),
 	COALESCE(code, ''),
 	COALESCE(return_contract, ''),
+	COALESCE(path_rule, ''),
 	created_at,
 	updated_at`
 
@@ -56,7 +55,6 @@ func scanDimension(row pgx.Row) (evaluation.Dimension, error) {
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&d.ID,
-		&d.UUID,
 		&d.Name,
 		&d.Description,
 		&d.Tier,
@@ -71,6 +69,7 @@ func scanDimension(row pgx.Row) (evaluation.Dimension, error) {
 		&d.DefaultTargetOperator,
 		&d.Code,
 		&d.ReturnContract,
+		&d.PathRule,
 		&createdAt,
 		&updatedAt,
 	)
@@ -111,8 +110,8 @@ func (r *EvalDimensionsRepo) List(
 		FROM %s.eval_dimensions
 		WHERE tier = $1
 		   OR ($2::boolean AND tier = $3)
-		   OR (tier = $4 AND application_id IS NOT NULL AND application_id = $5::int)
-		ORDER BY name ASC, id ASC`, dimensionColumns, s)
+		   OR (tier = $4 AND application_id IS NOT NULL AND application_id = $5::uuid)
+		ORDER BY name ASC, created_at ASC, id ASC`, dimensionColumns, s)
 
 	rows, err := r.pool.Query(ctx, q,
 		evaluation.TierProject,
@@ -161,7 +160,7 @@ func (r *EvalDimensionsRepo) Create(
 			scale_type, scale_min, scale_max, polarity, default_weight,
 			default_target, default_target_operator, code, return_contract
 		) VALUES (
-			$1, NULLIF($2, ''), $3, $4::int, $5::text[],
+			$1, NULLIF($2, ''), $3, $4::uuid, $5::text[],
 			$6, $7, $8, $9, $10,
 			$11, NULLIF($12, ''), NULLIF($13, ''), NULLIF($14, '')
 		)
@@ -212,9 +211,9 @@ func (r *EvalDimensionsRepo) Update(
 	if err != nil {
 		return evaluation.Dimension{}, err
 	}
-	id, err := strconv.Atoi(dimensionID)
+	id, err := parseEvalID(dimensionID, "dimension")
 	if err != nil {
-		return evaluation.Dimension{}, apierr.BadRequest("dimension id must be an integer")
+		return evaluation.Dimension{}, err
 	}
 
 	var updated evaluation.Dimension
@@ -293,9 +292,9 @@ func (r *EvalDimensionsRepo) Delete(ctx context.Context, projectID, dimensionID 
 	if err != nil {
 		return err
 	}
-	id, err := strconv.Atoi(dimensionID)
+	id, err := parseEvalID(dimensionID, "dimension")
 	if err != nil {
-		return apierr.BadRequest("dimension id must be an integer")
+		return err
 	}
 
 	tag, err := r.pool.Exec(ctx, fmt.Sprintf(

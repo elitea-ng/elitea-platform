@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -58,7 +59,7 @@ func (s *fakeSealedStore) LookupSealed(_ context.Context, selector string) (admi
 	}
 	return adminaccess.NewSealedCandidate(adminaccess.SealedCredential{
 		ID: uuid.MustParse("11111111-1111-4111-8111-111111111111"), Selector: testSealedSelector,
-		Level: adminaccess.ElevationLevelAdmin, UserID: 7, Split: s.split,
+		Level: adminaccess.ElevationLevelAdmin, UserID: objectids.UserIDFromTestNumber(7), Split: s.split,
 		IssuedAt: testSealedNow.Add(-time.Hour), ExpiresAt: testSealedNow.Add(24 * time.Hour),
 	}, s.reserved, "digest:"+testSealedVerifier), nil
 }
@@ -72,7 +73,7 @@ func (s *fakeSealedStore) SignInSealed(_ context.Context, signIn SealedSignIn) (
 	}
 	return browsersession.SealedSession{
 		CookieValue: "sealed-cookie",
-		Elevation:   adminaccess.ElevationRecord{ID: uuid.New(), UserID: 7, ExpiresAt: signIn.At.Add(time.Hour)},
+		Elevation:   adminaccess.ElevationRecord{ID: uuid.New(), UserID: objectids.UserIDFromTestNumber(7), ExpiresAt: signIn.At.Add(time.Hour)},
 	}, nil
 }
 

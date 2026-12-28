@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,12 +30,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
+	databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 	// fixtureRule groups access.authz_denied by the person; three distinct
 	// signals fire it.
 	fixtureRule      = "derived.test_response_probe"
@@ -50,11 +50,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -62,7 +57,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -210,9 +205,9 @@ func newFixture(t *testing.T) *fixture {
 }
 
 // user makes one account and answers its id.
-func (f *fixture) user(email string) int64 {
+func (f *fixture) user(email string) objectids.UserID {
 	f.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, NULL) RETURNING id`, email).Scan(&id); err != nil {
 		f.t.Fatal(err)
@@ -232,10 +227,10 @@ ON CONFLICT (rule_id) DO UPDATE SET responses = EXCLUDED.responses`, fixtureRule
 
 // denied ingests one access.authz_denied of userID with origin, and
 // answers its event id.
-func (f *fixture) denied(userID int64, origin, route string) string {
+func (f *fixture) denied(userID objectids.UserID, origin, route string) string {
 	f.t.Helper()
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: 7,
+		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Type:  securitysignal.TypeAuthzDenied, Disposition: securitysignal.DispositionRejected,
 		API: route, Origin: origin,
@@ -255,7 +250,7 @@ func (f *fixture) denied(userID int64, origin, route string) string {
 
 // fire ingests threshold signals of userID with the given origins; the
 // last one fires the rule.
-func (f *fixture) fire(userID int64, origins ...string) {
+func (f *fixture) fire(userID objectids.UserID, origins ...string) {
 	f.t.Helper()
 	for i, origin := range origins {
 		f.denied(userID, origin, fmt.Sprintf("/api/v2/route_%d", i))
@@ -312,9 +307,9 @@ func (f *fixture) responses() []response.View {
 }
 
 // governanceRows counts the governance entries that name userID.
-func (f *fixture) governanceRows(userID int64) int {
+func (f *fixture) governanceRows(userID objectids.UserID) int {
 	return f.count(`SELECT count(*) FROM gateway.governance_config
-	                 WHERE type = 'rate_limit' AND data->'scope'->'user_ids' @> to_jsonb(ARRAY[$1::bigint])`, userID)
+	                 WHERE type = 'rate_limit' AND data->'scope'->'user_ids' @> to_jsonb(ARRAY[$1::uuid])`, userID)
 }
 
 // restrictionSignals counts the resource.user_restricted signals by

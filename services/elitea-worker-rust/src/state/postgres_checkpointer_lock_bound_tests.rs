@@ -1,6 +1,7 @@
 //! A graph checkpoint write behind a stalled writer-row holder fails readably
 //! within the shared lock bound instead of waiting forever.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,19 +21,11 @@ use crate::state::postgres_session_tests::IsolatedPostgres;
 /// lock-timeout assertions below).
 const LOCK_WAIT_CLOCK_SKEW: Duration = Duration::from_millis(50);
 
-const CHECKPOINT_MIGRATION: &str = concat!(
-    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
-    "\n",
-    include_str!(
-        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
-    ),
-);
-
 fn authority() -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        1,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(1),
         APPLICATION_CAPABILITY_ID,
         [0x42; 32],
         "thread-1".to_owned(),
@@ -71,10 +64,7 @@ async fn checkpoint_write_behind_a_stalled_writer_fails_typed_within_the_lock_bo
         return;
     };
     let database = IsolatedPostgres::create(&url).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&database.pool)
-        .await
-        .expect("apply checkpoint migration");
+    crate::test_agentstate::install_session_state(&database.pool).await;
     // Its own pool with a generous acquire bound: under a loaded suite a pool
     // timeout must not stand in for the lock timeout this test is about.
     let pool = crate::test_pg::pool_options()

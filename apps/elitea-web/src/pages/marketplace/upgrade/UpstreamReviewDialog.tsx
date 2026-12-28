@@ -46,7 +46,7 @@ import {
   type FieldPick,
   type FieldPicks,
 } from './upgradeModel';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface UpstreamReviewDialogProps {
   readonly open: boolean;
@@ -317,14 +317,14 @@ export function UpstreamReviewDialog({
     retry: false,
     queryFn: async ({ signal }) =>
       unwrapBody(
-        await getMarketplaceUpstreamReview(projectId ?? '', wireId(applicationId), undefined, { signal }),
+        await getMarketplaceUpstreamReview(projectId ?? '', applicationId, undefined, { signal }),
       ) as MarketplaceUpstreamReview,
   });
   const loaded = review.data;
   const merge = useMutation({
     mutationFn: async () => {
       if (loaded === undefined) throw new Error('The review did not load');
-      const response = await proposeMarketplaceUpstreamMerge(projectId ?? '', wireId(applicationId), {
+      const response = await proposeMarketplaceUpstreamMerge(projectId ?? '', applicationId, {
         version_id: loaded.theirs.id,
         resolutions: resolutionsOf(loaded, picks),
       });

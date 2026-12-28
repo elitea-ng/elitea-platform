@@ -48,7 +48,7 @@ func NewExecutionChildScopesRepository(pool *pgxpool.Pool, catalog storage.Saved
 	return &ExecutionChildScopesRepository{store, catalog, purposes}, nil
 }
 
-const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor_id::bigint,j.tenant_id,j.projection_project_id,c.claim_id,c.lease_epoch,o.deadline
+const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor_id::uuid,j.tenant_id,j.projection_project_id,c.claim_id,c.lease_epoch,o.deadline
  FROM elitea_runtime.execution_jobs j
  JOIN elitea_runtime.execution_claims c USING(execution_id,generation)
  JOIN elitea_runtime.agent_execution_jobs a USING(execution_id,generation)
@@ -94,7 +94,7 @@ func readSavedChildClaim(ctx context.Context, tx sqlExecutor, claim storage.Cont
 	if err := tx.QueryRow(ctx, savedChildClaimSQL, claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken).Scan(&original.Payload, &original.ProjectID, &original.ActorID, &original.TenantID, &original.ProjectionProjectID, &original.ClaimID, &original.LeaseEpoch, &original.Deadline); err != nil {
 		return storage.HTTPActionInput{}, classifyScopeQueryErr(err)
 	}
-	if original.ProjectID <= 0 || original.ActorID <= 0 || original.TenantID == "" || len(original.Payload) == 0 || len(original.Payload) > 8388608 {
+	if !original.ProjectID.Valid() || !original.ActorID.Valid() || original.TenantID == "" || len(original.Payload) == 0 || len(original.Payload) > 8388608 {
 		return storage.HTTPActionInput{}, scope.ErrDenied
 	}
 	return original, nil
@@ -108,7 +108,7 @@ func (repo *ExecutionChildScopesRepository) originalSavedChildRoot(ctx context.C
 	if err != nil {
 		return scope.OwningDefinition{}, err
 	}
-	return scope.OwningDefinition{ExecutionID: claim.ExecutionID, Generation: claim.Generation, SourceReference: &source.Reference, OriginalSource: &source, ThreadID: httpapp.RootGraphThread(original.TenantID, original.ProjectID.Int64(), original.ProjectionProjectID.Int64(), input.GetThreadId()), TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), ApplicationID: source.Reference.ApplicationID, VersionID: source.Reference.VersionID, FrozenDefinitionSHA256: source.Reference.SourceDefinitionSHA256, YAMLSHA256: source.Reference.YAMLSHA256, Instructions: source.Instructions, PreRedemptionVersion: bytes.Clone(source.PreRedemptionVersion)}, nil
+	return scope.OwningDefinition{ExecutionID: claim.ExecutionID, Generation: claim.Generation, SourceReference: &source.Reference, OriginalSource: &source, ThreadID: httpapp.RootGraphThread(original.TenantID, original.ProjectID, original.ProjectionProjectID, input.GetThreadId()), TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), ApplicationID: source.Reference.ApplicationID, VersionID: source.Reference.VersionID, FrozenDefinitionSHA256: source.Reference.SourceDefinitionSHA256, YAMLSHA256: source.Reference.YAMLSHA256, Instructions: source.Instructions, PreRedemptionVersion: bytes.Clone(source.PreRedemptionVersion)}, nil
 }
 func savedChildMatchesClaim(wire scope.Wire, original storage.HTTPActionInput, claim storage.ContentClaim) bool {
 	return wire.ExecutionID == claim.ExecutionID && wire.Generation == claim.Generation && wire.TenantID == original.TenantID && wire.ResourceProjectID == original.ProjectID && wire.ProjectionProjectID == original.ProjectionProjectID && wire.ActorID == original.ActorID && wire.RootInputSHA256 == scope.Digest(original.Payload)
@@ -191,6 +191,7 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 	if err != nil {
 		return scope.OwningDefinition{}, err
 	}
+	chain := []scope.Wire{wire}
 	ancestors := []scope.Reference{}
 	seen := map[string]bool{wire.ScopeID: true}
 	current := wire
@@ -209,8 +210,12 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 		if _, err = parent.Member(current.Family.ParentThreadID); err != nil {
 			return scope.OwningDefinition{}, scope.ErrDenied
 		}
+		chain = append(chain, parent)
 		ancestors = append(ancestors, *current.Parent)
 		current = parent
+	}
+	if err := verifyDelegatedLaunchChainTx(ctx, tx, chain); err != nil {
+		return scope.OwningDefinition{}, err
 	}
 	if current.Family.ParentThreadID != root.ThreadID {
 		return scope.OwningDefinition{}, scope.ErrDenied
@@ -219,7 +224,7 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 	if err := tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_definitions m JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE m.execution_id=$1 AND m.generation=$2 AND m.scope_id=$3 AND m.member_path=$4 AND m.graph_thread_id=$5 AND m.definition_sha256=$6 AND m.resource_project_id=$7 FOR SHARE OF m,d`, claim.ExecutionID, claim.Generation, reference.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, original.ProjectID).Scan(&definition); err != nil {
 		return scope.OwningDefinition{}, classifyScopeQueryErr(err)
 	}
-	capturedSource, err := readCapturedRootSource(ctx, tx, *member.SourceReference, original.ProjectID.Int64(), original.ActorID)
+	capturedSource, err := readCapturedRootSource(ctx, tx, *member.SourceReference, original.ProjectID, original.ActorID)
 	if err != nil {
 		return scope.OwningDefinition{}, normalizeScopeTxErr(err)
 	}
@@ -277,17 +282,25 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 				return err
 			}
 			// M1 / SEC-PR2-01: enforce ancestor MemberPath allowance across all kinds,
-			// require node allowance for graph/fan-out kinds, and restrict nested
-			// agent_native registrations strictly to non-pipeline parents.
+			// require node allowance for graph/fan-out kinds, restrict nested
+			// agent_native registrations strictly to non-pipeline parents, and
+			// restrict nested orchestrator_launch strictly to orchestrator_launch parents.
 			if !parentMemberPathAllowed(parent) {
 				return scope.ErrDenied
 			}
-			if request.Family.Kind == "agent_native" {
+			switch request.Family.Kind {
+			case "agent_native":
 				if isPipeline, ok := savedChildIsPipeline(parent.PreRedemptionVersion); !ok || isPipeline {
 					return scope.ErrDenied
 				}
-			} else if !parent.AllowsNode(request.Family.NodeID) {
-				return scope.ErrDenied
+			case "orchestrator_launch":
+				if parent.Family.Kind != "orchestrator_launch" || parent.Family.DelegatedLaunch == nil || parent.MemberPath != "" {
+					return scope.ErrDenied
+				}
+			default:
+				if !parent.AllowsNode(request.Family.NodeID) {
+					return scope.ErrDenied
+				}
 			}
 		}
 		if parent.ThreadID != request.Family.ParentThreadID {
@@ -297,8 +310,61 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		if err != nil {
 			return err
 		}
-		if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
-			return scope.ErrDenied
+		var launchReceipt *delegatedLaunchReceipt
+		if request.Family.Kind == "orchestrator_launch" {
+			if request.Family.DelegatedLaunch == nil || request.Selected.MemberPath != "" {
+				return scope.ErrDenied
+			}
+			receipt, err := readDelegatedLaunchReceiptTx(ctx, tx, claim.ExecutionID, claim.Generation, request.Family.DelegatedLaunch.LaunchID)
+			if err != nil {
+				return err
+			}
+			if receipt.State != "admitted" ||
+				receipt.DigestSHA256 != request.Family.DelegatedLaunch.DigestSHA256 ||
+				receipt.ResourceProjectID != original.ProjectID ||
+				receipt.ProjectionProjectID != original.ProjectionProjectID ||
+				receipt.ActorID != original.ActorID ||
+				receipt.RootInputSHA256 != scope.Digest(original.Payload) ||
+				receipt.ApplicationID != request.Selected.ApplicationID ||
+				receipt.VersionID != request.Selected.VersionID ||
+				receipt.DefinitionSHA256 != request.Selected.FrozenDefinitionSHA256 ||
+				receipt.CallID != request.Family.OriginalCallID ||
+				scope.Digest([]byte(receipt.BatchEventID)) != request.Family.OriginalBatchSHA256 ||
+				receipt.Ordinal != request.Family.Ordinal ||
+				receipt.ArgumentsSHA256 != request.Family.InputSHA256 ||
+				request.Family.ChildThreadID != scope.OrchestratorLaunchChildThread(parent.ThreadID, receipt.LaunchID, receipt.DigestSHA256) ||
+				int(receipt.Depth)+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
+				return scope.ErrDenied
+			}
+			if request.Parent == nil {
+				if parent.ThreadID != root.ThreadID || receipt.ParentLaunchID != "" || receipt.Depth != 1 {
+					return scope.ErrDenied
+				}
+			} else if receipt.ParentLaunchID != parent.Family.DelegatedLaunch.LaunchID || receipt.Depth < 2 {
+				return scope.ErrDenied
+			}
+			launchReceipt = &receipt
+		} else {
+			if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
+				return scope.ErrDenied
+			}
+			// Enforce cumulative depth <= MaxMemberPathTiers across any enclosing
+			// orchestrator_launch scope and static child families.
+			if request.Parent != nil {
+				enclosingDepth, underOrch, err := enclosingOrchestratorStaticDepthTx(ctx, tx, claim, *request.Parent, parent.MemberPath)
+				if err != nil {
+					return err
+				}
+				if underOrch {
+					hop := 0
+					if request.Family.Kind == "agent_native" || request.Family.Kind == "agent_graph" {
+						hop = 1
+					}
+					if enclosingDepth+hop+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
+						return scope.ErrDenied
+					}
+				}
+			}
 		}
 		candidate := scope.Wire{SchemaVersion: scope.Schema, Revision: 1, ExecutionID: claim.ExecutionID, Generation: claim.Generation, TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), Parent: request.Parent, Family: request.Family, Selected: request.Selected, RequestedPurposes: append([]scope.Purpose(nil), request.Purposes...)}
 		parentAllowed := map[scope.Purpose]bool{}
@@ -308,7 +374,8 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			}
 		}
 		for _, purpose := range request.Purposes {
-			if repo.purposes[purpose] && (request.Parent == nil || parentAllowed[purpose]) {
+			if repo.purposes[purpose] && (request.Parent == nil || parentAllowed[purpose]) &&
+				(launchReceipt == nil || launchAllowsPurpose(launchReceipt.AllowedPurposes, purpose)) {
 				candidate.Purposes = append(candidate.Purposes, purpose)
 			}
 		}
@@ -390,10 +457,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		for _, member := range candidate.Members {
 			definition := captured.Definitions[member.FrozenDefinitionSHA256]
 			total += len(definition)
-			if total > scope.MaxCatalogBytes || scope.FrozenDefinitionDigest(original.ProjectID.Int64(), member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
+			if total > scope.MaxCatalogBytes || scope.FrozenDefinitionDigest(original.ProjectID, member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
 				return scope.ErrDenied
 			}
-			if err = captureMainDefinition(ctx, tx, original.ProjectID.Int64(), member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, definition); err != nil {
+			if err = captureMainDefinition(ctx, tx, original.ProjectID, member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, definition); err != nil {
 				return err
 			}
 			if _, err = tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, claim.ExecutionID, claim.Generation, candidate.ScopeID, member.MemberPath, member.ThreadID, original.ProjectID, member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, member.YAMLSHA256); err != nil {
@@ -473,8 +540,8 @@ func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family s
 	}
 	// The declaration owns the selected application. A captured name must be the
 	// generated selected-ID name, not another same-named editable alias.
-	selected, err := storage.SavedChildEdge(parent.PreRedemptionVersion, family, parent.ResourceProjectID.Int64())
-	if err != nil || lineage.Tool != storage.SavedApplicationCallName(selected[0], selected[1]) {
+	selected, err := storage.SavedChildEdge(parent.PreRedemptionVersion, family, parent.ResourceProjectID)
+	if err != nil || lineage.Tool != storage.SavedApplicationCallName(selected.ApplicationID, selected.VersionID) {
 		return scope.ErrDenied
 	}
 	hash := sha256.New()
@@ -579,6 +646,21 @@ func (repo *ExecutionChildScopesRepository) WithSavedChildCatalog(catalog storag
 // AllowsPurpose reports whether purpose is enabled in this repository's operator policy.
 func (repo *ExecutionChildScopesRepository) AllowsPurpose(purpose scope.Purpose) bool {
 	return repo != nil && purpose.Valid() && repo.purposes[purpose]
+}
+
+// AllowedPurposes returns the sorted operator-policy purpose allowlist.
+func (repo *ExecutionChildScopesRepository) AllowedPurposes() []scope.Purpose {
+	if repo == nil || len(repo.purposes) == 0 {
+		return nil
+	}
+	out := make([]scope.Purpose, 0, len(repo.purposes))
+	for purpose, allowed := range repo.purposes {
+		if allowed && purpose.Valid() {
+			out = append(out, purpose)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // HasCatalog reports whether a Main-owned SavedChildCatalogSource is attached.

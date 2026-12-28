@@ -22,7 +22,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Loose — matches `useChatCopyToClipboard.ts`'s `CopyableChatMessage` convention (no wire schema for raw client-held conversation state). */
 export interface InternalToolsConversation {
-  readonly id: string | number;
+  readonly id: string;
   readonly meta?: Readonly<Record<string, unknown>> & { readonly internal_tools?: readonly string[] };
 }
 

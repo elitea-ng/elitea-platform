@@ -48,7 +48,7 @@ func TestAttachmentObjectServiceRunsOneExtractionPerObject(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/report.txt"
 	cache := &fakeExtractionCache{
-		version:    AttachmentObjectVersion{ObjectID: 9, ByteLength: 11, UpdatedAt: 77},
+		version:    AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 11, UpdatedAt: 77},
 		serveSaved: true,
 	}
 	extractor := newBlockingExtractor()
@@ -100,7 +100,7 @@ func TestAttachmentObjectServiceSlotWaitIsInsideTheWindow(t *testing.T) {
 	t.Parallel()
 	extractor := newBlockingExtractor()
 	defer close(extractor.release)
-	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 77}}
+	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 5, UpdatedAt: 77}}
 	service, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
 		attachmentObjectSourceFunc(func(_ context.Context, _ objectids.ProjectID, bucket string, name string, _ int64) (AttachmentObjectRecord, error) {
@@ -147,7 +147,7 @@ func TestAttachmentObjectServiceRefusesPastAFullQueue(t *testing.T) {
 			return AttachmentObjectRecord{Bucket: bucket, Name: name, ByteLength: 5, Content: []byte("words")}, nil
 		}),
 		extractor,
-		&fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 77}},
+		&fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 5, UpdatedAt: 77}},
 	)
 	require.NoError(t, err)
 	service.extractionWait = 10 * time.Millisecond
@@ -184,7 +184,7 @@ func TestAttachmentObjectServiceFiledTimeoutAnswersUntilItIsDue(t *testing.T) {
 			t.Parallel()
 			var calls atomic.Int32
 			cache := &fakeExtractionCache{
-				version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 77},
+				version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 5, UpdatedAt: 77},
 				hit:     &AttachmentExtraction{Refused: true, Reason: extract.ReasonTimeout, ExtractedAt: now.Add(-testCase.age)},
 			}
 			service, err := NewRuntimeAttachmentObjectService(
@@ -217,7 +217,7 @@ func TestAttachmentObjectServiceUsesTheDigestForAReupload(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/deck.pdf"
 	cache := &fakeExtractionCache{
-		version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 78},
+		version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 5, UpdatedAt: 78},
 		digestHit: &AttachmentExtraction{Document: extract.Document{
 			Format: extract.FormatText, Text: "filed", UnitCount: 1, ExtractorVersion: extract.Version,
 			Units: []extract.Unit{{Kind: extract.UnitPart, Label: "1", Start: 0, End: 5, HasText: true}},
@@ -243,7 +243,7 @@ func TestAttachmentObjectServiceStillAnswersWhenFilingFails(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/notes.txt"
 	cache := &fakeExtractionCache{
-		version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 77},
+		version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 5, UpdatedAt: 77},
 		saveErr: errors.New("connection reset"),
 	}
 	service, err := NewRuntimeAttachmentObjectService(

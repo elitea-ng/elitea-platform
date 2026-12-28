@@ -116,8 +116,8 @@ function buildEntityIcon(entityType: 'agent' | 'pipeline', app: Application): Re
 
 export function useEntityAssociationItems(
   rows: readonly Application[],
-  excludeId: number | undefined,
-  filterItems: <T extends { readonly data?: { readonly id?: string | number | undefined } | undefined }>(items: readonly T[] | undefined) => readonly T[],
+  excludeId: string | undefined,
+  filterItems: <T extends { readonly data?: { readonly id?: string | undefined } | undefined }>(items: readonly T[] | undefined) => readonly T[],
   entityType: 'agent' | 'pipeline',
   associate: (candidate: AssociationCandidate) => void,
 ): readonly ToolMenuDropdownItem[] {

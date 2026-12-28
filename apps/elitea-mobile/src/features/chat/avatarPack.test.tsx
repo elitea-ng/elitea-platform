@@ -16,6 +16,7 @@ import {
   type AgentMedia,
 } from '@/features/chat/avatarPackMedia';
 import { INITIAL_SESSION, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 // Issues 1835, 1864, 1882, 1883 (ADR-0050 decision 6): an agent's avatar pack in the mobile chat.
 
@@ -23,7 +24,7 @@ const mockExpoFetch = jest.fn();
 jest.mock('expo/fetch', () => ({ fetch: (...args: unknown[]) => mockExpoFetch(...args) }));
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const media = (ext: string, digit = 'a') => `/api/v2/agent_media/7/${digit.repeat(64)}.${ext}`;
+const media = (ext: string, digit = 'a') => `/api/v2/agent_media/${gid(7)}/${digit.repeat(64)}.${ext}`;
 const STILL = media('png', 'a');
 const THINKING = media('png', 'b');
 const SPEAKING_WEBP = media('webp', 'c');
@@ -104,17 +105,17 @@ describe('packMediaPlan', () => {
 describe('participantAvatarPack', () => {
   it('reads persona.avatar_pack_v1 (contract 1.49) first, then the object 1.46 to 1.48 sent as persona.avatar_pack', () => {
     const other = pack({ still: { url: THINKING } });
-    expect(participantAvatarPack({ id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } })?.slots.still?.url).toBe(STILL);
-    const legacy = { id: 3, entity_name: 'application', persona: { avatar_pack: FULL as unknown as string } };
+    expect(participantAvatarPack({ id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } })?.slots.still?.url).toBe(STILL);
+    const legacy = { id: gid(3), entity_name: 'application', persona: { avatar_pack: FULL as unknown as string } };
     expect(participantAvatarPack(legacy)?.slots.still?.url).toBe(STILL);
-    const both = { id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL), avatar_pack: other as unknown as string } };
+    const both = { id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL), avatar_pack: other as unknown as string } };
     expect(participantAvatarPack(both)?.slots.still?.url).toBe(STILL);
-    expect(participantAvatarPack({ id: 3, entity_name: 'application' })).toBeUndefined();
+    expect(participantAvatarPack({ id: gid(3), entity_name: 'application' })).toBeUndefined();
     expect(participantAvatarPack(undefined)).toBeUndefined();
   });
 
   it('rejects the string persona.avatar_pack a 1.38 to 1.45 server reserves, so such a server shows no pack', () => {
-    const reserved = { id: 3, entity_name: 'application', persona: { avatar_pack: JSON.stringify(FULL) } };
+    const reserved = { id: gid(3), entity_name: 'application', persona: { avatar_pack: JSON.stringify(FULL) } };
     expect(participantAvatarPack(reserved)).toBeUndefined();
     expect(avatarPackOf(JSON.stringify(FULL))).toBeUndefined();
   });
@@ -123,18 +124,18 @@ describe('participantAvatarPack', () => {
     const foreign = { schema: 'elitea.avatar_pack/v1', slots: { still: { url: 'https://evil.example/x.png' } } };
     const v2 = { schema: 'elitea.avatar_pack/v2', slots: { still: { url: STILL } } };
     for (const value of [foreign, v2, '{"schema":"elitea.avatar_pack/v1"}']) {
-      expect(participantAvatarPack({ id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(value) } })).toBeUndefined();
+      expect(participantAvatarPack({ id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(value) } })).toBeUndefined();
     }
   });
 
   it('validates each participant once into a map by id (issue 1883)', () => {
     const packs = avatarPacksById([
-      { id: 3, entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } },
-      { id: 4, entity_name: 'application' },
-      { id: 5, entity_name: 'user' },
+      { id: gid(3), entity_name: 'application', persona: { avatar_pack_v1: wire(FULL) } },
+      { id: gid(4), entity_name: 'application' },
+      { id: gid(5), entity_name: 'user' },
     ]);
-    expect([...packs.keys()]).toEqual([3]);
-    expect(packs.get(3)?.slots.thinking?.url).toBe(THINKING);
+    expect([...packs.keys()]).toEqual([gid(3)]);
+    expect(packs.get(gid(3))?.slots.thinking?.url).toBe(THINKING);
     expect(avatarPacksById(undefined).size).toBe(0);
   });
 });
@@ -230,12 +231,12 @@ describe('PackAvatar', () => {
   const poster = () => screen.queryByTestId('avatar-poster', { includeHiddenElements: true })?.props.source?.uri ?? null;
   const motionLayer = (state: string) => screen.queryByTestId(`agent-motion-${state}`, { includeHiddenElements: true });
 
-  beforeEach(() => setSession({ ...INITIAL_SESSION, hydrated: true, serverOrigin: FIXTURE_ORIGIN, projectId: 7 }));
+  beforeEach(() => setSession({ ...INITIAL_SESSION, hydrated: true, serverOrigin: FIXTURE_ORIGIN, projectId: gid(7) }));
   afterEach(() => setSession({ ...INITIAL_SESSION }));
 
   it("shows the pack's still, not playing, in place of the old icon, and downloads nothing else", async () => {
     const fetchMedia = served();
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="still" name="Mira" imageUri="data:image/png;base64,OLDICON" mark fetchMedia={fetchMedia} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="still" name="Mira" imageUri="data:image/png;base64,OLDICON" mark fetchMedia={fetchMedia} />);
     await waitFor(() => expect(shown()).toBe(uriOf(STILL)));
     expect(image()?.props.autoplay).toBe(false);
     expect(fetchMedia).toHaveBeenCalledTimes(1);
@@ -244,26 +245,26 @@ describe('PackAvatar', () => {
   it("draws a default avatar a pack's still names, not the old icon or a download (#1949)", async () => {
     const named = pack({ still: { url: 'default:fox' } });
     const fetchMedia = served();
-    await withQueries(<PackAvatar projectId={7} pack={named} motion="still" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={named} motion="still" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
     expect(screen.getByTestId('default-avatar', { includeHiddenElements: true })).toBeTruthy();
     expect(fetchMedia).not.toHaveBeenCalled();
   });
 
   it("plays a state's own image with no default motion over it", async () => {
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="thinking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="thinking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
     await waitFor(() => expect(shown()).toBe(uriOf(THINKING)));
     expect(motionLayer('thinking')).toBeNull();
   });
 
   it('plays an animated WebP slot with expo-image, with no default motion (issue 1864)', async () => {
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="speaking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="speaking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
     await waitFor(() => expect(shown()).toBe(uriOf(SPEAKING_WEBP)));
     expect(image()?.props.autoplay).toBe(true);
     expect(motionLayer('speaking')).toBeNull();
   });
 
   it('plays a video slot muted and looping over its poster, with no default motion (issue 1864)', async () => {
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="working" name="Mira" imageUri={null} mark fetchMedia={served()} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="working" name="Mira" imageUri={null} mark fetchMedia={served()} />);
     await waitFor(() => expect(video()).toBeTruthy());
     const player = video()?.props.player as { source: unknown; loop: boolean; muted: boolean; playing: boolean; keepScreenOnWhilePlaying: boolean };
     expect(player).toMatchObject({ source: uriOf(WORKING_MP4), loop: true, muted: true, playing: true, keepScreenOnWhilePlaying: false });
@@ -276,7 +277,7 @@ describe('PackAvatar', () => {
   });
 
   it("uses the still as a video's poster when the slot names it, and brings the poster back on a player error", async () => {
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="waking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="waking" name="Mira" imageUri={null} mark fetchMedia={served()} />);
     await waitFor(() => expect(poster()).toBe(uriOf(STILL)));
     await act(async () => video()?.props.onFirstFrameRender());
     expect(poster()).toBeNull();
@@ -289,7 +290,7 @@ describe('PackAvatar', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const at = (motion: 'working' | 'waking') => (
       <QueryClientProvider client={client}>
-        <PackAvatar projectId={7} pack={FULL} motion={motion} name="Mira" imageUri={null} mark fetchMedia={served()} />
+        <PackAvatar projectId={gid(7)} pack={FULL} motion={motion} name="Mira" imageUri={null} mark fetchMedia={served()} />
       </QueryClientProvider>
     );
     const view = await render(at('working'));
@@ -308,11 +309,11 @@ describe('PackAvatar', () => {
   });
 
   it('keeps the still and the default motion for a state with no slot, or one whose file is refused', async () => {
-    const view = await withQueries(<PackAvatar projectId={7} pack={FULL} motion="waiting" name="Mira" imageUri={null} mark fetchMedia={served()} />);
+    const view = await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="waiting" name="Mira" imageUri={null} mark fetchMedia={served()} />);
     await waitFor(() => expect(shown()).toBe(uriOf(STILL)));
     expect(motionLayer('waiting')).toBeTruthy();
     await view.unmount();
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="working" name="Mira" imageUri={null} mark fetchMedia={served([WORKING_MP4])} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="working" name="Mira" imageUri={null} mark fetchMedia={served([WORKING_MP4])} />);
     await waitFor(() => expect(shown()).toBe(uriOf(STILL)));
     expect(video()).toBeNull();
     expect(motionLayer('working')).toBeTruthy();
@@ -321,7 +322,7 @@ describe('PackAvatar', () => {
   it("plays the still's file, with no default motion, for a state whose own slot is that file", async () => {
     const same = pack({ still: { url: SPEAKING_WEBP }, speaking: { url: SPEAKING_WEBP } });
     const fetchMedia = served();
-    await withQueries(<PackAvatar projectId={7} pack={same} motion="speaking" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={same} motion="speaking" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
     await waitFor(() => expect(shown()).toBe(uriOf(SPEAKING_WEBP)));
     expect(image()?.props.autoplay).toBe(true);
     expect(motionLayer('speaking')).toBeNull();
@@ -330,7 +331,7 @@ describe('PackAvatar', () => {
 
   it('fetches a kept file again when the view cannot load it (the OS evicted it), once', async () => {
     const fetchMedia = served();
-    await withQueries(<PackAvatar projectId={7} pack={FULL} motion="still" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={FULL} motion="still" name="Mira" imageUri={null} mark fetchMedia={fetchMedia} />);
     await waitFor(() => expect(shown()).toBe(uriOf(STILL)));
     expect(fetchMedia).toHaveBeenCalledTimes(1);
     fireEvent(image()!, 'error');
@@ -343,11 +344,11 @@ describe('PackAvatar', () => {
 
   it('falls back to the old icon when the still is refused, and to the monogram without either', async () => {
     const view = await withQueries(
-      <PackAvatar projectId={7} pack={FULL} motion="still" name="Mira" imageUri="data:image/png;base64,OLDICON" mark={false} fetchMedia={served([STILL])} />,
+      <PackAvatar projectId={gid(7)} pack={FULL} motion="still" name="Mira" imageUri="data:image/png;base64,OLDICON" mark={false} fetchMedia={served([STILL])} />,
     );
     await waitFor(() => expect(shown()).toBe('data:image/png;base64,OLDICON'));
     await view.unmount();
-    await withQueries(<PackAvatar projectId={7} pack={undefined} motion="still" name="Mira Quinn" imageUri={null} mark={false} fetchMedia={served()} />);
+    await withQueries(<PackAvatar projectId={gid(7)} pack={undefined} motion="still" name="Mira Quinn" imageUri={null} mark={false} fetchMedia={served()} />);
     expect(shown()).toBeNull();
     expect(screen.getByText('MQ', { includeHiddenElements: true })).toBeTruthy();
   });

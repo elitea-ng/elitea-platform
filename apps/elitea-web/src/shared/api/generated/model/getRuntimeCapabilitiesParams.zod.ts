@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const GetRuntimeCapabilitiesParams = zod.object({
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
 });
 
 export type GetRuntimeCapabilitiesParams = zod.input<

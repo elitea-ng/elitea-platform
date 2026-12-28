@@ -1,5 +1,5 @@
 /**
- * Admin › Credential inventory (ADR-0044 decision 5, #1501): the table with
+ * Console › Credential inventory (ADR-0044 decision 5, #1501): the table with
  * its stale flag and agents, the filters as they reached the server, Revoke
  * only on the kinds the platform issues (with the typed reason in the body),
  * and the flag-only kinds.
@@ -22,8 +22,8 @@ const PAT: CredentialInventoryCredential = {
   kind: 'pat',
   credential_id: '501',
   name: 'ci token',
-  owner_id: 4,
-  project_id: 12,
+  owner_id: '00000004-0000-4000-8001-000000000000',
+  project_id: '00000012-0000-4000-8001-000000000000',
   scope: 'project 12',
   state: 'active',
   created_at: '2026-01-01T00:00:00Z',
@@ -41,7 +41,7 @@ const SECRET: CredentialInventoryCredential = {
   credential_id: '12:aha_token',
   name: 'aha_token',
   owner_id: null,
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   scope: 'project secret',
   state: 'active',
   created_at: null,
@@ -49,7 +49,7 @@ const SECRET: CredentialInventoryCredential = {
   last_used_at: null,
   first_seen_at: null,
   flagged_at: null,
-  agents: [{ project_id: 12, application_id: 31, name: 'Refund assistant' }],
+  agents: [{ project_id: '00000012-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', name: 'Refund assistant' }],
   stale: false,
   revocable: false,
 };
@@ -62,7 +62,7 @@ beforeEach(() => {
   revokes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/credential_inventory', ({ request }) => {
+    http.get('*/console/credential_inventory', ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       return HttpResponse.json({
         total: 2,
@@ -71,13 +71,13 @@ beforeEach(() => {
         stale_action: 'flag',
       });
     }),
-    http.post('*/admin/credential_inventory/revoke', async ({ request }) => {
+    http.post('*/console/credential_inventory/revoke', async ({ request }) => {
       revokes.push(await request.json());
       return HttpResponse.json({
         kind: 'pat',
         credential_id: '501',
-        project_id: 12,
-        owner_id: 4,
+        project_id: '00000012-0000-4000-8001-000000000000',
+        owner_id: '00000004-0000-4000-8001-000000000000',
         revoked_at: '2026-10-29T09:00:00Z',
       });
     }),
@@ -98,14 +98,14 @@ describe('AdminCredentialInventory', () => {
     const secret = screen.getByTestId('credential-inventory-row-toolkit_secret-12:aha_token');
     expect(within(secret).getByRole('link', { name: 'Refund assistant' })).toHaveAttribute(
       'href',
-      '/12/agents/all/31',
+      '/00000012-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000',
     );
     expect(secret).toHaveTextContent('Flag only');
     expect(screen.queryByTestId('credential-inventory-revoke-toolkit_secret-12:aha_token')).not.toBeInTheDocument();
     expect(await screen.findByText(/unused for 90 days/)).toBeInTheDocument();
   });
 
-  it('sends the filters, and a project id that is not a positive integer is left out', async () => {
+  it('sends the filters, and a project id that is no GUID is left out', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminCredentialInventory />);
     await screen.findByTestId('credential-inventory-row-pat-501');
@@ -113,8 +113,8 @@ describe('AdminCredentialInventory', () => {
     await waitFor(() => expect(queries.length).toBeGreaterThan(1));
     expect(queries.at(-1)?.get('project_id')).toBeNull();
     await user.clear(screen.getByTestId('credential-inventory-filter-project'));
-    await user.type(screen.getByTestId('credential-inventory-filter-project'), '12');
-    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('12'));
+    await user.type(screen.getByTestId('credential-inventory-filter-project'), '00000012-0000-4000-8001-000000000000');
+    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('00000012-0000-4000-8001-000000000000'));
     expect(queries.at(-1)?.get('limit')).toBe('100');
   });
 

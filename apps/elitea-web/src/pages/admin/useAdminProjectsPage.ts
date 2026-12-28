@@ -30,16 +30,11 @@ import {
   type AdminProjectsPage,
   type ProjectType,
 } from './api/adminProjectsApi';
-import {
-  useAdminProjectProvisioning,
-  type AdminProjectProvisioningState,
-} from './useAdminProjectProvisioning';
-import { wireId } from '@elitea/client-core/ids';
+import { useAdminProjectProvisioning, type AdminProjectProvisioningState } from './useAdminProjectProvisioning';
 
 /** Tab index → the `project_type` the server filters on. */
 const PROJECT_TYPES: readonly ProjectType[] = ['team', 'personal'];
 export const ADMIN_PROJECTS_PAGE_SIZE = 20;
-
 
 export interface AdminProjectsPageState {
   readonly activeTab: number;
@@ -55,8 +50,10 @@ export interface AdminProjectsPageState {
   readonly counts: { readonly team: number; readonly personal: number };
   readonly isFetching: boolean;
   readonly isError: boolean;
+  /** Asks for the list again after a failure. */
+  readonly onRetry: () => void;
   readonly isExporting: boolean;
-  readonly pendingIds: ReadonlySet<number>;
+  readonly pendingIds: ReadonlySet<string>;
 
   /** The project whose member dialog is open, or `null`. */
   readonly memberProject: AdminProjectRow | null;
@@ -152,9 +149,9 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
    * in-flight input) rather than tracked separately, so it cannot drift.
    */
   const pendingIds = useMemo(() => {
-    const pending = new Set<number>();
+    const pending = new Set<string>();
     if (suspendProject.isPending && suspendProject.variables) {
-      pending.add(wireId(suspendProject.variables.projectId));
+      pending.add(suspendProject.variables.projectId);
     }
     return pending;
   }, [suspendProject.isPending, suspendProject.variables]);
@@ -217,10 +214,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
             setErrorMessage(
               error instanceof Error && error.message
                 ? error.message
-                : t(
-                    'pages.admin.projects.error.suspend',
-                    'Failed to change the suspended state.',
-                  ),
+                : t('pages.admin.projects.error.suspend', 'Failed to change the suspended state.'),
             ),
         },
       );
@@ -289,6 +283,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     counts: listing.counts,
     isFetching: listQuery.isFetching,
     isError: listQuery.isError,
+    onRetry: () => void listQuery.refetch(),
     isExporting,
     pendingIds,
 
@@ -300,10 +295,13 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     onTabChange,
     onSearchChange,
     onSort,
-    onOffset: useCallback((next: number) => {
-      setOffset(next);
-      clearSelection();
-    }, [clearSelection]),
+    onOffset: useCallback(
+      (next: number) => {
+        setOffset(next);
+        clearSelection();
+      },
+      [clearSelection],
+    ),
     onDismissError: useCallback(() => setErrorMessage(''), []),
     onOpenActivity: useCallback((project: AdminProjectRow) => setActivityProject(project), []),
     onCloseActivity: useCallback(() => setActivityProject(null), []),

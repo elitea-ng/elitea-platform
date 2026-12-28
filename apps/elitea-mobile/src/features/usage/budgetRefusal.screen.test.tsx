@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
-import { discoveryDocument11, discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
+import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import ThreadScreen from '@/app/(app)/c/[id]';
 import { loadFixtureText } from '@/features/chat/__fixtures__/loadFixture';
@@ -12,10 +12,11 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 const mockDismissTo = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
-  useLocalSearchParams: () => ({ id: '3' }),
+  useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
   router: { push: jest.fn(), replace: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
 }));
@@ -31,27 +32,26 @@ jest.mock('@/api/sse/transport', () => ({
 // contract 1.3. Servers from v3.1.0 already refuse turns with the budget codes,
 // so on a 1.1/1.2 server the link would open a Settings screen without usage.
 
-const P = 90107;
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const P = gid(90107);
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
 function installServer() {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
-      uuid: UUID,
+      id: gid(3),
       project_id: String(P),
       name: 'budget',
       created_at: '2026-10-05T07:00:00Z',
       updated_at: '2026-10-05T07:00:00Z',
-      participants: [{ id: 1, entity_name: 'user', entity_meta: { id: 7 }, entity_settings: {}, meta: {} }],
+      participants: [{ id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} }],
       message_groups: [],
     },
   });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/configurations/models/${P}`, {
     status: 200,
@@ -116,11 +116,4 @@ it('a budget refusal on a 1.3 server links to the usage card', async () => {
   // Settings is a tab beneath the thread: the link goes back down to it, never pushes a second tab bar.
   await fireEvent.press(screen.getByRole('button', { name: 'View usage' }));
   expect(mockDismissTo).toHaveBeenCalledWith('/settings');
-});
-
-it('a budget refusal on a pre-1.3 server keeps the message but offers no usage link (Settings has no usage card there)', async () => {
-  setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument11()) });
-  await refusedTurn();
-  expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
 });

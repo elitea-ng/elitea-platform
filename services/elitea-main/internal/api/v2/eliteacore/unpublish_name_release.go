@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 /* ── the withdrawn release name ───────────────────────────────────────────── */
@@ -47,8 +49,8 @@ const withdrawnNameAttempts = 50
 // of the catalogue must answer 200. A failure here leaves the name taken, which
 // is exactly the state this platform was in before, so the caller loses nothing
 // they had.
-func (h *Handler) releaseWithdrawnVersionName(ctx context.Context, schema, versionID string) {
-	var appID int
+func (h *Handler) releaseWithdrawnVersionName(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) {
+	var appID objectids.ApplicationID
 	var currentName string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id, COALESCE(name, '') FROM %s.application_versions WHERE id = $1`, schema),
@@ -78,7 +80,7 @@ func (h *Handler) releaseWithdrawnVersionName(ctx context.Context, schema, versi
 				continue
 			}
 			slog.ErrorContext(ctx, "unpublish: releasing the withdrawn release name failed",
-				"schema", schema, "version_id", versionID, "error", err)
+				"schema", schema, "version_id", versionID.String(), "error", err)
 			return
 		}
 		if tag.RowsAffected() > 0 {
@@ -86,7 +88,7 @@ func (h *Handler) releaseWithdrawnVersionName(ctx context.Context, schema, versi
 		}
 	}
 	slog.WarnContext(ctx, "unpublish: the withdrawn release name is still taken",
-		"schema", schema, "version_id", versionID, "name", currentName)
+		"schema", schema, "version_id", versionID.String(), "name", currentName)
 }
 
 // withdrawnVersionName is the name the clone carries once its release name has

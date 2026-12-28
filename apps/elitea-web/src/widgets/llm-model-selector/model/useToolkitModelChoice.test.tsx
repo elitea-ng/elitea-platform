@@ -31,8 +31,8 @@ function serveCatalogue(): void {
         total: 2,
         default_model_name: 'gpt-4o-mini',
         items: [
-          { name: 'gpt-4o-mini', project_id: '7', display_name: 'GPT-4o mini' },
-          { name: 'claude-sonnet', project_id: '7', display_name: 'Sonnet' },
+          { name: 'gpt-4o-mini', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'GPT-4o mini' },
+          { name: 'claude-sonnet', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'Sonnet' },
         ],
       }),
     ),
@@ -122,7 +122,7 @@ describe('useToolkitModelChoice', () => {
     // An admin removes the model.
     server.use(
       http.get(`${BASE}/configurations/models/:projectId`, () =>
-        HttpResponse.json({ total: 1, items: [{ name: 'gpt-4o-mini', project_id: '7', display_name: 'GPT-4o mini' }] }),
+        HttpResponse.json({ total: 1, items: [{ name: 'gpt-4o-mini', project_id: '00000007-0000-4000-8001-000000000000', display_name: 'GPT-4o mini' }] }),
       ),
     );
     const later = renderHook(() => useAskModelChoice('7', '42', ''), { wrapper });
@@ -145,7 +145,7 @@ describe('useToolkitModelChoice', () => {
     const keys = Object.keys(window.sessionStorage);
     expect(keys.some((key) => key.endsWith('inventory.askModel.7.42'))).toBe(true);
     const wiki = renderHook(
-      () => useToolkitModelChoice({ scope: 'deepwiki', projectId: '7', toolkitId: '42', toolkitModel: '' }),
+      () => useToolkitModelChoice({ scope: 'deepwiki', projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', toolkitModel: '' }),
       { wrapper },
     );
     expect(wiki.result.current.value).toBe('');

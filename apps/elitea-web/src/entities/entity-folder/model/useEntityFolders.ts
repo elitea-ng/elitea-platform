@@ -21,14 +21,14 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { placeItem, type ItemNeighbours } from './itemOrder';
 import type { EntityFolderKind } from './kinds';
-import { wireId, type EntityId } from '@elitea/client-core/ids';
+import { parseObjectId, type EntityId } from '@elitea/client-core/ids';
 
 const ROOT = ['entity-folders'] as const;
 
 interface EntityFolderData {
   readonly folders: EntityFolder[];
   /** The ids the caller pinned in this list (private to them). */
-  readonly pinnedIds: readonly number[];
+  readonly pinnedIds: readonly EntityId[];
 }
 
 function useEntityFolderData<T>(
@@ -44,7 +44,8 @@ function useEntityFolderData<T>(
       const pinned: unknown = response.status === 200 ? response.data.pinned_ids : undefined;
       return {
         folders: unwrapListPage<EntityFolder>(response, 'listEntityFolders').rows,
-        pinnedIds: Array.isArray(pinned) ? (pinned as number[]) : [],
+        // An entry that is no GUID (an old number) names nothing and is dropped.
+        pinnedIds: Array.isArray(pinned) ? pinned.flatMap((entry) => parseObjectId(entry) ?? []) : [],
       };
     },
     select,
@@ -52,7 +53,7 @@ function useEntityFolderData<T>(
 }
 
 const foldersOf = (data: EntityFolderData): EntityFolder[] => data.folders;
-const pinnedIdsOf = (data: EntityFolderData): readonly number[] => data.pinnedIds;
+const pinnedIdsOf = (data: EntityFolderData): readonly EntityId[] => data.pinnedIds;
 
 /** The folders of one list, highest position first. Disabled until the project is known. */
 export function useEntityFolders(
@@ -63,7 +64,7 @@ export function useEntityFolders(
 }
 
 /** The entities the caller pinned in one list: their personal Pinned group, private to them. */
-export function useEntityPins(projectId: string | undefined, kind: EntityFolderKind): UseQueryResult<readonly number[]> {
+export function useEntityPins(projectId: string | undefined, kind: EntityFolderKind): UseQueryResult<readonly EntityId[]> {
   return useEntityFolderData(projectId, kind, pinnedIdsOf);
 }
 
@@ -163,17 +164,17 @@ export function useEntityFolderMutations(projectId: string | undefined, kind: En
     onSuccess: () => refresh(false),
   });
   const move = useMutation<unknown, Error, MoveInput>({
-    mutationFn: ({ entityId, folderId }) => moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId }),
+    mutationFn: ({ entityId, folderId }) => moveEntityToFolder(project, kind, entityId, { folder_id: folderId }),
     onSuccess: () => refresh(true),
   });
   const pin = useMutation<unknown, Error, PinInput>({
-    mutationFn: ({ entityId, pinned }) => setEntityPin(project, kind, wireId(entityId), { pinned }),
+    mutationFn: ({ entityId, pinned }) => setEntityPin(project, kind, entityId, { pinned }),
     onSuccess: () => refresh(true),
   });
   const key = [...ROOT, projectId, kind];
   const place = useMutation<unknown, Error, PlaceInput, PlaceSnapshot>({
     mutationFn: ({ entityId, folderId, above, below }) =>
-      moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId, neighbor_above_id: wireId(above), neighbor_below_id: wireId(below) }),
+      moveEntityToFolder(project, kind, entityId, { folder_id: folderId, neighbor_above_id: above, neighbor_below_id: below }),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<EntityFolderData>(key);
@@ -187,7 +188,7 @@ export function useEntityFolderMutations(projectId: string | undefined, kind: En
     onSettled: () => refresh(false),
   });
   const moveQuiet = useCallback(
-    (entityId: EntityId, folderId: string | null): Promise<unknown> => moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId }),
+    (entityId: EntityId, folderId: string | null): Promise<unknown> => moveEntityToFolder(project, kind, entityId, { folder_id: folderId }),
     [project, kind],
   );
   const refreshEntities = useCallback((): void => {

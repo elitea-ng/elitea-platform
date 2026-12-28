@@ -61,7 +61,7 @@ func TestImportAndForkRefuseOverBudgetPipelineExpansion(t *testing.T) {
 			t.Run(route+"/"+tc.name, func(t *testing.T) {
 				pool := newImportLinkPool(t)
 				code, body := call(t, eliteacore.NewHandler(pool), budgetCaseYAML(t, tc.name))
-				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_versions`)
+				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`)
 				if !tc.refused {
 					if code != http.StatusCreated || versions != 1 {
 						t.Fatalf("status=%d versions=%d body=%.400s", code, versions, body)
@@ -73,7 +73,7 @@ func TestImportAndForkRefuseOverBudgetPipelineExpansion(t *testing.T) {
 					!strings.Contains(text, "once anchors and aliases are expanded") || !strings.Contains(text, "before saving") {
 					t.Fatalf("status=%d body=%.400s", code, body)
 				}
-				if versions != 0 || importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`) != 0 {
+				if versions != 0 || importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`) != 0 {
 					t.Error("a refused entry stored rows")
 				}
 			})

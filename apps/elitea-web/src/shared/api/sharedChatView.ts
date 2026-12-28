@@ -48,7 +48,7 @@ interface SharedChatItem {
  * as a React key and for nothing else.
  */
 export interface SharedChatMessage {
-  readonly id: number;
+  readonly id: string;
   readonly author_type: string;
   readonly author_name?: string;
   readonly participant_type?: string;

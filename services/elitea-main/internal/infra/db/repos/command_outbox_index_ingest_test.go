@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -351,10 +352,10 @@ func TestRetireNoAuthorityIndexIngestPersistsTerminalIntentInSameTransaction(t *
 			"index-outbox-1",
 			"index-execution-1",
 			int64(1),
-			int64(42),
+			objectids.ProjectIDFromTestNumber(42),
 			"CANCELLED",
 		}}}}},
-		rowResults: []scriptedRow{{values: []any{int64(42), "", ""}}},
+		rowResults: []scriptedRow{{values: []any{objectids.ProjectIDFromTestNumber(42), "", ""}}},
 	}
 	store := &scriptedStore{scriptedExecutor: executor}
 	repository, err := newCommandOutboxRepository(store, "runtime:index:commands")

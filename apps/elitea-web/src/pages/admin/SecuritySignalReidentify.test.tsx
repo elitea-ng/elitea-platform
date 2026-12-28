@@ -27,7 +27,7 @@ const SIGNAL: SecuritySignalDetail = {
   ...getGetSecuritySignalResponseMock(),
   derived: false,
   actor: { type: 'user', id: ACTOR, role: 'subject' },
-  target: { type: 'application', id: '31' },
+  target: { type: 'application', id: '00000031-0000-4000-8001-000000000000' },
   signal: { ...getGetSecuritySignalResponseMock().signal, provenance: undefined },
 };
 
@@ -35,7 +35,7 @@ const PERSON = {
   signal_id: SIGNAL.signal_id,
   role: 'actor',
   outcome: 'resolved',
-  person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' },
+  person: { user_id: '00000042-0000-4000-8001-000000000000', display_name: 'Ada Lovelace', email: 'ada@example.com' },
 };
 
 interface Call {
@@ -45,7 +45,7 @@ interface Call {
 function serveReidentify(answer: () => Response): Call[] {
   const calls: Call[] = [];
   server.use(
-    http.post('*/admin/security_signals/administration/reidentify', async ({ request }) => {
+    http.post('*/console/security_signals/console/reidentify', async ({ request }) => {
       calls.push({ body: JSON.parse(await request.text()) });
       return answer();
     }),
@@ -105,7 +105,7 @@ describe('Resolve', () => {
   });
 
   it('shows nothing for a signal that names no person', async () => {
-    render({ ...SIGNAL, actor: { type: 'agent', id: '31', role: 'subject' } });
+    render({ ...SIGNAL, actor: { type: 'agent', id: '00000031-0000-4000-8001-000000000000', role: 'subject' } });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('security-signal-reidentify')).not.toBeInTheDocument();
   });
@@ -136,19 +136,19 @@ describe('Resolve', () => {
     expect(confirmButton(dialog)).toBeDisabled();
     fireEvent.change(hold, { target: { value: 'abc' } });
     expect(confirmButton(dialog)).toBeDisabled();
-    // Past 2^53 a number would be rounded to another hold: refused as typed.
-    fireEvent.change(hold, { target: { value: '900719925474099312' } });
-    expect(confirmButton(dialog)).toBeDisabled();
+    // An old number names no hold.
     fireEvent.change(hold, { target: { value: '17' } });
+    expect(confirmButton(dialog)).toBeDisabled();
+    fireEvent.change(hold, { target: { value: '00000017-0000-4000-8001-000000000000' } });
     await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
     fireEvent.click(confirmButton(dialog));
     await screen.findByTestId('security-signal-reidentify-answer');
-    expect(calls[0]?.body).toEqual({ signal_id: SIGNAL.signal_id, role: 'actor', reason_code: 'legal_hold', hold_id: 17 });
+    expect(calls[0]?.body).toEqual({ signal_id: SIGNAL.signal_id, role: 'actor', reason_code: 'legal_hold', hold_id: '00000017-0000-4000-8001-000000000000' });
   });
 
   it('does not ask for the hold list without the right to read it', async () => {
     let listed = 0;
-    server.use(http.get('*/admin/legal_holds', () => { listed += 1; return HttpResponse.json({ holds: [] }); }));
+    server.use(http.get('*/console/legal_holds', () => { listed += 1; return HttpResponse.json({ holds: [] }); }));
     render();
     await openDialog();
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'legal_hold' } });
@@ -159,7 +159,7 @@ describe('Resolve', () => {
 
   it('keeps one answer per person', async () => {
     serveReidentify(() => HttpResponse.json(PERSON));
-    const author = { ...PERSON, role: 'author', person: { user_id: 43, display_name: 'Grace Hopper', email: 'grace@example.com' } };
+    const author = { ...PERSON, role: 'author', person: { user_id: '00000043-0000-4000-8001-000000000000', display_name: 'Grace Hopper', email: 'grace@example.com' } };
     render({ ...SIGNAL, signal: { ...SIGNAL.signal, provenance: { kind: 'attachment', author: '8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e' } } });
     let dialog = await openDialog('actor');
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'other' } });
@@ -177,16 +177,16 @@ describe('Resolve', () => {
 
   it('lists the active user holds for a caller who manages them', async () => {
     setActions([SIGNAL_ACTION.reidentify, ADMIN_ACTION.legalHoldManage]);
-    const hold = { scope: 'user', project_id: null, agent_id: null, user_id: 42, reason: 'matter', created_by: 1, created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
+    const hold = { scope: 'user', project_id: null, agent_id: null, user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
     server.use(
-      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: 5 }, { ...hold, id: 6, scope: 'project', user_id: null, project_id: 3 }] })),
+      http.get('*/console/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: '00000005-0000-4000-8001-000000000000' }, { ...hold, id: '00000006-0000-4000-8001-000000000000', scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
     );
     render();
     await openDialog();
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'legal_hold' } });
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: /Legal hold/ }));
-    expect(await screen.findByRole('option', { name: 'Hold 5' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Hold 6' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Hold 00000005…' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Hold 00000006…' })).not.toBeInTheDocument();
   });
 
   it('says an erased person names nobody', async () => {

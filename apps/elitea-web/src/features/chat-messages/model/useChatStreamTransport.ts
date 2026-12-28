@@ -56,7 +56,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   // cursor and duplicate what is already on screen.
   const onContextChangedRef = useRef(params.onContextChanged);
   onContextChangedRef.current = params.onContextChanged;
-  const contextProjectRef = useRef<string | number | undefined>(undefined);
+  const contextProjectRef = useRef<string | undefined>(undefined);
   const refreshContext = useCallback(() => {
     if (contextProjectRef.current !== undefined) onContextChangedRef.current?.(contextProjectRef.current);
   }, []);

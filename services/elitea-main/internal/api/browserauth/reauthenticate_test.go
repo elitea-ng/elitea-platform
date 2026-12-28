@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
@@ -46,7 +47,7 @@ func newReauthenticationRig(t *testing.T) *reauthenticationRig {
 	flow, err := browserapp.NewService(
 		sessions,
 		&componentTransactionStore{records: make(map[string]browserflow.Transaction)},
-		&componentProvisioner{result: identity.ProvisionResult{UserID: 71}},
+		&componentProvisioner{result: identity.ProvisionResult{UserID: objectids.UserIDFromTestNumber(71)}},
 		componentPrincipalValidator{},
 		5*time.Minute,
 	)
@@ -150,7 +151,7 @@ func (rig *reauthenticationRig) recent(t *testing.T, cookie *http.Cookie) (apimw
 // prompt renders the password prompt and answers its token.
 func (rig *reauthenticationRig) prompt(t *testing.T, cookie *http.Cookie) string {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, BasePath+FormReauthenticatePath+"?target_to=%2Fadmin%2Froles", nil)
+	request := httptest.NewRequest(http.MethodGet, BasePath+FormReauthenticatePath+"?target_to=%2Fconsole%2Froles", nil)
 	request.AddCookie(cookie)
 	recorder := httptest.NewRecorder()
 	mount(rig.handler).ServeHTTP(recorder, request)
@@ -165,7 +166,7 @@ func (rig *reauthenticationRig) prompt(t *testing.T, cookie *http.Cookie) string
 func (rig *reauthenticationRig) submit(t *testing.T, cookie *http.Cookie, token, password string) *httptest.ResponseRecorder {
 	t.Helper()
 	form := url.Values{
-		"target": {"/admin/roles"}, "token": {token}, "login": {"admin"}, "password": {password},
+		"target": {"/console/roles"}, "token": {token}, "login": {"admin"}, "password": {password},
 	}.Encode()
 	request := httptest.NewRequest(http.MethodPost, BasePath+FormReauthenticatePath, strings.NewReader(form))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -202,7 +203,7 @@ func TestAFormSessionPassesTheCheckAfterThePasswordIsEnteredAgainAndNotBefore(t 
 
 	wrong := rig.submit(t, cookie, token, "not-the-password")
 	if wrong.Code != http.StatusFound ||
-		wrong.Header().Get("Location") != BasePath+FormReauthenticatePath+"?error=true&target_to=%2Fadmin%2Froles" {
+		wrong.Header().Get("Location") != BasePath+FormReauthenticatePath+"?error=true&target_to=%2Fconsole%2Froles" {
 		t.Fatalf("a wrong password: %d %q", wrong.Code, wrong.Header().Get("Location"))
 	}
 	if len(wrong.Result().Cookies()) != 0 {
@@ -220,7 +221,7 @@ func TestAFormSessionPassesTheCheckAfterThePasswordIsEnteredAgainAndNotBefore(t 
 	}
 
 	right := rig.submit(t, cookie, token, "secret")
-	if right.Code != http.StatusFound || right.Header().Get("Location") != "/admin/roles" {
+	if right.Code != http.StatusFound || right.Header().Get("Location") != "/console/roles" {
 		t.Fatalf("the right password: %d %q %s", right.Code, right.Header().Get("Location"), right.Body.String())
 	}
 	if rig.admitter.calls != callsBefore+2 {
@@ -249,7 +250,7 @@ func TestAReEntryWithoutThePromptsTokenIsNotVerified(t *testing.T) {
 
 	recorder := rig.submit(t, cookie, "forged-token", "secret")
 	if recorder.Code != http.StatusFound ||
-		recorder.Header().Get("Location") != BasePath+FormReauthenticatePath+"?target_to=%2Fadmin%2Froles" {
+		recorder.Header().Get("Location") != BasePath+FormReauthenticatePath+"?target_to=%2Fconsole%2Froles" {
 		t.Fatalf("a forged token: %d %q", recorder.Code, recorder.Header().Get("Location"))
 	}
 	if rig.admitter.calls != calls || len(recorder.Result().Cookies()) != 0 {
@@ -266,9 +267,9 @@ func TestThePromptWithoutAFormSessionSendsTheBrowserToSignIn(t *testing.T) {
 	rig := newReauthenticationRig(t)
 	recorder := httptest.NewRecorder()
 	mount(rig.handler).ServeHTTP(recorder,
-		httptest.NewRequest(http.MethodGet, BasePath+FormReauthenticatePath+"?target_to=%2Fadmin%2Froles", nil))
+		httptest.NewRequest(http.MethodGet, BasePath+FormReauthenticatePath+"?target_to=%2Fconsole%2Froles", nil))
 	if recorder.Code != http.StatusFound ||
-		recorder.Header().Get("Location") != BasePath+LoginPath+"?target_to=%2Fadmin%2Froles" {
+		recorder.Header().Get("Location") != BasePath+LoginPath+"?target_to=%2Fconsole%2Froles" {
 		t.Fatalf("no session: %d %q", recorder.Code, recorder.Header().Get("Location"))
 	}
 	requireSecurityHeaders(t, recorder.Header())

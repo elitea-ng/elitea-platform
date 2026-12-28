@@ -40,7 +40,7 @@ function serve(role: string): void {
 }
 
 async function mount(path: string): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -106,7 +106,7 @@ describe('the view comes from the address', () => {
 describe('choosing a view', () => {
   it('opens the last page the person had there in this session, else its first page', async () => {
     await mount('/secrets');
-    const opens = (path: string) => vi.waitFor(() => expect(window.location.pathname).toBe(`/admin/app${path}`));
+    const opens = (path: string) => vi.waitFor(() => expect(window.location.pathname).toBe(`/console${path}`));
     await userEvent.click(view('models_spend'));
     await opens('/models/providers');
     await userEvent.click(await screen.findByTestId('admin-nav-item-usage'));
@@ -123,7 +123,7 @@ describe('choosing a view', () => {
     const target = view('agents');
     target.focus();
     await userEvent.keyboard('{Enter}');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/agent-registry'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/agent-registry'));
     expect(document.activeElement).toBe(view('agents'));
   }, testTimeout(30_000));
 
@@ -165,14 +165,14 @@ describe('a person with one view', () => {
       }),
     );
     await mount('/');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/security/signals'));
     expect(screen.queryByTestId('admin-nav-views')).toBeNull();
     expect(screen.queryByTestId('admin-nav-item-home')).toBeNull();
   }, testTimeout(30_000));
 
   it('with Emergency access only, still has the menu footer with sign out and the way back', async () => {
     serve('emergency_access');
-    window.history.replaceState(null, '', '/admin/app/');
+    window.history.replaceState(null, '', '/console/');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -196,11 +196,11 @@ describe('the pinned Open Kill switch link', () => {
       serve(role);
       await mount('/users');
       const link = screen.getByRole('link', { name: 'Open Kill switch' });
-      expect(link).toHaveAttribute('href', '/admin/app/kill-switch');
+      expect(link).toHaveAttribute('href', '/console/kill-switch');
       await userEvent.click(view('platform'));
       expect(screen.getByRole('link', { name: 'Open Kill switch' })).toBeInTheDocument();
       await userEvent.click(screen.getByTestId('admin-nav-open-kill-switch'));
-      await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/kill-switch'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/console/kill-switch'));
     }, testTimeout(30_000));
   }
 
@@ -221,7 +221,7 @@ describe('the pinned Open Kill switch link', () => {
     ) as ConsoleDocument;
     server.use(getGetAdminConsoleDocumentMockHandler(document));
     await mount('/users');
-    expect(screen.getByTestId('admin-nav-open-kill-switch')).toHaveAttribute('href', '/admin/app/kill-switch');
+    expect(screen.getByTestId('admin-nav-open-kill-switch')).toHaveAttribute('href', '/console/kill-switch');
   }, testTimeout(30_000));
 
   it('is a red icon with a tooltip name and an accessible name when the menu is collapsed', async () => {

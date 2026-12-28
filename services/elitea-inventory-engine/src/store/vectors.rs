@@ -14,7 +14,7 @@
 //!   similarity (to float32 precision, within 1e-6).
 //! * **Namespace**: [`namespace_id`] — the `UUIDv5`, under
 //!   [`NAMESPACE_ROOT`], of the name `"<project_id>/<application_id>"`
-//!   (ASCII decimal). One graph, one namespace. elitea-main computes the same
+//!   (the two GUIDs in canonical lower-case text, with dashes). One graph, one namespace. elitea-main computes the same
 //!   id to delete a deleted toolkit's vectors as elitea-vector's
 //!   administrator (`services/elitea-main/internal/infra/vectorclient/
 //!   inventory.go`, `InventoryGraphNamespace`); the two are pinned to the same
@@ -113,16 +113,13 @@ pub const NAMESPACE_ROOT: [u8; 16] = [
 pub const MAX_RANKED: u32 = MAX_EXACT_LIMIT;
 
 /// The vector namespace of the graph `key`: the canonical lower-case text of
-/// `UUIDv5(NAMESPACE_ROOT, "<project_id>/<application_id>")`.
+/// `UUIDv5(NAMESPACE_ROOT, "<project_id>/<application_id>")`, both ids in
+/// canonical GUID text: elitea-main writes the same name.
 #[must_use]
 pub fn namespace_id(key: GraphKey) -> String {
     namespace_v5(
         NAMESPACE_ROOT,
-        &format!(
-            "{}/{}",
-            key.project_id.as_i64(),
-            key.application_id.as_i64()
-        ),
+        &format!("{}/{}", key.project_id, key.application_id),
     )
 }
 
@@ -298,8 +295,8 @@ impl EntityVectors {
     pub async fn sweep(&self, pool: &PgPool, key: GraphKey) {
         if let Err(error) = self.sweep_stale(pool, key).await {
             tracing::warn!(
-                project_id = key.project_id.as_i64(),
-                application_id = key.application_id.as_i64(),
+                project_id = %key.project_id,
+                application_id = %key.application_id,
                 %error,
                 "the graph's superseded entity vectors were not removed; the next write removes them"
             );
@@ -317,8 +314,8 @@ impl EntityVectors {
                 "DELETE FROM inventory_graph.vector_staged_generations
                   WHERE project_id = $1 AND application_id = $2 AND generation = $3",
             )
-            .bind(key.project_id.as_i64())
-            .bind(key.application_id.as_i64())
+            .bind(key.project_id.as_uuid())
+            .bind(key.application_id.as_uuid())
             .bind(generation)
             .execute(pool)
             .await?;
@@ -327,8 +324,8 @@ impl EntityVectors {
         .await;
         if let Err(error) = discarded {
             tracing::warn!(
-                project_id = key.project_id.as_i64(),
-                application_id = key.application_id.as_i64(),
+                project_id = %key.project_id,
+                application_id = %key.application_id,
                 %error,
                 "the entity vectors of a write that did not commit were not removed; they are never searched, and the graph's next write removes them once they are old enough"
             );
@@ -349,8 +346,8 @@ impl EntityVectors {
               ORDER BY s.staged_at
               LIMIT $4",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .bind(STAGED_MAX_AGE.as_secs_f64())
         .bind(i64::try_from(SWEEP_BATCH).unwrap_or(i64::MAX))
         .fetch_all(pool)
@@ -363,14 +360,14 @@ impl EntityVectors {
             "DELETE FROM inventory_graph.vector_staged_generations
               WHERE project_id = $1 AND application_id = $2 AND generation = ANY($3)",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .bind(&abandoned)
         .execute(pool)
         .await?;
         tracing::info!(
-            project_id = key.project_id.as_i64(),
-            application_id = key.application_id.as_i64(),
+            project_id = %key.project_id,
+            application_id = %key.application_id,
             generations = abandoned.len(),
             "abandoned staged entity vectors removed"
         );
@@ -383,8 +380,8 @@ impl EntityVectors {
             "SELECT vector_stale_generations FROM inventory_graph.graphs
               WHERE project_id = $1 AND application_id = $2",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_optional(pool)
         .await?;
         for batch in stale.unwrap_or_default().chunks(SWEEP_BATCH) {
@@ -396,8 +393,8 @@ impl EntityVectors {
                              WHERE NOT generation = ANY($3))
                   WHERE project_id = $1 AND application_id = $2",
             )
-            .bind(key.project_id.as_i64())
-            .bind(key.application_id.as_i64())
+            .bind(key.project_id.as_uuid())
+            .bind(key.application_id.as_uuid())
             .bind(batch)
             .execute(pool)
             .await?;
@@ -534,8 +531,8 @@ pub(super) async fn stage(
                  VALUES ($1, $2, gen_random_uuid()::text)
                  RETURNING generation",
             )
-            .bind(key.project_id.as_i64())
-            .bind(key.application_id.as_i64())
+            .bind(key.project_id.as_uuid())
+            .bind(key.application_id.as_uuid())
             .fetch_one(pool)
             .await?;
             if let Err(error) = vectors.upsert(key, &space, &generation, entities).await {
@@ -569,8 +566,8 @@ pub(super) async fn record(
             "DELETE FROM inventory_graph.vector_staged_generations
               WHERE project_id = $1 AND application_id = $2 AND generation = $3",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .bind(generation)
         .execute(&mut **transaction)
         .await?;
@@ -587,8 +584,8 @@ pub(super) async fn record(
                 vector_dimension = $5, vector_other_dimension = $6
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(&staged.generation)
     .bind(&staged.space.model_slug)
     .bind(staged.space.dimension)
@@ -695,8 +692,8 @@ pub async fn rank(
             .await?
         else {
             tracing::info!(
-                project_id = key.project_id.as_i64(),
-                application_id = key.application_id.as_i64(),
+                project_id = %key.project_id,
+                application_id = %key.application_id,
                 limit = vectors.depth,
                 "more entities of the graph reach min_score than elitea-vector returns; ranking it from the stored vectors"
             );
@@ -749,8 +746,8 @@ pub async fn rank_stored(
           WHERE project_id = $1 AND application_id = $2
             AND cardinality(embedding) = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(i32::try_from(vector.len()).unwrap_or(i32::MAX))
     .fetch_all(pool)
     .await?;
@@ -785,8 +782,8 @@ async fn vector_row(pool: &PgPool, key: GraphKey) -> Result<Option<VectorRow>> {
            FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_optional(pool)
     .await?)
 }
@@ -830,8 +827,8 @@ async fn backfill_once(pool: &PgPool, key: GraphKey, vectors: &EntityVectors) ->
            FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_optional(&mut *read)
     .await?;
     let Some((generation, model, revision)) = row else {
@@ -848,8 +845,8 @@ async fn backfill_once(pool: &PgPool, key: GraphKey, vectors: &EntityVectors) ->
             AND embedding IS NOT NULL AND cardinality(embedding) > 0
           ORDER BY ordinal",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_all(&mut *read)
     .await?;
     read.commit().await?;
@@ -866,8 +863,8 @@ async fn backfill_once(pool: &PgPool, key: GraphKey, vectors: &EntityVectors) ->
             "SELECT vector_generation, revision FROM inventory_graph.graphs
               WHERE project_id = $1 AND application_id = $2",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_optional(&mut *transaction)
         .await?;
         let unchanged = matches!(now, Some((None, now)) if now == revision);
@@ -889,8 +886,8 @@ async fn backfill_once(pool: &PgPool, key: GraphKey, vectors: &EntityVectors) ->
     match recorded? {
         (true, _) => {
             tracing::info!(
-                project_id = key.project_id.as_i64(),
-                application_id = key.application_id.as_i64(),
+                project_id = %key.project_id,
+                application_id = %key.application_id,
                 entities = entities.len(),
                 "the graph's entity vectors were published to elitea-vector (backfill)"
             );
@@ -916,23 +913,29 @@ mod tests {
     fn the_namespace_is_the_documented_uuid_v5() {
         // Pinned with elitea-main's InventoryGraphNamespace (Go) and Python's
         // uuid.uuid5(uuid.uuid5(uuid.NAMESPACE_URL,
-        // "https://elitea.ai/ns/inventory/graph-vectors"), "7/42").
-        let key = |project_id, application_id| GraphKey {
-            project_id: ProjectId::from_i64(project_id),
-            application_id: ToolkitId::from_i64(application_id),
+        // "https://elitea.ai/ns/inventory/graph-vectors"), "<project>/<toolkit>")
+        // with both ids in canonical GUID text.
+        let number = |project_id, application_id| GraphKey {
+            project_id: ProjectId::from_test_number(project_id),
+            application_id: ToolkitId::from_test_number(application_id),
         };
         assert_eq!(
-            namespace_id(key(1, 1)),
-            "09265e87-a97c-53e6-8062-d685fb6cf4ad"
+            namespace_id(number(1, 1)),
+            "9ab82d82-ed04-56f6-bff3-034fb335bd57"
         );
         assert_eq!(
-            namespace_id(key(7, 42)),
-            "454412b3-aea7-5ecf-aefe-49264f4557d0"
+            namespace_id(number(7, 42)),
+            "189337d5-e32b-576c-a29d-5c5a8cedc109"
         );
-        assert_eq!(
-            namespace_id(key(2_147_483_647, i64::MAX)),
-            "3111a581-a4af-549c-af63-b217cec52eca"
-        );
+        let real = GraphKey {
+            project_id: "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b"
+                .parse()
+                .expect("project"),
+            application_id: "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c"
+                .parse()
+                .expect("toolkit"),
+        };
+        assert_eq!(namespace_id(real), "dddf8a4e-1eee-52a5-a26b-10089e8125c5");
     }
 
     #[test]

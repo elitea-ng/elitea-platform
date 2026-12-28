@@ -8,12 +8,12 @@
 //! MCP server without a `toolkit_ref` (an older platform) are refused before
 //! the turn starts, so no execution is opened for them.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ToolkitId};
 use serde_json::{Map, Value};
 
 use super::api::ResolvedVersion;
 use elitea_agent_runtime::host::ReasoningEffort;
 use elitea_local_tools::session::EditProfile;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ToolkitId};
 
 use crate::workspaces::StepLimit;
 
@@ -164,7 +164,9 @@ impl ModelChoice {
 pub struct RemoteToolSpec {
     /// The name the model sees (unique in the turn).
     pub exposed_name: String,
-    pub toolkit_id: ToolkitId,
+    /// The saved toolkit; `None` for a platform MCP server, which is no saved toolkit (the
+    /// platform sends a null `toolkit_id`) and runs through its own route.
+    pub toolkit_id: Option<ToolkitId>,
     pub toolkit_ref: String,
     pub toolkit_name: String,
     /// The toolkit's `type` (`mcp_*` names an MCP server toolkit), for the
@@ -497,15 +499,17 @@ fn agent_edit_format(details: &Map<String, Value>) -> Option<&str> {
 /// when the guardrails blocked every selected tool.
 fn remote_specs(tool: &Value) -> Result<Vec<RemoteToolSpec>, Refusal> {
     let reference = tool.get("toolkit_ref");
-    let toolkit_id = reference
-        .and_then(|r| r.get("toolkit_id"))
-        .and_then(Value::as_i64);
+    // A null (or missing) id is a platform server; a value that is not a GUID (an old number)
+    // is no reference this build can run.
+    let toolkit_id = match reference.and_then(|r| r.get("toolkit_id")) {
+        None | Some(Value::Null) => Some(None),
+        Some(value) => ToolkitId::from_value(value).map(Some),
+    };
     let toolkit_ref = reference
         .and_then(|r| r.get("ref"))
         .and_then(Value::as_str)
         .filter(|r| valid_toolkit_ref(r));
-    let (Some(toolkit_id), Some(toolkit_ref)) = (toolkit_id.map(ToolkitId::from_i64), toolkit_ref)
-    else {
+    let (Some(toolkit_id), Some(toolkit_ref)) = (toolkit_id, toolkit_ref) else {
         return Err(Refusal::new(
             "toolkit_ref_missing",
             "A toolkit of this agent has no remote reference; update the platform or run it in the cloud.",
@@ -573,14 +577,10 @@ fn child_spec(tool: &Value) -> Result<ChildAgentSpec, Refusal> {
             "This agent uses a pipeline as a tool, which does not run from a workspace yet; run it in the cloud.",
         ));
     }
-    let id = |key: &str| {
-        tool.get(key)
-            .and_then(Value::as_i64)
-            .filter(|id| *id > 0 && *id <= i64::from(i32::MAX))
-    };
-    let (Some(application_id), Some(version_id)) =
-        (id("application_id"), id("application_version_id"))
-    else {
+    let (Some(application_id), Some(version_id)) = (
+        ApplicationId::from_field(tool, "application_id"),
+        ApplicationVersionId::from_field(tool, "application_version_id"),
+    ) else {
         return Err(Refusal::new(
             "nested_agent_unresolved",
             "A nested agent of this agent has no version reference; update the platform or run it in the cloud.",
@@ -593,8 +593,8 @@ fn child_spec(tool: &Value) -> Result<ChildAgentSpec, Refusal> {
     };
     Ok(ChildAgentSpec {
         exposed_name: String::new(),
-        application_id: ApplicationId::from_i64(application_id),
-        version_id: ApplicationVersionId::from_i64(version_id),
+        application_id,
+        version_id,
         name: text("name")
             .or_else(|| text("toolkit_name"))
             .unwrap_or("nested_agent")
@@ -716,6 +716,7 @@ fn name_tools(specs: &mut [RemoteToolSpec], reserved: &[&str]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
     use serde_json::json;
 
     fn resolved(details: Value) -> ResolvedVersion {
@@ -730,7 +731,7 @@ mod tests {
         json!({
             "kind": "remote_toolkit", "type": "jira", "toolkit_name": "Jira",
             "all_tools": all, "selected_tools": selected,
-            "toolkit_ref": {"toolkit_id": 3, "project_id": 1, "ref": "tkr1_0123456789abcdef0123456789abcdef"}
+            "toolkit_ref": {"toolkit_id": guid_text(3), "project_id": guid_text(1), "ref": "tkr1_0123456789abcdef0123456789abcdef"}
         })
     }
 
@@ -982,7 +983,7 @@ mod tests {
         let nested_pipeline = resolved(json!({
             "llm_settings": {"model_name": "m"},
             "tools": [{"kind": "application", "type": "application", "agent_type": "pipeline",
-                       "application_id": 2, "application_version_id": 3}]
+                       "application_id": guid_text(2), "application_version_id": guid_text(3)}]
         }));
         assert_eq!(
             admit(&nested_pipeline, &[]).unwrap_err().code,
@@ -990,7 +991,7 @@ mod tests {
         );
         let unresolved = resolved(json!({
             "llm_settings": {"model_name": "m"},
-            "tools": [{"kind": "application", "type": "application", "application_id": 2}]
+            "tools": [{"kind": "application", "type": "application", "application_id": guid_text(2)}]
         }));
         assert_eq!(
             admit(&unresolved, &[]).unwrap_err().code,
@@ -1022,9 +1023,9 @@ mod tests {
                     toolkit(true, &[]),
                     {"kind": "application", "type": "application", "agent_type": "agent",
                      "name": "Jira call", "description": "Reads Jira.",
-                     "application_id": 2, "application_version_id": 3},
+                     "application_id": guid_text(2), "application_version_id": guid_text(3)},
                     {"kind": "application", "type": "application",
-                     "name": "read_file", "application_id": 4, "application_version_id": 5}
+                     "name": "read_file", "application_id": guid_text(4), "application_version_id": guid_text(5)}
                 ]
             })),
             &["read_file"],
@@ -1034,17 +1035,38 @@ mod tests {
         let children: Vec<_> = admitted
             .child_agents
             .iter()
-            .map(|c| {
-                (
-                    c.exposed_name.as_str(),
-                    c.application_id.as_i64(),
-                    c.version_id.as_i64(),
-                )
-            })
+            .map(|c| (c.exposed_name.as_str(), c.application_id, c.version_id))
             .collect();
-        assert_eq!(children, [("Jira_call_2", 2, 3), ("read_file_2", 4, 5)]);
+        assert_eq!(
+            children,
+            [
+                ("Jira_call_2", guid(2), guid(3)),
+                ("read_file_2", guid(4), guid(5))
+            ]
+        );
         assert_eq!(admitted.child_agents[0].name, "Jira call");
         assert_eq!(admitted.child_agents[0].description, "Reads Jira.");
+    }
+
+    /// A toolkit reference that holds an old number cannot run (ADR-0068): the turn is refused
+    /// before it opens, never sent with a number.
+    #[test]
+    fn a_toolkit_reference_with_an_old_number_is_refused() {
+        for old in [json!(3), json!("3"), json!(0)] {
+            let error = admit(
+                &resolved(json!({
+                    "llm_settings": {"model_name": "m"},
+                    "tools": [{
+                        "kind": "remote_toolkit", "type": "jira", "toolkit_name": "Jira",
+                        "all_tools": true, "selected_tools": [],
+                        "toolkit_ref": {"toolkit_id": old, "project_id": guid_text(1), "ref": "tkr1_0123456789abcdef0123456789abcdef"}
+                    }]
+                })),
+                &[],
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "toolkit_ref_missing", "{old}");
+        }
     }
 
     #[test]
@@ -1057,7 +1079,7 @@ mod tests {
                     "server_name": "mcp_elitea_internal_applications",
                     "name": "Elitea Applications", "toolkit_name": "Elitea Applications",
                     "selected_tools": [], "all_tools": true,
-                    "toolkit_ref": {"toolkit_id": 0, "project_id": 1, "ref": "tkr1_0123456789abcdef0123456789abcdef"}
+                    "toolkit_ref": {"toolkit_id": null, "project_id": guid_text(1), "ref": "tkr1_0123456789abcdef0123456789abcdef"}
                 }]
             })),
             &[],
@@ -1065,7 +1087,7 @@ mod tests {
         .unwrap();
         assert_eq!(admitted.remote_tools.len(), 1);
         let spec = &admitted.remote_tools[0];
-        assert!(spec.toolkit_id.is_zero());
+        assert_eq!(spec.toolkit_id, None);
         assert_eq!(spec.tool_name, None);
         assert_eq!(spec.exposed_name, "Elitea_Applications_call");
     }
@@ -1088,7 +1110,7 @@ mod tests {
                         {"name": "get_elitea_core_applications", "description": "a duplicate"},
                         {"description": "no name"}
                     ],
-                    "toolkit_ref": {"toolkit_id": 0, "project_id": 1, "ref": "tkr1_0123456789abcdef0123456789abcdef"}
+                    "toolkit_ref": {"toolkit_id": null, "project_id": guid_text(1), "ref": "tkr1_0123456789abcdef0123456789abcdef"}
                 }]
             }))
         };
@@ -1121,7 +1143,7 @@ mod tests {
         let mut specs = vec![
             RemoteToolSpec {
                 exposed_name: String::new(),
-                toolkit_id: ToolkitId::from_i64(1),
+                toolkit_id: Some(guid(1)),
                 toolkit_ref: String::new(),
                 toolkit_name: "read".into(),
                 toolkit_type: String::new(),

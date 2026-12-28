@@ -51,21 +51,32 @@ const auditViaAnyAgent = "any_agent"
 // auditFilters is the parsed query string, shared by all four endpoints
 // because the legacy runtime accepts the same filter set on all four.
 type auditFilters struct {
-	search      string
-	tab         audit.AuditTab
-	eventTypes  []string
-	httpMethod  string
-	onlyErrors  bool
-	via         string
-	userID      *int64
-	projectID   *objectids.ProjectID
-	traceID     string
-	entityName  string
-	action      string
-	dateFrom    *time.Time
-	dateTo      *time.Time
-	durationMin *float64
-	durationMax *float64
+	search     string
+	tab        audit.AuditTab
+	eventTypes []string
+	httpMethod string
+	onlyErrors bool
+	via        string
+	// userID is the user_id of the query. It selects the rows that name their
+	// person by GUID (user_guid).
+	userID *objectids.UserID
+	// unknownUser is set when user_id was given but is not a user GUID. It
+	// answers like an unknown GUID: no rows.
+	unknownUser bool
+	// projectID is the project_id of the query (ADR-0068). It selects the rows
+	// written after the switch, which carry project_guid; the rows before it name
+	// their project by a number and are in the platform-wide export.
+	projectID *objectids.ProjectID
+	// unknownProject is set when project_id was given but is not a project
+	// GUID. It answers like an unknown GUID: no rows (ADR-0068, guide 14.4).
+	unknownProject bool
+	traceID        string
+	entityName     string
+	action         string
+	dateFrom       *time.Time
+	dateTo         *time.Time
+	durationMin    *float64
+	durationMax    *float64
 }
 
 func parseAuditFilters(r *http.Request) auditFilters {
@@ -77,7 +88,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 		httpMethod:  strings.ToUpper(query.Get("http_method")),
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
 		via:         query.Get("via"),
-		userID:      optionalInt(query.Get("user_id")),
+		userID:      optionalUser(query.Get("user_id")),
 		projectID:   optionalProject(query.Get("project_id")),
 		traceID:     query.Get("trace_id"),
 		entityName:  query.Get("entity_name"),
@@ -102,6 +113,14 @@ func parseAuditFilters(r *http.Request) auditFilters {
 // an unknown `via` (400 audit.via_unknown).
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
+	// A project that is not a GUID selects nothing, like an unknown GUID;
+	// ignoring it would show every project's rows.
+	if raw := r.URL.Query().Get("project_id"); raw != "" && filters.projectID == nil {
+		filters.unknownProject = true
+	}
+	if raw := r.URL.Query().Get("user_id"); raw != "" && filters.userID == nil {
+		filters.unknownUser = true
+	}
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
 		return auditFilters{}, false
@@ -218,12 +237,12 @@ func splitEventTypes(values []string) []string {
 	return types
 }
 
-func optionalInt(raw string) *int64 {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
+func optionalUser(raw string) *objectids.UserID {
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
-	return &value
+	return &id
 }
 
 func optionalFloat(raw string) *float64 {
@@ -292,10 +311,13 @@ func (f auditFilters) conditions(alias, email string, args *argList, includeDura
 		where = append(where, fmt.Sprintf("%s.via = %s", alias, args.add(f.via)))
 	}
 	if f.userID != nil {
-		where = append(where, fmt.Sprintf("%s.user_id = %s", alias, args.add(*f.userID)))
+		where = append(where, fmt.Sprintf("%s.user_guid = %s", alias, args.add(*f.userID)))
+	}
+	if f.unknownUser || f.unknownProject {
+		where = append(where, "FALSE")
 	}
 	if f.projectID != nil {
-		where = append(where, fmt.Sprintf("%s.project_id = %s", alias, args.add(*f.projectID)))
+		where = append(where, fmt.Sprintf("%s.project_guid = %s::uuid", alias, args.add(f.projectID.String())))
 	}
 	if f.traceID != "" {
 		where = append(where, traceCondition(alias, f.traceID, args))
@@ -381,7 +403,7 @@ var sortableSpanColumns = map[string]string{
 	"http_method": "e.http_method",
 	"status_code": "e.status_code",
 	"duration_ms": "e.duration_ms",
-	"project_id":  "e.project_id",
+	"project_id":  "e.project_guid",
 	"entity_name": "e.entity_name",
 }
 
@@ -526,10 +548,9 @@ func heatmapSeries(counts map[[2]int64]int64, slots []int64) []map[string]any {
 }
 
 func optionalProject(raw string) *objectids.ProjectID {
-	value := optionalInt(raw)
-	if value == nil {
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
-	id := objectids.ProjectIDFromInt64(*value)
 	return &id
 }

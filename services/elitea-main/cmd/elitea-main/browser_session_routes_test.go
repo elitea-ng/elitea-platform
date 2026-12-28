@@ -42,7 +42,7 @@ func browserSessionRequest(t *testing.T, path string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	request.AddCookie(&http.Cookie{
 		Name:  "elitea_session",
-		Value: signedSessionCookie(t, browserSessionTestSecret, "42", time.Now().Add(time.Hour)),
+		Value: signedSessionCookie(t, browserSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour)),
 	})
 	return request
 }
@@ -107,7 +107,7 @@ func TestCurrentProjectInfoFormAuthAcceptsABrowserSession(t *testing.T) {
 
 			recorder := httptest.NewRecorder()
 			route.ServeHTTP(recorder, browserSessionRequest(
-				t, "/api/v2/elitea_core/project_info/prompt_lib/1/project-info",
+				t, "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000001/project-info",
 			))
 
 			if recorder.Code != testCase.wantStatus {
@@ -141,8 +141,8 @@ func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(context.Context, obj
 // credential the route accepts.
 func TestCurrentSocialAuthorsFormAuthAcceptsABrowserSession(t *testing.T) {
 	for _, path := range []string{
-		"/api/v2/social/authors/1",
-		"/api/v2/social/authors/default/1",
+		"/api/v2/social/authors/00000000-0000-0000-0000-000000000001",
+		"/api/v2/social/authors/default/00000000-0000-0000-0000-000000000001",
 	} {
 		t.Run(path, func(t *testing.T) {
 			principals := &countingPrincipals{inner: activePrincipals{}}
@@ -192,7 +192,7 @@ func TestCurrentSocialAuthorsFormAuthStillRefusesADeactivatedSession(t *testing.
 	}
 
 	recorder := httptest.NewRecorder()
-	route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/authors/1"))
+	route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/authors/00000000-0000-0000-0000-000000000001"))
 
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401 (body %q)", recorder.Code, recorder.Body.String())
@@ -207,12 +207,12 @@ type avatarStoreStub struct {
 	avatar string
 }
 
-func (s *avatarStoreStub) GetCurrentAvatar(context.Context, int64) (*string, error) {
+func (s *avatarStoreStub) GetCurrentAvatar(context.Context, objectids.UserID) (*string, error) {
 	s.calls++
 	return &s.avatar, nil
 }
 
-func (s *avatarStoreStub) SetCurrentAvatar(context.Context, int64, string) error {
+func (s *avatarStoreStub) SetCurrentAvatar(context.Context, objectids.UserID, string) error {
 	s.calls++
 	return nil
 }
@@ -255,7 +255,7 @@ func TestCurrentSocialAvatarFormAuthAcceptsABrowserSession(t *testing.T) {
 			}
 
 			recorder := httptest.NewRecorder()
-			route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/avatar/1"))
+			route.ServeHTTP(recorder, browserSessionRequest(t, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000001"))
 
 			if recorder.Code != testCase.wantStatus {
 				t.Fatalf("status = %d, want %d (body %q)",

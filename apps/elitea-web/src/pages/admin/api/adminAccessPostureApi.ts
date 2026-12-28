@@ -1,6 +1,6 @@
 /**
  * The access posture (ADR-0059 decision 8, "Posture"; R2.14c, issue 2608):
- * `GET /admin/access/posture`, the checks of the roles, the tokens and
+ * `GET /console/access/posture`, the checks of the roles, the tokens and
  * break-glass, each with its severity, state, text and facts.
  *
  * The call is orval's (`getAccessPosture`); this module peels the envelope

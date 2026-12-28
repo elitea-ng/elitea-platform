@@ -9,21 +9,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -44,11 +46,6 @@ func newBrokerPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the credential broker integration test", brokerURLEnv)
 	}
 	brokerTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(brokerBootstrap)
-		if err != nil {
-			brokerTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -57,9 +54,7 @@ func newBrokerPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		brokerTemplate, brokerTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		brokerTemplate, brokerTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, brokerTemplateErr)
 
@@ -193,4 +188,53 @@ func TestPostgresAuditFailureRollsTheInvocationBack(t *testing.T) {
 	b = brokerOver(t, w, pool, failingAppender{inner: inner, fail: securityaudit.TypeCredentialRedeem})
 	requireDenial(t, redeem(t, b, w.request(t)), CodeDenied)
 	require.Zero(t, count(t, pool, `SELECT count(*) FROM elitea_runtime.credential_redemptions`))
+}
+
+// A governed wait's polls over the real store and the real governed decider
+// (#4127). The poller redeems for a parked run with no worker claim: the
+// content server's claim binding (lease, fence, RUNNING) belongs to the
+// worker's RPC, and neither the broker nor AdmitInvocation asks for one. Each
+// poll is its own invocation and decision, the repository is redeemed in the
+// saved spelling the grant names, and a revoked grant is refused at the next
+// poll.
+func TestPostgresAGovernedWaitPollsDecideWithoutAWorkerClaim(t *testing.T) {
+	pool := newBrokerPool(t)
+	audit, err := securityaudit.NewPostgresAppender("elitea-main/integration-test")
+	require.NoError(t, err)
+	store, err := NewPostgresStore(pool, audit)
+	require.NoError(t, err)
+	w, broker, _, req := githubWorld(t, "github", credentialadapters.GitHubChecksRead, ghPAT,
+		func(c *Config) { c.Store = fixedCeiling{store} })
+	w.grants.grants[0].ResourceScopes = []string{"Acme/Service"}
+	req.Run.ClaimID = ""
+	require.Empty(t, req.Run.ClaimID)
+
+	for i, call := range []string{"wait_for_ci:call:call-1", "wait_for_ci:w1", "wait_for_ci:w1"} {
+		req.Invocation.InvocationID = fmt.Sprintf("0192f0aa-0000-7000-8000-0000000000b%d", i)
+		req.Invocation.ToolCallID, req.Invocation.ResourceRef = call, "Acme/Service"
+		req.Invocation.ArgumentsDigest[0] = byte(i + 1)
+		result := redeem(t, broker, req)
+		require.NotNil(t, result.Envelope, "poll %d: %+v", i, result.Denial)
+		result.Envelope.Destroy()
+	}
+	require.Equal(t, 3, count(t, pool, `SELECT count(*) FROM elitea_runtime.bound_tool_invocations WHERE resource_ref = 'Acme/Service'`))
+	require.Equal(t, 3, count(t, pool, `SELECT count(*) FROM elitea_runtime.credential_redemptions`))
+	require.Equal(t, 3, count(t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`,
+		string(securityaudit.TypeDecision)))
+	require.Equal(t, 3, count(t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`,
+		string(securityaudit.TypeCredentialRedeem)))
+
+	// The same repository in another spelling is another resource: refused,
+	// and the refusal is a decision row too.
+	req.Invocation.InvocationID = "0192f0aa-0000-7000-8000-0000000000c0"
+	req.Invocation.ResourceRef = "acme/service"
+	requireDenial(t, redeem(t, broker, req), CodeDenied)
+
+	w.grants.grants[0].State = credentialgrant.GrantRevoked
+	req.Invocation.InvocationID = "0192f0aa-0000-7000-8000-0000000000c1"
+	req.Invocation.ResourceRef = "Acme/Service"
+	requireDenial(t, redeem(t, broker, req), CodeDenied)
+	require.Equal(t, 5, count(t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`,
+		string(securityaudit.TypeDecision)))
+	require.Equal(t, 3, count(t, pool, `SELECT count(*) FROM elitea_runtime.credential_redemptions`))
 }

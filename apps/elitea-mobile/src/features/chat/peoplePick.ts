@@ -11,12 +11,12 @@ import type { ObjectId } from '@/api/ids';
  * when it is an agent of this conversation: Main refuses any other addressee for the whole message.
  */
 export function addressWithChosen(
-  addressedTo: readonly number[],
+  addressedTo: readonly ObjectId[],
   mentions: TurnMentions | null | undefined,
-  chosen: number | null,
-  agentIds: readonly ObjectId[],
-): number[] {
-  if (chosen === null || !agentIds.includes(chosen)) return [...addressedTo];
+  chosen: ObjectId | null,
+  agentParticipantIds: readonly ObjectId[],
+): ObjectId[] {
+  if (chosen === null || !agentParticipantIds.includes(chosen)) return [...addressedTo];
   return isPeopleOnlyTurn({ mentions: mentions ?? null, addressedTo: [...addressedTo] }) ? [chosen] : [...addressedTo];
 }
 

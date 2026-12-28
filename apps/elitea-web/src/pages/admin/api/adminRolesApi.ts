@@ -13,10 +13,10 @@
  * module calls it `scope` to keep it distinct from the target mode in the second
  * segment:
  *
- *   GET|PUT  /admin/permissions/administration/{administration|default|developer}
- *   GET|PUT  /admin/permissions/public/{targetMode}     ← the public project
- *   GET|PUT  /admin/permissions/support/{targetMode}    ← the support project
- *   POST     /admin/permissions/administration/default  ← "Apply to Projects"
+ *   GET|PUT  /console/permissions/console/{administration|default|developer}
+ *   GET|PUT  /console/permissions/public/{targetMode}     ← the public project
+ *   GET|PUT  /console/permissions/support/{targetMode}    ← the support project
+ *   POST     /console/permissions/console/default  ← "Apply to Projects"
  *
  * All four were served by ONE Go handler that ignored `scope` entirely, and the
  * PUT and POST had no route at all, until `internal/api/v2/admin/roles.go`.
@@ -38,7 +38,7 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
 
 /** Which matrix is being read or written. See this module's header. */
-type PermissionScope = 'administration' | 'public' | 'support';
+type PermissionScope = 'console' | 'public' | 'support';
 
 /**
  * One row of the matrix: a permission name plus one boolean column per role.
@@ -90,7 +90,7 @@ const adminRolesKeys = {
 };
 
 function matrixUrl(target: PermissionMatrixTarget): string {
-  return `/admin/permissions/${target.scope}/${target.targetMode}`;
+  return `/console/permissions/${target.scope}/${target.targetMode}`;
 }
 
 /**
@@ -229,7 +229,7 @@ function lockedRoleNames(response: unknown): string[] {
   });
 }
 
-/** `GET /admin/permissions/{scope}/{targetMode}` — the whole matrix, unpaginated. */
+/** `GET /console/permissions/{scope}/{targetMode}` — the whole matrix, unpaginated. */
 export function usePermissionMatrix(
   target: PermissionMatrixTarget,
   options: { enabled?: boolean } = {},
@@ -254,7 +254,7 @@ interface PermissionMatrixSaveVariables {
 }
 
 /**
- * `PUT /admin/permissions/{scope}/{targetMode}` — the matrix as the page shows
+ * `PUT /console/permissions/{scope}/{targetMode}` — the matrix as the page shows
  * it. The server diffs it against the stored one and applies the difference.
  */
 export function useSavePermissionMatrix(): UseMutationResult<
@@ -267,7 +267,7 @@ export function useSavePermissionMatrix(): UseMutationResult<
     mutationFn: async ({ target, rows, reason }) => {
       // The body is an array, not an object, so the reason of this critical
       // action travels in the headers (ADR-0059 R3.8b).
-      const marked = reasonHeaders('PUT /api/v2/admin/permissions/{scope}/{mode}', reason);
+      const marked = reasonHeaders('PUT /api/v2/console/permissions/{scope}/{mode}', reason);
       await eliteaFetch<unknown>(matrixUrl(target), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...marked.headers },
@@ -279,7 +279,7 @@ export function useSavePermissionMatrix(): UseMutationResult<
 }
 
 /**
- * `POST /admin/permissions/administration/default` — pushes the standard matrix
+ * `POST /console/permissions/console/default` — pushes the standard matrix
  * onto every shared project. Defined for that one target only, server-side and
  * in the legacy runtime before it.
  */
@@ -287,9 +287,9 @@ export function useSyncPermissionMatrix(): UseMutationResult<void, Error, AdminR
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (reason: AdminReason) => {
-      await eliteaFetch<unknown>('/admin/permissions/administration/default', {
+      await eliteaFetch<unknown>('/console/permissions/console/default', {
         method: 'POST',
-        ...reasonHeaders('POST /api/v2/admin/permissions/{scope}/{mode}', reason),
+        ...reasonHeaders('POST /api/v2/console/permissions/{scope}/{mode}', reason),
       });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminRolesKeys.all }),
@@ -299,7 +299,7 @@ export function useSyncPermissionMatrix(): UseMutationResult<void, Error, AdminR
 /* ── role DEFINITIONS: create, rename, delete (gap G9) ─────────────────── */
 
 /**
- * `POST | PUT | DELETE /admin/roles/{scope}/{targetMode}`.
+ * `POST | PUT | DELETE /console/roles/{scope}/{targetMode}`.
  *
  * The matrix above edits the CELLS of a table whose columns already exist.
  * These three change the columns themselves. The legacy runtime had them all
@@ -313,7 +313,7 @@ export function useSyncPermissionMatrix(): UseMutationResult<void, Error, AdminR
  * ones: `{name}` for create and delete, `{name, new_name}` for the rename.
  *
  * Handwritten, like the matrix calls above and for the same reason: `v2.yaml`
- * describes `GET /admin/roles/default/{project_id}` — the project role LISTING,
+ * describes `GET /console/roles/default/{project_id}` — the project role LISTING,
  * which the app calls through a generated hook — and none of the
  * `{scope}/{mode}` admin-panel routes. Describing these three would put them in
  * a spec whose siblings on the same page are absent from it, so they follow the
@@ -325,7 +325,7 @@ export function useSyncPermissionMatrix(): UseMutationResult<void, Error, AdminR
  * that still lacks the new column.
  */
 function roleDefinitionUrl(target: PermissionMatrixTarget): string {
-  return `/admin/roles/${target.scope}/${target.targetMode}`;
+  return `/console/roles/${target.scope}/${target.targetMode}`;
 }
 
 export interface RoleCreateVariables {
@@ -389,7 +389,7 @@ export function useDeleteRole(): UseMutationResult<void, Error, RoleDeleteVariab
         {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, ...reasonFields('DELETE /api/v2/admin/roles/{scope}/{mode}', reason) }),
+          body: JSON.stringify({ name, ...reasonFields('DELETE /api/v2/console/roles/{scope}/{mode}', reason) }),
         },
       );
     },

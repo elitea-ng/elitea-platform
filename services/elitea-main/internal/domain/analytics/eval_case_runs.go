@@ -1,6 +1,6 @@
 package analytics
 
-import "strconv"
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 // EvalCaseExecutionsSQL is a subquery of the executions an evaluation run ran
 // its cases as (tenant/0246 eval_case_runs), with the run and the case each
@@ -11,12 +11,12 @@ import "strconv"
 // case's too: the continuations of a run chain (run_chain_links), which are
 // separate executions with their own id (a delegated sub-agent runs inside its
 // parent's execution and is already covered by it). withLinks says the project
-// database has run_chain_links. run 0 selects every run of the project.
+// database has run_chain_links. The zero run selects every run of the project.
 // schema must be a quoted tenant schema identifier.
-func EvalCaseExecutionsSQL(schema string, run int64, withLinks bool) string {
+func EvalCaseExecutionsSQL(schema string, run objectids.ObjectID, withLinks bool) string {
 	filter, linkFilter := "", ""
-	if run > 0 {
-		filter = ` WHERE c.run_id = ` + strconv.FormatInt(run, 10)
+	if !run.IsZero() {
+		filter = ` WHERE c.run_id = ` + `'` + run.String() + `'::uuid`
 		linkFilter = filter
 	}
 	query := `SELECT c.execution_id, c.run_id, c.dataset_case_id FROM ` + schema + `.eval_case_runs AS c` + filter

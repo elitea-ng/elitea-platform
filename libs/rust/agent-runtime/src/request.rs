@@ -10,6 +10,7 @@ pub const MAX_OUTPUT_CONTINUATION_CALLS: u32 = 4;
 // Match completed-answer capacity; the full encoded request has its own bound.
 pub const MAX_OUTPUT_CONTINUATION_BYTES: usize = 4 * 1_024 * 1_024;
 
+use elitea_object_ids::ParticipantId;
 use serde_json::{Map, Value};
 
 /// Selects one of the two current agent assembly semantics.
@@ -184,7 +185,7 @@ pub struct RunCapsCarried {
 /// The run's sub-agent policy (ADR-0050 decision 4).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SubAgentPolicy {
-    /// 1 or 2: with 2 a sub-agent may start sub-agents of its own.
+    /// 1 through 6: above 1 a sub-agent may start sub-agents of its own.
     pub max_depth: u32,
     /// The catalogue models other than the parent's that a sub-agent may
     /// name in `profile.model`, each in the summary model's shape.
@@ -194,7 +195,7 @@ pub struct SubAgentPolicy {
 /// One agent memory entry Main recalled into a turn (#1826).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecalledMemoryEntry {
-    /// The entry id, a positive decimal number.
+    /// The entry id, a GUID.
     pub entry_id: String,
     /// The entry's text as stored.
     pub content: String,
@@ -224,7 +225,7 @@ pub enum FloorCause {
 /// One agent the floor can be handed to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentFloorPeer {
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     pub name: String,
     pub role: String,
 }

@@ -54,7 +54,7 @@ export const SupportAssistantConfig = zod
     welcome_message: zod.string().optional(),
     placeholder: zod.string().optional(),
     support_project_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "The hidden project support conversations live in. It is an OUTPUT only, echoed so the widget can build the project-scoped execution event-stream URL; no support route accepts a project from a client.\n",

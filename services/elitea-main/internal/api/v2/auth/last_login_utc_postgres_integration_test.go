@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
@@ -25,7 +26,7 @@ func TestPostgresLoginStoresLastLoginAsTheUTCWallClock(t *testing.T) {
 	require.Equal(t, testpg.TimeZone(), zone, "the provisioning pool must run in the testpg zone")
 
 	const skew = 5 * time.Minute
-	lastLogin := func(id int) time.Time {
+	lastLogin := func(id objectids.UserID) time.Time {
 		t.Helper()
 		var stored *time.Time
 		require.NoError(t, pool.QueryRow(ctx,
@@ -49,7 +50,7 @@ func TestPostgresLoginStoresLastLoginAsTheUTCWallClock(t *testing.T) {
 
 	// An existing account without a provider link, signing in for the first
 	// time through OIDC: the ON CONFLICT branch.
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name, last_login)
 		 VALUES ('legacy@corp.com', 'Legacy', (now() AT TIME ZONE 'UTC') - interval '30 days') RETURNING id`,

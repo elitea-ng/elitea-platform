@@ -25,6 +25,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -251,6 +252,41 @@ func (v Values) Int(key string) (int64, bool) {
 		return 0, false
 	}
 	return int64(number), true
+}
+
+// ObjectID reads a single GUID that a row holds as a canonical string (a project
+// or agent the operator chose). It is a two-value read like Int was: false for a
+// key that is absent, null (the switch writes null for an object that no longer
+// exists), a number, other text, upper case or the nil GUID, so none of those
+// can arrive as a choice.
+func ObjectID[T ~[16]byte](v Values, key string) (T, bool) {
+	text, ok := v[key].(string)
+	if !ok {
+		return T{}, false
+	}
+	return objectids.Param[T](text)
+}
+
+// ObjectIDs reads an array of GUID texts (the projects of a whitelist, the
+// agents of a scope). An element that is not a canonical GUID, including an old
+// number and the nil GUID, is skipped: it names no object, and reading it as a
+// neighbour would grant the list to a project the operator did not name.
+func ObjectIDs[T ~[16]byte](v Values, key string) []T {
+	entries, ok := v[key].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]T, 0, len(entries))
+	for _, entry := range entries {
+		text, ok := entry.(string)
+		if !ok {
+			continue
+		}
+		if id, ok := objectids.Param[T](text); ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // String reads a string, falling back when the key is absent or holds something

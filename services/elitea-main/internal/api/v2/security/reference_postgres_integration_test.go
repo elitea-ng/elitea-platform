@@ -12,10 +12,8 @@ package security_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -25,66 +23,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // newCorpusPool is an isolated database with the bootstrap schema and every
 // shared migration applied.
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_signal_reference_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // The refusals fall in the minute window [09:00, 09:01).
@@ -93,9 +43,9 @@ var (
 	refusalEnd  = time.Date(2026, 12, 2, 9, 1, 0, 0, time.UTC)
 )
 
-func refusal(n int, userID int64) securitysignal.Input {
+func refusal(n int, userID objectids.UserID) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: refusalTime, ProjectID: 7,
+		EventID: uuid.NewString(), Time: refusalTime, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "affected"},
 		Type:  "content.prompt_injection", Disposition: securitysignal.DispositionBlocked,
 		ExecutionID: "exec-reference-" + strconv.Itoa(n), ConversationID: uuid.NewString(),
@@ -106,7 +56,7 @@ func refusal(n int, userID int64) securitysignal.Input {
 func referenceRouter(pool *pgxpool.Pool) chi.Router {
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminReferencePath, h.AdminReference)
+	r.Get("/console"+security.AdminReferencePath, h.AdminReference)
 	r.Get("/elitea_core"+security.ProjectReferencePath, h.ProjectReference)
 	return r
 }
@@ -121,7 +71,7 @@ func serve(t *testing.T, r http.Handler, path string) *httptest.ResponseRecorder
 func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	pool := newCorpusPool(t)
 	ctx := context.Background()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('ref-person@autotest.local', 'ref') RETURNING id`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +82,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	var (
 		inputs   []securitysignal.Input
 		firstRow securitysignal.Row
-		windowID int64
+		windowID objectids.ObjectID
 	)
 	for n := 1; n <= 50; n++ {
 		in := refusal(n, userID)
@@ -149,7 +99,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 		}
 		switch {
 		case n == 1:
-			if out.Coalesced || row.ID == 0 || out.WindowID == 0 {
+			if out.Coalesced || row.ID == 0 || !out.WindowID.Valid() {
 				t.Fatalf("the first refusal: %+v", out)
 			}
 			firstRow, windowID = row, out.WindowID
@@ -162,7 +112,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	r := referenceRouter(pool)
 
 	// Before the sweep: the window is open, and the reference resolves to it.
-	open := serve(t, r, "/admin/security_signals/references/"+fiftieth)
+	open := serve(t, r, "/console/security_signals/references/"+fiftieth)
 	if open.Code != http.StatusOK {
 		t.Fatalf("the open window's reference: %d %s", open.Code, open.Body.String())
 	}
@@ -189,8 +139,8 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	}
 
 	for _, path := range []string{
-		"/admin/security_signals/references/" + fiftieth,
-		"/elitea_core/security_signals/prompt_lib/7/references/" + fiftieth,
+		"/console/security_signals/references/" + fiftieth,
+		"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/" + fiftieth,
 	} {
 		rec := serve(t, r, path)
 		if rec.Code != http.StatusOK {
@@ -206,15 +156,15 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	}
 
 	// The first refusal's reference resolves to its own ledger row.
-	first := decode[security.ReferenceResolution](t, serve(t, r, "/admin/security_signals/references/"+inputs[0].NoticeReference))
+	first := decode[security.ReferenceResolution](t, serve(t, r, "/console/security_signals/references/"+inputs[0].NoticeReference))
 	if first.ResolvedTo != security.ResolvedSignal || first.Signal == nil || first.Signal.SignalID != firstRow.EventID || first.Window != nil {
 		t.Fatalf("the first refusal resolved to %+v", first)
 	}
 
 	// Another project's view, and an unknown reference: the same 404 body.
-	otherProject := serve(t, r, "/elitea_core/security_signals/prompt_lib/8/references/"+fiftieth)
-	unknown := serve(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+securitysignal.NewReference())
-	unknownCentral := serve(t, r, "/admin/security_signals/references/"+securitysignal.NewReference())
+	otherProject := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000008/references/"+fiftieth)
+	unknown := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/"+securitysignal.NewReference())
+	unknownCentral := serve(t, r, "/console/security_signals/references/"+securitysignal.NewReference())
 	for name, rec := range map[string]*httptest.ResponseRecorder{"other project": otherProject, "unknown": unknown, "unknown central": unknownCentral} {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d, want 404", name, rec.Code)
@@ -229,13 +179,13 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.security_signal_windows WHERE id = $1`, windowID); err != nil {
 		t.Fatalf("expire the window: %v", err)
 	}
-	expired := serve(t, r, "/admin/security_signals/references/"+fiftieth)
+	expired := serve(t, r, "/console/security_signals/references/"+fiftieth)
 	if expired.Code != http.StatusNotFound || expired.Body.String() != otherProject.Body.String() {
 		t.Fatalf("an expired reference: %d %q", expired.Code, expired.Body.String())
 	}
 
 	// An event id where a reference is expected: 400, before any lookup.
-	if rec := serve(t, r, "/admin/security_signals/references/"+firstRow.EventID); rec.Code != http.StatusBadRequest {
+	if rec := serve(t, r, "/console/security_signals/references/"+firstRow.EventID); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an event id as a reference: %d, want 400", rec.Code)
 	}
 }

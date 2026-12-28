@@ -6,6 +6,7 @@ import { handleQuickAction } from '@/features/quickActions/useQuickActions';
 import { endSession, registerRevokeHook, registerWipeHook, suspendActiveWorkspace } from '@/security/endSession';
 import { bindWorkspace } from '@/security/secureStorage';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
@@ -13,14 +14,14 @@ jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
 const setItems = QuickActions.setItems as jest.Mock;
 const W = 'aaaaaaaaaaaa';
 const recent = [
-  { ref: '41', name: 'Elitea launch planning' },
+  { ref: gid(41), name: 'Elitea launch planning' },
   { ref: '35a5538d-993d-4c66-bf5f-ad8509c581d4', name: '  Quarterly\nreview  ' },
-  { ref: '7', name: 'Third' },
+  { ref: gid(9), name: 'Third' },
 ];
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: W, projectId: 7 });
+  setSession({ serverOrigin: 'https://ai.example.com', workspaceId: W, projectId: gid(7) });
   bindWorkspace(W);
   setItems.mockClear();
 });
@@ -36,14 +37,14 @@ describe('buildQuickActions', () => {
   });
 
   it('adds the two most recent chats by name when the policy allows titles', () => {
-    const actions = buildQuickActions({ workspaceId: W, projectId: 7, allowTitles: true, unread: 0, recent });
+    const actions = buildQuickActions({ workspaceId: W, projectId: gid(7), allowTitles: true, unread: 0, recent });
     expect(actions.slice(2).map((a) => [a.title, a.params.href])).toEqual([
-      ['Elitea launch planning', '/c/41'],
+      ['Elitea launch planning', `/c/${gid(41)}`],
       ['Quarterly review', '/c/35a5538d-993d-4c66-bf5f-ad8509c581d4'],
     ]);
     expect(actions[1].subtitle).toBeNull();
     expect(actions.every((a) => a.params.workspace === W)).toBe(true);
-    expect(actions.slice(2).every((a) => a.params.project === '7')).toBe(true);
+    expect(actions.slice(2).every((a) => a.params.project === gid(7))).toBe(true);
   });
 
   it('offers no chat when the project the chats belong to is unknown', () => {
@@ -71,7 +72,7 @@ describe('buildQuickActions', () => {
       workspaceId: W,
       allowTitles: true,
       unread: 250,
-      projectId: 7,
+      projectId: gid(7),
       recent: [{ ref: '../x', name: 'bad' }, { ref: '9', name: '   ' }, { ref: '10', name: 'Ok' }],
     });
     expect(actions.map((a) => a.title)).toEqual(['New chat', 'Notifications', 'Ok']);
@@ -98,13 +99,13 @@ describe('running an action', () => {
 describe('a chat action and the selected project', () => {
   it('opens the chat only in the project it was built for', () => {
     const navigate = jest.fn();
-    const chat = buildQuickActions({ workspaceId: W, projectId: 7, allowTitles: true, unread: 0, recent })[2];
-    setSession({ projectId: 12 });
+    const chat = buildQuickActions({ workspaceId: W, projectId: gid(7), allowTitles: true, unread: 0, recent })[2];
+    setSession({ projectId: gid(12) });
     expect(handleQuickAction(chat, navigate)).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
-    setSession({ projectId: 7 });
+    setSession({ projectId: gid(7) });
     expect(handleQuickAction(chat, navigate)).toBe(true);
-    expect(navigate).toHaveBeenCalledWith('/c/41');
+    expect(navigate).toHaveBeenCalledWith(`/c/${gid(41)}`);
   });
 
   it('a chat action that names no project (an older build) opens nothing', () => {
@@ -114,10 +115,17 @@ describe('a chat action and the selected project', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('an action saved with an old project number opens nothing', () => {
+    const navigate = jest.fn();
+    const old = { id: 'chat:41', title: 'Old', params: { href: '/c/41', workspace: W, project: '7' } };
+    expect(handleQuickAction(old, navigate)).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('the fixed actions are not tied to a project', () => {
     const navigate = jest.fn();
-    const [newChat] = buildQuickActions({ workspaceId: W, projectId: 7, allowTitles: false, unread: 0, recent: [] });
-    setSession({ projectId: 12 });
+    const [newChat] = buildQuickActions({ workspaceId: W, projectId: gid(7), allowTitles: false, unread: 0, recent: [] });
+    setSession({ projectId: gid(12) });
     expect(handleQuickAction(newChat, navigate)).toBe(true);
   });
 });
@@ -145,7 +153,7 @@ describe('applying the items', () => {
   it('clears them before the server revoke of a log out', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     bindWorkspace(W);
-    await applyQuickActions(W, buildQuickActions({ workspaceId: W, projectId: 7, allowTitles: true, unread: 0, recent }));
+    await applyQuickActions(W, buildQuickActions({ workspaceId: W, projectId: gid(7), allowTitles: true, unread: 0, recent }));
     setItems.mockClear();
     let clearedBeforeRevoke = false;
     const unregister = registerRevokeHook(async () => {
@@ -164,7 +172,7 @@ describe('applying the items', () => {
   // names the old workspace; its effect must not put the titles back.
   it('items republished by a re-render while the session ends do not outlive the wipe', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    const titled = (unread: number) => buildQuickActions({ workspaceId: W, projectId: 7, allowTitles: true, unread, recent });
+    const titled = (unread: number) => buildQuickActions({ workspaceId: W, projectId: gid(7), allowTitles: true, unread, recent });
     await applyQuickActions(W, titled(0));
     const off = registerWipeHook('zz_rerender', () => applyQuickActions(W, titled(7)));
     try {
@@ -172,7 +180,7 @@ describe('applying the items', () => {
       expect(setItems).toHaveBeenLastCalledWith([]);
 
       bindWorkspace(W);
-      setSession({ serverOrigin: 'https://ai.example.com', workspaceId: W, projectId: 7 });
+      setSession({ serverOrigin: 'https://ai.example.com', workspaceId: W, projectId: gid(7) });
       await applyQuickActions(W, titled(3));
       await suspendActiveWorkspace();
       expect(setItems).toHaveBeenLastCalledWith([]);

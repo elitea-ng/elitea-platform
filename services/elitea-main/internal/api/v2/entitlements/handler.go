@@ -1,7 +1,7 @@
 // Package entitlements serves the admin entitlement export (ADR-0044
 // decision 5, issue 1501):
 //
-//	GET /api/v2/admin/entitlements?format=csv|json
+//	GET /api/v2/console/entitlements?format=csv|json
 //
 // behind entitlements.export in the administration mode (the router applies
 // it). CSV is streamed from one database snapshot, every matching row; JSON
@@ -22,6 +22,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -31,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminPath is the route, relative to the /api/v2/admin group.
+// AdminPath is the route, relative to the /api/v2/console group.
 const AdminPath = "/entitlements"
 
 // RowsHeader carries the number of data rows a CSV export holds, so an
@@ -63,7 +65,7 @@ func NewHandler(store Store) *Handler {
 
 // Grant is one JSON row; the fields are the CSV columns.
 type Grant struct {
-	UserID      int64                `json:"user_id"`
+	UserID      objectids.UserID     `json:"user_id"`
 	UserName    string               `json:"user_name"`
 	DisplayName string               `json:"display_name"`
 	UserActive  bool                 `json:"user_active"`
@@ -87,7 +89,7 @@ func view(g domain.Grant) Grant {
 	if out.Permissions == nil {
 		out.Permissions = []string{}
 	}
-	if g.ProjectID > 0 {
+	if g.ProjectID.Valid() {
 		project := g.ProjectID
 		out.ProjectID = &project
 	}
@@ -98,21 +100,14 @@ func view(g domain.Grant) Grant {
 	return out
 }
 
-// positiveUserID and positiveProjectID read a filter of the export: a decimal
-// number above zero. The project one goes through the id type of the object.
-func positiveUserID(raw string) (int64, bool) {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return value, err == nil && value > 0
-}
-
-func positiveProjectID(raw string) (int64, bool) {
-	id, err := objectids.ParseProjectID(raw)
-	return id.Int64(), err == nil && id.Valid()
+// userFilter reads the user filter of the export: the GUID of a user.
+func userFilter(raw string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](raw)
 }
 
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
 
-// Export answers GET /admin/entitlements.
+// Export answers GET /console/entitlements.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the entitlement export is not available on this deployment")
@@ -120,7 +115,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the entitlement export needs a signed-in user")
 		return
 	}
@@ -134,19 +129,17 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var filter repos.EntitlementFilter
-	for _, field := range []struct {
-		name  string
-		parse func(string) (int64, bool)
-		set   func(int64)
-	}{{"user_id", positiveUserID, func(v int64) { filter.UserID = v }}, {"project_id", positiveProjectID, func(v int64) { filter.ProjectID = objectids.ProjectIDFromInt64(v) }}} {
-		if raw := query.Get(field.name); raw != "" {
-			value, ok := field.parse(raw)
-			if !ok {
-				apierr.WriteStatus(w, http.StatusBadRequest, field.name+" is a positive id")
-				return
-			}
-			field.set(value)
+	if raw := query.Get("user_id"); raw != "" {
+		value, ok := userFilter(raw)
+		if !ok {
+			apierr.WriteStatus(w, http.StatusBadRequest, "user_id is the id of a user")
+			return
 		}
+		filter.UserID = value
+	}
+	if raw := query.Get("project_id"); raw != "" {
+		// A number or other text answers as a GUID that names no project.
+		filter.ProjectID = pathproject.Of(raw)
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
 	record := func(rows int) error {

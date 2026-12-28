@@ -106,7 +106,7 @@ func TestTheHandlerHalfReadsTheCallerTheMiddlewareRecorded(t *testing.T) {
 		adminaccess.OutcomeSettings); refusal != nil {
 		t.Fatalf("a settings save was refused: %+v", refusal)
 	}
-	if adminaccess.CheckTokenRule(ctx, http.MethodPut, "/api/v2/admin/nowhere", "") == nil {
+	if adminaccess.CheckTokenRule(ctx, http.MethodPut, "/api/v2/console/nowhere", "") == nil {
 		t.Fatal("an entry the table does not have was not refused")
 	}
 	for _, classifier := range []adminaccess.Classifier{adminaccess.ClassifyIdentityProvider,

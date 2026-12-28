@@ -2,24 +2,21 @@ package scimclient
 
 // The SCIM client store against a real PostgreSQL.
 //
-// The schema is created from shared migration 0135's own file, read from the
-// embedded corpus, so this test cannot pass against a schema the migration does
-// not create.
+// The database has every migration and is converted to GUIDs, as after an
+// upgrade, so this test cannot pass against a schema the migrations do not create.
 
 import (
 	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 func TestABearerSecretAuthenticatesAndIsStoredOnlyAsAHash(t *testing.T) {
@@ -27,7 +24,7 @@ func TestABearerSecretAuthenticatesAndIsStoredOnlyAsAHash(t *testing.T) {
 	store := NewStore(pool, 0)
 	ctx := context.Background()
 
-	creator := 7
+	creator := objectids.UserIDFromTestNumber(7)
 	issued, err := store.Create(ctx, "  Entra ID  ", MethodBearer, nil, &creator)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(issued.Secret, PrefixBearerSecret))
@@ -144,7 +141,7 @@ func TestARevokedClientNoLongerAuthenticates(t *testing.T) {
 	token, _, err := store.IssueAccessToken(ctx, oauth.Client.ClientID, oauth.Secret)
 	require.NoError(t, err)
 
-	for _, id := range []int64{bearer.Client.ID, oauth.Client.ID} {
+	for _, id := range []objectids.ScimClientID{bearer.Client.ID, oauth.Client.ID} {
 		revoked, err := store.Revoke(ctx, id)
 		require.NoError(t, err)
 		require.NotNil(t, revoked.RevokedAt)
@@ -254,50 +251,5 @@ func TestClientExpiryIsValidatedAndEnforced(t *testing.T) {
 
 func newClientPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	require.NoError(t, err)
-	require.NoError(t, adminPool.Ping(ctx))
-
-	databaseName := fmt.Sprintf("elitea_scimclient_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	migration, err := platformmigrations.Files.ReadFile("shared/0135_scim_clients.sql")
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(migration))
-	require.NoError(t, err)
-	// Applying it twice must succeed: the runner may replay an idempotent file.
-	_, err = pool.Exec(ctx, string(migration))
-	require.NoError(t, err)
-	return pool
+	return dbtest.New(t).Pool
 }

@@ -44,17 +44,15 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 /**
- * The details reads of one conversation. A caller names it by its number or by
- * its GUID, and the page may have read it under the other one (issue 4458), so
- * an entry is matched by the row it holds as well as by its key. An entry with
- * no row yet is matched too: its request may have started before the change.
+ * The details reads of one conversation, by the GUID of the chat. An entry is matched by its key or by
+ * the row it holds. An entry with no row yet is matched too: its request may have started before the change.
  */
 function conversationDetailsOf(projectId: string, conversationId: string): QueryFilters {
   return {
     queryKey: ['conversation', 'details', projectId],
     predicate: ({ queryKey, state }) => {
-      const row = state.data as { readonly id?: string | number; readonly uuid?: string } | undefined;
-      return row === undefined || queryKey[3] === conversationId || String(row.id) === conversationId || row.uuid === conversationId;
+      const row = state.data as { readonly id?: string } | undefined;
+      return row === undefined || queryKey[3] === conversationId || row.id === conversationId;
     },
   };
 }

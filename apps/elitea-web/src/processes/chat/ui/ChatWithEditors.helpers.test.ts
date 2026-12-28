@@ -24,7 +24,7 @@ describe('toCreatedResult', () => {
       ...BASE_RESPONSE,
       version_details: {
         id: 'v9',
-        application_id: '1',
+        application_id: '00000001-0000-4000-8001-000000000000',
         name: 'v1',
         status: 'draft',
         variables: [{ name: 'x', value: '1' }],
@@ -43,7 +43,7 @@ describe('toCreatedResult', () => {
   it('omits variables when the version has none, rather than setting it to undefined', () => {
     const withVersion: ApplicationCreatedResponse = {
       ...BASE_RESPONSE,
-      version_details: { id: 'v9', application_id: '1', name: 'v1', status: 'draft' },
+      version_details: { id: 'v9', application_id: '00000001-0000-4000-8001-000000000000', name: 'v1', status: 'draft' },
     };
 
     const result = toCreatedResult(withVersion);

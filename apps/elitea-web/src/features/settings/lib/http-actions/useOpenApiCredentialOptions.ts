@@ -11,22 +11,21 @@ import { useListConfigurations } from '@/shared/api/generated/configurations/con
 import type { ConfigurationListResponse } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
+import { shortId } from '@/shared/ui/IdText';
 
 const OPENAPI_PARAMS = { type: ['openapi'], limit: 200 };
 
-export function useOpenApiCredentialOptions(projectId: string, enabled: boolean, currentId: number): SingleSelectOption[] {
+export function useOpenApiCredentialOptions(projectId: string, enabled: boolean, currentId: string | null): SingleSelectOption[] {
   const query = useListConfigurations(projectId, OPENAPI_PARAMS, { query: { enabled: !!projectId && enabled } });
   const body = query.data?.data as ConfigurationListResponse | undefined;
 
   return useMemo(() => {
     const options: SingleSelectOption[] = [
-      { value: '0', label: t('entities.httpActionRule.form.credentialNone', 'None') },
-      ...(body?.items ?? [])
-        .filter((row) => row.id !== undefined)
-        .map((row) => ({ value: String(row.id), label: `${row.label || row.elitea_title || row.type} (${row.id})` })),
+      { value: '', label: t('entities.httpActionRule.form.credentialNone', 'None') },
+      ...(body?.items ?? []).flatMap((row) => (row.id === undefined ? [] : [{ value: row.id, label: row.label || row.elitea_title || row.type }])),
     ];
-    if (currentId !== 0 && !options.some((option) => option.value === String(currentId))) {
-      options.push({ value: String(currentId), label: String(currentId) });
+    if (currentId !== null && !options.some((option) => option.value === currentId)) {
+      options.push({ value: currentId, label: shortId(currentId) });
     }
     return options;
   }, [body, currentId]);

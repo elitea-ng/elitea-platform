@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"time"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -146,9 +145,8 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 ) error {
 	if recorder == nil || recorder.toolkits == nil || recorder.history == nil ||
 		recorder.notifications == nil || recorder.now == nil || ctx == nil ||
-		candidate.ProjectID <= 0 || candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID <= 0 || candidate.ToolkitID > math.MaxInt32 ||
-		candidate.Schedule.CreatedBy <= 0 || candidate.Schedule.CreatedBy > math.MaxInt32 ||
+		!candidate.ProjectID.Valid() || !candidate.ToolkitID.Valid() ||
+		!candidate.Schedule.CreatedBy.Valid() ||
 		occurrence.IsZero() {
 		return indexscheduleapp.ErrInvalidScheduleFailure
 	}
@@ -157,7 +155,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	creatorID := candidate.Schedule.CreatedBy
 	toolkit, found, err := recorder.toolkits.GetCurrentToolkit(
-		ctx, candidate.ProjectID, int32(creatorID), candidate.ToolkitID,
+		ctx, candidate.ProjectID, creatorID, candidate.ToolkitID,
 	)
 	if err != nil {
 		return err
@@ -180,7 +178,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	if err := recorder.history.RecordScheduledFailure(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(int32(candidate.ProjectID))), objectids.ToolkitIDFromInt64(int64(int32(candidate.ToolkitID))),
+		candidate.ProjectID, candidate.ToolkitID,
 		effect.IndexMetaID, effect.EffectID, effect.SafeReason, effect.OccurredAt,
 	); err != nil {
 		return err

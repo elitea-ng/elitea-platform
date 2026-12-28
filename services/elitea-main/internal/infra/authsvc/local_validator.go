@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -34,7 +34,7 @@ type activePATQueries interface {
 
 // activePATv2Queries is the v2 reader's one query (pat_v2.go).
 type activePATv2Queries interface {
-	GetActivePATPrincipalByIDForSecret(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
+	GetActivePATPrincipalByIDForSecret(context.Context, int64) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
 }
 
 type LocalValidator struct {
@@ -108,7 +108,7 @@ func (v *LocalValidator) ValidateToken(ctx context.Context, tokenStr string) (au
 	return user, nil
 }
 
-// validateV2 resolves elitea_pat_<id>_<secret>: one row by id, then a
+// validateV2 resolves elitea_pat_<lookup number>_<secret>: one row by number, then a
 // constant-time comparison of the stored hash. Unknown id, wrong secret,
 // expired token, suspended owner and legacy row all answer the same
 // rejection, so a caller learns nothing about which one it was.
@@ -116,11 +116,11 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 	if v == nil || v.v2queries == nil {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
 	}
-	tokenID, presented, err := parsePATv2(tokenStr)
+	lookupNo, presented, err := parsePATv2(tokenStr)
 	if err != nil {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: %v", ErrTokenRejected, err)
 	}
-	row, err := v.v2queries.GetActivePATPrincipalByIDForSecret(ctx, tokenID)
+	row, err := v.v2queries.GetActivePATPrincipalByIDForSecret(ctx, lookupNo)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return auth.User{}, patIssuerUnknown, contextErr
@@ -133,7 +133,7 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 	if !patV2HashMatches(row.SecretHash, presented) {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token not found", ErrTokenRejected)
 	}
-	if row.TokenID != tokenID || row.UserID <= 0 {
+	if !row.TokenID.Valid() || !row.UserID.Valid() {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
 	return patPrincipal(sqlcgen.GetActivePATPrincipalByUUIDRow{
@@ -192,7 +192,7 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 		}
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
-	if principal.TokenID <= 0 || principal.UserID <= 0 {
+	if !principal.TokenID.Valid() || !principal.UserID.Valid() {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
 	// A legacy row never has a purpose (shared 0375 requires a hash).
@@ -204,16 +204,16 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 	// The credential inventory's last use (ADR-0044 decision 5): an
 	// in-memory coalescer, flushed in batches off the request; no statement
 	// on this path (internal/credentialuse).
-	var boundProject int64
-	if principal.ProjectID != nil {
-		boundProject = int64(*principal.ProjectID)
+	var boundProject objectids.ProjectID
+	if bound := objectids.FromPGOpt[objectids.ProjectID](principal.ProjectID); bound != nil {
+		boundProject = *bound
 	}
-	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), objectids.ProjectIDFromInt64(boundProject))
+	credentialuse.Default().Touch(credentialuse.KindPAT, principal.TokenID.String(), boundProject)
 
 	return auth.User{
-		ID:             strconv.FormatInt(int64(principal.UserID), 10),
-		UserID:         strconv.FormatInt(int64(principal.UserID), 10),
-		TokenID:        strconv.FormatInt(int64(principal.TokenID), 10),
+		ID:             principal.UserID.String(),
+		UserID:         principal.UserID.String(),
+		TokenID:        principal.TokenID.String(),
 		Email:          principal.Email,
 		AuthType:       "token",
 		CredentialKind: patCredentialKind(principal.Email),
@@ -229,7 +229,7 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 // projectSystemEmail is the address of a project's system identity, exactly
 // as shared 0265 and GetActiveProjectSystemPAT match it. centry.user is a
 // reserved domain (internal/infra/identityrepo), so no person can hold it.
-var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9]+@centry[.]user$`)
+var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$`)
 
 // patIssuer is the counter's issuer label of a validated token: platform
 // for a token the platform minted (a purpose, shared 0375, which only the
@@ -271,8 +271,8 @@ func patCredentialKind(ownerEmail string) auth.CredentialKind {
 // project's provider credentials and charging its budget. An UNBOUND caller
 // naming the same project was already refused, because that path runs
 // IsCurrentUserProjectMember, which requires suspended IS FALSE.
-func tokenProjectActive(stored *int32, active bool) *bool {
-	if stored == nil || *stored <= 0 {
+func tokenProjectActive(stored pgtype.UUID, active bool) *bool {
+	if objectids.FromPGOpt[objectids.ProjectID](stored) == nil {
 		return nil
 	}
 	value := active
@@ -285,13 +285,9 @@ func tokenProjectActive(stored *int32, active bool) *bool {
 // round trip (spec-llm-project-scope §3.2). Storage is the only source: no
 // header, no token name and no principal name may reach this value.
 //
-// A non-positive stored value cannot name a project, so it reads as unbound
-// rather than as project 0. That fails closed: the caller falls back to the
+// NULL and the nil GUID cannot name a project, so they read as unbound rather
+// than as the zero project. That fails closed: the caller falls back to the
 // personal project instead of binding to an identifier that names nothing.
-func tokenProjectID(stored *int32) *objectids.ProjectID {
-	if stored == nil || *stored <= 0 {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(int64(*stored))
-	return &value
+func tokenProjectID(stored pgtype.UUID) *objectids.ProjectID {
+	return objectids.FromPGOpt[objectids.ProjectID](stored)
 }

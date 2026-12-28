@@ -3,13 +3,16 @@ import { describe, it } from 'node:test';
 
 import { MESSAGE_CLASS, PARTICIPANT_KIND, classifyMessage, participantKindOf, type ParticipantKind } from './messageClass';
 
-const roster = new Map<number, ParticipantKind>([
-  [1, PARTICIPANT_KIND.Human],
-  [2, PARTICIPANT_KIND.Agent],
-  [3, PARTICIPANT_KIND.Agent],
-  [4, PARTICIPANT_KIND.EphemeralAgent],
+/** The id of test participant `n`. */
+const pid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+const roster = new Map<string, ParticipantKind>([
+  [pid(1), PARTICIPANT_KIND.Human],
+  [pid(2), PARTICIPANT_KIND.Agent],
+  [pid(3), PARTICIPANT_KIND.Agent],
+  [pid(4), PARTICIPANT_KIND.EphemeralAgent],
 ]);
-const kindOfParticipant = (id: number) => roster.get(id);
+const kindOfParticipant = (id: string) => roster.get(id);
 
 describe('classifyMessage', () => {
   it('classes each author kind', () => {
@@ -27,15 +30,15 @@ describe('classifyMessage', () => {
   });
 
   it('a side message is agent-to-agent talk', () => {
-    assert.equal(classifyMessage({ authorKind: 'agent', visibility: 'side', addressedTo: [3] }), MESSAGE_CLASS.AgentToAgent);
+    assert.equal(classifyMessage({ authorKind: 'agent', visibility: 'side', addressedTo: [pid(3)] }), MESSAGE_CLASS.AgentToAgent);
   });
 
   it('an agent message to agents only is agent-to-agent talk, to anyone else it is not', () => {
-    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [3, 4], kindOfParticipant }), MESSAGE_CLASS.AgentToAgent);
-    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [1, 3], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
-    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [9], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
+    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [pid(3), pid(4)], kindOfParticipant }), MESSAGE_CLASS.AgentToAgent);
+    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [pid(1), pid(3)], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
+    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [pid(9)], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
     // Without a roster the addressees cannot be read.
-    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [3] }), MESSAGE_CLASS.AgentToHumans);
+    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: [pid(3)] }), MESSAGE_CLASS.AgentToHumans);
   });
 
   it('a heartbeat answer to people is a heartbeat; side talk outranks it', () => {
@@ -44,7 +47,7 @@ describe('classifyMessage', () => {
   });
 
   it('ignores junk addressees', () => {
-    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: ['3', -1, 0, 1.5, null], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
+    assert.equal(classifyMessage({ authorKind: 'agent', addressedTo: ['', 3, 0, 1.5, null], kindOfParticipant }), MESSAGE_CLASS.AgentToHumans);
   });
 });
 

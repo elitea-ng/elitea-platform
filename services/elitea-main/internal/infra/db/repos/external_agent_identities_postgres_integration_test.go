@@ -58,12 +58,12 @@ func newIdentityStack(t *testing.T) *identityStack {
 }
 
 func externalRequestFor(application int64, mode domain.IdentityMode) domain.ExternalIdentityRequest {
-	return domain.ExternalIdentityRequest{TenantProjectID: 7, ApplicationID: objectids.ApplicationID(application), Mode: mode,
+	return domain.ExternalIdentityRequest{TenantProjectID: identityTenant(7), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(application)), Mode: mode,
 		Provider: "fake", ProviderTenant: "t1", ProviderConfigKey: "blueprint-1"}
 }
 
 func (s *identityStack) proposal(application, version int64, external string) domain.Proposal {
-	return domain.Proposal{TenantProjectID: 7, ApplicationID: objectids.ApplicationID(application), ApplicationVersionID: objectids.ApplicationVersionID(version),
+	return domain.Proposal{TenantProjectID: identityTenant(7), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(application)), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)),
 		DefinitionDigest: [32]byte{byte(version)}, Mode: domain.IdentityModeDedicatedAgent, ExternalAgentIdentityID: external}
 }
 
@@ -85,21 +85,21 @@ func (s *identityStack) activeAgent(t *testing.T, application, version int64) (d
 	require.NoError(t, err)
 	b, err = s.governance.TransitionBinding(ctx, b.ID, domain.ActionApprove, "200")
 	require.NoError(t, err, "an approval against a pending_activation identity")
-	unusable, err := s.bindings.ActiveForDefinition(ctx, 7, objectids.ApplicationVersionID(version), b.DefinitionDigest)
+	unusable, err := s.bindings.ActiveForDefinition(ctx, identityTenant(7), objectids.ApplicationVersionIDFromTestNumber(uint64(version)), b.DefinitionDigest)
 	require.NoError(t, err)
 	require.Equal(t, domain.BindingSuspended, unusable.State, "usable only once the external identity is active")
 
 	e, err = s.external.Activate(ctx, e.ID, "200")
 	require.NoError(t, err)
 	require.Equal(t, domain.ExternalIdentityActive, e.State)
-	usable, err := s.bindings.ActiveForDefinition(ctx, 7, objectids.ApplicationVersionID(version), b.DefinitionDigest)
+	usable, err := s.bindings.ActiveForDefinition(ctx, identityTenant(7), objectids.ApplicationVersionIDFromTestNumber(uint64(version)), b.DefinitionDigest)
 	require.NoError(t, err)
 	require.Equal(t, domain.BindingActive, usable.State)
 	return b, e
 }
 
 func sessionFor(b domain.AgentIdentityBinding, execution string) agentidentity.SessionAdmission {
-	return agentidentity.SessionAdmission{TenantProjectID: 7, ExecutionID: execution, Generation: 1,
+	return agentidentity.SessionAdmission{TenantProjectID: identityTenant(7), ExecutionID: execution, Generation: 1,
 		AgentBindingID: b.ID, AgentBindingEpoch: b.RevocationEpoch, Profile: agentidentity.ProfileAutonomousAttributed,
 		Ceiling:   agentidentity.Narrowing{Audiences: []string{"api://crm"}, Scopes: []string{"read"}},
 		ExpiresAt: time.Now().Add(30 * time.Minute), PolicyRevisionID: agentIdentityTestRevision}
@@ -185,7 +185,7 @@ func TestSuspendingAgentAExternalIdentityLeavesAgentBRunning(t *testing.T) {
 	_, err = s.broker.OpenSession(ctx, sessionFor(bindingA, "exec-a2"))
 	reason, _ = agentidentity.ReasonOf(err)
 	require.Equal(t, agentidentity.ReasonExternalIdentityNotActive, reason)
-	stillA, err := s.bindings.ActiveForDefinition(ctx, 7, 501, bindingA.DefinitionDigest)
+	stillA, err := s.bindings.ActiveForDefinition(ctx, identityTenant(7), objectids.ApplicationVersionIDFromTestNumber(501), bindingA.DefinitionDigest)
 	require.NoError(t, err)
 	require.Equal(t, domain.BindingSuspended, stillA.State)
 

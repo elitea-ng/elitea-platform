@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SetAgentAttachmentStorageBody = zod.object({
   toolkit_id: zod
-    .string()
+    .uuid()
     .optional()
     .describe(
       'Read as a string; non-string values degrade to "" and are stored as such (handler.go:1773).\n',

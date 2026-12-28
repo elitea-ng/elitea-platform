@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
+import { shortId } from '@/api/ids';
 import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import { SECURITY_SIGNAL_COPY, signalLabels } from '@/api/queries/securitySignal';
@@ -10,6 +11,7 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { securitySignalDetailExample } from '@/test/securitySignalExample';
+import { gid } from '@/test/ids';
 
 declare const __dirname: string;
 const fs = require('fs') as { readFileSync(path: string, encoding: 'utf8'): string };
@@ -26,10 +28,10 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 const EXAMPLE = securitySignalDetailExample();
 const ID = EXAMPLE.signal_id as string;
-const CENTRAL = `/admin/security_signals/${ID}`;
-const PROJECT = `/elitea_core/security_signals/prompt_lib/7/${ID}`;
+const CENTRAL = `/security_signals/${ID}`;
+const PROJECT = `/elitea_core/security_signals/prompt_lib/${gid(7)}/${ID}`;
 
-function install(contract = '1.87'): FakeServer {
+function install(contract = '2.2'): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
@@ -45,7 +47,7 @@ beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, workspaceId: 'aaaaaaaaaaaa', projectId: 3 });
+  setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, workspaceId: 'aaaaaaaaaaaa', projectId: gid(3) });
   setCredential({ kind: 'pat', token: 't' });
 });
 afterEach(() => queries.clear());
@@ -59,19 +61,28 @@ it('renders the contract example from the central route for scope=central', asyn
   expect(screen.getByText('High')).toBeTruthy();
   expect(screen.getByText(SECURITY_SIGNAL_COPY.noConfidence)).toBeTruthy();
   expect(screen.getByText('derived')).toBeTruthy();
-  expect(screen.getByText('Project 7')).toBeTruthy();
+  expect(screen.getByText(`Project ${shortId(EXAMPLE.project_id as string)}`)).toBeTruthy();
   expect(screen.getByText(SECURITY_SIGNAL_COPY.roleSubject)).toBeTruthy();
   expect(paths(server)).toEqual([CENTRAL]);
 });
 
 it('renders the contract example from the project route for scope=project, and a platform signal as Platform', async () => {
   const server = install();
-  server.on('GET', PROJECT, { status: 200, body: { ...EXAMPLE, project_id: 0 } });
-  mockParams = { id: ID, scope: 'project', project: '7' };
+  server.on('GET', PROJECT, { status: 200, body: { ...EXAMPLE, project_id: null } });
+  mockParams = { id: ID, scope: 'project', project: gid(7) };
   await render(withQueries(<SecuritySignalScreen />));
   expect(await screen.findByText('derived.prompt_attack_burst')).toBeTruthy();
   expect(screen.getByText(SECURITY_SIGNAL_COPY.platform)).toBeTruthy();
   expect(paths(server)).toEqual([PROJECT]);
+});
+
+it('a project link with an old project number calls no route and says "not available"', async () => {
+  const server = install();
+  mockParams = { id: ID, scope: 'project', project: '7' };
+  await render(withQueries(<SecuritySignalScreen />));
+  await settle();
+  expect(screen.getAllByText(SECURITY_SIGNAL_COPY.notAvailableTitle).length).toBeGreaterThan(0);
+  expect(server.requests).toEqual([]);
 });
 
 it.each([403, 404])('a %i renders one "not available" state and is not retried', async (status) => {
@@ -86,8 +97,8 @@ it.each([403, 404])('a %i renders one "not available" state and is not retried',
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it('calls no route for a link without a scope it reads, or a workspace before contract 1.87', async () => {
-  const server = install('1.86');
+it('calls no route for a link without a scope it reads, or a workspace before contract 2.1', async () => {
+  const server = install('2.0');
   mockParams = { id: ID, scope: 'central' };
   await render(withQueries(<SecuritySignalScreen />));
   expect(screen.getByText(SECURITY_SIGNAL_COPY.unsupported)).toBeTruthy();

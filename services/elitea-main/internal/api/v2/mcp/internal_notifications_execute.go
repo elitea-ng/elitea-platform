@@ -29,7 +29,7 @@ type internalNotificationExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalNotificationOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -49,23 +49,23 @@ func newHandlerInternalNotificationExecutor(handler internalNotificationHandler)
 func (executor *handlerInternalNotificationExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalNotificationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal notification executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal notification request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
+	params := map[string]string{"projectID": projectID.String()}
 
 	switch operation {
 	case internalListNotifications:
@@ -75,7 +75,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodGet, query, nil, params, executor.handler.List)
 	case internalGetNotification, internalMarkNotification:
-		notificationID, err := requiredPositiveID(arguments, "notification_id")
+		notificationID, err := requiredIDArgument(arguments, "notification_id")
 		if err != nil {
 			return internalNotificationBadRequest(err.Error())
 		}
@@ -128,7 +128,7 @@ func internalNotificationListQuery(arguments map[string]any) (url.Values, *inter
 
 	for name, allowed := range map[string]map[string]struct{}{
 		"sort_by": {
-			"id": {}, "uuid": {}, "is_seen": {}, "project_id": {}, "user_id": {},
+			"id": {}, "is_seen": {}, "project_id": {}, "user_id": {},
 			"meta": {}, "event_type": {}, "created_at": {}, "updated_at": {},
 		},
 		"sort_order": {"asc": {}, "desc": {}},

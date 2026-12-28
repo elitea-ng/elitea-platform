@@ -49,16 +49,16 @@ import { ReleaseGateSuiteOutcome } from "./releaseGateSuiteOutcome.zod";
 
 export const ReleaseGate = zod
   .object({
-    id: zod.int(),
-    application_id: zod.int(),
+    id: zod.uuid(),
+    application_id: zod.uuid(),
     kind: zod
       .enum(["change", "scheduled"])
       .describe(
         "change tests a candidate version; scheduled re-evaluates the current release.",
       ),
-    candidate_version_id: zod.int(),
-    current_release_id: zod.int().nullable(),
-    baseline_version_id: zod.int().nullable(),
+    candidate_version_id: zod.uuid(),
+    current_release_id: zod.uuid().nullable(),
+    baseline_version_id: zod.uuid().nullable(),
     state: zod.enum(["pending", "passed", "failed"]),
     suites: zod
       .array(ReleaseGateSuite)
@@ -66,7 +66,7 @@ export const ReleaseGate = zod
     runs: zod.array(ReleaseGateRun),
     outcome: zod.array(ReleaseGateSuiteOutcome),
     failures: zod.array(ReleaseGateFailure),
-    created_by: zod.int().nullable(),
+    created_by: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     evaluated_at: zod.iso.datetime({ offset: true }).nullable(),
     pending_reason: zod

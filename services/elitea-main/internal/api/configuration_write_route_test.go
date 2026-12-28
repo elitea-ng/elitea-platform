@@ -20,7 +20,7 @@ import (
 // to land on the route that serves real traffic. This test answers it by
 // running both compositions, not by reading the chi trie.
 func TestConfigurationWriteRouteWinnerDependsOnTheMutationComposition(t *testing.T) {
-	const path = "/api/v2/configurations/configurations/7"
+	const path = "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"
 	reviewed := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
@@ -34,8 +34,8 @@ func TestConfigurationWriteRouteWinnerDependsOnTheMutationComposition(t *testing
 		path   string
 	}{
 		{method: http.MethodPost, path: path},
-		{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/11"},
-		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/11"},
+		{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
+		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
 	} {
 		recorder := httptest.NewRecorder()
 		both.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))

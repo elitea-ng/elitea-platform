@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/netip"
@@ -16,6 +15,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"golang.org/x/net/http/httpguts"
 	"gopkg.in/yaml.v3"
@@ -577,7 +578,7 @@ func validIdentity(config IdentityConfig) bool {
 		return true
 	}
 	enrollment := config.ProjectEnrollment
-	if enrollment.ProjectID <= 0 || enrollment.AdditionalProjectRolesForGlobalAdmins == nil ||
+	if !enrollment.ProjectID.Valid() || enrollment.AdditionalProjectRolesForGlobalAdmins == nil ||
 		len(enrollment.AdditionalProjectRolesForGlobalAdmins) > maxProjectRoles ||
 		!validAllowedDomains(enrollment.AllowedDomains) {
 		return false

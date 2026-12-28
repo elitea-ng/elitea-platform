@@ -116,20 +116,20 @@ type Recipients struct {
 	Roles []string
 	// UserIDs are user ids, for RecipientUsers. The only user ids a route
 	// holds.
-	UserIDs []int64
+	UserIDs []objectids.UserID
 }
 
 // Route is one notification route.
 type Route struct {
-	ID            int64
+	ID            objectids.ObjectID
 	Name          string
 	Enabled       bool
 	MinSeverity   securitysignal.Severity
 	MinConfidence securitysignal.Confidence
 	// Categories narrows the route to these categories; empty is all.
 	Categories []string
-	// ProjectIDs narrows the route to these projects (0 is the platform
-	// partition); empty is all.
+	// ProjectIDs narrows the route to these projects (the nil GUID is the
+	// platform partition); empty is all.
 	ProjectIDs []objectids.ProjectID
 	// IncludeFloorTypes makes every floor-type signal eligible whatever its
 	// severity and confidence.
@@ -177,11 +177,6 @@ func (r Route) Validate() error {
 	if len(r.ProjectIDs) > 256 {
 		return bad("project_ids")
 	}
-	for _, p := range r.ProjectIDs {
-		if p < 0 {
-			return bad("project_ids")
-		}
-	}
 	if len(r.Channels) == 0 || len(r.Channels) > len(Channels) {
 		return bad("channels")
 	}
@@ -219,7 +214,7 @@ func (rc Recipients) validate(bad func(string) error) error {
 			return bad("recipients")
 		}
 		for _, id := range rc.UserIDs {
-			if id <= 0 {
+			if !id.Valid() {
 				return bad("recipients")
 			}
 		}

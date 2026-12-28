@@ -22,8 +22,8 @@ import CloudExecutorNotice, { type CloudExecutorNoticeProps } from './CloudExecu
 
 const BASE = '/api/v2';
 const UUID = '0b1d6f4e-3c52-4d3a-9a54-5f1c9a0e7c11';
-const HANDOFF = `${BASE}/elitea_core/workspace_handoff/prompt_lib/42/${UUID}`;
-const REQUEST = `${BASE}/elitea_core/workspace_handoff_reclaim_request/prompt_lib/42/${UUID}`;
+const HANDOFF = `${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`;
+const REQUEST = `${BASE}/elitea_core/workspace_handoff_reclaim_request/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`;
 
 interface Served {
   requests: string[];
@@ -35,7 +35,7 @@ function serve(options: { permissions?: string[]; info?: Record<string, unknown>
   server.use(
     // The Files changed count (the contract's example).
     getGetWorkspaceHandoffChangesMockHandler(),
-    http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json((options.permissions ?? []).map((name) => ({ name, enabled: true })))),
+    http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json((options.permissions ?? []).map((name) => ({ name, enabled: true })))),
     http.get(HANDOFF, () => HttpResponse.json(options.info ?? { state: 'CLOUD_IDLE', epoch: 2 })),
     http.delete(HANDOFF, () => {
       served.erased += 1;
@@ -53,7 +53,7 @@ function mount(props: Partial<CloudExecutorNoticeProps> = {}): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={client}>
-      <CloudExecutorNotice projectId="42" conversationUuid={UUID} executor="cloud" isOwner {...props} />
+      <CloudExecutorNotice projectId={'00000042-0000-4000-8001-000000000000'} conversationUuid={UUID} executor="cloud" isOwner {...props} />
     </QueryClientProvider>,
   );
 }
@@ -128,7 +128,7 @@ describe('CloudExecutorNotice', () => {
 
     it('does not count a disabled permission', async () => {
       serve();
-      server.use(http.get(`${BASE}/auth/permissions/prompt_lib/42`, () => HttpResponse.json([{ name: PERMISSIONS.projectSettings.edit, enabled: false }])));
+      server.use(http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([{ name: PERMISSIONS.projectSettings.edit, enabled: false }])));
       mount({ isOwner: false });
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(screen.queryByRole('button', { name: 'Erase cloud copy' })).toBeNull();
@@ -204,7 +204,7 @@ describe('CloudExecutorNotice live updates (ADR-0034 scope B)', () => {
     );
     mount();
     await waitFor(() => {
-      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/42`)).toBe(true);
+      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/00000042-0000-4000-8001-000000000000`)).toBe(true);
     });
     await waitFor(() => {
       expect(reads).toBeGreaterThan(0);
@@ -230,7 +230,7 @@ describe('CloudExecutorNotice live updates (ADR-0034 scope B)', () => {
     );
     mount();
     await waitFor(() => {
-      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/42`)).toBe(true);
+      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/00000042-0000-4000-8001-000000000000`)).toBe(true);
     });
     expect(await screen.findByTestId('cloud-executor-badge')).toBeInTheDocument();
     expect(screen.queryByTestId('cloud-files-changed-button')).toBeNull();
@@ -243,10 +243,10 @@ describe('CloudExecutorNotice live updates (ADR-0034 scope B)', () => {
   it('keeps a mixed-case UUID on the wire, lowercases it in the read, so the frame still reaches the notice', async () => {
     const mixed = `${UUID.slice(0, 8)}${UUID.slice(8).toUpperCase()}`;
     serve();
-    server.use(http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/42/${mixed}`, () => HttpResponse.json({ state: 'CLOUD_RUNNING', epoch: 2 })));
+    server.use(http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${mixed}`, () => HttpResponse.json({ state: 'CLOUD_RUNNING', epoch: 2 })));
     mount({ conversationUuid: mixed });
     await waitFor(() => {
-      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/42`)).toBe(true);
+      expect(registry.getOpen().some((source) => source.url === `${BASE}/events/prompt_lib/00000042-0000-4000-8001-000000000000`)).toBe(true);
     });
     // The frame is newer than the server's answer (epoch 3 over 2): it must
     // reach the notice through the lowercased key and stay after the re-read.

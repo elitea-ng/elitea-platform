@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -33,13 +34,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultrotation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	urlEnv    = "ELITEA_TEST_DATABASE_URL"
-	bootstrap = "../infra/db/migrations/001_initial.sql"
-	projects  = 7
+	urlEnv   = "ELITEA_TEST_DATABASE_URL"
+	projects = 7
 )
 
 var (
@@ -55,11 +54,6 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the vault rotation PostgreSQL test", urlEnv)
 	}
 	templateOnce.Do(func() {
-		seed, err := os.ReadFile(bootstrap)
-		if err != nil {
-			templateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -68,7 +62,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		templateName, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{Files: platformmigrations.Files, Seed: string(seed)})
+		templateName, templateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, templateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -120,7 +114,8 @@ func seedProjects(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []strin
 	writer := v2secrets.NewHandler(pool, v2secrets.WithVaultKeyRing(ringA()))
 	var ids []string
 	for i := range projects {
-		project := fmt.Sprint(100 + i)
+		// A project is a GUID: the vault row is named project-<GUID>.
+		project := objectids.V4FromTestNumber[objectids.ProjectID](uint64(100 + i)).String()
 		require.NoError(t, writer.StoreSecret(ctx, nil, project, "token", "value-"+project))
 		ids = append(ids, project)
 	}
@@ -163,38 +158,38 @@ func seedRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 VALUES ('rev-2957', $1, '{}', '{"schema":"elitea.credential-policy.v1"}'::jsonb, 'test')`, digest(9))
 	exec(`INSERT INTO elitea_identity.agent_identity_bindings (id, tenant_project_id, application_id,
  application_version_id, definition_digest, mode, state, policy_revision_id, proposed_by, approved_by, last_transition_by)
-VALUES ($1, 1, 1, 1, $2, 'elitea_native', 'active', 'rev-2957', 'a', 'b', 'b')`, binding, digest(1))
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000021', $2, 'elitea_native', 'active', 'rev-2957', 'a', 'b', 'b')`, binding, digest(1))
 
 	exec(`INSERT INTO elitea_auth.mcp_oauth_clients (id, project_id, actor_id, client_id, token_endpoint, resource, encrypted_credentials)
-VALUES ($1, 1, 2, 'cid', 'https://as.example/token', '', $2)`, strings.Repeat("c", 43), placeholder)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', 'cid', 'https://as.example/token', '', $2)`, strings.Repeat("c", 43), placeholder)
 	exec(`INSERT INTO elitea_auth.mcp_oauth_tokens (id, project_id, actor_id, toolkit_id, resource, revision, encrypted_token, expires_at)
-VALUES ($1, 1, 2, 3, 'https://r.example/mcp', 1, $2, $3)`, strings.Repeat("t", 43), placeholder, future)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, $3)`, strings.Repeat("t", 43), placeholder, future)
 	exec(`INSERT INTO elitea_identity.provider_oauth_grants (id, tenant_project_id, provider_type, target_binding_id,
  subject_user_id, agent_binding_id, refresh_token_ciphertext, access_token_ciphertext, consented_at, consent_redirect_uri, key_label)
-VALUES ($1, 1, 'github', $2, 2, $3, $4, $4, now(), 'https://app.example/cb', 'test')`, uuid.NewString(), target, binding, placeholder)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', 'github', $2, '00000000-0000-0000-0000-000000000002', $3, $4, $4, now(), 'https://app.example/cb', 'test')`, uuid.NewString(), target, binding, placeholder)
 	exec(`INSERT INTO elitea_identity.provider_oauth_consent_states (state_digest, provider_type, tenant_project_id, user_id,
  agent_binding_id, target_binding_id, redirect_uri, verifier_ciphertext, key_label, expires_at)
-VALUES ($1, 'github', 1, 2, $2, $3, 'https://app.example/cb', $4, 'test', $5)`, digest(2), binding, target, placeholder, future)
+VALUES ($1, 'github', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', $2, $3, 'https://app.example/cb', $4, 'test', $5)`, digest(2), binding, target, placeholder, future)
 	exec(`INSERT INTO elitea_identity.microsoft_oauth_apps (name, client_id, client_secret_ciphertext, key_label, key_version,
  authority, credential_types, state)
 VALUES ('App', $1, $2, 'test', 1, 'https://login.microsoftonline.com/common', ARRAY['outlook'], 'active')`,
 		"00000000-0000-4000-8000-000000000001", placeholder)
 	exec(`INSERT INTO elitea_identity.microsoft_login_states (state_digest, user_id, tenant_project_id, credential_id,
  credential_type, app_ref, client_kind, client_id_fingerprint, redirect_uri, authority, scope, verifier_ciphertext, key_label, expires_at)
-VALUES ($1, 2, 1, $2, 'outlook', 'custom', 'web', $3, 'https://app.example/cb', 'https://login.microsoftonline.com/common',
+VALUES ($1, '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000001', $2, 'outlook', 'custom', 'web', $3, 'https://app.example/cb', 'https://login.microsoftonline.com/common',
  'openid', $4, 'test', $5)`, digest(3), uuid.NewString(), fingerprint, placeholder, future)
 	exec(`INSERT INTO elitea_identity.microsoft_login_handoffs (handoff_digest, state_digest, user_id, tenant_project_id,
  credential_id, credential_type, app_ref, client_kind, client_id_fingerprint, authority, scope, entra_tid, entra_oid,
  access_token_ciphertext, key_label, access_expires_at, expires_at)
-VALUES ($1, $2, 2, 1, $3, 'outlook', 'custom', 'web', $4, 'https://login.microsoftonline.com/common', 'openid', 'tid', 'oid',
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000001', $3, 'outlook', 'custom', 'web', $4, 'https://login.microsoftonline.com/common', 'openid', 'tid', 'oid',
  $5, 'test', $6, $6)`, digest(4), digest(3), uuid.NewString(), fingerprint, placeholder, future)
 	exec(`INSERT INTO elitea_identity.delegations (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id,
  consent_recorded_at, expires_at, assertion_ciphertext, assertion_expires_at, assertion_audience, key_label)
-VALUES ($1, 1, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', $2, now(), $3, $4, $3, 'api://aud', 'test')`,
+VALUES ($1, '00000000-0000-4000-8000-000000000001', 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', $2, now(), $3, $4, $3, 'api://aud', 'test')`,
 		uuid.NewString(), binding, future, placeholder)
 	exec(`INSERT INTO elitea_identity.signin_assertions (id, browser_session_digest, user_id, issuer, tenant_id,
  subject_object_id, audience, assertion_ciphertext, assertion_expires_at, key_label)
-VALUES ($1, $2, 2, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', 'api://aud', $3, $4, 'test')`,
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000002', 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', 'api://aud', $3, $4, 'test')`,
 		uuid.NewString(), digest(5), placeholder, future)
 	// An administrator export sink's sealed secret (ADR-0058 E4.3a).
 	var sinkID string
@@ -206,11 +201,15 @@ VALUES ('rotation_siem', 'webhook', 'administrator', 'https://siem.example/in') 
 	planID := "pl_" + strings.Repeat("a", 32)
 	exec(`INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, credential_kind, tool, fingerprint, state, level,
  steps, standing_hash, grant_hash, expires_at)
-VALUES ($1, 2, 'client', '1', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000002', 'client', '00000000-0000-0000-0000-000000000001', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
 		planID, fingerprint)
 	exec(`INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps) VALUES ($1, '[{}]'::jsonb)`, planID)
 	exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, sealed, fingerprint)
-VALUES ($1, 0, 2, 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
+VALUES ($1, 0, '00000000-0000-0000-0000-000000000002', 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
+	// The project key of the encryption of private files (ADR-0063, issue 4515).
+	fileProject := dbtest.On(pool).CreateProject(t, objectids.V4FromTestNumber[objectids.ProjectID](4515), "files")
+	exec(`INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
+VALUES ($1, 1, 'active', 'ring', 'legacy', $2)`, fileProject, placeholder)
 }
 
 // plaintextOf is the value sealed into column of table: distinct per table
@@ -301,6 +300,12 @@ func requireStoresRead(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ri
 			for i, column := range table.Columns {
 				envelope := r.envelopes[i]
 				require.Equal(t, wantKeyID, vaultseal.KeyID(envelope), "%s.%s", table.Name, column)
+				if table.KeyIDColumn != "" {
+					var stored string
+					require.NoError(t, pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE %s::text = $1`,
+						table.KeyIDColumn, table.Relation, table.Key), r.key).Scan(&stored))
+					require.Equal(t, wantKeyID, stored, "%s.%s repeats the key id", table.Name, table.KeyIDColumn)
+				}
 				aad, err := table.AAD(column, r.fields)
 				require.NoError(t, err)
 				plain, err := sealer.Open(envelope, aad)
@@ -371,7 +376,7 @@ func TestRotationMovesEveryStoreToTheNewKeyID(t *testing.T) {
 	tokens, err := mcpoauth.NewTokens(pool, ringB())
 	require.NoError(t, err)
 	token, err := tokens.Load(ctx, strings.Repeat("t", 43),
-		mcpoauth.TokenBinding{ProjectID: 1, ActorID: 2, ToolkitID: 3, Resource: "https://r.example/mcp"})
+		mcpoauth.TokenBinding{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ActorID: objectids.UserIDFromTestNumber(2), ToolkitID: objectids.V4FromTestNumber[objectids.ToolkitID](3), Resource: "https://r.example/mcp"})
 	require.NoError(t, err, "the production reader opens the re-sealed grant without A")
 	require.Equal(t, "delegated", token.AccessToken)
 
@@ -435,7 +440,7 @@ func TestARowThatDoesNotOpenIsCountedNotAudited(t *testing.T) {
 	require.NoError(t, err)
 	envelope := sealer.Seal([]byte(mcpTokenPlaintext), []byte("any"))
 	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens (id, project_id, actor_id, toolkit_id, resource, revision, encrypted_token, expires_at)
-VALUES ($1, 1, 2, 3, 'https://r.example/mcp', 1, $2, now() + interval '1 hour')`, strings.Repeat("u", 43), envelope)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, now() + interval '1 hour')`, strings.Repeat("u", 43), envelope)
 	require.NoError(t, err)
 
 	for range 2 {

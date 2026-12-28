@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"log/slog"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -463,7 +461,7 @@ func (o *Orchestrator) settledCells(ctx context.Context, ref RunRef) map[string]
 		// pending_human is settled: re-scoring it would store the pending
 		// status over a score a reviewer may have recorded since.
 		if result.Status != ResultStatusOK && result.Status != ResultStatusSkipped &&
-			result.Status != ResultStatusPendingHuman {
+			result.Status != ResultStatusPendingHuman && result.Status != ResultStatusNotApplicable {
 			continue
 		}
 		if settled[result.DatasetCaseID] == nil {
@@ -546,10 +544,10 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// version row may have changed since, and is not read.
 		version = AgentVersion{Instructions: frozen.Instructions, ModelName: frozen.ModelName}
 		if run.ApplicationVersionID != nil {
-			version.ID = int((*run.ApplicationVersionID).Int64())
+			version.ID = *run.ApplicationVersionID
 		}
 	} else if run.ApplicationVersionID != nil {
-		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, objectids.ApplicationVersionIDFromInt64(int64(int((*run.ApplicationVersionID).Int64()))))
+		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, *run.ApplicationVersionID)
 		if err != nil {
 			return fmt.Errorf("the agent version could not be read: %w", err)
 		}
@@ -573,7 +571,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// The agent run is signed, authorized and billed as the person who
 		// started the run. A run with no recorded author would fail every case
 		// the same way, so it is refused once, here.
-		if run.CreatedBy == nil || *run.CreatedBy <= 0 {
+		if run.CreatedBy == nil || !run.CreatedBy.Valid() {
 			return errors.New("a runtime_plane run needs the person who started it as the author of its agent runs, and this run has none recorded; start the run again")
 		}
 	}
@@ -645,9 +643,13 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				})
 				continue
 			}
-			if binding.Engine == EnginePath && agentErr == nil {
+			if (binding.Engine == EnginePath || binding.Engine == EnginePathGroup) && agentErr == nil {
 				// Judged by code and not by a model: no judge call, no case limit.
-				scored := pathResult(ref, testCase, binding, output, pathCheck)
+				scoredCheck := pathCheck
+				if dimension.PathRule != "" {
+					scoredCheck = pathCheck.ForGroup(snapshotRules(run.Snapshot, testCase.ID), dimension.PathRule)
+				}
+				scored := pathResult(ref, testCase, binding, output, scoredCheck)
 				for key, value := range turnEvidence {
 					scored.Evidence[key] = value
 				}
@@ -1015,7 +1017,7 @@ func actor(run Run) string {
 	if run.CreatedBy == nil {
 		return ""
 	}
-	return strconv.Itoa(*run.CreatedBy)
+	return run.CreatedBy.String()
 }
 
 func roundTo2(value float64) float64 {
@@ -1048,6 +1050,11 @@ func pathResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, outpu
 	}
 	if testCase.ExpectedOutput != nil {
 		result.Evidence["expected_output"] = *testCase.ExpectedOutput
+	}
+	if check.NotApplicable {
+		result.Status = ResultStatusNotApplicable
+		result.Verdict = map[string]any{"reason": "Not applicable: " + check.Skipped, "not_applicable": true}
+		return result
 	}
 	if check.Skipped != "" {
 		result.Status = ResultStatusSkipped

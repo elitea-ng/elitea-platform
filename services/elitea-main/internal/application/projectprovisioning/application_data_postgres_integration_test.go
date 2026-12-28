@@ -11,10 +11,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -71,7 +72,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 		err: fmt.Errorf("%w: inventory project: deleted 1 graph(s); still held: 1 busy toolkit(s)", platformops.ErrRetryLater)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData("inventory", remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Apps On The Row", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Apps On The Row", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if remover.calls != 1 {
 		t.Fatalf("engine called %d times by the delete's run", remover.calls)
 	}
-	entry := readJournal(ctx, t, pool, projectID.Int64())
+	entry := readJournal(ctx, t, pool, projectID)
 	if entry.Completed || entry.Attempts != 1 {
 		t.Fatalf("journal = %+v, want one failed run and the row open", entry)
 	}
@@ -113,7 +114,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if completed || err == nil || !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("unwired resume: completed=%v err=%v, want the step still owed", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID.Int64())
+	entry = readJournal(ctx, t, pool, projectID)
 	if entry.Completed || entry.Attempts != 2 || entry.LastError == nil || !strings.Contains(*entry.LastError, projectprovisioning.StepInventoryData) {
 		t.Fatalf("journal after the unwired run = %+v, want open, two attempts, the step named", entry)
 	}
@@ -129,7 +130,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if completed, err := deciding.ResumeDeletion(ctx, projectID); err != nil || !completed {
 		t.Fatalf("wired resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID.Int64())
+	entry = readJournal(ctx, t, pool, projectID)
 	if !entry.Completed || !journalDone(entry, projectprovisioning.StepInventoryData) {
 		t.Fatalf("journal = %+v, want complete with the step done", entry)
 	}
@@ -152,7 +153,7 @@ func TestTerminalEngineAnswersCloseTheStepWithTheReason(t *testing.T) {
 		projectprovisioning.WithApplicationData("inventory", refused),
 		projectprovisioning.WithApplicationData("deepwiki", unsupported))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Terminal Answers", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Terminal Answers", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +165,7 @@ func TestTerminalEngineAnswersCloseTheStepWithTheReason(t *testing.T) {
 	if len(result.Pending) != 0 {
 		t.Fatalf("Pending = %v, want none", result.Pending)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
+	entry := readJournal(ctx, t, pool, created.ProjectID)
 	if !entry.Completed {
 		t.Fatalf("journal = %+v, want complete", entry)
 	}

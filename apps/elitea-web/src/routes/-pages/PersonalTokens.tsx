@@ -167,7 +167,7 @@ export function PersonalTokensPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewToken, setPreviewToken] = useState('');
 
-  const handlePreview = useCallback((token: { uuid: string; name: string; token: string }) => {
+  const handlePreview = useCallback((token: { id: string; name: string; token: string }) => {
     setPreviewToken(token.token);
     setPreviewOpen(true);
   }, []);
@@ -210,13 +210,11 @@ export function PersonalTokensPage() {
       <Box sx={styles.emptyStateContainer}>
         <Typography
           variant="headingMedium"
-          color="text.secondary"
         >
           {t('entities.token.emptyState.title', 'No tokens yet')}
         </Typography>
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           sx={styles.emptyStateDesc}
         >
           {t('entities.token.emptyState.description', 'Create your first API token.')}
@@ -305,7 +303,9 @@ const getStyles = (theme: Theme): {
   content: {
     flex: 1,
     minHeight: 0,
-    padding: '0 1.5rem 1.5rem',
+    pt: 0,
+    px: 3,
+    pb: 3,
   },
   loadingContainer: {
     height: '50vh',
@@ -318,18 +318,19 @@ const getStyles = (theme: Theme): {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '0.5rem',
+    gap: 1,
     flex: 1,
-    padding: '2rem',
+    padding: 4,
   },
   emptyStateDesc: {
-    marginBottom: '1rem',
+    marginBottom: 2,
   },
   emptyStateButton: {
-    padding: '0.5rem 1.5rem',
+    py: 1,
+    px: 3,
     borderRadius: 'var(--el-shape-radiusSm, 4px)',
     cursor: 'pointer',
-    backgroundColor: 'primary.main',
+    backgroundColor: 'role.primary',
     color: theme.vars.palette.role.onPrimary,
     fontWeight: 600,
   },

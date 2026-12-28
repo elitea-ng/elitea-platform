@@ -14,11 +14,26 @@ use sqlx::{Postgres, Row, Transaction};
 
 use super::{
     CHECKPOINT_FAMILY, CheckpointAppendCondition, LatestIdentity, MAX_IDENTITY_BYTES,
-    MAX_NODE_OR_KEY_BYTES, PostgresCheckpointError, PostgresCheckpointer, WriterLock,
-    begin_transaction, bounded_identity, note_payload_bytes, note_round_trip, storage_error,
-    validate_json_values,
+    MAX_NODE_OR_KEY_BYTES, MAX_THREAD_BYTES, PostgresCheckpointError, PostgresCheckpointer,
+    SettledOccurrenceThreads, WriterLock, begin_transaction, bounded_identity, note_payload_bytes,
+    note_round_trip, storage_error, validate_budget_origin_execution_id, validate_json_values,
 };
+use crate::agents::graph::OCCURRENCE_KEY;
+use crate::agents::graph::fanout_budget::MAX_FANOUT_CHILDREN;
 use crate::agents::graph::{ParallelCheckpointAppender, ParentHead, ParentSaveProbe};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct OccurrenceSettleOrigin {
+    execution_id: String,
+    generation: u64,
+}
+
+#[derive(Deserialize)]
+struct OccurrenceSettleMeta {
+    origin: OccurrenceSettleOrigin,
+    child_threads: Vec<String>,
+}
 
 #[async_trait]
 impl ParallelCheckpointAppender for PostgresCheckpointer {
@@ -83,15 +98,52 @@ impl ParallelCheckpointAppender for PostgresCheckpointer {
 }
 
 impl PostgresCheckpointer {
+    /// Parse the locked DB row's serialized metadata JSON and extract the
+    /// occurrence's validated child threads to settle on join.
+    pub(super) fn settled_occurrence_threads_from_metadata(
+        &self,
+        metadata_json: &str,
+    ) -> Option<SettledOccurrenceThreads> {
+        let Ok(map) = serde_json::from_str::<HashMap<String, Value>>(metadata_json) else {
+            tracing::warn!(
+                target: "elitea.checkpoint",
+                "skipping fan-out budget settlement due to malformed occurrence metadata"
+            );
+            return None;
+        };
+        let raw = map.get(OCCURRENCE_KEY)?;
+        self.settled_occurrence_threads_from_value(raw)
+    }
+
+    /// Extract validated child threads to mark settled from an occurrence
+    /// metadata value loaded from the authoritative locked parent row.
+    pub(super) fn settled_occurrence_threads_from_value(
+        &self,
+        raw: &Value,
+    ) -> Option<SettledOccurrenceThreads> {
+        settled_occurrence_threads_inner(
+            raw,
+            &self.run_root_thread_id,
+            &self.scope.authority.thread_id,
+            self.budget_origin_execution_id.as_deref(),
+        )
+    }
+
     /// Call only after locking the current writer in the insertion transaction.
+    /// When `fetch_occurrence_metadata` is true and the locked row carries
+    /// `OCCURRENCE_KEY`, returns the authoritative persisted metadata JSON in
+    /// the same query so settlement never trusts caller-supplied metadata.
     pub(super) async fn validate_expected_latest(
         &self,
         transaction: &mut Transaction<'_, Postgres>,
         expected: Option<LatestIdentity<'_>>,
-    ) -> Result<(), PostgresCheckpointError> {
-        let latest = sqlx::query_as::<_, (String, i64)>(
+        fetch_occurrence_metadata: bool,
+    ) -> Result<Option<String>, PostgresCheckpointError> {
+        let latest = sqlx::query_as::<_, (String, i64, Option<String>)>(
             r"
-SELECT checkpoint_id, save_ordinal
+SELECT checkpoint_id,
+       save_ordinal,
+       CASE WHEN $8 AND strpos(metadata, $9) > 0 THEN metadata ELSE NULL END
 FROM elitea_runtime.agent_graph_checkpoints
 WHERE tenant_id=$1 AND resource_project_id=$2 AND projection_project_id=$3
   AND capability_id=$4 AND checkpoint_family=$5 AND definition_digest=$6 AND thread_id=$7
@@ -99,17 +151,25 @@ ORDER BY save_ordinal DESC LIMIT 1
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
         .bind(&self.scope.authority.thread_id)
+        .bind(fetch_occurrence_metadata)
+        .bind(OCCURRENCE_KEY)
         .fetch_optional(&mut **transaction)
         .await
         .map_err(storage_error)?;
         note_round_trip();
-        validate_expected_identity(expected, latest.as_ref())
+        validate_expected_identity(
+            expected,
+            latest
+                .as_ref()
+                .map(|(checkpoint_id, save_ordinal, _)| (checkpoint_id, *save_ordinal)),
+        )?;
+        Ok(latest.and_then(|(_, _, metadata)| metadata))
     }
 
     /// One read transaction: whether `candidate_id` already exists, and the
@@ -151,8 +211,8 @@ LEFT JOIN LATERAL (
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -228,9 +288,61 @@ LEFT JOIN LATERAL (
     }
 }
 
+fn settled_occurrence_threads_inner(
+    raw: &Value,
+    run_root_thread_id: &str,
+    owner_thread_id: &str,
+    budget_origin_execution_id: Option<&str>,
+) -> Option<SettledOccurrenceThreads> {
+    let Ok(parsed) = serde_json::from_value::<OccurrenceSettleMeta>(raw.clone()) else {
+        tracing::warn!(
+            target: "elitea.checkpoint",
+            "skipping fan-out budget settlement due to malformed occurrence metadata"
+        );
+        return None;
+    };
+    if parsed.origin.generation == 0
+        || parsed.child_threads.is_empty()
+        || parsed.child_threads.len() > MAX_FANOUT_CHILDREN
+    {
+        tracing::warn!(
+            target: "elitea.checkpoint",
+            "skipping fan-out budget settlement due to out-of-bounds occurrence metadata"
+        );
+        return None;
+    }
+    let child_threads = parsed
+        .child_threads
+        .into_iter()
+        .filter(|thread| {
+            !thread.is_empty()
+                && thread.len() <= MAX_THREAD_BYTES
+                && !thread.chars().any(char::is_control)
+                && thread != run_root_thread_id
+                && thread != owner_thread_id
+        })
+        .collect::<Vec<_>>();
+    if child_threads.is_empty() {
+        return None;
+    }
+    let origin_execution_id =
+        budget_origin_execution_id.unwrap_or(parsed.origin.execution_id.as_str());
+    if validate_budget_origin_execution_id(Some(origin_execution_id)).is_err() {
+        tracing::warn!(
+            target: "elitea.checkpoint",
+            "skipping fan-out budget settlement due to invalid origin execution id"
+        );
+        return None;
+    }
+    Some(SettledOccurrenceThreads {
+        origin_execution_id: origin_execution_id.to_owned(),
+        child_threads,
+    })
+}
+
 fn validate_expected_identity(
     expected: Option<LatestIdentity<'_>>,
-    latest: Option<&(String, i64)>,
+    latest: Option<(&String, i64)>,
 ) -> Result<(), PostgresCheckpointError> {
     let equal = match (expected, latest) {
         (None, None) => true,
@@ -238,7 +350,7 @@ fn validate_expected_identity(
             expected.checkpoint_id == checkpoint_id
                 && expected
                     .save_ordinal
-                    .is_none_or(|expected| expected == *save_ordinal)
+                    .is_none_or(|expected| expected == save_ordinal)
         }
         _ => false,
     };
@@ -261,9 +373,10 @@ mod tests {
 
     #[test]
     fn identity_comparison_refuses_another_latest_row() {
-        let latest = ("parent-1".to_owned(), 7);
-        validate_expected_identity(Some(identity("parent-1", None)), Some(&latest)).unwrap();
-        validate_expected_identity(Some(identity("parent-1", Some(7))), Some(&latest)).unwrap();
+        let latest_id = "parent-1".to_owned();
+        let latest = (&latest_id, 7);
+        validate_expected_identity(Some(identity("parent-1", None)), Some(latest)).unwrap();
+        validate_expected_identity(Some(identity("parent-1", Some(7))), Some(latest)).unwrap();
         for expected in [
             identity("parent-0", None),
             identity("parent-0", Some(7)),
@@ -271,7 +384,7 @@ mod tests {
             identity("parent-1", Some(6)),
         ] {
             assert!(matches!(
-                validate_expected_identity(Some(expected), Some(&latest)),
+                validate_expected_identity(Some(expected), Some(latest)),
                 Err(PostgresCheckpointError::CheckpointConflict)
             ));
         }
@@ -279,9 +392,51 @@ mod tests {
 
     #[test]
     fn expected_empty_thread_refuses_a_competing_first_checkpoint() {
-        let latest = ("parent-1".to_owned(), 1);
+        let latest_id = "parent-1".to_owned();
+        let latest = (&latest_id, 1);
         validate_expected_identity(None, None).unwrap();
-        assert!(validate_expected_identity(None, Some(&latest)).is_err());
+        assert!(validate_expected_identity(None, Some(latest)).is_err());
         assert!(validate_expected_identity(Some(identity("parent-1", None)), None).is_err());
+    }
+
+    fn settle_from_value(raw: &Value) -> Option<SettledOccurrenceThreads> {
+        settled_occurrence_threads_inner(raw, "thread-1", "thread-1", None)
+    }
+
+    #[test]
+    fn settled_occurrence_threads_validates_origin_generation_bounds_and_controls() {
+        let thread_1024 = "c".repeat(MAX_THREAD_BYTES);
+        let thread_1025 = "c".repeat(MAX_THREAD_BYTES + 1);
+        let valid = serde_json::json!({
+            "origin": { "execution_id": "exec-1", "generation": 1 },
+            "child_threads": ["m1:ok", thread_1024, thread_1025, "m1:\nbad", "thread-1"]
+        });
+        let settled = settle_from_value(&valid).expect("valid occurrence");
+        assert_eq!(settled.origin_execution_id, "exec-1");
+        assert_eq!(
+            settled.child_threads,
+            vec!["m1:ok".to_owned(), "c".repeat(MAX_THREAD_BYTES)]
+        );
+
+        let zero_gen = serde_json::json!({
+            "origin": { "execution_id": "exec-1", "generation": 0 },
+            "child_threads": ["m1:ok"]
+        });
+        assert!(settle_from_value(&zero_gen).is_none());
+
+        let ctrl_origin = serde_json::json!({
+            "origin": { "execution_id": "exec\0bad", "generation": 1 },
+            "child_threads": ["m1:ok"]
+        });
+        assert!(settle_from_value(&ctrl_origin).is_none());
+
+        let too_many: Vec<String> = (0..=MAX_FANOUT_CHILDREN)
+            .map(|i| format!("m1:{i}"))
+            .collect();
+        let over_cap = serde_json::json!({
+            "origin": { "execution_id": "exec-1", "generation": 1 },
+            "child_threads": too_many
+        });
+        assert!(settle_from_value(&over_cap).is_none());
     }
 }

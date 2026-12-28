@@ -41,7 +41,7 @@ import type { AgentId } from '@elitea/client-core/ids';
 
 /** Loads a reloaded step's body (`useTraceStepDetail`), injected by the chat so this slice does not import it. */
 export type TraceStepBodyHook = (
-  step: { readonly traceStepId?: number; readonly traceMessageGroupId?: number } | undefined,
+  step: { readonly traceStepId?: string; readonly traceMessageGroupId?: string } | undefined,
   active: boolean,
 ) => { readonly toolInputs?: unknown; readonly output?: unknown } | undefined;
 

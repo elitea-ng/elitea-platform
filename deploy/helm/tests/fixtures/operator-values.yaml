@@ -6,7 +6,7 @@
 # layer their own switches on top of this file; render-default-on.sh renders
 # it alone. Render-only values: `.invalid` is reserved (RFC 2606).
 platform:
-  aiProjectId: "1"
+  aiProjectId: "00000000-0000-4000-8000-000000000001"
 
 networkPolicies:
   main:

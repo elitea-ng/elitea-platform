@@ -39,7 +39,7 @@ describe('AnalyticsLoadError', () => {
     const error = new EliteaApiError({
       kind: 'http',
       status: 501,
-      url: 'https://example.test/api/v2/elitea_core/analytics_tools/prompt_lib/7',
+      url: 'https://example.test/api/v2/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000',
       body: {
         error: 'analytics is not available on this deployment',
         code: 'no_data_source',
@@ -65,7 +65,7 @@ describe('AnalyticsLoadError', () => {
     const error = new EliteaApiError({
       kind: 'http',
       status: 500,
-      url: 'https://example.test/api/v2/elitea_core/analytics/prompt_lib/7',
+      url: 'https://example.test/api/v2/elitea_core/analytics/prompt_lib/00000007-0000-4000-8001-000000000000',
       body: { error: 'failed to query analytics', code: 'query_failed' },
     });
     const { getByText, queryByText } = renderWithTheme(<AnalyticsLoadError error={error} />);

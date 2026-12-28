@@ -1,5 +1,5 @@
 /**
- * Admin › E-mail — the page around `./AdminEmailEditor.tsx` (gap G7).
+ * Console › E-mail — the page around `./AdminEmailEditor.tsx` (gap G7).
  *
  * The editor is the same component the Configuration page's "E-mail" section
  * renders through its server-declared `managed_surface`. It exists in two

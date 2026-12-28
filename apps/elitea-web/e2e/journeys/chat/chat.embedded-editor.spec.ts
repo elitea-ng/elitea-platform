@@ -57,8 +57,8 @@ const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJEC
 
 interface ParticipantRow {
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: string | number };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
+  readonly entity_settings?: { readonly version_id?: string };
 }
 
 function uniqueName(tag: string): string {

@@ -63,7 +63,7 @@ test('L-conv-isolation: two conversations with the identical name stay isolated 
   try {
     await addConversationParticipant(page.request, original, {
       entity_name: 'application',
-      entity_meta: { id: agent.id, project_id: Number(projectId) },
+      entity_meta: { id: agent.id, project_id: projectId },
     }, projectId);
     await setConversationPrivacy(page.request, original, false, projectId);
 
@@ -77,7 +77,7 @@ test('L-conv-isolation: two conversations with the identical name stay isolated 
     expect(freshDetails.participants, 'the original must not change the fresh conversation participants').toEqual(initialFresh.participants);
     expect(freshDetails.participants.map((participant) => participant.entity_name).sort()).toEqual(['dummy', 'user']);
     const caller = await readCallerIdentity(page.request);
-    expect(freshDetails.participants.find((participant) => participant.entity_name === 'user')?.entity_meta?.['id']).toBe(Number(caller.id));
+    expect(freshDetails.participants.find((participant) => participant.entity_name === 'user')?.entity_meta?.['id']).toBe(caller.id);
     expect(freshDetails.participants.find((participant) => participant.entity_name === 'dummy')?.entity_meta).toEqual({});
     expect(freshDetails.is_private).toBe(true);
     expect(await readStoredMessageGroups(page, projectId, fresh, 10)).toEqual([]);

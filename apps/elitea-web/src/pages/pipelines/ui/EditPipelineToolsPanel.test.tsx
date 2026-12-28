@@ -14,7 +14,7 @@ import { testTimeout } from '@/test/timeouts';
 
 const VERSION = {
   id: '1',
-  application_id: '42',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
@@ -57,15 +57,15 @@ describe('EditPipelineToolsPanel', () => {
   it('shows only the attachments module, never the agent-executor ones', async () => {
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={VERSION}
         versionFields={versionFieldsDouble()}
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     const modules = within(await screen.findByText('INTERNAL TOOLS').then((node) => node.parentElement as HTMLElement));
@@ -78,15 +78,15 @@ describe('EditPipelineToolsPanel', () => {
     const applyFieldChange = vi.fn(() => true);
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={VERSION}
         versionFields={versionFieldsDouble({ applyFieldChange })}
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     const user = userEvent.setup();
 
@@ -104,15 +104,15 @@ describe('EditPipelineToolsPanel', () => {
   it('renders read-only without crashing when the viewer cannot write', async () => {
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={VERSION}
         versionFields={versionFieldsDouble()}
         isDirty={false}
         isReadOnly
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     expect(await screen.findByText('INTERNAL TOOLS')).toBeInTheDocument();
@@ -128,8 +128,8 @@ describe('EditPipelineToolsPanel', () => {
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     expect(await screen.findByText('INTERNAL TOOLS')).toBeInTheDocument();
@@ -141,19 +141,19 @@ describe('EditPipelineToolsPanel', () => {
    */
   it('lists the attachments the nodes picked, with no attach menu', async () => {
     usePipelineAttachmentsStore.getState().seed('1', [
-      { id: 5, tool_id: 5, type: 'github', name: 'GitHub Main', settings: { available_tools: ['get_issue'], selected_tools: ['get_issue'] } },
+      { id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', type: 'github', name: 'GitHub Main', settings: { available_tools: ['get_issue'], selected_tools: ['get_issue'] } },
     ]);
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={VERSION}
         versionFields={versionFieldsDouble()}
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     const list = await screen.findByTestId('pipeline-tools-list');
@@ -165,15 +165,15 @@ describe('EditPipelineToolsPanel', () => {
   it('says where tools come from while no node picked one', async () => {
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={VERSION}
         versionFields={versionFieldsDouble()}
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     expect(await screen.findByTestId('pipeline-tools-section-empty')).toHaveTextContent('Tools you select in nodes will appear here.');
@@ -182,20 +182,20 @@ describe('EditPipelineToolsPanel', () => {
   it('carries the version attachment toolkit id through to the tool rows', async () => {
     const withAttachmentToolkit = {
       ...VERSION,
-      meta: { internal_tools: ['attachments'], attachment_toolkit_id: '77' },
+      meta: { internal_tools: ['attachments'], attachment_toolkit_id: '00000077-0000-4000-8001-000000000000' },
     } as unknown as ApplicationVersionDetail;
 
     renderPipelinesRoute(
       <EditPipelineToolsPanel
-        projectId="9"
-        applicationId={42}
+        projectId={'00000009-0000-4000-8001-000000000000'}
+        applicationId={'00000042-0000-4000-8001-000000000000'}
         activeVersion={withAttachmentToolkit}
         versionFields={versionFieldsDouble()}
         isDirty={false}
         isReadOnly={false}
       />,
-      '/pipelines/all/42',
-      { projectId: '9' },
+      '/pipelines/all/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
 
     expect(await screen.findByText('INTERNAL TOOLS')).toBeInTheDocument();

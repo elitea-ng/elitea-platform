@@ -26,7 +26,7 @@ const BASE = '/api/v2';
 function stubConfigurationsEndpoints(): void {
   server.use(
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([])),
-    http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0 })),
+    http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0 })),
   );
 }
 
@@ -58,7 +58,7 @@ describe('AIAssistantModal', () => {
       open: true,
       value: 'the current content',
       title: 'system',
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 },
     });
 
@@ -69,7 +69,7 @@ describe('AIAssistantModal', () => {
   it('renders the AI prompt input footer', () => {
     configureGeneratedClient({ baseUrl: BASE });
     stubConfigurationsEndpoints();
-    const { getByPlaceholderText } = renderModal({ open: true, value: '', title: 'task', projectId: 7 });
+    const { getByPlaceholderText } = renderModal({ open: true, value: '', title: 'task', projectId: '00000007-0000-4000-8001-000000000000' });
     expect(getByPlaceholderText('Describe your idea to generate or rewrite the value.')).toBeInTheDocument();
   });
 
@@ -82,7 +82,7 @@ describe('AIAssistantModal', () => {
       open: true,
       value: 'abc',
       title: 'task',
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       onClose,
       fieldBinding: { hasOnChangeCallback: true, onChange, name: 'task', id: 'field-1' },
     });
@@ -104,7 +104,7 @@ describe('AIAssistantModal', () => {
       open: true,
       value: 'abc',
       title: 'task',
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       onClose: vi.fn(),
       fieldBinding: { onChange, onInput },
     });
@@ -124,7 +124,7 @@ describe('AIAssistantModal', () => {
       open: true,
       value: '',
       title: 'system',
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       modelConfig: null,
     });
 
@@ -137,7 +137,7 @@ describe('AIAssistantModal', () => {
     function stubPredictEndpoint(): { getStreamId: () => string | undefined } {
       let capturedBody: { stream_id?: string } = {};
       server.use(
-        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/7`, async ({ request }) => {
+        http.post(`${BASE}/elitea_core/predict_llm/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
           capturedBody = (await request.json()) as { stream_id?: string };
           return HttpResponse.json({});
         }),
@@ -157,7 +157,7 @@ describe('AIAssistantModal', () => {
           open: true,
           value: 'the current content',
           title: 'system',
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 },
         },
         client,
@@ -195,7 +195,7 @@ describe('AIAssistantModal', () => {
           open: true,
           value: 'the current content',
           title: 'system',
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 },
           fieldBinding: { hasOnChangeCallback: true, onChange, name: 'system' },
         },
@@ -236,7 +236,7 @@ describe('AIAssistantModal', () => {
           open: true,
           value: 'the current content',
           title: 'system',
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 },
           fieldBinding: { hasOnChangeCallback: true, onChange, name: 'system' },
         },
@@ -275,7 +275,7 @@ describe('AIAssistantModal', () => {
           open: true,
           value: 'Error: something went wrong before',
           title: 'system',
-          projectId: 7,
+          projectId: '00000007-0000-4000-8001-000000000000',
           modelConfig: { model_name: 'gpt-4', temperature: 0.7, max_tokens: 100 },
         },
         client,

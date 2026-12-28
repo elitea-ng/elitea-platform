@@ -377,7 +377,7 @@ func inlineAttachmentImageFor(
 	ref CurrentTurnAttachmentRef,
 	budget *int,
 ) inlineAttachmentImage {
-	if reader == nil || projectID <= 0 {
+	if reader == nil || !projectID.Valid() {
 		// No reader attached: exactly the behaviour this path had before
 		// #979 — the file is announced and nothing claims it was seen.
 		return inlineAttachmentImage{}
@@ -588,7 +588,7 @@ func currentTurnAttachments(
 	conversationUUID string,
 	refs []CurrentTurnAttachmentRef,
 ) ([]CurrentTurnAttachment, error) {
-	return currentTurnAttachmentsWithImages(context.Background(), 0, nil, questionID, conversationUUID, refs)
+	return currentTurnAttachmentsWithImages(context.Background(), objectids.ProjectID{}, nil, questionID, conversationUUID, refs)
 }
 
 // currentTurnAttachmentsWithImages is the same builder with the image reader

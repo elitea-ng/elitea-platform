@@ -79,7 +79,7 @@ func TestSecretRedactsInEveryFormat(t *testing.T) {
 		"%v":      fmt.Sprintf("%v", value),
 		"%+v":     fmt.Sprintf("%+v", value),
 		"%#v":     fmt.Sprintf("%#v", value),
-		"%s":      fmt.Sprintf("%s", value.Secret),
+		"%s":      value.Secret.String(),
 		"%q":      fmt.Sprintf("%q", value.Secret),
 		"error":   fmt.Errorf("exchange failed: %v", value).Error(),
 		"slog":    logged.String(),

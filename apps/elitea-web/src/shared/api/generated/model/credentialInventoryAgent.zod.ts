@@ -43,8 +43,8 @@
 import * as zod from "zod";
 
 export const CredentialInventoryAgent = zod.object({
-  project_id: zod.int(),
-  application_id: zod.int(),
+  project_id: zod.uuid(),
+  application_id: zod.uuid(),
   name: zod.string(),
 });
 

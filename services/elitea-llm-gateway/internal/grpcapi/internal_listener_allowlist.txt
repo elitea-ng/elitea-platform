@@ -89,9 +89,14 @@ http | llm | POST /llm/v1/metered/settle | write | workload | elitea-main via Ga
 http | cmd/elitea-llm-gateway/main.go:main | /healthz | read | none | kubelet probe (no credential)
 http | cmd/elitea-llm-gateway/main.go:main | /readyz | read | none | kubelet probe (no credential)
 http | cmd/elitea-llm-gateway/main.go:main | /metrics | read | none | metrics scraper (no credential)
+http | cmd/elitea-llm-gateway/credential_resolver.go:holdNotReady | /healthz | read | none | kubelet probe while the gateway waits for elitea-main (no credential)
+http | cmd/elitea-llm-gateway/credential_resolver.go:holdNotReady | /readyz | read | none | kubelet probe, always 503 while the gateway waits (no credential)
 
 # --- listener sites ---------------------------------------------------------------
 site | cmd/elitea-llm-gateway/main.go:main | http.NewServeMux | 1
+site | cmd/elitea-llm-gateway/credential_resolver.go:holdNotReady | http.NewServeMux | 1
+site | cmd/elitea-llm-gateway/credential_resolver.go:holdNotReady | http.Server | 1
+site | cmd/elitea-llm-gateway/credential_resolver.go:holdNotReady | net.Listen | 1
 site | internal/server/server.go:New | http.Server | 1
 site | internal/server/server.go:Server.ListenAndServe | net.Listen | 1
 site | internal/grpcapi/listener.go:NewServer | grpc.NewServer | 1

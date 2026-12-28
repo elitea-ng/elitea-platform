@@ -39,7 +39,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -61,8 +60,8 @@ import (
 
 // The facade's own paths (internal/api/v2/inventory), under /api/v2.
 const (
-	refreshInvokePath     = "/api/v2/inventory/tools/%d/%s/%s/invoke"
-	refreshInvocationPath = "/api/v2/inventory/invocations/%d/%s/%s/%s"
+	refreshInvokePath     = "/api/v2/inventory/tools/%s/%s/%s/invoke"
+	refreshInvocationPath = "/api/v2/inventory/invocations/%s/%s/%s/%s"
 	// The two toolkit families the descriptor advertises. get_index_status
 	// is a tool of the read family only; run_ingestion belongs to the owning
 	// toolkit's. Both are called with the Inventory toolkit as application_id,
@@ -194,7 +193,7 @@ func (g refreshGitHub) Open(ctx context.Context, projectID objectids.ProjectID, 
 // toolkit repository and the settings resolver, so a test can count the opens
 // of the vault.
 type refreshToolkitReader interface {
-	GetMCPVisible(ctx context.Context, project objectids.ProjectID, user int32, toolkit objectids.ToolkitID) (dbrepos.CurrentToolkit, error)
+	GetMCPVisible(ctx context.Context, project objectids.ProjectID, user objectids.UserID, toolkit objectids.ToolkitID) (dbrepos.CurrentToolkit, error)
 }
 
 type refreshSettings interface {
@@ -215,12 +214,11 @@ type refreshToolkits struct {
 	expander material.Expander
 }
 
-func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorUserID int64, fingerprint string) (refreshapp.SourceToolkit, error) {
-	const max = 1<<31 - 1
-	if !key.ProjectID.Valid() || key.ProjectID.Int64() > max || !key.SourceID.Valid() || key.SourceID.Int64() > max || actorUserID <= 0 || actorUserID > max {
+func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorUserID objectids.UserID, fingerprint string) (refreshapp.SourceToolkit, error) {
+	if !key.ProjectID.Valid() || !key.SourceID.Valid() || !actorUserID.Valid() {
 		return refreshapp.SourceToolkit{}, refreshapp.ErrToolkitNotFound
 	}
-	project, actor := int32(key.ProjectID), int32(actorUserID)
+	project, actor := key.ProjectID, actorUserID
 	row, err := t.reader.GetMCPVisible(ctx, key.ProjectID, actor, key.SourceID)
 	switch {
 	case errors.Is(err, dbrepos.ErrCurrentToolkitNotFound), errors.Is(err, dbrepos.ErrInvalidCurrentToolkitRequest):
@@ -239,7 +237,7 @@ func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorU
 		return out, nil
 	}
 	// The deployment's own allowlist and source types, before the vault.
-	if err := t.expander.Admit(ctx, project, actor, int32(key.SourceID), row); err != nil {
+	if err := t.expander.Admit(ctx, project, actor, key.SourceID, row); err != nil {
 		switch {
 		case errors.Is(err, material.ErrEgressRefused), errors.Is(err, material.ErrSourceRefused):
 			return refreshapp.SourceToolkit{}, refreshapp.ErrHostNotAllowed
@@ -248,12 +246,12 @@ func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorU
 		}
 	}
 	references, err := t.settings.Resolve(ctx, configurations.CurrentToolkitSettingsRequest{ToolkitType: row.Type,
-		Settings: settings, ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: actor, Mode: configurations.CurrentToolkitSettingsReferenceMode})
+		Settings: settings, ProjectID: project, UserID: actor, Mode: configurations.CurrentToolkitSettingsReferenceMode})
 	if err != nil {
 		return refreshapp.SourceToolkit{}, classifyRefreshResolve(err)
 	}
 	resolved, err := t.settings.Resolve(ctx, configurations.CurrentToolkitSettingsRequest{ToolkitType: row.Type,
-		Settings: references, ProjectID: objectids.ProjectIDFromInt64(int64(project)), UserID: actor, Mode: configurations.CurrentToolkitSettingsClaimMode})
+		Settings: references, ProjectID: project, UserID: actor, Mode: configurations.CurrentToolkitSettingsClaimMode})
 	if err != nil {
 		return refreshapp.SourceToolkit{}, classifyRefreshResolve(err)
 	}
@@ -298,7 +296,7 @@ type refreshInventory struct {
 }
 
 func (c *refreshInventory) person(source refreshapp.Source) auth.User {
-	id := strconv.FormatInt(source.ActorUserID, 10)
+	id := source.ActorUserID.String()
 	return auth.User{ID: id, UserID: id}
 }
 
@@ -523,21 +521,21 @@ func indexStatusOf(text string, sourceID objectids.ToolkitID) (refreshapp.IndexS
 func (c *refreshInventory) Admit(ctx context.Context, source refreshapp.Source) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, refreshReadBudget)
 	defer cancel()
-	id, err := c.invoke(ctx, source, refreshOwnerFamily, "run_ingestion", map[string]any{"toolkit_id": source.Key.SourceID.Int64()})
+	id, err := c.invoke(ctx, source, refreshOwnerFamily, "run_ingestion", map[string]any{"toolkit_id": source.Key.SourceID.String()})
 	if err != nil {
 		return "", err
 	}
 	if c.audit != nil {
-		person, project, toolkit := source.ActorUserID, source.Key.ProjectID, source.Key.ToolkitID.Int64()
+		person, project, toolkit := source.ActorUserID, source.Key.ProjectID, source.Key.ToolkitID
 		c.audit.Record(ctx, audit.Event{
-			Timestamp: time.Now().UTC(), UserID: &person, ProjectID: &project, EventType: audit.EventTypeSchedule,
+			Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(person), ProjectID: &project, EventType: audit.EventTypeSchedule,
 			Action: "inventory.refresh.admitted", HTTPMethod: http.MethodPost,
 			HTTPRoute:  "/api/v2/inventory/tools/{project}/inventory/run_ingestion/invoke",
-			EntityType: "inventory_toolkit", EntityID: &toolkit,
+			EntityType: "inventory_toolkit", EntityGUID: audit.GUID(toolkit),
 			// The person it ran as, and that the scheduler started it: no person
 			// clicked anything.
 			EntityName: "source=" + source.Key.SourceID.String() +
-				" run_as_user=" + strconv.FormatInt(person, 10) + " started_by=scheduler:" + refreshapp.JobID,
+				" run_as_user=" + person.String() + " started_by=scheduler:" + refreshapp.JobID,
 		})
 	}
 	return id, nil

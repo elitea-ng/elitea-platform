@@ -1049,9 +1049,9 @@ func (x *SkillRunSettingsV1) GetIgnoreProjectContext() bool {
 // and skill_trust at admission. Never contains mutable head or credentials.
 type SkillExecutionItemV1 struct {
 	state                  protoimpl.MessageState      `protogen:"open.v1"`
-	SkillId                int64                       `protobuf:"varint,1,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
-	SkillVersionId         int64                       `protobuf:"varint,2,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
-	PublisherProjectId     int64                       `protobuf:"varint,3,opt,name=publisher_project_id,json=publisherProjectId,proto3" json:"publisher_project_id,omitempty"`
+	SkillId                string                      `protobuf:"bytes,23,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	SkillVersionId         string                      `protobuf:"bytes,24,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
+	PublisherProjectId     string                      `protobuf:"bytes,25,opt,name=publisher_project_id,json=publisherProjectId,proto3" json:"publisher_project_id,omitempty"`
 	Name                   string                      `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	Description            string                      `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
 	Instructions           string                      `protobuf:"bytes,6,opt,name=instructions,proto3" json:"instructions,omitempty"`
@@ -1097,25 +1097,25 @@ func (*SkillExecutionItemV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *SkillExecutionItemV1) GetSkillId() int64 {
+func (x *SkillExecutionItemV1) GetSkillId() string {
 	if x != nil {
 		return x.SkillId
 	}
-	return 0
+	return ""
 }
 
-func (x *SkillExecutionItemV1) GetSkillVersionId() int64 {
+func (x *SkillExecutionItemV1) GetSkillVersionId() string {
 	if x != nil {
 		return x.SkillVersionId
 	}
-	return 0
+	return ""
 }
 
-func (x *SkillExecutionItemV1) GetPublisherProjectId() int64 {
+func (x *SkillExecutionItemV1) GetPublisherProjectId() string {
 	if x != nil {
 		return x.PublisherProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *SkillExecutionItemV1) GetName() string {
@@ -1279,8 +1279,9 @@ func (x *OrchestratorConfigV1) GetMaxDelegationDepth() uint32 {
 // The run's sub-agent policy (ADR-0050 decision 4).
 type SubAgentPolicyV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform's subagents_max_depth: 2 lets a sub-agent start
-	// sub-agents of its own, which never start more. 0 or 1 is depth 1.
+	// The platform's subagents_max_depth, 1 through 6: above 1 lets a
+	// sub-agent start sub-agents of its own, down to that depth. 0 or 1 is
+	// depth 1.
 	MaxDepth uint32 `protobuf:"varint,1,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`
 	// The models other than the parent's that a sub-agent may name in
 	// profile.model, at most 64, each name once.
@@ -1628,8 +1629,10 @@ func (x *AgentFloorV1) GetUnattendedToolsOnly() bool {
 // One agent the reader may hand the floor to.
 type AgentFloorPeerV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat_participants row id in the conversation's project.
-	ParticipantId int64 `protobuf:"varint,1,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	// The GUID of the participant (a chat_participants row of the conversation's
+	// project). The model never sees it: it names a peer by a short label that is
+	// good for one turn.
+	ParticipantId string `protobuf:"bytes,16,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
 	// The agent's display name and role in this conversation, from its
 	// persona snapshot; role may be empty.
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
@@ -1668,11 +1671,11 @@ func (*AgentFloorPeerV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *AgentFloorPeerV1) GetParticipantId() int64 {
+func (x *AgentFloorPeerV1) GetParticipantId() string {
 	if x != nil {
 		return x.ParticipantId
 	}
-	return 0
+	return ""
 }
 
 func (x *AgentFloorPeerV1) GetName() string {
@@ -1783,7 +1786,7 @@ func (x *ContextViewV1) GetBinding() string {
 // One agent memory entry recalled into a turn (#1826).
 type RecalledMemoryEntryV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The entry id, a positive decimal number, as the recall tool gives it
+	// The entry id, a GUID, as the recall tool gives it
 	// (bare: the run's tag is `recalled_memory_tag`).
 	EntryId string `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
 	// The entry's text as stored, at most 2048 bytes.
@@ -1973,8 +1976,9 @@ type UnattendedGrantV1 struct {
 	GrantId string `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
 	// The execution id of the chain's first run. Empty on the first run.
 	ChainRootExecutionId string `protobuf:"bytes,2,opt,name=chain_root_execution_id,json=chainRootExecutionId,proto3" json:"chain_root_execution_id,omitempty"`
-	// The person who gave the grant: the owner of the chain's first run.
-	OwnerUserId int64 `protobuf:"varint,3,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
+	// The person who gave the grant: the owner of the chain's first run. The
+	// user's GUID in canonical lower-case text.
+	OwnerUserId string `protobuf:"bytes,17,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
 	// The sensitive tools the owner named. At a sensitive pause for one of
 	// these pairs the worker approves the call itself, does not end the run,
 	// and emits one agent_unattended_approval node event. Any other pause ends
@@ -1998,8 +2002,15 @@ type UnattendedGrantV1 struct {
 	// never answered by a grant. Empty: no browser ask is answered.
 	// 9 to 15 stay reserved: a reserved range is never narrowed.
 	BrowserSubmits []string `protobuf:"bytes,16,rep,name=browser_submits,json=browserSubmits,proto3" json:"browser_submits,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// True for the grant of an inbound webhook (ADR-0069 decision 14, #4588).
+	// The worker then asks Main at EVERY granted call (UseWebhookGrant) and runs
+	// the call only on an answer of yes; it never takes this grant for a nested
+	// agent. False or absent: the grant a person gave, applied as before. A
+	// worker from an earlier release refuses the unknown field, so workers are
+	// upgraded before Main.
+	WebhookGrant  bool `protobuf:"varint,18,opt,name=webhook_grant,json=webhookGrant,proto3" json:"webhook_grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UnattendedGrantV1) Reset() {
@@ -2046,11 +2057,11 @@ func (x *UnattendedGrantV1) GetChainRootExecutionId() string {
 	return ""
 }
 
-func (x *UnattendedGrantV1) GetOwnerUserId() int64 {
+func (x *UnattendedGrantV1) GetOwnerUserId() string {
 	if x != nil {
 		return x.OwnerUserId
 	}
-	return 0
+	return ""
 }
 
 func (x *UnattendedGrantV1) GetSensitiveTools() []*UnattendedGrantToolV1 {
@@ -2093,6 +2104,13 @@ func (x *UnattendedGrantV1) GetBrowserSubmits() []string {
 		return x.BrowserSubmits
 	}
 	return nil
+}
+
+func (x *UnattendedGrantV1) GetWebhookGrant() bool {
+	if x != nil {
+		return x.WebhookGrant
+	}
+	return false
 }
 
 // One named sensitive tool: the toolkit name as the agent configures it,
@@ -2225,8 +2243,8 @@ type McpTokenReferenceV1 struct {
 	Reference string `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
 	// At least 1.
 	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
-	// The frozen toolkit the grant is bound to; at least 1.
-	ToolkitId     uint64 `protobuf:"varint,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	// The frozen toolkit the grant is bound to.
+	ToolkitId     string `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2282,11 +2300,11 @@ func (x *McpTokenReferenceV1) GetRevision() uint64 {
 	return 0
 }
 
-func (x *McpTokenReferenceV1) GetToolkitId() uint64 {
+func (x *McpTokenReferenceV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 // One revision of the platform preamble (shared 0216). The command's
@@ -3107,11 +3125,11 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\f_temperatureB\r\n" +
 	"\v_max_tokensB\x13\n" +
 	"\x11_reasoning_effortB\x19\n" +
-	"\x17_ignore_project_contextJ\x04\b\x06\x10\x10\"\xfc\x04\n" +
+	"\x17_ignore_project_contextJ\x04\b\x06\x10\x10\"\x8e\x05\n" +
 	"\x14SkillExecutionItemV1\x12\x19\n" +
-	"\bskill_id\x18\x01 \x01(\x03R\askillId\x12(\n" +
-	"\x10skill_version_id\x18\x02 \x01(\x03R\x0eskillVersionId\x120\n" +
-	"\x14publisher_project_id\x18\x03 \x01(\x03R\x12publisherProjectId\x12\x12\n" +
+	"\bskill_id\x18\x17 \x01(\tR\askillId\x12(\n" +
+	"\x10skill_version_id\x18\x18 \x01(\tR\x0eskillVersionId\x120\n" +
+	"\x14publisher_project_id\x18\x19 \x01(\tR\x12publisherProjectId\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\"\n" +
 	"\finstructions\x18\x06 \x01(\tR\finstructions\x12!\n" +
@@ -3124,7 +3142,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\rargument_hint\x18\v \x01(\tR\fargumentHint\x12R\n" +
 	"\x0efiles_manifest\x18\f \x03(\v2+.elitea.runtime.v1.SkillFileManifestEntryV1R\rfilesManifest\x12#\n" +
 	"\rallowed_tools\x18\x15 \x03(\tR\fallowedTools\x12H\n" +
-	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15\"\xf5\x01\n" +
+	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xf5\x01\n" +
 	"\x14OrchestratorConfigV1\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
 	"\x15capability_index_json\x18\x02 \x01(\fR\x13capabilityIndexJson\x12(\n" +
@@ -3153,11 +3171,11 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\fAgentFloorV1\x12\x14\n" +
 	"\x05cause\x18\x01 \x01(\tR\x05cause\x129\n" +
 	"\x05peers\x18\x02 \x03(\v2#.elitea.runtime.v1.AgentFloorPeerV1R\x05peers\x122\n" +
-	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"g\n" +
+	"\x15unattended_tools_only\x18\x03 \x01(\bR\x13unattendedToolsOnlyJ\x04\b\x04\x10\x10\"m\n" +
 	"\x10AgentFloorPeerV1\x12%\n" +
-	"\x0eparticipant_id\x18\x01 \x01(\x03R\rparticipantId\x12\x12\n" +
+	"\x0eparticipant_id\x18\x10 \x01(\tR\rparticipantId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x04\x10\x10\"\x86\x01\n" +
+	"\x04role\x18\x03 \x01(\tR\x04roleJ\x04\b\x01\x10\x02J\x04\b\x04\x10\x10\"\x86\x01\n" +
 	"\rContextViewV1\x12\x18\n" +
 	"\ahistory\x18\x01 \x01(\tR\ahistory\x12#\n" +
 	"\rwindow_tokens\x18\x02 \x01(\rR\fwindowTokens\x12\x16\n" +
@@ -3175,30 +3193,31 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\acontrol\x18\x01 \x01(\tR\acontrol\x12\x1d\n" +
 	"\n" +
 	"tool_steps\x18\x02 \x01(\bR\ttoolSteps\x12$\n" +
-	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe0\x03\n" +
+	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\x8b\x04\n" +
 	"\x11UnattendedGrantV1\x12\x19\n" +
 	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x125\n" +
 	"\x17chain_root_execution_id\x18\x02 \x01(\tR\x14chainRootExecutionId\x12\"\n" +
-	"\rowner_user_id\x18\x03 \x01(\x03R\vownerUserId\x12Q\n" +
+	"\rowner_user_id\x18\x11 \x01(\tR\vownerUserId\x12Q\n" +
 	"\x0fsensitive_tools\x18\x04 \x03(\v2(.elitea.runtime.v1.UnattendedGrantToolV1R\x0esensitiveTools\x12.\n" +
 	"\x13continue_step_limit\x18\x05 \x01(\bR\x11continueStepLimit\x122\n" +
 	"\x15continue_output_limit\x18\x06 \x01(\bR\x13continueOutputLimit\x12@\n" +
 	"\x05chain\x18\a \x01(\v2*.elitea.runtime.v1.UnattendedChainLimitsV1R\x05chain\x12-\n" +
 	"\x12continuation_index\x18\b \x01(\rR\x11continuationIndex\x12'\n" +
-	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10\"]\n" +
+	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmits\x12#\n" +
+	"\rwebhook_grant\x18\x12 \x01(\bR\fwebhookGrantJ\x04\b\t\x10\x10J\x04\b\x03\x10\x04\"]\n" +
 	"\x15UnattendedGrantToolV1\x12!\n" +
 	"\ftoolkit_name\x18\x01 \x01(\tR\vtoolkitName\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolNameJ\x04\b\x03\x10\b\"\xa4\x01\n" +
 	"\x17UnattendedChainLimitsV1\x12+\n" +
 	"\x11max_continuations\x18\x01 \x01(\rR\x10maxContinuations\x12\"\n" +
 	"\rmax_spend_usd\x18\x02 \x01(\x01R\vmaxSpendUsd\x122\n" +
-	"\x15deadline_unix_seconds\x18\x03 \x01(\x03R\x13deadlineUnixSecondsJ\x04\b\x04\x10\b\"\x90\x01\n" +
+	"\x15deadline_unix_seconds\x18\x03 \x01(\x03R\x13deadlineUnixSecondsJ\x04\b\x04\x10\b\"\x96\x01\n" +
 	"\x13McpTokenReferenceV1\x12\x1a\n" +
 	"\bresource\x18\x01 \x01(\tR\bresource\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x1a\n" +
 	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x04 \x01(\x04R\ttoolkitIdJ\x04\b\x05\x10\x10\"j\n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitIdJ\x04\b\x05\x10\x10J\x04\b\x04\x10\x05\"j\n" +
 	"\x1aPlatformPreambleSnapshotV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x12\n" +

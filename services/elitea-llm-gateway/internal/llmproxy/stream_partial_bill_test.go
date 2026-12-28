@@ -169,7 +169,7 @@ func TestStreamCut_AccumulatedUsageIsBilledDeterministically(t *testing.T) {
 
 		// A caller disconnect (issue #1201) cancels the provider at once and
 		// reads the same handle for its estimate, so this run covers both.
-		h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "30", true))
+		h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 		h.DrainBilling()
 
 		if gate.updateCalls.Load() == 0 {
@@ -214,7 +214,7 @@ func TestStreamCut_PlaceholderAccumulatedCount_IsNotBilled(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(20*time.Millisecond))
 
-	h.Chat(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "30"))
+	h.Chat(&nonFlusherWriter{}, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000030"))
 	events.waitForEvent(t)
 	h.DrainBilling()
 
@@ -255,7 +255,7 @@ func TestStreamCut_PartialBill_StillReportsTheGap(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(20*time.Millisecond))
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	events.waitForEvent(t)
 	h.DrainBilling()
@@ -278,8 +278,8 @@ func TestStreamCut_PartialBill_StillReportsTheGap(t *testing.T) {
 			"be on the event so the size of the gap is bounded",
 			p.PartialInputTokens, p.PartialOutputTokens)
 	}
-	if p.ProjectID != "30" {
-		t.Errorf("event project_id = %q, want 30", p.ProjectID)
+	if p.ProjectID != "00000000-0000-0000-0000-000000000030" {
+		t.Errorf("event project_id = %q, want 00000000-0000-0000-0000-000000000030", p.ProjectID)
 	}
 }
 
@@ -305,7 +305,7 @@ func TestStreamCut_TerminalTrailerOutranksAccumulatedCount(t *testing.T) {
 		WithOpsEventPublisher(events),
 		WithStreamGrace(2*time.Second))
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 
@@ -346,7 +346,7 @@ func TestStreamCut_AccumulatedUsageSurvivesDrainSaturation(t *testing.T) {
 		t.Fatal("could not take the single drain slot")
 	}
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 
@@ -380,7 +380,7 @@ func TestStreamCut_AccumulatedCountIsReadOnlyAfterTheChannelCloses(t *testing.T)
 		WithOpsEventPublisher(newRecordingEvents()))
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "30")
+	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "00000000-0000-0000-0000-000000000030")
 	ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage,
 		&schemas.BifrostLLMUsage{PromptTokens: 11, CompletionTokens: 22})
 

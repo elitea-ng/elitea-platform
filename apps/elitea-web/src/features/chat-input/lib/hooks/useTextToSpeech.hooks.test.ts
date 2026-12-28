@@ -66,12 +66,12 @@ describe('useTextToSpeech — backend selection', () => {
 
   it('with a ttsModel + project + AudioContext all present, speak() drives the MODEL engine (one HTTPS speech request)', () => {
     vi.stubGlobal('AudioContext', MinimalFakeAudioContext);
-    const { result } = renderHook(() => useTextToSpeech({ ttsModel: TTS_MODEL, projectId: '7', voiceConfig: {} }));
+    const { result } = renderHook(() => useTextToSpeech({ ttsModel: TTS_MODEL, projectId: '00000007-0000-4000-8001-000000000000', voiceConfig: {} }));
 
     act(() => result.current.speak('Hello'));
 
     expect(synthesizeSpeech).toHaveBeenCalledOnce();
-    expect(synthesizeSpeech.mock.calls[0]?.[0]).toMatchObject({ projectId: '7', model: 'voice-model', input: 'Hello' });
+    expect(synthesizeSpeech.mock.calls[0]?.[0]).toMatchObject({ projectId: '00000007-0000-4000-8001-000000000000', model: 'voice-model', input: 'Hello' });
     expect(result.current.isPlaying).toBe(true);
   });
 

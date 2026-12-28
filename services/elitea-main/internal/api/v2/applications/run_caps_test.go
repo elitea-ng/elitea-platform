@@ -35,7 +35,7 @@ func TestVersionSaveRefusesARunCapAboveTheTier(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPut, "/", nil)
 
 	recorder := httptest.NewRecorder()
-	if h.checkRunCaps(recorder, request, "17", "5", map[string]any{
+	if h.checkRunCaps(recorder, request, "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000005", map[string]any{
 		"meta": map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(81)}},
 	}) {
 		t.Fatal("a raise was accepted")
@@ -53,20 +53,20 @@ func TestVersionSaveRefusesARunCapAboveTheTier(t *testing.T) {
 	}
 
 	recorder = httptest.NewRecorder()
-	if !h.checkRunCaps(recorder, request, "17", "5", map[string]any{
+	if !h.checkRunCaps(recorder, request, "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000005", map[string]any{
 		"meta": map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(10)}},
 	}) {
 		t.Fatalf("a lower cap was refused: %s", recorder.Body.String())
 	}
 
 	recorder = httptest.NewRecorder()
-	if h.checkRunCaps(recorder, request, "17", "5", map[string]any{
+	if h.checkRunCaps(recorder, request, "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000005", map[string]any{
 		"meta": map[string]any{"run_caps": map[string]any{"max_spend": "lots"}},
 	}) || recorder.Code != http.StatusUnprocessableEntity {
 		t.Fatal("an invalid cap was accepted")
 	}
 	// No checker (a composition without the section) accepts.
-	if !NewHandler(nil).checkRunCaps(httptest.NewRecorder(), request, "17", "5", map[string]any{
+	if !NewHandler(nil).checkRunCaps(httptest.NewRecorder(), request, "00000000-0000-0000-0000-000000000017", "00000000-0000-0000-0000-000000000005", map[string]any{
 		"meta": map[string]any{"run_caps": map[string]any{"max_tool_calls": float64(1e9)}},
 	}) {
 		t.Fatal("a handler without a checker refused")

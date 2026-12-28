@@ -37,7 +37,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"sort"
 	"strconv"
@@ -45,6 +44,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -100,20 +100,42 @@ type ContentMeta struct {
 	ObjectKey    string
 }
 
+// LegacyIDs are the two numbers that a step hashed before ids became GUIDs.
+type LegacyIDs struct {
+	ProjectID     int64
+	ApplicationID *int64
+}
+
 // Record is one run_steps row.
 type Record struct {
-	ID               int64
-	RunID            string
-	Seq              int64
-	StepID           string
-	Generation       int64
-	ProjectID        objectids.ProjectID
-	ApplicationID    *objectids.ApplicationID
-	ReleaseID        *int64
+	ID            int64
+	RunID         string
+	Seq           int64
+	StepID        string
+	Generation    int64
+	ProjectID     objectids.ProjectID
+	ApplicationID *objectids.ApplicationID
+	// Legacy is set on a row written before the GUID switch (ADR-0068): its
+	// hash was made over the numbers, and a hash is never recomputed, so the row
+	// verifies over the same numbers. Nil on every row written after.
+	Legacy *LegacyIDs
+	// Conflict is set by the reader, never hashed or stored: the row holds the ids
+	// of both forms, or the ids of a new row name another project or agent than
+	// its run's head. The verifier reports it as a break.
+	Conflict  string
+	ReleaseID *objectids.ReleaseID
+	// ReleaseNumber is the old number of the release of a row written before
+	// releases became GUIDs. The row was hashed over it, so it is read and never
+	// written; the ReleaseID of such a row is looked up and not hashed.
+	ReleaseNumber    *int64
 	DefinitionDigest []byte
 	Kind             Kind
 	Actor            string
-	ActorUserID      *int64
+	ActorUserID      *objectids.UserID
+	// ActorUserNumber is the old number of the person of a row written before
+	// users became GUIDs. The row was hashed over it, so it is read and never
+	// written; such a row has no ActorUserID.
+	ActorUserNumber  *int64
 	ConversationUUID string
 	NodeID           string
 	Name             string
@@ -192,21 +214,20 @@ func Canonical(r Record) ([]byte, error) {
 			return nil, fmt.Errorf("retrieval: %w", err)
 		}
 	}
+	version, project, application := idFields(r)
 	tree := []field{
-		{"v", "1"},
+		{"v", version},
 		{"run_id", r.RunID},
 		{"seq", r.Seq},
 		{"step_id", r.StepID},
 		{"generation", r.Generation},
-		// Plain numbers: the chain hashes these bytes, so a typed id must not
-		// reach writeValue (it would be written as a string).
-		{"project_id", r.ProjectID.Int64()},
-		{"application_id", applicationIDOrNil(r.ApplicationID)},
-		{"release_id", r.ReleaseID},
+		{"project_id", project},
+		{"application_id", application},
+		{"release_id", releaseField(r)},
 		{"definition_digest", hexOrNil(r.DefinitionDigest)},
 		{"kind", string(r.Kind)},
 		{"actor", r.Actor},
-		{"actor_user_id", r.ActorUserID},
+		{"actor_user_id", actorUserField(r)},
 		{"conversation_uuid", r.ConversationUUID},
 		{"node_id", r.NodeID},
 		{"name", r.Name},
@@ -282,6 +303,9 @@ func (v *Verifier) Next(r Record) *Break {
 	if !bytes.Equal(r.PrevHash, prev) {
 		return &Break{Seq: r.Seq, Reason: "prev_hash does not match the previous step's hash"}
 	}
+	if r.Conflict != "" {
+		return &Break{Seq: r.Seq, Reason: r.Conflict}
+	}
 	computed, err := ChainHash(prev, r)
 	if err != nil {
 		return &Break{Seq: r.Seq, Reason: "the step does not decode: " + err.Error()}
@@ -342,14 +366,51 @@ func contentFields(m ContentMeta) []field {
 	}
 }
 
-// applicationIDOrNil is the application id as the chain has always hashed it:
-// a number, or null.
-func applicationIDOrNil(id *objectids.ApplicationID) *int64 {
-	if id == nil {
+// actorUserField is the person as the chain hashes them: the GUID text, the old
+// number of a row that was hashed with it, or null. A number and a string never
+// encode alike, so the version of the form does not change.
+func actorUserField(r Record) any {
+	switch {
+	case r.ActorUserNumber != nil:
+		return *r.ActorUserNumber
+	case r.ActorUserID != nil:
+		return r.ActorUserID.String()
+	default:
 		return nil
 	}
-	v := id.Int64()
-	return &v
+}
+
+// releaseField is the release as the chain hashes it: the GUID text, the old
+// number of a row that was hashed with it, or null.
+func releaseField(r Record) any {
+	switch {
+	case r.ReleaseNumber != nil:
+		return *r.ReleaseNumber
+	case r.ReleaseID != nil:
+		return r.ReleaseID.String()
+	default:
+		return nil
+	}
+}
+
+// idFields are the version of the canonical form and the project and the
+// application as the chain hashes them. A row of the new form (v "2") writes the
+// GUID text of both, the application null when the step has none. A row that
+// was hashed before the switch (v "1") writes the numbers it was hashed with.
+// The two forms never encode alike, and a number and a string never do either.
+func idFields(r Record) (version string, project, application any) {
+	if r.Legacy != nil {
+		var number *int64
+		if r.Legacy.ApplicationID != nil {
+			value := *r.Legacy.ApplicationID
+			number = &value
+		}
+		return "1", r.Legacy.ProjectID, number
+	}
+	if r.ApplicationID == nil {
+		return "2", r.ProjectID.String(), nil
+	}
+	return "2", r.ProjectID.String(), r.ApplicationID.String()
 }
 
 func hexOrNil(b []byte) any {

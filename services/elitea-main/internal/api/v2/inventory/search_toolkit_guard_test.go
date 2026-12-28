@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -17,10 +19,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
-type guardToolkits map[int32]repos.CurrentToolkit
+type guardToolkits map[objectids.ToolkitID]repos.CurrentToolkit
 
 func (g guardToolkits) Get(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (repos.CurrentToolkit, error) {
-	if row, ok := g[int32(id.Int64())]; ok {
+	if row, ok := g[id]; ok {
 		return row, nil
 	}
 	return repos.CurrentToolkit{}, errors.New("not found")
@@ -33,7 +35,7 @@ func callGuard(t *testing.T, toolkits guardToolkits, family, body string) (int, 
 	handler := sources.searchGuard().Wrap(func(w http.ResponseWriter, r *http.Request) { reached = true })
 	router := chi.NewRouter()
 	router.Post("/{project_id}/{toolkit_name}/{tool_name}", handler)
-	request := httptest.NewRequest(http.MethodPost, "/7/"+family+"/get_index_status", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/"+objectids.ProjectIDFromTestNumber(7).String()+"/"+family+"/get_index_status", strings.NewReader(body))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder.Code, recorder.Body.String(), reached
@@ -47,15 +49,18 @@ func TestADirectCallOnAnUnconfiguredSearchToolkitIsRefused(t *testing.T) {
 		return repos.CurrentToolkit{Type: "inventory_search", Settings: settings}
 	}
 	toolkits := guardToolkits{
-		10: search(map[string]any{}),
-		11: search(map[string]any{"inventory_toolkit": ""}),
-		12: search(map[string]any{"inventory_toolkit": float64(99)}),
-		13: search(map[string]any{"inventory_toolkit": float64(20)}),
-		14: search(map[string]any{"inventory_toolkit": float64(21)}),
-		20: {Type: "inventory", Settings: map[string]any{}},
-		21: {Type: "github", Settings: map[string]any{}},
+		objectids.ToolkitIDFromTestNumber(10): search(map[string]any{}),
+		objectids.ToolkitIDFromTestNumber(11): search(map[string]any{"inventory_toolkit": ""}),
+		objectids.ToolkitIDFromTestNumber(12): search(map[string]any{"inventory_toolkit": objectids.ToolkitIDFromTestNumber(99).String()}),
+		objectids.ToolkitIDFromTestNumber(13): search(map[string]any{"inventory_toolkit": objectids.ToolkitIDFromTestNumber(20).String()}),
+		objectids.ToolkitIDFromTestNumber(14): search(map[string]any{"inventory_toolkit": objectids.ToolkitIDFromTestNumber(21).String()}),
+		objectids.ToolkitIDFromTestNumber(20): {Type: "inventory", Settings: map[string]any{}},
+		objectids.ToolkitIDFromTestNumber(21): {Type: "github", Settings: map[string]any{}},
 	}
-	body := func(id string) string { return `{"configuration":{"application_id":` + id + `}}` }
+	body := func(id string) string {
+		n, _ := strconv.ParseUint(id, 10, 64)
+		return `{"configuration":{"application_id":"` + objectids.ToolkitIDFromTestNumber(n).String() + `"}}`
+	}
 	notConfigured := faults.InventorySourceNotConfigured.String()
 	unavailable := faults.InventorySourceUnavailable.String()
 	cases := map[string]struct {

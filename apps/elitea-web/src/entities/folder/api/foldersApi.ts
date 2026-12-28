@@ -51,16 +51,15 @@ const FOLDER_QUERY_ROOT = ['folder'] as const;
 
 interface FolderConversationRefWire {
   /** An integer on the wire (`folders` handler `conversationItem.ID`). */
-  readonly id: string | number;
+  readonly id: string;
   readonly name?: string;
   readonly is_private?: boolean;
   /** Integer on the wire (`folders` handler `conversationItem.AuthorID`). */
-  readonly author_id?: number | string;
+  readonly author_id?: string;
   readonly updated_at?: string;
   readonly created_at?: string;
   readonly isPlayback?: boolean;
   readonly source?: string;
-  readonly uuid?: string;
   /** Client contract 1.12: `{state, since}`, `last_activity_at` and the caller's `unread`. */
   readonly activity?: unknown;
   readonly last_activity_at?: string;
@@ -69,10 +68,9 @@ interface FolderConversationRefWire {
 }
 
 /** The activity fields of a row (client contract 1.12); a server before 1.12 sends none. */
-function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'uuid' | 'activity' | 'lastActivityAt' | 'unread' | 'hasAttachments'> {
+function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'activity' | 'lastActivityAt' | 'unread' | 'hasAttachments'> {
   const activity = parseActivityWire(wire.activity);
   return {
-    ...(typeof wire.uuid === 'string' && wire.uuid !== '' ? { uuid: wire.uuid } : {}),
     ...(activity !== undefined ? { activity } : {}),
     ...(typeof wire.last_activity_at === 'string' && wire.last_activity_at !== '' ? { lastActivityAt: wire.last_activity_at } : {}),
     ...(typeof wire.unread === 'boolean' ? { unread: wire.unread } : {}),
@@ -113,7 +111,7 @@ interface FolderWire {
   readonly total?: number;
   readonly offset?: number;
   readonly meta?: { readonly is_pinned?: boolean; readonly [key: string]: unknown };
-  readonly owner_id?: string | number; // creator (Go `Folder.OwnerID`); the rail's owner guard reads it
+  readonly owner_id?: string; // creator (Go `Folder.OwnerID`); the rail's owner guard reads it
   readonly [key: string]: unknown;
 }
 
@@ -257,7 +255,7 @@ export function useFoldersListQuery(params: FoldersListParams, options: { enable
 
 export interface FolderConversationsParams {
   readonly projectId: ProjectId;
-  readonly folderId: string | number;
+  readonly folderId: string;
   readonly limit?: number;
   readonly offset?: number;
   readonly sort_by?: string;
@@ -328,7 +326,7 @@ export async function dateGroupConversations(params: DateGroupConversationsParam
 
 export interface FolderUpdateParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   readonly [key: string]: unknown;
 }
 
@@ -355,7 +353,7 @@ export function useFolderUpdateMutation(): UseMutationResult<unknown, unknown, F
 
 export interface DeleteFolderParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
 }
 
 export async function deleteFolder(params: DeleteFolderParams): Promise<unknown> {
@@ -376,7 +374,7 @@ export function useDeleteFolderMutation(): UseMutationResult<unknown, unknown, D
 
 export interface FolderPinUpdateParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   readonly is_pinned: boolean;
 }
 

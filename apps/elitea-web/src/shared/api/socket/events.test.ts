@@ -92,7 +92,7 @@ describe('payload schemas — spot checks against real evidence', () => {
 
   it('mcp_status receiveSchema matches useMCPParticipantStatusMonitor.js:16 destructure', () => {
     const schema = SOCKET_EVENTS.mcp_status.receiveSchema;
-    expect(schema.safeParse({ project_id: '1', connected: true, type: 'confluence' }).success).toBe(true);
+    expect(schema.safeParse({ project_id: '00000001-0000-4000-8001-000000000000', connected: true, type: 'confluence' }).success).toBe(true);
   });
 
   it('asr_audio_chunk emit schema accepts an ArrayBuffer (PCM16, useStreamingSpeechRecognition.hooks.js:201-202)', () => {

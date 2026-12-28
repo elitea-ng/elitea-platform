@@ -8,8 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 )
+
+// testProject is the project of every grant these tests mint.
+var testProject = objectids.ProjectIDFromTestNumber(7)
+
+// testUser is the user of every grant these tests mint.
+var testUser = objectids.UserIDFromTestNumber(3)
 
 const testMasterKey = "ZmDfcTF7_60GrrY167zsiPd67pEvs0aGOv2oasOM1Pg="
 
@@ -31,10 +38,10 @@ func testPair(t *testing.T) (*Minter, *Verifier) {
 	return minter, verifier
 }
 
-// mintPair mints a grant of project 7 and its scope token.
+// mintPair mints a grant of testProject and its scope token.
 func mintPair(t *testing.T, minter *Minter, binding Binding) (grant, token string) {
 	t.Helper()
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(testProject, testUser, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,18 +68,79 @@ func TestBindingFor(t *testing.T) {
 	}
 }
 
-// Rollout pairing: a new Main with a gateway of the release before. The
-// grant keeps the exact version 1 shape that the old gateway's ParseScope
-// and an old Main's Verify demand: 73 bytes, version 1.
-func TestTheGrantKeepsTheVersion1Shape(t *testing.T) {
+// The grant is version 3 (ADR-0068): 89 bytes, the project and the user as
+// their 16 raw bytes each. The gateway reads the same layout (elitea-llm-gateway
+// credentialgrant).
+func TestTheGrantIsVersion3(t *testing.T) {
 	minter, _ := testPair(t)
 	grant, _ := mintPair(t, minter, BindingFor("gpt-4o"))
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(grant)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) != 73 || raw[0] != 1 {
-		t.Fatalf("grant of %d bytes, version %d; want 73 bytes, version 1", len(raw), raw[0])
+	if len(raw) != 89 || raw[0] != 3 {
+		t.Fatalf("grant of %d bytes, version %d; want 89 bytes, version 3", len(raw), raw[0])
+	}
+	if !bytes.Equal(raw[9:25], testProject[:]) {
+		t.Fatalf("project bytes %x, want %x", raw[9:25], testProject[:])
+	}
+	if !bytes.Equal(raw[25:41], testUser[:]) {
+		t.Fatalf("user bytes %x, want %x", raw[25:41], testUser[:])
+	}
+}
+
+// A call with a user carries the user, and a call with no user (a
+// project-scoped check) carries zero bytes and reads back as no user.
+func TestTheGrantCarriesTheUserOrNone(t *testing.T) {
+	minter, verifier := testPair(t)
+	for name, user := range map[string]objectids.UserID{"a user": testUser, "no user": {}} {
+		grant, _, err := minter.Mint(testProject, user, time.Time{})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		claims, err := verifier.Verify(grant)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if claims.UserID != user {
+			t.Errorf("%s: claims.UserID = %v, want %v", name, claims.UserID, user)
+		}
+	}
+}
+
+// A version 1 or 2 grant (a number as the user) never verifies, even with a
+// right MAC, and a project that is not a GUID is never minted or read.
+func TestOldVersionsAndTheNilGUIDAreRefused(t *testing.T) {
+	minter, verifier := testPair(t)
+	for _, tc := range []struct {
+		name    string
+		version byte
+		size    int
+	}{
+		{"version 1", 1, 1 + 8 + 8 + 8 + callIDLen},
+		{"version 2", 2, 1 + 8 + 16 + 8 + callIDLen},
+		{"version 2 header on a version 3 payload", 2, payloadLen},
+	} {
+		payload := make([]byte, tc.size)
+		payload[0] = tc.version
+		payload[8] = 0xff
+		payload[16] = 7
+		old := base64.RawURLEncoding.EncodeToString(append(payload, sign(minter.key, payload)...))
+		if _, err := verifier.Verify(old); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("%s: err = %v, want ErrMalformed", tc.name, err)
+		}
+	}
+	for name, id := range map[string]objectids.ProjectID{"zero": {}} {
+		if _, _, err := minter.Mint(id, testUser, time.Time{}); err == nil {
+			t.Errorf("%s: Mint accepted the project", name)
+		}
+	}
+	// A version 3 payload with the nil GUID and a right MAC is malformed.
+	forged := make([]byte, payloadLen)
+	forged[0] = version
+	forged[8] = 0xff
+	if _, err := verifier.Verify(base64.RawURLEncoding.EncodeToString(append(forged, sign(minter.key, forged)...))); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("nil GUID grant: err = %v, want ErrMalformed", err)
 	}
 }
 
@@ -96,7 +164,7 @@ func TestApplyScopeRoundTrips(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%+v: %v", binding, err)
 		}
-		if scoped.Scope != binding.Scope || scoped.Model != binding.Model || scoped.CallID != claims.CallID || scoped.ProjectID != 7 {
+		if scoped.Scope != binding.Scope || scoped.Model != binding.Model || scoped.CallID != claims.CallID || scoped.ProjectID != testProject {
 			t.Fatalf("claims %+v for binding %+v", scoped, binding)
 		}
 	}
@@ -150,7 +218,7 @@ func TestAForeignOrForgedTokenIsRefused(t *testing.T) {
 
 func TestMintScopeRefusesAnInvalidBinding(t *testing.T) {
 	minter, _ := testPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(testProject, testUser, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

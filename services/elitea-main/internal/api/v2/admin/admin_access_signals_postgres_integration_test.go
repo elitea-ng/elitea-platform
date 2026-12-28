@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -59,7 +60,7 @@ func requireSignal(t *testing.T, pool *pgxpool.Pool, signalType string, severity
 
 func TestAdminRoutesDeriveAdminAccessSignals(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.Install(t)
 	plain, target := env.ids[escalationPlainTarget], env.ids[escalationTarget]
 	router := env.as(escalationSuper)
@@ -85,11 +86,11 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 	requireSignal(t, env.pool, securitysignal.TypeAdminRoleChanged, securitysignal.SeverityMedium)
 
 	// A bulk invite by a non-member: high (bulk).
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{target}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/console/invites_bulk/console",
+		map[string]any{"users": []objectids.UserID{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	s := requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityHigh)
-	if s.ProjectID != 2 {
-		t.Fatalf("the membership signal is owned by project %d, want 2", s.ProjectID)
+	if s.ProjectID != projectOf(2) {
+		t.Fatalf("the membership signal is owned by project %s, want %s", s.ProjectID, projectOf(2))
 	}
 	if n := len(signaltest.Signals(t, env.pool)); n != 4 {
 		t.Fatalf("%d signals, want 4", n)
@@ -99,7 +100,7 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 	provisionalgrants.EnableForTest(t)
 	env := elevatedAdminEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.Install(t)
 	router := env.asSession(escalationAdmin, elevatedSessionRef)
 	plain := env.ids[escalationPlainTarget]
@@ -111,8 +112,8 @@ func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 		t.Fatalf("labels %v name no elevation", s.Labels)
 	}
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": []int{2}, "role": "editor"}), http.StatusOK)
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/console/invites_bulk/console",
+		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "editor"}), http.StatusOK)
 	requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityCritical)
 }
 
@@ -120,7 +121,7 @@ func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 // answers 200 and its change and event commit.
 func TestARefusedSignalNeverFailsTheAdminRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	signaltest.ApplyLedger(t, env.pool)
+	applySignalLedger(t, env.pool)
 	signaltest.InstallWith(t, securitysignal.NewIngester(securitysignal.IngesterConfig{}))
 	plain := env.ids[escalationPlainTarget]
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, usersAction,

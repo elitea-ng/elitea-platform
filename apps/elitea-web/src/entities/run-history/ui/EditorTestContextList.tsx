@@ -24,7 +24,7 @@ export function ContextList({
 }: {
   readonly rows: readonly ConversationSummary[];
   readonly selected: ConversationSummary | undefined;
-  readonly onSelect: (id: number) => void;
+  readonly onSelect: (id: string) => void;
   readonly versions: RunHistoryPanelProps["versions"];
 }): ReactNode {
   return (

@@ -104,7 +104,7 @@ describe('toPipelineVersionSaveBody', () => {
     welcome_message: 'stored hello',
     variables: [{ name: 'x', value: '1' }],
     tools: [{ id: 't1' }],
-    tags: [{ id: 4, name: 'sales' }],
+    tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales' }],
     meta: { step_limit: 40, internal_tools: ['internal_mcp'] },
   } as unknown as ApplicationVersionDetail;
 
@@ -112,7 +112,7 @@ describe('toPipelineVersionSaveBody', () => {
     const body = toPipelineVersionSaveBody(
       storedVersion,
       ['Hi there'],
-      edits({ welcomeMessage: 'live hello', variables: [{ name: 'x', value: '2' }], stepLimit: 12, internalTools: ['attachments'], tags: [{ id: 4, name: 'sales', data: null }] }),
+      edits({ welcomeMessage: 'live hello', variables: [{ name: 'x', value: '2' }], stepLimit: 12, internalTools: ['attachments'], tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }] }),
     );
 
     expect(body).toEqual({
@@ -123,7 +123,7 @@ describe('toPipelineVersionSaveBody', () => {
       conversation_starters: ['Hi there'],
       variables: [{ name: 'x', value: '2' }],
       meta: { step_limit: 12, internal_tools: ['attachments'], notes: '' },
-      tags: [{ id: 4, name: 'sales' }],
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales' }],
       notes: '',
     });
     // `tools` is accepted by the schema and read by no branch of the handler.
@@ -146,7 +146,7 @@ describe('toPipelineVersionSaveBody', () => {
    * rendered from the server response and dropped on save.
    */
   it('always sends tags, and strips the placeholder id a just-typed tag carries', () => {
-    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 0, name: 'new-tag', data: null }] }));
+    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 'new-tag', name: 'new-tag', data: null }] }));
     expect(body.tags).toEqual([{ name: 'new-tag' }]);
 
     // Removing the LAST tag has to reach the wire: `UpdateVersion` reads the
@@ -239,18 +239,18 @@ describe('toPipelineVersionSaveBody', () => {
       name: 'base',
       llm_settings: {
         model_name: 'gpt-4o',
-        model_project_id: 3,
+        model_project_id: '00000003-0000-4000-8001-000000000000',
         max_tokens: 4096,
       },
     } as unknown as ApplicationVersionDetail;
 
     expect(
-      toPipelineVersionSaveBody(version, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 } })).llm_settings,
-    ).toEqual({ model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 });
+      toPipelineVersionSaveBody(version, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } })).llm_settings,
+    ).toEqual({ model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 });
 
     expect(toPipelineVersionSaveBody(version, [], NO_EDITS).llm_settings).toEqual({
       model_name: 'gpt-4o',
-      model_project_id: 3,
+      model_project_id: '00000003-0000-4000-8001-000000000000',
       max_tokens: 4096,
     });
   });
@@ -262,14 +262,13 @@ describe('toPipelineVersionSaveBody', () => {
 });
 
 describe('toVersionOptions', () => {
-  // The selector compares its option id against `applicationVersionId` with
-  // `===`; the wire sends "numeric id serialized as string", so a string on
-  // one side means the selected tick never renders and the trigger falls back
-  // to the first option's label.
-  it('narrows the wire id to a number', () => {
+  // The selector compares its option id against `applicationVersionId`; both
+  // are the GUID text from the wire, so the selected tick renders and the
+  // trigger does not fall back to the first option's label.
+  it('keeps the wire id, a GUID', () => {
     const wire: readonly ApplicationVersionSummary[] = [
       {
-        id: '7',
+        id: '00000007-0000-4000-8001-000000000000',
         name: 'v1',
         status: 'draft',
         agent_type: 'pipeline',
@@ -277,8 +276,7 @@ describe('toVersionOptions', () => {
       },
     ];
     const [option] = toVersionOptions(wire);
-    expect(option?.id).toBe(7);
-    expect(typeof option?.id).toBe('number');
+    expect(option?.id).toBe('00000007-0000-4000-8001-000000000000');
     expect(option?.name).toBe('v1');
     // Absent on the wire reads as "not the default", never as undefined.
     expect(option?.is_default).toBe(false);
@@ -287,7 +285,7 @@ describe('toVersionOptions', () => {
   it("carries the server's default-version flag through", () => {
     const wire = [
       {
-        id: '7',
+        id: '00000007-0000-4000-8001-000000000000',
         name: 'v1',
         status: 'draft',
         agent_type: 'pipeline',
@@ -355,15 +353,15 @@ describe('toNewPipelineVersionBody', () => {
   it('prefers the picked model over the stored blob, and forwards the stored one verbatim with no pick', () => {
     const withModel = {
       ...storedVersion,
-      llm_settings: { model_name: 'gpt-4o', model_project_id: 3 },
+      llm_settings: { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000' },
     } as unknown as ApplicationVersionDetail;
 
-    expect(toNewPipelineVersionBody(withModel, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 } })).llm_settings).toEqual(
-      { model_name: 'qwen3.5', model_project_id: 17, max_tokens: -1 },
+    expect(toNewPipelineVersionBody(withModel, [], edits({ llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 } })).llm_settings).toEqual(
+      { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1 },
     );
     expect(toNewPipelineVersionBody(withModel, [], NO_EDITS).llm_settings).toEqual({
       model_name: 'gpt-4o',
-      model_project_id: 3,
+      model_project_id: '00000003-0000-4000-8001-000000000000',
     });
   });
 

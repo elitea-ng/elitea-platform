@@ -276,7 +276,7 @@ func MissingFromSpec(ops []SpecOperation, endpoints []ManifestEndpoint) []Manife
 //
 // THE MANIFEST PATH IS RELATIVE TO THE API ROOT, AND THIS FUNCTION USED TO
 // FORGET IT. It compared the manifest path against op.CandidatePaths(), which
-// is `servers[0].url` + the document path — "/api/v2/secrets/secrets/{mode}/
+// is `servers[0].url` + the document path — "/api/v2/secrets/secrets/default/
 // {projectID}". No entry of endpoints.manifest.json carries that base (checked:
 // zero of them start with "/api/"), so the first segment compared "api" against
 // "secrets" and every comparison failed.
@@ -342,8 +342,8 @@ func sameSegments(a, b []string) bool {
 // one-segment wildcard: chi registers a mounted sub-router behind a "/*"
 // node, so walking e.g. the Mount("/") at internal/api/router.go:284 with
 // internal/api/gateway/budget_alerts.go:93-94 yields the pattern
-// /api/v2/admin/gateway/*/budget-alerts even though the runtime request path
-// is /api/v2/admin/gateway/budget-alerts — zero segments at the "*"
+// /api/v2/console/gateway/*/budget-alerts even though the runtime request path
+// is /api/v2/console/gateway/budget-alerts — zero segments at the "*"
 // position. Such segments are therefore dropped (mirroring chi.Walk's own
 // "/*/" -> "/" collapse), which closes verified false-negative F2 where a
 // bogus GET /admin/gateway/zz_bogus matched by swallowing "budget-alerts".

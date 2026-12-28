@@ -3,16 +3,16 @@ package admin
 // The administrator export sinks (ADR-0058 section 6 "Sink registry",
 // story E4.3b, issue 2662).
 //
-//	GET    /admin/audit_export/sinks                    every sink record, by name
-//	POST   /admin/audit_export/sinks                    create an administrator sink
-//	GET    /admin/audit_export/sinks/{sink_id}          one sink record
-//	PUT    /admin/audit_export/sinks/{sink_id}          change an administrator sink
-//	DELETE /admin/audit_export/sinks/{sink_id}          delete an administrator sink
-//	POST   /admin/audit_export/sinks/{sink_id}/test     "Send test event"
-//	POST   /admin/audit_export/sinks/{sink_id}/backfill re-send the history from a start
-//	POST   /admin/audit_export/sinks/{sink_id}/dead_letters/redrive
+//	GET    /console/audit_export/sinks                    every sink record, by name
+//	POST   /console/audit_export/sinks                    create an administrator sink
+//	GET    /console/audit_export/sinks/{sink_id}          one sink record
+//	PUT    /console/audit_export/sinks/{sink_id}          change an administrator sink
+//	DELETE /console/audit_export/sinks/{sink_id}          delete an administrator sink
+//	POST   /console/audit_export/sinks/{sink_id}/test     "Send test event"
+//	POST   /console/audit_export/sinks/{sink_id}/backfill re-send the history from a start
+//	POST   /console/audit_export/sinks/{sink_id}/dead_letters/redrive
 //	                                                    send the sink's dead letters again (E4.16)
-//	GET    /admin/audit_export/settings                 the operator switch, the default identity mode, the allowed hosts
+//	GET    /console/audit_export/settings                 the operator switch, the default identity mode, the allowed hosts
 //
 // # The permission
 //
@@ -42,11 +42,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// The route patterns, relative to the /api/v2/admin group.
+// The route patterns, relative to the /api/v2/console group.
 const (
 	AuditExportSinksPath        = "/audit_export/sinks"
 	AuditExportSinkPath         = "/audit_export/sinks/{sink_id}"
@@ -153,11 +154,11 @@ type auditSinkSecretStatus struct {
 }
 
 type auditSinkFilter struct {
-	Sources     []string `json:"sources"`
-	MinSeverity string   `json:"min_severity"`
-	Categories  []string `json:"categories"`
-	Projects    []int64  `json:"projects"`
-	Types       []string `json:"types"`
+	Sources     []string              `json:"sources"`
+	MinSeverity string                `json:"min_severity"`
+	Categories  []string              `json:"categories"`
+	Projects    []objectids.ProjectID `json:"projects"`
+	Types       []string              `json:"types"`
 }
 
 // auditSinkBacklog is a sink's lag and backlog on one stream
@@ -204,8 +205,8 @@ type auditSinkView struct {
 	LagSeconds     *int64             `json:"lag_seconds"`
 	BacklogStreams []auditSinkBacklog `json:"backlog_streams"`
 	Version        int64              `json:"version"`
-	CreatedBy      *int64             `json:"created_by"`
-	UpdatedBy      *int64             `json:"updated_by"`
+	CreatedBy      *objectids.UserID  `json:"created_by"`
+	UpdatedBy      *objectids.UserID  `json:"updated_by"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 }
@@ -217,7 +218,7 @@ func auditSinkToView(s auditexport.AdminSink) auditSinkView {
 		Options: s.Options, IdentityMode: s.IdentityMode, PseudonymKeyID: s.PseudonymKeyID,
 		Filter: auditSinkFilter{
 			Sources: nonNilStrings(s.Filter.Sources), MinSeverity: s.Filter.MinSeverity,
-			Categories: nonNilStrings(s.Filter.Categories), Projects: nonNilInts(s.Filter.Projects),
+			Categories: nonNilStrings(s.Filter.Categories), Projects: nonNilProjects(s.Filter.Projects),
 			Types: nonNilStrings(s.Filter.Types),
 		},
 		ContentLevel: s.Filter.ContentLevel, SignalsEnabled: s.SignalsEnabled,
@@ -323,11 +324,11 @@ type auditSinkUpdateBody struct {
 // auditSinkFilterPatch is the filter of an update: an absent field is left
 // as it is (FilterPatch).
 type auditSinkFilterPatch struct {
-	Sources     *[]string `json:"sources"`
-	MinSeverity *string   `json:"min_severity"`
-	Categories  *[]string `json:"categories"`
-	Projects    *[]int64  `json:"projects"`
-	Types       *[]string `json:"types"`
+	Sources     *[]string              `json:"sources"`
+	MinSeverity *string                `json:"min_severity"`
+	Categories  *[]string              `json:"categories"`
+	Projects    *[]objectids.ProjectID `json:"projects"`
+	Types       *[]string              `json:"types"`
 }
 
 func (f *auditSinkFilterPatch) patch() *auditexport.FilterPatch {
@@ -405,7 +406,7 @@ func (h *Handler) auditSinksReady(w http.ResponseWriter) bool {
 
 func sinkActor(r *http.Request) auditexport.SinkActor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
 			return auditexport.SinkActor{UserID: id}
 		}
 	}
@@ -505,7 +506,7 @@ func writeAuditSinkError(w http.ResponseWriter, r *http.Request, err error) {
 	writeSinkError(w, http.StatusServiceUnavailable, SinkErrStoreUnavailable, "the export sink store is unavailable")
 }
 
-// AuditExportSinksList answers `GET /admin/audit_export/sinks`.
+// AuditExportSinksList answers `GET /console/audit_export/sinks`.
 func (h *Handler) AuditExportSinksList(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -522,7 +523,7 @@ func (h *Handler) AuditExportSinksList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sinks": views, "total": len(views)})
 }
 
-// AuditExportSinkGet answers `GET /admin/audit_export/sinks/{sink_id}`.
+// AuditExportSinkGet answers `GET /console/audit_export/sinks/{sink_id}`.
 func (h *Handler) AuditExportSinkGet(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -535,7 +536,7 @@ func (h *Handler) AuditExportSinkGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, auditSinkToView(sink))
 }
 
-// AuditExportSinkCreate answers `POST /admin/audit_export/sinks`.
+// AuditExportSinkCreate answers `POST /console/audit_export/sinks`.
 func (h *Handler) AuditExportSinkCreate(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -557,7 +558,7 @@ func (h *Handler) AuditExportSinkCreate(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, auditSinkToView(sink))
 }
 
-// AuditExportSinkUpdate answers `PUT /admin/audit_export/sinks/{sink_id}`.
+// AuditExportSinkUpdate answers `PUT /console/audit_export/sinks/{sink_id}`.
 func (h *Handler) AuditExportSinkUpdate(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -579,7 +580,7 @@ func (h *Handler) AuditExportSinkUpdate(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, auditSinkToView(sink))
 }
 
-// AuditExportSinkDelete answers `DELETE /admin/audit_export/sinks/{sink_id}`.
+// AuditExportSinkDelete answers `DELETE /console/audit_export/sinks/{sink_id}`.
 func (h *Handler) AuditExportSinkDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -597,7 +598,7 @@ func (h *Handler) AuditExportSinkDelete(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// AuditExportSinkTest answers `POST /admin/audit_export/sinks/{sink_id}/test`.
+// AuditExportSinkTest answers `POST /console/audit_export/sinks/{sink_id}/test`.
 func (h *Handler) AuditExportSinkTest(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -613,7 +614,7 @@ func (h *Handler) AuditExportSinkTest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// AuditExportSinkBackfill answers `POST /admin/audit_export/sinks/{sink_id}/backfill`.
+// AuditExportSinkBackfill answers `POST /console/audit_export/sinks/{sink_id}/backfill`.
 func (h *Handler) AuditExportSinkBackfill(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return
@@ -635,7 +636,7 @@ func (h *Handler) AuditExportSinkBackfill(w http.ResponseWriter, r *http.Request
 }
 
 // AuditExportSinkRedrive answers
-// `POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive`: every
+// `POST /console/audit_export/sinks/{sink_id}/dead_letters/redrive`: every
 // dead letter of the sink, or those dead-lettered in [from, to).
 func (h *Handler) AuditExportSinkRedrive(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
@@ -653,7 +654,7 @@ func (h *Handler) AuditExportSinkRedrive(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, auditSinkRedriveView{SinkID: result.SinkID, From: utcPtr(result.From), To: utcPtr(result.To), Marked: result.Marked, Unserved: result.Unserved})
 }
 
-// AuditExportSinkSettings answers `GET /admin/audit_export/settings`.
+// AuditExportSinkSettings answers `GET /console/audit_export/settings`.
 func (h *Handler) AuditExportSinkSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.auditSinksReady(w) {
 		return

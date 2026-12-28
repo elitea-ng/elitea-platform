@@ -22,11 +22,11 @@ import { usePublicApplicationLatest } from '@/shared/api/publicApplicationLatest
 import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
 import { mayEditEntity, useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 import { PERMISSIONS } from '@/shared/lib/permissions';
-import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** The participant identity the chat editor opens an entity with. */
 export interface ChatConfigParticipant {
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId } | undefined;
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId } | undefined;
   readonly entity_settings?: { readonly version_id?: VersionId } | undefined;
 }
 
@@ -72,8 +72,8 @@ interface StoredRead {
 
 /** The read in the entity's own project (everything but a public entity). */
 function useScopedRead(projectId: string | undefined, applicationId: AgentId | undefined, versionId: VersionId | undefined, enabled: boolean): StoredRead {
-  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), { query: { enabled } });
-  const applicationQuery = useGetApplication(projectId ?? '', wireId(applicationId ?? 0), { query: { enabled } });
+  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', applicationId ?? '', versionId ?? '', { query: { enabled } });
+  const applicationQuery = useGetApplication(projectId ?? '', applicationId ?? '', { query: { enabled } });
   const refetch = useCallback(() => {
     void versionQuery.refetch();
     void applicationQuery.refetch();

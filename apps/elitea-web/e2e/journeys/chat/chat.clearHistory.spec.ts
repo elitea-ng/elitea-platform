@@ -133,7 +133,7 @@ test('the chat surface clears its whole transcript, and only after the confirmat
   );
   await sendMessage(page, first, 1);
   const conversationId = ((await (await created).json()) as { id?: string }).id as string;
-  expect(conversationId, 'the first send must create a real conversation').toMatch(/^\d+$/);
+  expect(conversationId, 'the first send must create a real conversation').toMatch(/^[0-9a-f-]{36}$/);
 
   // THE FIRST SEND MOVES THE ROUTE. `handleConversationCreated` navigates to
   // `/chat/$conversationId` once the create answers, and that route change

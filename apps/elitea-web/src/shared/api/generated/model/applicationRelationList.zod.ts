@@ -47,7 +47,7 @@ export const ApplicationRelationList = zod
     items: zod.array(
       zod.object({
         type: zod.enum(["skill", "tool"]),
-        id: zod.string(),
+        id: zod.uuid(),
       }),
     ),
     in_use: zod
@@ -59,7 +59,7 @@ export const ApplicationRelationList = zod
     referencing_parents: zod
       .array(
         zod.object({
-          application_id: zod.int().optional(),
+          application_id: zod.uuid().optional(),
           application_name: zod.string().optional(),
           application_type: zod
             .string()
@@ -67,9 +67,9 @@ export const ApplicationRelationList = zod
             .describe(
               'The parent version\'s agent_type ("openai" or "pipeline").',
             ),
-          version_id: zod.int().optional(),
+          version_id: zod.uuid().optional(),
           version_name: zod.string().optional(),
-          tool_id: zod.int().optional(),
+          tool_id: zod.uuid().optional(),
         }),
       )
       .optional()
@@ -79,7 +79,7 @@ export const ApplicationRelationList = zod
     replacement_versions: zod
       .array(
         zod.object({
-          id: zod.int().optional(),
+          id: zod.uuid().optional(),
           name: zod.string().optional(),
           created_at: zod.iso.datetime({ offset: true }).nullish(),
         }),
@@ -93,7 +93,7 @@ export const ApplicationRelationList = zod
       .optional()
       .describe("NOTE(#894): the name of the version being checked."),
     application_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "NOTE(#894): the application the version belongs to, serialized as a string like every other id in this spec.",

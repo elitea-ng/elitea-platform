@@ -57,7 +57,7 @@ function detailOf(members: MarketplaceTeamMember[]): MarketplaceListingDetail {
       tags: [],
       publisher: { id: '3', name: 'Dana Owner' },
       tier: 'low',
-      current_version: { id: '1', name: 'v1', published_at: '2026-11-26T09:00:00Z' },
+      current_version: { id: '00000001-0000-4000-8001-000000000000', name: 'v1', published_at: '2026-11-26T09:00:00Z' },
       hires: 0,
       rating_avg: null,
       rating_count: 0,
@@ -71,7 +71,7 @@ function detailOf(members: MarketplaceTeamMember[]): MarketplaceListingDetail {
     },
     versions: [
       {
-        id: '1',
+        id: '00000001-0000-4000-8001-000000000000',
         name: 'v1',
         state: 'current',
         release_notes: '',
@@ -82,7 +82,7 @@ function detailOf(members: MarketplaceTeamMember[]): MarketplaceListingDetail {
     ],
     can_manage: false,
     can_moderate: false,
-    team: { version_id: '1', floor_policy: 'lead', lead_position: 2, members },
+    team: { version_id: '00000001-0000-4000-8001-000000000000', floor_policy: 'lead', lead_position: 2, members },
   };
 }
 
@@ -90,7 +90,7 @@ const EMPTY_FEEDBACK = {
   items: [],
   total: 0,
   versions: [],
-  overall: { version_id: '0', version_name: '', rating_avg: null, rating_count: 0, distribution: [0, 0, 0, 0, 0], report_count: 0 },
+  overall: { version_id: null, version_name: '', rating_avg: null, rating_count: 0, distribution: [0, 0, 0, 0, 0], report_count: 0 },
   signals: {
     listing: {
       day: '2026-11-26',
@@ -127,7 +127,7 @@ function mock(detail: MarketplaceListingDetail, permissions: string[], hire?: ()
       HttpResponse.json(EMPTY_FEEDBACK),
     ),
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
-      HttpResponse.json({ rows: [{ id: '12', type: 'github', name: 'GitHub (team)' }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub (team)' }], total: 1 }),
     ),
     http.get('/api/v2/elitea_core/skills/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     http.post('/api/v2/elitea_core/marketplace_team_hire/prompt_lib/:projectId', async ({ request }) => {
@@ -135,12 +135,12 @@ function mock(detail: MarketplaceListingDetail, permissions: string[], hire?: ()
       if (hire !== undefined) return hire();
       return HttpResponse.json(
         {
-          team_id: '40',
+          team_id: '00000040-0000-4000-8001-000000000000',
           name: 'Release Crew',
           mode: 'install',
           members: [
-            { position: 1, application_id: '81', version_id: '91', reused: false, tools_enabled: true, awaiting_approval: false, unbound: [] },
-            { position: 2, application_id: '82', version_id: '92', reused: true, tools_enabled: true, awaiting_approval: false, unbound: [] },
+            { position: 1, application_id: '00000081-0000-4000-8001-000000000000', version_id: '00000091-0000-4000-8001-000000000000', reused: false, tools_enabled: true, awaiting_approval: false, unbound: [] },
+            { position: 2, application_id: '00000082-0000-4000-8001-000000000000', version_id: '00000092-0000-4000-8001-000000000000', reused: true, tools_enabled: true, awaiting_approval: false, unbound: [] },
           ],
         },
         { status: 201 },
@@ -195,7 +195,7 @@ describe('a team listing', () => {
 
   it('hires the team with each member’s connection, reusing an installed member', async () => {
     mock(
-      detailOf([member(1, 'Writer', { requirements: GITHUB }), member(2, 'Reviewer', { requirements: GITHUB, hired_application_id: '77' })]),
+      detailOf([member(1, 'Writer', { requirements: GITHUB }), member(2, 'Reviewer', { requirements: GITHUB, hired_application_id: '00000077-0000-4000-8001-000000000000' })]),
       HIRE_PERMISSIONS,
     );
     mount('/marketplace/teams/9');
@@ -216,10 +216,10 @@ describe('a team listing', () => {
       expect(hireBodies).toEqual([
         {
           listing_id: '9',
-          version_id: '1',
+          version_id: '00000001-0000-4000-8001-000000000000',
           mode: 'install',
           name: 'Release Crew',
-          members: [{ position: 1, bindings: [{ requirement_key: 'toolkit:github:Repo', toolkit_id: '12' }] }],
+          members: [{ position: 1, bindings: [{ requirement_key: 'toolkit:github:Repo', toolkit_id: '00000012-0000-4000-8001-000000000000' }] }],
         },
       ]),
     );

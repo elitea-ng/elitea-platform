@@ -63,9 +63,9 @@ var dimensionListFields = []string{"daily", "models"}
 
 // GetUsage serves usage.py's prompt_lib GET.
 func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -85,7 +85,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	payload, err := h.usagePayload(w, r, objectids.ProjectIDFromInt64(projectID), caller, scope)
+	payload, err := h.usagePayload(w, r, projectID, caller, scope)
 	if err != nil {
 		return
 	}
@@ -94,11 +94,11 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	// scope reports the whole project's calls, the user scope reports the
 	// caller's own. The member filter uses the CALLER's id, not a path
 	// parameter, so this endpoint cannot be pointed at a colleague.
-	var memberFilter *int64
+	var memberFilter *objectids.UserID
 	if scope == usageScopeUser {
 		memberFilter = &caller
 	}
-	dims, err := h.readUsageDimensions(ctx, objectids.ProjectIDFromInt64(projectID), memberFilter, periodFor(h.clock()))
+	dims, err := h.readUsageDimensions(ctx, projectID, memberFilter, periodFor(h.clock()))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read usage")
 		return
@@ -108,7 +108,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
+	visible, err := h.canSeeAmounts(ctx, projectID, caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -127,7 +127,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 // straight off /project_budget/prompt_lib/{id}/budget and the control was
 // decorative. The rule itself is repos.AmountVisibility, which the model
 // catalogue's prices ask too, for the same reason.
-func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	visible, err := repos.NewAmountVisibility(h.pool).CanSeeAmounts(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)
@@ -151,7 +151,7 @@ func applyAmountVisibility(payload map[string]any, visible bool) {
 // It answers the request itself on failure and returns the error so the caller
 // stops; every response this package writes is written exactly once.
 func (h *Handler) usagePayload(
-	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID int64, scope string,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID objectids.UserID, scope string,
 ) (map[string]any, error) {
 	ctx := r.Context()
 	if scope == usageScopeUser {

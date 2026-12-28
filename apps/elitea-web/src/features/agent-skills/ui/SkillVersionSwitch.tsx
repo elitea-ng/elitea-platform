@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { t } from '@/shared/i18n';
 
 import { fetchSkillVersions, type AgentSkill } from '../api/agentSkillsApi';
-import { wireId, type VersionId } from '@elitea/client-core/ids';
+import { type VersionId } from '@elitea/client-core/ids';
 
 export interface SkillVersionSwitchProps {
   readonly projectId: string;
@@ -32,7 +32,7 @@ export function SkillVersionSwitch({ projectId, skill, onSwitch, disabled }: Ski
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const versions = useQuery({
     queryKey: ['agent-skill-versions', projectId, skill.id],
-    queryFn: () => fetchSkillVersions(projectId, wireId(skill.id)),
+    queryFn: () => fetchSkillVersions(projectId, skill.id),
     enabled: anchorEl !== null,
     // A version made or removed elsewhere must show the next time the menu opens.
     staleTime: 0,

@@ -39,7 +39,7 @@ import type {
   ListAgentWorkforceProposalsParams,
   ProposeAgentWorkforceStageBody,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -47,22 +47,22 @@ function bodyOf<T>(envelope: unknown): T {
 
 /* manifest: agentWorkforce.agent */
 export async function fetchWorkforceAgent(projectId: string, applicationId: AgentId): Promise<AgentWorkforceAgent> {
-  return bodyOf<AgentWorkforceAgent>(await getAgentWorkforce(projectId, wireId(applicationId)));
+  return bodyOf<AgentWorkforceAgent>(await getAgentWorkforce(projectId, applicationId));
 }
 
 /* manifest: agentWorkforce.scorecards */
 export async function fetchScorecards(projectId: string, applicationId: AgentId, days: number): Promise<ListAgentScorecards200> {
-  return bodyOf<ListAgentScorecards200>(await listAgentScorecards(projectId, wireId(applicationId), { days }));
+  return bodyOf<ListAgentScorecards200>(await listAgentScorecards(projectId, applicationId, { days }));
 }
 
 /* manifest: agentWorkforce.impact */
 export async function fetchImpact(projectId: string, applicationId: AgentId): Promise<AgentWorkforceImpact> {
-  return bodyOf<AgentWorkforceImpact>(await getAgentWorkforceImpact(projectId, wireId(applicationId)));
+  return bodyOf<AgentWorkforceImpact>(await getAgentWorkforceImpact(projectId, applicationId));
 }
 
 /* manifest: agentWorkforce.reinstate */
 export async function reinstate(projectId: string, applicationId: AgentId, note: string): Promise<AgentWorkforceAgent> {
-  return bodyOf<AgentWorkforceAgent>(await reinstateAgent(projectId, wireId(applicationId), note === '' ? {} : { note }));
+  return bodyOf<AgentWorkforceAgent>(await reinstateAgent(projectId, applicationId, note === '' ? {} : { note }));
 }
 
 /* manifest: agentWorkforce.list */
@@ -76,7 +76,7 @@ export async function fetchMarketplaceProposals(projectId: string): Promise<List
 }
 
 /* manifest: marketplace.saveWorkforceReport */
-export async function publishWorkforceReport(projectId: string, listingId: number, proposalId: number, text: string | undefined): Promise<void> {
+export async function publishWorkforceReport(projectId: string, listingId: string, proposalId: string, text: string | undefined): Promise<void> {
   await saveMarketplaceWorkforceReport(projectId, String(listingId), {
     proposal_id: String(proposalId),
     ...(text === undefined ? {} : { text }),
@@ -96,7 +96,7 @@ export type WorkforceDecision = 'approve' | 'reject' | 'ask_owner';
  * manifest: agentWorkforce.reject
  * manifest: agentWorkforce.askOwner
  */
-export async function decide(projectId: string, proposalId: number, decision: WorkforceDecision, body: AgentWorkforceDecisionBody): Promise<AgentWorkforceProposal> {
+export async function decide(projectId: string, proposalId: string, decision: WorkforceDecision, body: AgentWorkforceDecisionBody): Promise<AgentWorkforceProposal> {
   const call =
     decision === 'approve'
       ? approveAgentWorkforceProposal
@@ -107,17 +107,17 @@ export async function decide(projectId: string, proposalId: number, decision: Wo
 }
 
 /* manifest: agentWorkforce.comment */
-export async function comment(projectId: string, proposalId: number, text: string): Promise<AgentWorkforceProposal> {
+export async function comment(projectId: string, proposalId: string, text: string): Promise<AgentWorkforceProposal> {
   return bodyOf<AgentWorkforceProposal>(await commentAgentWorkforceProposal(projectId, proposalId, { text }));
 }
 
 /* manifest: agentWorkforce.appeal */
-export async function appeal(projectId: string, proposalId: number, text: string): Promise<AgentWorkforceProposal> {
+export async function appeal(projectId: string, proposalId: string, text: string): Promise<AgentWorkforceProposal> {
   return bodyOf<AgentWorkforceProposal>(await appealAgentWorkforceProposal(projectId, proposalId, { text }));
 }
 
 /* manifest: agentWorkforce.decideAppeal */
-export async function decideAppeal(projectId: string, proposalId: number, grant: boolean, note: string): Promise<AgentWorkforceProposal> {
+export async function decideAppeal(projectId: string, proposalId: string, grant: boolean, note: string): Promise<AgentWorkforceProposal> {
   return bodyOf<AgentWorkforceProposal>(await decideAgentWorkforceAppeal(projectId, proposalId, note === '' ? { grant } : { grant, note }));
 }
 
@@ -146,7 +146,7 @@ export type AutomaticActionDecision = 'undo' | 'keep' | 'object';
  */
 export async function decideAutomaticAction(
   projectId: string,
-  actionId: number,
+  actionId: string,
   decision: AutomaticActionDecision,
   body: AgentWorkforceDecisionBody,
 ): Promise<AgentAutomaticAction> {

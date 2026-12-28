@@ -1,5 +1,5 @@
 /**
- * The dangerous actions of Admin › Users (ADR-0059 decision 6; R3.8b, issue
+ * The dangerous actions of Console › Users (ADR-0059 decision 6; R3.8b, issue
  * 2614): delete, suspend and an administration role change wait in one
  * pending slot for `AdminDangerousActionDialog`, which `Users.tsx` renders,
  * and go out with its reason. An unsuspend is not dangerous and is sent at
@@ -22,8 +22,8 @@ import {
 } from './api/adminUsersApi';
 
 type PendingUserAction =
-  | { readonly kind: 'delete'; readonly ids: readonly number[] }
-  | { readonly kind: 'roles'; readonly userId: number; readonly roleNames: readonly string[] }
+  | { readonly kind: 'delete'; readonly ids: readonly string[] }
+  | { readonly kind: 'roles'; readonly userId: string; readonly roleNames: readonly string[] }
   | { readonly kind: 'suspend'; readonly user: AdminUserRow };
 
 /** The page-specific props of the dialog for a pending action. */
@@ -32,15 +32,15 @@ export type AdminUserDangerousDialog = Pick<
   'action' | 'title' | 'change' | 'reach' | 'target' | 'confirmLabel'
 >;
 
-function emailOf(rows: readonly AdminUserRow[], id: number): string {
-  return rows.find((row) => row.id === id)?.email ?? String(id);
+function emailOf(rows: readonly AdminUserRow[], id: string): string {
+  return rows.find((row) => row.id === id)?.email ?? id;
 }
 
 function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): AdminUserDangerousDialog {
   switch (pending.kind) {
     case 'delete':
       return {
-        action: 'POST /api/v2/admin/auth_users/{mode} delete',
+        action: 'POST /api/v2/console/auth_users/{mode} delete',
         title: t('pages.admin.users.deleteModal.title', 'Delete confirmation'),
         change: t(
           'pages.admin.users.dangerous.deleteChange',
@@ -49,13 +49,13 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
         reach: { count: pending.ids.length, unit: 'people' },
         target:
           pending.ids.length === 1
-            ? emailOf(rows, pending.ids[0] ?? 0)
+            ? emailOf(rows, pending.ids[0] ?? '')
             : t('pages.admin.users.dangerous.deleteTarget', '{{count}} users', { count: pending.ids.length }),
         confirmLabel: t('pages.admin.users.dangerous.deleteConfirm', 'Delete'),
       };
     case 'roles':
       return {
-        action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+        action: 'POST /api/v2/console/auth_users/{mode} set_admin_role',
         title: t('pages.admin.users.dangerous.rolesTitle', 'Change administration roles'),
         change: t(
           'pages.admin.users.dangerous.rolesChange',
@@ -68,7 +68,7 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
       };
     case 'suspend':
       return {
-        action: 'PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend',
+        action: 'PUT /api/v2/console/user_suspend/{mode}/{userID} suspend',
         title: t('pages.admin.users.dangerous.suspendTitle', 'Suspend user'),
         change: t(
           'pages.admin.users.dangerous.suspendChange',
@@ -86,7 +86,7 @@ interface Callbacks {
   /** A request starts: the page clears the error of the one before. */
   readonly onStart: () => void;
   readonly onError: (message: string) => void;
-  readonly onDeleted: (ids: readonly number[]) => void;
+  readonly onDeleted: (ids: readonly string[]) => void;
 }
 
 function message(error: unknown, fallback: string): string {
@@ -163,9 +163,9 @@ export function useAdminUserDangerousActions({ rows, onStart, onError, onDeleted
     setAdminRole,
     suspendUser,
     dialog: pending === undefined ? undefined : dialogFor(pending, rows),
-    onRequestDelete: useCallback((ids: readonly number[]) => setPending({ kind: 'delete', ids }), []),
+    onRequestDelete: useCallback((ids: readonly string[]) => setPending({ kind: 'delete', ids }), []),
     onRequestRoles: useCallback(
-      (userId: number, roleNames: readonly string[]) => setPending({ kind: 'roles', userId, roleNames }),
+      (userId: string, roleNames: readonly string[]) => setPending({ kind: 'roles', userId, roleNames }),
       [],
     ),
     onToggleSuspended,

@@ -1,5 +1,5 @@
 /**
- * The admin console's command palette (issue 4202): Mod+K, the header button
+ * The console's command palette (issue 4202): Mod+K, the header button
  * or `/` opens it over any page; one box finds a page, a tab, a setting, or a
  * user, project, model, toolkit type, role or token. The field and the list are
  * one combobox (`./useAdminPaletteCombobox`, issue 4615).

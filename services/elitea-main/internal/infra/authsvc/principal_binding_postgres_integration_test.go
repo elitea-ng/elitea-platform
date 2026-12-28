@@ -2,7 +2,6 @@ package authsvc
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -22,24 +21,24 @@ func TestPostgresPrincipalReloadKeepsTheBearerBinding(t *testing.T) {
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, suspended)
-VALUES (7, 'owner@example.test', false);
+VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false);
 
 INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups, create_success, suspended
 ) VALUES
-    (50, 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (51, 'suspended', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true);
+    ('00000000-0000-0000-0000-000000000050', 'active', '00000000-0000-0000-0000-000000000007', '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000051', 'suspended', '00000000-0000-0000-0000-000000000007', '{}'::json, ARRAY[]::text[], '{}'::json, true, true);
 
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 VALUES
-    ('00000000-0000-0000-0000-000000000050', NULL, 7, 'bound-active'),
-    ('00000000-0000-0000-0000-000000000051', NULL, 7, 'bound-suspended'),
-    ('00000000-0000-0000-0000-000000000052', NULL, 7, 'unbound');
+    ('00000000-0000-0000-0000-000000000050', NULL, '00000000-0000-0000-0000-000000000007', 'bound-active'),
+    ('00000000-0000-0000-0000-000000000051', NULL, '00000000-0000-0000-0000-000000000007', 'bound-suspended'),
+    ('00000000-0000-0000-0000-000000000052', NULL, '00000000-0000-0000-0000-000000000007', 'unbound');
 
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-SELECT id, 50 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000050'
+SELECT id, '00000000-0000-0000-0000-000000000050'::uuid FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000050'
 UNION ALL
-SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000051';`); err != nil {
+SELECT id, '00000000-0000-0000-0000-000000000051'::uuid FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000051';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -50,8 +49,8 @@ SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000
 		wantID     *objectids.ProjectID
 		wantActive *bool
 	}{
-		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(objectids.ProjectID(50)), wantActive: ptr(true)},
-		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(objectids.ProjectID(51)), wantActive: ptr(false)},
+		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(objectids.ProjectIDFromTestNumber(50)), wantActive: ptr(true)},
+		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(objectids.ProjectIDFromTestNumber(51)), wantActive: ptr(false)},
 		{uuid: "00000000-0000-0000-0000-000000000052"},
 	}
 	for _, testCase := range cases {
@@ -64,9 +63,9 @@ SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000
 			bearerActive := tokenProjectActive(bearer.ProjectID, bearer.BoundProjectActive)
 
 			reloaded, err := validator.ValidatePrincipal(ctx, auth.User{
-				ID:       strconv.Itoa(int(bearer.TokenID)),
-				TokenID:  strconv.Itoa(int(bearer.TokenID)),
-				UserID:   "7",
+				ID:       bearer.TokenID.String(),
+				TokenID:  bearer.TokenID.String(),
+				UserID:   objectids.UserIDFromTestNumber(7).String(),
 				AuthType: "token",
 			})
 			if err != nil {

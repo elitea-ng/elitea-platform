@@ -49,6 +49,7 @@ use std::sync::Arc;
 use adk_core::{Tool, ToolContext};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use super::index_tools::{
@@ -216,7 +217,7 @@ pub struct MemoryToolCall<'a> {
     pub tool: MemoryToolName,
     /// The toolkit's id. The memory store is scoped to it: two toolkits never
     /// share memories, whatever their `namespace` label.
-    pub toolkit_id: u64,
+    pub toolkit_id: ToolkitId,
     /// The toolkit's `namespace` label (a name inside the toolkit's store).
     pub namespace: &'a str,
     /// Whose memories: fixed by the toolkit's `memory_scope` (never by an
@@ -292,7 +293,7 @@ impl From<MaterializedToolsetError> for MemoryToolsetError {
 /// an identity.
 pub fn build_memory_toolset(
     toolkit_name: &str,
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
     settings: &Map<String, Value>,
     policy: &Arc<ToolAdmissionPolicy>,
     authority: &IndexToolAuthority,
@@ -328,7 +329,7 @@ pub fn all_memory_tools(authority: &IndexToolAuthority) -> Vec<Arc<dyn Tool>> {
         .map(|tool| {
             Arc::new(MemoryTool {
                 tool,
-                toolkit_id: 1,
+                toolkit_id: ToolkitId::default(),
                 namespace: Arc::from("conformance"),
                 scope: MemoryScope::Personal,
                 authority: authority.clone(),
@@ -339,7 +340,7 @@ pub fn all_memory_tools(authority: &IndexToolAuthority) -> Vec<Arc<dyn Tool>> {
 
 struct MemoryTool {
     tool: MemoryToolName,
-    toolkit_id: u64,
+    toolkit_id: ToolkitId,
     namespace: Arc<str>,
     scope: MemoryScope,
     authority: IndexToolAuthority,

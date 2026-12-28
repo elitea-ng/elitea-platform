@@ -73,7 +73,7 @@ func TestPostgresDelegationRefusalGivesOneSignal(t *testing.T) {
 			BrowserData: workerFrame(t, frameType, conversationID, responseID, clientGeneration),
 		}
 		if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-			return projectDelegationNotice(t.Context(), tx, 1, frame)
+			return projectDelegationNotice(t.Context(), tx, pn(1), frame)
 		}); err != nil {
 			t.Fatalf("%s: %v", frameType, err)
 		}
@@ -96,14 +96,14 @@ func TestPostgresDelegationRefusalGivesOneSignal(t *testing.T) {
 	if edge, _ := s.Label(securitysignal.LabelEdge); edge != "agent_tool" {
 		t.Fatalf("edge label %q", edge)
 	}
-	if s.ProjectID != 1 || s.Actor.Type != "agent" || s.Actor.ID != "2" {
-		t.Fatalf("partition %d actor %+v", s.ProjectID, s.Actor)
+	if s.ProjectID != pn(1) || s.Actor.Type != "agent" || s.Actor.ID != na(2).String() {
+		t.Fatalf("partition %s actor %+v", s.ProjectID, s.Actor)
 	}
 	// The notice itself is still stored on the answer.
 	var notices int
-	if err := pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), tq(`
 SELECT jsonb_array_length(COALESCE(meta -> 'delegation_notices_v1', '[]'::jsonb))
-FROM p_1.chat_message_group WHERE id = $1`, currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
 		t.Fatal(err)
 	}
 	if notices != 1 {
@@ -141,7 +141,7 @@ func TestPostgresDelegationRefusalHookNeverFailsTheFrame(t *testing.T) {
 				BrowserData: workerFrame(t, delegationnotice.EventRefused, conversationID, responseID, clientGeneration),
 			}
 			if err := store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
-				if err := projectDelegationNotice(t.Context(), tx, 1, frame); err != nil {
+				if err := projectDelegationNotice(t.Context(), tx, pn(1), frame); err != nil {
 					return err
 				}
 				_, err := tx.Exec(t.Context(), `SELECT 1`) // the transaction is still usable
@@ -150,9 +150,9 @@ func TestPostgresDelegationRefusalHookNeverFailsTheFrame(t *testing.T) {
 				t.Fatalf("the frame failed: %v", err)
 			}
 			var notices int
-			if err := pool.QueryRow(t.Context(), `
+			if err := pool.QueryRow(t.Context(), tq(`
 SELECT jsonb_array_length(COALESCE(meta -> 'delegation_notices_v1', '[]'::jsonb))
-FROM p_1.chat_message_group WHERE id = $1`, currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
 				t.Fatal(err)
 			}
 			if notices != 1 {

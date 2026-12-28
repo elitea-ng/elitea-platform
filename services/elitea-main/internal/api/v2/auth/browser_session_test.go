@@ -23,11 +23,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -81,7 +83,7 @@ func (s *memorySessions) Revoke(_ context.Context, id string, revokedAt time.Tim
 }
 
 func (s *memorySessions) RevokeAllForUser(
-	_ context.Context, userID int64, revokedAt time.Time,
+	_ context.Context, userID objectids.UserID, revokedAt time.Time,
 ) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -124,19 +126,19 @@ func newTestSessions(t *testing.T) (*browsersession.Manager, *memorySessions) {
 // recordingEnsurer records which accounts were asked for a personal project.
 type recordingEnsurer struct {
 	mu  sync.Mutex
-	ids []int64
+	ids []objectids.UserID
 }
 
-func (e *recordingEnsurer) EnsureAsync(userID int64) {
+func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.ids = append(e.ids, userID)
 }
 
-func (e *recordingEnsurer) seen() []int64 {
+func (e *recordingEnsurer) seen() []objectids.UserID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]int64(nil), e.ids...)
+	return slices.Clone(e.ids)
 }
 
 // TestEnsurePersonalProjectAsksOnlyForARealAccount.
@@ -148,10 +150,10 @@ func TestEnsurePersonalProjectAsksOnlyForARealAccount(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		userID string
-		want   []int64
+		want   []objectids.UserID
 	}{
-		{name: "a real account", userID: "42", want: []int64{42}},
-		{name: "zero", userID: "0"},
+		{name: "a real account", userID: "00000000-0000-0000-0000-000000000042", want: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
+		{name: "zero", userID: "00000000-0000-0000-0000-000000000000"},
 		{name: "negative", userID: "-1"},
 		{name: "not a number", userID: "system"},
 		{name: "empty", userID: ""},
@@ -175,7 +177,7 @@ func TestEnsurePersonalProjectAsksOnlyForARealAccount(t *testing.T) {
 // TestANilEnsurerIsAWorkingNoValue. A composition with no project provisioner
 // must need no branch at the call site.
 func TestANilEnsurerIsAWorkingNoValue(t *testing.T) {
-	ensurePersonalProject(nil, "42", time.Millisecond)
+	ensurePersonalProject(nil, "00000000-0000-0000-0000-000000000042", time.Millisecond)
 }
 
 // TestASignInCreatesASessionRowPerProvider. The row records WHICH plane signed
@@ -189,14 +191,14 @@ func TestASignInCreatesASessionRowPerProvider(t *testing.T) {
 		{
 			name: "OIDC",
 			request: browsersession.NewSession{
-				UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+				UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 			},
 			provider: browsersession.ProviderOIDC,
 		},
 		{
 			name: "SAML carries the session index a LogoutRequest needs",
 			request: browsersession.NewSession{
-				UserID: 8, Email: "owner@example.test", Provider: browsersession.ProviderSAML,
+				UserID: objectids.UserIDFromTestNumber(8), Email: "owner@example.test", Provider: browsersession.ProviderSAML,
 				ProviderSessionIndex: "provider-session-index",
 			},
 			provider: browsersession.ProviderSAML,
@@ -204,7 +206,7 @@ func TestASignInCreatesASessionRowPerProvider(t *testing.T) {
 		{
 			name: "the Form graph",
 			request: browsersession.NewSession{
-				UserID: 9, Email: "owner@example.test", Provider: browsersession.ProviderForm,
+				UserID: objectids.UserIDFromTestNumber(9), Email: "owner@example.test", Provider: browsersession.ProviderForm,
 			},
 			provider: browsersession.ProviderForm,
 		},
@@ -246,7 +248,7 @@ func TestADeploymentWithNoStoreStillSignsPeopleIn(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
 	if !issueBrowserSession(recorder, nil, "session-secret", true, browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	}, request) {
 		t.Fatal("issueBrowserSession refused a sign-in on a deployment with no store")
 	}
@@ -267,7 +269,7 @@ func TestLogoutRevokesTheSessionRow(t *testing.T) {
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -302,10 +304,10 @@ func TestLogoutRevokesTheSessionRow(t *testing.T) {
 func TestSessionInfoAnswersTheExpiryContractForAServerSession(t *testing.T) {
 	manager, _ := newTestSessions(t)
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
-	handler.users = stubUsers{row: stubRow{userID: 7}}
+	handler.users = stubUsers{row: stubRow{userID: objectids.UserIDFromTestNumber(7)}}
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -437,7 +439,7 @@ func TestLogoutEndsTheSealedSessionToo(t *testing.T) {
 	manager, store := newTestSessions(t)
 	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatal(err)

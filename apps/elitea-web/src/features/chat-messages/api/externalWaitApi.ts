@@ -26,9 +26,8 @@ import {
   type ExternalWait,
   type ExternalWaitCheckAnswer,
 } from '../lib/externalWait';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { isObjectId, type ProjectId } from '@elitea/client-core/ids';
 
-const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 /** Seconds to wait when a 429 names none. */
 const DEFAULT_RETRY_AFTER_SECONDS = 10;
 
@@ -47,7 +46,7 @@ export type ExternalWaitContinueOutcome =
 
 function projectOf(projectId: ProjectId | undefined, responseMessageId: string): string | undefined {
   const project = String(projectId ?? '');
-  return PROJECT_ID.test(project) && UUID.test(responseMessageId) ? project : undefined;
+  return isObjectId(project) && UUID.test(responseMessageId) ? project : undefined;
 }
 
 function errorCodeOf(body: unknown): string {

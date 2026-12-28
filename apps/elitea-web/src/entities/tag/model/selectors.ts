@@ -1,4 +1,14 @@
 import type { Tag } from './types';
+import { shortId } from '@/shared/ui/IdText';
+
+/**
+ * A tag that has no row yet: a person typed its name, or a control adds it. The server matches tags by
+ * name when it stores them, so only the id of a stored tag (a GUID) is sent; `new:<name>` is a key for
+ * the lists of this client and never looks like a server id.
+ */
+export function newTag(name: string): Tag {
+  return { id: `new:${name}`, name, data: null };
+}
 
 /**
  * Alphabetical name sort, case-insensitive.
@@ -18,7 +28,7 @@ export function sortTagsByName(tags: readonly Tag[]): Tag[] {
  * different caches in the old app; do not collapse them into one.
  */
 export function dedupeTagsById(tags: readonly Tag[]): Tag[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const result: Tag[] = [];
   for (const tag of tags) {
     if (seen.has(tag.id)) continue;
@@ -53,5 +63,5 @@ export function filterTagsByQuery(tags: readonly Tag[], query: string): Tag[] {
 
 /** Display label — a tag always has a `name`, but guards a blank string with the id. */
 export function tagLabel(tag: Tag): string {
-  return tag.name.trim() !== '' ? tag.name : `#${tag.id}`;
+  return tag.name.trim() !== '' ? tag.name : `#${shortId(tag.id)}`;
 }

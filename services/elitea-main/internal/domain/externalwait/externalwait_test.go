@@ -242,3 +242,16 @@ func TestEveryReasonIsARegisteredCode(t *testing.T) {
 		}
 	}
 }
+
+func TestBudgetKeyIsTheCredentialsWithoutTheRun(t *testing.T) {
+	for key, want := range map[string]string{
+		"toolkit:3:7":                                 "toolkit:3:7",
+		"app:api.github.com:42:owner/name":            "app:api.github.com:42:owner/name",
+		"reference:3:ref-1:run:aaaaaaaaaaaaaaaaaaaa":  "reference:3:ref-1",
+		"reference:3:ref-1:run:bbbbbbbbbbbbbbbbbbbbb": "reference:3:ref-1",
+	} {
+		if got := BudgetKey(key); got != want {
+			t.Errorf("BudgetKey(%q) = %q, want %q", key, got, want)
+		}
+	}
+}

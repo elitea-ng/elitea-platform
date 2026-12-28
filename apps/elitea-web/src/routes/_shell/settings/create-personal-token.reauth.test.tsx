@@ -114,7 +114,7 @@ async function fillAndGenerate(user: ReturnType<typeof userEvent.setup>): Promis
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   useSelectedProjectStore.setState({ project: null });
   window.sessionStorage.clear();
@@ -151,7 +151,7 @@ describe('a create that needs a recent sign-in', () => {
     server.use(
       http.post(TOKEN_PATH, async ({ request }) => {
         created.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ uuid: 'tok', name: 'nightly-sync', token: 'secret', expires: null, project_id: null });
+        return HttpResponse.json({ id: 'tok', name: 'nightly-sync', token: 'secret', expires: null, project_id: null });
       }),
     );
     mount();

@@ -30,7 +30,7 @@ const (
 // Entry and Canonical, as "Type.Field", with its class and why it cannot
 // hold a user id or an email.
 var stringFields = map[string]struct{ class, reason string }{
-	"Row.Partition": {classID, "the project id or 0"},
+	"Row.Partition": {classID, "the project GUID, the nil GUID for the platform; a number for an old closed chain"},
 	"Row.EventID":   {classID, "the signal's uuid"},
 
 	"Entry.EventID":               {classID, "the signal's uuid"},
@@ -40,7 +40,8 @@ var stringFields = map[string]struct{ class, reason string }{
 		"only on an access.* signal; nulled on erasure, truncated by the address sweeper"},
 
 	"Canonical.Form":            {classEnum, "the constant CanonicalForm"},
-	"Canonical.Partition":       {classID, "the project id or 0"},
+	"Canonical.Partition":       {classID, "the project GUID, the nil GUID for the platform"},
+	"Canonical.ProjectGUID":     {classID, "the project GUID, the nil GUID for the platform"},
 	"Canonical.EventID":         {classID, "the signal's uuid"},
 	"Canonical.Time":            {classOther, "a timestamp in timeLayout"},
 	"Canonical.ClientKeyDigest": {classDigest, "keyed digest of the client key"},

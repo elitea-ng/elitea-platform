@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 )
 
@@ -18,13 +19,13 @@ import (
 // do not follow would make provisioning succeed and resolution fail silently,
 // for every account.
 func TestNameMatchesThePersonalProjectTemplateBothResolversUse(t *testing.T) {
-	for userID, want := range map[int64]string{
-		1:       "project_user_1",
-		9:       "project_user_9",
-		123_456: "project_user_123456",
+	for userID, want := range map[objectids.UserID]string{
+		objectids.UserIDFromTestNumber(1):       "project_user_00000000-0000-0000-0000-000000000001",
+		objectids.UserIDFromTestNumber(9):       "project_user_00000000-0000-0000-0000-000000000009",
+		objectids.UserIDFromTestNumber(123_456): "project_user_00000000-0000-0000-0000-000000123456",
 	} {
 		if got := personalproject.Name(userID); got != want {
-			t.Errorf("Name(%d) = %q, want %q", userID, got, want)
+			t.Errorf("Name(%s) = %q, want %q", userID, got, want)
 		}
 	}
 }
@@ -35,9 +36,9 @@ func TestNameMatchesThePersonalProjectTemplateBothResolversUse(t *testing.T) {
 // nothing and Ensure by saying why.
 func TestANilEnsurerIsInertRatherThanAPanic(t *testing.T) {
 	var ensurer *personalproject.Ensurer
-	ensurer.EnsureAsync(9) // must not panic
+	ensurer.EnsureAsync(objectids.UserIDFromTestNumber(9)) // must not panic
 
-	if _, err := ensurer.Ensure(context.Background(), 9); !errors.Is(err, personalproject.ErrNotConfigured) {
+	if _, err := ensurer.Ensure(context.Background(), objectids.UserIDFromTestNumber(9)); !errors.Is(err, personalproject.ErrNotConfigured) {
 		t.Fatalf("Ensure on a nil ensurer = %v, want ErrNotConfigured", err)
 	}
 }

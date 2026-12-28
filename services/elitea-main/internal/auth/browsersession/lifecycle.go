@@ -318,7 +318,7 @@ WITH picked AS (
     FROM picked WHERE owes_end
 ), written AS (
     INSERT INTO centry.audit_events
-        (timestamp, user_id, project_id, event_type, action,
+        (timestamp, user_guid, project_id, event_type, action,
          is_error, duration_ms, entity_type, entity_id, entity_name)
     SELECT at, user_id, NULL, 'session', action,
            FALSE, duration_ms, 'browser_session', ref, name
@@ -368,7 +368,7 @@ WITH picked AS (
     FROM picked WHERE owes_end
 ), written AS (
     INSERT INTO centry.audit_events
-        (timestamp, user_id, project_id, event_type, action,
+        (timestamp, user_guid, project_id, event_type, action,
          is_error, duration_ms, entity_type, entity_id, entity_name)
     SELECT at, user_id, NULL, 'session', action,
            FALSE, duration_ms, 'browser_session', ref, name

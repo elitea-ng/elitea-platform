@@ -64,7 +64,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The open endpoint. BOTH connections point at it — that is the collision. */
 const OPEN_MCP_URL = 'https://mcp-mock:8443/mcp';
@@ -96,7 +96,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.goto(`${BASE_URL}/app/agents/all/${agentId}`);
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 60_000 },
   );
@@ -154,8 +154,8 @@ test('two MCP connections that publish the same tool name are both callable, und
         `${BASE_URL}/api/v2/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`,
         {
           data: {
-            entity_version_id: Number(versionId),
-            entity_id: Number(agentId),
+            entity_version_id: versionId,
+            entity_id: agentId,
             entity_type: 'agent',
             has_relation: true,
           },

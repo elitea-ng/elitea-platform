@@ -15,7 +15,7 @@ const IconButtonAny = IconButton as React.ComponentType<any>;
 
 export interface PlaybackToolBarAttachment {
   readonly name: string;
-  readonly id: string | number;
+  readonly id: string;
 }
 
 export interface PlaybackToolBarProps {

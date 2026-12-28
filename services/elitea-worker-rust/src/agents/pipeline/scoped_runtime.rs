@@ -1096,6 +1096,7 @@ mod tests {
     use crate::agents::pipeline::scoped_applications::checkpoint_thread_for_event;
     use adk_rust::graph::{Checkpoint, ExecutionConfig, MemoryCheckpointer, State};
     use adk_rust::{Content, FunctionResponseData};
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
     use serde_json::json;
 
     /// FU-291 (orchestrator item 2): a member's Agent whose node's
@@ -1261,8 +1262,8 @@ mod tests {
      {
         let definition=PipelineDefinition::from_yaml("state: {answer: str}\nentry_point: child\nnodes:\n  - id: child\n    type: agent\n    tool: assistant\n    input_mapping: {task: {type: fixed, value: work}}\n    output: [answer]\n    transition: END\n").unwrap();
         let revision = PipelineCheckpointRevision {
-            application_id: 1,
-            version_id: 7,
+            application_id: ApplicationId::from_test_number(1),
+            version_id: ApplicationVersionId::from_test_number(7),
             definition_digest: definition.definition_digest(),
         };
         let scope =
@@ -1396,8 +1397,8 @@ mod tests {
         const FLOOD: usize = 70;
         let definition=PipelineDefinition::from_yaml("state: {answer: str}\nentry_point: child\nnodes:\n  - id: child\n    type: agent\n    tool: assistant\n    input_mapping: {task: {type: fixed, value: work}}\n    output: [answer]\n    transition: END\n").unwrap();
         let revision = PipelineCheckpointRevision {
-            application_id: 1,
-            version_id: 7,
+            application_id: ApplicationId::from_test_number(1),
+            version_id: ApplicationVersionId::from_test_number(7),
             definition_digest: definition.definition_digest(),
         };
         let scope =

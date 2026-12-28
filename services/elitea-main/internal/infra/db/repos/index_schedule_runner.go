@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"math"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -27,7 +24,7 @@ type currentIndexScheduleSharedQueries interface {
 	ListCurrentIndexScheduleProjects(
 		context.Context,
 		sqlcgen.ListCurrentIndexScheduleProjectsParams,
-	) ([]int32, error)
+	) ([]objectids.ProjectID, error)
 }
 
 type currentIndexScheduleProjectQueries interface {
@@ -35,7 +32,7 @@ type currentIndexScheduleProjectQueries interface {
 		context.Context,
 		sqlcgen.ListCurrentIndexScheduleToolkitsParams,
 	) ([]sqlcgen.ListCurrentIndexScheduleToolkitsRow, error)
-	LockCurrentIndexScheduleToolkitMeta(context.Context, int32) ([]byte, error)
+	LockCurrentIndexScheduleToolkitMeta(context.Context, objectids.ToolkitID) ([]byte, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,
 		sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams,
@@ -100,7 +97,6 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	limit int,
 ) ([]objectids.ProjectID, error) {
 	if catalog == nil || catalog.shared == nil || ctx == nil ||
-		afterProjectID < 0 || afterProjectID > math.MaxInt32 ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
 		return nil, indexscheduleapp.ErrInvalidRequest
 	}
@@ -110,7 +106,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	projectIDs, err := catalog.shared.ListCurrentIndexScheduleProjects(
 		ctx,
 		sqlcgen.ListCurrentIndexScheduleProjectsParams{
-			AfterProjectID: int32(afterProjectID.Int64()),
+			AfterProjectID: afterProjectID,
 			PageLimit:      int32(limit),
 		},
 	)
@@ -121,8 +117,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	result := make([]objectids.ProjectID, 0, limit)
 	previous := afterProjectID
 	for _, storedProjectID := range projectIDs {
-		projectID := objectids.ProjectIDFromInt64(int64(storedProjectID))
-		if projectID <= previous || projectID > math.MaxInt32 ||
+		projectID := storedProjectID
+		if projectID.Compare(previous) <= 0 ||
 			len(result) >= limit {
 			return nil, indexscheduleapp.ErrScheduleDependency
 		}
@@ -139,8 +135,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 	limit int,
 ) ([]indexscheduleapp.ToolkitSchedules, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
-		projectID <= 0 || projectID > math.MaxInt32 ||
-		afterToolkitID < 0 || afterToolkitID > math.MaxInt32 ||
+		!projectID.Valid() ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
 		return nil, indexscheduleapp.ErrInvalidRequest
 	}
@@ -161,7 +156,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 			rows, err := queries.ListCurrentIndexScheduleToolkits(
 				ctx,
 				sqlcgen.ListCurrentIndexScheduleToolkitsParams{
-					AfterToolkitID: int32(afterToolkitID.Int64()),
+					AfterToolkitID: afterToolkitID,
 					PageLimit:      int32(limit),
 				},
 			)
@@ -171,8 +166,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 
 			previous := afterToolkitID
 			for _, row := range rows {
-				toolkitID := objectids.ToolkitID(row.ID)
-				if toolkitID <= previous || toolkitID > math.MaxInt32 ||
+				toolkitID := row.ID
+				if toolkitID.Compare(previous) <= 0 ||
 					row.Type == "" ||
 					len(row.Type) > indexscheduleapp.MaxCredentialTitleBytes ||
 					len(row.IndexesMeta) == 0 ||
@@ -211,10 +206,9 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 	at time.Time,
 ) (bool, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
-		candidate.ProjectID <= 0 || candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID <= 0 || candidate.ToolkitID > math.MaxInt32 ||
+		!candidate.ProjectID.Valid() ||
+		!candidate.ToolkitID.Valid() ||
 		candidate.IndexMetaID == "" ||
-		(candidate.ScheduleUserID != -1 && candidate.ScheduleUserID <= 0) ||
 		at.IsZero() {
 		return false, indexscheduleapp.ErrInvalidRequest
 	}
@@ -234,7 +228,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 			}
 			metaRaw, err := queries.LockCurrentIndexScheduleToolkitMeta(
 				ctx,
-				int32(candidate.ToolkitID),
+				candidate.ToolkitID,
 			)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -262,7 +256,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 			if !ok {
 				return nil
 			}
-			key := strconv.FormatInt(candidate.ScheduleUserID, 10)
+			key := indexscheduleapp.ScheduleKey(candidate.ScheduleUserID)
 			rawSchedule, exists := schedules[key]
 			if !exists {
 				return nil
@@ -291,7 +285,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 				ctx,
 				sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams{
 					Meta:      encoded,
-					ToolkitID: int32(candidate.ToolkitID),
+					ToolkitID: candidate.ToolkitID,
 				},
 			)
 			if err != nil {
@@ -331,11 +325,10 @@ func currentToolkitScheduleCandidates(
 			continue
 		}
 		for _, userKey := range sortedScheduleKeys(schedules) {
-			userID, parseErr := strconv.ParseInt(userKey, 10, 64)
+			userID, readable := indexscheduleapp.ParseScheduleKey(userKey)
 			schedule, scheduleErr := decodeCurrentStoredSchedule(schedules[userKey])
-			if parseErr != nil || (userID != -1 && userID <= 0) ||
-				scheduleErr != nil {
-				userID = 0
+			if !readable || scheduleErr != nil {
+				userID = objectids.UserID{}
 				schedule = indexscheduleapp.Schedule{}
 			}
 			result = append(result, indexscheduleapp.Candidate{
@@ -354,17 +347,6 @@ func currentToolkitScheduleCandidates(
 func decodeCurrentStoredSchedule(
 	value any,
 ) (indexscheduleapp.Schedule, error) {
-	// Until #3940 the fallback PATCH route stored created_by as a JSON string.
-	// Read strictly, such a schedule is invalid and never runs.
-	if object, ok := value.(map[string]any); ok {
-		if text, isText := object["created_by"].(string); isText {
-			if userID, err := strconv.ParseInt(text, 10, 64); err == nil {
-				object = maps.Clone(object)
-				object["created_by"] = userID
-				value = object
-			}
-		}
-	}
 	encoded, err := json.Marshal(value)
 	if err != nil || len(encoded) == 0 ||
 		len(encoded) > maxCurrentIndexScheduleMetadataBytes {

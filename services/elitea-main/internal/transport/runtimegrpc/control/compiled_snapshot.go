@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -64,12 +63,12 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 	if err != nil || command == nil || command.GetCommandId() != fence.CommandID || command.GetExecutionId() != fence.ExecutionID || command.GetGeneration() != fence.Generation || command.GetTenantId() != r.Identity.GetTenantId() || command.GetResourceProjectId() != r.Identity.GetResourceProjectId() || (command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION && command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_ADHOC) {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot request does not match its signed execution scope.")
 	}
-	project, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 32)
-	if err != nil || project <= 0 {
+	project, projectOK := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !projectOK {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot project is invalid.")
 	}
 	binding, err := domain.ParseRustSnapshotBinding(r.BindingJson)
-	if err != nil || binding.TenantID != command.GetTenantId() || binding.ProjectID != objectids.ProjectIDFromInt64(int64(int32(project))) {
+	if err != nil || binding.TenantID != command.GetTenantId() || binding.ProjectID != project {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot binding scope is invalid.")
 	}
 	bundle, err := binding.MatchPrepared(r.PreparedJobJson)
@@ -180,7 +179,7 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 		}
 	}
 	now := issuer.now().UTC()
-	claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: binding.TenantID, ProjectId: int32(binding.ProjectID.Int64()), ExecutionId: fence.ExecutionID, ActivationId: r.ActivationId, RequestDigest: snapshotClaimDigest(digest), SubmitterWorkloadIdentity: peer, Audience: r.Audience, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation, Purpose: r.Purpose, BasePreparedRequestSha256: snapshotClaimDigest(binding.BasePreparedRequestSHA256), SnapshotKeySha256: snapshotClaimDigest(key), DescriptorSha256: snapshotClaimDigest(c.Root)}
+	claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: binding.TenantID, ProjectId: binding.ProjectID.String(), ExecutionId: fence.ExecutionID, ActivationId: r.ActivationId, RequestDigest: snapshotClaimDigest(digest), SubmitterWorkloadIdentity: peer, Audience: r.Audience, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation, Purpose: r.Purpose, BasePreparedRequestSha256: snapshotClaimDigest(binding.BasePreparedRequestSHA256), SnapshotKeySha256: snapshotClaimDigest(key), DescriptorSha256: snapshotClaimDigest(c.Root)}
 	if workspaceAccess != nil {
 		if workspaceAccess.ExpiresAtUnixMillis <= now.UnixMilli() {
 			return nil, status.Error(codes.PermissionDenied, "The original workspace claim expired.")

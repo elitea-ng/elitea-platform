@@ -70,9 +70,9 @@ import { readStoredAssistantAnswer, readStoredTranscript, fillComposer } from '.
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
 
 /** The mock model, and NOT `E2E_CHAT_MODEL` — see the header and `chat.stop.spec.ts`. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'E2E-MOCK-MODEL';
@@ -141,7 +141,7 @@ async function startSlowTurn(page: import('@playwright/test').Page, prompt: stri
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = conversation.id ?? '';
-  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^\d+$/);
+  expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(

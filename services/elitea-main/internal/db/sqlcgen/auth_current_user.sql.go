@@ -7,18 +7,29 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getCurrentActiveAuthUser = `-- name: GetCurrentActiveAuthUser :one
 SELECT id, email, name, last_login, suspended
 FROM public.auth_core__user
-WHERE id = $1::integer
+WHERE id = $1
   AND suspended = false
 `
 
-func (q *Queries) GetCurrentActiveAuthUser(ctx context.Context, userID int32) (AuthCoreUser, error) {
+type GetCurrentActiveAuthUserRow struct {
+	ID        objectids.UserID `db:"id" json:"id"`
+	Email     *string          `db:"email" json:"email"`
+	Name      *string          `db:"name" json:"name"`
+	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
+	Suspended bool             `db:"suspended" json:"suspended"`
+}
+
+func (q *Queries) GetCurrentActiveAuthUser(ctx context.Context, userID objectids.UserID) (GetCurrentActiveAuthUserRow, error) {
 	row := q.db.QueryRow(ctx, getCurrentActiveAuthUser, userID)
-	var i AuthCoreUser
+	var i GetCurrentActiveAuthUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,

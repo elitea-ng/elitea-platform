@@ -186,7 +186,7 @@ func serveThrough(t *testing.T, handler http.HandlerFunc, request *http.Request)
 // TestTheMiddlewareRecordsTheTransportFacts.
 func TestTheMiddlewareRecordsTheTransportFacts(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions?key=SECRET", nil)
-	request.Header.Set(headerProjectID, "7")
+	request.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000007")
 	request.Header.Set(headerUserID, "42")
 
 	record := serveThrough(t, func(w http.ResponseWriter, r *http.Request) {
@@ -195,8 +195,8 @@ func TestTheMiddlewareRecordsTheTransportFacts(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}, request)
 
-	if record.ProjectID != "7" || record.UserID != "42" {
-		t.Errorf("identity = %q/%q, want 7/42", record.ProjectID, record.UserID)
+	if record.ProjectID != "00000000-0000-0000-0000-000000000007" || record.UserID != "42" {
+		t.Errorf("identity = %q/%q, want 00000000-0000-0000-0000-000000000007/42", record.ProjectID, record.UserID)
 	}
 	if record.Status != http.StatusOK {
 		t.Errorf("status = %d, want 200", record.Status)

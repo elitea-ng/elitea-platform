@@ -36,7 +36,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -69,7 +68,7 @@ const (
 // EntraCustody is the half of the delegation store the re-consent uses
 // (*delegationstore.Store).
 type EntraCustody interface {
-	RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64) (delegationstore.Requirement, error)
+	RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID) (delegationstore.Requirement, error)
 	Delegation(ctx context.Context, id string) (mandate.Delegation, error)
 	Delegate(ctx context.Context, r delegationstore.DelegateRequest) (delegationstore.Delegation, error)
 	Revoke(ctx context.Context, delegationID, actor string) (int64, error)
@@ -121,7 +120,7 @@ func (h *Handler) WithEntra(custody EntraCustody, resumer EntraResumer, secureCo
 func isEntra(name string) bool { return name == EntraProvider }
 
 // startEntra serves POST /credential_consent/entra:start.
-func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startBody, userID int64) {
+func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startBody, userID objectids.UserID) {
 	e := h.entra
 	if e == nil {
 		writeError(w, http.StatusNotFound, "Entra re-consent is not configured")
@@ -155,7 +154,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 	expires := e.now().Add(entraConsentTTL)
 	http.SetCookie(w, &http.Cookie{
 		Name:  entraConsentCookie,
-		Value: state + "|" + strconv.FormatInt(body.ProjectID.Int64(), 10) + "|" + requirement.Reference,
+		Value: state + "|" + body.ProjectID.String() + "|" + requirement.Reference,
 		Path:  entraConsentPath, HttpOnly: true, Secure: e.secureCookies, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(entraConsentTTL / time.Second),
 	})
@@ -186,11 +185,11 @@ func readEntraCookie(r *http.Request) (entraCookie, bool) {
 	if len(parts) != 3 || parts[0] == "" || parts[2] == "" {
 		return entraCookie{}, false
 	}
-	project, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](parts[1])
+	if !ok {
 		return entraCookie{}, false
 	}
-	return entraCookie{state: parts[0], projectID: objectids.ProjectIDFromInt64(project), reference: parts[2]}, true
+	return entraCookie{state: parts[0], projectID: project, reference: parts[2]}, true
 }
 
 func (e *entraConsent) clearCookie(w http.ResponseWriter) {
@@ -207,8 +206,8 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		writeError(w, http.StatusNotFound, "Entra re-consent is not configured")
 		return
 	}
-	userID, err := strconv.ParseInt(user.UserID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.UserID)
+	if !ok {
 		writeError(w, http.StatusForbidden, "the caller has no resolved user id")
 		return
 	}
@@ -316,7 +315,7 @@ func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.
 	if resolver == nil {
 		return false
 	}
-	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID.Int64(), 10))
+	resolution, err := resolver.ResolvePermissions(ctx, user, mode, projectID.String())
 	if err != nil {
 		return false
 	}

@@ -18,5 +18,6 @@ pub(in crate::toolkits) mod image_defaults;
 pub(in crate::toolkits) mod inline_images;
 pub(in crate::toolkits) mod pictures;
 pub(in crate::toolkits) mod projects;
+pub(in crate::toolkits) mod search;
 pub(in crate::toolkits) mod toolset;
 pub(in crate::toolkits) mod work_items;

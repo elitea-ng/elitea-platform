@@ -87,18 +87,18 @@ function useProviderHandlers(
   options: { saveStatus?: number; saveBody?: Record<string, unknown> } = {},
 ): void {
   server.use(
-    http.get('*/admin/identity_providers/administration', ({ request }) => {
+    http.get('*/console/identity_providers/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ providers: PROVIDERS, total: PROVIDERS.length });
     }),
-    http.put('*/admin/identity_providers/administration/*', async ({ request }) => {
+    http.put('*/console/identity_providers/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       if (options.saveStatus !== undefined) {
         return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       }
       return HttpResponse.json({ key: 'corporate', kind: 'oidc', display_name: 'Corporate SSO' });
     }),
-    http.delete('*/admin/identity_providers/administration/*', ({ request }) => {
+    http.delete('*/console/identity_providers/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ deleted: 'corporate' });
     }),
@@ -125,12 +125,12 @@ async function openEditFor(name: string): Promise<void> {
   const row = screen.getByText(name).closest('tr');
   if (!row) throw new Error(`no row for ${name}`);
   const buttons = Array.from(row.querySelectorAll('button'));
-  const editButton = buttons.find((button) => button.textContent === 'Edit');
+  const editButton = buttons.find((button) => button.getAttribute('aria-label')?.startsWith('Edit:'));
   if (!editButton) throw new Error(`no edit button for ${name}`);
   await user.click(editButton);
 }
 
-describe('Admin › Authentication › identity providers', () => {
+describe('Console › Authentication › identity providers', () => {
   it('lists providers with their key, protocol and live state', async () => {
     renderAdminRoute(<AdminIdentityProvidersEditor />);
 
@@ -158,7 +158,7 @@ describe('Admin › Authentication › identity providers', () => {
     renderAdminRoute(<AdminIdentityProvidersEditor />);
     await screen.findByText('Corporate SSO');
 
-    expect(recorded[0]?.url).toContain('/admin/identity_providers/administration');
+    expect(recorded[0]?.url).toContain('/console/identity_providers/console');
   });
 
   it('OMITS secret when the operator did not touch it', async () => {
@@ -250,7 +250,7 @@ describe('Admin › Authentication › identity providers', () => {
 
   it('explains a super admin refusal of a delete, a trust action since ADR-0059 R0.4c', async () => {
     server.use(
-      http.delete('*/admin/identity_providers/administration/*', ({ request }) => {
+      http.delete('*/console/identity_providers/console/*', ({ request }) => {
         recorded.push({ method: 'DELETE', url: request.url, body: null });
         return HttpResponse.json(
           {
@@ -268,7 +268,7 @@ describe('Admin › Authentication › identity providers', () => {
     const row = screen.getByText('Corporate SSO').closest('tr');
     if (!row) throw new Error('no row for Corporate SSO');
     const remove = Array.from(row.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Remove',
+      (button) => button.getAttribute('aria-label')?.startsWith('Remove:'),
     );
     if (!remove) throw new Error('no remove button for Corporate SSO');
     await user.click(remove);
@@ -281,7 +281,7 @@ describe('Admin › Authentication › identity providers', () => {
 
   it('says the accounts are still bound to the previous issuer after an issuer change (#2558)', async () => {
     server.use(
-      http.put('*/admin/identity_providers/administration/*', async ({ request }) => {
+      http.put('*/console/identity_providers/console/*', async ({ request }) => {
         recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
         return HttpResponse.json({
           key: 'corporate',
@@ -446,7 +446,7 @@ describe('the trust fields', () => {
         'utf8',
       ),
     ) as Record<string, unknown>;
-    server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
   }
 
   function serveSettingsHalf(): void {

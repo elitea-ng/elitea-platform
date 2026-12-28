@@ -12,7 +12,7 @@ import type { useToolkitSelection } from '../lib/useToolkitSelection';
 import { ToolkitsFiltersBody } from './ToolkitsFilters';
 
 interface ToolkitsSidebarTypes {
-  readonly tagList: readonly { readonly id: number; readonly name: string; readonly label?: string }[];
+  readonly tagList: readonly { readonly id: string; readonly name: string; readonly label?: string }[];
   readonly selected: readonly string[];
   readonly onSelect: (typeName: string) => void;
   readonly onClear: () => void;

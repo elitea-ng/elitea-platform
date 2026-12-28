@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -26,7 +27,7 @@ func (f *forgeHandoffs) ForgeCredentialForTurn(_ context.Context, handoff worksp
 }
 
 func TestForgeCredentialIsBoundToTheRunningTurnAndMapsItsRefusals(t *testing.T) {
-	row := workspacehandoff.Handoff{ProjectID: 1, ConversationUUID: conversation, Epoch: 2, State: workspacestore.StateCloudRunning}
+	row := workspacehandoff.Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: conversation, Epoch: 2, State: workspacestore.StateCloudRunning}
 	inner := &fakeHandoffs{running: map[string]workspacehandoff.Handoff{"exec": row}}
 	handoffs := &forgeHandoffs{fakeHandoffs: inner}
 	adapter, err := New(handoffs, fakeObjects{}, &fakeThreads{}, Resources{}, nil)
@@ -71,7 +72,7 @@ func TestForgeCredentialIsBoundToTheRunningTurnAndMapsItsRefusals(t *testing.T) 
 // (an event the allowlist dropped never wrote its audit row). Anything else
 // is refused before the thread is read.
 func TestRecordEventPassesEveryExecutorEventKind(t *testing.T) {
-	row := workspacehandoff.Handoff{ProjectID: 1, ConversationUUID: conversation, Epoch: 2, State: workspacestore.StateCloudRunning}
+	row := workspacehandoff.Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: conversation, Epoch: 2, State: workspacestore.StateCloudRunning}
 	handoffs := &fakeHandoffs{running: map[string]workspacehandoff.Handoff{"exec": row}}
 	adapter, err := New(handoffs, fakeObjects{}, &fakeThreads{}, Resources{}, nil)
 	if err != nil {

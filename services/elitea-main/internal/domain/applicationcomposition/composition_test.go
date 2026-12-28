@@ -4,23 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 )
 
 type fakeSource map[int64]applicationcomposition.Version
 
 func (s fakeSource) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := s[id.VersionID.Int64()]
+	version, ok := s[number(id.VersionID)]
 	return version, ok, nil
 }
 
 func id(n int64) applicationcomposition.Identity {
-	return applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(n), VersionID: objectids.ApplicationVersionIDFromInt64(n)}
+	return applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(n)), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(n))}
+}
+
+// number is the test number a version id was made from: the decimal digits at
+// the end of its GUID.
+func number(v objectids.ApplicationVersionID) int64 {
+	n, err := strconv.ParseInt(v.String()[24:], 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	return n
 }
 
 func agent(name string, attached ...int64) applicationcomposition.Version {
@@ -174,13 +185,17 @@ func scopeChain(scopes int) fakeSource {
 }
 
 func TestOrdinaryGraphScopesAdmitTheLimitAndRefuseOneMore(t *testing.T) {
-	if violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes), 10); violation != nil {
-		t.Fatalf("the scope limit must save: %v", violation)
+	// With MaxOrdinaryGraphScopes aligned to MaxAgentTiers (6), a root pipeline
+	// admits up to 5 nested Pipeline -> Agent scopes (6 tiers total including
+	// the root pipeline) and refuses the 6th scope at the 6-tier ceiling.
+	admitted := applicationcomposition.MaxAgentTiers - 1
+	if violation := check(t, scopeChain(admitted), 10); violation != nil {
+		t.Fatalf("the %d-scope (6-tier) limit must save: %v", admitted, violation)
 	}
-	violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes+1), 10)
-	expect(t, violation, applicationcomposition.BoundGraphScopes)
-	if !strings.Contains(violation.Error(), `Agent node "node_a19" of pipeline "Scope 4"`) {
-		t.Fatalf("the refusal names the node: %s", violation)
+	violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes), 10)
+	expect(t, violation, applicationcomposition.BoundAgentTiers)
+	if !strings.Contains(violation.Error(), `Scope 5" → "Agent 5"`) {
+		t.Fatalf("the refusal names the 7th tier: %s", violation)
 	}
 }
 
@@ -342,7 +357,7 @@ type countingSource struct {
 }
 
 func (s *countingSource) Version(ctx context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	s.reads[id.VersionID.Int64()]++
+	s.reads[number(id.VersionID)]++
 	return s.fakeSource.Version(ctx, id)
 }
 

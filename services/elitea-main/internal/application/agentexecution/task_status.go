@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"time"
 )
 
@@ -69,13 +68,13 @@ const (
 // caller can already see, and the actor whose ownership the store re-checks.
 type CurrentAgentTaskStatusRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentAgentTaskStatusRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
-		request.ActorUserID <= 0 || !validUUID(request.ResponseMessageID) {
+	if !request.ProjectID.Valid() ||
+		!request.ActorUserID.Valid() || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentTaskStatus
 	}
 	return nil

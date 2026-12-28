@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
@@ -38,6 +39,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
@@ -52,10 +54,11 @@ type elevationScenario struct {
 }
 
 const (
-	elevationTestUserID     = 31
 	elevationTestSessionRef = int64(9)
 	elevationTestFormCookie = "elitea_form_elevation_test"
 )
+
+var elevationTestUserID = objectids.UserIDFromTestNumber(31)
 
 // elevationResolver answers the scenario of the request (the context key the
 // test sets) for every resolution, in every mode.
@@ -121,7 +124,7 @@ func (elevationFormSessions) AuthenticateFormSession(r *http.Request) (auth.User
 	if at, ok := r.Context().Value(signedInKey{}).(time.Time); ok {
 		signedIn = at
 	}
-	return auth.User{ID: "31", UserID: "31", Email: "elevated@test.local", AuthType: "session",
+	return auth.User{ID: "00000000-0000-0000-0000-000000000031", UserID: "00000000-0000-0000-0000-000000000031", Email: "elevated@test.local", AuthType: "session",
 		BrowserSessionRef: elevationTestSessionRef, BrowserSessionProvider: browsersession.ProviderForm,
 		BrowserSessionAuthenticatedAt: signedIn, BrowserSessionAuthenticationProven: true}, nil
 }
@@ -134,8 +137,24 @@ type signedInKey struct{}
 // ordinary one.
 type elevationSessionStore struct{}
 
-func (elevationSessionStore) Validate(context.Context, string) (browsersession.Session, error) {
-	return browsersession.Session{}, browsersession.ErrNotFound
+// elevationTestSessionCookie is the value of an ordinary server-side session
+// cookie (an OIDC sign-in) that the store accepts; any other value is unknown.
+const elevationTestSessionCookie = browsersession.CookieValuePrefix + "elevation-test-ordinary"
+
+func (elevationSessionStore) Validate(ctx context.Context, value string) (browsersession.Session, error) {
+	if value != elevationTestSessionCookie {
+		return browsersession.Session{}, browsersession.ErrNotFound
+	}
+	// A proven sign-in a minute ago unless the request names another time
+	// (signedInKey), as the Form session does.
+	signedIn := time.Now().Add(-time.Minute)
+	if at, ok := ctx.Value(signedInKey{}).(time.Time); ok {
+		signedIn = at
+	}
+	return browsersession.Session{
+		ID: "ordinary", UserID: elevationTestUserID, Email: "elevated@test.local", Provider: browsersession.ProviderOIDC,
+		Ref: elevationTestSessionRef, AuthenticatedAt: signedIn, AuthenticationProven: true,
+	}, nil
 }
 
 func (elevationSessionStore) ValidateSealed(context.Context, string) (browsersession.Session, error) {
@@ -168,7 +187,7 @@ func (f *flagRecorder) last() (audit.Event, bool) {
 // write's check sees the move from 90 to the body's maximum.
 type shorteningStore struct{ v2retention.Store }
 
-func (shorteningStore) SetPlatformPolicy(_ context.Context, p retention.Policy, _ int64, check retention.WriteCheck) (retention.Policy, error) {
+func (shorteningStore) SetPlatformPolicy(_ context.Context, p retention.Policy, _ objectids.UserID, check retention.WriteCheck) (retention.Policy, error) {
 	ninety := 90
 	if err := check.Run(retention.Bounds{MaxAgeDays: &ninety}, retention.Bounds{MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays}); err != nil {
 		return retention.Policy{}, err
@@ -273,7 +292,7 @@ func entryRequest(entry adminaccess.Action) (string, string) {
 	if entry.Selector.In == adminaccess.SelectPath {
 		params[entry.Selector.Field] = entry.Selector.Value
 	}
-	path := strings.ReplaceAll(entry.Pattern, "{mode}", auth.PermissionModeAdministration)
+	path := strings.ReplaceAll(entry.Pattern, "{mode}", consolemode.URLModeAdministration)
 	path = adminsurface.RequestPath(path, params)
 	return path, entry.Selector.Body()
 }
@@ -309,7 +328,7 @@ func TestEveryDeniedActionIsRestrictedUnderAnElevation(t *testing.T) {
 // included; a standing holder of access.breakglass.manage is not restricted.
 func TestAnElevatedSessionCannotReadTheSealedCredentialList(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/access/sealed_credentials"
+	const path = "/api/v2/console/access/sealed_credentials"
 	for name, scenario := range map[string]elevationScenario{
 		"approved admin": approvedAdmin, "approved super_admin": approvedSuperAdmin,
 		"sealed admin": sealedAdmin, "sealed super_admin": sealedSuperAdmin,
@@ -330,9 +349,9 @@ func TestAnElevatedSessionCannotReadTheSealedCredentialList(t *testing.T) {
 func TestAnElevatedSessionCannotCreateOrChangeASCIMGroupBinding(t *testing.T) {
 	router := newElevationRouter(t)
 	for _, route := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v2/admin/scim_group_bindings/administration"},
-		{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/4"},
-		{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/4"},
+		{http.MethodPost, "/api/v2/console/scim_group_bindings/console"},
+		{http.MethodPut, "/api/v2/console/scim_group_bindings/console/4"},
+		{http.MethodDelete, "/api/v2/console/scim_group_bindings/console/4"},
 	} {
 		body := `{"group":"engineering","role":"admin"}`
 		if answer := router.send(t, approvedSuperAdmin, route.method, route.path, body); !answer.restricted() {
@@ -380,7 +399,7 @@ func TestSealedActionsOpenOnlyToTheSealedSuperAdminElevation(t *testing.T) {
 // same request without an elevation is not flagged.
 func TestAFlaggedActionIsAdmittedAndMarkedForTheReview(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/user_suspend/administration/5"
+	const path = "/api/v2/console/user_suspend/console/5"
 	elevated := router.send(t, approvedAdmin, http.MethodPut, path, `{"suspended":true}`)
 	if elevated.restricted() || !elevated.flagged {
 		t.Fatalf("an elevated suspend: %d %s, flagged %v; want admitted and flagged", elevated.status, elevated.body, elevated.flagged)
@@ -437,7 +456,7 @@ func TestTheStandingSetIsNotRestricted(t *testing.T) {
 // written.
 func TestAnElevationCannotShortenARetentionPolicy(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/retention/policies/conversation"
+	const path = "/api/v2/console/retention/policies/conversation"
 	body := func(maxDays int) string {
 		return `{"min_age_days":0,"max_age_days":` + itoa(maxDays) + `,"allow_project_override":false}`
 	}

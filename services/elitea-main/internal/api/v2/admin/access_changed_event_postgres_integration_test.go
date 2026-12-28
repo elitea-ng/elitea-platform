@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -106,15 +106,15 @@ func requireOneAccessEvent(t *testing.T, pool *pgxpool.Pool) accessEventRow {
 }
 
 // requireChainsVerify runs the security audit verifier over each partition.
-func requireChainsVerify(t *testing.T, pool *pgxpool.Pool, partitions ...int64) {
+func requireChainsVerify(t *testing.T, pool *pgxpool.Pool, partitions ...string) {
 	t.Helper()
 	for _, partition := range partitions {
-		report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromInt64(partition), 1)
+		report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, partition, 1, nil)
 		if err != nil {
-			t.Fatalf("verify partition %d: %v", partition, err)
+			t.Fatalf("verify partition %s: %v", partition, err)
 		}
 		if report.Break != nil || report.Checked == 0 {
-			t.Fatalf("partition %d: report %+v, want an unbroken non-empty chain", partition, report)
+			t.Fatalf("partition %s: report %+v, want an unbroken non-empty chain", partition, report)
 		}
 	}
 }
@@ -129,12 +129,12 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	plain, actor := env.ids[escalationPlainTarget], env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 
 	event := requireOneAccessEvent(t, env.pool)
-	if event.Action != "admin.access.role_assignment" || event.Partition != "0" ||
-		event.Principal != fmt.Sprintf("user:%d", actor) || event.Subject != fmt.Sprintf("user/%d", plain) {
+	if event.Action != "admin.access.role_assignment" || event.Partition != securityaudit.PlatformPartitionGUID ||
+		event.Principal != fmt.Sprintf("user:%s", actor) || event.Subject != fmt.Sprintf("user/%s", plain) {
 		t.Fatalf("event = %+v", event)
 	}
 	if event.Access.Kind != "role_assignment" || event.Access.Mode != "administration" ||
@@ -146,12 +146,12 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 	// The removal through the modes route is the second event, with the sets
 	// reversed.
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/console/modes/console?id=%s:administration:editor", plain), nil), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 || setOf(events[1].Access.Before...) != "editor" || len(events[1].Access.After) != 0 {
 		t.Fatalf("events = %+v, want the removal second", events)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // Assigning a role the person already holds changes nothing and appends
@@ -159,7 +159,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 func TestAnUnchangedRoleSetAppendsNoEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	target := env.ids[escalationTarget] // holds admin
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": target, "mode": "administration", "role": "admin"}), http.StatusOK)
 	if events := accessEvents(t, env.pool); len(events) != 0 {
 		t.Fatalf("events = %+v, want none", events)
@@ -175,14 +175,14 @@ func TestARolePermissionEditAppendsOneAccessChangedEvent(t *testing.T) {
 
 	event := requireOneAccessEvent(t, env.pool)
 	if event.Action != "admin.access.role_permissions" || event.Subject != "role/administration:admin" ||
-		event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) {
+		event.Principal != fmt.Sprintf("user:%s", env.ids[escalationSuper]) {
 		t.Fatalf("event = %+v", event)
 	}
 	if setOf(event.Access.Before...) != setOf(before...) ||
 		setOf(event.Access.After...) != setOf(append(before, "models.alpha.view")...) {
 		t.Fatalf("access = %+v, before %v", event.Access, before)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The event names the locked roles a change touched, read in the change's
@@ -193,9 +193,9 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	seedBuiltIn(t, env.pool, "admin")
 	plain, other := env.ids[escalationPlainTarget], env.ids[escalationMatrix]
-	setRole := func(userID int, role string) {
+	setRole := func(userID objectids.UserID, role string) {
 		t.Helper()
-		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 			map[string]any{"action": "set_admin_role", "user_id": userID, "role_name": role}), http.StatusOK)
 	}
 
@@ -216,7 +216,7 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 	if setOf(events[2].Access.Before...) != "matrix_editor" || events[2].Access.LockedRoles != nil {
 		t.Fatalf("changing custom roles: %+v, want no locked_roles", events[2].Access)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The roles API refuses to edit a locked set, so a locked role_permissions
@@ -280,14 +280,14 @@ func TestACustomRolePermissionEditCarriesTheAddedPermission(t *testing.T) {
 	if setOf(added...) != "models.alpha.view" {
 		t.Fatalf("after minus before = %v, want the permission added", added)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 func TestARoleCreateAndDeleteAppendOneEventEach(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationSuper)
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusCreated)
 	created := requireOneAccessEvent(t, env.pool)
 	if created.Action != "admin.access.role_created" || created.Subject != "role/administration:auditors" ||
@@ -301,7 +301,7 @@ INSERT INTO public.auth_core__role_permission (role_id, permission)
 SELECT id, 'models.alpha.view' FROM public.auth_core__role WHERE mode = 'administration' AND name = 'auditors'`); err != nil {
 		t.Fatal(err)
 	}
-	expectStatus(t, adminDo(t, router, http.MethodDelete, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodDelete, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 {
@@ -312,7 +312,7 @@ SELECT id, 'models.alpha.view' FROM public.auth_core__role WHERE mode = 'adminis
 		setOf(deleted.Access.Before...) != "models.alpha.view" || len(deleted.Access.After) != 0 {
 		t.Fatalf("deleted = %+v", deleted)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
@@ -320,11 +320,11 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 	target := env.ids[escalationTarget] // holds the administration role admin
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/console/invites_bulk/console",
+		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	event := requireOneAccessEvent(t, env.pool)
-	if event.Action != "admin.access.project_membership" || event.Partition != "2" ||
-		event.Subject != fmt.Sprintf("user/%d", plain) || len(event.Access.Before) != 0 ||
+	if event.Action != "admin.access.project_membership" || event.Partition != projectOf(2).String() ||
+		event.Subject != fmt.Sprintf("user/%s", plain) || len(event.Access.Before) != 0 ||
 		setOf(event.Access.After...) != "viewer" || event.Access.Membership == nil {
 		t.Fatalf("event = %+v", event)
 	}
@@ -333,13 +333,13 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	}
 
 	// A new member who holds an administration role is the fact R1.6 rates.
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{target}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/console/invites_bulk/console",
+		map[string]any{"users": []objectids.UserID{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 || events[1].Access.Membership == nil || !events[1].Access.Membership.MemberHoldsAdminRole {
 		t.Fatalf("events = %+v, want the second to name an administration role holder", events)
 	}
-	requireChainsVerify(t, env.pool, 2)
+	requireChainsVerify(t, env.pool, projectOf(2).String())
 }
 
 // A failed append rolls the change back: the role is not assigned, no grant
@@ -358,10 +358,10 @@ func TestAFailedAppendRollsTheRoleChangeBack(t *testing.T) {
 	router.Mount("/r", roleWriteRouter(handler, nil, principal))
 	router.Mount("/m", rolesRouter(handler, nil, principal))
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}),
 		http.StatusInternalServerError)
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "editor"}),
 		http.StatusInternalServerError)
 	if history := grantHistory(t, env.pool, plain); len(history) != 0 {
@@ -376,7 +376,7 @@ SELECT count(*) FROM public.auth_core__user_role WHERE user_id = $1`, plain).Sca
 		t.Fatalf("the user holds %d roles after a failed append, want 0", held)
 	}
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusInternalServerError)
 	if centralRoleExists(t, env.pool, "administration", "auditors") {
 		t.Fatal("a role create survived a failed append")
@@ -398,13 +398,13 @@ SELECT count(*) FROM public.auth_core__user_role WHERE user_id = $1`, plain).Sca
 func TestADefaultRoleDeleteRecordsTheProjectCopiesItRemoved(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationSuper)
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/default",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/console/roles/console/default",
 		map[string]any{"name": "reviewers"}), http.StatusCreated)
 	if _, err := env.pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES (7, 'reviewers')`); err != nil {
+		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'reviewers')`, projectOf(7)); err != nil {
 		t.Fatal(err)
 	}
-	expectStatus(t, adminDo(t, router, http.MethodDelete, "/r/admin/roles/administration/default",
+	expectStatus(t, adminDo(t, router, http.MethodDelete, "/r/console/roles/console/default",
 		map[string]any{"name": "reviewers"}), http.StatusOK)
 	events := accessEvents(t, env.pool)
 	if len(events) != 2 {
@@ -414,5 +414,5 @@ func TestADefaultRoleDeleteRecordsTheProjectCopiesItRemoved(t *testing.T) {
 		strings.Join(deleted.Access.Fields, ",") != "project_role_copies" {
 		t.Fatalf("deleted = %+v, want fields [project_role_copies]", deleted)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }

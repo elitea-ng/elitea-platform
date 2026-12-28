@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -60,12 +61,12 @@ type AssemblerKeyAnswer struct {
 
 // assemblerCaller answers the caller's user id and access token anchor when
 // the caller is a native device session, or writes the refusal.
-func assemblerCaller(w http.ResponseWriter, r *http.Request) (int64, string, bool) {
+func assemblerCaller(w http.ResponseWriter, r *http.Request) (objectids.UserID, string, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	userID, resolved := user.OwningUserID()
 	if !ok || !resolved {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})
-		return 0, "", false
+		return objectids.UserID{}, "", false
 	}
 	// Only the native access-token validator sets NativeClientID; a personal
 	// access token, a browser session and every other credential leave it
@@ -75,7 +76,7 @@ func assemblerCaller(w http.ResponseWriter, r *http.Request) (int64, string, boo
 			"error":             CodeAssemblerKeyNativeSessionRequired,
 			"error_description": "an assembler key is registered with the device credential of a native sign-in",
 		})
-		return 0, "", false
+		return objectids.UserID{}, "", false
 	}
 	return userID, user.TokenID, true
 }
@@ -154,7 +155,7 @@ func (h *Handler) RegisterAssemblerKey(w http.ResponseWriter, r *http.Request) {
 	}
 	status := int32(http.StatusOK)
 	h.record(r.Context(), audit.Event{
-		UserID: int64Ptr(userID), Action: action, HTTPMethod: http.MethodPut,
+		UserGUID: userPtr(userID), Action: action, HTTPMethod: http.MethodPut,
 		HTTPRoute: AssemblerKeyPath, StatusCode: &status, EntityName: deviceID,
 	})
 	writeJSON(w, http.StatusOK, AssemblerKeyAnswer{AssemblerKeyInfo: info, Replaced: replaced})

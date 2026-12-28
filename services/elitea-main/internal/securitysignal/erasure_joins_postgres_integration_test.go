@@ -27,13 +27,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-const erasurePage = "../../../../apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx"
+const erasurePage = "../../../../apps/elitea-docs/src/content/docs/console/enterprise-controls/erasure-and-standing-exceptions.mdx"
 
 // signalJoin is one way from a signal row ($1, its id) back to a user id.
 type signalJoin struct {
@@ -43,11 +44,11 @@ type signalJoin struct {
 
 var signalJoins = []signalJoin{
 	{"gateway.llm_request_logs", `
-SELECT l.user_id::bigint FROM elitea_runtime.security_signals s
+SELECT l.user_id FROM elitea_runtime.security_signals s
   JOIN gateway.llm_request_logs l ON l.event_id::text = s.event_id::text
  WHERE s.id = $1`},
 	{"gateway.guardrail_verdicts", `
-SELECT v.user_id::bigint FROM elitea_runtime.security_signals s
+SELECT v.user_id FROM elitea_runtime.security_signals s
   JOIN gateway.guardrail_verdicts v ON v.event_id::text = s.event_id::text
  WHERE s.id = $1`},
 	{"elitea_runtime.run_step_heads", `
@@ -83,7 +84,7 @@ func pageDays(t *testing.T, row string) int {
 	return n
 }
 
-func resolving(t *testing.T, pool *pgxpool.Pool, signalID, person int64) []string {
+func resolving(t *testing.T, pool *pgxpool.Pool, signalID int64, person objectids.UserID) []string {
 	t.Helper()
 	var stores []string
 	for _, join := range signalJoins {
@@ -92,7 +93,7 @@ func resolving(t *testing.T, pool *pgxpool.Pool, signalID, person int64) []strin
 			t.Fatalf("%s: %v", join.store, err)
 		}
 		for rows.Next() {
-			var id *int64
+			var id *objectids.UserID
 			if err := rows.Scan(&id); err != nil {
 				t.Fatal(err)
 			}
@@ -129,18 +130,18 @@ func TestTheJoinsThatSurviveErasureAreTheListedOnes(t *testing.T) {
 		 (occurred_at, project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
 		 VALUES ($1, $2, $3, $4, '/llm/v1/chat/completions', 'input', 'row', 'det', 'prompt_injection', 'block', 'blocked', 'open', '{}', $5::uuid)`,
 	} {
-		if _, err := pool.Exec(ctx, statement, written, erasureProject, victim, execution, signal.EventID); err != nil {
+		if _, err := pool.Exec(ctx, statement, written, testProjectOf(erasureProject), victim, execution, signal.EventID); err != nil {
 			t.Fatalf("plant a gateway row: %v", err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, actor_user_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)`,
-		execution, erasureProject, victim, written); err != nil {
+		execution, testProjectOf(erasureProject), victim, written); err != nil {
 		t.Fatalf("plant the run: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.egress_run_summaries (execution_id, replica, project_id, final, first_reported_at, updated_at)
-VALUES ($1, 'replica-1', $2, true, $3, $3)`, execution, erasureProject, written); err != nil {
+VALUES ($1, 'replica-1', $2, true, $3, $3)`, execution, testProjectOf(erasureProject), written); err != nil {
 		t.Fatalf("plant the egress summary: %v", err)
 	}
 	if got := resolving(t, pool, signal.ID, victim); len(got) != len(signalJoins) {

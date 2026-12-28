@@ -1,0 +1,144 @@
+---
+title: "Budgets and LLM governance"
+description: "Set per-project and per-member spend limits, and author the rules the LLM gateway enforces on every call."
+---
+
+Budgets and Model limits and rules are two separate console pages that both shape how the LLM gateway treats a request.
+
+## Set spend limits
+
+Open **Budgets**. Each row is a project or a project member with a spend ceiling.
+
+<Steps>
+  <Step title="Find the project">
+    Search, then open its budget dialog.
+  </Step>
+  <Step title="Set the ceiling">
+    Choose a monthly limit, or mark it unlimited. The gateway bills on the calendar month; no other period is enforced. The dialog shows what is spent this month. If an enforced limit is not above that spend, the dialog warns, before you save, that shared-model calls will be blocked immediately. You can still save it. With **Enforce this budget** off, the dialog says that the limit blocks no calls.
+  </Step>
+  <Step title="Set the failure policy">
+    Choose whether the gateway fails open (allows calls through) or fails closed (refuses calls) if it cannot reach its budget counter, or inherit the platform default.
+  </Step>
+  <Step title="Manage per-member limits">
+    Open the members drawer to set a spend ceiling for an individual project member, on top of the project ceiling.
+  </Step>
+</Steps>
+
+<Screenshot id="admin-budgets-table" alt="Console Budgets table with a project's budget dialog open" />
+
+<Warning>
+A budget stored here is only enforced if the LLM gateway is configured with `GATEWAY_NATS_URL`. Without it, every number on this page round-trips and saves, but no call is ever refused for exceeding it. The page shows a warning only when the gateway itself reports enforcement is off — never from silence.
+</Warning>
+
+An agent evaluation run is refused when it starts if the project's enforced budget is used up, with HTTP 402 and the reason (see [When the budget is used up](/menus/agents#when-the-budget-is-used-up)). A run that is already going stops at the first call the gateway refuses.
+
+<Note>
+The spend ceiling on this page is set per project and per member only — there is no per-agent or per-tool spend cap, and setting one is not planned. To see WHICH agent or tool a project's cost came from, open Settings › Analytics on the project and use the Costs tab's **Cost by Agent** and **Cost by Tool** tables ([#875](https://github.com/elitea-ng/elitea-platform/issues/875)).
+</Note>
+
+### Set a budget from an AI client
+
+With *Allow plans* on (see [Agentic administration](/console/agentic-administration#plans)), a client you have signed in can change a budget through the `plan_set_budget` tool. The tool only prepares a plan. The budget is set when the client applies the plan, and the apply goes through the same code as the **Budgets** page: the same checks, the same permission (`models.admin.project_budgets.edit`, and `llm.alerts.manage` for the platform alert default), the same audit event. A budget plan needs no confirmation, so a client with the write scope of the area applies it itself; a client with only the read scope can make the plan, and its `apply_plan` is refused with 403 `insufficient_scope`.
+
+| Input | Meaning |
+|---|---|
+| `project_id` | The project. Required with `monthly_limit`, `soft_alert_pct` or `enabled`. |
+| `user_id` | With `project_id`: a member's own budget instead of the project's. |
+| `monthly_limit` | The ceiling in USD, at most two decimals, or `null` for no ceiling. |
+| `soft_alert_pct` | The alert threshold, 1 to 100 percent of the ceiling. |
+| `enabled` | Whether the budget is enforced. |
+| `alert_defaults` | The platform-wide alert default (`enabled`, `threshold_pct`), a step of its own that needs `llm.alerts.manage`. |
+
+A field you leave out keeps its stored value, because a save of the page replaces the whole row. A call that would change nothing, a `project_id` given with only `alert_defaults`, a project or member that does not exist, a negative limit or a threshold outside 1 to 100 is refused when the plan is made, naming the argument, before any plan exists. The plan shows each change as before and after. Planning reads and never writes.
+
+The plan rests on the stored budget it read. If the budget, or the alert default, is changed by anyone before the plan is applied, the plan is expired and applying it answers `admin_mcp.plan_stale`; nothing is written, and the client makes a new plan from what it finds. The write itself is conditional too: if the budget changes in the instant between the check and the write, the step writes nothing and ends with `admin_mcp.plan_stale`. The audit events of a budget plan name the project, so the audit trail's project filter finds them. Each applied step writes one audit event with the client, the plan and the tool.
+
+Removing a budget row stays in the console; no plan tool does it.
+
+### Billing when a caller stops a stream
+
+A caller can close a streamed answer before it ends, for example with **Stop**. The gateway then stops the model call at once, so the model is free for other requests. The provider has not sent its final token count yet, so the gateway bills an estimate:
+
+- **Input.** The prompt count from the provider, if it reported one. Otherwise, an estimate from the prompt text at about four characters per token. The prompt text includes the instructions, the messages, the tool results, the tool calls of earlier turns (name and arguments) and the tool definitions, because the provider bills all of them as input. Inline images and audio are not counted.
+- **Output.** The output that reached the caller: the larger of one token per streamed chunk and the text length at four characters per token. The count from the provider is used when it is larger. The charge is never below what the caller received.
+
+If the final token count arrives before the call stops, the gateway bills that count instead. The request log marks an estimated row with error code `client_disconnected_usage_estimated` and status 200, so the failure views do not count it. A per-agent spend cap reads the same row.
+
+Other early stops (a provider error, a blocked guardrail, a stream that cannot start) keep the provider call open for `LLM_STREAM_GRACE_MS` (5 seconds by default) to collect the final count. A request that is not streamed has no estimate: a caller that disconnects stops the provider call and is not billed.
+
+### Billing for generated images
+
+An image call (`/llm/v1/images/generations`, `/edits` and `/variations`) is billed on the images the provider returns. If a request asks for 3 images and the provider returns 2, the bill is for 2. The gateway picks the price in this order:
+
+1. **Token usage.** If the provider reports token usage (for example `gpt-image-1` and the Gemini image models), the token rates of the price catalogue pay for the call. Nothing changes for these models.
+2. **Price per image.** Otherwise the gateway reads a price per image from the catalogue for the model, the requested size and the requested quality. DALL-E 3 HD 1792x1024 and DALL-E 3 standard 1024x1024 are two different prices. If the request names no size or quality, the gateway assumes the model default (1024x1024 and standard for DALL-E).
+3. **Estimate.** If the catalogue has no price for the model, the gateway bills a flat estimate of 0.04 USD per image. The request log marks the row with pricing source `fallback_estimate`, the counter `gateway_image_fallback_estimate_total` goes up, and the gateway logs the model once. The estimate is a guess. Add a price for the model to replace it.
+
+The price sync reads the per-image and per-pixel prices of the LiteLLM sheet into the catalogue. It does not read a price of zero, a price that depends on a step count, or a resolution tier (`1K`, `2K`, `4K`). A model that has only such prices bills the estimate until you add a price. To set a price by hand, insert a row in `gateway.gateway_model_image_prices` with `price_overridden = true`. The next sync leaves that row as you wrote it. Leave `size` or `quality` empty to match any value. When a request does not match one row exactly, the gateway uses the highest matching price.
+
+If a provider returns a usage block with zero tokens, the gateway does not bill zero. It bills the images returned at the catalogue price or the estimate. A size or quality of `auto` is treated as not specified, for every model. A size or quality the gateway does not know is also treated as not specified, and then the highest matching price applies.
+
+Before the provider call, the gateway estimates the cost (the requested count times the price per image) and refuses the call when that cost is more than what is left of the project budget or of the member budget. A model that the catalogue sells by the token (for example `gpt-image-1`) and that has no price per image is the exception: its cost is not known before the call, so the gateway does not guess. Admission for such a model keeps the earlier rule and refuses only a budget that is already used up. Any other model without a price per image is estimated at 0.04 USD per image. The refusal has the same shape as every budget refusal: HTTP 402, type `budget_exceeded`, code `insufficient_quota` for the project and `member_budget_exceeded` for the member. The estimate only decides admission. The bill that settles is the real one. A refused call, a provider error and an empty response bill nothing.
+
+The request log records an image row with the kind `image`, the number of images returned, the size, the quality and the pricing source (`token`, `catalog_per_image` or `fallback_estimate`).
+
+## Author LLM governance rules
+
+Open **Model limits and rules**. Each row is a scoped rule the gateway reads and enforces on the `/llm` path: budgets, rate limits, model and MCP server allowlists, credential rate policy, and CEL-based routing rules.
+
+<Steps>
+  <Step title="Create an entry">
+    Choose the scope it applies to (provider, model, or project) and the rule fields for that scope.
+  </Step>
+  <Step title="Save">
+    A saved definition does not take effect immediately — the gateway polls this table on a refresh interval (30 seconds by default) rather than reloading on every write, so a replica that missed an event still converges.
+  </Step>
+</Steps>
+
+<Screenshot id="admin-governance-table" alt="Model limits and rules rule table" />
+
+Each editable row has **Edit** and **Delete** buttons in the **Actions** column, side by side. A rule that the budget-alerts page owns shows a lock instead.
+
+### Permissions for governance rules
+
+| Action | Permission |
+|---|---|
+| Read the rules and validate a CEL expression | `llm.policy.view` |
+| Create, edit or delete a routing rule, rate limit, budget or model config rule | `llm.policy.manage` |
+| Create, edit or delete a content guardrail | `llm.guardrails.manage` |
+| Create, edit or delete an egress allowlist, MCP allowlist or credential policy | `agents.governance.manage`, beside `llm.policy.manage` or `llm.guardrails.manage` for the route |
+
+The removed name `configuration.governance` was replaced in every role by the narrow set, which holds all of these. The check uses the kind of the rule. A holder of `llm.policy.manage` cannot create a guardrail, cannot change a guardrail into another kind, and cannot delete one. Guardrails are a safety control, so the LLM manager role can read them but cannot change them.
+
+Project and member budgets on the **Budgets** page keep their own permissions, `models.admin.project_budgets.view` and `models.admin.project_budgets.edit`.
+
+### Egress allowlist
+
+An **Egress allowlist** entry adds provider hosts that a credential's `api_base` (or a cloud provider's regional endpoint) may name. Put the hosts in **Permitted destinations**: a host, `host:port`, `*.domain`, or a CIDR block. This is the first place to add a host when **Test connection** answers `The LLM gateway refused the host <host> because it is not on the egress allowlist`.
+
+- The entry applies to every project.
+- The gateway enforces the union of these entries and `GATEWAY_EGRESS_ALLOWLIST`, the floor that the chart sets. An entry can only add a host. It cannot remove a host that the floor names.
+- The first entry in either list turns the restriction on for every credential.
+- A private address is reachable only when an entry names that address or its block. A host name alone does not open it.
+
+See [When the egress allowlist refuses a provider](/console/llm-proxy#when-the-egress-allowlist-refuses-a-provider).
+
+### Throttles per agent and per user
+
+A **Rate limit** entry has two more scope fields. Use them to limit one agent or one user, in addition to the project rate limit (ADR-0041 decision 4).
+
+| Field | Data path | Rule |
+| --- | --- | --- |
+| **Throttled agents** | `scope.agent_ids` | Agent (application) ids. Set exactly one project in **Projects**: the project that owns the agents. Each agent gets its own counter. |
+| **Throttled users** | `scope.user_ids` | User ids. Each user gets its own counter, shared across the projects that the entry selects. |
+
+- Each list can have at most 100 ids. Each id must exist; the main service refuses an unknown agent or user.
+- Only **Rate limit** entries can have these fields. The main service refuses them on every other type, and the gateway rejects such a row.
+- When a throttle refuses a call, the gateway answers `429` with `Retry-After`. The throttle does not suspend the agent or the user.
+- A throttle fails open, as a rate limit does: when the counter or the agent lookup is not available, the call is admitted.
+
+See [Throttles per agent and per user](/console/enterprise-controls/runtime-safety#throttles-per-agent-and-per-user).
+
+<Warning>
+A saved rule can still be unenforceable: it may fail to load, or load and match nothing it could ever apply to. The gateway's own status report (surfaced on the [LLM proxy](/console/llm-proxy) Status tab) names any rule it rejected — a save here is not proof the rule is in force.
+</Warning>

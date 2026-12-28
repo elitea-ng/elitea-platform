@@ -8,6 +8,7 @@ import { ToolDetailSheet } from '@/features/chat/ToolDetailSheet';
 import { resetPolicy, setPolicy, STRICT_DEFAULTS } from '@/security/policy';
 import { selectableTexts } from '@/test/selectable';
 import type { ToolStep } from '@/features/chat/toolActivity';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
@@ -106,7 +107,7 @@ describe('ToolDetailSheet', () => {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries}>{children}</QueryClientProvider>;
 
   it('shows the input pretty-printed, the output on its tab, and copies the shown text', async () => {
-    await render(<ToolDetailSheet step={step('a')} projectId={7} onClose={jest.fn()} />, { wrapper });
+    await render(<ToolDetailSheet step={step('a')} projectId={gid(7)} onClose={jest.fn()} />, { wrapper });
     expect(screen.getByText('{\n  "state": "open"\n}')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'Output' }));
     expect(screen.getByText('{\n  "items": 2\n}')).toBeTruthy();
@@ -117,7 +118,7 @@ describe('ToolDetailSheet', () => {
   it('allow_share_out off: no Copy, and the text is not selectable', async () => {
     setPolicy({ ...STRICT_DEFAULTS, allow_share_out: false }, 'server');
     try {
-      await render(<ToolDetailSheet step={step('a')} projectId={7} onClose={jest.fn()} />, { wrapper });
+      await render(<ToolDetailSheet step={step('a')} projectId={gid(7)} onClose={jest.fn()} />, { wrapper });
       expect(screen.getByText('{\n  "state": "open"\n}')).toBeTruthy();
       expect(screen.queryByLabelText('Copy input')).toBeNull();
       expect(selectableTexts(screen.toJSON())).toEqual([]);
@@ -128,14 +129,14 @@ describe('ToolDetailSheet', () => {
   });
 
   it('says when the output was cut or did not all arrive', async () => {
-    await render(<ToolDetailSheet step={step('a', { outputTruncated: true, partial: true })} projectId={7} onClose={jest.fn()} />, { wrapper });
+    await render(<ToolDetailSheet step={step('a', { outputTruncated: true, partial: true })} projectId={gid(7)} onClose={jest.fn()} />, { wrapper });
     await fireEvent.press(screen.getByRole('radio', { name: 'Output' }));
     expect(screen.getByText('Only the first 8 KB is shown.')).toBeTruthy();
     expect(screen.getByText('Part of this output did not arrive.')).toBeTruthy();
   });
 
   it('opens a failed call on its error', async () => {
-    await render(<ToolDetailSheet step={step('a', { status: 'error', error: 'file not found', output: null })} projectId={7} onClose={jest.fn()} />, {
+    await render(<ToolDetailSheet step={step('a', { status: 'error', error: 'file not found', output: null })} projectId={gid(7)} onClose={jest.fn()} />, {
       wrapper,
     });
     expect(screen.getByText('file not found')).toBeTruthy();
@@ -155,7 +156,7 @@ describe('toolLabel', () => {
 
   // #4019: the selector a parent calls a saved child by is an internal id.
   it('names a saved child agent, not its internal tool name', () => {
-    expect(toolLabel({ name: 'elitea_agent_79_v_144', displayName: 'QA5-Plain', toolkit: null })).toBe('Agent: QA5-Plain');
+    expect(toolLabel({ name: 'elitea_agent_51a94c5a8a50dbba37972889', displayName: 'QA5-Plain', toolkit: null })).toBe('Agent: QA5-Plain');
     expect(toolLabel({ name: 'elitea_agent_79_v_144', displayName: null, toolkit: null })).toBe('Agent: saved agent');
   });
 });

@@ -84,7 +84,7 @@ SELECT event FROM elitea_runtime.security_audit_outbox WHERE event_type = $1 ORD
 	require.Len(t, events, 1)
 	require.Equal(t, "admin.access.identity_trust", events[0].Action)
 	require.Equal(t, "identity_provider/corporate", events[0].Subject)
-	require.Equal(t, "user:5", events[0].Principal)
+	require.Equal(t, "user:00000000-0000-0000-0000-000000000005", events[0].Principal)
 	require.Contains(t, events[0].Fields, "created")
 	require.Empty(t, events[0].Before)
 	require.Empty(t, events[0].After)
@@ -105,7 +105,7 @@ SELECT event FROM elitea_runtime.security_audit_outbox WHERE event_type = $1 ORD
 
 	// A SCIM client create and rotate: one event each.
 	router := scimClientRouter(handler)
-	created := callSCIMClients(router, http.MethodPost, "/scim_clients/administration",
+	created := callSCIMClients(router, http.MethodPost, "/scim_clients/console",
 		`{"name":"entra","auth_method":"bearer"}`)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 	var issued struct {
@@ -116,20 +116,20 @@ SELECT event FROM elitea_runtime.security_audit_outbox WHERE event_type = $1 ORD
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &issued))
 	rotated := callSCIMClients(router, http.MethodPost,
-		"/scim_clients/administration/"+issued.Client.ID+"/rotate", "")
+		"/scim_clients/console/"+issued.Client.ID+"/rotate", "")
 	require.Equal(t, http.StatusOK, rotated.Code, rotated.Body.String())
 	events = read()
 	require.Len(t, events, 4)
 	require.Equal(t, "scim_client/"+issued.Client.ID, events[2].Subject)
 	require.Equal(t, []string{"created", "secret"}, events[2].Fields)
 	require.Equal(t, []string{"secret"}, events[3].Fields)
-	require.Equal(t, "user:42", events[3].Principal)
+	require.Equal(t, "user:00000000-0000-0000-0000-000000000042", events[3].Principal)
 	for _, event := range events {
 		require.NotEmpty(t, issued.Secret)
 		require.NotContains(t, strings.Join(event.Fields, ","), issued.Secret)
 	}
 
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, securityaudit.PlatformPartitionGUID, 1, nil)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 	require.EqualValues(t, 4, report.Checked)
@@ -150,7 +150,7 @@ func TestAFailedAppendRollsTheIdentityTrustChangeBack(t *testing.T) {
 	_, err := identityproviders.NewStore(pool).Lookup(context.Background(), "corporate")
 	require.ErrorIs(t, err, identityproviders.ErrNotFound, "the provider was written without its event")
 
-	created := callSCIMClients(scimClientRouter(handler), http.MethodPost, "/scim_clients/administration",
+	created := callSCIMClients(scimClientRouter(handler), http.MethodPost, "/scim_clients/console",
 		`{"name":"entra","auth_method":"bearer"}`)
 	require.NotEqual(t, http.StatusCreated, created.Code, created.Body.String())
 	var clients int

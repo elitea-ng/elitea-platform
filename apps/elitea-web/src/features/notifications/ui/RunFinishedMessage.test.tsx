@@ -45,16 +45,16 @@ describe('the bell row of a run_finished notification', () => {
     ['waiting', 'Run needs you', 'A run waits for your answer.'],
     ['limit_reached', 'Run stopped at its limit', 'A run reached its chain limit.'],
   ])('%s reads "%s %s"', async (outcome, title, body) => {
-    mount(row({ outcome, origin: 'cloud', conversationUuid: 'c-1', projectId: '9' }));
+    mount(row({ outcome, origin: 'cloud', conversationUuid: 'c-1', projectId: '00000009-0000-4000-8001-000000000000' }));
     expect(await screen.findByTestId('run-finished-message')).toHaveTextContent(`${title} ${body}`);
   });
 
   it('opens the conversation in its project and closes the list', async () => {
     const close = vi.fn();
-    const router = mount(row({ outcome: 'completed', origin: 'cloud', conversationUuid: 'c-1', projectId: '9' }, '1'), close);
+    const router = mount(row({ outcome: 'completed', origin: 'cloud', conversationUuid: 'c-1', projectId: '00000009-0000-4000-8001-000000000000' }, '1'), close);
     fireEvent.click(await screen.findByRole('button', { name: 'Open the conversation' }));
     expect(close).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(router.state.location.href).toBe('/9/chat/c-1'));
+    await waitFor(() => expect(router.state.location.href).toBe('/00000009-0000-4000-8001-000000000000/chat/c-1'));
   });
 
   it('has no link for a desktop-only thread in a browser', async () => {
@@ -64,7 +64,7 @@ describe('the bell row of a run_finished notification', () => {
   });
 
   it('never shows a message the row may carry: the text is fixed', async () => {
-    mount(row({ outcome: 'completed', message: 'secret prompt text', conversationUuid: 'c-1', projectId: '9' }));
+    mount(row({ outcome: 'completed', message: 'secret prompt text', conversationUuid: 'c-1', projectId: '00000009-0000-4000-8001-000000000000' }));
     await screen.findByTestId('run-finished-message');
     expect(screen.queryByText(/secret prompt text/)).toBeNull();
   });

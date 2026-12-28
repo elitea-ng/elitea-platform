@@ -5,7 +5,7 @@
 //! ```text
 //! ELITEA_HANDOFF_LIVE_URL=http://127.0.0.1:39880 \
 //! ELITEA_HANDOFF_LIVE_TOKEN=elnat_… ELITEA_HANDOFF_LIVE_OTHER_TOKEN=elnat_… \
-//! ELITEA_HANDOFF_LIVE_PROJECT=1 ELITEA_HANDOFF_LIVE_SIM=/path/to/cloudturn-sim \
+//! ELITEA_HANDOFF_LIVE_PROJECT=<project guid> ELITEA_HANDOFF_LIVE_SIM=/path/to/cloudturn-sim \
 //! cargo test -p elitea-desktop --lib handoff::tests::live -- --ignored --test-threads=1
 //! ```
 //!
@@ -55,12 +55,16 @@ fn live() -> Live {
             .to_owned(),
         token: var("ELITEA_HANDOFF_LIVE_TOKEN"),
         other_token: std::env::var("ELITEA_HANDOFF_LIVE_OTHER_TOKEN").ok(),
-        project: std::env::var("ELITEA_HANDOFF_LIVE_PROJECT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(ProjectId::from_i64(1)),
+        project: var("ELITEA_HANDOFF_LIVE_PROJECT")
+            .parse()
+            .unwrap_or_else(|_| panic!("ELITEA_HANDOFF_LIVE_PROJECT must be a GUID")),
         sim: var("ELITEA_HANDOFF_LIVE_SIM"),
     }
+}
+
+/// The database schema of the project: the GUID without its dashes.
+fn schema(live: &Live) -> String {
+    format!("p_{}", live.project.to_string().replace('-', ""))
 }
 
 struct LiveCreds(String, String);
@@ -133,7 +137,7 @@ async fn conversation(live: &Live) -> String {
     .await;
     assert!(status < 300, "create conversation: {status} {body}");
     assert_eq!(body["source"], "local_work");
-    body["uuid"].as_str().unwrap().to_owned()
+    body["id"].as_str().unwrap().to_owned()
 }
 
 fn state_path(live: &Live, uuid: &str) -> String {
@@ -192,12 +196,12 @@ async fn live_harness() -> LiveHarness {
         Arc::new(LiveCreds(live.origin.clone(), live.token.clone()));
     let history = Arc::new(HistoryStore::open(app.path()).unwrap());
     let sessions = Arc::new(crate::sessions::DesktopStateStore::open(app.path()).unwrap());
-    let http = crate::net::SharedHttp::new("0.1.0");
+    let http = crate::net::SharedHttp::new(env!("CARGO_PKG_VERSION"));
     let agents = Arc::new(
         AgentHost::new(HostDeps {
             http: http.clone(),
             credentials: credentials.clone(),
-            client_version: "0.1.0".into(),
+            client_version: env!("CARGO_PKG_VERSION").into(),
             policy: policy.clone(),
             workspaces: workspaces.clone(),
             emitter: Arc::new(VecEmitter::default()),
@@ -224,7 +228,7 @@ async fn live_harness() -> LiveHarness {
             agents,
             http,
             credentials,
-            client_version: "0.1.0".into(),
+            client_version: env!("CARGO_PKG_VERSION").into(),
             workspaces,
             policy,
             history: Some(history.clone()),
@@ -715,12 +719,15 @@ async fn live_send_cloud_turn_take_back_import_and_undo() {
     let rows = sql(
         &h.live,
         &format!(
-            "SELECT meta->>'conversation_uuid', meta->>'conversation_id' FROM centry.notifications \
-             WHERE event_type = 'workspace_reclaim_requested' AND meta->>'conversation_uuid' = '{uuid}'"
+            "SELECT meta->>'conversation_id' FROM centry.notifications \
+             WHERE event_type = 'workspace_reclaim_requested' AND meta->>'conversation_id' = '{uuid}'"
         ),
     );
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0][1], uuid, "the web toast matches conversation_id");
+    assert_eq!(
+        rows.len(),
+        1,
+        "the web toast matches conversation_id: {rows:?}"
+    );
     // The env values were sent once, never stored on the desktop.
     let env_rows = sql(
         &h.live,
@@ -804,7 +811,7 @@ async fn live_send_cloud_turn_take_back_import_and_undo() {
     .await;
     assert_eq!(state["state"], "LOCAL", "{state}");
     assert!(!h.host.is_away(&uuid));
-    let owner_id: i64 = sql(
+    let owner_id: elitea_object_ids::UserId = sql(
         &h.live,
         "SELECT s.user_id FROM elitea_auth.native_sessions s ORDER BY s.user_id LIMIT 1",
     )[0][0]
@@ -961,9 +968,9 @@ async fn live_stale_epoch_erased_release_and_quota() {
     sql(
         &h.live,
         &format!(
-            "UPDATE p_{}.configuration SET data = data || '{{\"max_project_workspace_gb\": 0}}'::jsonb \
+            "UPDATE {}.configuration SET data = data || '{{\"max_project_workspace_gb\": 0}}'::jsonb \
              WHERE type = 'cloud_executor' RETURNING id",
-            h.live.project
+            schema(&h.live)
         ),
     );
     let refused = h
@@ -985,8 +992,8 @@ async fn live_stale_epoch_erased_release_and_quota() {
     sql(
         &h.live,
         &format!(
-            "UPDATE p_{}.configuration SET data = data - 'max_project_workspace_gb' WHERE type = 'cloud_executor' RETURNING id",
-            h.live.project
+            "UPDATE {}.configuration SET data = data - 'max_project_workspace_gb' WHERE type = 'cloud_executor' RETURNING id",
+            schema(&h.live)
         ),
     );
     // The desktop refuses before begin, with the quota in the caps list.

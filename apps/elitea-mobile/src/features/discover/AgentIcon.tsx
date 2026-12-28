@@ -47,7 +47,7 @@ export function AgentIcon({
   const origin = useSession((s) => s.serverOrigin);
   const uri = publicAgentIconUrl(iconPath, origin);
   const icon = useQuery({
-    queryKey: [...queryKeys.discover(projectId ?? 0), 'icon', uri ?? ''],
+    queryKey: [...queryKeys.discover(projectId), 'icon', uri ?? ''],
     enabled: uri !== null && projectId !== null,
     staleTime: Infinity,
     retry: false,

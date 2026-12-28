@@ -81,14 +81,14 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
 	resourceProject, err := parseProjectID(admission.Record.Job.ResourceProjectID)
-	if err != nil || resourceProject > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf(
 			"resource project: %w",
 			errors.New("project ID must fit the current integer schema"),
 		)
 	}
 	projectionProject, err := parseProjectID(admission.Record.Job.ProjectionProjectID)
-	if err != nil || projectionProject > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf(
 			"projection project: %w",
 			errors.New("project ID must fit the current integer schema"),
@@ -196,7 +196,7 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	if err := insertRuntimeInputBundle(
-		ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt,
+		ctx, txQueries, resourceProject, admission.Record, timing.AdmittedAt,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -209,8 +209,8 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		Generation:          int64(admission.Record.Job.Generation),
 		CommandID:           admission.Record.Job.CommandID,
 		TenantID:            admission.Record.Job.TenantID,
-		ResourceProjectID:   int32(resourceProject),
-		ProjectionProjectID: int32(projectionProject),
+		ResourceProjectID:   resourceProject,
+		ProjectionProjectID: projectionProject,
 		ActorID:             admission.Record.Job.ActorID,
 		PrincipalRef:        admission.Record.Job.ActorID,
 		CapabilityVersion:   r.policy.CapabilityVersion,
@@ -222,7 +222,7 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		AdmittedAt:          timestamp(timing.AdmittedAt),
 		// The resolved toolkit (type and id from the project's elitea_tools
 		// row, never from the call's arguments) when it is a memory toolkit.
-		MemoryToolkitIds:       memoryToolkits,
+		MemoryToolkitIds:       objectids.PGs(memoryToolkits),
 		AttributionExecutionID: admission.AttributionExecutionID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -288,7 +288,7 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		parentExecutionID = admission.CodeParent.Admission.Job.ExecutionID
 	}
 	securityContext, err := admitChildExecutionProfile(ctx, tx, pgxRows(tx), r.policy.CredentialProfile,
-		admissionPin{executionID: admission.Record.Outbox.ExecutionID}, recordFacts(admission.Record, timing.AdmittedAt, 0), parentExecutionID)
+		admissionPin{executionID: admission.Record.Outbox.ExecutionID}, recordFacts(admission.Record, timing.AdmittedAt, objectids.ApplicationVersionID{}), parentExecutionID)
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -398,7 +398,7 @@ var _ toolkitcalltoolapp.AtomicAdmissionStore = (*ToolkitCallToolJobsRepository)
 // execution was given it: a child never reaches a memory store its parent's
 // run was not given. Read in the admission's transaction, after the parent is
 // locked.
-func callToolChildMemoryToolkits(ctx context.Context, tx pgx.Tx, admission toolkitcalltoolapp.Admission) ([]int64, error) {
+func callToolChildMemoryToolkits(ctx context.Context, tx pgx.Tx, admission toolkitcalltoolapp.Admission) ([]objectids.ToolkitID, error) {
 	own := callToolMemoryToolkits(admission.Binding)
 	if admission.CodeParent == nil || len(own) == 0 {
 		return own, nil
@@ -413,16 +413,16 @@ SELECT EXISTS (
 		return nil, fmt.Errorf("read the parent run's memory toolkits: %w", err)
 	}
 	if !allowed {
-		return []int64{}, nil
+		return []objectids.ToolkitID{}, nil
 	}
 	return own, nil
 }
 
 // callToolMemoryToolkits is the memory toolkit a tool call's resolved
 // toolkit names: itself when its type is `memory`, else none.
-func callToolMemoryToolkits(binding executiondomain.ToolkitCallToolBinding) []int64 {
-	if binding.ToolkitType == "memory" && binding.ToolkitID > 0 {
-		return []int64{binding.ToolkitID.Int64()}
+func callToolMemoryToolkits(binding executiondomain.ToolkitCallToolBinding) []objectids.ToolkitID {
+	if binding.ToolkitType == "memory" && binding.ToolkitID.Valid() {
+		return []objectids.ToolkitID{binding.ToolkitID}
 	}
-	return []int64{}
+	return []objectids.ToolkitID{}
 }

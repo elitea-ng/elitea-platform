@@ -45,9 +45,9 @@ import { ProjectGroup } from "./projectGroup.zod";
 
 export const ProjectWithGroups = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
-    owner_id: zod.int(),
+    owner_id: zod.uuid(),
     plugins: zod.array(zod.string()),
     keycloak_groups: zod.record(zod.string(), zod.unknown()),
     create_success: zod.boolean(),

@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/webpush"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -39,7 +40,7 @@ type PushConfigSource interface {
 // PushSubscriptionStore stores subscriptions (repos.WebPushRepository).
 type PushSubscriptionStore interface {
 	SaveSubscription(ctx context.Context, subscription repos.PushSubscription) (string, bool, error)
-	DeleteSubscription(ctx context.Context, userID int64, endpoint string) error
+	DeleteSubscription(ctx context.Context, userID objectids.UserID, endpoint string) error
 }
 
 // PushEndpointValidator refuses an endpoint Main must not send to (the

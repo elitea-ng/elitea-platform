@@ -46,7 +46,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
 function marker(stem: string): string {
@@ -91,7 +91,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.goto(`${BASE_URL}/app/agents/all/${agentId}`);
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 60_000 },
   );
@@ -231,7 +231,7 @@ test('a delegated sub-agent is given the task and not the parent’s chat histor
     // direction the agent page's own picker sends.
     const attached = await page.request.patch(
       `${API_BASE}/elitea_core/application_relation/prompt_lib/${projectId}/${child.id}/${child.versionId}`,
-      { data: { application_id: Number(parent.id), version_id: Number(parent.versionId), has_relation: true } },
+      { data: { application_id: parent.id, version_id: parent.versionId, has_relation: true } },
     );
     expect(attached.status(), `the child must attach: ${(await attached.text()).slice(0, 300)}`).toBeLessThan(300);
 

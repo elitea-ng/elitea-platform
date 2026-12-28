@@ -223,10 +223,10 @@ func D(db DB) { db.Exec("INSERT INTO centry.notifications (user_id, event_type) 
 
 func TestEventTypeSlot(t *testing.T) {
 	cases := map[string]string{
-		"INSERT INTO centry.notifications (uuid, is_seen, user_id, meta, event_type, created_at) VALUES ($1::uuid, FALSE, $2, jsonb_build_object('a', 1), $5, now())": "$5",
-		"INSERT INTO centry.notifications (uuid, event_type) SELECT gen_random_uuid(), $4 FROM unnest($1::bigint[]) AS s(x)":                                          "$4",
-		"INSERT INTO centry.notifications (\n  uuid,\n  event_type\n) VALUES (\n  $1, 'index_data_changed'\n) ON CONFLICT (uuid) DO NOTHING":                          "'index_data_changed'",
-		"INSERT INTO centry.notifications (event_type, meta) VALUES ($3::text, '{\"a\": \"b, c\"}')":                                                                  "$3",
+		"INSERT INTO centry.notifications (id, is_seen, user_id, meta, event_type, created_at) VALUES ($1::uuid, FALSE, $2, jsonb_build_object('a', 1), $5, now())": "$5",
+		"INSERT INTO centry.notifications (id, event_type) SELECT gen_random_uuid(), $4 FROM unnest($1::bigint[]) AS s(x)":                                          "$4",
+		"INSERT INTO centry.notifications (\n  uuid,\n  event_type\n) VALUES (\n  $1, 'index_data_changed'\n) ON CONFLICT (uuid) DO NOTHING":                        "'index_data_changed'",
+		"INSERT INTO centry.notifications (event_type, meta) VALUES ($3::text, '{\"a\": \"b, c\"}')":                                                                "$3",
 	}
 	for sql, want := range cases {
 		got, err := eventTypeSlot(sql)

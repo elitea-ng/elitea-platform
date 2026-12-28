@@ -1,5 +1,5 @@
 /**
- * The Admin › Tasks table.
+ * The Console › Tasks table.
  *
  * Column set from the reference (`admin_ui`'s `TasksTable.jsx:28-53`): Task,
  * Task ID, User, Started, Status, actions — plus Kind and Finished, which the
@@ -11,19 +11,12 @@
  */
 import type { ReactNode } from 'react';
 
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { IdText } from '@/shared/ui/IdText';
+import { DataTable, RowActions, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import type { AdminTaskRow } from './api/adminTasksApi';
 
@@ -36,15 +29,15 @@ export interface AdminTasksTableProps {
 }
 
 /**
- * The chip colour for a status.
+ * The chip tone for a status.
  *
  * The three sources use three vocabularies (the runtime plane's upper-case
  * states, the scheduler's, and the evaluation lower-case ones), so this maps
- * them all rather than one. An unmapped status renders as `default` — visible
+ * them all rather than one. An unmapped status renders as `neutral` — visible
  * and uncoloured, which is the honest answer for a state this page has not been
  * taught about, and better than colouring it green by accident.
  */
-function statusColour(status: string): 'default' | 'success' | 'error' | 'warning' {
+function statusTone(status: string): StatusTone {
   switch (status) {
     case 'RUNNING':
     case 'CLAIMED':
@@ -54,84 +47,96 @@ function statusColour(status: string): 'default' | 'success' | 'error' | 'warnin
       return 'success';
     case 'FAILED':
     case 'errored':
-      return 'error';
+      return 'danger';
     case 'CANCELLING':
     case 'CANCELLED':
     case 'cancelled':
       return 'warning';
     default:
-      return 'default';
+      return 'neutral';
   }
 }
 
 /** An absent timestamp renders as a dash, never as an empty cell. */
-function formatMoment(value: string | null): string {
-  if (value === null || value === '') return '—';
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+function moment(value: string | null): string {
+  return formatDateTime(value) || '—';
+}
+
+const taskKey = (row: AdminTaskRow): string => `${row.kind}:${row.task_id}`;
+
+function columns(props: AdminTasksTableProps): GridTableColumn<AdminTaskRow>[] {
+  return [
+    { field: 'name', label: t('pages.admin.tasks.column.name', 'Task'), width: 'minmax(9rem, 1.2fr)' },
+    { field: 'kind', label: t('pages.admin.tasks.column.kind', 'Kind'), width: '8rem' },
+    {
+      field: 'task_id',
+      label: t('pages.admin.tasks.column.taskId', 'Task ID'),
+      width: 'minmax(9rem, 1fr)',
+      hideBelow: 1000,
+      render: (row) => <IdText id={row.task_id} short copy />,
+    },
+    {
+      field: 'user',
+      label: t('pages.admin.tasks.column.user', 'User'),
+      width: 'minmax(7rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => (row.user === '' ? '\u2014' : row.user),
+    },
+    {
+      field: 'started_at',
+      label: t('pages.admin.tasks.column.started', 'Started'),
+      width: '11rem',
+      render: (row) => moment(row.started_at),
+    },
+    {
+      field: 'finished_at',
+      label: t('pages.admin.tasks.column.finished', 'Finished'),
+      width: '11rem',
+      hideBelow: 1100,
+      render: (row) => moment(row.finished_at),
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.tasks.column.status', 'Status'),
+      width: '9rem',
+      render: (row) => <StatusChip variant="chip" tone={statusTone(row.status)} label={row.status} />,
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.tasks.column.actions', 'Actions'),
+      width: '5rem',
+      align: 'right',
+      // Rendered only where the server says the cancel would be accepted — see
+      // this file's header, and the `cancellable` flag the listing computes per row.
+      render: (row) =>
+        row.cancellable ? (
+          <RowActions
+            rowName={row.task_id}
+            actions={[
+              {
+                kind: 'custom',
+                label: t('pages.admin.tasks.stop', 'Stop job'),
+                icon: <StopCircleOutlinedIcon fontSize="small" />,
+                disabled: props.cancelDisabled === true || props.isCancelling,
+                onClick: () => props.onCancel(row),
+              },
+            ]}
+          />
+        ) : null,
+    },
+  ];
 }
 
 export function AdminTasksTable(props: AdminTasksTableProps): ReactNode {
-  if (props.rows.length === 0) {
-    return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-tasks-empty">
-        {t('pages.admin.tasks.empty', 'No background jobs match these filters.')}
-      </Typography>
-    );
-  }
-
   return (
-    <TableContainer component="section" tabIndex={0} aria-label={t('pages.admin.tasks.tableLabel', 'Background jobs')}>
-      <Table size="small" aria-label={t('pages.admin.tasks.tableLabel', 'Background jobs')}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.tasks.column.name', 'Task')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.kind', 'Kind')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.taskId', 'Task ID')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.user', 'User')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.started', 'Started')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.finished', 'Finished')}</TableCell>
-            <TableCell>{t('pages.admin.tasks.column.status', 'Status')}</TableCell>
-            <TableCell align="right">{t('pages.admin.tasks.column.actions', 'Actions')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {props.rows.map((row) => (
-            <TableRow key={`${row.kind}:${row.task_id}`} data-testid={`admin-task-${row.task_id}`}>
-              <TableCell>{row.name}</TableCell>
-              <TableCell>{row.kind}</TableCell>
-              <TableCell>{row.task_id}</TableCell>
-              <TableCell>{row.user === '' ? '\u2014' : row.user}</TableCell>
-              <TableCell>{formatMoment(row.started_at)}</TableCell>
-              <TableCell>{formatMoment(row.finished_at)}</TableCell>
-              <TableCell>
-                <Chip size="small" label={row.status} color={statusColour(row.status)} />
-              </TableCell>
-              <TableCell align="right">
-                {/* Rendered only where the server says the cancel would be
-                    accepted — see this file's header, and the `cancellable`
-                    flag the listing computes per row. */}
-                {row.cancellable && (
-                  <Tooltip title={t('pages.admin.tasks.stop', 'Stop job')}>
-                    <span>
-                      <IconButton
-                        size="small"
-                        color="tertiary"
-                        disabled={props.cancelDisabled === true || props.isCancelling}
-                        aria-label={`Stop ${row.task_id}`}
-                        onClick={() => props.onCancel(row)}
-                      >
-                        <StopCircleOutlinedIcon fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.tasks.tableLabel', 'Background jobs')}
+      columns={columns(props)}
+      rows={props.rows}
+      getRowKey={taskKey}
+      getRowTestId={(row) => `admin-task-${row.task_id}`}
+      emptyMessage={t('pages.admin.tasks.empty', 'No background jobs match these filters.')}
+      data-testid="admin-tasks-table"
+    />
   );
 }
-

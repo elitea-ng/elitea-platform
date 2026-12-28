@@ -54,7 +54,7 @@ export const PersonalTokenRefusal = zod
           "Why the token was refused; the 403 of the operation lists the codes.\n",
         ),
       project_id: zod
-        .int()
+        .uuid()
         .optional()
         .describe(
           "`token_mint_wider_than_caller` only: the project the calling credential is bound to.\n",

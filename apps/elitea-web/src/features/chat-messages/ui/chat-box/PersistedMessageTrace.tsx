@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
+import { hasId } from '@elitea/client-core/ids';
 import { useGetMessageTrace, useListMessageTraces } from '@/shared/api/generated/chat/chat';
 import type { MessageTraceStep, MessageTraceStepDetail } from '@/shared/api/generated/model';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
@@ -9,14 +10,14 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { t } from '@/shared/i18n';
 import { CodeDebugTraceArtifact } from '@/shared/ui/CodeDebugArtifact';
 import { calmPlainPreSx } from './CalmActivity.styles';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const LazyToolModal = lazy(() => import('../ToolModal').then((module) => ({ default: module.ToolModal })));
 
 interface TraceReference {
   readonly projectId: string;
   readonly conversationId: string;
-  readonly messageGroupId: number;
+  readonly messageGroupId: string;
   readonly steps: readonly MessageTraceStep[];
   readonly failed: boolean;
 }
@@ -24,7 +25,7 @@ interface TraceReference {
 function readReference(value: unknown): TraceReference | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const row = value as Partial<TraceReference>;
-  if (typeof row.projectId !== 'string' || typeof row.conversationId !== 'string' || !Number.isSafeInteger(row.messageGroupId) || !Array.isArray(row.steps)) return undefined;
+  if (typeof row.projectId !== 'string' || typeof row.conversationId !== 'string' || !hasId(row.messageGroupId) || !Array.isArray(row.steps)) return undefined;
   return row as TraceReference;
 }
 
@@ -213,7 +214,7 @@ function stepTitle(step: MessageTraceStep): string {
  */
 function TracePanel({ reference }: { readonly reference: TraceReference }): ReactNode {
   const [selected, setSelected] = useState<MessageTraceStep>();
-  const summary = useListMessageTraces(reference.projectId, wireId(reference.conversationId), { message_group_ids: String(reference.messageGroupId) }, { query: { enabled: false } });
+  const summary = useListMessageTraces(reference.projectId, reference.conversationId, { message_group_ids: String(reference.messageGroupId) }, { query: { enabled: false } });
   const listing = summary.data?.data as { rows?: MessageTraceStep[] } | undefined;
   const steps = listing?.rows ?? reference.steps;
   const only = steps.length === 1 ? steps[0] : undefined;

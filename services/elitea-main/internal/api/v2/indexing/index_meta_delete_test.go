@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -53,8 +54,8 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 			user auth.User,
 			mode, projectID string,
 		) (auth.PermissionResolution, error) {
-			if user.UserID != "11" || mode != auth.PermissionModeDefault ||
-				projectID != "7" {
+			if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault ||
+				projectID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf(
 					"user=%+v mode=%q project=%q",
 					user,
@@ -63,7 +64,7 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 				)
 			}
 			return auth.PermissionResolution{
-				UserID: 11,
+				UserID: objectids.UserIDFromTestNumber(11),
 				Permissions: []string{
 					handler.CurrentIndexMetaDeletePermission,
 				},
@@ -74,14 +75,14 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 	route.ServeHTTP(
 		response,
 		currentIndexMetaDeleteRequest(
-			"/api/v2/elitea_core/index_meta/prompt_lib/007/009/meta-1",
+			"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/meta-1",
 		),
 	)
 	if response.Code != http.StatusOK ||
 		response.Body.String() != "{\"ok\":true}\n" ||
 		deleter.calls != 1 ||
 		deleter.request != (indexmetaapp.DeleteRequest{
-			ProjectID: 7, ActorUserID: 11, ToolkitID: 9,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 			IndexMetaID: "meta-1",
 		}) {
 		t.Fatalf(
@@ -133,19 +134,19 @@ func TestCurrentIndexMetaDeleteRouteAuthorizesBeforeDelete(t *testing.T) {
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID:      11,
+						UserID:      objectids.UserIDFromTestNumber(11),
 						Permissions: test.permissions,
 					}, nil
 				}),
 			)
 			request := currentIndexMetaDeleteRequest(
-				"/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+				"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/meta-1",
 			)
 			request.RemoteAddr = test.remote
 			if test.forged {
 				// The retired edge projection, and no session (#1359).
 				request.Header.Del("Cookie")
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -167,8 +168,13 @@ func TestCurrentIndexMetaDeleteRouteAuthorizesBeforeDelete(t *testing.T) {
 	}
 }
 
-func TestCurrentIndexMetaDeleteRouteMatchesWerkzeugIntegerEdges(t *testing.T) {
-	hugePythonInteger := strings.Repeat("9", 4_301)
+func TestCurrentIndexMetaDeleteRouteReadsOnlyCanonicalGUIDs(t *testing.T) {
+	const (
+		project = "00000000-0000-0000-0000-000000000007"
+		toolkit = "00000000-0000-0000-0000-000000000009"
+		nilGUID = "00000000-0000-0000-0000-000000000000"
+	)
+	hugeNumber := strings.Repeat("9", 4_301)
 	for name, test := range map[string]struct {
 		project string
 		toolkit string
@@ -176,37 +182,57 @@ func TestCurrentIndexMetaDeleteRouteMatchesWerkzeugIntegerEdges(t *testing.T) {
 		want    int
 		calls   int
 	}{
-		"leading zero": {
-			project: "0007", toolkit: "0009",
+		"canonical GUIDs": {
+			project: project, toolkit: toolkit,
 			want: http.StatusOK, calls: 1,
 		},
-		"unicode decimal": {
-			project: "٧", toolkit: "९",
-			want: http.StatusOK, calls: 1,
-		},
-		"zero project is denied before lookup": {
-			project: "0", toolkit: "9",
-			want: http.StatusForbidden,
-		},
-		"zero toolkit reaches current validation": {
-			project: "7", toolkit: "0",
-			want: http.StatusBadRequest,
-		},
-		"negative is not a Werkzeug int route": {
-			project: "-7", toolkit: "9",
-			want: http.StatusNotFound,
-		},
-		"nonnumeric is not a Werkzeug int route": {
-			project: "seven", toolkit: "9",
-			want: http.StatusNotFound,
-		},
-		"above current integer schema is validation": {
-			project: "2147483648", toolkit: "9",
+		"the application refuses the request": {
+			project: project, toolkit: toolkit,
 			err:  indexmetaapp.ErrInvalidCurrentIndexMetaRequest,
 			want: http.StatusBadRequest, calls: 1,
 		},
-		"python decimal conversion limit is not a route": {
-			project: hugePythonInteger, toolkit: "9",
+		"a number is not a project": {
+			project: "7", toolkit: toolkit,
+			want: http.StatusNotFound,
+		},
+		"a number is not a toolkit": {
+			project: project, toolkit: "9",
+			want: http.StatusNotFound,
+		},
+		"leading zeros are not a GUID": {
+			project: "0007", toolkit: "0009",
+			want: http.StatusNotFound,
+		},
+		"unicode decimals are not a GUID": {
+			project: "٧", toolkit: "९",
+			want: http.StatusNotFound,
+		},
+		"the nil project GUID": {
+			project: nilGUID, toolkit: toolkit,
+			want: http.StatusNotFound,
+		},
+		"the nil toolkit GUID": {
+			project: project, toolkit: nilGUID,
+			want: http.StatusNotFound,
+		},
+		"an upper-case project GUID": {
+			project: "00000000-0000-0000-0000-00000000000A", toolkit: toolkit,
+			want: http.StatusNotFound,
+		},
+		"an upper-case toolkit GUID": {
+			project: project, toolkit: "00000000-0000-0000-0000-00000000000B",
+			want: http.StatusNotFound,
+		},
+		"negative is not a GUID": {
+			project: "-7", toolkit: toolkit,
+			want: http.StatusNotFound,
+		},
+		"nonnumeric is not a GUID": {
+			project: "seven", toolkit: toolkit,
+			want: http.StatusNotFound,
+		},
+		"a huge number is not a GUID": {
+			project: hugeNumber, toolkit: toolkit,
 			want: http.StatusNotFound,
 		},
 	} {
@@ -222,7 +248,7 @@ func TestCurrentIndexMetaDeleteRouteMatchesWerkzeugIntegerEdges(t *testing.T) {
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID: 11,
+						UserID: objectids.UserIDFromTestNumber(11),
 						Permissions: []string{
 							handler.CurrentIndexMetaDeletePermission,
 						},
@@ -272,16 +298,16 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 		"index storage validation": {
 			err:       indexmetaapp.ErrCurrentIndexMetaTargetMissing,
 			want:      http.StatusBadRequest,
-			wantError: "Index storage is not available for toolkit 9",
+			wantError: "Index storage is not available for toolkit 00000000-0000-0000-0000-000000000009",
 		},
 		"cleanup toolkit disappears": {
 			err: &indexmetaapp.ScheduleToolkitMissingError{
-				ProjectID: 7,
-				ToolkitID: 9,
+				ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				IndexName: "Docs",
 			},
 			want:      http.StatusNotFound,
-			wantError: "Toolkit 9 not found (project_id=7, index_name='Docs')",
+			wantError: "Toolkit 00000000-0000-0000-0000-000000000009 not found (project_id=00000000-0000-0000-0000-000000000007, index_name='Docs')",
 		},
 		"index storage failure": {
 			err:       indexmetaapp.ErrCurrentIndexMetaUnavailable,
@@ -290,12 +316,12 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 		},
 		"schedule failure intentionally redacts current raw exception": {
 			err: &indexmetaapp.ScheduleCleanupError{
-				ProjectID: 7,
-				ToolkitID: 9,
+				ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ToolkitID: objectids.ToolkitIDFromTestNumber(9),
 				IndexName: "Docs",
 			},
 			want: http.StatusBadRequest,
-			wantError: "Error during index deletion (Toolkit 9project_id=7, index_name='Docs') " +
+			wantError: "Error during index deletion (Toolkit 00000000-0000-0000-0000-000000000009, project_id=00000000-0000-0000-0000-000000000007, index_name='Docs') " +
 				"current index metadata schedule cleanup failed",
 		},
 	} {
@@ -311,7 +337,7 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 					string,
 				) (auth.PermissionResolution, error) {
 					return auth.PermissionResolution{
-						UserID: 11,
+						UserID: objectids.UserIDFromTestNumber(11),
 						Permissions: []string{
 							handler.CurrentIndexMetaDeletePermission,
 						},
@@ -322,7 +348,7 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 			route.ServeHTTP(
 				response,
 				currentIndexMetaDeleteRequest(
-					"/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+					"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/meta-1",
 				),
 			)
 			var body struct {
@@ -347,7 +373,7 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 
 func currentIndexMetaDeleteRequest(path string) *http.Request {
 	request := httptest.NewRequest(http.MethodDelete, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -365,7 +391,7 @@ func newCurrentIndexMetaDeleteRoute(
 				_ context.Context,
 				user auth.User,
 			) (auth.User, error) {
-				if user.ID != "11" {
+				if user.ID != "00000000-0000-0000-0000-000000000011" {
 					return auth.User{}, errors.New("unexpected user")
 				}
 				return user, nil

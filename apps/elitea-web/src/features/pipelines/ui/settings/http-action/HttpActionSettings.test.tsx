@@ -27,7 +27,7 @@ describe('HttpActionSettings', () => {
   it('calls listHttpActionRuleNames (names & enabled only) and warns when selected rule is disabled', async () => {
     let requestedUrl = '';
     server.use(
-      http.get(`${BASE}/httpactions/prompt_lib/42/rule-names`, ({ request }) => {
+      http.get(`${BASE}/httpactions/prompt_lib/00000042-0000-4000-8001-000000000000/rule-names`, ({ request }) => {
         requestedUrl = request.url;
         return HttpResponse.json({
           items: [
@@ -65,21 +65,21 @@ describe('HttpActionSettings', () => {
       <FlowEditorContext.Provider value={ctx}>
         <HttpActionSettings node={node} disabled={false} change={vi.fn()} remove={vi.fn()} />
       </FlowEditorContext.Provider>,
-      '42',
+      '00000042-0000-4000-8001-000000000000',
     );
 
     expect(await screen.findByTestId('pipelines-http-action-settings')).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText(/currently disabled in project settings/i)).toBeTruthy();
     });
-    expect(requestedUrl).toContain('/httpactions/prompt_lib/42/rule-names');
+    expect(requestedUrl).toContain('/httpactions/prompt_lib/00000042-0000-4000-8001-000000000000/rule-names');
     expect(screen.queryByLabelText(/url|origin|credential|secret/i)).toBeNull();
   });
 
   it('keeps newly added path, query, and header rows visible and emits request bindings on edit', async () => {
     const user = userEvent.setup();
     server.use(
-      http.get(`${BASE}/httpactions/prompt_lib/42/rule-names`, () =>
+      http.get(`${BASE}/httpactions/prompt_lib/00000042-0000-4000-8001-000000000000/rule-names`, () =>
         HttpResponse.json({ items: [{ name: 'fx_reference.rates', enabled: true }] }),
       ),
     );
@@ -124,7 +124,7 @@ describe('HttpActionSettings', () => {
       );
     }
 
-    renderWithRouterAndProject(<Harness />, '42');
+    renderWithRouterAndProject(<Harness />, '00000042-0000-4000-8001-000000000000');
 
     expect(await screen.findByTestId('pipelines-http-action-settings')).toBeTruthy();
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -15,16 +16,16 @@ func TestCurrentApplicationRegenerationReusesResponseWithFreshGeneration(t *test
 		regenerationTarget: CurrentRegenerationTarget{
 			Kind:                CurrentRegenerationApplication,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "authoritative original question",
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[{
@@ -62,7 +63,7 @@ func TestCurrentApplicationRegenerationReusesResponseWithFreshGeneration(t *test
 		turn.Kind != CurrentRegenerationApplication || turn.QuestionID != request.QuestionID ||
 		turn.ResponseMessageID != request.ResponseMessageID ||
 		turn.ExecutionGeneration != request.RegenerationID ||
-		turn.ApplicationID != 31 || turn.ApplicationVersionID != 41 {
+		turn.ApplicationID != objectids.ApplicationIDFromTestNumber(31) || turn.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) {
 		t.Fatalf("admission=%+v turn=%+v", admission, turn)
 	}
 	if !admission.Input.IsRegenerate || admission.Input.GetExecutionGeneration() != request.RegenerationID ||
@@ -76,7 +77,7 @@ func TestCurrentRegenerationRejectsBrowserIdentityDriftBeforeAdmission(t *testin
 	resolver := &currentApplicationResolverStub{regenerationTarget: CurrentRegenerationTarget{
 		Kind:                CurrentRegenerationAdhoc,
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:           "original",
 	}}
@@ -100,12 +101,12 @@ func TestCurrentRegenerationRejectsBrowserIdentityDriftBeforeAdmission(t *testin
 
 func validCurrentRegenerationRequest() CurrentRegenerationRequest {
 	return CurrentRegenerationRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:       "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:             "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		ResponseMessageID:      "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		RegenerationID:         "9fba0a08-5049-42bb-9019-c2f3df686010",
-		RequestedParticipantID: 21,
+		RequestedParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:            json.RawMessage(`{}`),
 	}
 }
@@ -123,16 +124,16 @@ func TestCurrentApplicationRegenerationRunsFromTheEditedQuestion(t *testing.T) {
 		regenerationTarget: CurrentRegenerationTarget{
 			Kind:                CurrentRegenerationApplication,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "authoritative original question",
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),
@@ -178,16 +179,16 @@ func TestCurrentApplicationRegenerationWithoutAnEditRunsFromTheStoredQuestion(t 
 		regenerationTarget: CurrentRegenerationTarget{
 			Kind:                CurrentRegenerationApplication,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "authoritative original question",
 		},
 		target: CurrentApplicationTarget{
-			ApplicationID: 31, ApplicationVersionID: 41,
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise",
-  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
 			ChatHistory: json.RawMessage(`[]`),

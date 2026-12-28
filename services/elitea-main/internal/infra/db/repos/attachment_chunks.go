@@ -40,7 +40,7 @@ func NewAttachmentChunksRepository(pool *pgxpool.Pool) (*AttachmentChunksReposit
 // being counted twice — see the migration's own doc comment.
 func (r *AttachmentChunksRepository) UpsertChunk(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
 	if err := r.queries.UpsertAttachmentChunk(ctx, sqlcgen.UpsertAttachmentChunkParams{
-		ProjectID:      projectID.Int64(),
+		ProjectID:      projectID,
 		ConversationID: conversationID,
 		FileID:         fileID,
 		ChunkIndex:     chunkIndex,
@@ -58,7 +58,7 @@ func (r *AttachmentChunksRepository) UpsertChunk(ctx context.Context, projectID 
 // far for (projectID, conversationID, fileID).
 func (r *AttachmentChunksRepository) CountChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) (int64, error) {
 	n, err := r.queries.CountAttachmentChunks(ctx, sqlcgen.CountAttachmentChunksParams{
-		ProjectID:      projectID.Int64(),
+		ProjectID:      projectID,
 		ConversationID: conversationID,
 		FileID:         fileID,
 	})
@@ -73,7 +73,7 @@ func (r *AttachmentChunksRepository) CountChunks(ctx context.Context, projectID 
 // into the original byte stream.
 func (r *AttachmentChunksRepository) ListChunksOrdered(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) ([]AttachmentChunk, error) {
 	rows, err := r.queries.ListAttachmentChunksOrdered(ctx, sqlcgen.ListAttachmentChunksOrderedParams{
-		ProjectID:      projectID.Int64(),
+		ProjectID:      projectID,
 		ConversationID: conversationID,
 		FileID:         fileID,
 	})
@@ -94,7 +94,7 @@ func (r *AttachmentChunksRepository) ListChunksOrdered(ctx context.Context, proj
 // re-merge idempotently, overwriting the same destination object).
 func (r *AttachmentChunksRepository) DeleteChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) error {
 	if _, err := r.queries.DeleteAttachmentChunks(ctx, sqlcgen.DeleteAttachmentChunksParams{
-		ProjectID:      projectID.Int64(),
+		ProjectID:      projectID,
 		ConversationID: conversationID,
 		FileID:         fileID,
 	}); err != nil {

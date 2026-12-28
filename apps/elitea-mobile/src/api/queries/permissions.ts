@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -15,7 +16,7 @@ import type { ObjectId } from '@/api/ids';
 export const CHAT_ARCHIVE_PERMISSION = 'models.chat.conversation.edit';
 
 export async function fetchProjectPermissions(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<string[]> {
-  const list = await unwrap(client.GET('/auth/permissions/prompt_lib/{project_id}', { params: { path: { project_id: String(projectId) } }, signal }));
+  const list = await unwrap(client.GET('/auth/permissions/prompt_lib/{project_id}', { params: { path: { project_id: projectId } }, signal }));
   if (!Array.isArray(list)) return [];
   return list.filter((entry) => entry?.enabled === true && typeof entry.name === 'string').map((entry) => entry.name as string);
 }
@@ -28,11 +29,11 @@ export async function fetchProjectPermissions(projectId: ObjectId, client: ApiCl
 export function useHasProjectPermission(projectId: ObjectId | null, permission: string, enabled = true): boolean {
   const on = enabled && projectId !== null;
   const query = useQuery({
-    queryKey: queryKeys.permissions(projectId ?? 0),
+    queryKey: queryKeys.permissions(projectId),
     enabled: on,
     retry: false,
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => fetchProjectPermissions(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchProjectPermissions(requireId(projectId), sessionApiClient(), signal),
   });
   return on && Array.isArray(query.data) && query.data.includes(permission);
 }

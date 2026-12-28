@@ -33,7 +33,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -60,7 +59,7 @@ func WithGovernedRuns(service *runmandate.Service) Option {
 }
 
 // attachedMandate reads the mandate attached to one row of table.
-func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id int64) (string, error) {
+func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id objectids.ObjectID) (string, error) {
 	var mandateID *string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT mandate_id FROM %s.%s WHERE id = $1`, schema, table), id).Scan(&mandateID); err != nil {
@@ -81,7 +80,7 @@ func scheduleTarget(projectID objectids.ProjectID, schedule scheduleRow) runmand
 	input := runmandate.ScheduleInput(schedule.TargetKind, schedule.UserInput, schedule.Target.prompt())
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: projectID,
-		ResourceID: strconv.FormatInt(schedule.ID, 10), ApplicationVersionID: schedule.VersionID,
+		ResourceID: schedule.ID.String(), ApplicationVersionID: schedule.VersionID,
 		Cron: schedule.Cron, Input: &input,
 	}
 }
@@ -139,7 +138,7 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) runmandate.Target {
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID,
-		ResourceID: strconv.FormatInt(trigger.ID, 10), ApplicationVersionID: trigger.VersionID,
+		ResourceID: trigger.WebhookID, ApplicationVersionID: trigger.VersionID,
 	}
 }
 
@@ -147,15 +146,10 @@ func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) run
 // the response is written.
 func (h *Handler) triggerAuthority(
 	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow,
-	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
+	record func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string),
 ) (runmandate.Admitted, bool) {
-	mandateID, err := h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
-	if err != nil {
-		h.log().Error("pipelinetriggers: read the trigger mandate", "err", err)
-		record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be read")
-		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-		return runmandate.Admitted{}, false
-	}
+	// A webhook holds its mandate on its own row, already read.
+	mandateID := trigger.MandateID
 	target := triggerMandateTarget(projectID, trigger)
 	admitted, err := h.governed.AdmitUnattended(r.Context(), mandateID, target)
 	if err != nil {
@@ -177,9 +171,10 @@ func (h *Handler) triggerAuthority(
 		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
+	caller := "inbound_webhook:" + trigger.WebhookID
 	admitted.Authority.Caller = securitycontext.Caller{
 		AuthenticationSource: "pipeline_trigger." + trigger.AuthMode,
-		CallingApplicationID: "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10),
+		CallingApplicationID: caller,
 	}
 	return admitted, true
 }

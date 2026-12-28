@@ -19,23 +19,23 @@ beforeEach(() => {
 
 describe('createWikiVersionStorage', () => {
   it('gives back the wiki id it was given', () => {
-    const storage = createWikiVersionStorage(7, 42);
+    const storage = createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(storage.load()).toBeNull();
     storage.save('acme--notes-service--dev');
-    expect(createWikiVersionStorage(7, 42).load()).toBe('acme--notes-service--dev');
+    expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBe('acme--notes-service--dev');
   });
 
   it('keeps one choice per (project, toolkit)', () => {
-    createWikiVersionStorage(7, 42).save('a--b--main');
-    createWikiVersionStorage(7, 43).save('c--d--main');
-    createWikiVersionStorage(8, 42).save('e--f--main');
-    expect(createWikiVersionStorage(7, 42).load()).toBe('a--b--main');
-    expect(createWikiVersionStorage(7, 43).load()).toBe('c--d--main');
-    expect(createWikiVersionStorage(8, 42).load()).toBe('e--f--main');
+    createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save('a--b--main');
+    createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000043-0000-4000-8001-000000000000').save('c--d--main');
+    createWikiVersionStorage('00000008-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save('e--f--main');
+    expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBe('a--b--main');
+    expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000043-0000-4000-8001-000000000000').load()).toBe('c--d--main');
+    expect(createWikiVersionStorage('00000008-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBe('e--f--main');
   });
 
   it('forgets a choice when it is cleared', () => {
-    const storage = createWikiVersionStorage(7, 42);
+    const storage = createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     storage.save('a--b--main');
     storage.clear();
     expect(storage.load()).toBeNull();
@@ -48,12 +48,12 @@ describe('createWikiVersionStorage', () => {
     // (issue #22). Enumerated through the Storage API rather than Object.keys,
     // which returns [] in jsdom and would pass against a store full of
     // un-namespaced keys.
-    createWikiVersionStorage(7, 42).save('acme--notes-service--dev');
+    createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').save('acme--notes-service--dev');
     const keys = allStorageKeys();
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key.startsWith(STORAGE_NAMESPACE)).toBe(true);
 
     clearNamespace();
-    expect(createWikiVersionStorage(7, 42).load()).toBeNull();
+    expect(createWikiVersionStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()).toBeNull();
   });
 });

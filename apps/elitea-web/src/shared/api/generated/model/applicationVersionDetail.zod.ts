@@ -54,8 +54,8 @@ import { VersionVariable } from "./versionVariable.zod";
 
 export const ApplicationVersionDetail = zod
   .object({
-    id: zod.string().describe("Numeric id serialized as string."),
-    application_id: zod.string(),
+    id: zod.uuid().describe("The version's id."),
+    application_id: zod.uuid(),
     name: zod.string(),
     status: zod.string(),
     created_at: zod.iso.datetime({ offset: true }).optional(),
@@ -84,7 +84,7 @@ export const ApplicationVersionDetail = zod
     meta: zod.union([VersionMeta, zod.null()]).optional(),
     conversation_starters: ConversationStarters.optional(),
     pipeline_settings: PipelineSettings.optional(),
-    author_id: zod.string().optional(),
+    author_id: zod.uuid().optional(),
     author: Author.optional(),
     tools: zod.array(VersionToolRef).optional(),
     tags: zod.array(VersionTag).optional(),

@@ -21,11 +21,11 @@ import type { ProjectId, VersionId } from '@elitea/client-core/ids';
  */
 
 export interface CreatedAgentResult {
-  readonly id: number | string;
+  readonly id: string;
   readonly name?: string;
   readonly project_id?: ProjectId;
   readonly version_details?: {
-    readonly id?: number | string;
+    readonly id?: string;
     readonly variables?: readonly unknown[];
     readonly meta?: { readonly icon_meta?: unknown };
   };
@@ -34,12 +34,12 @@ export interface CreatedAgentResult {
 /** The chat-participant shape `onAgentCreated` builds from a freshly-created agent, matching `useAgentCreation.js:34-49`. */
 export interface CreatedAgentParticipant {
   readonly entity_meta: {
-    readonly id: number | string;
+    readonly id: string;
     readonly name: string | undefined;
     readonly project_id: ProjectId | undefined;
   };
   readonly entity_settings: {
-    readonly version_id: VersionId | string | undefined;
+    readonly version_id: VersionId | undefined;
     readonly variables: readonly unknown[];
     readonly icon_meta: unknown;
   };
@@ -52,7 +52,7 @@ export type CreatedAgentAsParticipant = CreatedAgentResult & { readonly particip
 
 export interface AddedParticipantLike {
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: number | string };
+  readonly entity_meta?: { readonly id?: string };
 }
 
 export interface UseAgentCreationParams {

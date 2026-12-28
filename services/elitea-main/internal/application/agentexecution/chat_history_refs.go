@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
@@ -95,7 +96,7 @@ type ContextViewEntry struct {
 // checked and the entries. The admission writes it with the turn; the
 // inspector reads it back. It holds no message body.
 type ContextViewRecord struct {
-	ReaderParticipantID int64
+	ReaderParticipantID objectids.ParticipantID
 	// ParticipantHistory is the participant's own `context_history` ("" when
 	// unset): it explains a since_joined the version did not ask for.
 	ParticipantHistory string
@@ -106,8 +107,8 @@ type ContextViewRecord struct {
 }
 
 // newContextViewRecord is the record of the input's view.
-func newContextViewRecord(readerParticipantID int64, participantHistory string, view ReaderView, input *runtimev1.AgentExecutionInputV1) *ContextViewRecord {
-	if input.GetContextView() == nil || readerParticipantID <= 0 {
+func newContextViewRecord(readerParticipantID objectids.ParticipantID, participantHistory string, view ReaderView, input *runtimev1.AgentExecutionInputV1) *ContextViewRecord {
+	if input.GetContextView() == nil || readerParticipantID.IsZero() {
 		return nil
 	}
 	return &ContextViewRecord{

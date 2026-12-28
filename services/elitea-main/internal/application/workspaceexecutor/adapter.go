@@ -117,7 +117,7 @@ func threadOf(handoff workspacehandoff.Handoff) workspacehandoff.Thread {
 
 // HandedOff: the conversation has a handoff row in any state but LOCAL.
 func (a *Adapter) HandedOff(ctx context.Context, claim workspaceruntime.TurnClaim) (bool, error) {
-	if claim.ConversationUUID == "" || !workspacestore.ValidUUID(claim.ConversationUUID) || claim.ProjectID <= 0 {
+	if claim.ConversationUUID == "" || !workspacestore.ValidUUID(claim.ConversationUUID) || !claim.ProjectID.Valid() {
 		return false, nil
 	}
 	handoff, ok, err := a.threads.Read(ctx, workspacehandoff.Thread{ProjectID: claim.ProjectID, ConversationUUID: claim.ConversationUUID})
@@ -130,7 +130,7 @@ func (a *Adapter) HandedOff(ctx context.Context, claim workspaceruntime.TurnClai
 // ResolveCloudTurn starts the claimed execution's cloud turn (see
 // workspaceruntime.TurnResolver).
 func (a *Adapter) ResolveCloudTurn(ctx context.Context, claim workspaceruntime.TurnClaim) (workspaceruntime.Turn, bool, error) {
-	if claim.ConversationUUID == "" || !workspacestore.ValidUUID(claim.ConversationUUID) || claim.ProjectID <= 0 {
+	if claim.ConversationUUID == "" || !workspacestore.ValidUUID(claim.ConversationUUID) || !claim.ProjectID.Valid() {
 		return workspaceruntime.Turn{}, false, nil
 	}
 	thread := workspacehandoff.Thread{ProjectID: claim.ProjectID, ConversationUUID: claim.ConversationUUID}

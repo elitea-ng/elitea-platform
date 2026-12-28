@@ -22,11 +22,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const exportPath = "/elitea_core/audit_export/administration"
+const exportPath = "/elitea_core/audit_export/console"
 
 func exportRouter(handler *eliteacore.Handler) chi.Router {
 	router := auditRouter(handler)
@@ -38,7 +39,7 @@ func exportCSV(t *testing.T, router chi.Router, query string) (*httptest.Respons
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, exportPath+"?format=csv&"+query, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: "4", UserID: "4", Email: "auditor@autotest.local"}))
+		auth.User{ID: objectids.UserIDFromTestNumber(4).String(), UserID: objectids.UserIDFromTestNumber(4).String(), Email: "auditor@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -157,16 +158,16 @@ func TestTheAgentFilterKeepsTheRowsAnAgentMade(t *testing.T) {
 	at := baseInstant.Add(2 * time.Minute)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events
-  (timestamp, user_id, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
-VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
-       ($1, 7, 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
+  (timestamp, user_guid, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
+VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
+       ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
 		t.Fatal(err)
 	}
 	router := exportRouter(eliteacore.NewHandler(pool))
 	for via, want := range map[string]string{
 		"mcp": "by the client", "assistant": "by the assistant", "any_agent": "by the assistant,by the client", "": "4+",
 	} {
-		window := "date_from=2020-01-01T00:00:00Z&sort_by=action&sort_order=asc&via=" + via
+		window := "date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&sort_by=action&sort_order=asc&via=" + via
 		var actions []string
 		for _, row := range readSpans(t, router, window).Rows {
 			actions = append(actions, row.Action)
@@ -176,20 +177,20 @@ VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccc
 		} else if via == "" && len(actions) != 5 {
 			t.Errorf("no filter lists %d rows, want 5", len(actions))
 		}
-		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2020-01-01T00:00:00Z&via="+via)
+		traces := auditGet(t, router, "/elitea_core/audit_traces/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
 		wantTraces := map[string]string{"mcp": `"total":1`, "assistant": `"total":1`, "any_agent": `"total":2`, "": `"total":4`}[via]
 		if !strings.Contains(traces.Body.String(), wantTraces) {
 			t.Errorf("via=%q traces = %s, want %s", via, traces.Body.String(), wantTraces)
 		}
 	}
 	for _, path := range []string{"audit", "audit_traces", "audit_export", "audit_heatmap", "audit_trace_heatmap"} {
-		response := auditGet(t, router, "/elitea_core/"+path+"/administration?via=robot&date_from=2020-01-01&date_to=2030-01-01")
+		response := auditGet(t, router, "/elitea_core/"+path+"/console?via=robot&date_from=2020-01-01&date_to=2030-01-01")
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "audit.via_unknown") {
 			t.Errorf("%s with an unknown via = %d %s", path, response.Code, response.Body.String())
 		}
 	}
 
-	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2020-01-01T00:00:00Z&via=mcp").Body.String()
+	body := auditGet(t, router, "/elitea_core/audit/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
 	for _, field := range []string{`"via":"mcp"`, `"mcp_client":"=Claude Code"`, `"tool":"plan_set_budget"`, `"plan_id":"plan-1"`,
 		`"approval_id":"approval-1"`, `"critical_apply":"console"`} {
 		if !strings.Contains(body, field) {

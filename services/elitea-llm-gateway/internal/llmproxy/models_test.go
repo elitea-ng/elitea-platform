@@ -122,7 +122,7 @@ func (db *fakeModelDB) Query(_ context.Context, sql string, args ...any) (modelR
 	// Match on the section the statement names, exactly as the production
 	// statement builds it, so this branch cannot drift away from the code.
 	if strings.Contains(sql, credentialSection) {
-		creds := db.credsBySchema[modelSchemaProjectOf(sql)]
+		creds := db.credsOf(modelSchemaProjectOf(sql))
 		if strings.Contains(sql, "shared = true") && !db.ignoreSharedPredicate {
 			kept := make([]fakeCredentialRow, 0, len(creds))
 			for _, c := range creds {
@@ -136,7 +136,7 @@ func (db *fakeModelDB) Query(_ context.Context, sql string, args ...any) (modelR
 	}
 	rows := db.rows
 	if db.bySchema != nil {
-		rows = db.bySchema[modelSchemaProjectOf(sql)]
+		rows = db.rowsOf(modelSchemaProjectOf(sql))
 	}
 	// Model the (section, type) join: a row whose pair the statement did not
 	// bind is not visible to the resolver. Without this the fake would return an
@@ -200,6 +200,28 @@ func filterStatements(all []string, credentials bool) []string {
 
 // modelSchemaProjectOf extracts the project id from the `FROM "p_<id>"` clause
 // of a statement, so the fake can serve per-project rows.
+// rowsOf serves the rows of one project schema. A test keys bySchema by the
+// project's GUID or, to stay short, by the number in a fixture GUID.
+func (db *fakeModelDB) rowsOf(hex string) []fakeModelRow {
+	if len(hex) == 32 {
+		guid := hex[0:8] + "-" + hex[8:12] + "-" + hex[12:16] + "-" + hex[16:20] + "-" + hex[20:]
+		if rows, ok := db.bySchema[guid]; ok {
+			return rows
+		}
+	}
+	return db.bySchema[modelTestNumber(hex)]
+}
+
+func (db *fakeModelDB) credsOf(hex string) []fakeCredentialRow {
+	if len(hex) == 32 {
+		guid := hex[0:8] + "-" + hex[8:12] + "-" + hex[12:16] + "-" + hex[16:20] + "-" + hex[20:]
+		if rows, ok := db.credsBySchema[guid]; ok {
+			return rows
+		}
+	}
+	return db.credsBySchema[modelTestNumber(hex)]
+}
+
 func modelSchemaProjectOf(sql string) string {
 	const marker = `"p_`
 	i := strings.Index(sql, marker)
@@ -212,6 +234,16 @@ func modelSchemaProjectOf(sql string) string {
 		return ""
 	}
 	return rest[:j]
+}
+
+// modelTestNumber reads the number out of the hex digits of a fixture GUID
+// (see objectids.ProjectIDFromTestNumber); the fakes key their rows by it.
+func modelTestNumber(hex string) string {
+	digits := strings.TrimLeft(hex, "0")
+	if digits == "" {
+		return "0"
+	}
+	return digits
 }
 
 // fakeModelRowsIter iterates fakeModelRow values as modelRows.
@@ -294,7 +326,7 @@ func TestModelResolver_EmptyProjectID(t *testing.T) {
 
 func TestModelResolver_NilDB(t *testing.T) {
 	r := NewModelResolver(ModelResolverConfig{DB: nil})
-	got := r.List(context.Background(), "42")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if got == nil {
 		t.Fatal("nil DB: List returned nil, want non-nil empty slice")
 	}
@@ -309,7 +341,7 @@ func TestModelResolver_ResolvesAliasAndFallbackName(t *testing.T) {
 		{title: "", data: []byte(`{"name":"claude-sonnet-4-5"}`)}, // fallback to data.name
 	}}
 	r := NewModelResolver(ModelResolverConfig{DB: db})
-	got := r.List(context.Background(), "42")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	ids := modelIDs(got)
 	want := []string{"gpt-4o-mine", "claude-sonnet-4-5"}
 	if !equalStrs(ids, want) {
@@ -334,7 +366,7 @@ func TestModelResolver_SkipsUnusableAndDedups(t *testing.T) {
 		{title: "", data: []byte(`{"name":""}`)}, // empty name → skipped
 	}}
 	r := NewModelResolver(ModelResolverConfig{DB: db})
-	got := r.List(context.Background(), "42")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if ids := modelIDs(got); !equalStrs(ids, []string{"gpt-4o"}) {
 		t.Fatalf("ids = %v, want [gpt-4o]", ids)
 	}
@@ -359,15 +391,15 @@ func TestModelResolver_CacheHitAvoidsSecondQuery(t *testing.T) {
 	clk := &fakeClock{t: time.Unix(1000, 0)}
 	r := NewModelResolver(ModelResolverConfig{DB: db, CacheTTL: 60 * time.Second, Now: clk.now})
 
-	_ = r.List(context.Background(), "42")
-	_ = r.List(context.Background(), "42") // within TTL → cache hit
+	_ = r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
+	_ = r.List(context.Background(), "00000000-0000-0000-0000-000000000042") // within TTL → cache hit
 	if db.calls != queriesPerScope {
 		t.Fatalf("DB queried %d times, want %d (second call should hit cache)", db.calls, queriesPerScope)
 	}
 
 	// Advance past the TTL → a re-query.
 	clk.advance(61 * time.Second)
-	_ = r.List(context.Background(), "42")
+	_ = r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if db.calls != 2*queriesPerScope {
 		t.Fatalf("DB queried %d times after TTL expiry, want %d", db.calls, 2*queriesPerScope)
 	}
@@ -379,7 +411,7 @@ func TestModelResolver_StaleServedOnError(t *testing.T) {
 	r := NewModelResolver(ModelResolverConfig{DB: db, CacheTTL: 30 * time.Second, Now: clk.now})
 
 	// Prime the cache.
-	first := r.List(context.Background(), "42")
+	first := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if !equalStrs(modelIDs(first), []string{"gpt-4o"}) {
 		t.Fatalf("prime: ids = %v", modelIDs(first))
 	}
@@ -388,7 +420,7 @@ func TestModelResolver_StaleServedOnError(t *testing.T) {
 	// stale cached list rather than emptying the surface.
 	clk.advance(31 * time.Second)
 	db.err = errors.New("connection refused")
-	got := r.List(context.Background(), "42")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if !equalStrs(modelIDs(got), []string{"gpt-4o"}) {
 		t.Fatalf("stale-on-error: ids = %v, want [gpt-4o]", modelIDs(got))
 	}
@@ -397,7 +429,7 @@ func TestModelResolver_StaleServedOnError(t *testing.T) {
 func TestModelResolver_ErrorNoCacheReturnsEmpty(t *testing.T) {
 	db := &fakeModelDB{err: errors.New("boom")}
 	r := NewModelResolver(ModelResolverConfig{DB: db})
-	got := r.List(context.Background(), "42")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042")
 	if got == nil || len(got) != 0 {
 		t.Fatalf("error+no-cache: got %v, want empty non-nil slice", got)
 	}
@@ -408,7 +440,7 @@ func TestModelResolver_RowsErrPropagatesToEmpty(t *testing.T) {
 	// must be treated as a query error (empty set, no cache).
 	db := &erringRowsDB{err: errors.New("row stream broke")}
 	r := NewModelResolver(ModelResolverConfig{DB: db})
-	if got := r.List(context.Background(), "42"); len(got) != 0 {
+	if got := r.List(context.Background(), "00000000-0000-0000-0000-000000000042"); len(got) != 0 {
 		t.Fatalf("rows.Err path: got %d models, want 0", len(got))
 	}
 }
@@ -424,10 +456,10 @@ func TestModelResolver_Get(t *testing.T) {
 	db := &fakeModelDB{rows: []fakeModelRow{{title: "gpt-4o"}, {title: "openai/o1"}}}
 	r := NewModelResolver(ModelResolverConfig{DB: db})
 
-	if mo, ok := r.Get(context.Background(), "42", "openai/o1"); !ok || mo.ID != "openai/o1" {
+	if mo, ok := r.Get(context.Background(), "00000000-0000-0000-0000-000000000042", "openai/o1"); !ok || mo.ID != "openai/o1" {
 		t.Fatalf("Get(openai/o1) = %+v, %v; want found", mo, ok)
 	}
-	if _, ok := r.Get(context.Background(), "42", "nope"); ok {
+	if _, ok := r.Get(context.Background(), "00000000-0000-0000-0000-000000000042", "nope"); ok {
 		t.Fatal("Get(nope) reported found, want not found")
 	}
 	// Both List and Get share the cache: 2 List/Get calls, one scope read.
@@ -442,7 +474,7 @@ func TestModels_ListEnvelope(t *testing.T) {
 	db := &fakeModelDB{rows: []fakeModelRow{{title: "gpt-4o"}, {title: "claude-sonnet-4-5"}}}
 	h := newModelsHandler(db)
 
-	rec := getModels(t, h, "/llm/v1/models", "42")
+	rec := getModels(t, h, "/llm/v1/models", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -460,7 +492,7 @@ func TestModels_ListEnvelope(t *testing.T) {
 
 func TestModels_ListNilResolverEmpty(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil) // no WithModelResolver
-	rec := getModels(t, h.route(), "/llm/v1/models", "42")
+	rec := getModels(t, h.route(), "/llm/v1/models", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -478,7 +510,7 @@ func TestModel_SingleFoundAndNotFound(t *testing.T) {
 	h := newModelsHandler(db)
 
 	// Found → 200 with a single model object.
-	rec := getModels(t, h, "/llm/v1/models/gpt-4o", "42")
+	rec := getModels(t, h, "/llm/v1/models/gpt-4o", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("found: status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -491,7 +523,7 @@ func TestModel_SingleFoundAndNotFound(t *testing.T) {
 	}
 
 	// Absent → 404.
-	rec = getModels(t, h, "/llm/v1/models/does-not-exist", "42")
+	rec = getModels(t, h, "/llm/v1/models/does-not-exist", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("absent: status = %d, want 404", rec.Code)
 	}
@@ -501,7 +533,7 @@ func TestModel_SlashInIDViaWildcard(t *testing.T) {
 	db := &fakeModelDB{rows: []fakeModelRow{{title: "openai/gpt-4o"}}}
 	h := newModelsHandler(db)
 	// The wildcard route must carry the whole slash-containing id through.
-	rec := getModels(t, h, "/llm/v1/models/openai/gpt-4o", "42")
+	rec := getModels(t, h, "/llm/v1/models/openai/gpt-4o", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("slash id: status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -514,7 +546,7 @@ func TestModel_SlashInIDViaWildcard(t *testing.T) {
 
 func TestModel_NilResolver404(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, nil)
-	rec := getModels(t, h.route(), "/llm/v1/models/gpt-4o", "42")
+	rec := getModels(t, h.route(), "/llm/v1/models/gpt-4o", "00000000-0000-0000-0000-000000000042")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("nil resolver single: status = %d, want 404", rec.Code)
 	}
@@ -527,7 +559,7 @@ func TestModels_InvalidSignature403(t *testing.T) {
 	h := newTestHandler(&fakeRouter{}, nil, []byte("secret"), WithModelResolver(resolver))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	req.Header.Set(headerProjectID, "42") // no signature
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042") // no signature
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
@@ -544,7 +576,7 @@ func TestModels_ValidSignatureResolves(t *testing.T) {
 	secret := []byte("secret")
 	h := newTestHandler(&fakeRouter{}, nil, secret, WithModelResolver(resolver))
 
-	id := identity{projectID: "42"}
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042"}
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
 	req.Header.Set(headerProjectID, id.projectID)
 	req.Header.Set(headerSignature, id.sign(secret))

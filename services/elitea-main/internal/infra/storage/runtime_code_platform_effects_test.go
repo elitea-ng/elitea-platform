@@ -21,7 +21,7 @@ func TestCodePlatformEffectsStrictBodyPins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, raw := range map[string]string{
-		"unknown":       strings.Replace(valid, `"revision":1`, `"revision":1,"actor_id":2`, 1),
+		"unknown":       strings.Replace(valid, `"revision":1`, `"revision":1,"actor_id":"00000000-0000-0000-0000-000000000002"`, 1),
 		"duplicate":     strings.Replace(valid, `"revision":1`, `"revision":1,"revision":1`, 1),
 		"missing":       strings.Replace(valid, `"revision":1,`, ``, 1),
 		"zero":          strings.Replace(valid, strings.Repeat("1", 64), strings.Repeat("0", 64), 1),

@@ -13,7 +13,8 @@
  * per R-S2's actual concern (no zustand `create()` at module scope in a
  * file `app/` also imports).
  */
-import { refreshMcpOAuthToken } from '../api/mcpOAuthClient';
+import { refreshMcpOAuthToken, requireOAuthProject } from '../api/mcpOAuthClient';
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { McpOAuthTokenResponse } from '../api/mcpOAuthClient';
 import { getToolkitOAuthSettings } from '../api/toolkitCredentials';
 
@@ -116,11 +117,14 @@ function applyRefreshedTokenResult(serverUrl: string, tokenInfo: StoredMcpToken,
 /** Refresh only at the configured endpoint. Keep one active grant per credential key. */
 async function performProactiveRefresh(serverUrl: string, tokenInfo: StoredMcpToken, credentials: ResolvedCredentials): Promise<void> {
   if (!credentials.tokenEndpoint) return;
+  // A token saved for a project number of an older version names no project now; it is never sent.
+  const tokenProject = parseObjectId(tokenInfo.project_id);
+  if (tokenProject === null) return;
 
   await withRefreshOwnership(serverUrl, async () => {
     requireCurrentAuthorization(serverUrl, tokenInfo);
     const tokenJson = await refreshMcpOAuthToken({
-      projectId: tokenInfo.project_id ?? 1,
+      projectId: tokenProject,
       refresh_token: tokenInfo.refresh_token as string,
       ...grantContext(tokenInfo),
       token_endpoint: credentials.tokenEndpoint ?? undefined,
@@ -208,10 +212,12 @@ async function refreshOwnedAccessToken(options: RefreshAccessTokenOptions): Prom
   // identical requirement, same evidence chain (`oauthFlow.ts`'s doc comment).
   const existingTokenInfo = getTokenInfo(serverUrl);
 
+  // Before the call, so a missing project is said as it is and not as a failed refresh.
+  const project = requireOAuthProject(projectId);
   let tokenJson: McpOAuthTokenResult;
   try {
     tokenJson = await refreshMcpOAuthToken({
-      projectId: projectId ?? 1,
+      projectId: project,
       token_endpoint: tokenEndpoint,
       refresh_token: refreshToken,
       ...grantContext(existingTokenInfo),

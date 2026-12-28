@@ -100,7 +100,7 @@ export function AdminNavHeader({ collapsed, onToggle }: AdminNavHeaderProps): Re
               textOverflow: 'ellipsis',
             })}
           >
-            {t('pages.admin.nav.title', '{{product}} Admin')}
+            {t('pages.admin.nav.title', '{{product}} Console')}
           </Typography>
         )}
       </Box>

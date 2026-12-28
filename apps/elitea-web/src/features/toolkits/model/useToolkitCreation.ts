@@ -15,21 +15,21 @@ import type { ProjectId, VersionId } from '@elitea/client-core/ids';
  */
 
 export interface ToolkitCreationResult {
-  readonly id: string | number;
+  readonly id: string;
   readonly name: string;
   readonly type?: string;
   readonly project_id?: ProjectId;
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly is_mcp?: boolean;
   readonly version_details?: {
-    readonly id?: string | number;
+    readonly id?: string;
     readonly variables?: readonly unknown[];
     readonly meta?: { readonly icon_meta?: unknown };
   };
 }
 
 interface ToolkitAsParticipant {
-  readonly entity_meta: { readonly id: string | number; readonly name: string; readonly project_id: ProjectId | undefined };
+  readonly entity_meta: { readonly id: string; readonly name: string; readonly project_id: ProjectId | undefined };
   readonly entity_settings: { readonly version_id: VersionId | undefined; readonly variables: readonly unknown[]; readonly icon_meta: unknown };
   readonly meta: { readonly name: string; readonly mcp: boolean };
   readonly name: string;

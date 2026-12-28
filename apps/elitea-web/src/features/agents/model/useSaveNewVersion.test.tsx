@@ -21,7 +21,7 @@ afterEach(() => {
 
 const newVersionWire = {
   id: '9',
-  application_id: '3',
+  application_id: '00000003-0000-4000-8001-000000000000',
   name: 'v2',
   status: 'draft',
   agent_type: 'openai',
@@ -31,7 +31,7 @@ const newVersionWire = {
 function baseInput(overrides: Partial<SaveNewVersionInput> = {}): SaveNewVersionInput {
   return {
     projectId: 'p1',
-    applicationId: 3,
+    applicationId: '00000003-0000-4000-8001-000000000000',
     name: 'v2',
     version: { instructions: 'Be helpful' },
     ...overrides,
@@ -39,7 +39,7 @@ function baseInput(overrides: Partial<SaveNewVersionInput> = {}): SaveNewVersion
 }
 
 describe('useSaveNewVersion', () => {
-  it.each([undefined, 12])('sends the optional skill and toolkit source version %s', async (sourceVersionId) => {
+  it.each([undefined, '0000000c-0000-4000-8001-000000000000'])('sends the optional skill and toolkit source version %s', async (sourceVersionId) => {
     let body: unknown;
     server.use(
       http.post('*/elitea_core/versions/prompt_lib/:projectId/:applicationId', async ({ request }) => {
@@ -70,7 +70,7 @@ describe('useSaveNewVersion', () => {
       created = await result.current.onCreateNewVersion(baseInput());
     });
 
-    expect(created).toEqual(expect.objectContaining({ id: '9', name: 'v2', application_id: '3' }));
+    expect(created).toEqual(expect.objectContaining({ id: '9', name: 'v2', application_id: '00000003-0000-4000-8001-000000000000' }));
     expect(onSuccessArg).toEqual(created);
     await waitFor(() => expect(result.current.isSavingNewVersion).toBe(false));
   });
@@ -93,7 +93,7 @@ describe('useSaveNewVersion', () => {
       created = await result.current.onCreateNewVersion(baseInput());
     });
 
-    expect(created).toEqual(expect.objectContaining({ id: '9', name: 'v2', application_id: '3' }));
+    expect(created).toEqual(expect.objectContaining({ id: '9', name: 'v2', application_id: '00000003-0000-4000-8001-000000000000' }));
     expect(onSaveTools).toHaveBeenCalledTimes(1);
     expect(onSuccessCalled).toBe(false);
     expect(result.current.error).toBeUndefined();

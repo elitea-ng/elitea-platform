@@ -209,9 +209,9 @@ class SkillExecutionItemV1(_message.Message):
     FILES_MANIFEST_FIELD_NUMBER: _ClassVar[int]
     ALLOWED_TOOLS_FIELD_NUMBER: _ClassVar[int]
     RUN_SETTINGS_FIELD_NUMBER: _ClassVar[int]
-    skill_id: int
-    skill_version_id: int
-    publisher_project_id: int
+    skill_id: str
+    skill_version_id: str
+    publisher_project_id: str
     name: str
     description: str
     instructions: str
@@ -223,7 +223,7 @@ class SkillExecutionItemV1(_message.Message):
     files_manifest: _containers.RepeatedCompositeFieldContainer[SkillFileManifestEntryV1]
     allowed_tools: _containers.RepeatedScalarFieldContainer[str]
     run_settings: SkillRunSettingsV1
-    def __init__(self, skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., publisher_project_id: _Optional[int] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ..., allowed_tools: _Optional[_Iterable[str]] = ..., run_settings: _Optional[_Union[SkillRunSettingsV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, skill_id: _Optional[str] = ..., skill_version_id: _Optional[str] = ..., publisher_project_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ..., allowed_tools: _Optional[_Iterable[str]] = ..., run_settings: _Optional[_Union[SkillRunSettingsV1, _Mapping]] = ...) -> None: ...
 
 class OrchestratorConfigV1(_message.Message):
     __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth")
@@ -298,10 +298,10 @@ class AgentFloorPeerV1(_message.Message):
     PARTICIPANT_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     ROLE_FIELD_NUMBER: _ClassVar[int]
-    participant_id: int
+    participant_id: str
     name: str
     role: str
-    def __init__(self, participant_id: _Optional[int] = ..., name: _Optional[str] = ..., role: _Optional[str] = ...) -> None: ...
+    def __init__(self, participant_id: _Optional[str] = ..., name: _Optional[str] = ..., role: _Optional[str] = ...) -> None: ...
 
 class ContextViewV1(_message.Message):
     __slots__ = ("history", "window_tokens", "digest", "binding")
@@ -342,7 +342,7 @@ class ModelReasoningV1(_message.Message):
     def __init__(self, control: _Optional[str] = ..., tool_steps: _Optional[bool] = ..., off_with_tools: _Optional[bool] = ...) -> None: ...
 
 class UnattendedGrantV1(_message.Message):
-    __slots__ = ("grant_id", "chain_root_execution_id", "owner_user_id", "sensitive_tools", "continue_step_limit", "continue_output_limit", "chain", "continuation_index", "browser_submits")
+    __slots__ = ("grant_id", "chain_root_execution_id", "owner_user_id", "sensitive_tools", "continue_step_limit", "continue_output_limit", "chain", "continuation_index", "browser_submits", "webhook_grant")
     GRANT_ID_FIELD_NUMBER: _ClassVar[int]
     CHAIN_ROOT_EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
     OWNER_USER_ID_FIELD_NUMBER: _ClassVar[int]
@@ -352,16 +352,18 @@ class UnattendedGrantV1(_message.Message):
     CHAIN_FIELD_NUMBER: _ClassVar[int]
     CONTINUATION_INDEX_FIELD_NUMBER: _ClassVar[int]
     BROWSER_SUBMITS_FIELD_NUMBER: _ClassVar[int]
+    WEBHOOK_GRANT_FIELD_NUMBER: _ClassVar[int]
     grant_id: str
     chain_root_execution_id: str
-    owner_user_id: int
+    owner_user_id: str
     sensitive_tools: _containers.RepeatedCompositeFieldContainer[UnattendedGrantToolV1]
     continue_step_limit: bool
     continue_output_limit: bool
     chain: UnattendedChainLimitsV1
     continuation_index: int
     browser_submits: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, grant_id: _Optional[str] = ..., chain_root_execution_id: _Optional[str] = ..., owner_user_id: _Optional[int] = ..., sensitive_tools: _Optional[_Iterable[_Union[UnattendedGrantToolV1, _Mapping]]] = ..., continue_step_limit: _Optional[bool] = ..., continue_output_limit: _Optional[bool] = ..., chain: _Optional[_Union[UnattendedChainLimitsV1, _Mapping]] = ..., continuation_index: _Optional[int] = ..., browser_submits: _Optional[_Iterable[str]] = ...) -> None: ...
+    webhook_grant: bool
+    def __init__(self, grant_id: _Optional[str] = ..., chain_root_execution_id: _Optional[str] = ..., owner_user_id: _Optional[str] = ..., sensitive_tools: _Optional[_Iterable[_Union[UnattendedGrantToolV1, _Mapping]]] = ..., continue_step_limit: _Optional[bool] = ..., continue_output_limit: _Optional[bool] = ..., chain: _Optional[_Union[UnattendedChainLimitsV1, _Mapping]] = ..., continuation_index: _Optional[int] = ..., browser_submits: _Optional[_Iterable[str]] = ..., webhook_grant: _Optional[bool] = ...) -> None: ...
 
 class UnattendedGrantToolV1(_message.Message):
     __slots__ = ("toolkit_name", "tool_name")
@@ -390,8 +392,8 @@ class McpTokenReferenceV1(_message.Message):
     resource: str
     reference: str
     revision: int
-    toolkit_id: int
-    def __init__(self, resource: _Optional[str] = ..., reference: _Optional[str] = ..., revision: _Optional[int] = ..., toolkit_id: _Optional[int] = ...) -> None: ...
+    toolkit_id: str
+    def __init__(self, resource: _Optional[str] = ..., reference: _Optional[str] = ..., revision: _Optional[int] = ..., toolkit_id: _Optional[str] = ...) -> None: ...
 
 class PlatformPreambleSnapshotV1(_message.Message):
     __slots__ = ("revision", "sha256", "text")

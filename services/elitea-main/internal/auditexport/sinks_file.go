@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // EnvSinksFile names the operator sinks file.
@@ -70,11 +72,11 @@ type SinkDefinition struct {
 
 // sinksFileFilter is an entry's filter as the chart renders it.
 type sinksFileFilter struct {
-	Sources     []string `json:"sources,omitempty"`
-	MinSeverity string   `json:"minSeverity,omitempty"`
-	Categories  []string `json:"categories,omitempty"`
-	Projects    []int64  `json:"projects,omitempty"`
-	Types       []string `json:"types,omitempty"`
+	Sources     []string              `json:"sources,omitempty"`
+	MinSeverity string                `json:"minSeverity,omitempty"`
+	Categories  []string              `json:"categories,omitempty"`
+	Projects    []objectids.ProjectID `json:"projects,omitempty"`
+	Types       []string              `json:"types,omitempty"`
 }
 
 // sinksFileEntry is one entry as the chart renders it.

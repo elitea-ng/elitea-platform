@@ -21,6 +21,9 @@ elitea-engine-core = { path = "../../libs/rust/engine-core" }
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar" }
 # Leiden for the communities stage.
 elitea-graph-algos = { path = "../../libs/rust/graph-algos" }
+# Repairing a model's malformed JSON answer, and the loop that asks until one
+# parses (the generic part of the model stage, shared with toolkit indexes).
+elitea-graph-extract = { path = "../../libs/rust/graph-extract" }
 # The content layer and document extraction (ADR-0028).
 elitea-content-source = { path = "../../libs/rust/content-source" }
 elitea-doc-extract = { path = "../../libs/rust/doc-extract" }
@@ -53,8 +56,6 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["std
 indexmap = { version = "=2.15.0", features = ["serde"] }
 # The wall-clock stamps graph metadata carries (embeddings_generated_at).
 jiff = "=1.1.1"
-# Repairing a model's malformed JSON answer.
-jsonrepair = { version = "=0.1.0", default-features = false, features = ["serde"] }
 # Entity ids are Python's md5 prefix; file hashes its sha256.
 md-5 = "=0.11.0"
 sha2 = "=0.11.3"
@@ -69,7 +70,7 @@ elitea-vector-index = { path = "../../libs/rust/vector-index", default-features 
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The graph store (src/store.rs); the same stack the DeepWiki engine uses.
-sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
 # Chunking a file for the model (by syntax where a grammar exists).
 text-splitter = { version = "=0.33.6", features = ["code"] }
 thiserror = "=2.0.21"
@@ -89,6 +90,8 @@ documents = ["elitea-doc-extract/documents"]
 loopback-git-http = ["elitea-repo-ingest/loopback-git-http"]
 
 [dev-dependencies]
+# Test ids such as `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The fake GitHub API of the App clone tests (a connectors `Transport`).
 async-trait = "=0.1.92"
 # The shared GraphStore conformance suite, run against the PostgreSQL store

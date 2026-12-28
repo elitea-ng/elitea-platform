@@ -16,6 +16,8 @@
  * The same module remembers where the person last was (folder + thread), so
  * the desktop opens there after sign-in.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { archivedThreadIds, LOCAL_THREADS_KEY } from '@/shared/desktop/archivedThreads';
 import { createStorage } from '@/shared/lib/storage';
 
@@ -48,11 +50,10 @@ function isThread(raw: unknown): raw is WorkspaceThread {
   if (typeof raw !== 'object' || raw === null) return false;
   const { id, title, updatedAt, earlierAttemptOf, named } = raw as Record<string, unknown>;
   return (
-    typeof id === 'string' &&
-    id !== '' &&
+    parseObjectId(id) !== null &&
     typeof title === 'string' &&
     typeof updatedAt === 'number' &&
-    (earlierAttemptOf === undefined || typeof earlierAttemptOf === 'string') &&
+    (earlierAttemptOf === undefined || parseObjectId(earlierAttemptOf) !== null) &&
     (named === undefined || typeof named === 'boolean')
   );
 }
@@ -138,6 +139,8 @@ export function forgetThreads(workspaceId: string): void {
 function isLastLocation(raw: unknown): LastLocation {
   const { workspaceId, conversationId } = (raw ?? {}) as Record<string, unknown>;
   if (typeof workspaceId !== 'string' || workspaceId === '' || typeof conversationId !== 'string') throw new Error('invalid');
+  // A chat number saved by an older version names no chat now: the person lands on a new thread.
+  if (conversationId !== '' && parseObjectId(conversationId) === null) return { workspaceId, conversationId: '' };
   return { workspaceId, conversationId };
 }
 

@@ -2,7 +2,7 @@ package entitlements
 
 // The access review export (ADR-0059, Rollout P2; story R4.3, issue 2549):
 //
-//	GET /api/v2/admin/entitlements/access_review?format=csv|json&sets=…&from=…&to=…
+//	GET /api/v2/console/entitlements/access_review?format=csv|json&sets=…&from=…&to=…
 //
 // The entitlement export gains the administration access of the platform, as
 // four sets (internal/domain/entitlements/access_review.go): who holds an
@@ -58,7 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AccessReviewPath is the route, relative to the /api/v2/admin group.
+// AccessReviewPath is the route, relative to the /api/v2/console group.
 const AccessReviewPath = "/entitlements/access_review"
 
 // AccessReviewRowsHeader carries the number of data rows of a CSV export.
@@ -153,7 +153,7 @@ func parseInstant(raw string) (at time.Time, dateOnly bool, ok bool) {
 	return time.Time{}, false, false
 }
 
-// Export answers GET /admin/entitlements/access_review.
+// Export answers GET /console/entitlements/access_review.
 func (h *AccessReviewHandler) Export(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the access review export is not available on this deployment")
@@ -161,7 +161,7 @@ func (h *AccessReviewHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the access review export needs a signed-in user")
 		return
 	}

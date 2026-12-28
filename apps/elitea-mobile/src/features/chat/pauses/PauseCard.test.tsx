@@ -5,9 +5,10 @@ import { PauseCard, jsonObjectError } from '@/features/chat/pauses/PauseCard';
 import { pauseOf, type TurnPause } from '@/features/chat/toolActivity';
 import { resetPolicy, setPolicy, STRICT_DEFAULTS } from '@/security/policy';
 import { copyableTexts } from '@/test/selectable';
+import { gid } from '@/test/ids';
 
 const CONV = '0b6c1f8e-1d2a-4f3b-8c4d-5e6f7a8b9c0d';
-const target = { projectId: 7, conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
+const target = { projectId: gid(7), conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
 const golden = (worker: 'python' | 'rust', name: string) => pauseOf(nodeOf(goldenData(worker, name))) as TurnPause;
 
 async function renderCard(pause: TurnPause, extra: Partial<Parameters<typeof PauseCard>[0]> = {}) {
@@ -27,6 +28,23 @@ describe('HITL card', () => {
     expect(onContinue).toHaveBeenCalledWith('agent.continue.hitl.v1', expect.objectContaining({
       hitl_decisions: [{ interrupt_id: 'interrupt-1', tool_call_id: 'call-1', action: 'approve', value: '' }],
     }));
+  });
+
+  it('says where the call goes when the card names a target', async () => {
+    const pause = golden('python', 'hitl_interrupt');
+    if (pause.kind !== 'hitl') throw new Error('the golden is a HITL pause');
+    const withTarget: TurnPause = {
+      ...pause,
+      interrupts: pause.interrupts.map((interrupt) => ({ ...interrupt, resolvedTarget: 'github: acme/widgets' })),
+    };
+    await renderCard(withTarget);
+    expect(await screen.findByText('Goes to: github: acme/widgets')).toBeTruthy();
+  });
+
+  it('shows no target line for a card with none', async () => {
+    await renderCard(golden('python', 'hitl_interrupt'));
+    await screen.findByText('github · delete_branch');
+    expect(screen.queryByText(/^Goes to:/)).toBeNull();
   });
 
   it('masks the tool arguments until a value is tapped', async () => {

@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	adminapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -49,8 +50,8 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 const (
-	descriptorListingPath  = "/api/v2/elitea_core/admin/administration"
-	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/17"
+	descriptorListingPath  = "/api/v2/elitea_core/console/console"
+	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017"
 )
 
 // descriptorRouter mounts the three routes exactly as internal/api/router.go
@@ -86,7 +87,7 @@ func descriptorRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 		resolver, auth.PermissionModeAdministration, eliteacore.ServiceDescriptorRegisterPermission)
 
 	router.Route("/api/v2/elitea_core", func(r chi.Router) {
-		r.With(listing).Get("/admin/administration", handler.ServiceDescriptors)
+		r.With(listing).Get("/console/console", handler.ServiceDescriptors)
 		r.With(register).Post("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(register).Delete("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 	})
@@ -126,7 +127,7 @@ func descriptorReason(t *testing.T, recorder *httptest.ResponseRecorder) string 
 // grantDescriptorPermissions gives user 1 the administration-mode `admin` role
 // that 001_initial.sql seeds with both permissions. The migration is the source
 // of truth for the grant; this only attaches the caller to it.
-func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
         INSERT INTO auth_core__user (id, email, name) VALUES ($1, 'descriptor-operator@autotest.local', 'Operator')
@@ -187,14 +188,25 @@ func totalRowsIn(t *testing.T, pool *pgxpool.Pool, tables []string) int64 {
 	return total
 }
 
+// newPreAdmissionPool is a deployment that has not applied 0107: the converted
+// catalogue holds every shared migration, so the admission plane is taken away.
+func newPreAdmissionPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newAuditPool(t)
+	if _, err := pool.Exec(context.Background(), `DROP SCHEMA IF EXISTS provider_hub CASCADE`); err != nil {
+		t.Fatalf("take the admission plane away: %v", err)
+	}
+	return pool
+}
+
 /* ── the refusals ──────────────────────────────────────────────────────── */
 
 // TestServiceDescriptorRoutesRefuseWithTheReason is the assertion the three
 // hardcoded rows cannot pass, and neither can a bare 501.
 func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
-	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: "descriptor-operator@autotest.local"})
+	pool := newPreAdmissionPool(t)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "descriptor-operator@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -231,9 +243,9 @@ func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 // and `healthy`. An operator reading that listing would have concluded the
 // platform had three healthy providers registered.
 func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
-	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	pool := newPreAdmissionPool(t)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	recorder := descriptorDo(t, router, http.MethodGet, descriptorListingPath, nil)
 
@@ -261,9 +273,9 @@ func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 // storing descriptors somewhere while still answering 501 would be a silent
 // half-implementation.
 func TestServiceDescriptorWritesLeaveTheDatabaseUntouched(t *testing.T) {
-	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	pool := newPreAdmissionPool(t)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := tableCatalogue(t, pool)
 	rowsBefore := totalRowsIn(t, pool, before)
@@ -306,11 +318,11 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 	pool := newAuditPool(t)
 	// User 9 exists and holds NO administration role.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO auth_core__user (id, email, name) VALUES (9, 'nobody@autotest.local', 'Nobody')
+		`INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000009', 'nobody@autotest.local', 'Nobody')
          ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed unprivileged user: %v", err)
 	}
-	router := descriptorRouter(t, pool, auth.User{ID: "9", UserID: "9", Email: "nobody@autotest.local"})
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Email: "nobody@autotest.local"})
 
 	for _, probe := range []struct {
 		method string
@@ -338,8 +350,8 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 // which answered its three invented rows to any mode a caller cared to name.
 func TestServiceDescriptorListingHasNoOtherMode(t *testing.T) {
 	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
-	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
+	router := descriptorRouter(t, pool, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	for _, mode := range []string{"prompt_lib", "default", "developer"} {
 		recorder := descriptorDo(t, router, http.MethodGet, "/api/v2/elitea_core/admin/"+mode, nil)
@@ -373,12 +385,12 @@ type descriptorSectionReader struct{}
 func (descriptorSectionReader) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{adminaccess.ConfigurationServiceDescriptors}}, nil
 }
 
 func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 	pool := newAuditPool(t)
-	principal := auth.User{ID: "1", UserID: "1"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	// The schema list names only the sections the caller can open (ADR-0059
 	// R0.5); this caller holds the section's permission.
 	handler := adminapi.NewHandler(pool, adminapi.WithPermissionResolver(descriptorSectionReader{}))
@@ -389,9 +401,9 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
+	router.Get("/console/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
 
-	recorder := descriptorDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := descriptorDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("schemas status = %d, want 200", recorder.Code)
 	}
@@ -416,7 +428,7 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			t.Fatal("the Configuration section still carries the endpoints' REFUSAL. That sentence says this " +
 				"deployment has no descriptor store, and since migration 0107 the page it points at lists one.")
 		}
-		if !strings.Contains(section.UnavailableReason, "Admin › Platform › Service Descriptors") {
+		if !strings.Contains(section.UnavailableReason, "Console › Platform › Service Descriptors") {
 			t.Fatalf("the Configuration section does not name the page that administers this:\n  %q",
 				section.UnavailableReason)
 		}

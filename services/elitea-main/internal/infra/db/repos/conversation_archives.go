@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -41,7 +42,7 @@ func (r *ConversationsRepo) ArchiveConversation(ctx context.Context, projectID, 
 	return r.writeConversationArchive(ctx, projectID, conversationID, true, `
 	 written AS (
 	  INSERT INTO %[1]s.chat_conversation_archives (conversation_id, archived_by, archived_at)
-	  SELECT id, $%[2]d::bigint, (now() AT TIME ZONE 'UTC') FROM visible
+	  SELECT id, $%[2]d::uuid, (now() AT TIME ZONE 'UTC') FROM visible
 	  ON CONFLICT (conversation_id) DO NOTHING
 	  RETURNING 1)`)
 }
@@ -94,7 +95,7 @@ func (r *ConversationsRepo) writeConversationArchive(ctx context.Context, projec
 	}
 
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		var id *int32
+		var id *objectids.ConversationID
 		var changed bool
 		if err := tx.QueryRow(ctx, query, params...).Scan(&id, &changed); err != nil {
 			return fmt.Errorf("conversations: archive: %w", err)

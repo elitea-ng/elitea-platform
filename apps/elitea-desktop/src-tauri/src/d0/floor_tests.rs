@@ -3,6 +3,8 @@
 //! cloud agent's turn as text only.
 
 use super::*;
+use crate::testutil::{guid, guid_text};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ParticipantId};
 
 const UUID: &str = "99999999-2222-4333-8444-555555555555";
 const FIRST_QUESTION: &str = "unset";
@@ -10,12 +12,12 @@ const FIRST_QUESTION: &str = "unset";
 /// The thread: the person (70), a local agent (77: application 5 on
 /// version 9) and a cloud agent (88: application 6 on version 10).
 fn two_agent_detail() -> Value {
-    json!({"id": 42, "message_count": 0, "uuid": UUID, "participants": [
-        {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-        {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1, "name": "Coder"},
-         "entity_settings": {"version_id": 9}},
-        {"id": 88, "entity_name": "application", "entity_meta": {"id": 6, "project_id": 1, "name": "Reviewer"},
-         "entity_settings": {"version_id": 10, "executor": "cloud"}}
+    json!({"id": UUID, "message_count": 0, "participants": [
+        {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+        {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1), "name": "Coder"},
+         "entity_settings": {"version_id": guid_text(9)}},
+        {"id": guid_text(88), "entity_name": "application", "entity_meta": {"id": guid_text(6), "project_id": guid_text(1), "name": "Reviewer"},
+         "entity_settings": {"version_id": guid_text(10), "executor": "cloud"}}
     ]})
 }
 
@@ -28,10 +30,10 @@ fn floor_details() -> Value {
     })
 }
 
-fn resolved_for(application: i64, version: i64) -> Value {
+fn resolved_for(application_id: ApplicationId, version_id: ApplicationVersionId) -> Value {
     json!({
         "schema_version": "elitea.client.resolved-application-version.v1",
-        "project_id": 1, "application_id": application, "version_id": version,
+        "project_id": guid_text(1), "application_id": application_id, "version_id": version_id,
         "definition_sha256": "00", "withheld_secrets": [],
         "project_context_withheld": false,
         "version_details": floor_details(),
@@ -40,8 +42,8 @@ fn resolved_for(application: i64, version: i64) -> Value {
 
 fn agents() -> Value {
     json!([
-        {"participant_id": 77, "name": "Coder", "executor": "local"},
-        {"participant_id": 88, "name": "Reviewer", "executor": "cloud"}
+        {"participant_id": guid_text(77), "name": "Coder", "executor": "local"},
+        {"participant_id": guid_text(88), "name": "Reviewer", "executor": "cloud"}
     ])
 }
 
@@ -59,9 +61,13 @@ fn floor_platform(later: Later) -> impl Fn(&Req) -> Res {
 /// Main's routed order for a person's message (`turntaking.Route`): the
 /// addressees (the start's participant first when it is one), else the
 /// lead, else the start's participant.
-fn route(lead: Option<i64>, participant: i64, addressed: &[i64]) -> Vec<i64> {
+fn route(
+    lead: Option<ParticipantId>,
+    participant: ParticipantId,
+    addressed: &[ParticipantId],
+) -> Vec<ParticipantId> {
     if !addressed.is_empty() {
-        let mut targets: Vec<i64> = Vec::new();
+        let mut targets: Vec<ParticipantId> = Vec::new();
         if addressed.contains(&participant) {
             targets.push(participant);
         }
@@ -72,54 +78,66 @@ fn route(lead: Option<i64>, participant: i64, addressed: &[i64]) -> Vec<i64> {
 }
 
 /// The thread's Main, with a lead (`meta.floor.policy: lead`) or none.
-fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
+fn lead_platform(later: Later, lead: Option<ParticipantId>) -> impl Fn(&Req) -> Res {
     let first_question = Mutex::new(FIRST_QUESTION.to_owned());
     move |req: &Req| {
         let path = req.path.as_str();
         if path == "/api/v2/social/author" {
-            return Res::json(200, &json!({"id": 1, "name": "Me"}));
+            return Res::json(200, &json!({"id": guid_text(1), "name": "Me"}));
         }
-        if path.starts_with("/api/v2/configurations/models/1?") {
+        if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
             return Res::json(200, &catalogue(200_000));
         }
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/5/9" {
-            return Res::json(200, &resolved_for(5, 9));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000009"
+        {
+            return Res::json(200, &resolved_for(guid(5), guid(9)));
         }
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/6/10" {
-            return Res::json(200, &resolved_for(6, 10));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000006/00000000-0000-0000-0000-000000000010"
+        {
+            return Res::json(200, &resolved_for(guid(6), guid(10)));
         }
         if path.starts_with(&format!(
-            "/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}?messages_limit="
+            "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}?messages_limit="
         )) {
             let mut detail = two_agent_detail();
             detail["message_groups"] = json!([
-                {"id": 1, "author_participant_id": 70, "message_items": [{"item_type": "text_message", "item_details": {"content": "Review the change"}}]},
-                {"id": 2, "author_participant_id": 77, "reply_to_id": 1, "message_items": [{"item_type": "text_message", "item_details": {"content": "Local answer."}}]}
+                {"id": guid_text(2), "author_participant_id": guid_text(77), "reply_to_id": guid_text(1), "message_items": [{"item_type": "text_message", "item_details": {"content": "Local answer."}}]},
+                {"id": guid_text(1), "author_participant_id": guid_text(70), "message_items": [{"item_type": "text_message", "item_details": {"content": "Review the change"}}]}
             ]);
             return Res::json(200, &detail);
         }
-        if path == "/api/v2/elitea_core/conversation/prompt_lib/1/42"
-            || path == format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")
+        if path
+            == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            || path
+                == format!(
+                    "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+                )
         {
             return Res::json(200, &two_agent_detail());
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+            )
+        {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             let question = body["question_id"].as_str().unwrap_or_default().to_owned();
-            if body["participant_id"] == 77 {
+            if body["participant_id"] == guid_text(77) {
                 first_question.lock().unwrap().clone_from(&question);
-                let addressed: Vec<i64> = body
+                let addressed: Vec<ParticipantId> = body
                     .get("addressed_to")
                     .and_then(Value::as_array)
-                    .map(|ids| ids.iter().filter_map(Value::as_i64).collect())
+                    .map(|ids| ids.iter().filter_map(ParticipantId::from_value).collect())
                     .unwrap_or_default();
-                let targets = json!(route(lead, 77, &addressed));
+                let targets = json!(route(lead, guid(77), &addressed));
                 return Res::json(
                     200,
                     &json!({
                         "execution_id": EXECUTION, "question_id": question,
                         "response_message_id": "11111111-2222-4333-8444-555555555555",
-                        "conversation_uuid": UUID, "participant_id": 77, "created": true,
+                        "conversation_uuid": UUID, "participant_id": guid_text(77), "created": true,
                         "expires_at": "2026-10-10T00:00:00Z",
                         "memory_recall": {"text": ""}, "executor": "local",
                         "floor": {"question_id": question, "position": 0, "targets": targets, "agents": agents()}
@@ -139,14 +157,18 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
                 &json!({
                     "execution_id": EXECUTION_2, "question_id": question,
                     "response_message_id": "22222222-2222-4333-8444-555555555555",
-                    "conversation_uuid": UUID, "participant_id": 88, "created": true,
+                    "conversation_uuid": UUID, "participant_id": guid_text(88), "created": true,
                     "expires_at": "2026-10-10T00:00:00Z",
                     "memory_recall": {"text": ""}, "executor": "cloud",
-                    "floor": {"question_id": first, "position": 1, "targets": [77, 88], "agents": agents()}
+                    "floor": {"question_id": first, "position": 1, "targets": [guid_text(77), guid_text(88)], "agents": agents()}
                 }),
             );
         }
-        if path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+            )
+        {
             return Res::json(
                 202,
                 &json!({"child_execution_id": "child-1",
@@ -155,7 +177,9 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
             );
         }
         if path
-            == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}/child-1")
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}/child-1"
+            )
         {
             return Res::json(
                 200,
@@ -166,7 +190,11 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
             return say("Local answer.");
         }
         for execution in [EXECUTION, EXECUTION_2] {
-            if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{execution}") {
+            if path
+                == format!(
+                    "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{execution}"
+                )
+            {
                 return Res::json(
                     200,
                     &json!({"execution_id": execution, "created": true,
@@ -182,7 +210,7 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
 fn addressed(h: &Harness) -> TurnRequest {
     TurnRequest {
         prompt: "Review the change".into(),
-        addressed_to: vec![77, 88],
+        addressed_to: vec![guid(77), guid(88)],
         ..request(&h.workspace_id)
     }
 }
@@ -222,7 +250,7 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // The first turn says the message goes on, and to whom.
     let done = settled_done(&h, &started.turn_id);
     assert_eq!(done["continuing"], true);
-    assert_eq!(done["floor_next"]["participant_id"], 88);
+    assert_eq!(done["floor_next"]["participant_id"], guid_text(88));
     assert_eq!(done["floor_next"]["agent_name"], "Reviewer");
 
     let continued = first_event(&h, "turn_continued").await;
@@ -240,13 +268,18 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // The starts: the person's address, then the later turn of the message.
     let starts = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ),
     );
     assert_eq!(starts.len(), 2, "{starts:?}");
-    assert_eq!(starts[0]["addressed_to"], json!([77, 88]));
-    assert_eq!(starts[0]["participant_id"], 77);
+    assert_eq!(
+        starts[0]["addressed_to"],
+        json!([guid_text(77), guid_text(88)])
+    );
+    assert_eq!(starts[0]["participant_id"], guid_text(77));
     assert!(starts[0].get("floor_turn").is_none());
-    assert_eq!(starts[1]["participant_id"], 88);
+    assert_eq!(starts[1]["participant_id"], guid_text(88));
     assert_eq!(starts[1]["user_input"], super::super::floor::FLOOR_NOTE);
     assert_eq!(
         starts[1]["floor_turn"]["question_id"],
@@ -269,7 +302,9 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // only: never the workspace's files.
     let child = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_2}"),
+        &format!(
+            "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+        ),
     );
     assert_eq!(child.len(), 1);
     assert_eq!(
@@ -277,7 +312,7 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
             child[0]["application_id"].clone(),
             child[0]["version_id"].clone()
         ),
-        (json!(6), json!(10))
+        (json!(guid_text(6)), json!(guid_text(10)))
     );
     let input = child[0]["input"].as_str().unwrap();
     assert!(input.contains("[Person]: Review the change"), "{input}");
@@ -287,7 +322,9 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
     // Its commit carries the cloud's answer and no workspace work.
     let commit = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION_2}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+        ),
     );
     assert_eq!(commit[0]["assistant_message"]["content"], "Cloud answer.");
     assert_eq!(
@@ -317,7 +354,9 @@ async fn a_superseded_message_stops_its_remaining_agents() {
     assert!(
         seen(
             &h.server,
-            &format!("/local_child_turn/prompt_lib/1/{EXECUTION_2}")
+            &format!(
+                "/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_2}"
+            )
         )
         .is_empty()
     );
@@ -355,8 +394,8 @@ async fn a_cloud_agents_turn_refuses_workspace_inputs() {
     let refused = h
         .host
         .start(TurnRequest {
-            application_id: ApplicationId::from_i64(6),
-            version_id: ApplicationVersionId::from_i64(10),
+            application_id: guid(6),
+            version_id: guid(10),
             cloud: true,
             mentions: vec!["secret.txt".into()],
             ..request(&h.workspace_id)
@@ -364,13 +403,21 @@ async fn a_cloud_agents_turn_refuses_workspace_inputs() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, "cloud_agent_text_only");
-    assert!(seen(&h.server, &format!("/local_turn/prompt_lib/1/{UUID}")).is_empty());
+    assert!(
+        seen(
+            &h.server,
+            &format!("/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}")
+        )
+        .is_empty()
+    );
 }
 
 fn starts_of(h: &Harness) -> Vec<Value> {
     bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ),
     )
 }
 
@@ -392,7 +439,7 @@ async fn an_unaddressed_message_carries_no_address() {
     until_done_of(&h, &started.turn_id).await;
     let starts = starts_of(&h);
     assert_eq!(starts.len(), 1, "{starts:?}");
-    assert_eq!(starts[0]["participant_id"], 77);
+    assert_eq!(starts[0]["participant_id"], guid_text(77));
     assert!(starts[0].get("addressed_to").is_none(), "{}", starts[0]);
     let done = settled_done(&h, &started.turn_id);
     assert!(done.get("floor_next").is_none(), "{done}");
@@ -410,7 +457,7 @@ async fn an_unaddressed_message_carries_no_address() {
 /// agent never answers in the lead's place, and nothing is committed.
 #[tokio::test]
 async fn a_start_main_routes_to_the_lead_runs_no_other_agent() {
-    let server = serve(lead_platform(Later::Started, Some(88))).await;
+    let server = serve(lead_platform(Later::Started, Some(guid(88)))).await;
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let refused = h.host.start(unaddressed(&h)).await.unwrap_err();
     assert_eq!(refused.code, "floor_routed_elsewhere");
@@ -430,19 +477,19 @@ async fn a_start_main_routes_to_the_lead_runs_no_other_agent() {
 /// beats the lead.
 #[tokio::test]
 async fn the_lead_answers_and_an_address_beats_it() {
-    let server = serve(lead_platform(Later::Started, Some(77))).await;
+    let server = serve(lead_platform(Later::Started, Some(guid(77)))).await;
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let started = h.host.start(unaddressed(&h)).await.unwrap();
     until_done_of(&h, &started.turn_id).await;
     assert_eq!(settled_done(&h, &started.turn_id)["commit"], "committed");
 
-    let server = serve(lead_platform(Later::Started, Some(88))).await;
+    let server = serve(lead_platform(Later::Started, Some(guid(88)))).await;
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let started = h
         .host
         .start(TurnRequest {
             prompt: "@Coder fix the flaky test".into(),
-            addressed_to: vec![77],
+            addressed_to: vec![guid(77)],
             ..request(&h.workspace_id)
         })
         .await
@@ -450,7 +497,7 @@ async fn the_lead_answers_and_an_address_beats_it() {
     until_done_of(&h, &started.turn_id).await;
     let starts = starts_of(&h);
     assert_eq!(starts.len(), 1, "{starts:?}");
-    assert_eq!(starts[0]["addressed_to"], json!([77]));
+    assert_eq!(starts[0]["addressed_to"], json!([guid_text(77)]));
     assert_eq!(seen(&h.server, "/llm/v1/chat/completions").len(), 1);
     assert_eq!(settled_done(&h, &started.turn_id)["commit"], "committed");
 }
@@ -460,18 +507,15 @@ fn a_messages_hops_share_default_versions_and_a_new_message_starts_empty() {
     use super::super::turn::DefaultVersions;
     let message = DefaultVersions::default();
     let hop = message.clone();
-    message.keep(
-        ApplicationId::from_i64(5),
-        ApplicationVersionId::from_i64(9),
-    );
+    message.keep(guid(5), guid(9));
     assert_eq!(
-        hop.get(ApplicationId::from_i64(5)),
-        Some(ApplicationVersionId::from_i64(9)),
+        hop.get(guid(5)),
+        Some(guid(9)),
         "a hop of the same message reuses it"
     );
-    assert_eq!(hop.get(ApplicationId::from_i64(6)), None);
+    assert_eq!(hop.get(guid(6)), None);
     assert_eq!(
-        DefaultVersions::default().get(ApplicationId::from_i64(5)),
+        DefaultVersions::default().get(guid(5)),
         None,
         "a new message re-reads"
     );
@@ -486,8 +530,8 @@ const EXECUTION_3: &str = "abababababababababababababababab";
 fn three_agent_detail() -> Value {
     let mut detail = two_agent_detail();
     detail["participants"].as_array_mut().unwrap().push(json!(
-        {"id": 99, "entity_name": "application", "entity_meta": {"id": 7, "project_id": 1, "name": "Writer"},
-         "entity_settings": {"version_id": 11, "executor": "cloud"}}
+        {"id": guid_text(99), "entity_name": "application", "entity_meta": {"id": guid_text(7), "project_id": guid_text(1), "name": "Writer"},
+         "entity_settings": {"version_id": guid_text(11), "executor": "cloud"}}
     ));
     detail
 }
@@ -497,7 +541,7 @@ fn three_agents() -> Value {
     agents
         .as_array_mut()
         .unwrap()
-        .push(json!({"participant_id": 99, "name": "Writer", "executor": "cloud"}));
+        .push(json!({"participant_id": guid_text(99), "name": "Writer", "executor": "cloud"}));
     agents
 }
 
@@ -509,27 +553,37 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
     let first_question = Mutex::new(FIRST_QUESTION.to_owned());
     move |req: &Req| {
         let path = req.path.as_str();
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/7/11" {
-            return Res::json(200, &resolved_for(7, 11));
+        if path
+            == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011"
+        {
+            return Res::json(200, &resolved_for(guid(7), guid(11)));
         }
-        if path == "/api/v2/elitea_core/conversation/prompt_lib/1/42"
-            || path == format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")
+        if path
+            == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            || path
+                == format!(
+                    "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+                )
         {
             return Res::json(200, &three_agent_detail());
         }
         if path == "/llm/v1/chat/completions" {
             std::thread::sleep(llm_delay);
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+            )
+        {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             let question = body["question_id"].as_str().unwrap_or_default().to_owned();
-            let participant = body["participant_id"].as_i64().unwrap_or_default();
-            let (execution, position, floor_question) = if participant == 77 {
+            let participant = body["participant_id"].as_str().unwrap_or_default();
+            let (execution, position, floor_question) = if participant == guid_text(77) {
                 first_question.lock().unwrap().clone_from(&question);
                 (EXECUTION, 0, question.clone())
             } else {
                 let position = body["floor_turn"]["position"].as_u64().unwrap_or_default();
-                let execution = if participant == 88 {
+                let execution = if participant == guid_text(88) {
                     EXECUTION_2
                 } else {
                     EXECUTION_3
@@ -544,13 +598,17 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
                     "conversation_uuid": UUID, "participant_id": participant, "created": true,
                     "expires_at": "2026-10-10T00:00:00Z",
                     "memory_recall": {"text": ""},
-                    "executor": if participant == 77 { "local" } else { "cloud" },
+                    "executor": if participant == guid_text(77) { "local" } else { "cloud" },
                     "floor": {"question_id": floor_question, "position": position,
-                              "targets": [77, 88, 99], "agents": three_agents()}
+                              "targets": [guid_text(77), guid_text(88), guid_text(99)], "agents": three_agents()}
                 }),
             );
         }
-        if path == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_3}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}"
+            )
+        {
             return Res::json(
                 202,
                 &json!({"child_execution_id": "child-1",
@@ -559,11 +617,17 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
             );
         }
         if path
-            == format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION_3}/child-1")
+            == format!(
+                "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}/child-1"
+            )
         {
             return Res::json(200, &json!({"status": "completed", "output": "Written."}));
         }
-        if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION_3}") {
+        if path
+            == format!(
+                "/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION_3}"
+            )
+        {
             return Res::json(
                 200,
                 &json!({"execution_id": EXECUTION_3, "created": true,
@@ -578,7 +642,7 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
 fn to_all_three(h: &Harness) -> TurnRequest {
     TurnRequest {
         prompt: "@Coder @Reviewer @Writer ship it".into(),
-        addressed_to: vec![77, 88, 99],
+        addressed_to: vec![guid(77), guid(88), guid(99)],
         ..request(&h.workspace_id)
     }
 }
@@ -608,7 +672,7 @@ async fn stop_exchange_cancels_the_turn_and_starts_no_later_agent() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let started = h.host.start(to_all_three(&h)).await.unwrap();
     let floor = floor_status(&h, &started.turn_id).await;
-    assert_eq!(floor["exchange"], json!([88, 99]));
+    assert_eq!(floor["exchange"], json!([guid_text(88), guid_text(99)]));
     h.host.exchange_stop(&started.turn_id).unwrap();
     until_done_of(&h, &started.turn_id).await;
     let stopped = first_event(&h, "floor_stopped").await;
@@ -632,7 +696,11 @@ async fn stop_exchange_cancels_the_turn_and_starts_no_later_agent() {
     let states = h.emitter.states();
     assert_eq!(states.first().unwrap()["state"], "thinking");
     assert_eq!(states.last().unwrap()["state"], "idle");
-    assert!(states.iter().all(|state| state["participant_id"] == 77));
+    assert!(
+        states
+            .iter()
+            .all(|state| state["participant_id"] == guid_text(77))
+    );
 }
 
 /// Skip of the second agent during the first agent's turn: the host starts
@@ -644,32 +712,37 @@ async fn skip_drops_one_queued_agent_and_the_next_one_answers() {
     let started = h.host.start(to_all_three(&h)).await.unwrap();
     floor_status(&h, &started.turn_id).await;
     assert_eq!(
-        h.host.exchange_skip(&started.turn_id, 88, None).unwrap(),
-        vec![99]
+        h.host
+            .exchange_skip(&started.turn_id, guid(88), None)
+            .unwrap(),
+        vec![guid(99)]
     );
     assert_eq!(
         h.host
-            .exchange_skip(&started.turn_id, 77, None)
+            .exchange_skip(&started.turn_id, guid(77), None)
             .unwrap_err()
             .code,
         "exchange_not_queued"
     );
     assert_eq!(
-        h.host.exchange_skip("unknown", 99, None).unwrap_err().code,
+        h.host
+            .exchange_skip("unknown", guid(99), None)
+            .unwrap_err()
+            .code,
         "exchange_unknown"
     );
     let queue = first_event(&h, "exchange").await;
     assert_eq!(queue.turn_id, started.turn_id);
     assert_eq!(
         queue.payload,
-        json!({"remaining": [99], "queue": [{"participant_id": 99}], "hands": []})
+        json!({"remaining": [guid_text(99)], "queue": [{"participant_id": guid_text(99)}], "hands": []})
     );
     until_done_of(&h, &started.turn_id).await;
     let done = settled_done(&h, &started.turn_id);
-    assert_eq!(done["floor_next"]["participant_id"], 99);
+    assert_eq!(done["floor_next"]["participant_id"], guid_text(99));
     assert_eq!(done["floor_next"]["position"], 2);
     let continued = first_event(&h, "turn_continued").await;
-    assert_eq!(continued.payload["participant_id"], 99);
+    assert_eq!(continued.payload["participant_id"], guid_text(99));
     let next = continued.payload["next_turn_id"]
         .as_str()
         .unwrap()
@@ -678,16 +751,20 @@ async fn skip_drops_one_queued_agent_and_the_next_one_answers() {
     assert_eq!(floor_status(&h, &next).await["exchange"], json!([]));
     let starts = starts_of(&h);
     assert_eq!(starts.len(), 2, "{starts:?}");
-    assert_eq!(starts[1]["participant_id"], 99);
+    assert_eq!(starts[1]["participant_id"], guid_text(99));
     assert_eq!(starts[1]["floor_turn"]["position"], 2);
     // The third agent's turn reports its own avatar; the skipped one none.
     let states = h.emitter.states();
     assert!(
-        states.iter().any(|state| state["participant_id"] == 99),
+        states
+            .iter()
+            .any(|state| state["participant_id"] == guid_text(99)),
         "{states:?}"
     );
     assert!(
-        states.iter().all(|state| state["participant_id"] != 88),
+        states
+            .iter()
+            .all(|state| state["participant_id"] != guid_text(88)),
         "{states:?}"
     );
 }
@@ -700,10 +777,12 @@ async fn skipping_everyone_left_says_skipped_by_person() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     let started = h.host.start(to_all_three(&h)).await.unwrap();
     floor_status(&h, &started.turn_id).await;
-    h.host.exchange_skip(&started.turn_id, 88, None).unwrap();
+    h.host
+        .exchange_skip(&started.turn_id, guid(88), None)
+        .unwrap();
     assert!(
         h.host
-            .exchange_skip(&started.turn_id, 99, None)
+            .exchange_skip(&started.turn_id, guid(99), None)
             .unwrap()
             .is_empty()
     );

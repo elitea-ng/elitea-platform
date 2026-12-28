@@ -101,7 +101,7 @@ test('#6562: duplicating a very long-named conversation succeeds with the suffix
       { timeout: 20_000 },
     );
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-    const body = (await (await created).json()) as { id?: string | number; name?: string };
+    const body = (await (await created).json()) as { id?: string; name?: string };
     expect(body.id, 'duplication must not fail silently for a long name').toBeDefined();
     duplicateId = String(body.id);
     expect(body.name ?? '').toContain('(copy)');

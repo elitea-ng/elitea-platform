@@ -12,7 +12,6 @@ package pipelinetriggers_test
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -75,16 +74,15 @@ func newHarnessWithRunTracker(t *testing.T) (*harness, *fakeRunTracker) {
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user := auth.User{
-				ID:     strconv.FormatInt(ownerUserID, 10),
-				UserID: strconv.FormatInt(ownerUserID, 10),
+				ID:     ownerUserID.String(),
+				UserID: ownerUserID.String(),
 				Email:  "owner@example.com",
 			}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
-	router.Post("/api/v2/pipeline_triggers/prompt_lib/{projectID}/{versionID}", handler.CreateOrRotateTrigger)
 	router.Put("/api/v2/pipeline_schedules/prompt_lib/{projectID}/{versionID}", handler.SaveSchedule)
-	router.Post(pipelinetriggers.InboundPath, handler.Trigger)
+	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
 	return &harness{pool: pool, start: start, vault: vault, recorder: recorder, handler: handler, router: router}, tracker
 }
 
@@ -93,10 +91,11 @@ func newHarnessWithRunTracker(t *testing.T) (*harness, *fakeRunTracker) {
 // admitted run itself carries, in the SAME request as the 202.
 func TestInboundTriggerRecordsAPipelineRunTrackerRow(t *testing.T) {
 	h, tracker := newHarnessWithRunTracker(t)
-	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
+	hook := h.seedWebhook(t, webhookSeed{name: "Nightly report"})
+	versionID := hook.version
 
-	response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID),
-		`{"input":"run it"}`, map[string]string{"Authorization": "Bearer " + secret})
+	response := h.do(t, http.MethodPost, hookTarget(hook.id),
+		`{"input":"run it"}`, map[string]string{"Authorization": "Bearer " + hook.secret})
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}
@@ -118,8 +117,8 @@ func TestInboundTriggerRecordsAPipelineRunTrackerRow(t *testing.T) {
 	if got.ProjectID != homeProject {
 		t.Errorf("ProjectID = %q, want %q", got.ProjectID, homeProject)
 	}
-	if got.VersionID.Int64() != versionID {
-		t.Errorf("VersionID = %d, want %d", got.VersionID, versionID)
+	if got.VersionID != versionID {
+		t.Errorf("VersionID = %s, want %s", got.VersionID, versionID)
 	}
 	if got.ConversationUUID != conversationUUID {
 		t.Errorf("ConversationUUID = %q, want %q", got.ConversationUUID, conversationUUID)
@@ -152,7 +151,7 @@ func TestScheduleFireRecordsAPipelineRunTrackerRowWithScheduleOrigin(t *testing.
 	if runs[0].Origin != pipelinetriggers.OriginSchedule {
 		t.Errorf("Origin = %q, want %q", runs[0].Origin, pipelinetriggers.OriginSchedule)
 	}
-	if runs[0].VersionID.Int64() != versionID {
-		t.Errorf("VersionID = %d, want %d", runs[0].VersionID, versionID)
+	if runs[0].VersionID != versionID {
+		t.Errorf("VersionID = %s, want %s", runs[0].VersionID, versionID)
 	}
 }

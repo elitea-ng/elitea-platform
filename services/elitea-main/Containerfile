@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1.7
 
-# ── Stage 1: admin UI builder ─────────────────────────────────────────────────
+# ── Stage 1: console builder ─────────────────────────────────────────────────
 # The admin SPA is `apps/elitea-web`'s admin build target (src/entries/admin),
-# served by internal/api/adminui at /admin/app.
+# served by internal/api/adminui at /console.
 #
 # It used to be the `apps/admin-ui` git submodule, and only the E2E image used
 # the elitea-web build — so E2E tested one artefact while releases shipped
-# another (issue #122). Unit A14 (#200) ported the admin console into
+# another (issue #122). Unit A14 (#200) ported the console into
 # elitea-web, so the split has no reason left to exist: the submodule is gone
 # (#199) along with its orphaned pin that broke every release (#8), and every
 # target below builds from this one stage.
@@ -44,7 +44,7 @@ ENV ELITEA_BRAND=${ELITEA_BRAND}
 # (vite.config.ts, elitea-admin-brand-fonts) for the default pack's fontFaces.
 COPY apps/elitea-web/public/brand/fonts/ ./public/brand/fonts/
 
-# vite.config.ts `admin` mode: root src/entries/admin, base '/admin/app/',
+# vite.config.ts `admin` mode: root src/entries/admin, base '/console/',
 # outDir dist/admin.
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 RUN npm run build:admin
@@ -87,6 +87,8 @@ COPY libs/go/objectids ./libs/go/objectids
 COPY libs/go/secretstrength ./libs/go/secretstrength
 # The vault master key ring (issue 2956).
 COPY libs/go/vaultkey ./libs/go/vaultkey
+# The format of encrypted objects (ADR-0063).
+COPY libs/go/objcrypt ./libs/go/objcrypt
 # The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 # The tenant schema names (issue 4463).

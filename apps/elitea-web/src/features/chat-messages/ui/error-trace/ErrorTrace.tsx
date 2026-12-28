@@ -26,6 +26,8 @@ import { triggerBlobDownload } from '@/shared/lib/download';
 import { classifyRuntimeFailure, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
 import type { Theme } from '@mui/material/styles';
 
+import { PLATFORM_UPGRADED_CODE, UpgradeEndedNotice } from './UpgradeEndedNotice';
+
 /** @public Props for `ErrorTrace`. */
 export interface ErrorTraceProps {
   /** The error message/exception to display. */
@@ -62,6 +64,8 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
   const [expanded, setExpanded] = useState(defaultExpanded);
 
   if (!error) return null;
+
+  if (failureCode === PLATFORM_UPGRADED_CODE) return <UpgradeEndedNotice />;
 
   const headline = errorHeadline(error);
   const trace = errorDetail(error, headline);

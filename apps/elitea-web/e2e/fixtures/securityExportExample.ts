@@ -1,5 +1,5 @@
 /**
- * The sinks the visual spec serves on `GET /admin/audit_export/sinks`
+ * The sinks the visual spec serves on `GET /console/audit_export/sinks`
  * (ADR-0058 E5.10, issue 2412), built from the `v2.yaml` examples: the
  * `AuditExportSink` example (an administrator sink paused for a refused
  * credential) and the one sink of the `AuditExportSinkList` example (an
@@ -25,8 +25,8 @@ const SINK_BASE = {
   secrets_set: ['hmac_keys'],
   delivery: 'active',
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: '00000000-0000-4000-8000-001000000001',
+  updated_by: '00000000-0000-4000-8000-001000000001',
   created_at: '2026-12-11T09:00:00Z',
   updated_at: '2026-12-11T09:00:00Z',
 } as const;

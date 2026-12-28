@@ -60,7 +60,7 @@ const DETAIL = {
   soul_summary: '',
   versions: [
     { id: '311', name: 'v2.3', state: 'current', release_notes: '', digest: 'abcdef0123456789', published_at: '2026-10-30T09:00:00Z', requirements: REQUIREMENTS },
-    { id: '300', name: 'v2.0', state: 'available', release_notes: '', digest: 'abcdef0123456780', published_at: '2026-10-01T09:00:00Z', requirements: REQUIREMENTS },
+    { id: '00000300-0000-4000-8001-000000000000', name: 'v2.0', state: 'available', release_notes: '', digest: 'abcdef0123456780', published_at: '2026-10-01T09:00:00Z', requirements: REQUIREMENTS },
   ],
   can_manage: false,
   can_moderate: false,
@@ -83,9 +83,9 @@ function mount(): void {
         component: () => (
           <HireProposalWizard
             open
-            projectId="5"
+            projectId={'00000005-0000-4000-8001-000000000000'}
             listingId="7"
-            proposal={{ proposalId: '9', versionId: '300', mode: 'fork', bindings: { 'toolkit:github': '12', 'toolkit:unknown': '99' } }}
+            proposal={{ proposalId: '9', versionId: '00000300-0000-4000-8001-000000000000', mode: 'fork', bindings: { 'toolkit:github': '00000012-0000-4000-8001-000000000000', 'toolkit:unknown': '00000099-0000-4000-8001-000000000000' } }}
             onClose={() => undefined}
           />
         ),
@@ -105,14 +105,14 @@ describe('HireProposalWizard', () => {
     server.use(
       http.get('/api/v2/elitea_core/marketplace_listing/prompt_lib/:projectId/:listingId', () => HttpResponse.json(DETAIL)),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
-        HttpResponse.json({ rows: [{ id: '12', type: 'github', name: 'GitHub bot' }], total: 1 }),
+        HttpResponse.json({ rows: [{ id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub bot' }], total: 1 }),
       ),
       http.get('/api/v2/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
       http.get('/api/v2/elitea_core/skills/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
       http.post('/api/v2/elitea_core/marketplace_hire/prompt_lib/:projectId', async ({ request }) => {
         hires.push(await request.json());
         return HttpResponse.json(
-          { application_id: '88', version_id: '99', mode: 'fork', tools_enabled: true, awaiting_approval: false },
+          { application_id: '00000088-0000-4000-8001-000000000000', version_id: '00000099-0000-4000-8001-000000000000', mode: 'fork', tools_enabled: true, awaiting_approval: false },
           { status: 201 },
         );
       }),
@@ -132,9 +132,9 @@ describe('HireProposalWizard', () => {
     expect(hires).toEqual([
       {
         listing_id: '7',
-        version_id: '300',
+        version_id: '00000300-0000-4000-8001-000000000000',
         mode: 'fork',
-        bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '12' }],
+        bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }],
         proposal_id: '9',
       },
     ]);

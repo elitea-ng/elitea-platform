@@ -53,7 +53,7 @@ export interface SettingsPreviewProps {
   /** The raw token string. */
   token: string;
   /** Model configuration: { id, name } from useListModelsQuery. */
-  model?: { id: string | number; name: string } | null;
+  model?: { id: string; name: string } | null;
   /** Current project ID for IDE settings. */
   projectId?: string;
   /** Callback when the user closes the panel. */

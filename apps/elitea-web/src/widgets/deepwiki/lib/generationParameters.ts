@@ -3,17 +3,18 @@
  * generation panel when its controls moved into the header (issue 3989).
  *
  * A GENERATION NEEDS ONE SOURCE, and there are two kinds. A repository
- * toolkit arrives as `configuration.parameters.code_toolkit`, an integer
- * naming a configuration. An artifact folder arrives as
+ * toolkit arrives as `configuration.parameters.code_toolkit`, the
+ * GUID of a configuration. An artifact folder arrives as
  * `artifact_configuration` inside the settings themselves and needs no
  * reference at all. A toolkit naming NEITHER is refused here rather than
  * sent — the facade's 400 would arrive as "the generation failed" with no
  * field to fix — and a toolkit naming both is refused by the facade, which is
  * why only one of them is ever put in the body.
  */
+import { parseObjectId, type ConfigurationId } from '@elitea/client-core/ids';
+
 import { getArtifactSource, type RepositoryIdentity, type ToolkitSettings } from '@/entities/wiki';
 import { readCommonSettings } from '@/features/wiki-settings';
-import { parseObjectId, type ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * The run arguments a generation sends itself (the popover's choice), never
@@ -40,7 +41,8 @@ export function generationDefaults(settings: ToolkitSettings | undefined): {
   return { planner: saved.planner === '' ? 'cluster' : saved.planner, excludeTests: saved.skipTests ?? true };
 }
 
-function codeToolkitOf(settings: ToolkitSettings): ToolkitId | null {
+/** The configuration the repository toolkit names; null for anything that is not a GUID. */
+function codeToolkitOf(settings: ToolkitSettings): ConfigurationId | null {
   return parseObjectId(settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit']);
 }
 

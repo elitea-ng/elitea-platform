@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The sealed cookie is distinct from the ordinary one and carries the four
@@ -87,7 +89,7 @@ func TestManagerCreateRefusesTheSealedProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.Create(context.Background(), NewSession{UserID: 1, Provider: ProviderSealed}); err == nil {
+	if _, err := manager.Create(context.Background(), NewSession{UserID: objectids.UserIDFromTestNumber(1), Provider: ProviderSealed}); err == nil {
 		t.Fatal("Create wrote a sealed session")
 	}
 }

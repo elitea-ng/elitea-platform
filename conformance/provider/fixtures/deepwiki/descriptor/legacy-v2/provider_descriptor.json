@@ -1,0 +1,784 @@
+{
+  "name": "wikis",
+  "service_location_url": "http://127.0.0.1:8080",
+  "configuration": {
+    "provided_ui": [
+      {
+        "name": "ui",
+        "path": "/ui",
+        "headers": {
+          "X-User-Id": {
+            "type": "user_id"
+          },
+          "X-Project-Id": {
+            "type": "project_id"
+          }
+        }
+      },
+      {
+        "name": "api",
+        "path": "/",
+        "headers": {
+          "X-User-Id": {
+            "type": "user_id"
+          },
+          "X-Project-Id": {
+            "type": "project_id"
+          }
+        }
+      }
+    ]
+  },
+  "provided_toolkits": [
+    {
+      "name": "Wikis",
+      "description": "Comprehensive wiki generation from GitHub repository analysis",
+      "toolkit_config": {
+        "type": "Wiki Builder Configuration",
+        "description": "Configuration for Wiki Builder.",
+        "fields_order": [
+          "code_toolkit",
+          "llm_model",
+          "max_tokens",
+          "embedding_model"
+        ],
+        "parameters": {
+          "code_toolkit": {
+            "type": "UUID",
+            "required": true,
+            "description": "Code toolkit ID for accessing repository data",
+            "json_schema_extra": {
+              "toolkit_types": [
+                "github",
+                "gitlab",
+                "bitbucket",
+                "ado_repos"
+              ]
+            }
+          },
+          "llm_model": {
+            "type": "String",
+            "required": true,
+            "description": "LLM Model to use for text generation",
+            "json_schema_extra": {
+              "configuration_model": "llm"
+            }
+          },
+          "max_tokens": {
+            "type": "Integer",
+            "required": true,
+            "description": "Maximum tokens for LLM responses",
+            "default": 64000
+          },
+          "embedding_model": {
+            "type": "JSON",
+            "required": true,
+            "description": "Embedding model to use with embeddings",
+            "json_schema_extra": {
+              "configuration_model": "embedding"
+            }
+          }
+        }
+      },
+      "provided_tools": [
+        {
+          "name": "generate_wiki",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "Query or description of what wiki content to generate"
+            },
+            "planner_type": {
+              "type": "String",
+              "required": false,
+              "description": "Structure planner to use: 'cluster' (default, deterministic graph-clustering planner) or 'deepagents' (agentic loop). Aliases 'agent'/'agentic' are accepted."
+            },
+            "exclude_tests": {
+              "type": "Boolean",
+              "required": false,
+              "description": "When using the cluster planner, skip test files so they don't form their own wiki pages. Test nodes are still indexed and available to ask/deep_research."
+            }
+          },
+          "description": "Generate comprehensive wiki from repository analysis",
+          "tool_metadata": {
+            "result_composition": "list_of_objects",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              },
+              {
+                "object_type": "wiki_structure",
+                "result_target": "artifact",
+                "result_extension": "json",
+                "result_encoding": "plain",
+                "result_bucket": "wiki"
+              },
+              {
+                "object_type": "wiki_manifest",
+                "result_target": "artifact",
+                "result_extension": "json",
+                "result_encoding": "plain",
+                "result_bucket": "wiki"
+              },
+              {
+                "object_type": "wiki_page",
+                "result_target": "artifact",
+                "result_extension": "md",
+                "result_encoding": "plain",
+                "result_bucket": "wiki"
+              },
+              {
+                "object_type": "repository_context",
+                "result_target": "artifact",
+                "result_extension": "txt",
+                "result_encoding": "plain",
+                "result_bucket": "wiki"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "ask",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Question about the repository code or functionality"
+            },
+            "repo_identifier_override": {
+              "type": "String",
+              "required": false,
+              "description": "Optional canonical repo identifier override (e.g., owner/repo:branch:commit8) to pin caches"
+            },
+            "analysis_key_override": {
+              "type": "String",
+              "required": false,
+              "description": "Optional analysis key override (e.g., owner/repo:branch:commit8@wiki_version_id) to pin repository analysis to a wiki version"
+            },
+            "chat_history": {
+              "type": "JSON",
+              "required": false,
+              "description": "Prior turns as [{role: 'user'|'assistant', content: str}]; the engine folds the last four into the retrieval question",
+              "default": []
+            },
+            "context_paths": {
+              "type": "JSON",
+              "required": false,
+              "description": "Wiki page ids the reader attached to this question, as published in the pinned version's manifest. Identifiers only: page content is resolved server-side from this wiki's own artifacts, and an id that is not published in that version is refused. Repository paths and URLs are not selectable.",
+              "default": []
+            },
+            "context_wiki_version_id": {
+              "type": "String",
+              "required": false,
+              "description": "The wiki version context_paths was selected in. Required whenever context_paths is given, so a question asked against the version on screen cannot silently resolve against a newer one."
+            }
+          },
+          "description": "Ask questions about the repository - requires wiki to be generated first",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "answer",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "deep_research",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Research question for deep analysis of the repository"
+            },
+            "repo_identifier_override": {
+              "type": "String",
+              "required": false,
+              "description": "Optional canonical repo identifier override (e.g., owner/repo:branch:commit8) to pin caches"
+            },
+            "analysis_key_override": {
+              "type": "String",
+              "required": false,
+              "description": "Optional analysis key override (e.g., owner/repo:branch:commit8@wiki_version_id) to pin repository analysis to a wiki version"
+            },
+            "chat_history": {
+              "type": "JSON",
+              "required": false,
+              "description": "Prior turns as [{role: 'user'|'assistant', content: str}]; the engine folds the last four into the retrieval question",
+              "default": []
+            },
+            "context_paths": {
+              "type": "JSON",
+              "required": false,
+              "description": "Wiki page ids the reader attached to this question, as published in the pinned version's manifest. Identifiers only: page content is resolved server-side from this wiki's own artifacts, and an id that is not published in that version is refused. Repository paths and URLs are not selectable.",
+              "default": []
+            },
+            "context_wiki_version_id": {
+              "type": "String",
+              "required": false,
+              "description": "The wiki version context_paths was selected in. Required whenever context_paths is given, so a question asked against the version on screen cannot silently resolve against a newer one."
+            }
+          },
+          "description": "Deep research on a repository topic - uses multi-step analysis with planning, delegation, and comprehensive investigation. Requires wiki to be generated first.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "answer",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "read_source",
+          "args_schema": {
+            "path": {
+              "type": "String",
+              "required": true,
+              "description": "The file's path in the repository; a citation form (path:L12-L30) carries its line range"
+            },
+            "start_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "First line to read (from 1)"
+            },
+            "end_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "Last line to read"
+            },
+            "context_lines": {
+              "type": "Integer",
+              "required": false,
+              "description": "Lines to add on each side of the range (at most 200)",
+              "default": 0
+            },
+            "commit_hash": {
+              "type": "String",
+              "required": false,
+              "description": "The commit to read at; the wiki's own commit when omitted"
+            }
+          },
+          "description": "Read lines of one file of the wiki's repository at the commit the wiki was generated at (read on demand with the source toolkit's credential; nothing is stored). Use it to check the code a wiki page or a <code_source: path:Lx-Ly> citation points to.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "generate_page",
+          "args_schema": {
+            "page_key": {
+              "type": "String",
+              "required": true,
+              "description": "The page's key as the newest version's manifest lists it"
+            },
+            "wiki_version_id": {
+              "type": "String",
+              "required": true,
+              "description": "The version the page belongs to; only the newest version is accepted"
+            }
+          },
+          "description": "Write one page of the newest wiki version again (a failed or stale page), at the version's commit, and re-index its sections. The rest of the version is unchanged.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        }
+      ],
+      "toolkit_metadata": {
+        "application": true,
+        "interface": {
+          "type": "iframe",
+          "create_url": null,
+          "app_url": "/app/ui_host/wikis/ui/{project_id}/{toolkit_id}?theme={theme}"
+        }
+      }
+    },
+    {
+      "name": "wikis_query",
+      "description": "Read-only access to an existing Wikis knowledge base. Ask questions and perform deep research on a repository that has already been analyzed. Use this when you want to query an existing wiki without setting up your own.",
+      "toolkit_config": {
+        "type": "Wikis Query Tools",
+        "description": "Connect to an existing Wikis to ask questions and perform research. Select a Wikis toolkit that has already been configured and has a wiki generated.",
+        "fields_order": [
+          "wikis_toolkit",
+          "llm_model",
+          "embedding_model"
+        ],
+        "parameters": {
+          "wikis_toolkit": {
+            "type": "UUID",
+            "required": true,
+            "description": "ID of an existing Wikis toolkit to connect to",
+            "json_schema_extra": {
+              "toolkit_types": [
+                "wikis_Wikis",
+                "deepwiki_Deepwiki"
+              ],
+              "application": true,
+              "label": "Wikis Toolkit"
+            }
+          },
+          "llm_model": {
+            "type": "String",
+            "required": true,
+            "description": "LLM Model to use for answering questions",
+            "json_schema_extra": {
+              "configuration_model": "llm"
+            }
+          },
+          "embedding_model": {
+            "type": "JSON",
+            "required": true,
+            "description": "Embedding model for vector search",
+            "json_schema_extra": {
+              "configuration_model": "embedding"
+            }
+          }
+        }
+      },
+      "provided_tools": [
+        {
+          "name": "ask",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Question about the repository code or functionality"
+            },
+            "chat_history": {
+              "type": "JSON",
+              "required": false,
+              "description": "Prior turns as [{role: 'user'|'assistant', content: str}]; the engine folds the last four into the retrieval question",
+              "default": []
+            },
+            "context_paths": {
+              "type": "JSON",
+              "required": false,
+              "description": "Wiki page ids the reader attached to this question, as published in the pinned version's manifest. Identifiers only: page content is resolved server-side from this wiki's own artifacts, and an id that is not published in that version is refused. Repository paths and URLs are not selectable.",
+              "default": []
+            },
+            "context_wiki_version_id": {
+              "type": "String",
+              "required": false,
+              "description": "The wiki version context_paths was selected in. Required whenever context_paths is given, so a question asked against the version on screen cannot silently resolve against a newer one."
+            }
+          },
+          "description": "Ask questions about the repository using an existing Wikis knowledge base. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "answer",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "deep_research",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Research question for deep analysis of the repository"
+            },
+            "chat_history": {
+              "type": "JSON",
+              "required": false,
+              "description": "Prior turns as [{role: 'user'|'assistant', content: str}]; the engine folds the last four into the retrieval question",
+              "default": []
+            },
+            "context_paths": {
+              "type": "JSON",
+              "required": false,
+              "description": "Wiki page ids the reader attached to this question, as published in the pinned version's manifest. Identifiers only: page content is resolved server-side from this wiki's own artifacts, and an id that is not published in that version is refused. Repository paths and URLs are not selectable.",
+              "default": []
+            },
+            "context_wiki_version_id": {
+              "type": "String",
+              "required": false,
+              "description": "The wiki version context_paths was selected in. Required whenever context_paths is given, so a question asked against the version on screen cannot silently resolve against a newer one."
+            }
+          },
+          "description": "Perform deep research on a repository topic using an existing Wikis knowledge base. Uses multi-step analysis with planning, delegation, and comprehensive investigation. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "answer",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "search_wiki",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What to look for in the wiki"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of sections to return (1 to 20)",
+              "default": 8
+            }
+          },
+          "description": "Search the referenced wiki's pages, split into heading sections, by keywords and meaning. Returns the best sections with a snippet and the marker that cites each one (<wiki_page: page_key#slug>). The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "read_wiki_page",
+          "args_schema": {
+            "page_key": {
+              "type": "String",
+              "required": true,
+              "description": "The page key a search_wiki result named; a marker body (page_key#slug) reads that section"
+            },
+            "section": {
+              "type": "String",
+              "required": false,
+              "description": "Optional section slug, to read only that section"
+            }
+          },
+          "description": "Read one page of the referenced wiki, or one section of it, as markdown (bounded in size). Take the page_key from a search_wiki result.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "search_code",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What code to look for"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of results to return (1 to 20)",
+              "default": 8
+            }
+          },
+          "description": "Search the referenced wiki's indexed source code (the repository the wiki was generated from) by keywords and meaning. Returns the best matching symbols and documents with their file, lines and code. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "search_symbols",
+          "args_schema": {
+            "query": {
+              "type": "String",
+              "required": true,
+              "description": "What symbol to look for"
+            },
+            "k": {
+              "type": "Integer",
+              "required": false,
+              "description": "Maximum number of symbols to return (1 to 20)",
+              "default": 10
+            }
+          },
+          "description": "Search the referenced wiki's code index for symbols (classes, functions, modules) by name and text. Returns each symbol with its kind, the file and line range it lives at, and how many references it has. The referenced Wikis toolkit must have a wiki already generated.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "read_source",
+          "args_schema": {
+            "path": {
+              "type": "String",
+              "required": true,
+              "description": "The file's path in the repository; a citation form (path:L12-L30) carries its line range"
+            },
+            "start_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "First line to read (from 1)"
+            },
+            "end_line": {
+              "type": "Integer",
+              "required": false,
+              "description": "Last line to read"
+            },
+            "context_lines": {
+              "type": "Integer",
+              "required": false,
+              "description": "Lines to add on each side of the range (at most 200)",
+              "default": 0
+            },
+            "commit_hash": {
+              "type": "String",
+              "required": false,
+              "description": "The commit to read at; the wiki's own commit when omitted"
+            }
+          },
+          "description": "Read lines of one file of the wiki's repository at the commit the wiki was generated at (read on demand with the source toolkit's credential; nothing is stored). Use it to check the code a wiki page or a <code_source: path:Lx-Ly> citation points to.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        }
+      ],
+      "toolkit_metadata": {
+        "type_override": "wikis_query",
+        "application": false,
+        "required_context": [
+          "project_id"
+        ]
+      }
+    },
+    {
+      "name": "wiki_query",
+      "description": "Context7-style access to multiple Wikis knowledge bases. Discover available wikis, resolve repository queries automatically, and ask questions across different repositories. Perfect for AI agents that need to query multiple codebases without prior knowledge of which repository to use.",
+      "toolkit_config": {
+        "type": "Multi-Wiki Query Tools",
+        "description": "Connect to the wiki registry to discover and query multiple wikis. Configure LLM and embedding models for intelligent repository resolution and question answering.",
+        "fields_order": [
+          "llm_model",
+          "embedding_model"
+        ],
+        "parameters": {
+          "llm_model": {
+            "type": "String",
+            "required": true,
+            "description": "LLM Model to use for repository resolution and answering questions",
+            "json_schema_extra": {
+              "configuration_model": "llm"
+            }
+          },
+          "embedding_model": {
+            "type": "JSON",
+            "required": true,
+            "description": "Embedding model for vector search",
+            "json_schema_extra": {
+              "configuration_model": "embedding"
+            }
+          }
+        }
+      },
+      "provided_tools": [
+        {
+          "name": "list_wikis",
+          "args_schema": {
+            "include_metadata": {
+              "type": "Boolean",
+              "required": false,
+              "default": false,
+              "description": "Include full metadata for each wiki (repository URL, creation date, etc.)"
+            }
+          },
+          "description": "List all available wikis in the registry. Returns wiki IDs, repository names, and descriptions for discovery. Use this to understand what repositories have been indexed before asking questions.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "wiki_list",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "resolve_and_ask",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Question that may reference a repository. The system will automatically determine which wiki to query. Examples: 'How does elitea-sdk handle authentication?', 'What is the structure of the plugin framework?'"
+            },
+            "wiki_id_hint": {
+              "type": "String",
+              "required": false,
+              "description": "Optional wiki ID hint if you already know which wiki to query. Format: owner--repo--branch"
+            }
+          },
+          "description": "Intelligently resolve which repository to query and answer the question. Uses LLM to match questions to available wikis based on repository names and descriptions. If wiki_id_hint is provided, skips resolution.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "answer",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "resolve_and_deep_research",
+          "args_schema": {
+            "question": {
+              "type": "String",
+              "required": true,
+              "description": "Complex question requiring deep analysis. The system will automatically determine which wiki to query."
+            },
+            "wiki_id_hint": {
+              "type": "String",
+              "required": false,
+              "description": "Optional wiki ID hint if you already know which wiki to query. Format: owner--repo--branch"
+            },
+            "research_type": {
+              "type": "String",
+              "required": false,
+              "default": "general",
+              "description": "Type of research: 'general', 'architecture', 'security', 'performance'"
+            }
+          },
+          "description": "Resolve which repository to query and perform deep multi-step research. Use this for complex questions requiring analysis of code patterns, architecture, or cross-cutting concerns.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "report",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        },
+        {
+          "name": "delete_wiki",
+          "args_schema": {
+            "wiki_id": {
+              "type": "String",
+              "required": true,
+              "description": "Wiki ID to delete. Format: owner--repo--branch. Use list_wikis to see available wiki IDs."
+            }
+          },
+          "description": "Delete a wiki and all its associated artifacts. This removes all wiki pages, manifests, and cache files for the specified wiki, and removes it from the registry. This action cannot be undone.",
+          "tool_metadata": {
+            "result_composition": "single_object",
+            "result_objects": [
+              {
+                "object_type": "message",
+                "result_target": "response",
+                "result_encoding": "plain"
+              }
+            ]
+          },
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
+        }
+      ],
+      "toolkit_metadata": {
+        "type_override": "wiki_query",
+        "application": false,
+        "required_context": [
+          "project_id"
+        ]
+      }
+    }
+  ]
+}

@@ -174,9 +174,9 @@ describe('deriveOperationIdFromHookName', () => {
 
 describe('parseParityApiTitle', () => {
   it('parses the standard "Endpoint METHOD path (opName)" title', () => {
-    expect(parseParityApiTitle('Endpoint GET /admin/users/default/{projectId} (userList)')).toEqual({
+    expect(parseParityApiTitle('Endpoint GET /console/users/default/{projectId} (userList)')).toEqual({
       method: 'GET',
-      path: '/admin/users/default/{projectId}',
+      path: '/console/users/default/{projectId}',
       opName: 'userList',
     });
   });
@@ -205,7 +205,7 @@ describe('crossReferenceParity', () => {
   ];
 
   it('matches a parity item by operationId parsed from its title', () => {
-    const parityItems = [{ id: 'API-080', title: 'Endpoint GET /admin/users/default/{projectId} (userList)' }];
+    const parityItems = [{ id: 'API-080', title: 'Endpoint GET /console/users/default/{projectId} (userList)' }];
     const { matched, unmatched } = crossReferenceParity(parityItems, manifestEntries);
     expect(matched).toEqual([{ parityId: 'API-080', manifestId: 'admin.userList' }]);
     expect(unmatched).toEqual([]);

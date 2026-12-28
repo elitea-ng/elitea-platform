@@ -9,16 +9,15 @@
  * conversation's own project.
  */
 
-const POSITIVE_ID = /^[1-9][0-9]*$/;
+import { isObjectId } from '@elitea/client-core/ids';
 
 /**
  * A stable key for one test subject, or `undefined` while any part is missing
- * or is not a positive decimal integer (the shape Main's `editor_test`
- * identity check accepts). Callers pass the parts in a fixed order, for
+ * or is not a GUID (the shape Main's `editor_test` identity check accepts). Callers pass the parts in a fixed order, for
  * example user, project, application, version.
  */
 export function editorTestIdentityKey(parts: readonly (string | undefined)[]): string | undefined {
-  return parts.every((part) => part !== undefined && POSITIVE_ID.test(part)) ? parts.join(':') : undefined;
+  return parts.every((part) => isObjectId(part)) ? parts.join(':') : undefined;
 }
 
 export interface ApplicationParticipantInput {

@@ -1,6 +1,6 @@
 package configurations
 
-// Global LLM models — `/api/v2/admin/gateway/platform_models`.
+// Global LLM models — `/api/v2/console/gateway/platform_models`.
 //
 // ## What a platform model is
 //
@@ -108,8 +108,7 @@ func globalModelTypes() []string {
 
 // GlobalModel is one platform model as the admin listing reports it.
 type GlobalModel struct {
-	ID   int    `json:"id"`
-	UUID string `json:"uuid"`
+	ID objectids.ConfigurationID `json:"id"`
 	// Name is `elitea_title` — the id a caller addresses the model by. The
 	// gateway exposes this when it is set and falls back to the wire name.
 	Name string `json:"elitea_title"`
@@ -150,7 +149,7 @@ type GlobalModel struct {
 	ShareScope string `json:"share_scope"`
 	// SharedWith is empty for every scope but `projects`, and it is a list
 	// rather than an omitted field so the edit dialog can clear it.
-	SharedWith []int `json:"shared_with"`
+	SharedWith []objectids.ProjectID `json:"shared_with"`
 	// Data is the row's stored `data` object, ENTIRE.
 	//
 	// The fields above name what this listing interprets. They are not what the
@@ -181,13 +180,13 @@ type GlobalModel struct {
 // The section/type pairs are bound as parallel arrays rather than concatenated,
 // so nothing about which rows are read is built from a string.
 const listGlobalModelsSQL = `
-	SELECT c.id, COALESCE(c.uuid::text, ''), COALESCE(c.elitea_title, ''), c.type, c.section,
+	SELECT c.id, COALESCE(c.elitea_title, ''), c.type, c.section,
 	       c.data, c.status_ok, COALESCE(c.status_logs, ''), c.created_at, c.updated_at
 	  FROM %s.configuration AS c
 	  JOIN unnest($1::text[], $2::text[]) AS s(section, type)
 	    ON c.section = s.section AND c.type = s.type
 	 WHERE c.shared = true
-	 ORDER BY c.section, c.elitea_title, c.id`
+	 ORDER BY c.section, c.elitea_title, c.seq`
 
 // GlobalModelRoutes is the admin surface for platform-wide models, each route
 // behind its catalogue gate (ADR-0059 R0.3).
@@ -215,13 +214,13 @@ func globalModelSectionArgs() (sections, types []string) {
 	return sections, types
 }
 
-// ListGlobalModels serves GET /admin/gateway/platform_models.
+// ListGlobalModels serves GET /console/gateway/platform_models.
 func (h *Handler) ListGlobalModels(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.pinPublicProject(w, r); !ok {
 		return
 	}
 	ctx := r.Context()
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	// The credential names are read FIRST, so every row can be reported with
 	// whether its link resolves. Reading them per row would be one query per
@@ -330,7 +329,7 @@ func scanGlobalModel(
 	// is nullable and a freshly created model leaves it NULL, so scanning it
 	// as a `time.Time` made one new model answer 500 for the whole listing.
 	var createdAt, updatedAt *time.Time
-	if err := scan(&item.ID, &item.UUID, &item.Name, &item.Type, &item.Section,
+	if err := scan(&item.ID, &item.Name, &item.Type, &item.Section,
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalModel{}, err
 	}
@@ -347,10 +346,8 @@ func scanGlobalModel(
 	item.HighTier = globalModelFlag(decoded, "high_tier")
 	grant := configurationapp.ReadModelGrant(decoded)
 	item.ShareScope = string(grant.Scope)
-	item.SharedWith = make([]int, 0, len(grant.Projects))
-	for _, projectID := range grant.Projects {
-		item.SharedWith = append(item.SharedWith, int(projectID))
-	}
+	item.SharedWith = make([]objectids.ProjectID, 0, len(grant.Projects))
+	item.SharedWith = append(item.SharedWith, grant.Projects...)
 	// An EMPTY object, never a null, when the column would not decode. The
 	// dialog merges its edited fields over this one, and `null` there would make
 	// the merge itself the thing that fails — a corrupt row would stop being
@@ -422,7 +419,7 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
-// CreateGlobalModel serves POST /admin/gateway/platform_models.
+// CreateGlobalModel serves POST /console/gateway/platform_models.
 func (h *Handler) CreateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -435,7 +432,7 @@ func (h *Handler) CreateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	h.Create(w, rewritten)
 }
 
-// UpdateGlobalModel serves PUT /admin/gateway/platform_models/{configID}.
+// UpdateGlobalModel serves PUT /console/gateway/platform_models/{configID}.
 func (h *Handler) UpdateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -451,7 +448,7 @@ func (h *Handler) UpdateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	h.Update(w, rewritten)
 }
 
-// DeleteGlobalModel serves DELETE /admin/gateway/platform_models/{configID}.
+// DeleteGlobalModel serves DELETE /console/gateway/platform_models/{configID}.
 func (h *Handler) DeleteGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -580,7 +577,7 @@ func (h *Handler) admitGlobalModelCredential(
 		return false
 	}
 
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 	credentials, err := h.globalCredentialTitles(r.Context(), schema)
 	if err != nil {
 		// NOT permissive. Admitting the link because the check could not run
@@ -664,7 +661,7 @@ func admitGlobalModelGrant(w http.ResponseWriter, body map[string]any) bool {
 	}
 	// Rewritten as the ids that were READ, so what is stored is what the rule
 	// above admitted. A body that spelled an id as a string, or repeated one,
-	// is stored once and as a number — the shape every reader expects.
+	// is stored once and as GUID text — the shape every reader expects.
 	normalized := make([]any, 0, len(granted.Projects))
 	seen := make(map[objectids.ProjectID]struct{}, len(granted.Projects))
 	for _, projectID := range granted.Projects {
@@ -672,7 +669,7 @@ func admitGlobalModelGrant(w http.ResponseWriter, body map[string]any) bool {
 			continue
 		}
 		seen[projectID] = struct{}{}
-		normalized = append(normalized, projectID.Int64())
+		normalized = append(normalized, projectID.String())
 	}
 	data[configurationapp.ModelSharedWithField] = normalized
 	return true

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -49,7 +50,7 @@ func TestAnMCPTokenIsRefusedOnTheAPIKeyAndBearerHeaders(t *testing.T) {
 
 func mcpTokenRefused(t *testing.T, header string) {
 	response, reached := tokenAs(t, header, auth.User{
-		ID: "7", UserID: "7", TokenID: "9", AuthType: "token", CredentialKind: auth.CredentialKindMCP,
+		ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token", CredentialKind: auth.CredentialKindMCP,
 	})
 	if reached {
 		t.Fatal("an admin MCP token authenticated a request on " + header)
@@ -72,7 +73,7 @@ func mcpTokenRefused(t *testing.T, header string) {
 
 func TestAPersonalAccessTokenStillWorksOnTheAPIKeyHeader(t *testing.T) {
 	response, reached := tokenAs(t, "X-API-Key", auth.User{
-		ID: "7", UserID: "7", TokenID: "9", AuthType: "token", CredentialKind: auth.CredentialKindToken,
+		ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token", CredentialKind: auth.CredentialKindToken,
 	})
 	if !reached || response.Code != http.StatusOK {
 		t.Fatalf("a personal access token on X-API-Key: reached=%v status=%d", reached, response.Code)

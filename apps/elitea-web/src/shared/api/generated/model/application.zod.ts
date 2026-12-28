@@ -43,20 +43,29 @@
 import * as zod from "zod";
 import { Author } from "./author.zod";
 
+export const applicationKeyRegExp = new RegExp("^[a-z0-9_-]{1,64}$");
+
 export const Application = zod
   .object({
-    id: zod.string(),
-    project_id: zod.string().optional(),
+    id: zod.uuid(),
+    project_id: zod.uuid().optional(),
     name: zod.string(),
     description: zod.string().optional(),
     type: zod.string().optional(),
     icon: zod.string().optional(),
+    key: zod
+      .string()
+      .regex(applicationKeyRegExp)
+      .nullish()
+      .describe(
+        "The stable identity of the agent inside its project (ADR-0070): 1 to 64 characters, lower-case letters, digits, `-` and `_`, unique in the project. Null when the agent has none. A copy (an import, a clone, a fork, an install) has none.\n",
+      ),
     tags: zod
       .array(zod.string())
       .describe(
         "Tag NAMES, deduplicated and sorted, taken from every version of the application (repos/applications.go List, tagsExpr). ALWAYS present: an application with no tags carries an empty array, not null and not an absent key (issue 841). Only the LIST response fills it; Get and Create build their own maps.\n",
       ),
-    folder_id: zod.string().optional(),
+    folder_id: zod.uuid().optional(),
     status: zod.string().optional(),
     metadata: zod.record(zod.string(), zod.unknown()).optional(),
     created_at: zod.iso.datetime({ offset: true }),
@@ -65,8 +74,8 @@ export const Application = zod
       .describe(
         'When the agent last changed. ALWAYS present despite the omitempty tag — encoding/json never omits struct types. It used to be the zero sentinel "0001-01-01T00:00:00Z" on every row, because `applications` had no such column and nothing scanned one: migrations/tenant/0134 adds it and every write stamps it inside the statement that makes the change — a rename, a version save, a new version, a version delete and a default-version change (repos/applications.go). A request that changes nothing does not move it.\n',
       ),
-    created_by: zod.string().optional(),
-    owner_id: zod.string(),
+    created_by: zod.uuid().optional(),
+    owner_id: zod.uuid(),
     authors: zod.array(Author).optional(),
     is_forked: zod.boolean(),
     meta: zod.record(zod.string(), zod.unknown()).nullable(),

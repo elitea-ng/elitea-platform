@@ -44,6 +44,11 @@ func (b *Broker) acquire(ctx context.Context, req RedeemRequest, facts requestFa
 	cacheable := b.cache != nil && len(current) > 0
 	switch reference.Class {
 	case credentialgrant.ClassStaticSecret:
+		if reference.ProviderType == ProviderGitHubApp {
+			// An App's private key is never cached and never released: the
+			// broker mints one narrowed token for this use.
+			return b.githubAppToken(ctx, req, facts, decision, keys)
+		}
 		cacheable = cacheable && b.revisions.staticAllowed(ctx, facts.request.Context.PolicyRevisionID)
 		var key cache.PartitionKey
 		if cacheable {
@@ -216,7 +221,7 @@ func (b *Broker) providerAccessToken(ctx context.Context, req RedeemRequest, fac
 		return provideroauth.AccessToken{}, &Denial{Code: CodeBackendUnavailable, reason: "provider_oauth_not_configured"}
 	}
 	r := facts.request
-	if facts.runSubjectUser <= 0 || r.Subject.UserID != facts.runSubjectUser {
+	if !facts.runSubjectUser.Valid() || r.Subject.UserID != facts.runSubjectUser {
 		return provideroauth.AccessToken{}, &Denial{Code: CodeDenied, reason: "provider_oauth_no_user_subject"}
 	}
 	key := provideroauth.GrantKey{
@@ -358,7 +363,7 @@ func exchangeScopes(target credentialgrant.TargetBinding, adapterResource string
 
 func (b *Broker) authorizationRequired(ctx context.Context, req RedeemRequest, facts requestFacts, scopes []string, reason, claims string) *Denial {
 	actor := parseUserID(req.Run.ActorID)
-	if actor <= 0 || req.Run.ConversationUUID == "" || req.Run.ResponseMessageID == "" {
+	if !actor.Valid() || req.Run.ConversationUUID == "" || req.Run.ResponseMessageID == "" {
 		// Only a chat turn can pause for the user; any other run is refused.
 		return &Denial{Code: CodeDenied, reason: "authorization_required_unattended"}
 	}

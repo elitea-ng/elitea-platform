@@ -65,7 +65,7 @@ interface UseToolkitsListDataResult {
   readonly data: readonly ToolkitListItem[];
   /** The rows of this list's kind loaded so far, before the type filter and the search. */
   readonly scopedCount: number;
-  readonly tagList: readonly { readonly id: number; readonly name: string; readonly label?: string }[];
+  readonly tagList: readonly { readonly id: string; readonly name: string; readonly label?: string }[];
   readonly selectedTypes: readonly string[];
   readonly onSelectType: (typeName: string) => void;
   readonly onClearTypes: () => void;

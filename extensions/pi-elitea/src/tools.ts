@@ -9,7 +9,8 @@
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { parseObjectId } from "./core/ids.ts";
+import { isOldNumberId, parseObjectId } from "./core/ids.ts";
+import { requireAgent } from "./ask-tools.ts";
 import { ApiClient, ApiError, boundedText, errorText } from "./core/api.ts";
 import { ProjectResolver, type ProjectInfo, type ProjectOverride, type Resolution } from "./core/projects.ts";
 import { BINDING_DIRECTORY, BINDING_FILE, OVERRIDE_CODE, readBinding, repositoryRoot, writeBinding } from "./core/binding.ts";
@@ -99,7 +100,16 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
     const flag = pi.getFlag("elitea-project");
     if (typeof flag === "string" && flag.trim() !== "") {
       const id = parseObjectId(flag.trim());
-      if (id === null) throw new ApiError("bad-input", "--elitea-project needs a project id", undefined, OVERRIDE_CODE);
+      if (id === null) {
+        throw new ApiError(
+          "bad-input",
+          isOldNumberId(flag.trim())
+            ? `--elitea-project ${flag.trim()} is an old project number, which the platform no longer accepts. Choose the project again: pass the project's GUID, or run /elitea-project switch <project-id>.`
+            : "--elitea-project needs a project id (a GUID)",
+          undefined,
+          OVERRIDE_CODE,
+        );
+      }
       return { projectId: id, source: "flag", label: "--elitea-project" };
     }
     const ctx = latestContext;
@@ -112,7 +122,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
     if (ctx) latestContext = ctx;
     if (state.resolver) return state.resolver;
     const { origin, client } = await build(pi, getAgentDir, ctx);
-    state.resolver = new ProjectResolver(client, stateDir(getAgentDir), origin, { override: overrideNow });
+    state.resolver = new ProjectResolver(client, stateDir(getAgentDir), origin, { override: overrideNow, chooseAgain: "Choose the project again with /elitea-project switch <project-id>." });
     return state.resolver;
   };
 
@@ -200,7 +210,12 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
         if (verb === "switch") {
           const id = parseObjectId(rest);
           if (id === null) {
-            ctx.ui.notify("Usage: /elitea-project switch <project-id>", "warning");
+            ctx.ui.notify(
+              isOldNumberId(rest)
+                ? `${rest} is an old project number, which the platform no longer accepts. Use the project's GUID: /elitea-project switch <project-id> (/elitea-project list shows them).`
+                : "Usage: /elitea-project switch <project-id> (a GUID)",
+              "warning",
+            );
             return;
           }
           const match = await resolver.switch(id);
@@ -360,14 +375,14 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       label: "Get Elitea agent",
       description: "Get one classic agent's details and version summaries.",
       parameters: Type.Object({
-        id: Type.Integer({ description: "Numeric agent id" }),
+        id: Type.String({ description: "Agent id (a GUID)" }),
       }),
       run: async (ctx: ExtensionContext, params: Record<string, unknown>, signal?: AbortSignal) => {
         const resolver = await resolverFor(ctx);
         const { project } = await resolver.current(signal);
         if (!project) throw new Error(projectsAreUnavailable);
         const { client } = await build(pi, getAgentDir, ctx);
-        return jsonOutput(await client().get<unknown>(`/elitea_core/application/prompt_lib/${project.id}/${params.id as number}`, { signal }));
+        return jsonOutput(await client().get<unknown>(`/elitea_core/application/prompt_lib/${project.id}/${requireAgent(params.id)}`, { signal }));
       },
     },
     {
@@ -375,14 +390,14 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       label: "Get Elitea pipeline",
       description: "Get one pipeline agent's details and version summaries.",
       parameters: Type.Object({
-        id: Type.Integer({ description: "Numeric pipeline id" }),
+        id: Type.String({ description: "Pipeline id (a GUID)" }),
       }),
       run: async (ctx: ExtensionContext, params: Record<string, unknown>, signal?: AbortSignal) => {
         const resolver = await resolverFor(ctx);
         const { project } = await resolver.current(signal);
         if (!project) throw new Error(projectsAreUnavailable);
         const { client } = await build(pi, getAgentDir, ctx);
-        return jsonOutput(await client().get<unknown>(`/elitea_core/application/prompt_lib/${project.id}/${params.id as number}`, { signal }));
+        return jsonOutput(await client().get<unknown>(`/elitea_core/application/prompt_lib/${project.id}/${requireAgent(params.id)}`, { signal }));
       },
     },
     {

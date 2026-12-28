@@ -13,8 +13,8 @@ func TestCurrentCRUDListPreservesCurrentAndPublicSharedSemantics(t *testing.T) {
 	repository := &currentConfigurationRepositoryStub{
 		counts: []int64{2, 1},
 		lists: [][]CurrentConfiguration{
-			{{ID: 1, ProjectID: 7, Shared: true}},
-			{{ID: 2, ProjectID: 1, Shared: true}},
+			{{ID: objectids.ConfigurationIDFromTestNumber(1), ProjectID: objectids.ProjectIDFromTestNumber(7), Shared: true}},
+			{{ID: objectids.ConfigurationIDFromTestNumber(2), ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true}},
 		},
 	}
 	service, err := NewCurrentCRUDService(repository)
@@ -23,9 +23,9 @@ func TestCurrentCRUDListPreservesCurrentAndPublicSharedSemantics(t *testing.T) {
 	}
 
 	result, err := service.List(context.Background(), CurrentConfigurationListRequest{
-		IDs:             []int32{1, 2, 1},
-		ProjectID:       7,
-		PublicProjectID: 1,
+		IDs:             []objectids.ConfigurationID{objectids.ConfigurationIDFromTestNumber(1), objectids.ConfigurationIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(1)},
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		Types:           []string{"github", "pgvector"},
 		Sections:        []string{"credentials", "vectorstorage"},
 		Offset:          4,
@@ -48,16 +48,16 @@ func TestCurrentCRUDListPreservesCurrentAndPublicSharedSemantics(t *testing.T) {
 	}
 
 	for _, filter := range append(repository.countFilters, repository.listFilters...) {
-		if !reflect.DeepEqual(filter.IDs, []int32{1, 2}) {
+		if !reflect.DeepEqual(filter.IDs, []objectids.ConfigurationID{objectids.ConfigurationIDFromTestNumber(1), objectids.ConfigurationIDFromTestNumber(2)}) {
 			t.Fatalf("IDs not forwarded: %v", filter.IDs)
 		}
 	}
 	current := repository.listFilters[0]
-	if current.ProjectID != 7 || current.SharedOnly || current.LabelQuery != "team" || current.Offset != 0 {
+	if current.ProjectID != objectids.ProjectIDFromTestNumber(7) || current.SharedOnly || current.LabelQuery != "team" || current.Offset != 0 {
 		t.Fatalf("current filter = %#v", current)
 	}
 	shared := repository.listFilters[1]
-	if shared.ProjectID != 1 || !shared.SharedOnly || shared.LabelQuery != "" || shared.Offset != 0 {
+	if shared.ProjectID != objectids.ProjectIDFromTestNumber(1) || !shared.SharedOnly || shared.LabelQuery != "" || shared.Offset != 0 {
 		t.Fatalf("shared filter = %#v", shared)
 	}
 	if current.SortOrder != "asc" || shared.SortOrder != "asc" {
@@ -79,21 +79,21 @@ func TestCurrentCRUDListRequestsSharedOnlyWhenCurrentAllowsIt(t *testing.T) {
 		{
 			name: "not requested",
 			request: CurrentConfigurationListRequest{
-				ProjectID: 7, PublicProjectID: 1, Offset: 99,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), Offset: 99,
 			},
 			wantCountCalls: 1, wantEmptyOffset: 99,
 		},
 		{
 			name: "already public project",
 			request: CurrentConfigurationListRequest{
-				ProjectID: 1, PublicProjectID: 1, IncludeShared: true,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 			},
 			wantCountCalls: 1,
 		},
 		{
 			name: "separate public project",
 			request: CurrentConfigurationListRequest{
-				ProjectID: 7, PublicProjectID: 1, IncludeShared: true,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 			},
 			wantCountCalls: 2, wantShared: true,
 		},
@@ -124,8 +124,8 @@ func TestCurrentCRUDListRequestsSharedOnlyWhenCurrentAllowsIt(t *testing.T) {
 
 func TestNormalizeCurrentConfigurationListRequestBoundsAndFallbacks(t *testing.T) {
 	request, err := normalizeCurrentConfigurationListRequest(CurrentConfigurationListRequest{
-		ProjectID:       7,
-		PublicProjectID: 1,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		Offset:          -1,
 		Limit:           MaxCurrentConfigurationListLimit + 1,
 		SharedOffset:    -2,
@@ -144,7 +144,7 @@ func TestNormalizeCurrentConfigurationListRequestBoundsAndFallbacks(t *testing.T
 	}
 
 	tooMany := make([]string, MaxCurrentConfigurationFilterValues+1)
-	_, err = normalizeCurrentConfigurationListRequest(CurrentConfigurationListRequest{ProjectID: 7, Types: tooMany})
+	_, err = normalizeCurrentConfigurationListRequest(CurrentConfigurationListRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), Types: tooMany})
 	if !errors.Is(err, ErrInvalidCurrentConfigurationRequest) {
 		t.Fatalf("too many filters error = %v", err)
 	}
@@ -164,12 +164,12 @@ func TestCurrentCRUDDelegatesRowOperationsWithoutOwningDeferredBehavior(t *testi
 		},
 	}
 	created, err := service.Create(context.Background(), CurrentConfigurationCreate{
-		ProjectID: 7, EliteaTitle: "github", Data: data, Meta: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "github", Data: data, Meta: map[string]any{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.ID != 11 || repository.createInput.EliteaTitle != "github" {
+	if created.ID != objectids.ConfigurationIDFromTestNumber(11) || repository.createInput.EliteaTitle != "github" {
 		t.Fatalf("create result=%#v input=%#v", created, repository.createInput)
 	}
 	data["token"] = "changed after call"
@@ -183,20 +183,20 @@ func TestCurrentCRUDDelegatesRowOperationsWithoutOwningDeferredBehavior(t *testi
 		t.Fatal("create input nested JSON aliases caller state")
 	}
 
-	got, err := service.Get(context.Background(), 7, 11)
-	if err != nil || got.ID != 11 {
+	got, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(11))
+	if err != nil || got.ID != objectids.ConfigurationIDFromTestNumber(11) {
 		t.Fatalf("get result=%#v err=%v", got, err)
 	}
 	updated, err := service.Replace(context.Background(), CurrentConfigurationReplace{
-		ProjectID: 7, ConfigurationID: 11, EliteaTitle: "github", Data: map[string]any{}, Meta: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11), EliteaTitle: "github", Data: map[string]any{}, Meta: map[string]any{},
 	})
-	if err != nil || updated.ID != 11 {
+	if err != nil || updated.ID != objectids.ConfigurationIDFromTestNumber(11) {
 		t.Fatalf("replace result=%#v err=%v", updated, err)
 	}
-	if err := service.Delete(context.Background(), 7, 11); err != nil {
+	if err := service.Delete(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(11)); err != nil {
 		t.Fatal(err)
 	}
-	if repository.getProjectID != 7 || repository.getConfigurationID != 11 || repository.deleteProjectID != 7 || repository.deleteConfigurationID != 11 {
+	if repository.getProjectID != objectids.ProjectIDFromTestNumber(7) || repository.getConfigurationID != objectids.ConfigurationIDFromTestNumber(11) || repository.deleteProjectID != objectids.ProjectIDFromTestNumber(7) || repository.deleteConfigurationID != objectids.ConfigurationIDFromTestNumber(11) {
 		t.Fatalf("row identity was not preserved: %#v", repository)
 	}
 }
@@ -209,11 +209,11 @@ type currentConfigurationRepositoryStub struct {
 	listFilters  []CurrentConfigurationListFilter
 
 	getProjectID          objectids.ProjectID
-	getConfigurationID    int32
+	getConfigurationID    objectids.ConfigurationID
 	createInput           CurrentConfigurationCreate
 	replaceInput          CurrentConfigurationReplace
 	deleteProjectID       objectids.ProjectID
-	deleteConfigurationID int32
+	deleteConfigurationID objectids.ConfigurationID
 }
 
 func (s *currentConfigurationRepositoryStub) Count(_ context.Context, filter CurrentConfigurationListFilter) (int64, error) {
@@ -234,15 +234,15 @@ func (s *currentConfigurationRepositoryStub) List(_ context.Context, filter Curr
 	return nil, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID objectids.ProjectID, configurationID int32) (CurrentConfiguration, error) {
+func (s *currentConfigurationRepositoryStub) Get(_ context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (CurrentConfiguration, error) {
 	s.getProjectID = projectID
 	s.getConfigurationID = configurationID
-	return CurrentConfiguration{ID: configurationID, ProjectID: objectids.ProjectIDFromInt64(int64(projectID))}, nil
+	return CurrentConfiguration{ID: configurationID, ProjectID: projectID}, nil
 }
 
 func (s *currentConfigurationRepositoryStub) Create(_ context.Context, input CurrentConfigurationCreate) (CurrentConfiguration, error) {
 	s.createInput = input
-	return CurrentConfiguration{ID: 11, ProjectID: input.ProjectID, EliteaTitle: input.EliteaTitle}, nil
+	return CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(11), ProjectID: input.ProjectID, EliteaTitle: input.EliteaTitle}, nil
 }
 
 func (s *currentConfigurationRepositoryStub) Replace(_ context.Context, input CurrentConfigurationReplace) (CurrentConfiguration, error) {
@@ -250,7 +250,7 @@ func (s *currentConfigurationRepositoryStub) Replace(_ context.Context, input Cu
 	return CurrentConfiguration{ID: input.ConfigurationID, ProjectID: input.ProjectID, EliteaTitle: input.EliteaTitle}, nil
 }
 
-func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID objectids.ProjectID, configurationID int32) error {
+func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) error {
 	s.deleteProjectID = projectID
 	s.deleteConfigurationID = configurationID
 	return nil
@@ -262,7 +262,7 @@ func (s *currentConfigurationRepositoryStub) Delete(_ context.Context, projectID
 // shared page is `shared = true` by construction and must stay unrestricted,
 // or a viewer id would start narrowing rows the whole platform publishes.
 func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
-	viewer := int32(11)
+	viewer := objectids.UserIDFromTestNumber(11)
 	repository := &currentConfigurationRepositoryStub{counts: []int64{0, 0}}
 	service, err := NewCurrentCRUDService(repository)
 	if err != nil {
@@ -270,7 +270,7 @@ func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
 	}
 
 	if _, err := service.List(context.Background(), CurrentConfigurationListRequest{
-		ProjectID: 7, PublicProjectID: 1, IncludeShared: true, ViewerID: &viewer,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true, ViewerID: &viewer,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
 	}
 	current, shared := repository.listFilters[0], repository.listFilters[1]
 	if current.ViewerID == nil || *current.ViewerID != viewer {
-		t.Fatalf("project page viewer = %v, want %d", current.ViewerID, viewer)
+		t.Fatalf("project page viewer = %v, want %s", current.ViewerID, viewer)
 	}
 	if shared.ViewerID != nil {
 		t.Fatalf("public shared page carried a viewer: %v", *shared.ViewerID)
@@ -295,7 +295,7 @@ func TestCurrentCRUDListCarriesTheViewerOntoTheProjectPageOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := anonymousService.List(context.Background(), CurrentConfigurationListRequest{
-		ProjectID: 7, PublicProjectID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 	}); err != nil {
 		t.Fatal(err)
 	}

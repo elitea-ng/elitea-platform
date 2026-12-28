@@ -67,27 +67,27 @@ refused() { # <name> <reason grep> <helm args...>
 echo "== the default: the gateway keeps existingSecret, no narrow role anywhere =="
 one="$(mktemp)"; render "${STATE[@]}" >"$one"
 expect "$one" Deployment elitea-llm-gateway DATABASE_URL elitea-main-db/database-url
-expect "$one" Job elitea-main-migrate ELITEA_GATEWAY_DATABASE_URL ""
-expect "$one" Job elitea-main-agentstate-migrate AGENTSTATE_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
-expect "$one" Job elitea-main-agentstate-migrate ELITEA_WORKER_DATABASE_URL ""
+expect "$one" Job elitea-main-upgrade ELITEA_GATEWAY_DATABASE_URL ""
+expect "$one" Job elitea-main-upgrade AGENTSTATE_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
+expect "$one" Job elitea-main-upgrade ELITEA_WORKER_DATABASE_URL ""
 expect "$one" Job elitea-db-init GATEWAY_DSN ""
 expect "$one" Deployment elitea-scheduler DATABASE_URL elitea-main-db/database-url
-expect "$one" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL ""
+expect "$one" Job elitea-main-upgrade ELITEA_SCHEDULER_DATABASE_URL ""
 expect "$one" Job elitea-db-init SCHEDULER_DSN ""
 expect "$one" Job elitea-db-init WORKER_ROLE_SEPARATE ""
 
 echo "== gatewayExistingSecret: the gateway's own role =="
 gw="$(mktemp)"; render "${GW[@]}" "${STATE[@]}" "${STATE_OWNER[@]}" >"$gw"
 expect "$gw" Deployment elitea-llm-gateway DATABASE_URL elitea-llm-gateway-db/database-url
-expect "$gw" Job elitea-main-migrate ELITEA_GATEWAY_DATABASE_URL elitea-llm-gateway-db/database-url
-expect "$gw" Job elitea-main-migrate DATABASE_URL elitea-main-db-owner/database-url
+expect "$gw" Job elitea-main-upgrade ELITEA_GATEWAY_DATABASE_URL elitea-llm-gateway-db/database-url
+expect "$gw" Job elitea-main-upgrade DATABASE_URL elitea-main-db-owner/database-url
 expect "$gw" Deployment elitea-main DATABASE_URL elitea-main-db/database-url
 expect "$gw" Deployment elitea-scheduler DATABASE_URL elitea-main-db/database-url
 expect "$gw" Job elitea-db-init GATEWAY_DSN elitea-llm-gateway-db/database-url
 
 echo "== ownerDatabaseSecret: the agent-state Job migrates as the owner and grants the worker =="
-expect "$gw" Job elitea-main-agentstate-migrate AGENTSTATE_DATABASE_URL elitea-agentstate-owner/database-url
-expect "$gw" Job elitea-main-agentstate-migrate ELITEA_WORKER_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
+expect "$gw" Job elitea-main-upgrade AGENTSTATE_DATABASE_URL elitea-agentstate-owner/database-url
+expect "$gw" Job elitea-main-upgrade ELITEA_WORKER_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
 expect "$gw" Job elitea-db-init WORKER_ROLE_SEPARATE true
 expect "$gw" Job elitea-db-init AGENT_STATE_OWNER_DSN elitea-agentstate-owner/database-url
 expect "$gw" Job elitea-db-init PLATFORM_CONNECT_ROLES ""
@@ -97,13 +97,13 @@ expect <(printf '%s\n' "$roles") Job elitea-db-init PLATFORM_CONNECT_ROLES "moni
 echo "== schedulerExistingSecret: the scheduler's own role (issue 3579) =="
 sched="$(mktemp)"; render "${SCHED[@]}" >"$sched"
 expect "$sched" Deployment elitea-scheduler DATABASE_URL elitea-scheduler-db/database-url
-expect "$sched" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
-expect "$sched" Job elitea-main-migrate DATABASE_URL elitea-main-db-owner/database-url
+expect "$sched" Job elitea-main-upgrade ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
+expect "$sched" Job elitea-main-upgrade DATABASE_URL elitea-main-db-owner/database-url
 expect "$sched" Deployment elitea-main DATABASE_URL elitea-main-db/database-url
 expect "$sched" Job elitea-db-init SCHEDULER_DSN elitea-scheduler-db/database-url
 schedown="$(mktemp)"; render "${SCHED[@]}" --set scheduler.secrets.DATABASE_URL.secretName=pooler --set scheduler.secrets.DATABASE_URL.key=url >"$schedown"
 expect "$schedown" Deployment elitea-scheduler DATABASE_URL pooler/url
-expect "$schedown" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
+expect "$schedown" Job elitea-main-upgrade ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
 sched_script="$(yq -r 'select(.kind == "Job" and .metadata.name == "elitea-db-init") | .spec.template.spec.containers[0].command[2]' "$sched")"
 if grep -qF 'scheduler role $scheduler_role may connect' <<<"$sched_script"; then pass "dbInit creates the scheduler role"; else fail "dbInit script lacks the scheduler role"; fi
 if sh -n <<<"$sched_script"; then pass "dbInit script parses with the scheduler role"; else fail "dbInit script with the scheduler role does not parse"; fi

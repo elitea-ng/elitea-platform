@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — the group-binding table.
+ * Console › Configuration › Authentication — the group-binding table.
  *
  * ## Why `granted` is a column of its own
  *
@@ -10,33 +10,27 @@
  *
  * The editor draws the pager under this table.
  */
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Typography from "@mui/material/Typography";
+import { useMemo } from 'react';
 
-import { t } from "@/shared/i18n";
+import Chip from '@mui/material/Chip';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 
-import { useAdminWriteControl } from "./adminWriteAccess";
-import type { AdminScimGroupBinding } from "./api/adminScimGroupBindingsApi";
+import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
+import type { AdminScimGroupBinding } from './api/adminScimGroupBindingsApi';
 
 /** The members cell. It names who the group granted and who it merely found. */
-function MemberSummary({
-  binding,
-}: {
-  readonly binding: AdminScimGroupBinding;
-}) {
+function MemberSummary({ binding }: { readonly binding: AdminScimGroupBinding }) {
   const granted = binding.members.filter((member) => member.granted).length;
   const found = binding.members.length - granted;
   if (binding.members.length === 0) {
     return (
-      <Typography variant="bodySmall" color="text.secondary">
-        {t("pages.admin.scimGroups.table.noMembers", "No push has arrived yet")}
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+        {t('pages.admin.scimGroups.table.noMembers', 'No push has arrived yet')}
       </Typography>
     );
   }
@@ -44,7 +38,7 @@ function MemberSummary({
     <Stack direction="row" spacing={1}>
       <Chip
         size="small"
-        label={t("pages.admin.scimGroups.table.granted", "{{count}} granted", {
+        label={t('pages.admin.scimGroups.table.granted', '{{count}} granted', {
           count: granted,
         })}
       />
@@ -52,13 +46,9 @@ function MemberSummary({
         <Chip
           size="small"
           variant="outlined"
-          label={t(
-            "pages.admin.scimGroups.table.alreadyMembers",
-            "{{count}} already members",
-            {
-              count: found,
-            },
-          )}
+          label={t('pages.admin.scimGroups.table.alreadyMembers', '{{count}} already members', {
+            count: found,
+          })}
         />
       ) : null}
     </Stack>
@@ -66,20 +56,17 @@ function MemberSummary({
 }
 
 /**
- * The project cell: the name when there is one, and always the id. An
+ * The project cell: the name when there is one, and always the id (shortened, whole in the tooltip). An
  * administration binding names no project.
  */
 function projectLabel(binding: AdminScimGroupBinding): string {
-  if (binding.mode === "administration") {
-    return t(
-      "pages.admin.scimGroups.table.administration",
-      "No project: an administration role",
-    );
+  if (binding.mode === 'administration') {
+    return t('pages.admin.scimGroups.table.administration', 'No project: an administration role');
   }
-  if (binding.project_name === undefined || binding.project_name === "") {
-    return `#${String(binding.project_id)}`;
+  if (binding.project_name === undefined || binding.project_name === '') {
+    return `#${binding.project_id ?? ''}`;
   }
-  return `${binding.project_name} (#${String(binding.project_id)})`;
+  return `${binding.project_name} (#${binding.project_id ?? ''})`;
 }
 
 export interface AdminScimGroupBindingTableProps {
@@ -88,76 +75,75 @@ export interface AdminScimGroupBindingTableProps {
   readonly onRemove: (binding: AdminScimGroupBinding) => void;
 }
 
-export function AdminScimGroupBindingTable({
-  bindings,
-  onEdit,
-  onRemove,
-}: AdminScimGroupBindingTableProps) {
+const bindingId = (binding: AdminScimGroupBinding): string => binding.id;
+
+export function AdminScimGroupBindingTable({ bindings, onEdit, onRemove }: AdminScimGroupBindingTableProps) {
   const viewOnly = useAdminWriteControl().disabled;
+  const columns = useMemo<GridTableColumn<AdminScimGroupBinding>[]>(
+    () => [
+      {
+        field: 'group',
+        label: t('pages.admin.scimGroups.table.group', 'Group'),
+        width: 'minmax(8rem, 1fr)',
+        render: (binding) => binding.display_name,
+      },
+      {
+        field: 'project',
+        label: t('pages.admin.scimGroups.table.project', 'Project'),
+        width: 'minmax(10rem, 1.4fr)',
+        hideBelow: 700,
+        render: (binding) => <ShortIds text={projectLabel(binding)} />,
+      },
+      {
+        field: 'role',
+        label: t('pages.admin.scimGroups.table.role', 'Role'),
+        width: 'minmax(7rem, 1fr)',
+        render: (binding) => binding.role_name,
+      },
+      {
+        field: 'members',
+        label: t('pages.admin.scimGroups.table.members', 'Members'),
+        width: 'minmax(10rem, 1.4fr)',
+        hideBelow: 900,
+        render: (binding) => <MemberSummary binding={binding} />,
+      },
+      {
+        field: 'actions',
+        label: t('pages.admin.scimGroups.table.actions', 'Actions'),
+        width: '6rem',
+        align: 'right',
+        render: (binding) => (
+          <RowActions
+            rowName={binding.display_name}
+            actions={[
+              {
+                kind: 'edit',
+                disabled: viewOnly,
+                disabledReason: viewOnlyReason(viewOnly),
+                onClick: () => onEdit(binding),
+              },
+              {
+                kind: 'remove',
+                disabled: viewOnly,
+                disabledReason: viewOnlyReason(viewOnly),
+                onClick: () => onRemove(binding),
+              },
+            ]}
+          />
+        ),
+      },
+    ],
+    [viewOnly, onEdit, onRemove],
+  );
   if (bindings.length === 0) return null;
   return (
-    <Table
-      size="small"
-      aria-label={t("pages.admin.scimGroups.table.label", "Group bindings")}
-    >
-      <TableHead>
-        <TableRow>
-          <TableCell>
-            {t("pages.admin.scimGroups.table.group", "Group")}
-          </TableCell>
-          <TableCell>
-            {t("pages.admin.scimGroups.table.project", "Project")}
-          </TableCell>
-          <TableCell>
-            {t("pages.admin.scimGroups.table.role", "Role")}
-          </TableCell>
-          <TableCell>
-            {t("pages.admin.scimGroups.table.members", "Members")}
-          </TableCell>
-          <TableCell align="right">
-            {t("pages.admin.scimGroups.table.actions", "Actions")}
-          </TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {bindings.map((binding) => (
-          <TableRow
-            key={binding.id}
-            data-testid={`admin-scim-group-binding-${binding.id}`}
-          >
-            <TableCell>{binding.display_name}</TableCell>
-            <TableCell>{projectLabel(binding)}</TableCell>
-            <TableCell>{binding.role_name}</TableCell>
-            <TableCell>
-              <MemberSummary binding={binding} />
-            </TableCell>
-            <TableCell align="right">
-              <Button
-          variant="elitea" color="tertiary"
-                size="small"
-                disabled={viewOnly}
-                onClick={() => {
-                  onEdit(binding);
-                }}
-                sx={{ textTransform: "none" }}
-              >
-                {t("pages.admin.scimGroups.table.edit", "Edit")}
-              </Button>
-              <Button
-          variant="elitea" color="alarm"
-                size="small"
-                disabled={viewOnly}
-                onClick={() => {
-                  onRemove(binding);
-                }}
-                sx={{ textTransform: "none" }}
-              >
-                {t("pages.admin.scimGroups.table.remove", "Remove")}
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      label={t('pages.admin.scimGroups.table.label', 'Group bindings')}
+      columns={columns}
+      rows={bindings}
+      getRowKey={bindingId}
+      getRowTestId={(binding) => `admin-scim-group-binding-${binding.id}`}
+      data-testid="admin-scim-group-bindings-table"
+    />
   );
 }

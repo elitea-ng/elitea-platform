@@ -37,7 +37,7 @@ func TestInTheFirstWeekTheSprayFiresAtTheFloor(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d sprays at 20 accounts, want 1", len(got))
 	}
-	if got[0].ProjectID != 0 || !hasLabel(got[0], "group:deployment") || got[0].Canonical.Target != nil {
+	if !got[0].ProjectID.IsZero() || !hasLabel(got[0], "group:deployment") || got[0].Canonical.Target != nil {
 		t.Fatalf("spray %+v", got[0])
 	}
 }
@@ -58,7 +58,7 @@ func TestTheSprayThresholdRisesAboveTheBaseline(t *testing.T) {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_counters (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id)
-SELECT h.rule_id, h.group_key, 'hist:' || w || ':' || m, 0, t, t, h.event_id
+SELECT h.rule_id, h.group_key, 'hist:' || w || ':' || m, '00000000-0000-0000-0000-000000000000'::uuid, t, t, h.event_id
   FROM (SELECT rule_id, group_key, event_id FROM elitea_runtime.security_signal_counters
          WHERE rule_id = $1 AND member_id LIKE '%@%' LIMIT 1) AS h,
        generate_series(1, 1008) AS w, generate_series(1, 11) AS m,

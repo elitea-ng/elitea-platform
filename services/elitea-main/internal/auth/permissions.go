@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -27,7 +29,7 @@ var ErrPermissionDenied = errors.New("permission denied")
 
 type PermissionResolution struct {
 	// UserID is the RESOLVED user, and an implementation returning a nil error
-	// must populate it with a positive id.
+	// must populate it with a valid (not the nil) GUID.
 	//
 	// It is not an echo of what the principal claimed. For a token principal
 	// the claimed id is the TOKEN's, and reporting the owning user is the whole
@@ -35,7 +37,7 @@ type PermissionResolution struct {
 	// the identity they display. A resolver that leaves it zero on success
 	// makes every such caller drop the resolution — silently, since there is
 	// nothing to log.
-	UserID int64
+	UserID objectids.UserID
 	// Permissions may be empty. Empty means "this principal holds none in this
 	// mode", which is an ANSWER; a refusal is ErrPermissionDenied instead.
 	Permissions []string

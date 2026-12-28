@@ -44,22 +44,37 @@ import * as zod from "zod";
 import { ApplicationVersionExport } from "./applicationVersionExport.zod";
 import { ImportedEvaluation } from "./importedEvaluation.zod";
 
+export const applicationExportKeyRegExp = new RegExp("^[a-z0-9_-]{1,64}$");
+
 export const ApplicationExport = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     type: zod.enum(["agent", "pipeline"]),
     import_uuid: zod.string(),
+    key: zod
+      .string()
+      .regex(applicationExportKeyRegExp)
+      .optional()
+      .describe(
+        "The stored key of the agent (ADR-0070), or, when it has none, a key derived from its name (`key_derived` is then true). Absent on a fork. The Markdown export writes it as the front matter key `key`, with a comment when it is derived.\n",
+      ),
+    key_derived: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The key is derived from the name and not stored. Present only when true.",
+      ),
     versions: zod.array(ApplicationVersionExport),
-    owner_id: zod.string().optional().describe("Present only with ?fork=true."),
+    owner_id: zod.uuid().optional().describe("Present only with ?fork=true."),
     original_exported: zod
       .boolean()
       .optional()
       .describe("Present only with ?fork=true."),
-    shared_id: zod.string().nullish().describe("Present only with ?fork=true."),
+    shared_id: zod.uuid().nullish().describe("Present only with ?fork=true."),
     shared_owner_id: zod
-      .string()
+      .uuid()
       .nullish()
       .describe("Present only with ?fork=true."),
     evaluation: ImportedEvaluation.optional().describe(

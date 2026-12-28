@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,11 +69,11 @@ func TestCurrentApplicationTaskRouteServesStatusAndForwardsTheResolvedActor(t *t
 		projectID string,
 	) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID:      11,
+			UserID:      objectids.UserIDFromTestNumber(11),
 			Permissions: []string{CurrentApplicationTaskStatusPermission},
 		}, nil
 	})
@@ -80,14 +81,14 @@ func TestCurrentApplicationTaskRouteServesStatusAndForwardsTheResolvedActor(t *t
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodGet, "7", "10000000-0000-4000-8000-000000000051", ""))
+		http.MethodGet, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000051", ""))
 
 	if response.Code != http.StatusOK || permissionCalls != 1 || reader.calls != 1 {
 		t.Fatalf("status=%d permissions=%d calls=%d body=%q",
 			response.Code, permissionCalls, reader.calls, response.Body.String())
 	}
 	want := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000051",
 	}
 	if reader.request != want {
@@ -150,7 +151,7 @@ func TestCurrentApplicationTaskRouteSeparatesTheTwoPermissions(t *testing.T) {
 				currentStartPermissionResolverFunc(func(
 					context.Context, auth.User, string, string,
 				) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: test.granted}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.granted}, nil
 				}))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentApplicationTaskRequest(
@@ -179,10 +180,10 @@ func TestCurrentApplicationTaskRouteRefusesAnotherProject(t *testing.T) {
 				currentStartPermissionResolverFunc(func(
 					_ context.Context, _ auth.User, _, projectID string,
 				) (auth.PermissionResolution, error) {
-					if projectID != "7" {
-						return auth.PermissionResolution{UserID: 11}, nil
+					if projectID != "00000000-0000-0000-0000-000000000007" {
+						return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 					}
-					return auth.PermissionResolution{UserID: 11, Permissions: []string{
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 						CurrentApplicationTaskStatusPermission,
 						CurrentApplicationTaskCancelPermission,
 					}}, nil
@@ -228,13 +229,13 @@ func TestCurrentApplicationTaskRouteRefusesTheDroppedExpansions(t *testing.T) {
 				currentStartPermissionResolverFunc(func(
 					context.Context, auth.User, string, string,
 				) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: []string{
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 						CurrentApplicationTaskStatusPermission,
 					}}, nil
 				}))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentApplicationTaskRequest(
-				http.MethodGet, "7", "10000000-0000-4000-8000-000000000054", test.query))
+				http.MethodGet, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000054", test.query))
 			if response.Code != test.wantStatus {
 				t.Fatalf("status=%d want=%d body=%q",
 					response.Code, test.wantStatus, response.Body.String())
@@ -290,13 +291,13 @@ func TestCurrentApplicationTaskRouteMapsUseCaseErrors(t *testing.T) {
 				currentStartPermissionResolverFunc(func(
 					context.Context, auth.User, string, string,
 				) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: []string{
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 						CurrentApplicationTaskStatusPermission,
 					}}, nil
 				}))
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentApplicationTaskRequest(
-				http.MethodGet, "7", test.responseID, ""))
+				http.MethodGet, "00000000-0000-0000-0000-000000000007", test.responseID, ""))
 			if response.Code != test.wantStatus {
 				t.Fatalf("status=%d want=%d body=%q",
 					response.Code, test.wantStatus, response.Body.String())
@@ -325,19 +326,19 @@ func TestCurrentApplicationTaskRouteDeleteRunsTheSameCancellationUseCase(t *test
 		currentStartPermissionResolverFunc(func(
 			context.Context, auth.User, string, string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 				CurrentApplicationTaskCancelPermission,
 			}}, nil
 		}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodDelete, "7", "10000000-0000-4000-8000-000000000056", ""))
+		http.MethodDelete, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000056", ""))
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || canceller.calls != 1 {
 		t.Fatalf("status=%d body=%q calls=%d",
 			response.Code, response.Body.String(), canceller.calls)
 	}
 	want := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000056",
 	}
 	if canceller.request != want {
@@ -354,14 +355,14 @@ func TestCurrentApplicationTaskRouteRejectsOtherMethods(t *testing.T) {
 		currentStartPermissionResolverFunc(func(
 			context.Context, auth.User, string, string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 				CurrentApplicationTaskStatusPermission,
 				CurrentApplicationTaskCancelPermission,
 			}}, nil
 		}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentApplicationTaskRequest(
-		http.MethodPost, "7", "10000000-0000-4000-8000-000000000057", ""))
+		http.MethodPost, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000057", ""))
 	if response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}
@@ -442,7 +443,7 @@ func currentApplicationTaskRequest(method, projectID, responseID, query string) 
 		target += "?" + query
 	}
 	request := httptest.NewRequest(method, target, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

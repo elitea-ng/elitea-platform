@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -46,8 +47,8 @@ func newConversationExportRouter(t *testing.T, pool *pgxpool.Pool) http.Handler 
 }
 
 // seedExportTranscript writes a conversation with `count` message groups whose
-// timestamps are distinct and strictly increasing, and returns its numeric id,
-// its UUID and the message contents oldest-first.
+// timestamps are distinct and strictly increasing, and returns its id twice
+// and the message contents oldest-first.
 //
 // The timestamps are set explicitly. `now()` is transaction-scoped in
 // PostgreSQL, so rows written by one transaction share a timestamp to the
@@ -58,9 +59,9 @@ func seedExportTranscript(t *testing.T, pool *pgxpool.Pool, name string, count i
 	ctx := context.Background()
 
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 7, 'agent', now() AT TIME ZONE 'UTC')
-RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
+RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
@@ -69,15 +70,15 @@ RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err 
 	// invisible to the export and every message comes back unattributed —
 	// which is the state this fixture used to be in, and the reason
 	// attribution is asserted below rather than assumed.
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1, "name": "autotest_author"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
-    SELECT $1::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
+    SELECT $1::uuid, participant.id, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING participant_id
 )
 SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil {
@@ -88,16 +89,16 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		content := fmt.Sprintf("autotest export line %d", i)
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    VALUES (gen_random_uuid(), $4::int, $1::int,
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
+    VALUES (gen_random_uuid(), $4::uuid, $1::uuid,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT item.id, $3 FROM item`, numericID, i, content, participantID); err != nil {
 			t.Fatalf("seed message group %d: %v", i, err)
 		}
@@ -108,7 +109,7 @@ SELECT item.id, $3 FROM item`, numericID, i, content, participantID); err != nil
 
 func callExport(t *testing.T, router http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	return callExportAs(t, router, path, "42")
+	return callExportAs(t, router, path, "00000000-0000-0000-0000-000000000042")
 }
 func callExportAs(t *testing.T, router http.Handler, path, actorID string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -126,7 +127,7 @@ func TestConversationExportMarkdownCarriesTheWholeTranscript(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_markdown", 4)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=md")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=md")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}
@@ -173,7 +174,7 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_json", 3)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}
@@ -202,9 +203,9 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &document); err != nil {
 		t.Fatalf("decode the export document: %v\n%s", err, response.Body.String())
 	}
-	if document.Name != "autotest_export_json" || document.ID != id || document.ProjectID != "1" {
-		t.Errorf("the document names conversation %q/%q in project %q, want %q/%q in 1",
-			document.ID, document.Name, document.ProjectID, id, "autotest_export_json")
+	if document.Name != "autotest_export_json" || document.ID != id || document.ProjectID != pn(1).String() {
+		t.Errorf("the document names conversation %q/%q in project %q, want %q/%q in %s",
+			document.ID, document.Name, document.ProjectID, id, "autotest_export_json", pn(1))
 	}
 	if document.MessageCount != 3 || len(document.Messages) != 3 {
 		t.Fatalf("message_count=%d with %d messages, want 3 and 3", document.MessageCount, len(document.Messages))
@@ -221,15 +222,14 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	}
 }
 
-// A UUID in the path resolves the same conversation. Every deep link in the
-// chat surface carries one, so an export that only understood numeric ids
-// would fail for exactly the conversation the user is looking at.
+// The GUID in the path resolves the conversation. Every deep link in the chat
+// surface carries one.
 func TestConversationExportResolvesAUUIDPath(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newConversationExportRouter(t, pool)
 	_, conversationUUID, oldestFirst := seedExportTranscript(t, pool, "autotest_export_uuid", 2)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+conversationUUID+"?format=md")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+conversationUUID+"?format=md")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export by UUID answered %d: %s", response.Code, response.Body.String())
 	}
@@ -246,7 +246,7 @@ func TestConversationExportDefaultsToMarkdown(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, _ := seedExportTranscript(t, pool, "autotest_export_default", 1)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id)
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id)
 	if response.Code != http.StatusOK {
 		t.Fatalf("export with no format answered %d: %s", response.Code, response.Body.String())
 	}
@@ -263,7 +263,7 @@ func TestConversationExportRefusesAnUnknownFormat(t *testing.T) {
 	router := newConversationExportRouter(t, pool)
 	id, _, _ := seedExportTranscript(t, pool, "autotest_export_format", 1)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=pdf")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=pdf")
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown format answered %d, want 400: %s", response.Code, response.Body.String())
 	}
@@ -278,7 +278,7 @@ func TestConversationExportRefusesAnUnknownConversation(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newConversationExportRouter(t, pool)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/99999999?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/99999999?format=json")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("an unknown conversation answered %d, want 404: %s", response.Code, response.Body.String())
 	}
@@ -294,7 +294,7 @@ func TestConversationExportPagesPastTheFirstReadWindow(t *testing.T) {
 	// twice and the second read must return the tail rather than the head.
 	id, _, oldestFirst := seedExportTranscript(t, pool, "autotest_export_long", 101)
 
-	response := callExport(t, router, "/conversation_export/prompt_lib/1/"+id+"?format=json")
+	response := callExport(t, router, "/conversation_export/prompt_lib/00000000-0000-0000-0000-000000000001/"+id+"?format=json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("export answered %d: %s", response.Code, response.Body.String())
 	}

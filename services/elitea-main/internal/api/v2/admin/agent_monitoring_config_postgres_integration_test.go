@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -21,7 +22,7 @@ import (
 func monitoringRouter(t *testing.T, source auth.AuthenticationSource, tokenID string) (*pgxpool.Pool, chi.Router) {
 	t.Helper()
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com", AuthType: "session", TokenID: tokenID}
+	principal := auth.User{ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com", AuthType: "session", TokenID: tokenID}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver(fullAdministrator()...)))
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
@@ -35,14 +36,14 @@ func monitoringRouter(t *testing.T, source auth.AuthenticationSource, tokenID st
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
-	router.Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
-	router.Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+	router.Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
+	router.Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 	return pool, router
 }
 
 func saveMonitoring(t *testing.T, router chi.Router, values map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
-	return configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/agent_monitoring",
+	return configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/agent_monitoring",
 		map[string]any{"values": values})
 }
 
@@ -52,10 +53,10 @@ func TestMonitoringSwitchNeedsABrowserSessionAndRecordsWhenItWentOn(t *testing.T
 		source auth.AuthenticationSource
 		token  string
 	}{
-		"token":                          {auth.AuthenticationSourceToken, "99"},
+		"token":                          {auth.AuthenticationSourceToken, "00000000-0000-0000-0000-000000000099"},
 		"api key":                        {auth.AuthenticationSourceAPIKey, "99"},
 		"no source":                      {auth.AuthenticationSourceUnknown, ""},
-		"a session that carries a token": {auth.AuthenticationSourceSession, "99"},
+		"a session that carries a token": {auth.AuthenticationSourceSession, "00000000-0000-0000-0000-000000000099"},
 	} {
 		pool, router := monitoringRouter(t, setup.source, setup.token)
 		rec := saveMonitoring(t, router, map[string]any{"chat_history_enabled": true})

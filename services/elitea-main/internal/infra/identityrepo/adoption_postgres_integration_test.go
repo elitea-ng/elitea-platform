@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 )
 
@@ -18,7 +19,7 @@ func TestFormPlaneFirstLoginAppliesTheSharedAdoptionRule(t *testing.T) {
 	defer cancel()
 	pool := newIdentityTestDatabase(t, ctx)
 
-	var scimRow, federatedRow, bareRow int64
+	var scimRow, federatedRow, bareRow objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('scim@corp.com', 'Provisioned') RETURNING id`).Scan(&scimRow); err != nil {
 		t.Fatal(err)
@@ -58,12 +59,12 @@ func TestFormPlaneFirstLoginAppliesTheSharedAdoptionRule(t *testing.T) {
 	// A legacy bare ref does not count as federated: still adoptable.
 	adopted, err := login(identity.ProvisioningPolicy{}, "legacy-form-login", "legacy@corp.com")
 	if err != nil || adopted.UserID != bareRow {
-		t.Fatalf("bare-ref row: result = %+v, err = %v, want adoption of %d", adopted, err, bareRow)
+		t.Fatalf("bare-ref row: result = %+v, err = %v, want adoption of %s", adopted, err, bareRow)
 	}
 
 	// With the setting on, the SCIM-provisioned row is adopted.
 	adopted, err = login(identity.ProvisioningPolicy{AdoptSCIMUsers: true}, "alice", "scim@corp.com")
 	if err != nil || adopted.UserID != scimRow {
-		t.Fatalf("SCIM row with adopt_scim_users on: result = %+v, err = %v, want adoption of %d", adopted, err, scimRow)
+		t.Fatalf("SCIM row with adopt_scim_users on: result = %+v, err = %v, want adoption of %s", adopted, err, scimRow)
 	}
 }

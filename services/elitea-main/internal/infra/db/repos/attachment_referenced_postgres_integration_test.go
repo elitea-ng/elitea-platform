@@ -26,7 +26,7 @@ func TestAttachmentReferencedSeesAnyMessageThatNamesTheObject(t *testing.T) {
 		{"chat-attachments", conversationUUID + "/unsent.pdf", false},
 		{"other-bucket", sent, false},
 	} {
-		got, err := repo.AttachmentReferenced(ctx, "1", tc.bucket, tc.name)
+		got, err := repo.AttachmentReferenced(ctx, "00000000-0000-0000-0000-000000000001", tc.bucket, tc.name)
 		if err != nil {
 			t.Fatalf("AttachmentReferenced(%s, %s): %v", tc.bucket, tc.name, err)
 		}

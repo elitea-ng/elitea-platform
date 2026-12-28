@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Mandates (ADR-0039, issue 4133): who authorised an
+ * Console › Agent registry › Mandates (ADR-0039, issue 4133): who authorised an
  * unattended run, for which agent identity and operations, and until when. A
  * schedule or a trigger that is bound to a mandate runs with this authority.
  *
@@ -25,6 +25,7 @@ import {
   GovernanceRowActions,
   GovernanceStateChip,
 } from './AgentGovernanceParts';
+import { ItemTabsHere } from './AdminItemTabs';
 import { AgentMandateDialog } from './AgentMandateDialog';
 import { AdminViewOnlyNotice, AdminWritable, AdminWriteControl } from './AdminWritable';
 import { mandateKindLabel } from './agentGovernanceCopy';
@@ -53,7 +54,9 @@ interface Pending {
 function mandateAuthority(row: Mandate): readonly string[] {
   return [
     mandateKindLabel(row.kind),
-    row.subject_user_id === null ? '' : t('pages.admin.agentMandates.subject', 'For user {{user}}', { user: row.subject_user_id }),
+    row.subject_user_id === null
+      ? ''
+      : t('pages.admin.agentMandates.subject', 'For user {{user}}', { user: row.subject_user_id }),
     t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: row.tenant_project_id }),
   ];
 }
@@ -79,9 +82,7 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       field: 'identity',
       label: t('pages.admin.agentMandates.column.identity', 'Kind and agent identity'),
       width: 'minmax(14rem, 1.5fr)',
-      render: (row) => (
-        <GovernanceLines lines={[...mandateAuthority(row), row.agent_binding_id]} />
-      ),
+      render: (row) => <GovernanceLines lines={[...mandateAuthority(row), row.agent_binding_id]} />,
     },
     {
       field: 'operations',
@@ -89,16 +90,17 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       width: 'minmax(14rem, 1.5fr)',
       render: (row) => <GovernanceLines lines={[row.operation_scopes.join(', '), row.resource_scopes.join(', ')]} />,
     },
-    { field: 'state', label: t('pages.admin.agentGovernance.column.state', 'State'), width: '11rem', render: (row) => <GovernanceStateChip state={row.state} /> },
+    {
+      field: 'state',
+      label: t('pages.admin.agentGovernance.column.state', 'State'),
+      width: '11rem',
+      render: (row) => <GovernanceStateChip state={row.state} />,
+    },
     {
       field: 'validity',
       label: t('pages.admin.agentGovernance.column.validUntil', 'Valid until'),
       width: '12rem',
-      render: (row) => (
-        <GovernanceLines
-          lines={[governanceTime(row.expires_at), mandateStart(row)]}
-        />
-      ),
+      render: (row) => <GovernanceLines lines={[governanceTime(row.expires_at), mandateStart(row)]} />,
     },
     {
       field: 'people',
@@ -131,17 +133,26 @@ function confirmCopy(action: MandateAction): { readonly title: string; readonly 
     case 'approve':
       return {
         title: t('pages.admin.agentMandates.confirm.approve.title', 'Approve this mandate?'),
-        body: t('pages.admin.agentMandates.confirm.approve.body', 'Unattended runs that use the mandate can do the operations it names until it ends. Its agent identity must be active.'),
+        body: t(
+          'pages.admin.agentMandates.confirm.approve.body',
+          'Unattended runs that use the mandate can do the operations it names until it ends. Its agent identity must be active.',
+        ),
       };
     case 'suspend':
       return {
         title: t('pages.admin.agentMandates.confirm.suspend.title', 'Suspend this mandate?'),
-        body: t('pages.admin.agentMandates.confirm.suspend.body', 'New unattended runs that use the mandate are refused, and runs that use it stop at their next check. A new approval starts it again.'),
+        body: t(
+          'pages.admin.agentMandates.confirm.suspend.body',
+          'New unattended runs that use the mandate are refused, and runs that use it stop at their next check. A new approval starts it again.',
+        ),
       };
     case 'revoke':
       return {
         title: t('pages.admin.agentMandates.confirm.revoke.title', 'Revoke this mandate?'),
-        body: t('pages.admin.agentMandates.confirm.revoke.body', 'This is final. New unattended runs that use the mandate are refused, and runs that use it stop at their next check. To allow them again, create and approve a new mandate.'),
+        body: t(
+          'pages.admin.agentMandates.confirm.revoke.body',
+          'This is final. New unattended runs that use the mandate are refused, and runs that use it stop at their next check. To allow them again, create and approve a new mandate.',
+        ),
       };
   }
 }
@@ -194,6 +205,7 @@ function AgentMandatesPage(): ReactNode {
           </AdminWriteControl>
         }
       />
+      <ItemTabsHere />
       <AdminViewOnlyNotice />
       <GovernanceFilters stem={STEM} filter={filter} states={GOVERNANCE_STATES} onChange={setFilter} />
       <GovernanceList
@@ -202,7 +214,10 @@ function AgentMandatesPage(): ReactNode {
         query={list}
         columns={columns(open)}
         emptyMessage={t('pages.admin.agentMandates.empty', 'No mandates match.')}
-        forbiddenMessage={t('pages.admin.agentMandates.forbidden', 'Your roles do not let you read mandates. You need the right to manage or approve them.')}
+        forbiddenMessage={t(
+          'pages.admin.agentMandates.forbidden',
+          'Your roles do not let you read mandates. You need the right to manage or approve them.',
+        )}
       />
       {creating ? (
         <AgentMandateDialog

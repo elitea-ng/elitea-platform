@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -125,14 +126,14 @@ VALUES ('admin_siem', 'webhook', 'administrator', 'pseudonymous', 'k3')`); err !
 func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	var live int64
+	var live objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('live@example.test', 'live') RETURNING id`).Scan(&live); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	const deleted = int64(424242424)
+	var deleted = objectids.UserIDFromTestNumber(424242424)
 	subjects := NewPostgresSubjects(pool)
-	first, err := subjects.Surrogates(ctx, []int64{live, deleted})
+	first, err := subjects.Surrogates(ctx, []objectids.UserID{live, deleted})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 		t.Fatalf("%d mapping rows for a deleted account", rows)
 	}
 	// A fresh resolver (another replica) reads the same surrogate.
-	again, err := NewPostgresSubjects(pool).Surrogates(ctx, []int64{live})
+	again, err := NewPostgresSubjects(pool).Surrogates(ctx, []objectids.UserID{live})
 	if err != nil || again[live] != first[live] {
 		t.Fatalf("second read %q, %v; want %q", again[live], err, first[live])
 	}
@@ -165,7 +166,7 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 	}); err != nil {
 		t.Fatalf("erase: %v", err)
 	}
-	after, err := subjects.Surrogates(ctx, []int64{live})
+	after, err := subjects.Surrogates(ctx, []objectids.UserID{live})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,9 +176,9 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 }
 
 // allowPermissions holds the permissions of each user.
-type allowPermissions map[int64][]string
+type allowPermissions map[objectids.UserID][]string
 
-func (a allowPermissions) HasPermission(_ context.Context, userID int64, permission string) (bool, error) {
+func (a allowPermissions) HasPermission(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	for _, p := range a[userID] {
 		if p == permission {
 			return true, nil
@@ -199,9 +200,9 @@ VALUES ($1, 'webhook', $2, $3) RETURNING id::text`, name, origin, mode).Scan(&id
 }
 
 // identityUser creates an account and answers its id.
-func identityUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func identityUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatalf("create user: %v", err)
@@ -304,7 +305,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 
 	refused := []struct {
 		name   string
-		actor  int64
+		actor  objectids.UserID
 		reason string
 		want   error
 	}{

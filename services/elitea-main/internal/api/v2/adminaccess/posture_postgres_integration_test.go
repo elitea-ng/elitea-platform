@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -20,9 +21,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -56,7 +60,7 @@ func postureOf(t *testing.T, pool *pgxpool.Pool, initialAdmins ...string) postur
 		Now:        func() time.Time { return postureClock },
 		BreakGlass: postureBreakGlassSources(pool),
 	})
-	return decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: "1", UserID: "1"}))
+	return decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 }
 
 // postureBreakGlassSources is a well-kept break-glass configuration over the
@@ -77,9 +81,9 @@ func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-func seedPostureUser(t *testing.T, pool *pgxpool.Pool, name string, roles ...string) int64 {
+func seedPostureUser(t *testing.T, pool *pgxpool.Pool, name string, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 		name+"-"+uuid.NewString()[:8]+"@autotest.local", name).Scan(&id); err != nil {
@@ -95,7 +99,7 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 func customRole(t *testing.T, pool *pgxpool.Pool, name string, permissions ...string) {
 	t.Helper()
-	var id int
+	var id objectids.RoleID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__role (name, mode) VALUES ($1, 'administration') RETURNING id`, name).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -246,7 +250,7 @@ INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, $3)`,
 	exec(t, pool, `
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES ($1, $2, $3, 'inventory callback (project 7)')`,
 		uuid.NewString(), postureClock.Add(time.Hour), owner)
-	var system int64
+	var system objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ('system_user_7@centry.user', 'system') RETURNING id`).Scan(&system); err != nil {
 		t.Fatal(err)
@@ -320,7 +324,7 @@ func TestThePostureCountsSuperAdminHoldersAsInformation(t *testing.T) {
 	}
 	for _, c := range body.Checks {
 		if c.ID == registry.PostureSuperAdminHolders && (len(c.Facts.People) != 1 || c.Facts.People[0].ID != root) {
-			t.Fatalf("the holders are %+v, want only %d", c.Facts.People, root)
+			t.Fatalf("the holders are %+v, want only %s", c.Facts.People, root)
 		}
 	}
 	if body.Failures != 0 || body.Notices != 1 {
@@ -346,7 +350,7 @@ func TestThePostureOfALegacyBackedDatabase(t *testing.T) {
 	body = postureOf(t, pool)
 	_, count, _ := expect(t, body, registry.PostureLegacySystemRoleHeld, "warn", registry.PostureStateAttention)
 	if count != 1 {
-		t.Fatalf("%d holders of system, want 1 (%d)", count, holder)
+		t.Fatalf("%d holders of system, want 1 (%s)", count, holder)
 	}
 	expect(t, body, registry.PostureLegacySystemRoleExists, "info", registry.PostureStateAttention)
 }
@@ -358,7 +362,7 @@ func (p postureResponse) state(t *testing.T, id string) string {
 }
 
 // legacyPostureDatabase is 001_initial.sql with the central roles of the
-// legacy matrix fixture, then the shared corpus.
+// legacy matrix fixture, then the shared corpus and the conversion to GUIDs.
 func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	databaseURL := postureDatabaseURL(t)
@@ -379,7 +383,7 @@ func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	config.ConnConfig.Database = name
-	config.MaxConns = 4
+	config.MaxConns = 8
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +425,7 @@ func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 			return err
 		}
 		for _, role := range fixture.GlobalRoles {
-			var id int
+			var id int64 // the database is converted below
 			if err := tx.QueryRow(ctx, `INSERT INTO public.auth_core__role (name, mode) VALUES ($1, $2) RETURNING id`,
 				role.Name, role.Mode).Scan(&id); err != nil {
 				return err
@@ -438,6 +442,27 @@ SELECT $1, unnest($2::text[])`, id, role.Permissions); err != nil {
 	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply the shared corpus: %v", err)
 	}
+	// The rest of the upgrade, in its order: the project history, the last
+	// GUIDs, the agent-state history, then the switch.
+	runner := migrate.New(pool, migrations.Files)
+	keys, err := migrate.TenantProjects(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if err := runner.ApplyTenantProject(ctx, key); err != nil {
+			t.Fatalf("apply the history of project %s: %v", key, err)
+		}
+	}
+	if err := guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("finish the GUIDs: %v", err)
+	}
+	if err := runner.ApplyAgentState(ctx); err != nil {
+		t.Fatalf("apply the agent-state history: %v", err)
+	}
+	if err := freshdb.Convert(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("convert the database to GUIDs: %v", err)
+	}
 	return pool
 }
 
@@ -453,7 +478,7 @@ func TestThePostureCountsOnlySuperAdminSealedCredentialsOfActiveAccounts(t *test
 	active := seedPostureUser(t, pool, "repairer", registry.RoleSuperAdmin)
 	suspended := seedPostureUser(t, pool, "suspended-repairer", registry.RoleSuperAdmin)
 	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
-	credential := func(userID int64, level string) {
+	credential := func(userID objectids.UserID, level string) {
 		t.Helper()
 		exec(t, pool, `
 INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)

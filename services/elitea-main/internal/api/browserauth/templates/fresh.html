@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    {{template "head" .}}
+    <title>{{.Brand.ProductName}}: sign in again</title>
+  </head>
+  <body class="auth-login-page" data-auth-form="form-fresh">
+    <div class="auth-shell">
+      {{template "brand" .Brand}}
+      <main class="card card-signin" aria-labelledby="fresh-title">
+        <div class="form-signin">
+          <h1 id="fresh-title">Sign in again</h1>
+          <p class="lede">This action needs you to sign in again now. Enter the password of <strong>{{.Login}}</strong> to continue.</p>
+          <form class="password-form" action="/auth/form/fresh" method="post">
+            <div class="field">
+              <label class="field-label" for="password">Password</label>
+              <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+            </div>
+            <input type="hidden" name="flow" value="{{.Flow}}">
+            <button class="sign-in-button" type="submit">Continue</button>
+            {{if .Error}}<p class="login-error" role="alert">{{template "error-icon"}}<span>Invalid password</span></p>{{end}}
+          </form>
+        </div>
+      </main>
+    </div>
+    {{template "theme-toggle"}}
+  </body>
+</html>

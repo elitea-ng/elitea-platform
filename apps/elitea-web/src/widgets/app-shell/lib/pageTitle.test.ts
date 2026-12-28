@@ -29,7 +29,7 @@ describe('derivePageTitle', () => {
   });
 
   it('derives section with searchName', () => {
-    expect(derivePageTitle('/chat/123', 'My Conv', 'Proj')).toBe('Chat: My Conv - Proj');
+    expect(derivePageTitle('/chat/00000123-0000-4000-8001-000000000000', 'My Conv', 'Proj')).toBe('Chat: My Conv - Proj');
   });
 
   it('derives agents with tab', () => {
@@ -70,12 +70,12 @@ describe('derivePageTitle', () => {
 
 describe('pageSection', () => {
   it('names the section and links its list', () => {
-    expect(pageSection('/agents/12')).toEqual({ label: 'Agents', to: '/agents' });
+    expect(pageSection('/agents/00000012-0000-4000-8001-000000000000')).toEqual({ label: 'Agents', to: '/agents' });
     expect(pageSection('/marketplace/skills/3')).toEqual({ label: 'Marketplace', to: '/marketplace' });
   });
 
   it('names the chat and the toolkits as their sidebar rows do', () => {
-    expect(pageSection('/chat/72')).toEqual({ label: 'Chats', to: '/chat' });
+    expect(pageSection('/chat/00000072-0000-4000-8001-000000000000')).toEqual({ label: 'Chats', to: '/chat' });
     expect(pageSection('/toolkits/all')).toEqual({ label: 'Toolkits & Indexes', to: '/toolkits' });
     // The document title keeps the old wording.
     expect(derivePageTitle('/chat', '', 'P')).toBe('Chat - P');

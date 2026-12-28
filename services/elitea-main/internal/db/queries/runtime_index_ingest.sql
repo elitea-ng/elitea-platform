@@ -41,10 +41,10 @@ JOIN elitea_runtime.index_ingest_jobs AS i
  AND i.generation = j.generation
 WHERE j.capability_id = 'index.ingest.v1'
   AND j.tenant_id = sqlc.arg(tenant_id)::text
-  AND j.resource_project_id = sqlc.arg(resource_project_id)::integer
-  AND j.projection_project_id = sqlc.arg(projection_project_id)::integer
+  AND j.resource_project_id = sqlc.arg(resource_project_id)
+  AND j.projection_project_id = sqlc.arg(projection_project_id)
   AND i.capability_id = j.capability_id
-  AND i.toolkit_id = sqlc.arg(toolkit_id)::integer
+  AND i.toolkit_id = sqlc.arg(toolkit_id)
   AND i.index_name = sqlc.arg(index_name)::text
   AND j.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')
 ORDER BY j.admitted_at, j.execution_id
@@ -72,8 +72,8 @@ FROM authority;
 INSERT INTO elitea_runtime.index_generation_counters (
     resource_project_id, toolkit_id, index_name, last_generation, updated_at
 ) VALUES (
-    sqlc.arg(resource_project_id)::integer,
-    sqlc.arg(toolkit_id)::integer,
+    sqlc.arg(resource_project_id),
+    sqlc.arg(toolkit_id),
     sqlc.arg(index_name)::text,
     1,
     clock_timestamp()
@@ -94,7 +94,7 @@ INSERT INTO elitea_runtime.input_bundles (
     sqlc.arg(input_bundle_id)::text,
     sqlc.arg(immutable_version)::text,
     sqlc.arg(media_type)::text,
-    sqlc.arg(resource_project_id)::integer,
+    sqlc.arg(resource_project_id),
     sqlc.arg(manifest_digest)::bytea,
     sqlc.arg(manifest_size)::bigint,
     sqlc.arg(manifest_bytes)::bytea,
@@ -133,8 +133,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     sqlc.arg(generation)::bigint,
     sqlc.arg(command_id)::text,
     sqlc.arg(tenant_id)::text,
-    sqlc.arg(resource_project_id)::integer,
-    sqlc.arg(projection_project_id)::integer,
+    sqlc.arg(resource_project_id),
+    sqlc.arg(projection_project_id),
     sqlc.arg(actor_id)::text,
     sqlc.arg(principal_ref)::text,
     'index.ingest.v1',
@@ -186,7 +186,7 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
     'PENDING',
     0,
     sqlc.arg(index_meta_initialization_next_attempt_at)::timestamptz,
-    sqlc.arg(toolkit_id)::integer,
+    sqlc.arg(toolkit_id),
     sqlc.arg(index_name)::text,
     sqlc.arg(initiator)::text
 );
@@ -194,7 +194,7 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
 -- name: InsertCurrentIndexTerminalNotification :execrows
 WITH source AS MATERIALIZED (
     SELECT j.resource_project_id,
-           j.actor_id::integer AS user_id,
+           j.actor_id::uuid AS user_id,
            i.toolkit_id,
            i.index_name,
            i.index_meta_id,
@@ -268,7 +268,7 @@ notification AS (
     )
 )
 INSERT INTO centry.notifications (
-    uuid,
+    id,
     is_seen,
     project_id,
     user_id,
@@ -277,7 +277,7 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 )
-SELECT sqlc.arg(notification_uuid)::text::uuid,
+SELECT sqlc.arg(notification_id)::uuid,
        FALSE,
        notification.resource_project_id,
        notification.user_id,
@@ -301,7 +301,7 @@ SELECT sqlc.arg(notification_uuid)::text::uuid,
        now(),
        now()
 FROM notification
-ON CONFLICT (uuid) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- name: MarkIndexMetaInitialized :one
 UPDATE elitea_runtime.index_ingest_jobs AS i
@@ -812,10 +812,10 @@ WHERE a.artifact_id = sqlc.arg(artifact_id)::text
   AND a.immutable_version = sqlc.arg(immutable_version)::text
   AND a.execution_id = sqlc.arg(execution_id)::text
   AND a.generation = sqlc.arg(generation)::bigint
-  AND a.resource_project_id = sqlc.arg(resource_project_id)::integer
+  AND a.resource_project_id = sqlc.arg(resource_project_id)
   AND j.tenant_id = sqlc.arg(tenant_id)::text
-  AND j.resource_project_id = sqlc.arg(resource_project_id)::integer
-  AND j.projection_project_id = sqlc.arg(projection_project_id)::integer
+  AND j.resource_project_id = sqlc.arg(resource_project_id)
+  AND j.projection_project_id = sqlc.arg(projection_project_id)
   AND j.command_id = sqlc.arg(command_id)::text
   AND j.capability_id = 'index.ingest.v1';
 
@@ -844,7 +844,7 @@ INSERT INTO elitea_runtime.index_result_artifacts (
 ) VALUES (
     sqlc.arg(artifact_id)::text, sqlc.arg(immutable_version)::text,
     sqlc.arg(execution_id)::text, sqlc.arg(generation)::bigint,
-    sqlc.arg(resource_project_id)::integer, sqlc.arg(media_type)::text,
+    sqlc.arg(resource_project_id), sqlc.arg(media_type)::text,
     sqlc.arg(byte_length)::bigint, sqlc.arg(digest)::bytea,
     sqlc.arg(classification)::text, sqlc.arg(storage_record_id)::text,
     sqlc.arg(bytes_verified_at)::timestamptz, sqlc.arg(bytes_verified_at)::timestamptz

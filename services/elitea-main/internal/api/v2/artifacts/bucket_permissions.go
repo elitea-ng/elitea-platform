@@ -80,9 +80,9 @@ const (
 // bucketPermissionRow is the JSON-facing shape of one member's exceptions
 // (components/schemas/BucketPermissionRow in api/openapi/v2.yaml).
 type bucketPermissionRow struct {
-	UserID int64  `json:"user_id"`
-	Name   string `json:"name"`
-	Email  string `json:"email"`
+	UserID objectids.UserID `json:"user_id"`
+	Name   string           `json:"name"`
+	Email  string           `json:"email"`
 	// BucketPermissions is the legacy map, verbatim. An empty slice means "no
 	// access" and MUST NOT be marshalled as null — see the repository.
 	BucketPermissions map[string][]string `json:"bucket_permissions"`
@@ -91,15 +91,15 @@ type bucketPermissionRow struct {
 // setBucketPermissionsRequest is the PUT body. Legacy names the subject
 // `access_key_id`; this platform names the member directly.
 type setBucketPermissionsRequest struct {
-	UserID            *int64              `json:"user_id"`
+	UserID            *objectids.UserID   `json:"user_id"`
 	BucketPermissions map[string][]string `json:"bucket_permissions"`
 }
 
 // deleteBucketPermissionRequest is the DELETE body, which legacy also carries
 // in the body rather than the query (api/v2/bucket_permissions.py:130-163).
 type deleteBucketPermissionRequest struct {
-	UserID *int64  `json:"user_id"`
-	Bucket *string `json:"bucket"`
+	UserID *objectids.UserID `json:"user_id"`
+	Bucket *string           `json:"bucket"`
 }
 
 // accessPermitted is legacy's check_bucket_perm_from_dict
@@ -123,10 +123,10 @@ func accessPermitted(permissions []string, found bool, need string) bool {
 // utils/utils.py:177-238): an exception is a statement about a person, and
 // there is no person to match. Route-level RBAC still applies; this is the
 // second gate, not the first.
-func callerUserID(ctx context.Context) (int64, bool) {
+func callerUserID(ctx context.Context) (objectids.UserID, bool) {
 	user, ok := platformauth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }
@@ -138,9 +138,6 @@ func (h *Handler) gateBucket(
 	ctx context.Context, projectID objectids.ProjectID, bucket, need string,
 ) (hidden, allowed bool, err error) {
 	userID, caller := callerUserID(ctx)
-	if !caller {
-		userID = 0
-	}
 	gate, err := h.repo.BucketGate(ctx, projectID, userID, bucket)
 	if err != nil {
 		return false, false, err
@@ -323,7 +320,7 @@ func (h *Handler) SetBucketPermissions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "invalid request body")
 		return
 	}
-	if body.UserID == nil || *body.UserID <= 0 {
+	if body.UserID == nil || !body.UserID.Valid() {
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "user_id is required")
 		return
 	}
@@ -378,7 +375,7 @@ func (h *Handler) DeleteBucketPermission(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "invalid request body")
 		return
 	}
-	if body.UserID == nil || *body.UserID <= 0 {
+	if body.UserID == nil || !body.UserID.Valid() {
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "user_id is required")
 		return
 	}

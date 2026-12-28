@@ -1,5 +1,5 @@
 /**
- * The per-user activity drawer (Admin › Users → the row's activity control).
+ * The per-user activity drawer (Console › Users → the row's activity control).
  *
  * Reference: `frontends/admin_ui/frontend/src/pages/UsersPage/UserActivityDrawer.jsx`
  * (read-only).
@@ -54,6 +54,7 @@ import Typography from '@mui/material/Typography';
 
 import { docsLink } from '@/shared/brand';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
@@ -63,7 +64,7 @@ import { UserActivitySummaryStrip } from './UserActivitySummaryStrip';
 import { useUserActivityDrawer } from './useUserActivityDrawer';
 
 /** Users and roles › User activity: what the drawer covers and what it does not. */
-const USER_ACTIVITY_DOCS_PATH = 'admin/users-and-roles#user-activity';
+const USER_ACTIVITY_DOCS_PATH = 'console/users-and-roles#user-activity';
 
 // The results take the height that is left and scroll inside it. This is the
 // flex column `AuditDrawerResults` was a direct child of before: it renders a
@@ -126,7 +127,7 @@ function UserActivityContent({
       */}
       <ResizableDrawerHeader
         title={t('pages.admin.users.activity.heading', 'User activity')}
-        subtitle={`${user.name || user.email} (ID: ${user.id})`}
+        subtitle={<ShortIds text={`${user.name || user.email} (ID: ${user.id})`} />}
         actions={
           <Tooltip title={t('pages.admin.users.activity.refresh', 'Refresh')}>
             <IconButton

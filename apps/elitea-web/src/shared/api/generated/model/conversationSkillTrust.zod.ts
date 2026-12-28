@@ -50,7 +50,7 @@ export const ConversationSkillTrust = zod
         "`trusted` or `untrusted`. A listing pinned by reference is always `untrusted`.",
       ),
     publisher_project_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The project a forked skill came from, when it has one."),
   })

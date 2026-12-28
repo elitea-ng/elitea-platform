@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const formAdminRoute = "/api/v2/admin/auth_users/administration"
+const formAdminRoute = "/api/v2/console/auth_users/console"
 
 type formAdminDeployment struct {
 	pool   *pgxpool.Pool
@@ -38,11 +38,11 @@ func newFormAdminDeployment(t *testing.T) formAdminDeployment {
 	pool := newBrowserSessionJourneyPool(t)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 3, id FROM public.auth_core__role WHERE name = $1 AND mode = $2`,
+SELECT '00000000-0000-0000-0000-000000000003', id FROM public.auth_core__role WHERE name = $1 AND mode = $2`,
 		adminaccess.RoleAdmin, adminaccess.ModeAdministration); err != nil {
 		t.Fatalf("make the person an admin: %v", err)
 	}
-	person := auth.User{ID: "3", UserID: "3", Email: "admin@centry.user", AuthType: "session"}
+	person := auth.User{ID: "00000000-0000-0000-0000-000000000003", UserID: "00000000-0000-0000-0000-000000000003", Email: "admin@centry.user", AuthType: "session"}
 	router := NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,

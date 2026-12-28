@@ -117,7 +117,7 @@ async function readPinnedIds(page: Page): Promise<readonly string[]> {
 
 /** One share link, as its owner's listing serves it. */
 interface ShareLinkRow {
-  readonly id: number;
+  readonly id: string;
   readonly active: boolean;
   readonly access_count: number;
 }
@@ -343,7 +343,7 @@ test('S2: a share link opens for a reader with no session, and dies when it is r
 
     const links = await readShareLinks(page, conversationId);
     expect(links, 'the server must hold exactly the one link the dialog created').toHaveLength(1);
-    const linkId = links[0]?.id ?? 0;
+    const linkId = links[0]?.id ?? '';
     expect(links[0]?.active).toBe(true);
 
     // THE RECIPIENT. A context of its own, with no storage state: this is the

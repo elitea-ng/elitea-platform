@@ -28,7 +28,7 @@ import {
 } from './projectContextApi';
 
 const BASE = '/api/v2';
-const PROJECT = '42';
+const PROJECT = '00000042-0000-4000-8001-000000000000';
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });

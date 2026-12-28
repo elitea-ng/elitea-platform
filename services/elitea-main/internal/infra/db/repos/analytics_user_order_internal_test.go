@@ -1,7 +1,7 @@
 package repos
 
 // The Users tab row order (legacy issue 6764): calls, then tokens, then display
-// name, then user id. Rows with equal call counts used to come back in user-id
+// name, then the order of the statement. Rows with equal call counts used to come back in user-id
 // order, which is on no column of the table, so the order looked random.
 
 import (
@@ -12,24 +12,24 @@ import (
 
 func TestSortUserActivityAppliesTheDocumentedTieBreak(t *testing.T) {
 	users := []analytics.UserActivity{
-		{UserID: "10", RunCount: 5, TotalTokens: 100, Name: "zoe"},
-		{UserID: "9", RunCount: 5, TotalTokens: 100, Name: ""},
-		{UserID: "3", RunCount: 5, TotalTokens: 100, Name: "Adam"},
-		{UserID: "2", RunCount: 5, TotalTokens: 900, Name: "mike"},
-		{UserID: "8", RunCount: 7, TotalTokens: 1, Name: "kim"},
-		{UserID: "11", RunCount: 5, TotalTokens: 100, Name: "", Email: "bob@example.com"},
-		{UserID: "12", RunCount: 5, TotalTokens: 100, Name: "adam"},
+		{UserID: "00000000-0000-0000-0000-000000000010", RunCount: 5, TotalTokens: 100, Name: "zoe"},
+		{UserID: "00000000-0000-0000-0000-000000000009", RunCount: 5, TotalTokens: 100, Name: ""},
+		{UserID: "00000000-0000-0000-0000-000000000003", RunCount: 5, TotalTokens: 100, Name: "Adam"},
+		{UserID: "00000000-0000-0000-0000-000000000002", RunCount: 5, TotalTokens: 900, Name: "mike"},
+		{UserID: "00000000-0000-0000-0000-000000000008", RunCount: 7, TotalTokens: 1, Name: "kim"},
+		{UserID: "00000000-0000-0000-0000-000000000011", RunCount: 5, TotalTokens: 100, Name: "", Email: "bob@example.com"},
+		{UserID: "00000000-0000-0000-0000-000000000012", RunCount: 5, TotalTokens: 100, Name: "adam"},
 	}
 	sortUserActivity(users)
 
 	want := []string{
-		"8",  // most calls
-		"2",  // same calls, more tokens
-		"3",  // same calls and tokens: "adam" by name, then id 3 before 12
-		"12", //
-		"11", // "bob@example.com" — the email stands in for a missing name
-		"10", // "zoe"
-		"9",  // no name and no email sorts after every named row
+		"00000000-0000-0000-0000-000000000008", // most calls
+		"00000000-0000-0000-0000-000000000002", // same calls, more tokens
+		"00000000-0000-0000-0000-000000000003", // same calls and tokens: "adam" by name, then the order of the rows
+		"00000000-0000-0000-0000-000000000012", //
+		"00000000-0000-0000-0000-000000000011", // "bob@example.com" — the email stands in for a missing name
+		"00000000-0000-0000-0000-000000000010", // "zoe"
+		"00000000-0000-0000-0000-000000000009", // no name and no email sorts after every named row
 	}
 	for index, id := range want {
 		if users[index].UserID != id {
@@ -42,14 +42,15 @@ func TestSortUserActivityAppliesTheDocumentedTieBreak(t *testing.T) {
 	}
 }
 
-// Ids compare as numbers, so "10" follows "9" when everything else ties.
-func TestSortUserActivityComparesIDsNumerically(t *testing.T) {
+// A GUID gives no order: rows that tie on everything keep the order of the
+// statement.
+func TestSortUserActivityKeepsTheStatementOrderOfATie(t *testing.T) {
 	users := []analytics.UserActivity{
-		{UserID: "10", RunCount: 1},
-		{UserID: "9", RunCount: 1},
+		{UserID: "00000000-0000-0000-0000-000000000010", RunCount: 1},
+		{UserID: "00000000-0000-0000-0000-000000000009", RunCount: 1},
 	}
 	sortUserActivity(users)
-	if users[0].UserID != "9" {
-		t.Fatalf("first = %s, want 9: ids must compare numerically", users[0].UserID)
+	if users[0].UserID != "00000000-0000-0000-0000-000000000010" {
+		t.Fatalf("first = %s, want the first row of the statement", users[0].UserID)
 	}
 }

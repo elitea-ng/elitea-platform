@@ -1,23 +1,20 @@
 package applications
 
 import (
-	"math"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// An invalid optional source must not prevent version creation. Accept integer
-// JSON numbers and decimal strings, but do not coerce booleans or fractions to IDs.
-func optionalSkillSourceVersionID(raw any) int32 {
-	switch value := raw.(type) {
-	case float64:
-		if value > 0 && value <= math.MaxInt32 && value == math.Trunc(value) {
-			return int32(value)
-		}
-	case string:
-		if id, err := strconv.ParseInt(strings.TrimSpace(value), 10, 32); err == nil && id > 0 {
-			return int32(id)
-		}
+// An invalid optional source must not prevent version creation. The id is the
+// GUID text of the source version; any other value (a number, a boolean, text
+// that is not a GUID) names no version, so nothing is copied.
+func optionalSkillSourceVersionID[T ~[16]byte](raw any) T {
+	text, ok := raw.(string)
+	if !ok {
+		var none T
+		return none
 	}
-	return 0
+	id, _ := objectids.Param[T](strings.TrimSpace(text))
+	return id
 }

@@ -158,9 +158,11 @@ projectIdCopies() {
 }
 
 # distinctProjectIds <rendered file> — the non-empty copies, deduplicated, on one
-# line. More than one word here is a deployment whose surfaces disagree.
+# line. More than one word here is a deployment whose surfaces disagree. Empty
+# when no copy has a value: grep then exits 1, which pipefail would turn into an
+# exit of the whole suite, so that case is allowed to end the filter.
 distinctProjectIds() {
-  projectIdCopies "$1" | grep -v '^$' | sort -u | tr '\n' ' ' | sed -E 's/ $//'
+  projectIdCopies "$1" | { grep -v '^$' || true; } | sort -u | tr '\n' ' ' | sed -E 's/ $//'
 }
 
 # deployEnv <key> <rendered file> — read one plain env entry off the Deployment's
@@ -444,15 +446,15 @@ FULL_RENDER=(
 
 # One value, set once, reaches every copy in the render.
 helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
-  --set-string platform.aiProjectId=7 >"$WORK/single-value.yaml"
+  --set-string platform.aiProjectId=00000000-0000-4000-8000-000000000007 >"$WORK/single-value.yaml"
 copies="$(projectIdCopies "$WORK/single-value.yaml" | grep -c .)"
 distinct="$(distinctProjectIds "$WORK/single-value.yaml")"
 if [ "$copies" -lt 3 ]; then
   fail "the render carries only $copies copies of the public project id; this assertion would pass on a render that had lost them"
-elif [ "$distinct" = "7" ]; then
-  pass "platform.aiProjectId=7 reaches all $copies copies in the render, and they agree"
+elif [ "$distinct" = "00000000-0000-4000-8000-000000000007" ]; then
+  pass "platform.aiProjectId=a GUID reaches all $copies copies in the render, and they agree"
 else
-  fail "platform.aiProjectId=7 rendered these distinct ids: $distinct"
+  fail "platform.aiProjectId=a GUID rendered these distinct ids: $distinct"
 fi
 
 # The default render still leaves elitea-main's copy EMPTY. It must: with the
@@ -467,37 +469,54 @@ else
   fail "a default install renders ELITEA_AI_PROJECT_ID=\"$main_default\"; elitea-main refuses to start on that with ELITEA_CONFIGURATIONS_ENABLED off"
 fi
 
-# ...and the SPA still gets "1", which is the value this chart shipped as the
-# web default and every reference deployment uses. Empty there is not a safe
-# fallback: it makes every public-project check in the SPA false, silently.
+# ...and the SPA gets no project either: a project has no default id
+# (ADR-0068). The SPA prefers the id elitea-main publishes and uses this value
+# only as a fallback.
 web_default="$(distinctProjectIds "$WORK/no-value.yaml")"
-if [ "$web_default" = "1" ]; then
-  pass "a default install still renders VITE_PUBLIC_PROJECT_ID=\"1\" for the SPA"
+if [ -z "$web_default" ]; then
+  pass "a default install renders no VITE_PUBLIC_PROJECT_ID: there is no default project"
 else
-  fail "a default install renders these public project ids: \"$web_default\", expected only \"1\""
+  fail "a default install renders these public project ids: \"$web_default\", expected none"
+fi
+
+# An old number is accepted ONLY for the upgrade of a platform that named its
+# project by number: elitea-main and the upgrade job get it and translate it
+# with the answer the upgrade stored. The gateway and the SPA read the value
+# themselves and must not get a number (the gateway refuses to start on one).
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
+  --set-string platform.aiProjectId=7 >"$WORK/old-number.yaml"
+number_copies="$(distinctProjectIds "$WORK/old-number.yaml")"
+# Every Deployment is in this render, so read the ConfigMaps (elitea-main) and
+# the containers (the gateway and the SPA) apart.
+number_config="$(yq eval-all 'select(.kind == "ConfigMap") | .data.ELITEA_AI_PROJECT_ID // ""' "$WORK/old-number.yaml" | { grep -xc 7 || true; })"
+number_inline="$(yq eval-all 'select(.kind == "Deployment") | .spec.template.spec.containers[].env[] | select(.name == "ELITEA_AI_PROJECT_ID" or .name == "VITE_PUBLIC_PROJECT_ID") | .value // ""' "$WORK/old-number.yaml" | { grep -xc 7 || true; })"
+if [ "$number_copies" = "7" ] && [ "$number_config" -ge 1 ] && [ "$number_inline" = 0 ]; then
+  pass "an old number reaches elitea-main only: the gateway and the SPA get none"
+else
+  fail "an old number rendered these ids: \"$number_copies\" in $number_config ConfigMap(s) and $number_inline container(s) (expected only elitea-main's copy)"
 fi
 
 # The refusals. Each pair below is a deployment that installs cleanly, reports
 # every pod Ready, and then resolves no shared credential at all.
 refuses "elitea-main and the gateway naming different public projects" \
   "name different public projects" "$MAIN" \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
-  --set-string llmGateway.env.ELITEA_AI_PROJECT_ID=2 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
+  --set-string llmGateway.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000002 \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
   --set-string llmGateway.egressPosture=public-unrestricted
 
 refuses "the SPA naming a different public project from elitea-main" \
   "name different public projects" "$MAIN" \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=2 \
-  --set-string web.env.VITE_PUBLIC_PROJECT_ID=1
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000002 \
+  --set-string web.env.VITE_PUBLIC_PROJECT_ID=00000000-0000-4000-8000-000000000001
 
 refuses "platform.aiProjectId contradicting a component key" \
   "name different public projects" "$MAIN" \
-  --set-string platform.aiProjectId=3 \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=4
+  --set-string platform.aiProjectId=00000000-0000-4000-8000-000000000003 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000004
 
 refuses "a public project id that is not a project id" \
-  "must be a positive project id" "$MAIN" \
+  "must be the GUID of the public project" "$MAIN" \
   --set-string platform.aiProjectId=public
 
 # Backward compatibility. A values file that still sets both component keys, to
@@ -505,14 +524,14 @@ refuses "a public project id that is not a project id" \
 # that shape, and breaking them to fix a naming problem would be the wrong
 # trade.
 helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
-  --set-string llmGateway.env.ELITEA_AI_PROJECT_ID=1 \
-  --set-string web.env.VITE_PUBLIC_PROJECT_ID=1 >"$WORK/legacy-values.yaml" 2>"$WORK/legacy-err.txt"
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
+  --set-string llmGateway.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
+  --set-string web.env.VITE_PUBLIC_PROJECT_ID=00000000-0000-4000-8000-000000000001 >"$WORK/legacy-values.yaml" 2>"$WORK/legacy-err.txt"
 legacy_distinct="$(distinctProjectIds "$WORK/legacy-values.yaml")"
-if [ "$legacy_distinct" = "1" ]; then
+if [ "$legacy_distinct" = "00000000-0000-4000-8000-000000000001" ]; then
   pass "a values file that still sets all three keys to one value keeps rendering"
 else
-  fail "a values file that sets all three keys to \"1\" rendered these ids: \"$legacy_distinct\"
+  fail "a values file that sets all three keys to one GUID rendered these ids: \"$legacy_distinct\"
 $(cat "$WORK/legacy-err.txt")"
 fi
 

@@ -25,7 +25,7 @@ type internalSkillExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalSkillOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -65,14 +65,14 @@ func newRepositoryInternalSkillExecutor(pool *pgxpool.Pool, repo skillsapi.Repos
 func (executor *repositoryInternalSkillExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSkillOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.repo == nil {
 		return internalApplicationExecution{}, errors.New("internal skill executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal skill request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
@@ -80,9 +80,9 @@ func (executor *repositoryInternalSkillExecutor) Execute(
 	}
 
 	if _, ok := auth.UserFromContext(ctx); !ok {
-		ctx = auth.ContextWithUser(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)})
+		ctx = auth.ContextWithUser(ctx, auth.User{UserID: actorID.String()})
 	}
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	switch operation {
 	case internalListSkills:
 		return executor.list(ctx, project, arguments)
@@ -148,16 +148,17 @@ func (executor *repositoryInternalSkillExecutor) list(
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
-	params.TagIDs, err = internalSkillIDFilter(arguments, "tags")
+	params.TagIDs, err = internalSkillTagFilter(arguments, "tags")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
 	if raw, present := arguments["author_id"]; present {
-		id, idErr := positiveIDValue(raw, "author_id")
-		if idErr != nil {
-			return internalSkillBadRequest(idErr.Error())
+		text, _ := raw.(string)
+		id, ok := objectids.Param[objectids.UserID](text)
+		if !ok {
+			return internalSkillBadRequest("author_id must be a user id (a GUID)")
 		}
-		params.AuthorID, _ = strconv.ParseInt(id, 10, 64)
+		params.AuthorID = id
 	}
 	if raw, present := arguments["statuses"]; present {
 		text, ok := raw.(string)
@@ -192,7 +193,7 @@ func (executor *repositoryInternalSkillExecutor) list(
 func (executor *repositoryInternalSkillExecutor) create(
 	ctx context.Context,
 	projectID string,
-	authorID int64,
+	authorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	name, err := requiredInternalSkillName(arguments["name"])
@@ -226,7 +227,7 @@ func (executor *repositoryInternalSkillExecutor) get(
 	projectID string,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	skillID, err := requiredPositiveID(arguments, "skill_id")
+	skillID, err := requiredIDArgument(arguments, "skill_id")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
@@ -251,7 +252,7 @@ func (executor *repositoryInternalSkillExecutor) update(
 	projectID string,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	skillID, err := requiredPositiveID(arguments, "skill_id")
+	skillID, err := requiredIDArgument(arguments, "skill_id")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
@@ -396,11 +397,11 @@ func (executor *repositoryInternalSkillExecutor) updateRelation(
 	projectID string,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	skillID, err := requiredPositiveID(arguments, "skill_id")
+	skillID, err := requiredIDArgument(arguments, "skill_id")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
-	entityVersionID, err := requiredPositiveID(arguments, "entity_version_id")
+	entityVersionID, err := requiredIDArgument(arguments, "entity_version_id")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
@@ -426,7 +427,7 @@ func (executor *repositoryInternalSkillExecutor) updateRelation(
 		return jsonExecution(http.StatusOK, map[string]any{"ok": true})
 	}
 
-	relation.SkillVersionID, err = requiredPositiveID(arguments, "skill_version_id")
+	relation.SkillVersionID, err = requiredIDArgument(arguments, "skill_version_id")
 	if err != nil {
 		return internalSkillBadRequest("skill_version_id is required when has_relation is true")
 	}
@@ -442,19 +443,19 @@ func (executor *repositoryInternalSkillExecutor) listAttached(
 	projectID string,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	versionID, err := requiredPositiveID(arguments, "app_version_id")
+	versionID, err := requiredIDArgument(arguments, "app_version_id")
 	if err != nil {
 		return internalSkillBadRequest(err.Error())
 	}
-	project, projectErr := strconv.ParseInt(projectID, 10, 32)
-	version, versionErr := strconv.ParseInt(versionID, 10, 32)
-	if projectErr != nil || versionErr != nil {
-		return internalSkillBadRequest("project and application version IDs must fit PostgreSQL integer keys")
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	version, versionOK := objectids.Param[objectids.ApplicationVersionID](versionID)
+	if !projectOK || !versionOK {
+		return internalSkillBadRequest("project and application version IDs must be GUIDs")
 	}
 	if executor.attached == nil {
 		return internalApplicationExecution{}, errors.New("attached skill reader is unavailable")
 	}
-	result, err := executor.attached.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ApplicationVersionIDFromInt64(int64(version)))
+	result, err := executor.attached.ListCurrentApplicationSkills(ctx, project, version)
 	if err != nil {
 		return internalSkillRepositoryError(err)
 	}
@@ -463,10 +464,10 @@ func (executor *repositoryInternalSkillExecutor) listAttached(
 		item := map[string]any{
 			"name":        skill.Name,
 			"description": skill.Description,
-			"skill_id":    strconv.FormatInt(int64(skill.SkillID), 10),
+			"skill_id":    skill.SkillID.String(),
 		}
 		if skill.VersionID != nil && !skill.VersionMissing {
-			item["version_id"] = strconv.FormatInt(int64(*skill.VersionID), 10)
+			item["version_id"] = skill.VersionID.String()
 			item["version_name"] = skill.VersionName
 			item["instructions"] = skill.Instructions
 		}
@@ -568,7 +569,7 @@ func boundedIntegerArgument(
 }
 
 func positiveIDValue(raw any, name string) (string, error) {
-	return requiredPositiveID(map[string]any{name: raw}, name)
+	return requiredIDArgument(map[string]any{name: raw}, name)
 }
 
 func internalSkillDetail(status int, skill skillsapi.Skill) (internalApplicationExecution, error) {
@@ -635,7 +636,21 @@ func internalSkillNotFound(message string) (internalApplicationExecution, error)
 }
 
 // internalSkillIDFilter bounds and deduplicates legacy comma-separated ID filters.
-func internalSkillIDFilter(arguments map[string]any, key string) ([]int64, error) {
+// internalSkillIDFilter reads a comma-separated list of skill ids (GUIDs).
+func internalSkillIDFilter(arguments map[string]any, key string) ([]objectids.SkillID, error) {
+	return internalSkillListFilter(arguments, key, "GUIDs", func(part string) (objectids.SkillID, bool) {
+		return objectids.Param[objectids.SkillID](part)
+	})
+}
+
+// internalSkillTagFilter reads a comma-separated list of tag ids.
+func internalSkillTagFilter(arguments map[string]any, key string) ([]objectids.ObjectID, error) {
+	return internalSkillListFilter(arguments, key, "GUIDs", func(part string) (objectids.ObjectID, bool) {
+		return objectids.Param[objectids.ObjectID](part)
+	})
+}
+
+func internalSkillListFilter[T comparable](arguments map[string]any, key, kind string, parse func(string) (T, bool)) ([]T, error) {
 	raw, present := arguments[key]
 	if !present {
 		return nil, nil
@@ -651,12 +666,12 @@ func internalSkillIDFilter(arguments map[string]any, key string) ([]int64, error
 	if len(parts) > 100 {
 		return nil, errors.New(key + " accepts at most 100 IDs")
 	}
-	result := make([]int64, 0, len(parts))
-	seen := map[int64]bool{}
+	result := make([]T, 0, len(parts))
+	seen := map[T]bool{}
 	for _, part := range parts {
-		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 32)
-		if err != nil || id <= 0 {
-			return nil, errors.New(key + " must contain positive integer IDs")
+		id, ok := parse(strings.TrimSpace(part))
+		if !ok {
+			return nil, errors.New(key + " must contain " + kind)
 		}
 		if !seen[id] {
 			seen[id] = true

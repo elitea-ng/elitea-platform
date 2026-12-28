@@ -46,11 +46,11 @@ import { PublishedAgentVersion } from "./publishedAgentVersion.zod";
 
 export const PublishedAgent = zod
   .object({
-    public_agent_id: zod.int(),
+    public_agent_id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     author_project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "`applications.shared_owner_id` — the project the agent was published FROM. Null for a row published without one.\n",

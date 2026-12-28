@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
 )
@@ -48,28 +49,28 @@ var richMetaKeys = []string{
 // A lost read refuses the export, the rule every other read of the export
 // follows (exportReadFailed): a backup that silently lost an agent's eval
 // dataset is the defect #505 names.
-func (h *Handler) exportedEvaluation(ctx context.Context, schema, applicationID string) (map[string]any, error) {
+func (h *Handler) exportedEvaluation(ctx context.Context, schema string, applicationID objectids.ApplicationID) (map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT d.id, d.name, COALESCE(d.description, ''),
 			COALESCE(c.input, ''), COALESCE(c.variables::text, '{}'), c.expected_output, COALESCE(c.excluded, false), c.id IS NOT NULL
 		FROM %[1]s.eval_datasets AS d
 		LEFT JOIN %[1]s.eval_dataset_cases AS c ON c.dataset_id = d.id
 		WHERE d.application_id = $1
-		ORDER BY d.id, c.order_index, c.id`, schema), applicationID)
+		ORDER BY d.created_at, d.id, c.order_index, c.seq`, schema), applicationID)
 	if err != nil {
-		return nil, fmt.Errorf("query the evaluation datasets of application %q in %q: %w", applicationID, schema, err)
+		return nil, fmt.Errorf("query the evaluation datasets of application %s in %q: %w", applicationID, schema, err)
 	}
 	defer rows.Close()
 
 	datasets := make([]map[string]any, 0)
-	position := map[int]int{}
+	position := map[objectids.ObjectID]int{}
 	for rows.Next() {
-		var datasetID int
+		var datasetID objectids.ObjectID
 		var name, description, input, variablesText string
 		var expected *string
 		var excluded, hasCase bool
 		if err := rows.Scan(&datasetID, &name, &description, &input, &variablesText, &expected, &excluded, &hasCase); err != nil {
-			return nil, fmt.Errorf("scan an evaluation dataset of application %q in %q: %w", applicationID, schema, err)
+			return nil, fmt.Errorf("scan an evaluation dataset of application %s in %q: %w", applicationID, schema, err)
 		}
 		index, seen := position[datasetID]
 		if !seen {
@@ -86,7 +87,7 @@ func (h *Handler) exportedEvaluation(ctx context.Context, schema, applicationID 
 		}
 		var variables map[string]any
 		if err := json.Unmarshal([]byte(variablesText), &variables); err != nil {
-			return nil, fmt.Errorf("decode the variables of a case of dataset %d in %q: %w", datasetID, schema, err)
+			return nil, fmt.Errorf("decode the variables of a case of dataset %s in %q: %w", datasetID, schema, err)
 		}
 		item := map[string]any{"input": input}
 		if len(variables) > 0 {
@@ -101,7 +102,7 @@ func (h *Handler) exportedEvaluation(ctx context.Context, schema, applicationID 
 		datasets[index]["cases"] = append(datasets[index]["cases"].([]map[string]any), item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the evaluation datasets of application %q in %q: %w", applicationID, schema, err)
+		return nil, fmt.Errorf("read the evaluation datasets of application %s in %q: %w", applicationID, schema, err)
 	}
 	if len(datasets) == 0 {
 		return nil, nil

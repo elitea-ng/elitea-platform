@@ -18,7 +18,7 @@ import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { fillComposer } from '../fixtures/api';
 
 const CHAT_PERSONA = 'e2e-chat@autotest.local';
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
 test('a chat turn shows up as a model call in the User activity summary', async ({ page, browser }) => {
@@ -51,14 +51,14 @@ test('a chat turn shows up as a model call in the User activity summary', async 
   try {
     const adminPage = await admin.newPage();
     const listing = await adminPage.request.get(
-      `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0&search=${CHAT_PERSONA}`,
+      `${BASE_URL}/api/v2/console/auth_users/console?limit=100&offset=0&search=${CHAT_PERSONA}`,
     );
     expect(listing.status(), 'the user listing must answer').toBe(200);
-    const listed = (await listing.json()) as { rows?: { id: number; email: string }[] };
+    const listed = (await listing.json()) as { rows?: { id: string; email: string }[] };
     const personId = listed.rows?.find((entry) => entry.email === CHAT_PERSONA)?.id;
-    expect(personId, `${CHAT_PERSONA} must be a listed user`).toBeGreaterThan(0);
+    expect(personId, `${CHAT_PERSONA} must be a listed user`).toBeTruthy();
 
-    await adminPage.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+    await adminPage.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
     await adminPage.getByTestId('admin-users-search').fill(CHAT_PERSONA);
     const row = adminPage.getByRole('row').filter({ hasText: CHAT_PERSONA });
     await expect(row).toHaveCount(1, { timeout: 20_000 });
@@ -67,7 +67,7 @@ test('a chat turn shows up as a model call in the User activity summary', async 
     // reopened until the call is in (the drawer reads on open).
     await expect(async () => {
       const summary = adminPage.waitForResponse((r) =>
-        r.url().includes('/elitea_core/user_activity_summary/administration'),
+        r.url().includes('/elitea_core/user_activity_summary/console'),
       );
       await row.getByRole('button', { name: 'User activity' }).click();
       const response = await summary;

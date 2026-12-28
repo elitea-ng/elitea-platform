@@ -34,6 +34,7 @@ import { expect, test } from '@playwright/test';
 
 import { STORAGE_STATE } from '../../../playwright.config';
 import { openDeepWiki, pickHeaderMenu, SEEDED as FIXTURE, treePage } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /**
  * The catalogue card's name, read from the bundle the app ships (ADR-0024
@@ -171,7 +172,7 @@ test.describe('DeepWiki', () => {
     // an `<Outlet/>` swallows its child. `/deepwiki/999999` matched, rendered
     // the index, and showed the project's own wiki as though the id had been
     // honoured. Every other assertion in this file passed throughout.
-    await openDeepWiki(page, '/app/deepwiki/999999');
+    await openDeepWiki(page, `/app/deepwiki/${testGuid(999999)}`);
     await expect(page.getByTestId('deepwiki-toolkit-error')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('wiki-page-content')).toHaveCount(0);
   });

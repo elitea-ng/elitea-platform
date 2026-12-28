@@ -1,6 +1,6 @@
 /**
  * The filterable, paged list of security signals and its detail drawer
- * (ADR-0058 decision 9, E5.4a, issue 2406). The admin console's Signals tab
+ * (ADR-0058 decision 9, E5.4a, issue 2406). The console's Signals tab
  * renders it for every project; the project view (E5.11, issue 2413) renders
  * it with `projectId` set, and then only the project routes are read and the
  * project filter is not shown.
@@ -10,7 +10,7 @@
  *
  * A failed read says so with a retry, never as "no signals". The list pages
  * by cursor: "Load older signals" reads the next page and keeps the rows
- * already read. In the administration console (no `projectId`), new signals
+ * already read. In the console (no `projectId`), new signals
  * arrive on the live feed (E5.12, issue 2414) as a "N new signals" bar
  * (`./SecuritySignalLiveBar`); showing them reads the list again. A project
  * view never opens the feed: it calls the project routes only.
@@ -97,9 +97,10 @@ interface ResultsProps {
   readonly list: List;
   readonly filtered: boolean;
   readonly onOpen: (signalId: string) => void;
+  readonly named: boolean;
 }
 
-function Results({ list, filtered, onOpen }: ResultsProps): ReactNode {
+function Results({ list, filtered, onOpen, named }: ResultsProps): ReactNode {
   if (list.isPending) return <LinearProgress data-testid="security-signals-loading" />;
   if (list.data === undefined) return <LoadFailure onRetry={() => void list.refetch()} />;
   const signals = list.data.pages.flatMap((page) => page.signals);
@@ -114,7 +115,7 @@ function Results({ list, filtered, onOpen }: ResultsProps): ReactNode {
   }
   return (
     <>
-      <SecuritySignalTable signals={signals} onOpen={onOpen} />
+      <SecuritySignalTable signals={signals} onOpen={onOpen} named={named} />
       {list.isFetchNextPageError ? <LoadFailure onRetry={() => void list.fetchNextPage()} /> : null}
       <MoreSignals list={list} shown={signals.length} />
     </>
@@ -152,12 +153,12 @@ export function SecuritySignalList({
         </Alert>
       ) : blocked === 'invalid-id' ? (
         <Alert severity="warning" data-testid="security-signals-invalid-id">
-          {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a whole number: correct it to read the signals.')}
+          {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a GUID: correct it to read the signals.')}
         </Alert>
       ) : (
         <>
           {projectId === undefined ? <SecuritySignalLiveBar filters={applied} readAt={list.dataUpdatedAt} /> : null}
-          <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
+          <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} named={projectId === undefined} />
         </>
       )}
       <SecuritySignalDrawer signalId={selectedId} projectId={projectId} onOpen={onSelect} onClose={() => onSelect(null)} />

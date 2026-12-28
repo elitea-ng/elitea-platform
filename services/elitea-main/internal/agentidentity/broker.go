@@ -202,7 +202,7 @@ func boundedText(values ...string) bool {
 
 func (in SessionAdmission) validate(now time.Time) error {
 	switch {
-	case in.TenantProjectID <= 0, strings.TrimSpace(in.ExecutionID) == "", len(in.ExecutionID) > 128,
+	case !in.TenantProjectID.Valid(), strings.TrimSpace(in.ExecutionID) == "", len(in.ExecutionID) > 128,
 		in.Generation <= 0, in.AgentBindingEpoch < 0, !in.Profile.Valid(), !in.ExpiresAt.After(now),
 		len(in.Ceiling.Audiences) == 0, len(in.Ceiling.Audiences) > maxCeilingItems,
 		len(in.Ceiling.Scopes) > maxCeilingItems:
@@ -275,13 +275,13 @@ func (b *Broker) checkEvidence(kind EvidenceKind, caps Capabilities, mode identi
 func (b *Broker) OpenSession(ctx context.Context, in SessionAdmission) (SessionRef, error) {
 	now := b.now()
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentSession, Time: now, TenantProjectID: max(in.TenantProjectID, 0),
+		Type: securityaudit.TypeAgentSession, Time: now,
 		Action: "agent_session.open", PrincipalRef: brokerActor, ExecutionID: boundedOrEmpty(in.ExecutionID),
 		AgentBindingID: boundedOrEmpty(in.AgentBindingID), MandateRef: boundedOrEmpty(in.MandateID),
 		DelegationRef: boundedOrEmpty(in.DelegationID), PolicyRevisionID: boundedOrEmpty(in.PolicyRevisionID),
 		ResourceType: auditSessionType, AuthorizationEpoch: max(in.AgentBindingEpoch, 0),
 		Reasons: []string{profileReason(in.Profile), "evidence." + string(EvidenceKindOf(in.Evidence))},
-	}
+	}.InProject(uuid.UUID(in.TenantProjectID))
 	ref, session, err := b.openSession(ctx, in, now, &event)
 	if err != nil {
 		event.Effect = securityaudit.EffectDeny
@@ -407,7 +407,7 @@ func (b *Broker) Credential(ctx context.Context, claim SessionClaim, req Credent
 	event := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeAgentSession, Time: now, Action: "agent_session.credential",
 		PrincipalRef: brokerActor, ExecutionID: boundedOrEmpty(claim.ExecutionID), ResourceType: auditSessionType,
-	}
+	}.OnPlatform()
 	credential, err := b.credential(ctx, claim, req, now, &event)
 	if err != nil {
 		event.Effect = securityaudit.EffectDeny
@@ -434,7 +434,7 @@ func (b *Broker) credential(ctx context.Context, claim SessionClaim, req Credent
 		return SessionCredential{}, deny(ReasonInvalidRequest, nil)
 	}
 	session, err := b.sessions.ClaimSession(ctx, digest, func(s AgentSession) (AgentSession, error) {
-		event.TenantProjectID, event.ResourceID = s.TenantProjectID, s.ID
+		*event, event.ResourceID = event.InProject(uuid.UUID(s.TenantProjectID)), s.ID
 		switch {
 		case s.ExecutionID != claim.ExecutionID || s.Generation != claim.Generation:
 			return AgentSession{}, deny(ReasonSessionClaimMismatch, nil)

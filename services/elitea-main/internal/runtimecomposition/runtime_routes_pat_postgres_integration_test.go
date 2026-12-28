@@ -43,10 +43,10 @@ import (
 // normalizes ID to the token's owner, and every authorization below must
 // follow the owner.
 var patRoutesTokens = map[string]auth.User{
-	"pat-member":    {ID: "4", UserID: "4", TokenID: "104", AuthType: "token"},
-	"pat-admin":     {ID: "3", UserID: "3", TokenID: "103", AuthType: "token"},
-	"pat-nonmember": {ID: "10", UserID: "10", TokenID: "110", AuthType: "token"},
-	"pat-ambiguous": {ID: "8", UserID: "4", TokenID: "104", AuthType: "token"},
+	"pat-member":    {ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
+	"pat-admin":     {ID: "00000000-0000-0000-0000-000000000003", UserID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000103", AuthType: "token"},
+	"pat-nonmember": {ID: "00000000-0000-0000-0000-000000000010", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000110", AuthType: "token"},
+	"pat-ambiguous": {ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000004", TokenID: "00000000-0000-0000-0000-000000000104", AuthType: "token"},
 }
 
 type patRoutesTokenValidator struct{}
@@ -115,17 +115,17 @@ func preparePATRuntimeFixtures(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 -- The membership query validation admission asks reads the project owner.
-ALTER TABLE centry.project ADD COLUMN owner_id BIGINT;
+ALTER TABLE centry.project ADD COLUMN owner_id UUID;
 
 -- PATs for the project admin (3) and the non-member (10).
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
-    (103, 3, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
-    (110, 10, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
+    ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000003', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000110', '00000000-0000-0000-0000-000000000010', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 
 -- The chat permission an AGENT execution's stream requires: the project admin
 -- role holds it, the editor role (user 4) does not.
 INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
-    (190, 10, 'models.chat.messages.create');
+    (190, '00000000-0000-0000-0000-000000000010', 'models.chat.messages.create');
 
 -- An agent execution's stream is also bound to the execution: only its
 -- starter (job.actor_id) or a reader of its conversation may observe it. The
@@ -141,7 +141,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, tenant_id, resource_project_id, projection_project_id,
     capability_id, desired_state, state, actor_id
 ) VALUES
-    ('agent-project-1', 1, '1', 1, 1, '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '3');
+    ('agent-project-1', 1, '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+indexRBACProject("1")+`', '`+executiondomain.AgentApplicationCapability+`', 'RUNNING', 'RUNNING', '00000000-0000-0000-0000-000000000003');
 `); err != nil {
 		t.Fatal(err)
 	}
@@ -157,21 +157,21 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 			want              int
 		}{
 			{"a member's PAT reads its project's execution", "pat-member",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusOK},
 			{"a non-member's PAT is refused", "pat-nonmember",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusForbidden},
 			{"a member's PAT on another project's execution is refused", "pat-member",
-				"/api/v2/executions/2/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("2") + "/execution-project-2/events", http.StatusForbidden},
 			{"another project's execution id under the member's project is refused", "pat-member",
-				"/api/v2/executions/1/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-2/events", http.StatusForbidden},
 			{"a member without models.chat.messages.create cannot read an agent run", "pat-member",
-				"/api/v2/executions/1/agent-project-1/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("1") + "/agent-project-1/events", http.StatusForbidden},
 			{"a member with models.chat.messages.create can", "pat-admin",
-				"/api/v2/executions/1/agent-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/agent-project-1/events", http.StatusOK},
 			{"a token principal is authorized as its OWNER, not as its ID", "pat-ambiguous",
-				"/api/v2/executions/2/execution-project-2/events", http.StatusForbidden},
+				"/api/v2/executions/" + indexRBACProject("2") + "/execution-project-2/events", http.StatusForbidden},
 			{"the owner's own project still works for that principal", "pat-ambiguous",
-				"/api/v2/executions/1/execution-project-1/events", http.StatusOK},
+				"/api/v2/executions/" + indexRBACProject("1") + "/execution-project-1/events", http.StatusOK},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				router, replay, _ := newPATRuntimeRouter(t, pool)
@@ -212,16 +212,16 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 			want                 int
 			actor                string
 		}{
-			{"a member's PAT admits a validation", "pat-member", "1", http.StatusAccepted, "4"},
+			{"a member's PAT admits a validation", "pat-member", "1", http.StatusAccepted, "00000000-0000-0000-0000-000000000004"},
 			{"a non-member's PAT is refused", "pat-nonmember", "1", http.StatusForbidden, ""},
 			{"a member's PAT on another project is refused", "pat-member", "2", http.StatusForbidden, ""},
 			{"a token principal is admitted as its OWNER, not as its ID", "pat-ambiguous", "2", http.StatusForbidden, ""},
-			{"and its admission identity is the owner", "pat-ambiguous", "1", http.StatusAccepted, "4"},
+			{"and its admission identity is the owner", "pat-ambiguous", "1", http.StatusAccepted, "00000000-0000-0000-0000-000000000004"},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				router, _, submitter := newPATRuntimeRouter(t, pool)
 				request := httptest.NewRequest(http.MethodPost,
-					"/api/v2/configurations/validation/"+test.project+"/revision-1",
+					"/api/v2/configurations/validation/"+indexRBACProject(test.project)+"/revision-1",
 					strings.NewReader(`{"settings":{}}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Authorization", "Bearer "+test.token)
@@ -237,9 +237,9 @@ func TestProductionRuntimeRoutesAuthorizeAPersonalAccessTokenPerProjectAndCapabi
 					return
 				}
 				if submitter.calls != 1 || submitter.identity.ActorID != test.actor ||
-					submitter.identity.TenantID != test.project {
+					submitter.identity.TenantID != indexRBACProject(test.project) {
 					t.Fatalf("admission identity = %+v (calls %d), want actor %s in project %s",
-						submitter.identity, submitter.calls, test.actor, test.project)
+						submitter.identity, submitter.calls, test.actor, indexRBACProject(test.project))
 				}
 			})
 		}

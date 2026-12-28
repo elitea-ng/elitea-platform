@@ -22,9 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -126,10 +124,10 @@ const (
 // Target names what a new suspension covers.
 type Target struct {
 	Scope Scope
-	// ProjectID is the project of a project or agent scope; 0 otherwise.
+	// ProjectID is the project of a project or agent scope; the zero id otherwise.
 	ProjectID objectids.ProjectID
-	// ApplicationID is the agent of an agent scope; 0 otherwise. The
-	// self-test's synthetic agent is project 0, application 0.
+	// ApplicationID is the agent of an agent scope; the zero id otherwise. The
+	// self-test's synthetic agent has the zero project and the zero agent.
 	ApplicationID objectids.ApplicationID
 	// ToolkitType is the toolkit type of a toolkit_type scope, raw or
 	// canonical; Normalize canonicalises it.
@@ -139,33 +137,23 @@ type Target struct {
 // ErrInvalidTarget is a malformed scope, key or reason.
 var ErrInvalidTarget = errors.New("invalid suspension target")
 
-// MaxTargetID is the largest project or application id a target may name:
-// both are PostgreSQL integers (execution_suspensions.project_id, the tenant
-// application ids), so a larger id names nothing and must not be narrowed
-// into one that does.
-const MaxTargetID = math.MaxInt32
-
 // Normalize validates t and returns it with the canonical toolkit key.
 func (t Target) Normalize() (Target, error) {
-	if t.ProjectID > MaxTargetID || t.ApplicationID > MaxTargetID {
-		return Target{}, fmt.Errorf("%w: project_id and application_id are at most %d", ErrInvalidTarget, MaxTargetID)
-	}
 	switch t.Scope {
 	case ScopePlatform:
-		if t.ProjectID != 0 || t.ApplicationID != 0 || t.ToolkitType != "" {
+		if !t.ProjectID.IsZero() || !t.ApplicationID.IsZero() || t.ToolkitType != "" {
 			return Target{}, fmt.Errorf("%w: a platform suspension names no key", ErrInvalidTarget)
 		}
 	case ScopeProject:
-		if t.ProjectID <= 0 || t.ApplicationID != 0 || t.ToolkitType != "" {
+		if !t.ProjectID.Valid() || !t.ApplicationID.IsZero() || t.ToolkitType != "" {
 			return Target{}, fmt.Errorf("%w: a project suspension names one project", ErrInvalidTarget)
 		}
 	case ScopeAgent:
-		if t.ProjectID < 0 || t.ApplicationID < 0 || t.ToolkitType != "" ||
-			(t.ProjectID == 0) != (t.ApplicationID == 0) {
+		if t.ToolkitType != "" || t.ProjectID.IsZero() != t.ApplicationID.IsZero() {
 			return Target{}, fmt.Errorf("%w: an agent suspension names a project and an agent", ErrInvalidTarget)
 		}
 	case ScopeToolkitType:
-		if t.ProjectID != 0 || t.ApplicationID != 0 {
+		if !t.ProjectID.IsZero() || !t.ApplicationID.IsZero() {
 			return Target{}, fmt.Errorf("%w: a toolkit type suspension names one type", ErrInvalidTarget)
 		}
 		key := guardrails.CanonicalKey(t.ToolkitType)
@@ -184,9 +172,9 @@ func (t Target) Normalize() (Target, error) {
 func (t Target) Key() string {
 	switch t.Scope {
 	case ScopeProject:
-		return strconv.FormatInt(t.ProjectID.Int64(), 10)
+		return t.ProjectID.String()
 	case ScopeAgent:
-		return strconv.FormatInt(t.ApplicationID.Int64(), 10)
+		return t.ApplicationID.String()
 	case ScopeToolkitType:
 		return t.ToolkitType
 	}
@@ -195,10 +183,10 @@ func (t Target) Key() string {
 
 // Suspension is one row of elitea_runtime.execution_suspensions.
 type Suspension struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Target         Target
 	Reason         string
-	ActorID        int64
+	ActorID        objectids.UserID
 	Source         Source
 	ResumeRequires ResumeRequirement
 	CreatedAt      time.Time
@@ -206,7 +194,7 @@ type Suspension struct {
 	// it was created.
 	CancelledRuns int
 	ResumedAt     *time.Time
-	ResumedBy     *int64
+	ResumedBy     *objectids.UserID
 	ResumeReason  string
 	// Detail is what a breaker suspension recorded about its trip: the rule
 	// and the observed values (BreakerDetail keys). Nil for every other
@@ -214,7 +202,7 @@ type Suspension struct {
 	Detail map[string]any
 	// ResumeApprovedBy and ResumeApprovedAt are the first of two persons of
 	// a system-written two_person suspension (NeedsSecondPerson).
-	ResumeApprovedBy *int64
+	ResumeApprovedBy *objectids.UserID
 	ResumeApprovedAt *time.Time
 }
 
@@ -223,7 +211,7 @@ type Suspension struct {
 // the circuit breaker). For a suspension a person wrote, "a platform
 // administrator who did not suspend it" is the second person.
 func (s Suspension) NeedsSecondPerson() bool {
-	return s.ResumeRequires == ResumeTwoPerson && s.ActorID == 0 && s.Source != SourceSelfTest
+	return s.ResumeRequires == ResumeTwoPerson && s.ActorID.IsZero() && s.Source != SourceSelfTest
 }
 
 // Active reports whether the suspension is still in force.
@@ -246,10 +234,10 @@ func (s Suspension) Covers(subject Subject) bool {
 	case ScopePlatform:
 		return true
 	case ScopeProject:
-		return subject.ProjectID > 0 && subject.ProjectID == t.ProjectID
+		return subject.ProjectID.Valid() && subject.ProjectID == t.ProjectID
 	case ScopeAgent:
 		return subject.ApplicationID == t.ApplicationID && subject.ProjectID == t.ProjectID &&
-			(subject.ApplicationID > 0 || t.ApplicationID == 0)
+			(subject.ApplicationID.Valid() || t.ApplicationID.IsZero())
 	case ScopeToolkitType:
 		return subject.ToolkitType != "" && guardrails.CanonicalKey(subject.ToolkitType) == t.ToolkitType
 	}
@@ -266,7 +254,7 @@ var ErrStateUnavailable = errors.New("suspension state unavailable")
 // SuspendedError is the typed refusal of a covered run. It names the scope
 // and the key, never the reason text (an operator's note, not for callers).
 type SuspendedError struct {
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	Scope        Scope
 	ProjectID    objectids.ProjectID
 	Key          string

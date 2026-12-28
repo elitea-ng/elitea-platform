@@ -48,8 +48,8 @@ import { expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } fr
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** The create and turn-start routes, matched on the pathname so a query string cannot break them. */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /**
  * The per-message delete route this journey exists to reach: one project and
  * one message group, on the SINGULAR `message` path — which is what makes it
@@ -58,7 +58,7 @@ const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
  * can never pass for a message delete. Ends anchored: the message id is the
  * last segment.
  */
-const DELETE_RE = /\/elitea_core\/message\/prompt_lib\/\d+\/[0-9a-f-]+$/;
+const DELETE_RE = /\/elitea_core\/message\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]+$/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -111,7 +111,7 @@ test('deleting the last message removes the whole turn, on screen and in the sto
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);

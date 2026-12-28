@@ -23,7 +23,7 @@ import { AnalyticsTokens } from './AnalyticsTokens';
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
-const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/7`;
+const COSTS_URL = `${BASE}/elitea_core/analytics_costs/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 const ESTIMATE: AnalyticsUsageEstimate = {
   token_dimension_available: true,
@@ -46,7 +46,7 @@ const ESTIMATE: AnalyticsUsageEstimate = {
   ],
   by_user: [
     {
-      user_id: 7,
+      user_id: '00000007-0000-4000-8001-000000000000',
       email: 'admin@client.local',
       name: 'Client Admin',
       calls: 2,
@@ -97,7 +97,7 @@ function serveEstimate(estimate: AnalyticsUsageEstimate | undefined): void {
 function renderTab(): RenderResult {
   return renderScreen(
     <AnalyticsTokens
-      projectId="7"
+      projectId={'00000007-0000-4000-8001-000000000000'}
       dateFrom={RANGE.dateFrom}
       dateTo={RANGE.dateTo}
     />,
@@ -159,7 +159,7 @@ describe('AnalyticsTokens', () => {
     });
     const { findByText } = renderTab();
 
-    expect(await findByText('User 7')).toBeVisible();
+    expect(await findByText('User 00000007…')).toBeVisible();
   });
 
   // The cache tiles the reference deployment shows are ABSENT here, and the tab

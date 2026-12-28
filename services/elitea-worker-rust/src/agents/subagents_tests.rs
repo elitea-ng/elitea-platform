@@ -104,21 +104,29 @@ fn memory_brief(references: &[&str]) -> Brief {
 #[test]
 fn a_memory_entry_must_have_been_recalled() {
     let recalled = Arc::new(RecalledEntries::default());
-    let cited = recalled.memory_ref("7").expect("a tag");
+    let cited = recalled
+        .memory_ref("00000000-0000-0000-0000-000000000007")
+        .expect("a tag");
     let brief = memory_brief(&[&cited]);
     assert_eq!(view(None).check(&brief), Err(BRIEF_MEMORY_NOT_RECALLED));
     assert_eq!(
         view(Some(Arc::clone(&recalled))).check(&brief),
         Err(BRIEF_MEMORY_NOT_RECALLED)
     );
-    recalled.record_for_test("7", "the team prefers short reports");
+    recalled.record_for_test(
+        "00000000-0000-0000-0000-000000000007",
+        "the team prefers short reports",
+    );
     let checked = view(Some(Arc::clone(&recalled))).check(&brief).unwrap();
     assert_eq!(
         checked.memory_entries,
-        [("7".to_owned(), "the team prefers short reports".to_owned())]
+        [(
+            "00000000-0000-0000-0000-000000000007".to_owned(),
+            "the team prefers short reports".to_owned()
+        )]
     );
     assert_eq!(
-        view(Some(recalled)).check(&memory_brief(&["7"])),
+        view(Some(recalled)).check(&memory_brief(&["00000000-0000-0000-0000-000000000007"])),
         Err(BRIEF_MEMORY_NOT_RECALLED)
     );
 }
@@ -131,19 +139,30 @@ fn a_memory_entry_is_cited_only_with_the_turn_tag() {
     use crate::agents::request::RecalledMemoryEntry;
     let recalled = Arc::new(RecalledEntries::seeded(
         &[RecalledMemoryEntry {
-            entry_id: "42".to_owned(),
+            entry_id: "00000000-0000-0000-0000-000000000042".to_owned(),
             content: "the team ships on Fridays".to_owned(),
         }],
         Some("k7f2m6q3xz"),
     ));
     let checked = view(Some(Arc::clone(&recalled)))
-        .check(&memory_brief(&["42·k7f2m6q3xz"]))
+        .check(&memory_brief(&[
+            "00000000-0000-0000-0000-000000000042·k7f2m6q3xz",
+        ]))
         .unwrap();
     assert_eq!(
         checked.memory_entries,
-        [("42".to_owned(), "the team ships on Fridays".to_owned())]
+        [(
+            "00000000-0000-0000-0000-000000000042".to_owned(),
+            "the team ships on Fridays".to_owned()
+        )]
     );
-    for refused in ["42", "[memory 42]", "42·aaaaaaaaaa", "42·K7F2M6Q3XZ", "42·"] {
+    for refused in [
+        "00000000-0000-0000-0000-000000000042",
+        "[memory 42]",
+        "00000000-0000-0000-0000-000000000042·aaaaaaaaaa",
+        "00000000-0000-0000-0000-000000000042·K7F2M6Q3XZ",
+        "00000000-0000-0000-0000-000000000042·",
+    ] {
         assert_eq!(
             view(Some(Arc::clone(&recalled))).check(&memory_brief(&[refused])),
             Err(BRIEF_MEMORY_NOT_RECALLED),
@@ -155,18 +174,20 @@ fn a_memory_entry_is_cited_only_with_the_turn_tag() {
     // (`a_bare_id_cites_only_when_main_sent_no_tag` covers the rest).
     let untagged = Arc::new(RecalledEntries::seeded(
         &[RecalledMemoryEntry {
-            entry_id: "42".to_owned(),
+            entry_id: "00000000-0000-0000-0000-000000000042".to_owned(),
             content: "the team ships on Fridays".to_owned(),
         }],
         None,
     ));
     assert!(
         view(Some(Arc::clone(&untagged)))
-            .check(&memory_brief(&["42"]))
+            .check(&memory_brief(&["00000000-0000-0000-0000-000000000042"]))
             .is_ok()
     );
     assert_eq!(
-        view(Some(Arc::clone(&untagged))).check(&memory_brief(&["42·k7f2m6q3xz"])),
+        view(Some(Arc::clone(&untagged))).check(&memory_brief(&[
+            "00000000-0000-0000-0000-000000000042·k7f2m6q3xz"
+        ])),
         Err(BRIEF_MEMORY_NOT_RECALLED)
     );
 }
@@ -179,10 +200,11 @@ fn a_child_binds_the_named_model_or_none() {
     use crate::agents::assembly::SummaryModelProfile;
     use crate::agents::request::{ModelContextLimits, SummaryModelSnapshot};
     use crate::transport::model_facade::{ModelAdapterKind, ModelInvocation};
+    use elitea_object_ids::ProjectId;
 
     let snapshot = SummaryModelSnapshot {
         llm_settings: serde_json::json!({
-            "model_name": "claude-small", "model_project_id": 9,
+            "model_name": "claude-small", "model_project_id": "00000000-0000-0000-0000-000000000009",
             "max_tokens": 1024, "openai_compatible": false, "temperature": 0.2,
         })
         .as_object()
@@ -214,21 +236,35 @@ fn a_child_binds_the_named_model_or_none() {
     };
     let models = vec![small];
     for own in [None, Some("agent-model")] {
-        let (adapter, project, invocation) =
-            super::child_invocation(&agent, ModelAdapterKind::OpenAiCompatible, 4, &models, own)
-                .expect("the agent's model");
-        assert_eq!((adapter, project), (ModelAdapterKind::OpenAiCompatible, 4));
+        let (adapter, project, invocation) = super::child_invocation(
+            &agent,
+            ModelAdapterKind::OpenAiCompatible,
+            ProjectId::from_test_number(4),
+            &models,
+            own,
+        )
+        .expect("the agent's model");
+        assert_eq!(
+            (adapter, project),
+            (
+                ModelAdapterKind::OpenAiCompatible,
+                ProjectId::from_test_number(4)
+            )
+        );
         assert_eq!(invocation.model_name, "agent-model");
     }
     let (adapter, project, invocation) = super::child_invocation(
         &agent,
         ModelAdapterKind::OpenAiCompatible,
-        4,
+        ProjectId::from_test_number(4),
         &models,
         Some("claude-small"),
     )
     .expect("the named model");
-    assert_eq!((adapter, project), (ModelAdapterKind::Anthropic, 9));
+    assert_eq!(
+        (adapter, project),
+        (ModelAdapterKind::Anthropic, ProjectId::from_test_number(9))
+    );
     assert_eq!(invocation.model_name, "claude-small");
     assert_eq!(invocation.max_tokens, Some(1024));
     assert_eq!(invocation.temperature, Some(0.2));
@@ -244,7 +280,7 @@ fn a_child_binds_the_named_model_or_none() {
         super::child_invocation(
             &agent,
             ModelAdapterKind::OpenAiCompatible,
-            4,
+            ProjectId::from_test_number(4),
             &models,
             Some("gpt-unknown")
         )
@@ -259,18 +295,24 @@ fn an_auto_recalled_memory_entry_may_be_named() {
     use crate::agents::request::RecalledMemoryEntry;
     let recalled = Arc::new(RecalledEntries::seeded(
         &[RecalledMemoryEntry {
-            entry_id: "42".to_owned(),
+            entry_id: "00000000-0000-0000-0000-000000000042".to_owned(),
             content: "the team ships on Fridays".to_owned(),
         }],
         Some("k7f2m6q3xz"),
     ));
-    let named = memory_brief(&["42·k7f2m6q3xz"]);
+    let named = memory_brief(&["00000000-0000-0000-0000-000000000042·k7f2m6q3xz"]);
     let checked = view(Some(Arc::clone(&recalled))).check(&named).unwrap();
     assert_eq!(
         checked.memory_entries,
-        [("42".to_owned(), "the team ships on Fridays".to_owned())]
+        [(
+            "00000000-0000-0000-0000-000000000042".to_owned(),
+            "the team ships on Fridays".to_owned()
+        )]
     );
-    let made_up = memory_brief(&["42·k7f2m6q3xz", "43·k7f2m6q3xz"]);
+    let made_up = memory_brief(&[
+        "00000000-0000-0000-0000-000000000042·k7f2m6q3xz",
+        "00000000-0000-0000-0000-000000000043·k7f2m6q3xz",
+    ]);
     assert_eq!(
         view(Some(recalled)).check(&made_up),
         Err(BRIEF_MEMORY_NOT_RECALLED)

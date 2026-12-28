@@ -64,7 +64,7 @@ export const ListAgentTeamsParams = zod.object({
     .min(listAgentTeamsParamsOffsetMin)
     .default(listAgentTeamsParamsOffsetDefault),
   after_name: zod.string().max(listAgentTeamsParamsAfterNameMax).optional(),
-  after_id: zod.int().min(1).optional(),
+  after_id: zod.uuid().optional(),
 });
 
 export type ListAgentTeamsParams = zod.input<typeof ListAgentTeamsParams>;

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -49,9 +48,10 @@ func (h *DatasetHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := DatasetListFilter{}
 	if raw := r.URL.Query().Get("agent_id"); raw != "" {
-		parsed, err := objectids.ParseApplicationID(raw)
-		if err != nil {
-			apierr.Write(w, apierr.BadRequest("agent_id must be an integer"))
+		parsed, ok := objectids.Param[objectids.ApplicationID](raw)
+		if !ok {
+			// Not a GUID answers like a GUID nobody has: no datasets.
+			writeJSON(w, http.StatusOK, datasetListResponse{Rows: []Dataset{}})
 			return
 		}
 		filter.ApplicationID = &parsed
@@ -274,7 +274,7 @@ func decodeStrictBytes(w http.ResponseWriter, raw []byte, target any) bool {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		apierr.Write(w, apierr.BadRequest("invalid request body: "+decodeMessage(err)))
+		apierr.Write(w, apierr.BadRequest("invalid request body: "+err.Error()))
 		return false
 	}
 	return true
@@ -324,18 +324,3 @@ func exclusionOnly(raw []byte) (bool, bool, error) {
 	}
 	return *excluded, true, nil
 }
-
-// decodeMessage is the text of a decode error for the caller. A body field of
-// an id type is decoded as that type, and the decoder names it in a type
-// mismatch ("of type objectids.ApplicationID"). The caller has always been told
-// "of type int", and the text must not change with the Go type behind the field.
-func decodeMessage(err error) string {
-	message := err.Error()
-	var mismatch *json.UnmarshalTypeError
-	if errors.As(err, &mismatch) && mismatch.Type != nil && mismatch.Type.PkgPath() == objectidsPackage {
-		return strings.Replace(message, "of type "+mismatch.Type.String(), "of type int", 1)
-	}
-	return message
-}
-
-const objectidsPackage = "github.com/elitea-ng/elitea-platform/libs/go/objectids"

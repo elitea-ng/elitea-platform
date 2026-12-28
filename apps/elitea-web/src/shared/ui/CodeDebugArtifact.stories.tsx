@@ -38,7 +38,7 @@ const meta = {
   title: 'shared/ui/CodeDebugArtifact',
   component: CodeDebugArtifact,
   parameters: { a11y: { test: 'error' } },
-  args: { value: committed, projectId: '7', scopeKey: 'story' },
+  args: { value: committed, projectId: '00000007-0000-4000-8001-000000000000', scopeKey: 'story' },
 } satisfies Meta<typeof CodeDebugArtifact>;
 
 export default meta;
@@ -125,7 +125,7 @@ export const ExportUnavailable: Story = {
 
 /** The artifact is of another project than the one on screen. */
 export const OtherProject: Story = {
-  args: { projectId: '8' },
+  args: { projectId: '00000008-0000-4000-8001-000000000000' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('status')).toHaveTextContent('does not match the selected project');

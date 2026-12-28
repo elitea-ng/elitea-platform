@@ -44,7 +44,12 @@ import * as zod from "zod";
 
 export const SecuritySignalWindowSummary = zod
   .object({
-    project_id: zod.int().describe("0 is the platform partition."),
+    project_id: zod
+      .uuid()
+      .nullable()
+      .describe(
+        "The project of the folded signals; null is the platform partition.",
+      ),
     type: zod.string(),
     window_start: zod.iso.datetime({ offset: true }),
     window_end: zod.iso.datetime({ offset: true }),

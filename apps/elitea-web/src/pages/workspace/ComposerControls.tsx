@@ -49,9 +49,9 @@ function toLabel(name: string, lead: boolean): string {
 function pendingTarget(selection: AgentSelection, draft: string): string | undefined {
   const pending = pendingAgents(selection, []);
   if (pending.length < 2) return undefined;
-  const addressable = pending.map((agent, index) => ({ participantId: index + 1, name: agent.name }));
+  const addressable = pending.map((agent, index) => ({ participantId: `pending:${String(index)}`, name: agent.name }));
   const first = addressedTo(draft, addressable)[0];
-  const addressed = first === undefined ? undefined : pending[first - 1];
+  const addressed = pending[addressable.findIndex((agent) => agent.participantId === first)];
   if (addressed !== undefined) return toLabel(addressed.name, false);
   return toLabel(pending[0]?.name ?? '', selection.team?.lead === true);
 }
@@ -63,7 +63,7 @@ function pendingTarget(selection: AgentSelection, draft: string): string | undef
  */
 export function agentChipLabel(selection: AgentSelection, draft = '', floor?: ChipFloor): string {
   const agent = selection.agents.find((a) => a.id === selection.agentId);
-  const sticky = floor?.agents.find((a) => String(a.applicationId) === selection.agentId)?.participantId ?? 0;
+  const sticky = floor?.agents.find((a) => String(a.applicationId) === selection.agentId)?.participantId;
   const target = floor === undefined ? undefined : toTarget(draft, floor.agents, floor.meta, sticky);
   const version = selection.versions.find((v) => String(v.id) === selection.versionId);
   const single = agent === undefined ? t('workspace.agent', 'Agent') : version === undefined ? agent.name : `${agent.name} · ${version.name}`;
@@ -94,7 +94,7 @@ interface AgentChipProps {
 function ToPicker({ label, agents, target, onAddress, onManage, agentRef, disabled }: {
   readonly label: string;
   readonly agents: readonly ThreadAgent[];
-  readonly target: number | undefined;
+  readonly target: string | undefined;
   readonly onAddress: (agent: ThreadAgent) => void;
   readonly onManage: () => void;
   readonly agentRef?: Ref<HTMLDivElement> | undefined;
@@ -149,7 +149,7 @@ export function AgentChip({ selection, draft = '', floor, agentRef, disabledHint
   const label = agentChipLabel(selection, draft, floor);
   const openTab = (): void => panel?.show(participantsTabId(agentCount(selection, floor)));
   if (floor !== undefined && floor.agents.length >= 2 && onAddress !== undefined) {
-    const sticky = floor.agents.find((a) => String(a.applicationId) === selection.agentId)?.participantId ?? 0;
+    const sticky = floor.agents.find((a) => String(a.applicationId) === selection.agentId)?.participantId;
     const target = toTarget(draft, floor.agents, floor.meta, sticky)?.agent.participantId;
     return <ToPicker label={label} agents={floor.agents} target={target} onAddress={onAddress} onManage={openTab} agentRef={agentRef} disabled={disabledHint !== undefined} />;
   }

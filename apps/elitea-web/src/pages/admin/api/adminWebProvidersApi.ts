@@ -1,6 +1,6 @@
 /**
  * REST client for the admin "Search and web providers" panel —
- * `/api/v2/admin/web-providers` (#4199).
+ * `/api/v2/console/web-providers` (#4199).
  *
  * A web search provider key (`tavily`, `firecrawl`, `brave_search`) is a
  * per-project credential that agents resolve at run freeze: the project's own,
@@ -31,11 +31,11 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { reasonFields, reasonHeaders, type Reasoned } from '../adminDangerousAction';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const WEB_PROVIDERS_URL = '/admin/web-providers';
+const WEB_PROVIDERS_URL = '/console/web-providers';
 
 /** The action table keys of the two marked writes. */
-export const WEB_PROVIDER_SET_ACTION = 'PUT /api/v2/admin/web-providers/{provider}';
-export const WEB_PROVIDER_DELETE_ACTION = 'DELETE /api/v2/admin/web-providers/{provider}';
+export const WEB_PROVIDER_SET_ACTION = 'PUT /api/v2/console/web-providers/{provider}';
+export const WEB_PROVIDER_DELETE_ACTION = 'DELETE /api/v2/console/web-providers/{provider}';
 
 export interface WebProvider {
   /** The configuration type that holds the key, and the `{provider}` of the write routes. */
@@ -51,7 +51,7 @@ export interface WebProvider {
   /** False for a stored key that is not in the vault — a finding. */
   readonly sealed: boolean;
   readonly status_ok: boolean;
-  readonly config_id?: number;
+  readonly config_id?: string;
   readonly updated_at?: string;
 }
 
@@ -62,7 +62,7 @@ export interface WebProviderList {
 
 const webProviderKeys = { all: ['admin', 'webProviders'] as const };
 
-/** `GET /admin/web-providers`. */
+/** `GET /console/web-providers`. */
 export function useAdminWebProviders(): UseQueryResult<WebProviderList, Error> {
   return useQuery({
     queryKey: webProviderKeys.all,
@@ -70,7 +70,7 @@ export function useAdminWebProviders(): UseQueryResult<WebProviderList, Error> {
       const body = unwrapBody(await eliteaFetch<unknown>(WEB_PROVIDERS_URL)) as
         | { items?: WebProvider[]; public_project_id?: ProjectId }
         | undefined;
-      return { items: body?.items ?? [], public_project_id: body?.public_project_id ?? 0 };
+      return { items: body?.items ?? [], public_project_id: body?.public_project_id ?? '' };
     },
   });
 }
@@ -81,7 +81,7 @@ export interface WebProviderKeyWrite {
 }
 
 /**
- * `PUT /admin/web-providers/{type}` — set or replace the platform key.
+ * `PUT /console/web-providers/{type}` — set or replace the platform key.
  *
  * A critical action: the reason travels in the body beside the key, which the
  * server takes out before it reads the rest.
@@ -102,7 +102,7 @@ export function useSetAdminWebProviderKey(): UseMutationResult<void, Error, Reas
   });
 }
 
-/** `DELETE /admin/web-providers/{type}` — withdraw the platform key. A project's own credential stays. */
+/** `DELETE /console/web-providers/{type}` — withdraw the platform key. A project's own credential stays. */
 export function useDeleteAdminWebProviderKey(): UseMutationResult<void, Error, Reasoned<{ type: string }>> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -132,7 +132,7 @@ function asTestResult(body: unknown): WebProviderTestResult | undefined {
 }
 
 /**
- * `POST /admin/web-providers/{type}/test` — a real round trip with the stored
+ * `POST /console/web-providers/{type}/test` — a real round trip with the stored
  * key, which the server reads itself. The route answers its own 400 and 404 as
  * `{success:false,message}`; those resolve here, and anything else rejects.
  */

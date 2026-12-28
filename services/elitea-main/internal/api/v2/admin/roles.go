@@ -4,7 +4,7 @@ package admin
 //
 // ## What was here before unit A14
 //
-// One route — `GET /admin/permissions/{scope}/{mode}` — and it had two defects
+// One route — `GET /console/permissions/{scope}/{mode}` — and it had two defects
 // that no status code would have revealed:
 //
 //  1. It IGNORED `{scope}` entirely. `/permissions/public/default` and
@@ -56,20 +56,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -111,7 +115,7 @@ const projectUserNameLikePattern = `project\_user\_%`
 
 /* ── read ──────────────────────────────────────────────────────────────── */
 
-// AdminPermissions serves `GET /admin/permissions/{scope}/{mode}`.
+// AdminPermissions serves `GET /console/permissions/{scope}/{mode}`.
 //
 // Response body: {total, rows:[{name, <role>: bool, …}], catalogue:[{name,
 // deprecated}]} — one row per known permission, one boolean column per role in
@@ -119,7 +123,7 @@ const projectUserNameLikePattern = `project\_user\_%`
 // `roles`, one entry per column with its seed record (ADR-0059 R0.8c): the
 // Users page lists the assignable roles from it.
 func (h *Handler) AdminPermissions(w http.ResponseWriter, r *http.Request) {
-	scope := chi.URLParam(r, "scope")
+	scope := consolemode.OfURL(chi.URLParam(r, "scope"))
 	if !isKnownScope(scope) {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "unknown permission scope " + strconv.Quote(scope)})
@@ -130,7 +134,7 @@ func (h *Handler) AdminPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mode := chi.URLParam(r, "mode")
+	mode := consolemode.OfURL(chi.URLParam(r, "mode"))
 	matrix, err := h.readMatrix(r.Context(), scope, mode)
 	if err != nil {
 		writeMatrixError(w, err)
@@ -278,20 +282,20 @@ func (h *Handler) readMatrix(ctx context.Context, scope, mode string) (permissio
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
+	if err := h.requireProject(ctx, projectID, scope); err != nil {
 		return permissionMatrix{}, err
 	}
-	roles, err := h.projectRoles(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	roles, err := h.projectRoles(ctx, projectID)
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	granted, inherited, err := h.projectGrants(ctx, objectids.ProjectIDFromInt64(int64(projectID)), roles)
+	granted, inherited, err := h.projectGrants(ctx, projectID, roles)
 	if err != nil {
 		return permissionMatrix{}, err
 	}
 	return permissionMatrix{
 		roles: roles, catalogue: catalogue, granted: granted,
-		inherited: inherited, projectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		inherited: inherited, projectID: projectID,
 	}, nil
 }
 
@@ -451,7 +455,7 @@ func mergePermissionCatalogue(granted, declared []string) []string {
 
 func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY id`, mode)
+		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY seq`, mode)
 	if err != nil {
 		return nil, fmt.Errorf("read roles: %w", err)
 	}
@@ -461,7 +465,7 @@ func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, erro
 
 func (h *Handler) projectRoles(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY id`, projectID)
+		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("read project roles: %w", err)
 	}
@@ -557,13 +561,13 @@ func scanGrants(rows pgx.Rows) (map[string]map[string]bool, error) {
 
 /* ── write: PUT ────────────────────────────────────────────────────────── */
 
-// AdminPermissionsSave serves `PUT /admin/permissions/{scope}/{mode}`.
+// AdminPermissionsSave serves `PUT /console/permissions/{scope}/{mode}`.
 //
 // The body is the matrix the page is showing: an array of
 // `{"name": "<permission>", "<role>": true|false, …}` objects, exactly what the
 // GET returned.
 func (h *Handler) AdminPermissionsSave(w http.ResponseWriter, r *http.Request) {
-	scope := chi.URLParam(r, "scope")
+	scope := consolemode.OfURL(chi.URLParam(r, "scope"))
 	if !isKnownScope(scope) {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "unknown permission scope " + strconv.Quote(scope)})
@@ -581,7 +585,7 @@ func (h *Handler) AdminPermissionsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	mode := chi.URLParam(r, "mode")
+	mode := consolemode.OfURL(chi.URLParam(r, "mode"))
 	current, err := h.readMatrix(ctx, scope, mode)
 	if err != nil {
 		writeMatrixError(w, err)
@@ -1042,10 +1046,10 @@ func (h *Handler) appendRolePermissionChanges(
 				Before: sortedSet(before[role]), After: sortedSet(after),
 			},
 		}
-		if projectID, ok := scopeArg.(int); ok {
+		if projectID, ok := scopeArg.(objectids.ProjectID); ok {
 			change.SubjectType = "project_role"
-			change.SubjectID = strconv.Itoa(projectID) + ":" + role
-			change.TenantProjectID = objectids.ProjectIDFromInt64(int64(projectID))
+			change.SubjectID = projectID.String() + ":" + role
+			change.TenantProjectID = projectID
 			// As roleLifecycleChange: a project role has no central mode.
 			change.Change.Mode = ""
 		}
@@ -1091,7 +1095,7 @@ WHERE role.id = override.role_id
 
 /* ── write: POST (sync to projects) ────────────────────────────────────── */
 
-// AdminPermissionsSync serves `POST /admin/permissions/administration/default`
+// AdminPermissionsSync serves `POST /console/permissions/console/default`
 // — the page's "Apply to Projects" button.
 //
 // It pushes the central `default` matrix onto every SHARED project's per-project
@@ -1104,12 +1108,12 @@ WHERE role.id = override.role_id
 // three set-based statements below reach the same end state in one transaction,
 // so an interrupted sync cannot leave half the estate on the old matrix.
 func (h *Handler) AdminPermissionsSync(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "scope") != scopeAdministration {
+	if consolemode.OfURL(chi.URLParam(r, "scope")) != scopeAdministration {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "sync is only defined for the administration scope"})
 		return
 	}
-	if chi.URLParam(r, "mode") != centralFallbackMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != centralFallbackMode {
 		// The legacy guard, kept verbatim in meaning: the central matrix for
 		// `administration`/`developer` has no per-project counterpart to sync to.
 		writeJSON(w, http.StatusBadRequest,
@@ -1144,9 +1148,13 @@ func (h *Handler) AdminPermissionsSync(w http.ResponseWriter, r *http.Request) {
 // so the three statements below cannot drift into disagreeing about which
 // projects are in scope — which would show up as a project that gets roles but
 // no permissions, or permissions that are never pruned.
-const syncScopePredicate = `
+//
+// The admin assistant's hidden project is outside it: it holds no role the
+// sync could give it and no permission it could grant (ADR-0064 section 4).
+var syncScopePredicate = `
     project.name NOT LIKE '` + projectUserNameLikePattern + `' ESCAPE '\'
-    AND project.id <> $1`
+    AND project.id <> $1
+    AND ` + assistantproject.NotHidden("project.id")
 
 type syncResult struct {
 	rolesCreated int64
@@ -1269,17 +1277,15 @@ func writeMatrixError(w http.ResponseWriter, err error) {
 		writeJSON(w, typed.status, map[string]any{"error": typed.message})
 		return
 	}
+	slog.Error("admin: the permission matrix could not be read or written", "err", err)
 	apierr.WriteStatus(w, http.StatusInternalServerError, "the permission matrix could not be read or written")
 }
 
-// defaultPublicProjectID mirrors the legacy elitea_config "ai_project_id"
-// default, and the identically-named constant in internal/api/middleware.
-const defaultPublicProjectID = 1
-
 // scopeProjectID resolves which project a project-scoped request edits.
 //
-// The PUBLIC project comes from the environment, in the same shape
-// `internal/api/middleware/project.go` already uses.
+// The PUBLIC project comes from the environment through internal/publicproject,
+// the one reader of that setting. There is no default project: unset is no
+// public project.
 //
 // The SUPPORT project does NOT, and the difference is not stylistic. The legacy
 // runtime read it from the support_assistant module's `support_project_id`, and
@@ -1298,14 +1304,20 @@ const defaultPublicProjectID = 1
 // The SUPPORT project has NO default. The legacy runtime answers 404 "Support
 // project not configured" when its id is unset, and so does this; inventing a
 // default would point that tab at some unrelated project's permissions.
-func (h *Handler) scopeProjectID(ctx context.Context, scope string) (int, error) {
+func (h *Handler) scopeProjectID(ctx context.Context, scope string) (objectids.ProjectID, error) {
 	switch scope {
 	case scopePublic:
-		return envProjectID("AI_PROJECT_ID", defaultPublicProjectID)
+		if public := publicproject.ID(); public.Valid() {
+			return public, nil
+		}
+		return objectids.ProjectID{}, matrixError{
+			status:  http.StatusNotFound,
+			message: "project not configured: set " + publicproject.Canonical,
+		}
 	case scopeSupport:
 		return h.supportProjectID(ctx)
 	default:
-		return 0, matrixError{status: http.StatusNotFound, message: "unknown permission scope"}
+		return objectids.ProjectID{}, matrixError{status: http.StatusNotFound, message: "unknown permission scope"}
 	}
 }
 
@@ -1316,18 +1328,12 @@ func (h *Handler) scopeProjectID(ctx context.Context, scope string) (int, error)
 // would tell the operator the assistant is not configured, when the truth is
 // that this process could not find out — and the next thing they would do is
 // set the environment variable this function is trying to make unnecessary.
-func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
+func (h *Handler) supportProjectID(ctx context.Context) (objectids.ProjectID, error) {
 	settings, err := platformconfig.LoadSupportAssistant(ctx, h.pool)
 	switch {
 	case err == nil:
-		if settings.ProjectID > 0 {
-			if settings.ProjectID > math.MaxInt32 {
-				return 0, matrixError{
-					status:  http.StatusInternalServerError,
-					message: "the stored support project id is out of range",
-				}
-			}
-			return int(settings.ProjectID), nil
+		if settings.ProjectID.Valid() {
+			return settings.ProjectID, nil
 		}
 	case supportConfigTableMissing(err):
 		// A MISSING TABLE is a schema gap, not an outage, and the two want
@@ -1339,7 +1345,7 @@ func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
 		// outage they cannot, so this case falls through to the environment
 		// exactly as an empty store does.
 	default:
-		return 0, matrixError{
+		return objectids.ProjectID{}, matrixError{
 			status:  http.StatusServiceUnavailable,
 			message: "the support project could not be read",
 		}
@@ -1347,7 +1353,7 @@ func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
 	// Unset, not unreadable. The assistant has never been enabled, so its
 	// project has never been created — the same answer the legacy runtime
 	// gives.
-	return envProjectID("SUPPORT_PROJECT_ID", 0)
+	return envSupportProjectID()
 }
 
 // supportConfigTableMissing reports the schema-gap failures, in the same shape
@@ -1363,25 +1369,25 @@ func supportConfigTableMissing(err error) bool {
 	return postgresError.Code == "3F000" || postgresError.Code == "42P01"
 }
 
-func envProjectID(variable string, fallback int) (int, error) {
-	raw := os.Getenv(variable)
+// envSupportProjectID reads SUPPORT_PROJECT_ID, which holds a project GUID. A
+// number or other text is a misconfiguration, not an unknown project.
+func envSupportProjectID() (objectids.ProjectID, error) {
+	const variable = "SUPPORT_PROJECT_ID"
+	raw := strings.TrimSpace(os.Getenv(variable))
 	if raw == "" {
-		if fallback == 0 {
-			return 0, matrixError{
-				status:  http.StatusNotFound,
-				message: "project not configured: set " + variable,
-			}
+		return objectids.ProjectID{}, matrixError{
+			status:  http.StatusNotFound,
+			message: "project not configured: set " + variable,
 		}
-		return fallback, nil
 	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value <= 0 {
-		return 0, matrixError{
+	id, ok := objectids.Param[objectids.ProjectID](raw)
+	if !ok {
+		return objectids.ProjectID{}, matrixError{
 			status:  http.StatusInternalServerError,
 			message: variable + " is not a valid project id",
 		}
 	}
-	return value, nil
+	return id, nil
 }
 
 // requireProject refuses a project id that names no project. Without it a
@@ -1397,7 +1403,7 @@ func (h *Handler) requireProject(ctx context.Context, projectID objectids.Projec
 	if !exists {
 		return matrixError{
 			status:  http.StatusNotFound,
-			message: fmt.Sprintf("the %s project (id %d) does not exist", scope, projectID),
+			message: fmt.Sprintf("the %s project (id %s) does not exist", scope, projectID),
 		}
 	}
 	return nil

@@ -40,7 +40,7 @@ func TestTheDocumentCarriesTheElevationOfItsSessionOnPostgreSQL(t *testing.T) {
 		console.NewPostgresElevationReader(pool)).Register(documentRoutes)
 	elevationOf := func(user auth.User) *documentElevation {
 		t.Helper()
-		rec := send(t, documentRoutes, user, http.MethodGet, "/console", "")
+		rec := send(t, documentRoutes, user, http.MethodGet, "/capabilities", "")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("document: %d %s", rec.Code, rec.Body)
 		}

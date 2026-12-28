@@ -20,7 +20,7 @@ func TestPipelineLimitRefusalNeverPrecedesAuthorization(t *testing.T) {
 		"# " + strings.Repeat("x", pipelinelimits.MaxInstructionsBytes)
 	body := `{"name":"p","type":"pipeline","instructions":` + quoteJSON(pipeline) +
 		`,"agent_type":"pipeline","versions":[{"name":"base","agent_type":"pipeline","instructions":` + quoteJSON(pipeline) + `}],` +
-		`"version":{"application_id":"1","id":"2","instructions":` + quoteJSON(pipeline) + `}}`
+		`"version":{"id":"2","instructions":` + quoteJSON(pipeline) + `}}`
 
 	writes := []struct{ method, path, permission string }{
 		{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/%s", "models.applications.applications.create"},
@@ -36,11 +36,11 @@ func TestPipelineLimitRefusalNeverPrecedesAuthorization(t *testing.T) {
 			resolver fakePermissionResolver
 		}{
 			"foreign project":      {"8", entitledForProjectSeven()},
-			"permission withheld":  {"7", fakePermissionResolver{granted: permissionsExcept(w.permission), forProject: "7"}},
-			"no permission at all": {"7", fakePermissionResolver{forProject: "7"}},
+			"permission withheld":  {"7", fakePermissionResolver{granted: permissionsExcept(w.permission), forProject: "00000000-0000-0000-0000-000000000007"}},
+			"no permission at all": {"7", fakePermissionResolver{forProject: "00000000-0000-0000-0000-000000000007"}},
 		} {
 			t.Run(w.method+" "+w.path+" "+name, func(t *testing.T) {
-				router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"}, setup.resolver)
+				router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"}, setup.resolver)
 				path := strings.Replace(w.path, "%s", setup.project, 1)
 				request := testAuthHeader(httptest.NewRequest(w.method, path, strings.NewReader(body)))
 				request.Header.Set("Content-Type", "application/json")

@@ -5,6 +5,8 @@
  * decision 9), and no same-origin assumption survives.
  */
 
+import { parseObjectId } from '@elitea/client-core/ids';
+
 export interface DesktopRuntimeConfig {
   vite_server_url: string;
   vite_base_uri: string;
@@ -26,8 +28,9 @@ export async function readPublicProjectId(fetchImpl: typeof fetch, origin: strin
   try {
     const response = await fetchImpl(`${trimOrigin(origin)}/app/config.js`, { credentials: 'omit', redirect: 'error' });
     if (!response.ok) return '';
-    const match = /vite_public_project_id\s*:\s*"(\d{0,20})"/.exec(await response.text());
-    return match?.[1] ?? '';
+    const match = /vite_public_project_id\s*:\s*"([0-9a-fA-F-]{0,36})"/.exec(await response.text());
+    // Only a GUID counts: an old number is no project.
+    return parseObjectId(match?.[1]) ?? '';
   } catch {
     return '';
   }

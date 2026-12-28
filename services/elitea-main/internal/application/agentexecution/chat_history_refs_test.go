@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 )
@@ -44,8 +45,8 @@ func TestBuildReaderViewRecordsEveryEntryWithItsReason(t *testing.T) {
 		t.Fatalf("entries carry message text: %s", encoded)
 	}
 	input := &runtimev1.AgentExecutionInputV1{ContextView: &runtimev1.ContextViewV1{WindowTokens: 8192, Digest: "d"}}
-	record := newContextViewRecord(9, "since_joined", view, input)
-	if record == nil || record.ReaderParticipantID != 9 || record.WindowTokens != 8192 || record.Digest != "d" ||
+	record := newContextViewRecord(objectids.ParticipantIDFromTestNumber(9), "since_joined", view, input)
+	if record == nil || record.ReaderParticipantID != objectids.ParticipantIDFromTestNumber(9) || record.WindowTokens != 8192 || record.Digest != "d" ||
 		record.ParticipantHistory != "since_joined" || len(record.Entries) != 3 {
 		t.Fatalf("record = %+v", record)
 	}
@@ -54,8 +55,8 @@ func TestBuildReaderViewRecordsEveryEntryWithItsReason(t *testing.T) {
 	if record.Entries[0].MessageID == "changed" {
 		t.Fatal("Clone shares entries")
 	}
-	if newContextViewRecord(9, "", view, &runtimev1.AgentExecutionInputV1{}) != nil ||
-		newContextViewRecord(0, "", view, input) != nil {
+	if newContextViewRecord(objectids.ParticipantIDFromTestNumber(9), "", view, &runtimev1.AgentExecutionInputV1{}) != nil ||
+		newContextViewRecord(objectids.ParticipantID{}, "", view, input) != nil {
 		t.Fatal("a record without a view or a reader")
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -40,7 +41,7 @@ func newStepUpFixture(t *testing.T) stepUpFixture {
 		t.Fatal(err)
 	}
 	cookie, err := manager.Create(t.Context(), NewSession{
-		UserID: 42, Email: "owner@example.test", Provider: ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(42), Email: "owner@example.test", Provider: ProviderOIDC,
 		AuthenticatedAt: dial.now.Add(-time.Minute), AuthenticationProven: true,
 	})
 	if err != nil {
@@ -54,7 +55,7 @@ func newStepUpFixture(t *testing.T) stepUpFixture {
 }
 
 func (f stepUpFixture) fresh(at time.Time) NewSession {
-	return NewSession{UserID: 42, Email: "owner@example.test", Provider: ProviderOIDC,
+	return NewSession{UserID: objectids.UserIDFromTestNumber(42), Email: "owner@example.test", Provider: ProviderOIDC,
 		AuthenticatedAt: at, AuthenticationProven: true}
 }
 
@@ -93,7 +94,7 @@ func TestAStepUpRenewsTheSessionInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if renewed.Ref != f.session.Ref || renewed.UserID != 42 || !renewed.ExpiresAt.Equal(f.session.ExpiresAt) ||
+	if renewed.Ref != f.session.Ref || renewed.UserID != objectids.UserIDFromTestNumber(42) || !renewed.ExpiresAt.Equal(f.session.ExpiresAt) ||
 		renewed.IdleTimeout != f.session.IdleTimeout || !renewed.CreatedAt.Equal(f.session.CreatedAt) {
 		t.Fatalf("renewed %+v, want the same session as %+v", renewed, f.session)
 	}
@@ -115,7 +116,7 @@ func TestOnlyTheBoundLiveSessionOfThePersonIsSteppedUp(t *testing.T) {
 	f.dial.now = f.dial.now.Add(5 * time.Minute)
 	at := f.dial.now.Add(-time.Second)
 	other := f.fresh(at)
-	other.UserID = 43
+	other.UserID = objectids.UserIDFromTestNumber(43)
 	saml := f.fresh(at)
 	saml.Provider = ProviderSAML
 	unproven := f.fresh(at)

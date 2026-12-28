@@ -24,7 +24,6 @@ func NewEvalSuitesRepo(pool *pgxpool.Pool) *EvalSuitesRepo { return &EvalSuitesR
 
 const evalSuiteColumns = `
 	id::text,
-	COALESCE(uuid::text, ''),
 	name,
 	COALESCE(description, ''),
 	token_limit_per_case::bigint,
@@ -45,7 +44,7 @@ func scanEvalSuite(row pgx.Row) (evaluation.Suite, error) {
 	var suite evaluation.Suite
 	var createdAt, updatedAt time.Time
 	var overrides, excluded []byte
-	err := row.Scan(&suite.ID, &suite.UUID, &suite.Name, &suite.Description,
+	err := row.Scan(&suite.ID, &suite.Name, &suite.Description,
 		&suite.TokenLimitPerCase, &suite.CostLimitPerCase, &suite.TokenLimitPerRun, &suite.CostLimitPerRun,
 		&suite.OnRunLimit, &suite.ExecutionMode, &suite.StepLimitPerCase, &suite.TimeLimitPerCaseSeconds,
 		&suite.StoreToolOutputs, &overrides, &excluded, &createdAt, &updatedAt)
@@ -75,7 +74,7 @@ func (r *EvalSuitesRepo) ListSuites(ctx context.Context, projectID string) ([]ev
 		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(
-		`SELECT `+evalSuiteColumns+` FROM %s.eval_suites ORDER BY lower(name), id`, schema))
+		`SELECT `+evalSuiteColumns+` FROM %s.eval_suites ORDER BY lower(name)`, schema))
 	if err != nil {
 		return nil, fmt.Errorf("eval suites: list: %w", err)
 	}

@@ -60,7 +60,7 @@ func classOf(doc map[string]any) int {
 // fixture reads one golden envelope of libs/jsonschema/audit/v1.
 func fixture(t *testing.T, rel string) auditexport.Event {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(ocsftest.RepoRoot(), "libs/jsonschema/audit/v1", rel))
+	raw, err := os.ReadFile(filepath.Join(ocsftest.RepoRoot(), "libs/jsonschema/audit/v2", rel))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func signalOf(t *testing.T, typ string, n int) auditexport.Event {
 	if !ok {
 		t.Fatalf("%s is not registered", typ)
 	}
-	project := objectids.ProjectID(7)
+	project := objectids.ProjectIDFromTestNumber(7)
 	return auditexport.Event{
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-" + strings.Repeat("0", 12-len(strconv.Itoa(n))) + strconv.Itoa(n),
 		Time: "2026-12-11T09:30:00Z", Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ,
@@ -103,7 +103,7 @@ func olderSources(t *testing.T) map[string]auditexport.Event {
 		"ocsfclassuid": securityaudit.OCSFClassAPIActivity, "ocsfcategoryuid": securityaudit.OCSFCategoryApplicationActivity,
 		"data": map[string]any{
 			"tenant_project_id": 7, "action": "credential.use", "effect": "deny", "reasons": []string{"no_grant"},
-			"principal_ref": "user:42", "workload_id": "spiffe://elitea.local/ns/elitea/sa/elitea-worker",
+			"principal_ref": "user:00000000-0000-0000-0000-000000000042", "workload_id": "spiffe://elitea.local/ns/elitea/sa/elitea-worker",
 		},
 	})
 	if err != nil {
@@ -113,10 +113,10 @@ func olderSources(t *testing.T) map[string]auditexport.Event {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := int64(42)
+	user := objectids.UserIDFromTestNumber(42)
 	admin := auditexport.FromAuditRow(auditexport.AuditRow{
-		ID: 9, Timestamp: time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC), UserID: &user, EventType: "api",
-		Action: "PUT /api/v2/admin/users/{id}", HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/users/{id}",
+		ID: 9, Timestamp: time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC), UserGUID: &user, EventType: "api",
+		Action: "PUT /api/v2/console/users/{id}", HTTPMethod: "PUT", HTTPRoute: "/api/v2/console/users/{id}",
 	})
 	run := fixtureRunStep(t)
 	return map[string]auditexport.Event{"security_audit": security, "admin_audit": admin, "run_step": run}
@@ -464,7 +464,7 @@ func TestPseudonymousOCSFSinkHoldsNoUserIDAndNoEmail(t *testing.T) {
 	}
 	// A workload's SPIFFE id (src_endpoint.uid of a security_audit event)
 	// names a service, never a person, so it is sent as it is.
-	for _, needle := range []string{strconv.FormatInt(auditexport.PlantedUserForTest, 10), auditexport.PlantedEmailForTest, auditexport.PlantedSurrogateForTest} {
+	for _, needle := range []string{auditexport.PlantedUserForTest.String(), auditexport.PlantedEmailForTest, auditexport.PlantedSurrogateForTest} {
 		if bytes.Contains(raw, []byte(needle)) {
 			t.Errorf("the pseudonymous OCSF payload holds %q", needle)
 		}

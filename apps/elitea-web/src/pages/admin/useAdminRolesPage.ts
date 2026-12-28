@@ -45,11 +45,12 @@ import {
 } from './api/adminRolesApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { useAdminRoleDefinitions, type AdminRoleDefinitionsState } from './useAdminRoleDefinitions';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** The four tabs, in render order, with the endpoint each addresses. */
 const ROLE_TABS = [
-  { key: 'admin', scope: 'administration', targetMode: 'administration' },
-  { key: 'standard', scope: 'administration', targetMode: 'default' },
+  { key: 'admin', scope: CONSOLE_MODE, targetMode: CONSOLE_MODE },
+  { key: 'standard', scope: CONSOLE_MODE, targetMode: 'default' },
   { key: 'public', scope: 'public', targetMode: 'default' },
   { key: 'support', scope: 'support', targetMode: 'default' },
 ] as const satisfies readonly ({ key: string } & PermissionMatrixTarget)[];
@@ -224,13 +225,13 @@ export function useAdminRolesPage(): AdminRolesPageState {
   const onSave = useCallback(() => {
     if (!rows) return;
     ask({
-      action: 'PUT /api/v2/admin/permissions/{scope}/{mode}',
+      action: 'PUT /api/v2/console/permissions/{scope}/{mode}',
       title: t('pages.admin.roles.confirm.saveTitle', 'Save the permission matrix'),
       change: t(
         'pages.admin.roles.confirm.saveBody',
         'Every role of this tab holds exactly the permissions ticked here, from the next request of everyone who holds it.',
       ),
-      reach: { count: undefined, unit: tab.scope === 'administration' ? 'people' : 'projects' },
+      reach: { count: undefined, unit: tab.scope === CONSOLE_MODE ? 'people' : 'projects' },
       target: tab.key,
       confirmLabel: t('pages.admin.roles.action.save', 'Save'),
       run: (reason) => {
@@ -249,7 +250,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const onApply = useCallback(() => {
     ask({
-      action: 'POST /api/v2/admin/permissions/{scope}/{mode}',
+      action: 'POST /api/v2/console/permissions/{scope}/{mode}',
       title: t('pages.admin.roles.confirm.applyTitle', 'Apply the matrix to every project'),
       change: t(
         'pages.admin.roles.confirm.applyBody',

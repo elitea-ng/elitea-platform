@@ -56,7 +56,7 @@ export const MicrosoftAppRequest = zod
     scope_ceiling: zod.record(zod.string(), zod.array(zod.string())).optional(),
     auto_refresh_token: zod.boolean().optional(),
     project_scope: zod.string().optional(),
-    project_ids: zod.array(zod.int()).optional(),
+    project_ids: zod.array(zod.uuid()).optional(),
     secret_expires_at: zod.string().nullish(),
     secret: zod.string().nullish(),
   })

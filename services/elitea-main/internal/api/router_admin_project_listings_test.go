@@ -20,10 +20,10 @@ import (
 // EACH LISTING IS REGISTERED TWICE, and this file is about the pair. The two
 // registrations run the same handler and differ only in the gate:
 //
-//	GET /api/v2/admin/users/{mode}/{projectID}           DEFAULT mode
-//	GET /api/v2/admin/users/administration/{projectID}   ADMINISTRATION mode
-//	GET /api/v2/admin/roles/{mode}/{projectID}           DEFAULT mode
-//	GET /api/v2/admin/roles/administration/{projectID}   ADMINISTRATION mode
+//	GET /api/v2/console/users/{mode}/{projectID}           DEFAULT mode
+//	GET /api/v2/console/users/console/{projectID}   ADMINISTRATION mode
+//	GET /api/v2/console/roles/{mode}/{projectID}           DEFAULT mode
+//	GET /api/v2/console/roles/console/{projectID}   ADMINISTRATION mode
 //
 // The default-mode pair serves the project settings page, whose caller is a
 // member. The administration pair serves the admin panel's project member
@@ -35,7 +35,7 @@ import (
 // WHY THE STATIC REGISTRATION IS LOAD-BEARING, not decorative. chi falls
 // through to the `{mode}` route for a method the static node does not carry.
 // Before this change the static `administration` node held POST and PUT only,
-// so a GET to `/admin/users/administration/41` was served by the `{mode}` route.
+// so a GET to `/console/users/console/41` was served by the `{mode}` route.
 // Registering the default-mode gate there WITHOUT adding a static GET would
 // therefore have moved the admin panel's read onto the membership-shaped
 // resolver and broken the dialog. `TestAdminProjectListingsRegisterBothModes`
@@ -62,10 +62,10 @@ func TestAdminProjectListingsRegisterBothModes(t *testing.T) {
 	got := walkRoutes(t, newAdminProjectListingRouter(t))
 
 	for _, required := range []string{
-		"GET /api/v2/admin/users/{mode}/{projectID}",
-		"GET /api/v2/admin/users/administration/{projectID}",
-		"GET /api/v2/admin/roles/{mode}/{projectID}",
-		"GET /api/v2/admin/roles/administration/{projectID}",
+		"GET /api/v2/console/users/{mode}/{projectID}",
+		"GET /api/v2/console/users/console/{projectID}",
+		"GET /api/v2/console/roles/{mode}/{projectID}",
+		"GET /api/v2/console/roles/console/{projectID}",
 	} {
 		if _, ok := got[required]; !ok {
 			t.Errorf("%s is not registered.\n"+
@@ -90,8 +90,8 @@ func TestAdminProjectListingsRefuseACallerWithNoCentralRole(t *testing.T) {
 	router := newAdminProjectListingRouter(t)
 
 	for _, path := range []string{
-		"/api/v2/admin/users/administration/41",
-		"/api/v2/admin/roles/administration/41",
+		"/api/v2/console/users/console/41",
+		"/api/v2/console/roles/console/41",
 	} {
 		status := serveStatus(t, router, http.MethodGet, path)
 		switch status {
@@ -113,12 +113,12 @@ func TestAdminProjectListingsRefuseACallerWithNoCentralRole(t *testing.T) {
 // for the wrong reason — a router that had stopped serving altogether would
 // read as perfectly gated.
 //
-// `GET /admin/system_info/prompt_lib` is the help-center read that legacy
+// `GET /console/system_info/prompt_lib` is the help-center read that legacy
 // leaves ungated, and router.go keeps it that way on purpose.
 func TestAdminProjectListingGateIsNotVacuous(t *testing.T) {
 	router := newAdminProjectListingRouter(t)
 
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/admin/system_info/prompt_lib"); status == http.StatusForbidden {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/console/system_info/prompt_lib"); status == http.StatusForbidden {
 		t.Fatal("the deliberately ungated help-center read also answered 403; the gate " +
 			"assertions above cannot distinguish a gate from a dead router")
 	}

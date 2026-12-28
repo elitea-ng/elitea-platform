@@ -29,7 +29,7 @@ func TestNormalizeDraftTargets(t *testing.T) {
 		{name: "custom over http", kind: TargetCustomMCP, target: "http://mcp.example.com/mcp", wantRefused: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			draft := Draft{TargetKind: testCase.kind, Target: testCase.target, ProjectIDs: []objectids.ProjectID{1}, Justification: "why"}
+			draft := Draft{TargetKind: testCase.kind, Target: testCase.target, ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "why"}
 			if testCase.kind == TargetCustomMCP {
 				draft.Tools = []DeclaredTool{{Name: "search", InputSchema: map[string]any{"type": "object"}}}
 			}
@@ -53,7 +53,7 @@ func TestNormalizeDraftTargets(t *testing.T) {
 
 func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 	got, _, err := NormalizeDraft(Draft{
-		TargetKind: TargetCustomMCP, Target: "https://mcp.example.com/mcp", ProjectIDs: []objectids.ProjectID{3, 1, 3},
+		TargetKind: TargetCustomMCP, Target: "https://mcp.example.com/mcp", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(3)},
 		Tools: []DeclaredTool{
 			{Name: "search", Description: "Search.", InputSchema: map[string]any{"type": "object"}, Digest: "forged"},
 			{Name: "send", Category: CategoryExternalSend, InputSchema: map[string]any{}},
@@ -64,7 +64,7 @@ func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got.ProjectIDs, []objectids.ProjectID{1, 3}) {
+	if !slices.Equal(got.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(3)}) {
 		t.Fatalf("projects %v", got.ProjectIDs)
 	}
 	if got.Tools[0].Category != CategoryWrite {
@@ -80,14 +80,14 @@ func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 
 	for name, draft := range map[string]Draft{
 		"no scope":            {TargetKind: TargetToolkitType, Target: "jira", Justification: "x"},
-		"both scopes":         {TargetKind: TargetToolkitType, Target: "jira", PlatformWide: true, ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
-		"no justification":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}},
-		"unknown category":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a", Category: "admin"}}},
-		"custom, no schema":   {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}}},
-		"custom, no tools":    {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
-		"bad egress host":     {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", EgressHosts: []string{"https://a b"}},
-		"duplicate tool":      {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}, {Name: "A"}}},
-		"unknown target kind": {TargetKind: "server", Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
+		"both scopes":         {TargetKind: TargetToolkitType, Target: "jira", PlatformWide: true, ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x"},
+		"no justification":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}},
+		"unknown category":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x", Tools: []DeclaredTool{{Name: "a", Category: "admin"}}},
+		"custom, no schema":   {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}}},
+		"custom, no tools":    {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x"},
+		"bad egress host":     {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x", EgressHosts: []string{"https://a b"}},
+		"duplicate tool":      {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}, {Name: "A"}}},
+		"unknown target kind": {TargetKind: "server", Target: "jira", ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, Justification: "x"},
 	} {
 		if _, _, err := NormalizeDraft(draft); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -118,7 +118,7 @@ func TestGateDecisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := gate.ForProject(t.Context(), 1, false)
+	view, err := gate.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,20 +155,20 @@ func TestGateDecisions(t *testing.T) {
 	}
 
 	open, _ := NewGate(settingsOf(platformconfig.CatalogueOpen), staticGrants{}, false)
-	if view, _ := open.ForProject(t.Context(), 1, false); view.ApprovedOnly() {
+	if view, _ := open.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false); view.ApprovedOnly() {
 		t.Fatal("open mode gated")
 	}
-	if view, _ := open.ForProject(t.Context(), 1, true); !view.ApprovedOnly() {
+	if view, _ := open.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), true); !view.ApprovedOnly() {
 		t.Fatal("a governed run is not held to approved_only")
 	}
 	governed, _ := NewGate(settingsOf(platformconfig.CatalogueOpen), staticGrants{}, true)
-	if view, _ := governed.ForProject(t.Context(), 1, false); !view.ApprovedOnly() {
+	if view, _ := governed.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false); !view.ApprovedOnly() {
 		t.Fatal("the governed profile does not force approved_only")
 	}
 	failing, _ := NewGate(func(context.Context) (platformconfig.CatalogueSettings, error) {
 		return platformconfig.DefaultCatalogueSettings(), errors.New("down")
 	}, staticGrants{}, false)
-	if view, err := failing.ForProject(t.Context(), 1, false); err == nil || !view.ApprovedOnly() {
+	if view, err := failing.ForProject(t.Context(), objectids.ProjectIDFromTestNumber(1), false); err == nil || !view.ApprovedOnly() {
 		t.Fatal("an unreadable setting read as open")
 	}
 }

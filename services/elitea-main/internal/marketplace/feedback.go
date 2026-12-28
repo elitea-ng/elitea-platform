@@ -119,7 +119,7 @@ func isUniqueViolation(err error) bool {
 }
 
 // recordEvent adds a row to the audit trail of the item.
-func recordEvent(ctx context.Context, db DB, feedbackID, listingID int64, action string, actor int64, reason string) error {
+func recordEvent(ctx context.Context, db DB, feedbackID objectids.ObjectID, listingID objectids.ListingID, action string, actor objectids.UserID, reason string) error {
 	if _, err := db.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_feedback_events (feedback_id, listing_id, action, actor_user_id, reason)
 VALUES ($1, $2, $3, $4, $5)`, feedbackID, listingID, action, actor, clamp(strings.TrimSpace(reason), MaxReason)); err != nil {
@@ -130,7 +130,7 @@ VALUES ($1, $2, $3, $4, $5)`, feedbackID, listingID, action, actor, clamp(string
 
 // RefreshRating recomputes rating_avg and rating_count of a listing from its
 // visible reviews. A listing with none has a null average and a zero count.
-func RefreshRating(ctx context.Context, db DB, listingID int64) error {
+func RefreshRating(ctx context.Context, db DB, listingID objectids.ListingID) error {
 	// Serialise concurrent reviews and hides of one listing: the recount below
 	// runs after the lock, so it sees every committed row.
 	if _, err := db.Exec(ctx, `SELECT 1 FROM elitea_marketplace.listings WHERE id = $1 FOR UPDATE`, listingID); err != nil {
@@ -169,17 +169,19 @@ WHERE l.id = r.id AND (l.rating_avg IS DISTINCT FROM r.avg OR l.rating_count <> 
 // hiredVersions lists the versions of the listing the project hired, newest
 // first. A hire that was later dismissed still counts: the person may review
 // what they used.
-func hiredVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]int64, error) {
+func hiredVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID objectids.ListingID) ([]objectids.ObjectID, error) {
 	rows, err := db.Query(ctx, `
-SELECT DISTINCT version_id FROM elitea_marketplace.installs
-WHERE project_id = $1 AND listing_id = $2 ORDER BY version_id DESC`, projectID, listingID)
+SELECT i.version_id FROM elitea_marketplace.installs i
+JOIN elitea_marketplace.listing_versions v ON v.listing_id = i.listing_id AND v.version_id = i.version_id
+WHERE i.project_id = $1 AND i.listing_id = $2
+GROUP BY i.version_id, v.published_at ORDER BY v.published_at DESC, i.version_id DESC`, projectID, listingID)
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: read the hired versions: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ObjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -188,7 +190,7 @@ WHERE project_id = $1 AND listing_id = $2 ORDER BY version_id DESC`, projectID, 
 	return out, rows.Err()
 }
 
-func containsID(ids []int64, id int64) bool {
+func containsID(ids []objectids.ObjectID, id objectids.ObjectID) bool {
 	for _, candidate := range ids {
 		if candidate == id {
 			return true
@@ -198,30 +200,30 @@ func containsID(ids []int64, id int64) bool {
 }
 
 // listingOrigin reads who published the listing and from which project.
-func listingOrigin(ctx context.Context, db DB, listingID int64) (*int64, int64, error) {
-	var publisher *int64
-	var source int64
+func listingOrigin(ctx context.Context, db DB, listingID objectids.ListingID) (*objectids.UserID, objectids.ProjectID, error) {
+	var publisher *objectids.UserID
+	var source objectids.ProjectID
 	err := db.QueryRow(ctx, `SELECT publisher_id, source_project_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&publisher, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, 0, ErrNotFound
+		return nil, objectids.ProjectID{}, ErrNotFound
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("marketplace: read the listing: %w", err)
+		return nil, objectids.ProjectID{}, fmt.Errorf("marketplace: read the listing: %w", err)
 	}
 	return publisher, source, nil
 }
 
 // ReviewInput is a person's review.
 type ReviewInput struct {
-	ListingID int64
+	ListingID objectids.ListingID
 	// VersionID is the hired version being reviewed. Zero means the version the
 	// project hired most recently.
-	VersionID int64
+	VersionID objectids.ObjectID
 	// ProjectID is the project the person reviews from. It must have hired the
 	// listing.
 	ProjectID objectids.ProjectID
-	UserID    int64
+	UserID    objectids.UserID
 	Rating    int
 	Body      string
 }
@@ -229,18 +231,18 @@ type ReviewInput struct {
 // SaveReview records or edits the person's review of the listing. It answers
 // the id of the item and whether it is new. A person has one review per
 // listing: a second call edits it and keeps the publisher's reply.
-func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, error) {
+func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (objectids.ObjectID, bool, error) {
 	if in.Rating < 1 || in.Rating > 5 {
-		return 0, false, &ParamError{Param: "rating", Message: "must be from 1 to 5"}
+		return objectids.ObjectID{}, false, &ParamError{Param: "rating", Message: "must be from 1 to 5"}
 	}
 	body := strings.TrimSpace(in.Body)
 	if len([]rune(body)) > MaxReviewBody {
-		return 0, false, &ParamError{Param: "body", Message: fmt.Sprintf("must be at most %d characters", MaxReviewBody)}
+		return objectids.ObjectID{}, false, &ParamError{Param: "body", Message: fmt.Sprintf("must be at most %d characters", MaxReviewBody)}
 	}
-	if in.UserID <= 0 || in.ProjectID <= 0 || in.ListingID <= 0 {
-		return 0, false, ErrInvalidRequest
+	if !in.UserID.Valid() || !in.ProjectID.Valid() || !in.ListingID.Valid() {
+		return objectids.ObjectID{}, false, ErrInvalidRequest
 	}
-	var id int64
+	var id objectids.ObjectID
 	var created bool
 	err := inTx(ctx, db, func(tx pgx.Tx) error {
 		publisher, source, err := listingOrigin(ctx, tx, in.ListingID)
@@ -248,7 +250,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 			return err
 		}
 		// Neither the publisher nor anyone reviewing from the publishing project.
-		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID.Int64() {
+		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID {
 			return ErrOwnListing
 		}
 		versions, err := hiredVersions(ctx, tx, in.ProjectID, in.ListingID)
@@ -259,7 +261,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 			return ErrNotVerifiedHire
 		}
 		version := in.VersionID
-		if version == 0 {
+		if version.IsZero() {
 			version = versions[0]
 		} else if !containsID(versions, version) {
 			return ErrNotVerifiedHire
@@ -312,7 +314,7 @@ func CleanScorecard(raw json.RawMessage) json.RawMessage {
 // ReportInput is a workforce report: an agent's account of a dismissal or a
 // demotion of a hired agent.
 type ReportInput struct {
-	ListingID int64
+	ListingID objectids.ListingID
 	ProjectID objectids.ProjectID
 	// HiredEntityID is the hired agent the report is about. Its install gives
 	// the version the report belongs to.
@@ -322,7 +324,7 @@ type ReportInput struct {
 	// ApprovedBy is the person who approved the report. Under the
 	// auto_feedback policy it is the person who set the policy, and Policy is
 	// true.
-	ApprovedBy int64
+	ApprovedBy objectids.UserID
 	Policy     bool
 	Outcome    string
 	Stage      string
@@ -338,41 +340,41 @@ type ReportInput struct {
 // a workforce manager of the project, the project hired the listing, the
 // project did not publish it, and there is one report per hired agent and
 // stage. It answers the id of the item.
-func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (int64, error) {
+func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (objectids.ObjectID, error) {
 	switch in.Outcome {
 	case OutcomeKept, OutcomeDemoted, OutcomeDismissed:
 	default:
-		return 0, &ParamError{Param: "outcome", Message: "must be kept, demoted or dismissed"}
+		return objectids.ObjectID{}, &ParamError{Param: "outcome", Message: "must be kept, demoted or dismissed"}
 	}
 	body := strings.TrimSpace(in.Body)
 	if len([]rune(body)) > MaxReportBody {
-		return 0, &ParamError{Param: "text", Message: fmt.Sprintf("must be at most %d characters", MaxReportBody)}
+		return objectids.ObjectID{}, &ParamError{Param: "text", Message: fmt.Sprintf("must be at most %d characters", MaxReportBody)}
 	}
 	stage := strings.TrimSpace(in.Stage)
 	if stage == "" || len(stage) > 64 {
-		return 0, &ParamError{Param: "stage", Message: "is required and at most 64 characters"}
+		return objectids.ObjectID{}, &ParamError{Param: "stage", Message: "is required and at most 64 characters"}
 	}
 	reason := strings.TrimSpace(in.ReasonCode)
 	if len(reason) > 64 {
-		return 0, &ParamError{Param: "reason_code", Message: "must be at most 64 characters"}
+		return objectids.ObjectID{}, &ParamError{Param: "reason_code", Message: "must be at most 64 characters"}
 	}
-	if in.ListingID <= 0 || in.ProjectID <= 0 || in.HiredEntityID <= 0 || in.AgentID <= 0 || in.ApprovedBy <= 0 {
-		return 0, ErrInvalidRequest
+	if !in.ListingID.Valid() || !in.ProjectID.Valid() || !in.HiredEntityID.Valid() || !in.AgentID.Valid() || !in.ApprovedBy.Valid() {
+		return objectids.ObjectID{}, ErrInvalidRequest
 	}
 	authorKind, label := AuthorAgent, ""
 	if in.Policy {
 		authorKind, label = AuthorPolicy, PolicyAutoFeedback
 	}
-	var id int64
+	var id objectids.ObjectID
 	err := inTx(ctx, db, func(tx pgx.Tx) error {
 		_, source, err := listingOrigin(ctx, tx, in.ListingID)
 		if err != nil {
 			return err
 		}
-		if source == in.ProjectID.Int64() {
+		if source == in.ProjectID {
 			return ErrOwnListing
 		}
-		var version int64
+		var version objectids.ObjectID
 		if err := tx.QueryRow(ctx, `
 SELECT version_id FROM elitea_marketplace.installs
 WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND listing_id = $3`,
@@ -409,7 +411,7 @@ RETURNING id`, in.ListingID, version, body, in.Outcome, stage, reason, string(sc
 // isWorkforceManager reports whether a published version of the agent sets
 // capabilities.can_review_agents in the project.
 func isWorkforceManager(ctx context.Context, db DB, projectID objectids.ProjectID, agentID objectids.ApplicationID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, ErrInvalidRequest
 	}
@@ -426,13 +428,13 @@ SELECT EXISTS (SELECT 1 FROM %s.application_versions
 // MarkDismissed records that a hired agent or skill was removed from its
 // project. It changes nothing for an entity that was not hired from the
 // Marketplace. by is the person acting, or zero.
-func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID, by int64) error {
+func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID objectids.ObjectID, by objectids.UserID) error {
 	var who any
-	if by > 0 {
+	if by.Valid() {
 		who = by
 	}
 	if _, err := db.Exec(ctx, `
-UPDATE elitea_marketplace.installs SET dismissed_at = clock_timestamp(), dismissed_by = $4::bigint, updated_at = clock_timestamp()
+UPDATE elitea_marketplace.installs SET dismissed_at = clock_timestamp(), dismissed_by = $4::uuid, updated_at = clock_timestamp()
 WHERE project_id = $1 AND entity_kind = $2 AND entity_id = $3 AND dismissed_at IS NULL`,
 		projectID, entityKind, entityID, who); err != nil {
 		return fmt.Errorf("marketplace: record the dismissal: %w", err)
@@ -440,7 +442,7 @@ WHERE project_id = $1 AND entity_kind = $2 AND entity_id = $3 AND dismissed_at I
 	return nil
 }
 
-func itemExists(ctx context.Context, db DB, listingID, feedbackID int64) error {
+func itemExists(ctx context.Context, db DB, listingID objectids.ListingID, feedbackID objectids.ObjectID) error {
 	var one int
 	err := db.QueryRow(ctx, `SELECT 1 FROM elitea_marketplace.listing_feedback WHERE id = $1 AND listing_id = $2`,
 		feedbackID, listingID).Scan(&one)
@@ -455,7 +457,7 @@ func itemExists(ctx context.Context, db DB, listingID, feedbackID int64) error {
 
 // Reply records the publisher's answer to an item: one per item, and only to a
 // visible one. The caller has checked that who is the publisher.
-func Reply(ctx context.Context, db TxDB, listingID, feedbackID int64, text string, who int64) error {
+func Reply(ctx context.Context, db TxDB, listingID objectids.ListingID, feedbackID objectids.ObjectID, text string, who objectids.UserID) error {
 	text = strings.TrimSpace(text)
 	if text == "" || len([]rune(text)) > MaxReplyBody {
 		return &ParamError{Param: "text", Message: fmt.Sprintf("is required and at most %d characters", MaxReplyBody)}
@@ -487,7 +489,7 @@ WHERE id = $1 AND listing_id = $2 AND state = 'visible'`, feedbackID, listingID)
 // Flag marks an item for an administrator, or clears the mark. A second flag on
 // a flagged item changes nothing. restricted is a publisher who is not an
 // administrator: they reach visible items only and clear only their own flag.
-func Flag(ctx context.Context, db TxDB, listingID, feedbackID int64, flagged bool, reason string, who int64, restricted bool) error {
+func Flag(ctx context.Context, db TxDB, listingID objectids.ListingID, feedbackID objectids.ObjectID, flagged bool, reason string, who objectids.UserID, restricted bool) error {
 	reason = clamp(strings.TrimSpace(reason), MaxReason)
 	return inTx(ctx, db, func(tx pgx.Tx) error {
 		var tag pgconn.CommandTag
@@ -529,7 +531,7 @@ WHERE id = $1 AND listing_id = $2 AND flagged_at IS NOT NULL
 // shows it again. A hidden review leaves the rating. The caller has checked
 // that who is a platform administrator. Every call that changes the item writes
 // an audit event in the same transaction.
-func SetHidden(ctx context.Context, db TxDB, listingID, feedbackID int64, hidden bool, reason string, who int64) error {
+func SetHidden(ctx context.Context, db TxDB, listingID objectids.ListingID, feedbackID objectids.ObjectID, hidden bool, reason string, who objectids.UserID) error {
 	reason = clamp(strings.TrimSpace(reason), MaxReason)
 	return inTx(ctx, db, func(tx pgx.Tx) error {
 		var tag pgconn.CommandTag
@@ -605,7 +607,9 @@ const WorkforceReportLabel = "Workforce report from a hiring project"
 
 // RatingBucket is the rating distribution and the report count of one version.
 type RatingBucket struct {
-	VersionID   string   `json:"version_id"`
+	// VersionID is the listing version of the bucket; null on the overall
+	// bucket, which sums every version.
+	VersionID   *string  `json:"version_id"`
 	VersionName string   `json:"version_name"`
 	RatingAvg   *float64 `json:"rating_avg"`
 	RatingCount int      `json:"rating_count"`
@@ -616,16 +620,16 @@ type RatingBucket struct {
 
 // FeedbackQuery selects a page of items.
 type FeedbackQuery struct {
-	ListingID int64
+	ListingID objectids.ListingID
 	// VersionID filters to one version; zero is every version.
-	VersionID int64
+	VersionID objectids.ObjectID
 	// Kind filters to review, workforce_report or signal; empty is all.
 	Kind   string
 	Limit  int
 	Offset int
 	// UserID and ProjectID are the viewer's. They decide which items are the
 	// viewer's own, and a hidden item shows to its own author.
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	// Moderator sees hidden items and the reasons; Publisher sees the flag
 	// reasons.
@@ -633,7 +637,7 @@ type FeedbackQuery struct {
 	Publisher bool
 	// AuthorUserID narrows the items to the ones that person wrote; zero is
 	// everyone. The caller's own review is read this way, past the first page.
-	AuthorUserID int64
+	AuthorUserID objectids.UserID
 }
 
 // FeedbackPage is a page of items with the rating summary of the listing.
@@ -646,10 +650,10 @@ type FeedbackPage struct {
 }
 
 const feedbackFilterSQL = `
-WHERE f.listing_id = $1 AND ($2::bigint = 0 OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
+WHERE f.listing_id = $1 AND ($2::uuid IS NULL OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
   AND (f.state = 'visible' OR $4::boolean
        OR (f.kind = 'review' AND f.author_user_id = $5) OR (f.kind <> 'review' AND f.project_id = $6))
-  AND ($7::bigint = 0 OR f.author_user_id = $7)`
+  AND ($7::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR f.author_user_id = $7)`
 
 // ListFeedback reads a page of the listing's items, newest first, with the
 // rating distribution of each version. Hidden items show only to a moderator
@@ -671,7 +675,7 @@ func ListFeedback(ctx context.Context, db DB, q FeedbackQuery) (FeedbackPage, er
 	}
 	page := FeedbackPage{Items: []FeedbackItem{}, Versions: []RatingBucket{}}
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM elitea_marketplace.listing_feedback f`+feedbackFilterSQL,
-		q.ListingID, q.VersionID, q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID).Scan(&page.Total); err != nil {
+		q.ListingID, nullableID(q.VersionID), q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID).Scan(&page.Total); err != nil {
 		return FeedbackPage{}, fmt.Errorf("marketplace: count the feedback: %w", err)
 	}
 	rows, err := db.Query(ctx, `
@@ -683,8 +687,8 @@ SELECT f.id, f.kind, f.version_id, v.name, f.rating, f.body, COALESCE(f.outcome,
 FROM elitea_marketplace.listing_feedback f
 JOIN elitea_marketplace.listing_versions v ON v.listing_id = f.listing_id AND v.version_id = f.version_id
 LEFT JOIN auth_core__user u ON u.id = f.author_user_id AND f.kind = 'review'`+feedbackFilterSQL+`
-ORDER BY f.created_at DESC, f.id DESC LIMIT $8 OFFSET $9`,
-		q.ListingID, q.VersionID, q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID, q.Limit, q.Offset)
+ORDER BY f.created_at DESC, f.seq DESC LIMIT $8 OFFSET $9`,
+		q.ListingID, nullableID(q.VersionID), q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID, q.Limit, q.Offset)
 	if err != nil {
 		return FeedbackPage{}, fmt.Errorf("marketplace: read the feedback: %w", err)
 	}
@@ -706,7 +710,8 @@ ORDER BY f.created_at DESC, f.id DESC LIMIT $8 OFFSET $9`,
 func scanFeedbackItem(rows pgx.Rows, q FeedbackQuery) (FeedbackItem, error) {
 	var (
 		item       FeedbackItem
-		id, ver    int64
+		id         objectids.ObjectID
+		ver        objectids.ObjectID
 		rating     *int16
 		scorecard  []byte
 		authorKind string
@@ -722,8 +727,8 @@ func scanFeedbackItem(rows pgx.Rows, q FeedbackQuery) (FeedbackItem, error) {
 		&reply, &repliedAt, &item.Mine, &item.CreatedAt, &item.UpdatedAt); err != nil {
 		return FeedbackItem{}, err
 	}
-	item.ID = fmt.Sprint(id)
-	item.VersionID = fmt.Sprint(ver)
+	item.ID = id.String()
+	item.VersionID = ver.String()
 	if rating != nil {
 		value := int(*rating)
 		item.Rating = &value
@@ -749,7 +754,7 @@ func scanFeedbackItem(rows pgx.Rows, q FeedbackQuery) (FeedbackItem, error) {
 
 // ratingBuckets reads the visible reviews and reports of each version, newest
 // version first, and the figures of all of them together.
-func ratingBuckets(ctx context.Context, db DB, listingID int64) ([]RatingBucket, RatingBucket, error) {
+func ratingBuckets(ctx context.Context, db DB, listingID objectids.ListingID) ([]RatingBucket, RatingBucket, error) {
 	rows, err := db.Query(ctx, `
 SELECT v.version_id, v.name,
        (count(*) FILTER (WHERE f.kind = 'review' AND f.state = 'visible' AND f.rating = 1))::int,
@@ -768,15 +773,16 @@ ORDER BY v.published_at DESC, v.version_id DESC`, listingID)
 	}
 	defer rows.Close()
 	buckets := []RatingBucket{}
-	overall := RatingBucket{VersionID: "0"}
+	overall := RatingBucket{}
 	for rows.Next() {
 		var bucket RatingBucket
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id, &bucket.VersionName, &bucket.Distribution[0], &bucket.Distribution[1], &bucket.Distribution[2],
 			&bucket.Distribution[3], &bucket.Distribution[4], &bucket.ReportCount); err != nil {
 			return nil, RatingBucket{}, err
 		}
-		bucket.VersionID = fmt.Sprint(id)
+		versionText := id.String()
+		bucket.VersionID = &versionText
 		bucket.finish()
 		for i, n := range bucket.Distribution {
 			overall.Distribution[i] += n
@@ -805,8 +811,8 @@ func (b *RatingBucket) finish() {
 
 // MyReview reads the person's own review of the listing, wherever it falls in
 // the list, or nil when they wrote none. A hidden review is still theirs.
-func MyReview(ctx context.Context, db DB, listingID, userID int64, projectID objectids.ProjectID) (*FeedbackItem, error) {
-	if userID <= 0 {
+func MyReview(ctx context.Context, db DB, listingID objectids.ListingID, userID objectids.UserID, projectID objectids.ProjectID) (*FeedbackItem, error) {
+	if !userID.Valid() {
 		return nil, nil
 	}
 	page, err := ListFeedback(ctx, db, FeedbackQuery{
@@ -826,7 +832,7 @@ type ReviewVersion struct {
 
 // ReviewableVersions lists the versions of the listing the project hired,
 // newest first, including a hire that was later dismissed.
-func ReviewableVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]ReviewVersion, error) {
+func ReviewableVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID objectids.ListingID) ([]ReviewVersion, error) {
 	rows, err := db.Query(ctx, `
 SELECT DISTINCT v.version_id, v.name, v.published_at
 FROM elitea_marketplace.installs i
@@ -839,13 +845,13 @@ ORDER BY v.published_at DESC, v.version_id DESC`, projectID, listingID)
 	defer rows.Close()
 	out := []ReviewVersion{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var name string
 		var published time.Time
 		if err := rows.Scan(&id, &name, &published); err != nil {
 			return nil, err
 		}
-		out = append(out, ReviewVersion{ID: fmt.Sprint(id), Name: name})
+		out = append(out, ReviewVersion{ID: id.String(), Name: name})
 	}
 	return out, rows.Err()
 }

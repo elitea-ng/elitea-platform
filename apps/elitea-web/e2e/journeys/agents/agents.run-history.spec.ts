@@ -33,7 +33,7 @@ function uniqueName(tag: string): string {
 }
 
 interface ConversationSummary {
-  readonly id: number | string;
+  readonly id: string;
   readonly name: string;
 }
 

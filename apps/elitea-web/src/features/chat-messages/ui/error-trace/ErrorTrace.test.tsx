@@ -33,6 +33,14 @@ describe('ErrorTrace', () => {
     expect(banner).toHaveTextContent('This run was refused because authorization failed.');
   });
 
+  it('says why a run that an upgrade ended stopped, and that it can be started again', () => {
+    renderWithTheme(<ErrorTrace error="The platform was upgraded while this run was open." failureCode="PLATFORM_UPGRADED" />);
+    const banner = screen.getByTestId('error-trace');
+    expect(banner).toHaveAttribute('data-outcome', 'upgraded');
+    expect(banner).toHaveTextContent('Run ended by an upgrade');
+    expect(banner).toHaveTextContent('Send your message again to start it again.');
+  });
+
   it('renders CANCELLED as a neutral stopped status', () => {
     renderWithTheme(<ErrorTrace error="Execution was cancelled." failureCode="CANCELLED" />);
     const banner = screen.getByTestId('error-trace');

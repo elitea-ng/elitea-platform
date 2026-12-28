@@ -10,7 +10,7 @@ import (
 func summaryRun(status string, headline *float64, cases int, targets ...*float64) Run {
 	run := Run{Status: status, HeadlineScore: headline}
 	for index := range cases {
-		run.Snapshot.Cases = append(run.Snapshot.Cases, SnapshotCase{ID: string(rune('1' + index))})
+		run.Snapshot.Cases = append(run.Snapshot.Cases, SnapshotCase{ID: oid(uint64(index + 1))})
 	}
 	for index, target := range targets {
 		run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: string(rune('a' + index)), Target: target})
@@ -31,9 +31,9 @@ func TestRunVerdict(t *testing.T) {
 		ok, failed = ResultStatusOK, ResultStatusError
 		human      = ResultStatusPendingHuman
 	)
-	bothMet := []ResultCell{summaryCell("1", "a", ok, &yes), summaryCell("2", "a", ok, &yes)}
-	oneMissed := []ResultCell{summaryCell("1", "a", ok, &yes), summaryCell("2", "a", ok, &no)}
-	oneError := []ResultCell{summaryCell("1", "a", ok, &yes), summaryCell("2", "a", failed, nil)}
+	bothMet := []ResultCell{summaryCell(oid(1), "a", ok, &yes), summaryCell(oid(2), "a", ok, &yes)}
+	oneMissed := []ResultCell{summaryCell(oid(1), "a", ok, &yes), summaryCell(oid(2), "a", ok, &no)}
+	oneError := []ResultCell{summaryCell(oid(1), "a", ok, &yes), summaryCell(oid(2), "a", failed, nil)}
 	limited := func(run Run) Run { run.LimitReached = LimitReachedTokens; return run }
 
 	for name, test := range map[string]struct {
@@ -51,21 +51,21 @@ func TestRunVerdict(t *testing.T) {
 			[]faults.Code{faults.EvaluationVerdictReasonScoreLow, faults.EvaluationVerdictReasonTargetsMissed}},
 		"an error":               {summaryRun(RunStatusFinished, score(90), 2, target), oneError, faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonCasesErrored}},
 		"a result never written": {summaryRun(RunStatusFinished, score(90), 2, target), bothMet[:1], faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonCasesUnscored}},
-		"a person must score": {summaryRun(RunStatusFinished, score(90), 2, target), []ResultCell{bothMet[0], summaryCell("2", "a", human, nil)},
+		"a person must score": {summaryRun(RunStatusFinished, score(90), 2, target), []ResultCell{bothMet[0], summaryCell(oid(2), "a", human, nil)},
 			faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonCasesUnscored}},
-		"a target never decided": {summaryRun(RunStatusFinished, score(90), 1, target), []ResultCell{summaryCell("1", "a", ok, nil)},
+		"a target never decided": {summaryRun(RunStatusFinished, score(90), 1, target), []ResultCell{summaryCell(oid(1), "a", ok, nil)},
 			faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonCasesUnscored}},
 		"stopped by a person, all scored": {summaryRun(RunStatusCancelled, score(90), 2, target), bothMet, faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonRunStopped}},
 		"ended with an error, all scored": {summaryRun(RunStatusErrored, score(90), 2, target), bothMet, faults.EvaluationVerdictWarning, []faults.Code{faults.EvaluationVerdictReasonRunFailed}},
 		"stopped at a limit": {limited(summaryRun(RunStatusFinished, score(90), 2, target)), bothMet[:1], faults.EvaluationVerdictWarning,
 			[]faults.Code{faults.EvaluationVerdictReasonLimitReached, faults.EvaluationVerdictReasonCasesUnscored}},
 		"a limit only reported": {limited(summaryRun(RunStatusFinished, score(90), 2, target)), bothMet, faults.EvaluationVerdictPassed, nil},
-		"nothing scored": {summaryRun(RunStatusFinished, nil, 1, target), []ResultCell{summaryCell("1", "a", failed, nil)}, faults.EvaluationVerdictNone,
+		"nothing scored": {summaryRun(RunStatusFinished, nil, 1, target), []ResultCell{summaryCell(oid(1), "a", failed, nil)}, faults.EvaluationVerdictNone,
 			[]faults.Code{faults.EvaluationVerdictReasonNoScore, faults.EvaluationVerdictReasonCasesErrored}},
 		"still running": {summaryRun(RunStatusRunning, score(90), 2, target), bothMet, faults.EvaluationVerdictNone, []faults.Code{faults.EvaluationVerdictReasonNotFinished}},
-		"no target at all": {summaryRun(RunStatusFinished, score(90), 1, nil), []ResultCell{summaryCell("1", "a", ok, nil)},
+		"no target at all": {summaryRun(RunStatusFinished, score(90), 1, nil), []ResultCell{summaryCell(oid(1), "a", ok, nil)},
 			faults.EvaluationVerdictPassed, []faults.Code{faults.EvaluationVerdictReasonNoTargets}},
-		"no target and below 50": {summaryRun(RunStatusFinished, score(10), 1, nil), []ResultCell{summaryCell("1", "a", ok, nil)},
+		"no target and below 50": {summaryRun(RunStatusFinished, score(10), 1, nil), []ResultCell{summaryCell(oid(1), "a", ok, nil)},
 			faults.EvaluationVerdictFailed, []faults.Code{faults.EvaluationVerdictReasonScoreLow, faults.EvaluationVerdictReasonNoTargets}},
 		"a snapshot with no case": {summaryRun(RunStatusFinished, score(90), 0, target), nil, faults.EvaluationVerdictNone,
 			[]faults.Code{faults.EvaluationVerdictReasonNoScore}},
@@ -92,12 +92,12 @@ func TestRunCountsPutEachCaseInOneGroup(t *testing.T) {
 	run := summaryRun(RunStatusFinished, &headline, 5, &target, &target, nil)
 	got := SummarizeRun(run, []ResultCell{
 		// All met; the dimension without a target does not count against it.
-		summaryCell("1", "a", ResultStatusOK, &yes), summaryCell("1", "b", ResultStatusOK, &yes), summaryCell("1", "c", ResultStatusOK, nil),
+		summaryCell(oid(1), "a", ResultStatusOK, &yes), summaryCell(oid(1), "b", ResultStatusOK, &yes), summaryCell(oid(1), "c", ResultStatusOK, nil),
 		// Missed wins over the error of the same case.
-		summaryCell("2", "a", ResultStatusOK, &no), summaryCell("2", "b", ResultStatusError, nil), summaryCell("2", "c", ResultStatusOK, nil),
-		summaryCell("3", "a", ResultStatusOK, &no), summaryCell("3", "b", ResultStatusOK, &yes), summaryCell("3", "c", ResultStatusOK, nil),
-		summaryCell("4", "a", ResultStatusOK, &yes), summaryCell("4", "b", ResultStatusError, nil),
-		summaryCell("5", "a", ResultStatusOK, &yes), summaryCell("5", "b", ResultStatusSkipped, nil), summaryCell("5", "c", ResultStatusOK, nil),
+		summaryCell(oid(2), "a", ResultStatusOK, &no), summaryCell(oid(2), "b", ResultStatusError, nil), summaryCell(oid(2), "c", ResultStatusOK, nil),
+		summaryCell(oid(3), "a", ResultStatusOK, &no), summaryCell(oid(3), "b", ResultStatusOK, &yes), summaryCell(oid(3), "c", ResultStatusOK, nil),
+		summaryCell(oid(4), "a", ResultStatusOK, &yes), summaryCell(oid(4), "b", ResultStatusError, nil),
+		summaryCell(oid(5), "a", ResultStatusOK, &yes), summaryCell(oid(5), "b", ResultStatusSkipped, nil), summaryCell(oid(5), "c", ResultStatusOK, nil),
 	})
 	got.Reasons = nil
 	want := RunSummary{Verdict: faults.EvaluationVerdictWarning, Cases: 5, MetAllTargets: 1, Missed: 2, Errors: 1, Unscored: 1, Targets: 2, TargetsMissed: 1}

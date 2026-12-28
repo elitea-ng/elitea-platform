@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -28,7 +28,7 @@ import (
 func TestBreakGlassEndStopsTheElevatedSession(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	elevation := startTestElevation(t, pool)
-	id := strconv.FormatInt(elevation.UserID, 10)
+	id := elevation.UserID.String()
 	principal := auth.User{ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: elevation.BrowserSessionRef}
 	resolver := legacyrbac.NewPostgresResolver(pool)
@@ -74,7 +74,7 @@ func TestBreakGlassEndStopsTheElevatedSession(t *testing.T) {
 func TestBreakGlassEndAllSignsOutASealedSession(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	ctx := t.Context()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Sealed') RETURNING id`,
 		"sealed-"+uuid.NewString()+"@autotest.local").Scan(&userID); err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 	} {
 		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, permission)(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/admin/gated", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/console/gated", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 		recorder := httptest.NewRecorder()
 		gate.ServeHTTP(recorder, request)

@@ -61,7 +61,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -176,11 +175,11 @@ func (r *Resolver) WorkerEgressPolicy(ctx context.Context, command *runtimev1.Wo
 		}
 		return &runtimev1.WorkerEgressPolicyV1{Mode: runtimev1.WorkerEgressModeV1_WORKER_EGRESS_MODE_V1_OPEN, PrivateAllow: private}, nil
 	}
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !ok {
 		return nil, refuse("The run names no project, so its worker egress allowlist cannot be assembled.")
 	}
-	project, err := r.project.WorkerEgressProjectEntries(ctx, objectids.ProjectIDFromInt64(projectID))
+	project, err := r.project.WorkerEgressProjectEntries(ctx, projectID)
 	if errors.Is(err, ErrProjectSettingCorrupt) {
 		return nil, refuse("The project's worker egress setting cannot be read. %s", projectFixer)
 	}

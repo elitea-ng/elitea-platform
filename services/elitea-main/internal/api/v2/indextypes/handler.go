@@ -7,7 +7,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
-	"strconv"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -20,7 +19,7 @@ const (
 	CurrentIndexTypesPermission = "models.applications.index_types.details"
 )
 
-const currentIndexTypesRoutePath = "/api/v2/elitea_core/index_types/prompt_lib/{projectID:[0-9]+}"
+const currentIndexTypesRoutePath = "/api/v2/elitea_core/index_types/prompt_lib/{projectID}"
 
 var ErrInvalidCurrentIndexTypesRoute = errors.New("invalid current index-types route dependencies")
 
@@ -217,7 +216,7 @@ func (handler *currentIndexTypesHandler) get(
 		return
 	}
 
-	result, err := handler.reader.GetCurrentIndexTypes(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
+	result, err := handler.reader.GetCurrentIndexTypes(request.Context(), projectID)
 	if err != nil {
 		writeCurrentIndexTypesFailure(writer)
 		return
@@ -233,20 +232,14 @@ func currentIndexTypesProjectID(request *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(int64(projectID), 10), true
+	return projectID.String(), true
 }
 
-func currentIndexTypesID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0
+// currentIndexTypesID reads the project GUID of the address. A number, upper
+// case text and the nil GUID are not a project: the permission check answers
+// them as it answers a GUID nobody holds.
+func currentIndexTypesID(value string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func writeCurrentIndexTypesFailure(writer http.ResponseWriter) {

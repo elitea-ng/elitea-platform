@@ -41,7 +41,7 @@ interface SwarmChildMeta {
 
 /** `entities/message`'s `MessageItemWire` is deliberately narrow (only what its own normalizers read: `id`/`item_details.content`) — the swarm-child text extraction below additionally needs `item_type` (baseline: `item.item_type === 'text_message'`), which is real API-response shape, not invented. */
 interface ConversationMessageItemWire {
-  readonly id: number;
+  readonly id: string;
   readonly item_type?: string;
   readonly item_details?: { readonly content?: string };
 }
@@ -71,10 +71,10 @@ type MessageGroupWithSwarmMeta = Omit<MessageGroupWire, 'message_items'> & {
 };
 
 function isUserMessage(
-  authorParticipantId: string | number | undefined,
-  sentToId: string | number | undefined,
-  userIds: readonly (string | number | undefined)[],
-  replyToId: string | number | undefined,
+  authorParticipantId: string | undefined,
+  sentToId: string | undefined,
+  userIds: readonly (string | undefined)[],
+  replyToId: string | undefined,
   sentTo: unknown,
 ): boolean {
   return (
@@ -96,7 +96,7 @@ function buildSwarmChildAction(child: MessageGroupWithSwarmMeta): ToolAction {
   const agentName = child.meta?.child_agent_name ?? 'Child Agent';
 
   return {
-    id: child.uuid,
+    id: child.id,
     name: agentName,
     type: TOOL_ACTION_TYPES.SwarmChild,
     status: ToolActionStatus.complete,
@@ -135,7 +135,7 @@ function convertMessagesToChatHistory(
   }
 
   return parentMessages.map((messageGroup) => {
-    const { author_participant_id, sent_to_id, reply_to_id, sent_to, uuid } = messageGroup;
+    const { author_participant_id, sent_to_id, reply_to_id, sent_to, id } = messageGroup;
     const isUser = isUserMessage(author_participant_id, sent_to_id, userIds, reply_to_id, sent_to);
 
     if (isUser) {
@@ -144,7 +144,7 @@ function convertMessagesToChatHistory(
 
     const aiMessage: AssistantMessage = normaliseAssistantMessage(messageGroup, sortedMessages, participants);
 
-    const childMessages = childMessagesByParent.get(uuid) ?? [];
+    const childMessages = childMessagesByParent.get(id) ?? [];
     if (childMessages.length > 0) {
       const swarmChildActions = childMessages.map(buildSwarmChildAction);
       return { ...aiMessage, toolActions: [...swarmChildActions, ...(aiMessage.toolActions ?? [])] };

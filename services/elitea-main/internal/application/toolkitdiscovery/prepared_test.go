@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -12,7 +13,7 @@ import (
 
 func TestPreparedDiscoveryTypeRequiresExactAdmittedIdentityAndIntegrity(t *testing.T) {
 	bundleDigest := bytes.Repeat([]byte{3}, 32)
-	expected := PreparedIdentity{CommandID: "cmd", ExecutionID: "execution", Generation: 1, TenantID: "tenant", ResourceProjectID: "7", ProjectionProjectID: "8", InputBundleID: "bundle", InputBundleDigest: bundleDigest, SettingsEntryID: "settings"}
+	expected := PreparedIdentity{CommandID: "cmd", ExecutionID: "execution", Generation: 1, TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(8).String(), InputBundleID: "bundle", InputBundleDigest: bundleDigest, SettingsEntryID: "settings"}
 	command := &runtimev1.WorkerCommandV1{CommandId: expected.CommandID, ExecutionId: expected.ExecutionID, Generation: expected.Generation, TenantId: expected.TenantID,
 		ResourceProjectId: expected.ResourceProjectID, ProjectionProjectId: expected.ProjectionProjectID, CapabilityId: "toolkit.available_tools.v1",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: expected.InputBundleID, Digest: &runtimev1.DigestV1{Algorithm: runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256, Value: bundleDigest}},

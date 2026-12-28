@@ -17,7 +17,7 @@ function baseParams(overrides: Partial<UseApplicationChatMessagingParams> = {}):
     projectId: 'proj-1',
     source: 'agent',
     adapter: {
-      createConversation: vi.fn().mockResolvedValue({ data: { id: 99, uuid: 'uuid-99', participants: [applicationParticipant] } }),
+      createConversation: vi.fn().mockResolvedValue({ data: { id: 'uuid-99', participants: [applicationParticipant] } }),
       deleteMessage: vi.fn().mockResolvedValue({}),
       deleteAllMessages: vi.fn().mockResolvedValue({}),
       stopChatTask: vi.fn().mockResolvedValue(undefined),
@@ -65,8 +65,7 @@ describe('useApplicationChatMessaging — createConversationOnFirstMessage', () 
     const r = response as Awaited<ReturnType<typeof result.current.onSend>>;
 
     expect(r.createdConversation).toMatchObject({
-      id: 99,
-      uuid: 'uuid-99',
+      id: 'uuid-99',
       chat_history: [],
       isApplicationChat: true,
       participants: [applicationParticipant],
@@ -114,7 +113,7 @@ describe('useApplicationChatMessaging — createConversationOnFirstMessage', () 
   it('falls back to applicationParticipant (and does not call setActiveParticipant) when no application participant is present in the created conversation', async () => {
     const setActiveParticipant = vi.fn();
     const adapter = {
-      createConversation: vi.fn().mockResolvedValue({ data: { id: 5, uuid: 'uuid-5', participants: [{ id: '2', entityName: 'toolkit' as const }] } }),
+      createConversation: vi.fn().mockResolvedValue({ data: { id: 'uuid-5', participants: [{ id: '2', entityName: 'toolkit' as const }] } }),
       deleteMessage: vi.fn().mockResolvedValue({}),
       deleteAllMessages: vi.fn().mockResolvedValue({}),
       stopChatTask: vi.fn().mockResolvedValue(undefined),
@@ -134,7 +133,7 @@ describe('useApplicationChatMessaging — createConversationOnFirstMessage', () 
 
   it('defaults createdConversation.participants to [] when the adapter result has none', async () => {
     const adapter = {
-      createConversation: vi.fn().mockResolvedValue({ data: { id: 5, uuid: 'uuid-5' } }),
+      createConversation: vi.fn().mockResolvedValue({ data: { id: 'uuid-5' } }),
       deleteMessage: vi.fn().mockResolvedValue({}),
       deleteAllMessages: vi.fn().mockResolvedValue({}),
       stopChatTask: vi.fn().mockResolvedValue(undefined),
@@ -282,7 +281,7 @@ describe('useApplicationChatMessaging — createConversationOnFirstMessage', () 
 
   it('does not create a new conversation when needsConversationCreation is true but activeConversationId is already set', async () => {
     const adapter = baseParams().adapter;
-    const { result } = setup({ adapter, activeConversationId: 42 });
+    const { result } = setup({ adapter, activeConversationId: '00000042-0000-4000-8001-000000000000' });
 
     let response: Awaited<ReturnType<typeof result.current.onSend>> | undefined;
     await act(async () => {
@@ -296,7 +295,7 @@ describe('useApplicationChatMessaging — createConversationOnFirstMessage', () 
 
 describe('useApplicationChatMessaging — sendToExistingConversation', () => {
   it('returns bare success (no updatedEventPayload) when eventPayload already has a model_name', async () => {
-    const { result } = setup({ activeConversationId: 1 });
+    const { result } = setup({ activeConversationId: '00000001-0000-4000-8001-000000000000' });
     let response: Awaited<ReturnType<typeof result.current.onSend>> | undefined;
     await act(async () => {
       response = await result.current.onSend({ eventPayload: { llm_settings: { model_name: 'gpt-4' } } });
@@ -306,7 +305,7 @@ describe('useApplicationChatMessaging — sendToExistingConversation', () => {
 
   it('fills in the llm_settings fallback when eventPayload is entirely undefined', async () => {
     const { result } = setup({
-      activeConversationId: 1,
+      activeConversationId: '00000001-0000-4000-8001-000000000000',
       applicationVersionDetails: { llm_settings: { model_name: 'fallback-model' } },
     });
     let response: Awaited<ReturnType<typeof result.current.onSend>> | undefined;
@@ -320,7 +319,7 @@ describe('useApplicationChatMessaging — sendToExistingConversation', () => {
 
   it('keeps an existing llm_settings object as-is when it has no model_name key (still truthy, so no fallback)', async () => {
     const { result } = setup({
-      activeConversationId: 1,
+      activeConversationId: '00000001-0000-4000-8001-000000000000',
       applicationVersionDetails: { llm_settings: { model_name: 'should-not-be-used' } },
     });
     let response: Awaited<ReturnType<typeof result.current.onSend>> | undefined;

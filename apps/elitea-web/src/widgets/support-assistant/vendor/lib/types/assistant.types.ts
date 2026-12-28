@@ -2,11 +2,11 @@
 export type TSupportAssistantContext = {
   assistant_name?: string;
   assistant_version?: string;
-  project_id?: string | number;
+  project_id?: string;
   project_name?: string;
   current_page?: string;
   current_entity_type?: string;
-  current_entity_id?: string | number;
+  current_entity_id?: string;
   current_entity_name?: string;
   selected_provider?: string;
   selected_model?: string;
@@ -31,10 +31,10 @@ export type TAssistantConfig = {
   title?: string | undefined;
   welcome_message?: string | undefined;
   placeholder?: string | undefined;
-  support_project_id?: number | undefined;
+  support_project_id?: string | undefined;
   user?:
     | {
-        id?: number | undefined;
+        id?: string | undefined;
         name?: string | undefined;
         avatar?: string | undefined;
       }

@@ -17,6 +17,7 @@ use elitea_inventory_engine::store::{self, GraphKey};
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -145,7 +146,11 @@ async fn the_hash_is_stored_with_the_vector_and_not_without_one() {
     let Some(pool) = common::database("embed_hash").await else {
         return;
     };
-    let key = GraphKey::new(1, 1).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(1),
+    )
+    .expect("key");
     let (client, _) = client("embed-model").await;
     let mut graph = graph();
     graph.add_entity("c", "Gamma", "module", None, None);

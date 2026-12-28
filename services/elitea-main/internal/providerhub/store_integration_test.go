@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhub"
 )
 
@@ -68,7 +69,39 @@ func admissionPool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
+	retypeProjectIDs(t, pool)
 	return pool
+}
+
+// retypeProjectIDs makes the project ids of the plane GUIDs, as the switch
+// leaves them (migrations/id_columns.json: provider_hub.*.project_id moves).
+// The tables are empty here, so the retype loses nothing. The test applies a
+// chosen part of the history (0107, then 0109 or not), so it cannot use the
+// converted template.
+func retypeProjectIDs(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+DO $$
+DECLARE c record; f record;
+BEGIN
+  CREATE TEMP TABLE saved_fks ON COMMIT DROP AS
+    SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
+      FROM pg_constraint
+     WHERE contype = 'f' AND connamespace = 'provider_hub'::regnamespace;
+  FOR f IN SELECT * FROM saved_fks LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', f.tbl, f.conname);
+  END LOOP;
+  FOR c IN SELECT table_name FROM information_schema.columns
+            WHERE table_schema = 'provider_hub' AND column_name = 'project_id' AND data_type = 'bigint'
+  LOOP
+    EXECUTE format('ALTER TABLE provider_hub.%I ALTER COLUMN project_id TYPE uuid USING NULL', c.table_name);
+  END LOOP;
+  FOR f IN SELECT * FROM saved_fks LOOP
+    EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', f.tbl, f.conname, f.def);
+  END LOOP;
+END $$`); err != nil {
+		t.Fatalf("retype the project ids: %v", err)
+	}
 }
 
 // The facades reach their providers over gRPC, and the registrar records the
@@ -80,16 +113,16 @@ func TestRegisterAdmitsTheGRPCListenerOriginAndStillRefusesAPath(t *testing.T) {
 	pool := admissionPool(t)
 	ctx := context.Background()
 	manifest := []byte(`{"name": "wikis", "provided_toolkits": []}`)
-	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 1, ProviderID: "wikis", Origin: "grpcs://elitea-deepwiki:9443", Manifest: manifest, Actor: "facade:deepwiki"}); err != nil {
+	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "wikis", Origin: "grpcs://elitea-deepwiki:9443", Manifest: manifest, Actor: "facade:deepwiki"}); err != nil {
 		t.Fatalf("a grpcs origin was refused: %v", err)
 	}
 	var origin string
-	_ = pool.QueryRow(ctx, `SELECT origin FROM provider_hub.provider_origin_registration WHERE project_id = 1 AND provider_id = 'wikis'`).Scan(&origin)
+	_ = pool.QueryRow(ctx, `SELECT origin FROM provider_hub.provider_origin_registration WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`).Scan(&origin)
 	if origin != "grpcs://elitea-deepwiki:9443" {
 		t.Fatalf("origin = %q", origin)
 	}
 	for _, refused := range []string{"grpcs://elitea-deepwiki:9443/elitea.subapp.v1.ProviderService", "grpc://elitea-deepwiki:9443", "tcp://elitea-deepwiki:9443"} {
-		if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 2, ProviderID: "wikis", Origin: refused, Manifest: manifest, Actor: "facade:deepwiki"}); err == nil {
+		if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(2), ProviderID: "wikis", Origin: refused, Manifest: manifest, Actor: "facade:deepwiki"}); err == nil {
 			t.Fatalf("origin %q was admitted", refused)
 		}
 	}
@@ -113,7 +146,7 @@ func TestRegisterFilesOriginManifestAndAnInactiveRevisionOnce(t *testing.T) {
 	pool := admissionPool(t)
 	ctx := context.Background()
 	manifest := []byte(`{"name": "deepwiki", "provided_toolkits": []}`)
-	first, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 1, ProviderID: "deepwiki", Origin: "https://elitea-deepwiki-svc:8443", Manifest: manifest, Actor: "facade:deepwiki"})
+	first, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: "https://elitea-deepwiki-svc:8443", Manifest: manifest, Actor: "facade:deepwiki"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +158,7 @@ func TestRegisterFilesOriginManifestAndAnInactiveRevisionOnce(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	// The same bytes again: one manifest row, one revision row, a refreshed
 	// origin — and a corrected origin lands without a new manifest.
-	second, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 1, ProviderID: "deepwiki", Origin: "https://elitea-deepwiki-svc:9443", Manifest: manifest, Actor: "operator@autotest.local"})
+	second, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: "https://elitea-deepwiki-svc:9443", Manifest: manifest, Actor: "operator@autotest.local"})
 	if err != nil || second.RevisionID != first.RevisionID {
 		t.Fatalf("%+v %v", second, err)
 	}
@@ -140,12 +173,12 @@ func TestRegisterFilesOriginManifestAndAnInactiveRevisionOnce(t *testing.T) {
 	var origin, registeredBy string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_published_manifest`).Scan(&manifests)
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_admitted_revision`).Scan(&revisions)
-	_ = pool.QueryRow(ctx, `SELECT origin, registered_by FROM provider_hub.provider_origin_registration WHERE project_id = 1 AND provider_id = 'deepwiki'`).Scan(&origin, &registeredBy)
+	_ = pool.QueryRow(ctx, `SELECT origin, registered_by FROM provider_hub.provider_origin_registration WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'deepwiki'`).Scan(&origin, &registeredBy)
 	if manifests != 1 || revisions != 1 || origin != "https://elitea-deepwiki-svc:9443" || registeredBy != "operator@autotest.local" {
 		t.Fatalf("manifests=%d revisions=%d origin=%s by=%s", manifests, revisions, origin, registeredBy)
 	}
 	// A changed manifest is a second manifest and a second revision.
-	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 1, ProviderID: "deepwiki", Origin: origin, Manifest: []byte(`{"name": "deepwiki", "provided_toolkits": [{"name": "Wikis"}]}`), Actor: "facade:deepwiki"}); err != nil {
+	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: origin, Manifest: []byte(`{"name": "deepwiki", "provided_toolkits": [{"name": "Wikis"}]}`), Actor: "facade:deepwiki"}); err != nil {
 		t.Fatal(err)
 	}
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_published_manifest`).Scan(&manifests)
@@ -162,17 +195,17 @@ func TestLatestAdmissionIsWhatTheRequestPathObeys(t *testing.T) {
 	// Nobody registered: not found, and NOT an error. The gate reads this as
 	// "allow", so conflating it with a failure would refuse every request in
 	// the seconds between a boot and its first registration.
-	if _, found, err := providerhub.LatestAdmission(ctx, pool, 1, "wikis"); found || err != nil {
+	if _, found, err := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis"); found || err != nil {
 		t.Fatalf("an unregistered provider: found=%v err=%v", found, err)
 	}
 
 	first := []byte(`{"name": "wikis", "provided_toolkits": []}`)
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 1, ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
 		Manifest: first, Actor: "facade:deepwiki"}); err != nil {
 		t.Fatal(err)
 	}
-	latest, found, err := providerhub.LatestAdmission(ctx, pool, 1, "wikis")
+	latest, found, err := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis")
 	if err != nil || !found {
 		t.Fatalf("found=%v err=%v", found, err)
 	}
@@ -186,11 +219,11 @@ func TestLatestAdmissionIsWhatTheRequestPathObeys(t *testing.T) {
 	// here. Both are read on every invoke, so a leak either way would admit
 	// or refuse the wrong provider.
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 2, ProviderID: "wikis", Origin: "https://elsewhere:8080",
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ProviderID: "wikis", Origin: "https://elsewhere:8080",
 		Manifest: []byte(`{"name": "wikis", "other": true}`), Actor: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, _ := providerhub.LatestAdmission(ctx, pool, 1, "inventory"); found {
+	if _, found, _ := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "inventory"); found {
 		t.Fatal("a provider nobody registered under project 1 was found")
 	}
 
@@ -199,15 +232,15 @@ func TestLatestAdmissionIsWhatTheRequestPathObeys(t *testing.T) {
 UPDATE provider_hub.provider_admitted_revision
    SET status = 'revoked', reason = 'turned off for the incident',
        revoked_at = clock_timestamp(), revoked_by = 'operator@autotest.local'
- WHERE project_id = 1 AND provider_id = 'wikis'`); err != nil {
+ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`); err != nil {
 		t.Fatal(err)
 	}
-	latest, found, err = providerhub.LatestAdmission(ctx, pool, 1, "wikis")
+	latest, found, err = providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis")
 	if err != nil || !found || latest.Status != "revoked" || latest.Reason != "turned off for the incident" {
 		t.Fatalf("after a revoke: %+v found=%v err=%v", latest, found, err)
 	}
 	// Project 2 is untouched by project 1's revocation.
-	if other, _, _ := providerhub.LatestAdmission(ctx, pool, 2, "wikis"); other.Status != "inactive" {
+	if other, _, _ := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(2), "wikis"); other.Status != "inactive" {
 		t.Fatalf("project 2 read %q", other.Status)
 	}
 
@@ -217,11 +250,11 @@ UPDATE provider_hub.provider_admitted_revision
 	// `status`. The E2E journey's restore leg depends on exactly this.
 	second := []byte(`{"name": "wikis", "provided_toolkits": [{"name": "Wikis"}]}`)
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 1, ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
 		Manifest: second, Actor: "operator@autotest.local"}); err != nil {
 		t.Fatal(err)
 	}
-	latest, _, err = providerhub.LatestAdmission(ctx, pool, 1, "wikis")
+	latest, _, err = providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +263,7 @@ UPDATE provider_hub.provider_admitted_revision
 	}
 	var revisions int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_admitted_revision
-                             WHERE project_id = 1 AND provider_id = 'wikis'`).Scan(&revisions)
+                             WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`).Scan(&revisions)
 	if revisions != 2 {
 		t.Fatalf("%d revisions for project 1; the revoked one must survive as audit", revisions)
 	}
@@ -240,10 +273,10 @@ UPDATE provider_hub.provider_admitted_revision
 	// closed answer rather than to whichever row the planner returns.
 	if _, err := pool.Exec(ctx, `
 UPDATE provider_hub.provider_admitted_revision SET admitted_at = TIMESTAMPTZ '2026-01-01 00:00:00Z'
- WHERE project_id = 1 AND provider_id = 'wikis'`); err != nil {
+ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'wikis'`); err != nil {
 		t.Fatal(err)
 	}
-	if tied, _, _ := providerhub.LatestAdmission(ctx, pool, 1, "wikis"); tied.Status != "revoked" {
+	if tied, _, _ := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(1), "wikis"); tied.Status != "revoked" {
 		t.Fatalf("a tie resolved to %q, want the refusal", tied.Status)
 	}
 }
@@ -251,23 +284,23 @@ UPDATE provider_hub.provider_admitted_revision SET admitted_at = TIMESTAMPTZ '20
 func TestRecordHealthOverwritesTheProjectionAndNeedsARegistration(t *testing.T) {
 	pool := admissionPool(t)
 	ctx := context.Background()
-	if err := providerhub.RecordHealth(ctx, pool, 1, "ghost", true, "never registered"); err == nil {
+	if err := providerhub.RecordHealth(ctx, pool, objectids.ProjectIDFromTestNumber(1), "ghost", true, "never registered"); err == nil {
 		t.Fatal("a probe of an unregistered provider wrote a row")
 	}
-	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: 1, ProviderID: "deepwiki", Origin: "https://p", Manifest: []byte(`{"name":"deepwiki"}`), Actor: "t"}); err != nil {
+	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: "https://p", Manifest: []byte(`{"name":"deepwiki"}`), Actor: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := providerhub.RecordHealth(ctx, pool, 1, "deepwiki", false, "HTTP 503"); err != nil {
+	if err := providerhub.RecordHealth(ctx, pool, objectids.ProjectIDFromTestNumber(1), "deepwiki", false, "HTTP 503"); err != nil {
 		t.Fatal(err)
 	}
-	if err := providerhub.RecordHealth(ctx, pool, 1, "deepwiki", true, "health UP in 3ms"); err != nil {
+	if err := providerhub.RecordHealth(ctx, pool, objectids.ProjectIDFromTestNumber(1), "deepwiki", true, "health UP in 3ms"); err != nil {
 		t.Fatal(err)
 	}
 	var rows int
 	var healthy bool
 	var detail string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM provider_hub.provider_health_projection`).Scan(&rows)
-	_ = pool.QueryRow(ctx, `SELECT healthy, detail FROM provider_hub.provider_health_projection WHERE project_id = 1 AND provider_id = 'deepwiki'`).Scan(&healthy, &detail)
+	_ = pool.QueryRow(ctx, `SELECT healthy, detail FROM provider_hub.provider_health_projection WHERE project_id = '00000000-0000-0000-0000-000000000001' AND provider_id = 'deepwiki'`).Scan(&healthy, &detail)
 	if rows != 1 || !healthy || detail != "health UP in 3ms" {
 		t.Fatalf("rows=%d healthy=%v detail=%q", rows, healthy, detail)
 	}
@@ -286,7 +319,7 @@ func TestAnActiveRevisionOutranksALaterReFiledInactiveOne(t *testing.T) {
 	pool := overlayPool(t)
 	ctx := context.Background()
 	registrars := providerhub.Registration{
-		ProjectID: 7, ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
 		Manifest: []byte(`{"name": "wikis", "provided_toolkits": [], "from": "registrar"}`), Actor: "facade:deepwiki"}
 	if _, err := providerhub.Register(ctx, pool, registrars); err != nil {
 		t.Fatal(err)
@@ -294,13 +327,13 @@ func TestAnActiveRevisionOutranksALaterReFiledInactiveOne(t *testing.T) {
 	// An operator readmits a reviewed manifest (a different digest, so a
 	// different revision) and activates it.
 	readmitted, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 7, ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ProviderID: "wikis", Origin: "https://elitea-deepwiki:8080",
 		Manifest: []byte(`{"name": "wikis", "provided_toolkits": [], "from": "operator"}`), Actor: "admin"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := providerhub.Activate(ctx, pool, providerhub.ActivateRequest{
-		ProjectID: 7, ProviderID: "wikis", ExpectedDigest: readmitted.ManifestDigest,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ProviderID: "wikis", ExpectedDigest: readmitted.ManifestDigest,
 		Body: []byte(`{"egress_profile":"provider-only"}`), Reason: "reviewed", Actor: "admin"}); err != nil {
 		t.Fatalf("activate: %v", err)
 	}
@@ -308,7 +341,7 @@ func TestAnActiveRevisionOutranksALaterReFiledInactiveOne(t *testing.T) {
 	if _, err := providerhub.Register(ctx, pool, registrars); err != nil {
 		t.Fatal(err)
 	}
-	latest, found, err := providerhub.LatestAdmission(ctx, pool, 7, "wikis")
+	latest, found, err := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromTestNumber(7), "wikis")
 	if err != nil || !found {
 		t.Fatalf("found=%v err=%v", found, err)
 	}

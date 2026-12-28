@@ -50,7 +50,7 @@ export const credentialReferenceCreateGenerationMin = 0;
 
 export const CredentialReferenceCreate = zod
   .object({
-    project_id: zod.int().min(1),
+    project_id: zod.uuid(),
     provider_type: zod
       .string()
       .describe(

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Table describes one table whose bytea columns hold envelopes of one
@@ -31,6 +33,10 @@ type Table struct {
 	Live string
 	// Columns are the envelope columns. A NULL column is skipped.
 	Columns []string
+	// KeyIDColumn, when set, is a text column that repeats the kid of the
+	// envelope. A re-seal writes it with the envelope, so the two cannot
+	// disagree. A table that has it has exactly one envelope column.
+	KeyIDColumn string
 	// Fields are the SQL expressions AAD reads, selected in this order.
 	Fields []string
 	// AAD answers the additional data of one envelope column from the
@@ -49,6 +55,12 @@ func (t Table) Validate() error {
 		return fmt.Errorf("vaultseal: table %q is incomplete", t.Name)
 	}
 	names := append([]string{t.Relation, t.Key}, t.Columns...)
+	if t.KeyIDColumn != "" {
+		if len(t.Columns) != 1 {
+			return fmt.Errorf("vaultseal: table %q has a key id column and %d envelope columns, want one", t.Name, len(t.Columns))
+		}
+		names = append(names, t.KeyIDColumn)
+	}
 	for _, name := range names {
 		if !identifier.MatchString(name) {
 			return fmt.Errorf("vaultseal: table %q names %q, which is not an identifier", t.Name, name)
@@ -117,4 +129,27 @@ func Digest(fields []any, i int) ([32]byte, error) {
 	}
 	copy(out[:], v)
 	return out, nil
+}
+
+// IDField reads one field of a Table as the value of an id inside additional
+// data. A store builds its additional data once, from a reader, so the form
+// before the GUID switch (an integer) and the form after it (the GUID as text)
+// are the same layout and cannot drift.
+type IDField func(fields []any, i int) (any, error)
+
+// IntegerID reads field i as an integer id: the form before the switch.
+func IntegerID(fields []any, i int) (any, error) { return Int64(fields, i) }
+
+// GUIDText reads field i as a GUID in its lower-case hyphenated text form: the
+// form after the switch. Anything else is refused.
+func GUIDText(fields []any, i int) (any, error) {
+	text, err := String(fields, i)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(text)
+	if err != nil || id.String() != text {
+		return nil, fmt.Errorf("%w: field %d is not a GUID", ErrField, i)
+	}
+	return text, nil
 }

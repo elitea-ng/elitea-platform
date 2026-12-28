@@ -17,6 +17,7 @@ import { test, expect } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Journey 3: Session expiry → re-auth popup → retry
@@ -102,7 +103,7 @@ test('J3: session expiry triggers re-auth popup and retries original request', a
  * both personas (measured: the switcher's listbox renders a single option
  * for `member` and for `admin`), and elitea-main exposes no way to make a
  * second one — `services/elitea-main/internal/api/v2/projects/handler.go`
- * serves `GET /api/v2/projects/project/default/{id}` and nothing else; there
+ * serves `GET /api/v2/projects/project/default` and nothing else; there
  * is no create/delete project route to add a real `-shell` project with.
  * A switch journey against a one-item list asserts nothing, which is exactly
  * how the previous revision passed: it read `isVisible().catch(() => false)`,
@@ -115,7 +116,7 @@ test('J3: session expiry triggers re-auth popup and retries original request', a
  * `widgets/app-shell/lib/selectedProjectPersistence.ts`'s `el.project.*`
  * writes. If any of those regress, this test fails.
  */
-const SWITCH_TARGET_ID = '9901';
+const SWITCH_TARGET_ID = testGuid(9901);
 const SWITCH_TARGET_NAME = 'autotest_switch-shell';
 
 test('J7: project switch from the sidebar', async ({ page }) => {
@@ -132,7 +133,7 @@ test('J7: project switch from the sidebar', async ({ page }) => {
   // assertion still fails if the popper drops or duplicates an option, and no
   // longer fails because a sibling fixture exists.
   let serverProjectCount = -1;
-  await page.route('**/api/v2/projects/project/default/**', async (route) => {
+  await page.route('**/api/v2/projects/project/default*', async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as Array<Record<string, unknown>>;
     expect(Array.isArray(body), 'project list must be a bare array').toBe(true);
@@ -140,7 +141,7 @@ test('J7: project switch from the sidebar', async ({ page }) => {
     serverProjectCount = body.length;
     await route.fulfill({
       response,
-      json: [...body, { ...body[0], id: Number(SWITCH_TARGET_ID), name: SWITCH_TARGET_NAME }],
+      json: [...body, { ...body[0], id: SWITCH_TARGET_ID, name: SWITCH_TARGET_NAME }],
     });
   });
 

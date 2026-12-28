@@ -1,16 +1,16 @@
 package configurations
 
-// Platform default model — `/api/v2/admin/gateway/default_model` (#6826).
+// Platform default model — `/api/v2/console/gateway/default_model` (#6826).
 //
 // The value, its precedence against a project's own default, and what happens
 // when the model is removed are documented once, in
 // internal/application/configurations/platform_default_model.go. This file is
 // the HTTP surface only:
 //
-//	GET    /admin/gateway/default_model?section=llm   the stored value and the choices
-//	PUT    /admin/gateway/default_model?section=llm   {"model_name": "..."}
-//	DELETE /admin/gateway/default_model?section=llm   clear it
-//	GET    /admin/gateway/platform_models/{configID}/default_usage
+//	GET    /console/gateway/default_model?section=llm   the stored value and the choices
+//	PUT    /console/gateway/default_model?section=llm   {"model_name": "..."}
+//	DELETE /console/gateway/default_model?section=llm   clear it
+//	GET    /console/gateway/platform_models/{configID}/default_usage
 //
 // The last one is what the delete confirmation reads: how many projects name
 // the model as their default, and whether it is the platform default.
@@ -71,7 +71,7 @@ func (h *Handler) PlatformDefaultModelRoutes(gates CatalogueGates) chi.Router {
 	return r
 }
 
-// GetPlatformDefaultModel serves GET /admin/gateway/default_model.
+// GetPlatformDefaultModel serves GET /console/gateway/default_model.
 func (h *Handler) GetPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -85,7 +85,7 @@ func (h *Handler) GetPlatformDefaultModel(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, view)
 }
 
-// SetPlatformDefaultModel serves PUT /admin/gateway/default_model.
+// SetPlatformDefaultModel serves PUT /console/gateway/default_model.
 func (h *Handler) SetPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -107,7 +107,7 @@ func (h *Handler) SetPlatformDefaultModel(w http.ResponseWriter, r *http.Request
 	h.GetPlatformDefaultModel(w, r)
 }
 
-// ClearPlatformDefaultModel serves DELETE /admin/gateway/default_model.
+// ClearPlatformDefaultModel serves DELETE /console/gateway/default_model.
 func (h *Handler) ClearPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -121,17 +121,17 @@ func (h *Handler) ClearPlatformDefaultModel(w http.ResponseWriter, r *http.Reque
 }
 
 // GlobalModelDefaultUsage serves
-// GET /admin/gateway/platform_models/{configID}/default_usage.
+// GET /console/gateway/platform_models/{configID}/default_usage.
 func (h *Handler) GlobalModelDefaultUsage(w http.ResponseWriter, r *http.Request) {
 	if h.modelDefaults == nil {
 		writePlatformDefaultModelUnavailable(w)
 		return
 	}
-	if h.publicProjectID <= 0 {
+	if !h.publicProjectID.Valid() {
 		writePlatformDefaultModelUnavailable(w)
 		return
 	}
-	identity, found, err := h.lookupModelRow(r.Context(), h.publicProjectID, chi.URLParam(r, "configID"))
+	identity, found, err := h.lookupModelRow(r.Context(), h.publicProjectID, configurationPathID(r))
 	if err != nil {
 		writePlatformDefaultModelFailure(r.Context(), w, "read platform model failed", err)
 		return
@@ -166,17 +166,17 @@ func (h *Handler) releaseDeletedModelDefault(ctx context.Context, projectID stri
 		!configurationapp.IsSupportedCurrentModelSection(deleted.section) {
 		return
 	}
-	owner, err := objectids.ParseProjectID32(projectID)
-	if err != nil || owner <= 0 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return
 	}
-	if h.publicProjectID > 0 && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
+	if h.publicProjectID.Valid() && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
 		return
 	}
 	row := deleted.modelRow(owner)
 	// After a delete the row is gone, so no row is left out of the survivor
 	// check.
-	row.RowID = 0
+	row.RowID = objectids.ConfigurationID{}
 	// Detached from the request: the row is already gone, so a client that
 	// disconnects must not leave half of the release undone. Bounded, so a
 	// stuck vault cannot hold the handler.
@@ -243,7 +243,7 @@ func isPlatformModelDelete(ctx context.Context) bool {
 
 // deletedModelRow is what a configuration delete reports about its row.
 type deletedModelRow struct {
-	id      int32
+	id      objectids.ConfigurationID
 	section configurationapp.CurrentModelSection
 	// name is the value a stored default names: data.name for a model, and
 	// elitea_title for a vector storage row (repos/models.go reads the same).
@@ -251,7 +251,7 @@ type deletedModelRow struct {
 	shared bool
 }
 
-func deletedModelRowFrom(id int32, section, title, dataName string, shared bool) deletedModelRow {
+func deletedModelRowFrom(id objectids.ConfigurationID, section, title, dataName string, shared bool) deletedModelRow {
 	row := deletedModelRow{id: id, section: configurationapp.CurrentModelSection(section), name: dataName, shared: shared}
 	if row.section == configurationapp.CurrentModelSectionVectorStorage {
 		row.name = title
@@ -267,24 +267,24 @@ func (row deletedModelRow) modelRow(owner objectids.ProjectID) configurationapp.
 
 // lookupModelRow reads the identity of one configuration row. A test replaces
 // it through modelRowLookup.
-func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
+func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID objectids.ConfigurationID) (deletedModelRow, bool, error) {
+	if configID.IsZero() {
+		return deletedModelRow{}, false, nil
+	}
 	if h.modelRowLookup != nil {
-		return h.modelRowLookup(ctx, int(projectID.Int64()), configID)
+		return h.modelRowLookup(ctx, projectID, configID)
 	}
 	if h.pool == nil {
 		return deletedModelRow{}, false, errors.New("the configuration store is not available")
 	}
-	if configID == "" {
-		return deletedModelRow{}, false, nil
-	}
-	schema := tenantschema.QuoteIntOrInvalid(int64(projectID))
-	var id int32
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
+	var id objectids.ConfigurationID
 	var section, title, dataName string
 	var shared bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id, section, COALESCE(elitea_title, ''), COALESCE(data->>'name', ''), COALESCE(shared, false)
 		  FROM %s.configuration
-		 WHERE %s = $1`, schema, configurationIDColumn(configID)), configID,
+		 WHERE id = $1`, schema), configID,
 	).Scan(&id, &section, &title, &dataName, &shared)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return deletedModelRow{}, false, nil

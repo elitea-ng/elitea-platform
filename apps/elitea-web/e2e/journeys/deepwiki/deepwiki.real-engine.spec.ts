@@ -10,6 +10,7 @@ import {
   openAdvancedJson,
   replaceEditorText,
 } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /**
  * DWIKI-014 — the REAL analysis engine, end to end through the product
@@ -41,7 +42,7 @@ const REPOSITORY = process.env.E2E_REAL_ENGINE_REPOSITORY || 'kharkevich-enginee
 const BRANCH = process.env.E2E_REAL_ENGINE_BRANCH || 'main';
 const EXPECTED_COMMIT = (process.env.E2E_REAL_ENGINE_COMMIT || '').toLowerCase();
 // The anonymous repository toolkit `seed-deepwiki-public` writes.
-const CODE_TOOLKIT = Number(process.env.E2E_REAL_ENGINE_CODE_TOOLKIT || '9011');
+const CODE_TOOLKIT = process.env.E2E_REAL_ENGINE_CODE_TOOLKIT || testGuid(9011);
 // A real repository is minutes of clone, parse and embedding.
 const GENERATION_TIMEOUT = 30 * 60 * 1000;
 const TOOLKIT_PATH = `/app/deepwiki/${SEEDED.mutable.toolkitId}`;

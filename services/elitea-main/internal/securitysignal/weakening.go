@@ -243,7 +243,7 @@ type Route struct {
 	// route (security.signals.view for the default route); Recipients are
 	// named users. A route with neither has nobody to reach.
 	RecipientPermission string
-	Recipients          []int64
+	Recipients          []objectids.UserID
 	// Projects narrows the route to these projects; empty is every
 	// project and the platform partition, where floor types are written.
 	Projects []objectids.ProjectID

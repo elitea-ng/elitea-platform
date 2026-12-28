@@ -12,7 +12,7 @@ use elitea_inventory_engine::graph::{Citation, Graph};
 use elitea_inventory_engine::native::NativeRunner;
 use elitea_inventory_engine::runner::Runner;
 use elitea_inventory_engine::store::{GraphKey, sources};
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_platform_rpc::pb::internal_tool_service_server::InternalToolServiceServer;
 use elitea_platform_rpc::testing::FakeInternalTools;
 use serde_json::{Value, json};
@@ -68,7 +68,11 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
     let Some(pool) = common::database("investigate").await else {
         return;
     };
-    let key = GraphKey::new(7, 70).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(7),
+        ToolkitId::from_test_number(70),
+    )
+    .expect("key");
     let mut graph = Graph::new();
     let cite = Citation {
         file_path: "src/refund.py".to_owned(),
@@ -80,7 +84,7 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
         &pool,
         key,
         &sources::SourceStatus {
-            toolkit_id: "5".to_owned(),
+            toolkit_id: guid(5),
             toolkit_name: "repo".to_owned(),
             toolkit_type: "github".to_owned(),
             branch: Some("main".to_owned()),
@@ -93,7 +97,7 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
         key,
         &graph,
         &sources::Completion {
-            toolkit_id: "5",
+            toolkit_id: &guid(5),
             source_name: "repo",
             documents: &BTreeMap::new(),
             counts: sources::RunCounts::default(),
@@ -152,7 +156,7 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
     ));
 
     let arguments = json!({
-        "family": "inventory_search", "project_id": 7, "application_id": 70,
+        "family": "inventory_search", "project_id": guid(7), "application_id": guid(70),
         "params": {
             "question": "How are refunds handled?",
             "llm_model": "chat-model",
@@ -193,8 +197,8 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
 
     let platform = platform.calls();
     assert_eq!(platform.len(), 1);
-    assert_eq!(platform[0].project_id, ProjectId::from_i64(7));
-    assert_eq!(platform[0].scope, "5", "the toolkit id");
+    assert_eq!(platform[0].project_id, ProjectId::from_test_number(7));
+    assert_eq!(platform[0].scope, guid(5), "the toolkit id");
     assert_eq!(platform[0].bearer, "callback-bearer");
     assert_eq!(platform[0].name, "read_file");
     // Only the tool and its arguments travel (material.SourceToolGate):
@@ -272,4 +276,9 @@ async fn a_call_without_a_question_answers_the_python_refusal() {
         elitea_inventory_engine::investigate::missing_question(),
         r#"{"error": "Missing required parameter: question", "usage": "Provide a 'question' parameter with your investigation query"}"#
     );
+}
+
+/// The canonical GUID text of test number `n`.
+fn guid(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
 }

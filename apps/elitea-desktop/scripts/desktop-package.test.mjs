@@ -84,7 +84,7 @@ test('the Linux job: the pool, the shared action, the release names and the smok
   const wf = readFileSync(join(REPO, '.github/workflows/desktop-package.yml'), 'utf8');
   const action = readFileSync(join(REPO, '.github/actions/desktop-linux-package/action.yml'), 'utf8');
   const linux = wf.slice(wf.indexOf('\n  linux:'));
-  assert.match(linux, /runs-on: \$\{\{ \(vars\.ENG_RUNNER == 'on' && [^\n]*\) && 'eng-runner' \|\| 'ubuntu-latest' \}\}/);
+  assert.match(linux, /runs-on: \$\{\{ \(vars\.ENG_RUNNER == 'on' && [^\n]*\) && 'eng-runner' \|\| 'ubuntu-24\.04' \}\}/);
   assert.match(linux, /uses: \.\/\.github\/actions\/eng-runner-env\n\s+with:\n\s+rust: "true"/);
   assert.match(linux, /uses: \.\/\.github\/actions\/desktop-linux-package/);
   assert.doesNotMatch(linux.split('\n    steps:')[0], /^ {4}if:/m);

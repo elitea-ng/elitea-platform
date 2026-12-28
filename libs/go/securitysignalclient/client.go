@@ -72,10 +72,10 @@ type Signal struct {
 	Disposition string
 	// OccurredAt is when it happened; zero means now.
 	OccurredAt time.Time
-	// ProjectID is the project of the reporter's own call, 0 for none.
+	// ProjectID is the project of the reporter's own call, the zero value for none.
 	ProjectID objectids.ProjectID
-	// ActorUserID is the person the signal is about, 0 for none.
-	ActorUserID int64
+	// ActorUserID is the person the signal is about, the zero value for none.
+	ActorUserID objectids.UserID
 	Labels      []string
 	// ClientKey is the client key (access.* types only).
 	ClientKey string
@@ -317,7 +317,7 @@ func (c *Client) toProto(s Signal) *securityv1.ReportedSignalV1 {
 	}
 	msg := &securityv1.ReportedSignalV1{
 		EventId: s.EventID, Type: s.Type, Disposition: s.Disposition,
-		OccurredAtUnixMs: s.OccurredAt.UnixMilli(), ProjectId: s.ProjectID.Int64(), ActorUserId: s.ActorUserID,
+		OccurredAtUnixMs: s.OccurredAt.UnixMilli(), ProjectId: optionalProject(s.ProjectID), ActorUserId: optionalUser(s.ActorUserID),
 		Labels: append([]string(nil), s.Labels...), ClientKey: s.ClientKey,
 	}
 	if s.Count > 1 {
@@ -343,4 +343,21 @@ func newEventID() string {
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b[:])
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+}
+
+// optionalUser is the canonical text of a person, or empty text for none.
+func optionalUser(id objectids.UserID) string {
+	if id.IsZero() {
+		return ""
+	}
+	return id.String()
+}
+
+// optionalProject is the canonical text of a project, or empty text for none:
+// the platform partition.
+func optionalProject(id objectids.ProjectID) string {
+	if id.IsZero() {
+		return ""
+	}
+	return id.String()
 }

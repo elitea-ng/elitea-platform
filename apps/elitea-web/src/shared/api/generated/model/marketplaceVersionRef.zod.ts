@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplaceVersionRef = zod
   .object({
-    id: zod.string().describe("The catalogue version id."),
+    id: zod.uuid().describe("The catalogue version id."),
     name: zod.string(),
     published_at: zod.iso.datetime({ offset: true }),
   })

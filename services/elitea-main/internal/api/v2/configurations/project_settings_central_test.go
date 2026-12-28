@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -37,12 +38,12 @@ func (s settingsCaller) ResolvePermissions(
 	_ context.Context, _ auth.User, mode string, _ string,
 ) (auth.PermissionResolution, error) {
 	if mode == auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(s.central)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(s.central)}, nil
 	}
 	if len(s.member) == 0 {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(s.member)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(s.member)}, nil
 }
 
 func projectAdministrator(t *testing.T) settingsCaller {
@@ -97,8 +98,8 @@ func settingsDo(t *testing.T, router http.Handler, method, path string, body any
 }
 
 var (
-	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%d", globalScopeProject)
-	settingsRowFmt = "/api/v2/configurations/configuration/%d/%d"
+	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%s", globalScopeProject.String())
+	settingsRowFmt = "/api/v2/configurations/configuration/%s/%s"
 )
 
 func cloudExecutorBody(enabled bool) map[string]any {
@@ -176,8 +177,8 @@ func TestTheOverrideNeedsATypeAndAnAllowlistedRoute(t *testing.T) {
 	router, _ := settingsRouter(closedPool(t), projectAdministrator(t))
 	for _, path := range []string{
 		settingsList,
-		fmt.Sprintf("/api/v2/configurations/models/%d", globalScopeProject),
-		fmt.Sprintf("/api/v2/configurations/types/%d", globalScopeProject),
+		fmt.Sprintf("/api/v2/configurations/models/%s", globalScopeProject.String()),
+		fmt.Sprintf("/api/v2/configurations/types/%s", globalScopeProject.String()),
 	} {
 		if got := settingsDo(t, router, http.MethodGet, path, nil).Code; got != http.StatusForbidden {
 			t.Errorf("GET %s = %d, want 403", path, got)
@@ -221,7 +222,7 @@ func TestTheAllowlistNamesTheGuardedSettings(t *testing.T) {
 
 /* ── saves (a migrated database) ───────────────────────────────────────── */
 
-func createCloudExecutor(t *testing.T, router http.Handler) int {
+func createCloudExecutor(t *testing.T, router http.Handler) objectids.ConfigurationID {
 	t.Helper()
 	created := settingsDo(t, router, http.MethodPost, settingsList, cloudExecutorBody(false))
 	if created.Code != http.StatusCreated && created.Code != http.StatusOK {
@@ -231,11 +232,11 @@ func createCloudExecutor(t *testing.T, router http.Handler) int {
 	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	id, ok := body["id"].(float64)
+	id, ok := parseConfigurationID(body["id"])
 	if !ok {
 		t.Fatalf("the create answered no id: %s", created.Body.String())
 	}
-	return int(id)
+	return id
 }
 
 // The project administrator changes a guarded setting of a project it is not
@@ -258,19 +259,19 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	}
 	var enabled bool
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT (data->>'enabled')::boolean FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).
+		`SELECT (data->>'enabled')::boolean FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).
 		Scan(&enabled); err != nil {
 		t.Fatal(err)
 	}
 	if !enabled {
 		t.Fatal("the update did not land")
 	}
-	var author *int64
+	var author *objectids.UserID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT author_id FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).Scan(&author); err != nil {
+		`SELECT author_id FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&author); err != nil {
 		t.Fatal(err)
 	}
-	if author == nil || *author != 1 {
+	if author == nil || *author != objectids.UserIDFromTestNumber(1) {
 		t.Fatalf("the central create's author is %v, want the resolved user 1", author)
 	}
 
@@ -284,7 +285,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	}
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT type FROM p_%d.configuration WHERE id = $1`, globalScopeProject), id).Scan(&stored); err != nil {
+		`SELECT type FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if stored != "cloud_executor" {

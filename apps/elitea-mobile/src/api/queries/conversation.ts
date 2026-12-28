@@ -7,19 +7,16 @@ import { queryKeys } from '@/api/queries/keys';
 import { rememberConversation } from '@/sync/appSync';
 import { useDeviceCopy } from '@/api/queries/deviceCopy';
 import { offlineConversation, readWithFallback } from '@/sync/offlineReads';
-import type { ObjectId } from '@/api/ids';
+import { isObjectId, requireId, type ObjectId } from '@/api/ids';
 
 export type ConversationDetail = components['schemas']['ConversationDetail'];
 
 /** How many of the latest message groups the thread loads. */
 export const THREAD_MESSAGES_LIMIT = 50;
 
-/** A conversation id from a route: a positive integer id or a uuid. */
+/** A conversation id from a route: a GUID. An old number is not one, so its link finds nothing. */
 export function isConversationRef(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    (/^[1-9]\d{0,15}$/.test(value) || /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value))
-  );
+  return isObjectId(value);
 }
 
 /**
@@ -41,7 +38,7 @@ export async function fetchConversation(
       const read = await unwrap(
         client.GET('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {
           params: {
-            path: { project_id: String(projectId), conversation_id: conversationRef },
+            path: { project_id: projectId, conversation_id: conversationRef },
             query: { messages_limit: THREAD_MESSAGES_LIMIT, sort_order: 'desc' },
           },
           signal: deadline,
@@ -97,14 +94,14 @@ export function useConversation(projectId: ObjectId | null, conversationRef: str
   const enabled = projectId !== null && isConversationRef(conversationRef);
   // The saved copy shows at once while the workspace is asked (DEF-R5). A
   // shallow copy, so it is not flagged as an offline answer.
-  const saved = useDeviceCopy(queryKeys.conversation(projectId ?? 0, conversationRef), enabled, () =>
-    offlineConversation(projectId as number, conversationRef),
+  const saved = useDeviceCopy(queryKeys.conversation(projectId, conversationRef), enabled, () =>
+    offlineConversation(requireId(projectId), conversationRef),
   );
   return useQuery({
-    queryKey: queryKeys.conversation(projectId ?? 0, conversationRef),
+    queryKey: queryKeys.conversation(projectId, conversationRef),
     enabled,
     placeholderData: saved === null ? undefined : { ...saved },
-    queryFn: ({ signal }) => fetchConversation(projectId as number, conversationRef, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchConversation(requireId(projectId), conversationRef, sessionApiClient(), signal),
     refetchInterval: (query) => (poll ? conversationPollInterval(query.state.data) : false),
   });
 }

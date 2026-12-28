@@ -56,12 +56,13 @@ service PlatformOperations {
 }
 
 message DeleteProjectRequest {
-  // The platform project id; a positive integer.
-  int32 project_id = 1;
+  // The platform project id.
+  string project_id = 2;
+  reserved 1;
 }
 
 message DeleteProjectResponse {
-  int32 project_id = 1;
+  string project_id = 11;
   // What was removed from each wiki that had an index, in deletion order.
   repeated WikiDeletion wikis = 2;
   // Builds in progress (staged rows of generations that have not published)
@@ -74,7 +75,7 @@ message DeleteProjectResponse {
   repeated string errors = 5;
   // Inventory: the toolkits whose graph was deleted, and what the deletion
   // removed in all. Empty for an application that has no graphs.
-  repeated int64 graph_toolkit_ids = 6;
+  repeated string graph_toolkit_ids = 12;
   GraphDeletion graphs = 7;
   // True when something of the project was left alone: a toolkit's graph an
   // ingest holds (busy_toolkit_ids) or a build whose heartbeat is live
@@ -84,34 +85,38 @@ message DeleteProjectResponse {
   bool incomplete = 8;
   // Inventory: the toolkits whose graph was NOT deleted because an ingest
   // (or another write) holds it. Empty unless incomplete.
-  repeated int64 busy_toolkit_ids = 9;
+  repeated string busy_toolkit_ids = 13;
   // Inventory: what each deleted toolkit's graph held, in deletion order;
   // `graphs` is their sum.
   repeated ToolkitGraphDeletion toolkit_graphs = 10;
+  reserved 1, 6, 9;
 }
 
 // ToolkitGraphDeletion is what the deletion of one toolkit's Inventory graph
 // removed, within a project deletion.
 message ToolkitGraphDeletion {
-  int64 toolkit_id = 1;
+  string toolkit_id = 3;
   GraphDeletion removed = 2;
+  reserved 1;
 }
 
 message DeleteToolkitRequest {
-  // The platform project id; a positive integer.
-  int32 project_id = 1;
-  // The toolkit (application) id within the project; a positive integer.
-  int32 toolkit_id = 2;
+  // The platform project id.
+  string project_id = 3;
+  // The toolkit (application) id within the project.
+  string toolkit_id = 4;
+  reserved 1, 2;
 }
 
 message DeleteToolkitResponse {
-  int32 project_id = 1;
-  int32 toolkit_id = 2;
+  string project_id = 5;
+  string toolkit_id = 6;
   // True when anything of the toolkit went: its graph, or source state and
   // document versions a failed first ingestion left without a graph. False
   // only when there was nothing at all to delete.
   bool deleted = 3;
   GraphDeletion removed = 4;
+  reserved 1, 2;
 }
 
 // GraphDeletion is what the deletion of Inventory graphs removed.

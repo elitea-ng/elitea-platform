@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -143,17 +143,17 @@ func (k *Kernel) publicOrDeny(source Source, reason DecisionReason) Decision {
 }
 
 func validTokenPrincipal(principal auth.User) bool {
-	userID, userOK := positiveID(principal.UserID)
-	tokenID, tokenOK := positiveID(principal.TokenID)
-	compatibilityID, compatibilityOK := positiveID(principal.ID)
+	userID, userOK := objectids.Param[objectids.UserID](principal.UserID)
+	_, tokenOK := objectids.Param[objectids.TokenID](principal.TokenID)
+	compatibilityID, compatibilityOK := objectids.Param[objectids.UserID](principal.ID)
 	return principal.AuthType == "token" && userOK && tokenOK && compatibilityOK &&
-		userID == compatibilityID && tokenID > 0
+		userID == compatibilityID
 }
 
 func validBrowserAuthorization(authorization browserapp.Authorization) bool {
 	principal := authorization.Principal
-	userID, userOK := positiveID(principal.UserID)
-	compatibilityID, compatibilityOK := positiveID(principal.ID)
+	userID, userOK := objectids.Param[objectids.UserID](principal.UserID)
+	compatibilityID, compatibilityOK := objectids.Param[objectids.UserID](principal.ID)
 	if principal.AuthType != "session" || !userOK || !compatibilityOK ||
 		userID != compatibilityID || principal.TokenID != "" ||
 		browserflow.ValidateProvider(authorization.Provider) != nil {
@@ -171,11 +171,6 @@ func validBrowserAuthorization(authorization browserapp.Authorization) bool {
 		UserID:             &stateUserID,
 	}
 	return state.Validate() == nil
-}
-
-func positiveID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0
 }
 
 func emptyUser(user auth.User) bool {

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -32,8 +31,8 @@ type Repository interface {
 	GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error)
 	ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
-	SoftDeleteBucket(ctx context.Context, id int64) error
-	DeleteObjects(ctx context.Context, bucketID int64, keys []string) error
+	SoftDeleteBucket(ctx context.Context, id objectids.BucketID) error
+	DeleteObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error
 }
 
 // Bootstrapper creates and removes a project's system buckets. See
@@ -75,7 +74,7 @@ func (b *Bootstrapper) BootstrapProjectBuckets(ctx context.Context, projectID st
 	}
 	for _, name := range []string{bucketReports, bucketTasks} {
 		_, err := b.repo.CreateBucket(ctx, repos.NewBucketInput{
-			ProjectID:   objectids.ProjectIDFromInt64(id),
+			ProjectID:   id,
 			Name:        name,
 			DisplayName: name,
 			BucketType:  systemBucketType,
@@ -104,7 +103,7 @@ func (b *Bootstrapper) TeardownProjectBuckets(ctx context.Context, projectID str
 	if err != nil {
 		return err
 	}
-	buckets, err := b.repo.ListBucketsForTeardown(ctx, objectids.ProjectIDFromInt64(id))
+	buckets, err := b.repo.ListBucketsForTeardown(ctx, id)
 	if err != nil {
 		return fmt.Errorf("list project buckets: %w", err)
 	}
@@ -137,7 +136,7 @@ func (b *Bootstrapper) teardownBucket(ctx context.Context, projectID string, row
 // metadata cleanup that function is documented as deliberately deferring
 // (see S12's note on the same gap) — closing it here since this is new
 // code with no existing behavior to preserve.
-func (b *Bootstrapper) purgeObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID int64) error {
+func (b *Bootstrapper) purgeObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID objectids.BucketID) error {
 	var token string
 	for {
 		page, err := b.store.List(ctx, storage.ListQuery{Bucket: bucketRef, ContinuationToken: token})
@@ -185,19 +184,17 @@ func (b *Bootstrapper) purgeObjects(ctx context.Context, bucketRef storage.Objec
 
 // parseProjectID validates projectID against the same rule storage.NewBucketRef
 // enforces (delegated, not duplicated, so the two can never drift apart) and
-// returns its int64 form for the repository layer. Without this, a value
-// strconv.ParseInt alone would accept — a leading zero, a "+" sign, or a
-// 19-digit int64 — lets BootstrapProjectBuckets create real bucket rows
-// under a projectID string that TeardownProjectBuckets's storage.NewBucketRef
-// call then permanently rejects, since it always uses the original string,
-// never a canonicalized one.
-func parseProjectID(projectID string) (int64, error) {
+// returns its typed form for the repository layer. Without the second check, a
+// text the object store accepts but that is not the canonical GUID would let
+// BootstrapProjectBuckets create bucket rows under a project that
+// TeardownProjectBuckets then rejects.
+func parseProjectID(projectID string) (objectids.ProjectID, error) {
 	if _, err := storage.NewBucketRef(projectID, bucketReports); err != nil {
-		return 0, fmt.Errorf("invalid project id %q: %w", projectID, err)
+		return objectids.ProjectID{}, fmt.Errorf("invalid project id %q: %w", projectID, err)
 	}
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("invalid project id %q: %w", projectID, err)
+	id, err := objectids.ParseProjectID(projectID)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}, fmt.Errorf("invalid project id %q: not a project GUID", projectID)
 	}
 	return id, nil
 }

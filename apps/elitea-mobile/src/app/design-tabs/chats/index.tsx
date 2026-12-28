@@ -11,6 +11,7 @@ import { ConversationList, type ChatListItem, type ChatRowActions } from '@/feat
 import { UNTITLED } from '@/features/chats/ConversationRow';
 import { UndoToast } from '@/features/chats/UndoToast';
 import { usePendingDelete } from '@/features/chats/usePendingDelete';
+import { sampleId } from '@/features/designGallery/sampleIds';
 import { SAMPLE_CHATS, SAMPLE_ORIGIN, SAMPLE_PROJECT_NAME, sampleChatRow } from '@/features/designGallery/fixtures';
 import { previewSearch } from '@/features/designGallery/searchPreviewDb';
 import { notificationBellAction } from '@/features/notifications/NotificationBell';
@@ -48,7 +49,7 @@ export default function DesignChatsPreview() {
   }, [params.q]);
   useEffect(() => {
     if (params.undo === '1') {
-      const sample = loaded.find((row) => row.id === 3);
+      const sample = loaded.find((row) => row.id === sampleId(3));
       if (sample) removal.start({ ...sample, age: '' });
     }
     // Once, when the preview opens.

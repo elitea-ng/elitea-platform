@@ -118,11 +118,11 @@ function timedLine(text: string): AccessHistoryLine {
 }
 
 /** A person by name, else address, else id: a deleted account keeps only the id. */
-function person(id: number, name: string | null, email: string | null): AccessHistoryPerson {
+function person(id: string, name: string | null, email: string | null): AccessHistoryPerson {
   return { id, label: name || email || t('pages.admin.accessHistory.userId', 'User #{{id}}', { id }) };
 }
 
-function optionalPerson(id: number | null, name: string | null, email: string | null): AccessHistoryPerson | null {
+function optionalPerson(id: string | null, name: string | null, email: string | null): AccessHistoryPerson | null {
   return id === null ? null : person(id, name, email);
 }
 
@@ -332,7 +332,7 @@ export function accessHistoryPeople(
   holders: readonly AccessHistoryPerson[],
   rows: readonly AccessHistoryRow[],
 ): readonly AccessHistoryPerson[] {
-  const byId = new Map<number, AccessHistoryPerson>();
+  const byId = new Map<string, AccessHistoryPerson>();
   for (const candidate of [chosen, ...holders, ...rows.map((row) => row.filterPerson)]) {
     if (candidate !== null && !byId.has(candidate.id)) byId.set(candidate.id, candidate);
   }

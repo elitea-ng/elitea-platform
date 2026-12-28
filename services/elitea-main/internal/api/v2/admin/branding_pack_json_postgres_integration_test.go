@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
@@ -28,7 +29,7 @@ func TestBranding_SaveMovesPackJSONAndDiscoveryWithBootstrap(t *testing.T) {
 	pool := newConfigPool(t)
 	resolver := v2branding.NewResolver(v2branding.ResolverConfig{Pool: pool, TTL: time.Hour})
 	handler := admin.NewHandler(pool, admin.WithBranding(resolver))
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	const origin = "https://elitea.example.com"
 
 	router := chi.NewRouter()
@@ -37,7 +38,7 @@ func TestBranding_SaveMovesPackJSONAndDiscoveryWithBootstrap(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Put("/admin/branding/administration", handler.BrandingSave)
+	router.Put("/console/branding/console", handler.BrandingSave)
 	brand := v2branding.NewHandler(v2branding.Config{Resolver: resolver, PublicOrigin: origin})
 	router.Get("/api/v2/branding/bootstrap.js", brand.Bootstrap)
 	router.Get(v2branding.PackJSONPath, brand.PackJSON)
@@ -82,7 +83,7 @@ func TestBranding_SaveMovesPackJSONAndDiscoveryWithBootstrap(t *testing.T) {
 		t.Fatalf("fresh install: discovery brand_pack_url = %q, want %q", before.packURL, want)
 	}
 
-	rec := configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec := configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{platformconfig.KeyBrandingProductName: "Acme AI"},
 	})
 	if rec.Code != http.StatusOK {

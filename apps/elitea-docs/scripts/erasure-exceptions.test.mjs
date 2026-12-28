@@ -23,7 +23,7 @@ import { STORES } from './erasure-stores.mjs';
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
-const PAGE = read('../src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx');
+const PAGE = read('../src/content/docs/console/enterprise-controls/erasure-and-standing-exceptions.mdx');
 const SHARED = '../../../services/elitea-main/migrations/shared/';
 
 /** The stores of ADR-0058 decision 7, by the key each row names (erasure-stores.mjs). */

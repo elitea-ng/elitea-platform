@@ -23,7 +23,7 @@
 //     materialises a new source version under the requested `version_name` and
 //     publishes that. Editing the draft afterwards cannot mutate what the
 //     catalog serves.
-//   - the public catalog lives in ONE project schema, `p_{PUBLIC_PROJECT_ID}`.
+//   - the public catalog lives in ONE project schema, `p_{<the public project GUID>}` (package publicproject).
 //     A skill published out of project 7 gets a twin skill row there, keyed
 //     back to its origin by (shared_owner_id, shared_id) so the second publish
 //     of the same skill appends a version instead of forking a second catalog
@@ -59,12 +59,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -75,6 +73,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // maxPublishedVersionsPerSkill caps how many versions of one skill the public
@@ -160,18 +159,37 @@ func publicSchema() string {
 	return quoted
 }
 
-func isPositiveInt(raw string) bool {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return err == nil && value > 0
+// isGUID reports whether raw is the canonical text of a GUID that can name an
+// object. A malformed id answers like a GUID nobody has.
+func isGUID(raw string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](raw)
+	return ok
 }
 
-// publicProjectID is the project whose schema holds the public catalog. Same
-// env var and same default as the application-level publish surface.
-func publicProjectID() string {
-	if id := os.Getenv("PUBLIC_PROJECT_ID"); tenantschema.Valid(id) {
-		return id
+// metaGUID reads a lineage key that holds a GUID's canonical text, and
+// reports whether the key held one.
+func metaGUID(meta map[string]any, key string) (string, bool) {
+	text, ok := meta[key].(string)
+	if !ok || !isGUID(text) {
+		return "", false
 	}
-	return "1"
+	return text, true
+}
+
+// publicProjectID is the project whose schema holds the public catalog: the one
+// public project of the platform, from the same source as the rest of
+// elitea-main (package publicproject: ELITEA_AI_PROJECT_ID, its deprecated
+// aliases, and the stored default that the upgrade puts in the environment of
+// the process). It is empty when no public project is set, so the catalogue is
+// empty.
+func publicProjectID() string {
+	return publicproject.IDString()
+}
+
+// publicProjectTyped is publicProjectID as an id. It is false when no public
+// project is configured.
+func publicProjectTyped() (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](publicProjectID())
 }
 
 // actingUserID resolves the author id to stamp on published rows, falling back
@@ -179,17 +197,13 @@ func publicProjectID() string {
 // user. The fallback is the SOURCE's author rather than a hardcoded 1: a
 // published snapshot attributed to user 1 misattributes authorship in the
 // catalog, which is the defect #161 records on the social surface.
-func actingUserID(ctx context.Context, fallback int) int {
+func actingUserID(ctx context.Context, fallback objectids.UserID) objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return fallback
 	}
-	// The author columns these ids land in are INTEGER, so anything outside
-	// int32 is not a user id this schema can hold — and converting it to `int`
-	// unchecked would truncate it into one that belongs to somebody else on a
-	// 32-bit build. Out of range falls back rather than mis-attributing.
-	if id, ok := user.OwningUserID(); ok && id <= math.MaxInt32 {
-		return int(id)
+	if id, ok := user.OwningUserID(); ok {
+		return id
 	}
 	return fallback
 }
@@ -224,12 +238,11 @@ func (h *Handler) publishBlocked(ctx context.Context, projectID string) bool {
 	if !values.Bool(platformconfig.KeySkillPublishBlocked, false) {
 		return false
 	}
-	parsed, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+	if !isGUID(projectID) {
 		return true
 	}
-	for _, allowed := range values.Ints(platformconfig.KeySkillPublishWhitelistProjectIDs) {
-		if allowed == parsed {
+	for _, allowed := range values.Strings(platformconfig.KeySkillPublishWhitelistProjectIDs) {
+		if allowed == projectID {
 			return false
 		}
 	}
@@ -301,7 +314,7 @@ type skillVersionRow struct {
 	VersionName  string
 	Instructions string
 	Status       string
-	AuthorID     int
+	AuthorID     objectids.UserID
 	Meta         map[string]any
 	Tags         []string
 
@@ -365,7 +378,7 @@ func applyTags(ctx context.Context, tx queryExecer, schema string, versionID obj
 		}
 		seen[name] = true
 
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name

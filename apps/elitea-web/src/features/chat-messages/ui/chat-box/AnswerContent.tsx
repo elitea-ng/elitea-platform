@@ -56,7 +56,7 @@ export interface AnswerCanvasSelection {
   /** The highlighted text, exactly as the reader selected it. */
   readonly selectedText: string;
   /** The stored text item the selection came from, when this row's read named one. */
-  readonly messageItemId: number | undefined;
+  readonly messageItemId: string | undefined;
   /**
    * Issue #879: forces the created canvas's kind rather than letting
    * `canvasKindForSelection` guess from the text shape. The "Open as
@@ -148,7 +148,7 @@ export function AnswerContent({
 
   /* The item knows the words; this row knows which answer they belong to. */
   const onSelectionCanvas = useCallback(
-    (payload: { readonly selectedText: string; readonly messageItemId: number | undefined }) => {
+    (payload: { readonly selectedText: string; readonly messageItemId: string | undefined }) => {
       onCreateCanvasFromSelection?.({ ...payload, messageGroupUuid });
     },
     [messageGroupUuid, onCreateCanvasFromSelection],

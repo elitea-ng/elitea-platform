@@ -44,6 +44,7 @@ import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
 
@@ -168,8 +169,8 @@ test('@visual brand-second-pack-deepwiki', async ({ page }) => {
   await applySecondPack(page);
   // The sub-application screen (ADR-0024 decision 8): the seeded wiki, in its
   // own project, exactly as `deepwiki-browser` photographs it.
-  const projectName = await selectProject(page, { id: '90200', name: 'e2e-deepwiki' });
-  await page.goto(BASE_URL + '/app/deepwiki/9001', { waitUntil: 'domcontentloaded' });
+  const projectName = await selectProject(page, { id: testGuid(90200), name: 'e2e-deepwiki' });
+  await page.goto(BASE_URL + `/app/deepwiki/${testGuid(9001)}`, { waitUntil: 'domcontentloaded' });
   await shellSettled(page, projectName);
   await expect(page.getByText('E2E Service Wiki')).toBeVisible({ timeout: 20_000 });
   await assertSecondPackActive(page);

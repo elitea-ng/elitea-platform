@@ -126,10 +126,10 @@ func TestCleanDatabaseGrantsEveryStringTheThreeProjectSurfacesGateOn(t *testing.
 // three surfaces admits them: the AI-configuration page lists and saves
 // credentials, the webhook routes answer, and the SSE stream opens.
 func TestAnEditorReachesAllThreeProjectSurfacesOnACleanDatabase(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 4961, "editor", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for _, permission := range slices.Concat(projectSurfaceReadStrings, projectSurfaceWriteStrings) {
 		if !slices.Contains(resolution.Permissions, permission) {
@@ -149,10 +149,10 @@ func TestAnEditorReachesAllThreeProjectSurfacesOnACleanDatabase(t *testing.T) {
 // granted the write strings more widely fails the second half; a change that
 // granted nothing fails the first.
 func TestAViewerReadsTheThreeSurfacesAndWritesNone(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 4962, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for _, permission := range projectSurfaceReadStrings {
 		if !slices.Contains(resolution.Permissions, permission) {
@@ -177,18 +177,18 @@ func TestAViewerReadsTheThreeSurfacesAndWritesNone(t *testing.T) {
 // corpus grants and not something ambient, and it is the refused direction for
 // all six at once.
 func TestACallerWithoutTheseGrantsReachesNoneOfTheThreeSurfaces(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	roleID := seedRoleMembership(t, pool, 4963, "editor", 1)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.something.else')`, roleID); err != nil {
 		t.Fatalf("seed the per-project grant: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 	if !slices.Equal(resolution.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions = %v, want only the project's own grant; the central fallback must "+
 			"not apply to a project that carries per-project rows", resolution.Permissions)

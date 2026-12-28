@@ -900,7 +900,7 @@ func assertDurableSSEReplay(t *testing.T, state *memoryRuntime, projectID, execu
 	requestContext := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	request = request.WithContext(auth.ContextWithAuthenticatedUser(
 		requestContext,
-		auth.User{ID: "7", UserID: "7", AuthType: "user"},
+		auth.User{ID: "00000000-0000-4000-8000-000000000007", UserID: "00000000-0000-4000-8000-000000000007", AuthType: "user"},
 		auth.AuthenticationSourceSession,
 	))
 	request.Header.Set("Last-Event-ID", "0")
@@ -919,7 +919,7 @@ func assertDurableSSEReplay(t *testing.T, state *memoryRuntime, projectID, execu
 	resumeContext := context.WithValue(resume.Context(), chi.RouteCtxKey, routeContext)
 	resume = resume.WithContext(auth.ContextWithAuthenticatedUser(
 		resumeContext,
-		auth.User{ID: "7", UserID: "7", AuthType: "user"},
+		auth.User{ID: "00000000-0000-4000-8000-000000000007", UserID: "00000000-0000-4000-8000-000000000007", AuthType: "user"},
 		auth.AuthenticationSourceSession,
 	))
 	resume.Header.Set("Last-Event-ID", "1")

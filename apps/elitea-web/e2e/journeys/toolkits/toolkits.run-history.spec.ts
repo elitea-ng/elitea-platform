@@ -22,7 +22,7 @@ function uniqueName(tag: string): string {
 }
 
 interface ConversationSummary {
-  readonly id: number | string;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -35,7 +35,7 @@ async function createArtifactToolkit(request: APIRequestContext, name: string): 
     data: { name, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } },
   });
   expect(created.status(), `creating the toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   return toolkitId;
 }

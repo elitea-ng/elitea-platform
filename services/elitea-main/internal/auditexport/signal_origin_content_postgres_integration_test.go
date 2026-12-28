@@ -18,7 +18,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -44,7 +44,7 @@ func appendOriginSignal(t *testing.T, pool *pgxpool.Pool, signalType, origin, ru
 	t.Helper()
 	part := 0
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 3,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: testProject(3),
 		Actor:       securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Correlation: &securitysignal.Correlation{CorrelationID: run},
 		Signal: securitysignal.Signal{Type: signalType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content",
@@ -73,7 +73,7 @@ func TestClientOriginSignalNeverCarriesStepContent(t *testing.T) {
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`,
 		`INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES (3, true)`,
+		`INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled) VALUES ('` + testProject(3).String() + `', true)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -250,7 +250,7 @@ func TestSinkPayloadReferenceResolvesThroughTheCentralRoute(t *testing.T) {
 		t.Fatal("the webhook body carries no signal.evidence.ref")
 	}
 
-	var auditor int64
+	var auditor objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Payload auditor') RETURNING id`,
 		"payload-"+uuid.NewString()+"@autotest.local").Scan(&auditor); err != nil {
 		t.Fatalf("seed the auditor: %v", err)
@@ -277,7 +277,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 			t.Fatal(err)
 		}
 		request := httptest.NewRequest(http.MethodPost, runevidence.CentralReferencePath, strings.NewReader(string(raw)))
-		id := strconv.FormatInt(auditor, 10)
+		id := auditor.String()
 		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)

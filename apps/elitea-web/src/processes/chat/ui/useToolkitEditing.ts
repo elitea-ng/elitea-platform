@@ -32,7 +32,7 @@ const NAV_BLOCK_WARNING = t(
 function createdToolkitSettings(created: {
   readonly type?: string;
   readonly settings?: Readonly<Record<string, unknown>>;
-  readonly version_details?: { readonly id?: string | number };
+  readonly version_details?: { readonly id?: string };
 }): Record<string, unknown> {
   const url = created.settings?.['url'];
   return {

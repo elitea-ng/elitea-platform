@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
@@ -22,7 +23,7 @@ func (unusedConsentFlow) Start(context.Context, provideroauth.StartRequest) (pro
 func (unusedConsentFlow) Callback(context.Context, provideroauth.CallbackRequest, provideroauth.Authorize) (provideroauth.CallbackResult, error) {
 	panic("unreachable")
 }
-func (unusedConsentFlow) RecordRefusal(context.Context, int64, string, string) error {
+func (unusedConsentFlow) RecordRefusal(context.Context, objectids.UserID, string, string) error {
 	panic("unreachable")
 }
 

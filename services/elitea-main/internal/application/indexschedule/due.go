@@ -22,7 +22,7 @@ func DueOccurrence(schedule Schedule, now time.Time) (time.Time, bool, error) {
 // DueOccurrenceSince is DueOccurrence for occurrences at or after start only. A
 // zero start keeps them all.
 func DueOccurrenceSince(schedule Schedule, start, now time.Time) (time.Time, bool, error) {
-	if schedule.CreatedBy <= 0 ||
+	if !schedule.CreatedBy.Valid() ||
 		strings.TrimSpace(schedule.Cron) == "" ||
 		len(schedule.Cron) > MaxCronBytes ||
 		strings.ContainsAny(schedule.Cron, "\x00\r\n") {

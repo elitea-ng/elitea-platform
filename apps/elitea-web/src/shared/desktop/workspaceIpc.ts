@@ -8,7 +8,7 @@
  * place for the two halves to drift apart.
  */
 import type { ContextMeter } from './contextMeter';
-import type { AttachedImage, CustomCommand, StoredImage, TurnStartRequest } from './turnStart';
+import { withReadableIds, type AttachedImage, type CustomCommand, type StoredImage, type TurnStartRequest } from './turnStart';
 import type { HostInvoke } from './hostBridge';
 import type { PlanProposalPayload, PlanView } from './planIpc';
 import type { ProcessTurnEvent } from './processTypes';
@@ -22,8 +22,7 @@ import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type 
 import type { FloorDoneFields, UnattendedEvent, UnattendedStatusFields } from './unattendedIpc';
 import type { UsagePayload, UsageTotalPayload } from './turnUsage';
 import type { Workspace } from './workspace';
-import { idsOnTheWire, startWire } from './ipcIds';
-import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export type { ContextMeter } from './contextMeter';
 export type { AttachedImage, CustomCommand, TurnCommand, TurnImagePick, TurnMode, TurnModeChoice, TurnStartRequest } from './turnStart';
@@ -310,26 +309,34 @@ interface TauriEnvelope {
 /** The event-plugin half of the seam: register a callback, get back an unsubscribe. */
 export type ListenFn = (channel: string, handler: (payload: unknown) => void) => Promise<() => void>;
 
+/** A folder bound to a project by an older version holds that project's number; it reads as bound to none. */
+function withReadableProject(workspace: Workspace): Workspace {
+  return { ...workspace, project_id: parseObjectId(workspace.project_id) };
+}
+
 export function createWorkspaceIpc(hostInvoke: HostInvoke, listen: ListenFn): WorkspaceIpc {
   const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
     (args === undefined ? hostInvoke<T>(command) : hostInvoke<T>(command, args)).catch((error: unknown) => {
       throw toWorkspaceIpcError(error);
     });
   return {
-    open: () => invoke<Workspace | null>('workspace_open'),
-    list: () => invoke<Workspace[]>('workspace_list'),
+    open: async () => {
+      const opened = await invoke<Workspace | null>('workspace_open');
+      return opened === null ? null : withReadableProject(opened);
+    },
+    list: async () => (await invoke<Workspace[]>('workspace_list')).map(withReadableProject),
     remove: (id) => invoke<void>('workspace_remove', { id }),
-    bindProject: (id, projectId) => invoke<void>('workspace_bind_project', { id, project_id: wireId(projectId) }),
+    bindProject: (id, projectId) => invoke<void>('workspace_bind_project', { id, project_id: projectId }),
     files: (workspaceId, query, limit) =>
       invoke<WorkspaceFile[]>('workspace_files', limit === undefined ? { workspace_id: workspaceId, query } : { workspace_id: workspaceId, query, limit }),
     commands: (workspaceId) => invoke<CustomCommand[]>('commands_list', { workspace_id: workspaceId }),
-    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...startWire(request) }),
+    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...withReadableIds(request) }),
     resumeTurn: (turnId) => invoke<TurnStarted>('agent_turn_resume', { turn_id: turnId }),
     attachFile: (workspaceId, path) => invoke<AttachedImage>('attachment_add', { workspace_id: workspaceId, path }),
     attachBytes: (workspaceId, mime, data, name) =>
       invoke<AttachedImage>('attachment_add_bytes', { workspace_id: workspaceId, mime, data, ...(name === undefined ? {} : { name }) }),
     removeAttachment: (workspaceId, token) => invoke<void>('attachment_remove', { workspace_id: workspaceId, token }),
-    prewarm: (request) => invoke<TurnPrewarmed>('agent_prewarm', { ...idsOnTheWire(request) }),
+    prewarm: (request) => invoke<TurnPrewarmed>('agent_prewarm', { ...request }),
     retryCommit: (executionId) => invoke<void>('turn_commit_retry', { execution_id: executionId }),
     cancelTurn: (turnId) => invoke<void>('agent_turn_cancel', { turn_id: turnId }),
     turnStatus: (turnId) => invoke<TurnStatus>('agent_turn_status', { turn_id: turnId }),

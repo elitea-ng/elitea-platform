@@ -9,6 +9,7 @@ import { parseWikiPageLink, wikiPageMarkdown, wikiSections } from '@/features/wi
 import { pageOf, wikiWebUrl } from '@/features/wiki/wikiRoutes';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 // The bundled Mermaid script (assets/generated/mermaid.min.txt), read from the app.
@@ -44,25 +45,25 @@ const OTHER: WikiManifest = { ...V3, wiki_id: 'other--repo--main', repository: '
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 't' });
 });
 
 describe('wiki reads (#3994 L9)', () => {
   it('lists the wiki toolkits by type, and keeps only wiki rows', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/tools/prompt_lib/7', {
+    server.on('GET', `/elitea_core/tools/prompt_lib/${gid(7)}`, {
       status: 200,
-      body: { rows: [{ id: '41', name: 'Repo wiki', type: 'wikis', description: 'acme/repo' }, { id: '9', name: 'GitHub', type: 'github' }], total: 2 },
+      body: { rows: [{ id: gid(41), name: 'Repo wiki', type: 'wikis', description: 'acme/repo' }, { id: gid(9), name: 'GitHub', type: 'github' }], total: 2 },
     });
-    await expect(fetchWikiToolkits(7, server.client)).resolves.toEqual([{ id: 41, name: 'Repo wiki', description: 'acme/repo' }]);
+    await expect(fetchWikiToolkits(gid(7), server.client)).resolves.toEqual([{ id: gid(41), name: 'Repo wiki', description: 'acme/repo' }]);
     expect(server.requests[0].url.searchParams.getAll('type')).toEqual(['wikis']);
   });
 
   it("reads a toolkit's versions from the bucket, filtered to its repository", async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/tool/prompt_lib/7/41', { status: 200, body: { id: '41', name: 'Repo wiki', type: 'wikis', settings: { repository: 'acme/repo', branch: 'main' } } });
-    server.on('GET', '/artifacts/objects/7/wiki-artifacts', {
+    server.on('GET', `/elitea_core/tool/prompt_lib/${gid(7)}/${gid(41)}`, { status: 200, body: { id: gid(41), name: 'Repo wiki', type: 'wikis', settings: { repository: 'acme/repo', branch: 'main' } } });
+    server.on('GET', `/artifacts/objects/${gid(7)}/wiki-artifacts`, {
       status: 200,
       body: {
         objects: [
@@ -74,26 +75,26 @@ describe('wiki reads (#3994 L9)', () => {
         common_prefixes: [],
       },
     });
-    server.on('GET', `/artifacts/objects/7/wiki-artifacts/${WIKI_ID}/wiki_manifest_v2.json`, { status: 200, raw: new TextEncoder().encode(JSON.stringify(V3)) });
-    server.on('GET', `/artifacts/objects/7/wiki-artifacts/${WIKI_ID}/wiki_manifest_v1.json`, { status: 200, raw: new TextEncoder().encode(JSON.stringify(V1)) });
-    server.on('GET', '/artifacts/objects/7/wiki-artifacts/other--repo--main/wiki_manifest_o1.json', { status: 200, raw: new TextEncoder().encode(JSON.stringify(OTHER)) });
-    const wiki = await fetchWiki(7, 41, server.client);
-    expect(wiki?.toolkit).toEqual({ id: 41, name: 'Repo wiki' });
+    server.on('GET', `/artifacts/objects/${gid(7)}/wiki-artifacts/${WIKI_ID}/wiki_manifest_v2.json`, { status: 200, raw: new TextEncoder().encode(JSON.stringify(V3)) });
+    server.on('GET', `/artifacts/objects/${gid(7)}/wiki-artifacts/${WIKI_ID}/wiki_manifest_v1.json`, { status: 200, raw: new TextEncoder().encode(JSON.stringify(V1)) });
+    server.on('GET', `/artifacts/objects/${gid(7)}/wiki-artifacts/other--repo--main/wiki_manifest_o1.json`, { status: 200, raw: new TextEncoder().encode(JSON.stringify(OTHER)) });
+    const wiki = await fetchWiki(gid(7), gid(41), server.client);
+    expect(wiki?.toolkit).toEqual({ id: gid(41), name: 'Repo wiki' });
     expect(wiki?.versions.map((v) => v.wiki_version_id).sort()).toEqual(['v1', 'v2']);
     expect(wiki?.otherWikis).toBe(true);
   });
 
   it('asks for a page by its key, each segment encoded on its own', async () => {
     const server = fakeServer();
-    server.on('GET', '/artifacts/objects/7/wiki-artifacts/', { status: 200, raw: new TextEncoder().encode('# Router\n') });
-    await expect(fetchWikiPage(7, WIKI_ID, 'versions/v2/wiki_pages/architecture/my page.md', server.client)).resolves.toBe('# Router\n');
-    expect(server.requests[0].url.pathname).toBe(`/api/v2/artifacts/objects/7/wiki-artifacts/${WIKI_ID}/versions/v2/wiki_pages/architecture/my%20page.md`);
+    server.on('GET', `/artifacts/objects/${gid(7)}/wiki-artifacts/`, { status: 200, raw: new TextEncoder().encode('# Router\n') });
+    await expect(fetchWikiPage(gid(7), WIKI_ID, 'versions/v2/wiki_pages/architecture/my page.md', server.client)).resolves.toBe('# Router\n');
+    expect(server.requests[0].url.pathname).toBe(`/api/v2/artifacts/objects/${gid(7)}/wiki-artifacts/${WIKI_ID}/versions/v2/wiki_pages/architecture/my%20page.md`);
   });
 
   it('reads no wiki for a toolkit that is gone', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/tool/prompt_lib/7/41', { status: 404, body: {} });
-    await expect(fetchWiki(7, 41, server.client)).resolves.toBeNull();
+    server.on('GET', `/elitea_core/tool/prompt_lib/${gid(7)}/${gid(41)}`, { status: 404, body: {} });
+    await expect(fetchWiki(gid(7), gid(41), server.client)).resolves.toBeNull();
   });
 });
 
@@ -136,7 +137,7 @@ describe('the reader screens', () => {
     ]);
     expect(pageOf(tree, 'architecture/router').previous?.overview).toBe(true);
     expect(pageOf(tree, 'missing').page).toBeNull();
-    expect(wikiWebUrl('https://ai.example.com', 41, 'architecture/router')).toBe('https://ai.example.com/deepwiki/41?page=architecture%2Frouter');
+    expect(wikiWebUrl('https://ai.example.com', gid(41), 'architecture/router')).toBe(`https://ai.example.com/deepwiki/${gid(41)}?page=architecture%2Frouter`);
   });
 
   it('lists the versions newest first and lets one be picked', async () => {

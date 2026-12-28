@@ -30,10 +30,10 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -72,7 +72,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Wrapped Vault Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Wrapped Vault Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
@@ -89,7 +89,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 	 * is the shape that already worked. The divergence only exists when the
 	 * stored key is wrapped, so the test must prove it got there.
 	 */
-	vaultID := "project-" + strconv.FormatInt(projectID.Int64(), 10)
+	vaultID := "project-" + projectID.String()
 	var storedKey []byte
 	if err := pool.QueryRow(ctx,
 		`SELECT data FROM centry.secrets_key WHERE id = $1`, vaultID,
@@ -109,7 +109,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 	 * the two rows passes for a vault nothing can decrypt.
 	 */
 	handler := v2secrets.NewHandler(pool)
-	projectVaultID := strconv.FormatInt(projectID.Int64(), 10)
+	projectVaultID := projectID.String()
 
 	/* ── a full write-then-read round trip through the same key ──────────
 	 *
@@ -192,7 +192,7 @@ func TestProvisionDeprovisionRemovesTheWrappedVault(t *testing.T) {
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Deleted Vault Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Deleted Vault Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
@@ -201,14 +201,14 @@ func TestProvisionDeprovisionRemovesTheWrappedVault(t *testing.T) {
 
 	// Premise: the vault is there before the delete. Without this the assertion
 	// below passes for a project whose vault was never created.
-	if rows := countVaultRows(ctx, t, pool, projectID.Int64()); rows != 2 {
+	if rows := countVaultRows(ctx, t, pool, projectID); rows != 2 {
 		t.Fatalf("centry vault rows before the delete = %d, want 2", rows)
 	}
 
 	if _, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
-	if rows := countVaultRows(ctx, t, pool, projectID.Int64()); rows != 0 {
+	if rows := countVaultRows(ctx, t, pool, projectID); rows != 0 {
 		t.Fatalf("centry vault rows after the delete = %d, want 0: "+
 			"the vault outlived its project and the next project with this id adopts it", rows)
 	}

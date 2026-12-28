@@ -46,7 +46,7 @@ import { CredentialReferencePendingRotation } from "./credentialReferencePending
 export const CredentialReference = zod
   .object({
     id: zod.uuid(),
-    tenant_project_id: zod.int(),
+    tenant_project_id: zod.uuid(),
     class: zod
       .string()
       .describe(

@@ -32,6 +32,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -91,7 +92,7 @@ func serveWithCookie(t *testing.T, config AuthConfig, value string) (*httptest.R
 func liveSession() browsersession.Session {
 	now := time.Now().UTC()
 	return browsersession.Session{
-		ID: "identifier", UserID: 7, Email: "owner@example.test",
+		ID: "identifier", UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test",
 		Provider:  browsersession.ProviderOIDC,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour),
 		IdleTimeout: time.Hour,
@@ -181,7 +182,7 @@ func TestServerSessionRefusalsAndOutagesTakeDifferentStatuses(t *testing.T) {
 // reopen it for one release with ELITEA_SESSION_REJECT_LEGACY_COOKIES=false.
 func TestTheLegacyCookieWindowOpensAndCloses(t *testing.T) {
 	const secret = "session-secret"
-	legacy := legacySessionCookie(secret, "7", time.Now().Add(time.Hour))
+	legacy := legacySessionCookie(secret, "00000000-0000-0000-0000-000000000007", time.Now().Add(time.Hour))
 
 	for _, test := range []struct {
 		name       string
@@ -228,7 +229,7 @@ func TestADeploymentWithNoStoreKeepsTheLegacyReader(t *testing.T) {
 	recorder, reached := serveWithCookie(t, AuthConfig{
 		SessionSecret:      secret,
 		PrincipalValidator: &recordingPrincipals{},
-	}, legacySessionCookie(secret, "7", time.Now().Add(time.Hour)))
+	}, legacySessionCookie(secret, "00000000-0000-0000-0000-000000000007", time.Now().Add(time.Hour)))
 
 	if recorder.Code != http.StatusOK || !reached {
 		t.Fatalf("status = %d, reached = %v; want 200 and the handler reached", recorder.Code, reached)
@@ -245,14 +246,14 @@ func TestALegacyCookieOfAPreviousKeyAuthenticatesInsideItsWindow(t *testing.T) {
 		SessionSecretPrevious: []string{"earlier-session-secret"},
 		PrincipalValidator:    &recordingPrincipals{},
 	}
-	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "7", expiry)); recorder.Code != http.StatusOK || !reached {
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "00000000-0000-0000-0000-000000000007", expiry)); recorder.Code != http.StatusOK || !reached {
 		t.Fatalf("a cookie of the previous key: status = %d", recorder.Code)
 	}
-	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("current-session-secret", "7", expiry)); recorder.Code != http.StatusOK || !reached {
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("current-session-secret", "00000000-0000-0000-0000-000000000007", expiry)); recorder.Code != http.StatusOK || !reached {
 		t.Fatalf("a cookie of the current key: status = %d", recorder.Code)
 	}
 	config.SessionSecretPrevious = nil
-	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "7", expiry)); recorder.Code != http.StatusUnauthorized || reached {
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "00000000-0000-0000-0000-000000000007", expiry)); recorder.Code != http.StatusUnauthorized || reached {
 		t.Fatalf("a cookie of a key outside its window: status = %d", recorder.Code)
 	}
 }

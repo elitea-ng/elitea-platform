@@ -126,7 +126,7 @@ interface Harness {
 }
 
 type HarnessParams = Omit<UseModelTtsEngineParams, 'status' | 'setStatus' | 'setSpokenRange' | 'onFinished' | 'projectId'> & {
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: string | undefined;
   readonly onFinished?: (s: 'done' | 'error' | 'idle') => void;
 };
 
@@ -135,7 +135,7 @@ function useHarness(params: HarnessParams): Harness {
   const [spokenRange, setSpokenRange] = useState<TtsSpokenRange | null>(null);
   const engine = useModelTtsEngine({
     ...params,
-    projectId: 'projectId' in params ? params.projectId : '7',
+    projectId: 'projectId' in params ? params.projectId : '00000007-0000-4000-8001-000000000000',
     status,
     setStatus,
     setSpokenRange,
@@ -193,7 +193,7 @@ describe('useModelTtsEngine', () => {
     // One sentence at a time: the second is requested once the first answers.
     expect(speechCalls).toHaveLength(1);
     expect(speechCalls[0]?.request).toEqual({
-      projectId: '7',
+      projectId: '00000007-0000-4000-8001-000000000000',
       model: 'voice-model',
       input: 'Hello world.',
       voice: 'v-1',

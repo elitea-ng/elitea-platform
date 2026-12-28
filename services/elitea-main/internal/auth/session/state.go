@@ -10,6 +10,8 @@ import (
 	"io"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -32,13 +34,13 @@ var (
 // the current-baseline provider_attr object, including its nested sessionindex
 // value.
 type State struct {
-	SchemaVersion      int             `json:"schema_version"`
-	Done               bool            `json:"done"`
-	Error              string          `json:"error"`
-	Expiration         *time.Time      `json:"expiration"`
-	Provider           *string         `json:"provider"`
-	ProviderAttributes json.RawMessage `json:"provider_attr"`
-	UserID             *int64          `json:"user_id"`
+	SchemaVersion      int               `json:"schema_version"`
+	Done               bool              `json:"done"`
+	Error              string            `json:"error"`
+	Expiration         *time.Time        `json:"expiration"`
+	Provider           *string           `json:"provider"`
+	ProviderAttributes json.RawMessage   `json:"provider_attr"`
+	UserID             *objectids.UserID `json:"user_id"`
 	// AuthenticatedAt is when the person behind this session last entered
 	// their password (ADR-0059 R1.10b): at sign-in and at each re-entry. Nil
 	// is unknown and never counts as a recent authentication.
@@ -73,7 +75,7 @@ func (s State) Validate() error {
 	if s.Expiration != nil && s.Expiration.IsZero() {
 		return invalid("expiration is invalid")
 	}
-	if s.UserID != nil && *s.UserID <= 0 {
+	if s.UserID != nil && !s.UserID.Valid() {
 		return invalid("user ID is invalid")
 	}
 	if len(s.ProviderAttributes) == 0 || len(s.ProviderAttributes) > MaxProviderAttributesBytes ||

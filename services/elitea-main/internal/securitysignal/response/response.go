@@ -104,9 +104,9 @@ var (
 
 // Response is one stored response.
 type Response struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Kind           string
-	TargetUserID   int64
+	TargetUserID   objectids.UserID
 	Cause          string
 	RuleID         string
 	CauseEventID   string
@@ -127,12 +127,12 @@ type Response struct {
 func (r Response) Active() bool { return r.EndedAt == nil }
 
 // ManualStart is an operator's throttle from a signal (POST
-// /api/v2/admin/security_signals/{signal_id}/actions/throttle_user).
+// /api/v2/console/security_signals/{signal_id}/actions/throttle_user).
 type ManualStart struct {
 	// SignalEventID is the signal the operator acted on.
 	SignalEventID string
 	Kind          string
-	OperatorID    int64
+	OperatorID    objectids.UserID
 	// Binding carries the optional bounds; out of bounds is ErrInvalid.
 	Binding rules.ResponseBinding
 }

@@ -148,7 +148,7 @@ describe('IndexChat', () => {
         role: 'assistant',
         content: 'top-level content, ignored while messageItems is populated',
         createdAt: '2024-01-01T00:00:00Z',
-        messageItems: [{ id: 1, item_details: { content: 'from item_details' } }],
+        messageItems: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'from item_details' } }],
       },
     ];
     const { findByText, clipboardWriteText } = renderChat({ chatHistory: historyWithItems });

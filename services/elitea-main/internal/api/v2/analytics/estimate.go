@@ -186,7 +186,7 @@ type estimateModelRow struct {
 
 // estimateUserRow is one caller in the window.
 type estimateUserRow struct {
-	UserID int64 `json:"user_id"`
+	UserID objectids.UserID `json:"user_id"`
 	// Email and Name are empty when the identity corpus is not on this
 	// database. The row still carries its figures: a display name is a nicety,
 	// and losing it must not lose the usage.
@@ -301,16 +301,16 @@ const (
 // estimateAgentRow is one agent (application) in the window, money derived the
 // same way estimateModelRow's is.
 type estimateAgentRow struct {
-	ApplicationID    string       `json:"application_id"`
-	Name             string       `json:"name"`
-	Calls            int64        `json:"calls"`
-	PromptTokens     int64        `json:"prompt_tokens"`
-	CompletionTokens int64        `json:"completion_tokens"`
-	TotalTokens      int64        `json:"total_tokens"`
-	Priced           bool         `json:"priced"`
-	InputCost        *json.Number `json:"input_cost,omitempty"`
-	OutputCost       *json.Number `json:"output_cost,omitempty"`
-	TotalCost        *json.Number `json:"total_cost,omitempty"`
+	ApplicationID    objectids.ApplicationID `json:"application_id"`
+	Name             string                  `json:"name"`
+	Calls            int64                   `json:"calls"`
+	PromptTokens     int64                   `json:"prompt_tokens"`
+	CompletionTokens int64                   `json:"completion_tokens"`
+	TotalTokens      int64                   `json:"total_tokens"`
+	Priced           bool                    `json:"priced"`
+	InputCost        *json.Number            `json:"input_cost,omitempty"`
+	OutputCost       *json.Number            `json:"output_cost,omitempty"`
+	TotalCost        *json.Number            `json:"total_cost,omitempty"`
 }
 
 // estimateToolRow is one (toolkit, tool) in the window.
@@ -559,7 +559,7 @@ LIMIT $4`
 	defer rows.Close()
 
 	out := make([]estimateUserRow, 0, estimateUserRows)
-	ids := make([]int64, 0, estimateUserRows)
+	ids := make([]objectids.UserID, 0, estimateUserRows)
 	for rows.Next() {
 		var row estimateUserRow
 		var inCost, outCost, totalCost string
@@ -592,7 +592,7 @@ LIMIT $4`
 // It is a SEPARATE statement behind its own guard because public.auth_core__user
 // belongs to another corpus and a Go-bootstrapped database has none. Its
 // absence must cost the rows their display names and never their figures.
-func attachIdentities(ctx context.Context, tx pgx.Tx, rows []estimateUserRow, ids []int64) error {
+func attachIdentities(ctx context.Context, tx pgx.Tx, rows []estimateUserRow, ids []objectids.UserID) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -611,9 +611,9 @@ FROM public.auth_core__user AS u WHERE u.id = ANY($1)`
 	}
 	defer identities.Close()
 
-	byID := make(map[int64][2]string, len(ids))
+	byID := make(map[objectids.UserID][2]string, len(ids))
 	for identities.Next() {
-		var id int64
+		var id objectids.UserID
 		var email, name string
 		if err := identities.Scan(&id, &email, &name); err != nil {
 			return err
@@ -785,7 +785,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 	}
 	estimate.AgentDimensionAvailable = true
 
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	present, err := relationsPresent(ctx, tx, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil {
 		return err
@@ -810,7 +810,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 		nameSelect = `coalesce(app.name, '')`
 		nameJoin = `
 LEFT JOIN ` + schema + `.applications AS app
-       ON app.id = agent.application_id::integer`
+       ON app.id = agent.application_id::uuid`
 		nameGroup = `, coalesce(app.name, '')`
 	}
 
@@ -834,8 +834,8 @@ WITH calls AS (
       ON author.id = g.author_participant_id
      AND author.entity_name = 'application'
     WHERE g.task_id IN (SELECT DISTINCT execution_id FROM calls)
-      AND author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
-    ORDER BY g.task_id, g.id
+      AND author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    ORDER BY g.task_id, g.seq
 )
 SELECT agent.application_id,
        ` + nameSelect + `,

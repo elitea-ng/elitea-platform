@@ -7,6 +7,11 @@ description: >-
   single values file, and externalizes PostgreSQL and object storage behind
   one connection contract.
 type: application
+# The upgrade to GUIDs (templates/upgrade) carries elitea-vector as a native
+# sidecar container (initContainers with restartPolicy: Always), which needs
+# Kubernetes 1.29. The -0 lets a pre-release build of that version, and the
+# vendor suffixes of managed clusters (v1.29.4-gke.100), match.
+kubeVersion: ">=1.29.0-0"
 home: https://elitea-ng.github.io/elitea-platform/
 icon: https://raw.githubusercontent.com/elitea-ng/elitea-platform/main/apps/elitea-web/public/brand/logo-mark.svg
 sources:

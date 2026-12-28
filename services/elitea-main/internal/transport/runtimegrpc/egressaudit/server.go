@@ -117,7 +117,7 @@ func toReport(r *runtimev1.ReportRunSummaryRequestV1) (app.Report, error) {
 		return app.Report{}, errors.New("the replica id is reserved")
 	case !validID(r.GetExecutionId()):
 		return app.Report{}, errors.New("the execution id is malformed")
-	case r.GetProjectId() <= 0:
+	case !validProject(r.GetProjectId()):
 		return app.Report{}, errors.New("the project id is malformed")
 	case len(r.GetHostsReached())+len(r.GetHostsRefused()) > maxHosts:
 		return app.Report{}, errors.New("the report names too many hosts")
@@ -125,7 +125,7 @@ func toReport(r *runtimev1.ReportRunSummaryRequestV1) (app.Report, error) {
 		return app.Report{}, errors.New("the report has a negative count")
 	}
 	report := app.Report{
-		ReplicaID: r.GetReplicaId(), ExecutionID: r.GetExecutionId(), ProjectID: objectids.ProjectIDFromInt64(r.GetProjectId()),
+		ReplicaID: r.GetReplicaId(), ExecutionID: r.GetExecutionId(), ProjectID: reportProject(r.GetProjectId()),
 		Final: r.GetFinal(), ReplicaShutdown: r.GetReplicaShutdown(),
 		TokenExpiresAt: time.Unix(r.GetTokenExpiresAtUnix(), 0),
 		Connections:    r.GetConnections(), BytesUp: r.GetBytesUp(), BytesDown: r.GetBytesDown(), OtherHosts: r.GetOtherHosts(),
@@ -170,3 +170,16 @@ func Hosts(reached []*runtimev1.EgressHostReachedV1, refused []*runtimev1.Egress
 
 // MaxHosts bounds one report's host lists.
 const MaxHosts = maxHosts
+
+// validProject is the canonical GUID of a project: an old number, upper case
+// and the nil GUID are refused.
+func validProject(text string) bool {
+	_, ok := objectids.Param[objectids.ProjectID](text)
+	return ok
+}
+
+// reportProject reads a project id that validProject admitted.
+func reportProject(text string) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](text)
+	return id
+}

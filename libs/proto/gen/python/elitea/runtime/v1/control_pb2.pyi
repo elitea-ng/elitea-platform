@@ -342,10 +342,10 @@ class RemoveIndexRequestV1(_message.Message):
     identity: _common_pb2.ExecutionIdentityV1
     fence: _common_pb2.ExecutionFenceV1
     claim_id: str
-    toolkit_id: int
+    toolkit_id: str
     index_name: str
     index_id: str
-    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., claim_id: _Optional[str] = ..., toolkit_id: _Optional[int] = ..., index_name: _Optional[str] = ..., index_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., claim_id: _Optional[str] = ..., toolkit_id: _Optional[str] = ..., index_name: _Optional[str] = ..., index_id: _Optional[str] = ...) -> None: ...
 
 class RemoveIndexResponseV1(_message.Message):
     __slots__ = ("disposition", "rejection")

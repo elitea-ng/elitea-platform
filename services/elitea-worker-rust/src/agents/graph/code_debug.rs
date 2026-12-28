@@ -6,6 +6,7 @@ use crate::{
     protocol::control::ClaimBoundSandboxAuthority, sandbox::code_recovery::OriginalCodeVisitRef,
 };
 use async_trait::async_trait;
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -53,7 +54,7 @@ pub(crate) struct CodeDebugAdmission {
 #[serde(deny_unknown_fields)]
 pub(crate) struct CodeDebugArtifactReference {
     pub(crate) schema_version: String,
-    pub(crate) project_id: u64,
+    pub(crate) project_id: ProjectId,
     pub(crate) bucket: String,
     pub(crate) name: String,
     pub(crate) media_type: String,
@@ -61,10 +62,10 @@ pub(crate) struct CodeDebugArtifactReference {
     pub(crate) sha256: String,
 }
 impl CodeDebugArtifactReference {
-    pub(super) fn matches(&self, intent: &CodeDebugAdmission, project: i32) -> bool {
+    pub(super) fn matches(&self, intent: &CodeDebugAdmission, project: ProjectId) -> bool {
         self.schema_version == ARTIFACT_SCHEMA
-            && u64::try_from(project).ok() == Some(self.project_id)
-            && project > 0
+            && project == self.project_id
+            && project.is_valid()
             && self.bucket == "code-debug"
             && self.media_type == "application/json"
             && self.byte_length == intent.byte_length
@@ -230,10 +231,9 @@ pub(super) async fn export(
             {
                 Ok(Ok(reference)) => {
                     let request = authority.request(&invocation.activation);
-                    let project = request
-                        .identity
-                        .as_ref()
-                        .and_then(|identity| identity.resource_project_id.parse::<i32>().ok());
+                    let project = request.identity.as_ref().and_then(|identity| {
+                        identity.resource_project_id.parse::<ProjectId>().ok()
+                    });
                     if project.is_some_and(|p| reference.matches(&intent, p)) {
                         Ok(reference)
                     } else {
@@ -317,8 +317,7 @@ impl CodeDebugProof {
         }
         if let Some(artifact) = &self.artifact
             && (artifact.schema_version != ARTIFACT_SCHEMA
-                || artifact.project_id == 0
-                || artifact.project_id > 2_147_483_647
+                || !artifact.project_id.is_valid()
                 || artifact.bucket != "code-debug"
                 || artifact.media_type != "application/json"
                 || artifact.byte_length == 0

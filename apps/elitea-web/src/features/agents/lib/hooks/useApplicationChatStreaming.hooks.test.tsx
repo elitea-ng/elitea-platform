@@ -9,11 +9,11 @@ import type { ChatConversation, ChatConversationAdapter, ChatHistoryMessage } fr
 import type { UseApplicationChatStreamingParams } from './useApplicationChatStreaming.hooks';
 import { useApplicationChatStreaming } from './useApplicationChatStreaming.hooks';
 
-const applicationParticipant: Participant = { id: '1', entityName: 'application' };
+const applicationParticipant: Participant = { id: '00000001-0000-4000-8001-000000000000', entityName: 'application' };
 
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
-    createConversation: vi.fn().mockResolvedValue({ data: { id: 1, uuid: 'u1', participants: [] } }),
+    createConversation: vi.fn().mockResolvedValue({ data: { id: 'u1', participants: [] } }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
     stopChatTask: vi.fn().mockResolvedValue(undefined),
@@ -39,8 +39,8 @@ function baseParams(
     applicationName: 'My App',
     applicationVersionDetails: { welcome_message: 'Hi there' },
     applicationParticipant,
-    activeConversation: { id: 5, chat_history: chatHistory },
-    activeParticipantId: '1',
+    activeConversation: { id: '00000005-0000-4000-8001-000000000000', chat_history: chatHistory },
+    activeParticipantId: '00000001-0000-4000-8001-000000000000',
     chatHistoryRef,
     setChatHistory,
     setActiveConversation: vi.fn(),
@@ -68,7 +68,7 @@ describe('useApplicationChatStreaming — isStreaming', () => {
   it('is false when no message in chat_history is in flight', () => {
     const client = createTestSocketClient();
     const { params } = baseParams(client, {
-      activeConversation: { id: 5, chat_history: [{ id: 'm1', role: 'assistant', isStreaming: false }] },
+      activeConversation: { id: '00000005-0000-4000-8001-000000000000', chat_history: [{ id: 'm1', role: 'assistant', isStreaming: false }] },
     });
     const { result } = renderHook(() => useApplicationChatStreaming(params));
     expect(result.current.isStreaming).toBe(false);
@@ -77,7 +77,7 @@ describe('useApplicationChatStreaming — isStreaming', () => {
   it('is true when a message in chat_history has isStreaming/isLoading/isRegenerating', () => {
     const client = createTestSocketClient();
     const { params } = baseParams(client, {
-      activeConversation: { id: 5, chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true }] },
+      activeConversation: { id: '00000005-0000-4000-8001-000000000000', chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true }] },
     });
     const { result } = renderHook(() => useApplicationChatStreaming(params));
     expect(result.current.isStreaming).toBe(true);
@@ -90,7 +90,7 @@ describe('useApplicationChatStreaming — onStopStreaming', () => {
     const adapter = stubAdapter();
     const { params, setChatHistory } = baseParams(client, {
       adapter,
-      activeConversation: { id: 5, chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true, task_id: 't1' }] },
+      activeConversation: { id: '00000005-0000-4000-8001-000000000000', chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true, task_id: 't1' }] },
     });
     const { result } = renderHook(() => useApplicationChatStreaming(params));
 
@@ -244,7 +244,7 @@ describe('useApplicationChatStreaming — onDeleteMessage', () => {
       await result.current.onDeleteMessage('m1', callback);
     });
 
-    expect(adapter.deleteMessage).toHaveBeenCalledWith({ conversationId: 5, projectId: 'proj-1', id: 'm1' });
+    expect(adapter.deleteMessage).toHaveBeenCalledWith({ conversationId: '00000005-0000-4000-8001-000000000000', projectId: 'proj-1', id: 'm1' });
     expect(setChatHistory).toHaveBeenCalled();
     const updater = setChatHistory.mock.calls[0]?.[0] as (prev: ChatHistoryMessage[]) => ChatHistoryMessage[];
     expect(updater([{ id: 'm1', role: 'user' }, { id: 'm2', role: 'assistant' }])).toEqual([{ id: 'm2', role: 'assistant' }]);
@@ -362,13 +362,13 @@ describe('useApplicationChatStreaming — onDeleteAllMessages', () => {
     });
 
     expect(adapter.stopChatTask).toHaveBeenCalledWith({ projectId: 'proj-1', messageGroupUuid: 'm1' });
-    expect(adapter.deleteAllMessages).toHaveBeenCalledWith({ projectId: 'proj-1', conversationId: 5 });
+    expect(adapter.deleteAllMessages).toHaveBeenCalledWith({ projectId: 'proj-1', conversationId: '00000005-0000-4000-8001-000000000000' });
     expect(setActiveConversation).toHaveBeenCalledWith({
       name: 'Chat with My App',
       is_private: true,
       source: 'agent',
       participants: [applicationParticipant],
-      chat_history: [expect.objectContaining({ content: 'Hi there', participant_id: '1' })],
+      chat_history: [expect.objectContaining({ content: 'Hi there', participant_id: '00000001-0000-4000-8001-000000000000' })],
       isNew: true,
       isApplicationChat: true,
     });

@@ -22,17 +22,17 @@ type workerEgressMinterStub struct {
 }
 
 func (m workerEgressMinterStub) Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error) {
-	*m.calls = append(*m.calls, fmt.Sprintf("mint %s %d %v %s", executionID, projectID, allowlist, ttl))
+	*m.calls = append(*m.calls, fmt.Sprintf("mint %s %s %v %s", executionID, projectID, allowlist, ttl))
 	return "ert1.allow", m.err
 }
 
 func (m workerEgressMinterStub) MintOpen(executionID string, projectID objectids.ProjectID, ttl time.Duration) (string, error) {
-	*m.calls = append(*m.calls, fmt.Sprintf("open %s %d %s", executionID, projectID, ttl))
+	*m.calls = append(*m.calls, fmt.Sprintf("open %s %s %s", executionID, projectID, ttl))
 	return "ert1.open", m.err
 }
 
 func egressCommand(policy *runtimev1.WorkerEgressPolicyV1) *runtimev1.WorkerCommandV1 {
-	return &runtimev1.WorkerCommandV1{ExecutionId: "exec-1", ResourceProjectId: "7", EgressPolicy: policy}
+	return &runtimev1.WorkerCommandV1{ExecutionId: "exec-1", ResourceProjectId: "00000000-0000-0000-0000-000000000007", EgressPolicy: policy}
 }
 
 func fixedProxy(calls *[]string, err error) *WorkerEgressProxy {
@@ -53,14 +53,14 @@ func TestWorkerEgressRouteCarriesTheSignedPolicy(t *testing.T) {
 		policy *runtimev1.WorkerEgressPolicyV1
 		want   string
 	}{
-		"absent": {nil, "open exec-1 7 1h0m0s"},
+		"absent": {nil, "open exec-1 00000000-0000-0000-0000-000000000007 1h0m0s"},
 		"open": {&runtimev1.WorkerEgressPolicyV1{
 			Mode: runtimev1.WorkerEgressModeV1_WORKER_EGRESS_MODE_V1_OPEN, PrivateAllow: []string{"10.0.0.0/8"},
-		}, "open exec-1 7 1h0m0s"},
+		}, "open exec-1 00000000-0000-0000-0000-000000000007 1h0m0s"},
 		"allowlist": {&runtimev1.WorkerEgressPolicyV1{
 			Mode:  runtimev1.WorkerEgressModeV1_WORKER_EGRESS_MODE_V1_ALLOWLIST,
 			Allow: []string{"API.github.com", "10.0.0.0/8", "*.atlassian.net:8443", "api.github.com", "192.168.1.1"},
-		}, "mint exec-1 7 [api.github.com *.atlassian.net:8443] 1h0m0s"},
+		}, "mint exec-1 00000000-0000-0000-0000-000000000007 [api.github.com *.atlassian.net:8443] 1h0m0s"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := []string{}
@@ -175,7 +175,7 @@ func numericProjectClaimRequest(t *testing.T) *runtimev1.ClaimCommandRequestV1 {
 	if err := proto.Unmarshal(request.GetSignedCommand().GetWorkerCommandBytes(), command); err != nil {
 		t.Fatal(err)
 	}
-	command.ResourceProjectId = "2"
+	command.ResourceProjectId = "00000000-0000-0000-0000-000000000002"
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(command)
 	if err != nil {
 		t.Fatal(err)

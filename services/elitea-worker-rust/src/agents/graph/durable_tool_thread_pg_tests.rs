@@ -20,7 +20,7 @@ use serde_json::json;
 
 use crate::agents::graph::compiler::PipelineDefinition;
 use crate::agents::graph::pipeline_pg_test_support::{
-    CHECKPOINT_MIGRATION, SESSION, activate, create_session, history, run,
+    SESSION, activate, create_session, history, run,
 };
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
 
@@ -84,10 +84,6 @@ async fn real_pg_a_durable_thread_re_enters_its_pending_node_and_runs_nothing_wh
         .expect("ELITEA_TEST_DATABASE_URL");
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let definition = pipeline();
 
     // Claim 1: lost right after the row that leaves `second` pending.

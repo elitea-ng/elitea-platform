@@ -28,13 +28,13 @@ describe('useServicePromptByKey', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let called = false;
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () => {
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => {
         called = true;
         return HttpResponse.json({ items: [], total: 0 });
       }),
     );
 
-    const { result } = renderHook(() => useServicePromptByKey(7, null), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useServicePromptByKey('00000007-0000-4000-8001-000000000000', null), { wrapper: createWrapper() });
 
     expect(result.current.prompt).toBe('');
     expect(called).toBe(false);
@@ -43,7 +43,7 @@ describe('useServicePromptByKey', () => {
   it('finds the config matching data.key and exposes its prompt text', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
             { type: 'service_prompt', data: { key: 'llm_task_assistant', prompt: 'Write a task message.' } },
@@ -54,7 +54,7 @@ describe('useServicePromptByKey', () => {
       ),
     );
 
-    const { result } = renderHook(() => useServicePromptByKey(7, 'llm_task_assistant'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useServicePromptByKey('00000007-0000-4000-8001-000000000000', 'llm_task_assistant'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.prompt).toBe('Write a task message.'));
     expect(result.current.config?.data?.key).toBe('llm_task_assistant');
@@ -63,7 +63,7 @@ describe('useServicePromptByKey', () => {
   it('falls back to matching by elitea_title when no data.key matches', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ type: 'service_prompt', elitea_title: 'code_assistant', data: { prompt: 'Improve this code.' } }],
           total: 1,
@@ -71,7 +71,7 @@ describe('useServicePromptByKey', () => {
       ),
     );
 
-    const { result } = renderHook(() => useServicePromptByKey(7, 'code_assistant'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useServicePromptByKey('00000007-0000-4000-8001-000000000000', 'code_assistant'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.prompt).toBe('Improve this code.'));
   });
@@ -79,7 +79,7 @@ describe('useServicePromptByKey', () => {
   it('also searches the shared sub-page', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.get(`${BASE}/configurations/configurations/7`, () =>
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [],
           total: 0,
@@ -88,16 +88,16 @@ describe('useServicePromptByKey', () => {
       ),
     );
 
-    const { result } = renderHook(() => useServicePromptByKey(7, 'router_assistant'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useServicePromptByKey('00000007-0000-4000-8001-000000000000', 'router_assistant'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.prompt).toBe('Route this.'));
   });
 
   it('returns an empty prompt and null config when nothing matches', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json({ items: [], total: 0 })));
+    server.use(http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0 })));
 
-    const { result } = renderHook(() => useServicePromptByKey(7, 'not_configured_yet'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useServicePromptByKey('00000007-0000-4000-8001-000000000000', 'not_configured_yet'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.prompt).toBe('');

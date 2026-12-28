@@ -9,6 +9,7 @@ package llmproxy
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"os"
 	"slices"
@@ -62,7 +63,7 @@ func TestAnAttestedLocalToolInjectionIsClientAttestedAndAffected(t *testing.T) {
 	body, kinds := desktopTurn(t)
 	s := serveDesktop(t, v.headers(v.sign(t, body, kinds), kinds), body)
 	if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Origin != signalpub.OriginClientAttested ||
-		s.ActorRole != signalpub.ActorAffected || s.UserID != 7 {
+		s.ActorRole != signalpub.ActorAffected || s.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("signal = %+v", s)
 	}
 	if p := s.Provenance; p == nil || p.Kind != "tool_result" || p.Toolkit != "list_files" {

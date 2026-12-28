@@ -11,15 +11,17 @@ import (
 	"testing"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type userDetailRepo struct {
 	stubRepo
 	detail domain.UserDetail
-	asked  *int64
+	asked  *objectids.UserID
 }
 
-func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, userID int64) (domain.UserDetail, error) {
+func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, userID objectids.UserID) (domain.UserDetail, error) {
 	if r.asked != nil {
 		*r.asked = userID
 	}
@@ -29,17 +31,17 @@ func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, u
 func TestUserDetailOmitsAnUnrecordedDimension(t *testing.T) {
 	t.Parallel()
 
-	var asked int64
+	var asked objectids.UserID
 	repo := userDetailRepo{asked: &asked, detail: domain.UserDetail{
 		EntityName: "Ada Lovelace",
 		Daily:      []domain.UserDailyPoint{{Date: "2026-08-19", LLM: 12}},
 	}}
-	rec, body := do(t, repo, "/users?user_id=41")
+	rec, body := do(t, repo, "/users?user_id=00000000-0000-0000-0000-000000000041")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %v", rec.Code, body)
 	}
-	if asked != 41 {
-		t.Fatalf("repository asked for user %d, want 41", asked)
+	if asked != objectids.UserIDFromTestNumber(41) {
+		t.Fatalf("repository asked for user %s, want 41", asked)
 	}
 	if body["entity_name"] != "Ada Lovelace" {
 		t.Fatalf("entity_name = %v", body["entity_name"])
@@ -79,7 +81,7 @@ func TestUserDetailKeepsARecordedEmptyList(t *testing.T) {
 			{ApplicationID: "5", Name: "Research", RunCount: 3},
 		}},
 	}}
-	rec, body := do(t, repo, "/users?user_id=7")
+	rec, body := do(t, repo, "/users?user_id=00000000-0000-0000-0000-000000000007")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %v", rec.Code, body)
 	}

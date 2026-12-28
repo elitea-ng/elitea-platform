@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -21,8 +22,8 @@ func TestCloudExecutorSectionShowsTheEncryptionAnswer(t *testing.T) {
 		handler := NewHandler(nil, WithCloudExecutorEncryption(status),
 			WithPermissionResolver(fixedResolver{adminaccess.ConfigurationNativeClients}))
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "5", UserID: "5"}))
+		req := httptest.NewRequest(http.MethodGet, "/console/plugin_config_schemas/console", nil)
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 		handler.PluginConfigSchemas(rec, req)
 		var body struct {
 			Sections []map[string]any `json:"sections"`
@@ -60,7 +61,7 @@ func TestCloudExecutorSectionShowsTheEncryptionAnswer(t *testing.T) {
 	}
 }
 
-// "Default for Projects" sits right after the platform switch, is a boolean
+// "Default for projects" sits right after the platform switch, is a boolean
 // that is off by default, and is a key the section's save accepts.
 func TestCloudExecutorSectionOffersTheProjectDefault(t *testing.T) {
 	section, ok := findConfigSection(platformconfig.SectionCloudExecutor)
@@ -70,7 +71,7 @@ func TestCloudExecutorSectionOffersTheProjectDefault(t *testing.T) {
 	first, second := section.fields[0], section.fields[1]
 	if first["key"] != platformconfig.KeyCloudExecutorEnabled ||
 		second["key"] != platformconfig.KeyCloudExecutorProjectDefaultEnabled ||
-		second["type"] != "boolean" || second["default"] != false || second["title"] != "Default for Projects" {
+		second["type"] != "boolean" || second["default"] != false || second["title"] != "Default for projects" {
 		t.Fatalf("first fields = %v, %v", first, second)
 	}
 	if reason := validateSectionValues(section, map[string]any{

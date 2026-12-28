@@ -28,6 +28,7 @@ use adk_tool::mcp::rmcp::transport::streamable_http_client::{
 };
 use adk_tool::{McpToolset, SimpleToolContext};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::InternalToolClient;
 use serde_json::{Map, Value, json};
@@ -254,7 +255,7 @@ pub struct RemoteMcpConfig {
     oauth_client: Option<OAuthClient>,
     /// The saved toolkit's id, stamped on the authorization signal so Main can
     /// load its stored secret and save the token against it.
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
     /// `None` when `enable_caching` is false: every materialization lists.
     tool_list_ttl: Option<Duration>,
     /// Main's automatic built-in category (no toolkit row): served by the
@@ -2348,13 +2349,13 @@ mod internal_obo_connector_tests {
             "toolkit_name": "Elitea Builder",
             "settings": {
                 "server_name": "mcp_elitea_internal_builder",
-                "url": "https://internal-tools.elitea.invalid/app/7/mcp/elitea_core/builder",
+                "url": "https://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
                 "headers": {"Authorization": "Bearer pat_actor"}
             },
             "meta": {"mcp": true, "internal_builder": true}
         });
         let external_raw = json!({
-            "id": 99,
+            "id": "00000000-0000-0000-0000-000000000099",
             "type": "mcp",
             "name": "External Server",
             "toolkit_name": "External Server",

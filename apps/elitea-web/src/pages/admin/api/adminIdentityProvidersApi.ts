@@ -11,9 +11,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/identity_providers.go`.
  *
- *   GET    /admin/identity_providers/administration
- *   PUT    /admin/identity_providers/administration/{key}
- *   DELETE /admin/identity_providers/administration/{key}
+ *   GET    /console/identity_providers/console
+ *   PUT    /console/identity_providers/console/{key}
+ *   DELETE /console/identity_providers/console/{key}
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -46,22 +46,16 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Federation is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const PROVIDERS_URL = `/admin/identity_providers/${ADMIN_MODE}`;
+const PROVIDERS_URL = `/console/identity_providers/${ADMIN_MODE}`;
 
 function providerUrl(key: string): string {
   return `${PROVIDERS_URL}/${encodeURIComponent(key)}`;
 }
-
-/**
- * The `managed_surface` value the server declares on the section this editor
- * owns. Exported so the page's registry keys on the SERVER's word rather than
- * on a section id this app chose to recognise.
- */
-export const IDENTITY_PROVIDERS_MANAGED_SURFACE = 'identity_providers';
 
 /** The protocols this service has a login path for. */
 export type AdminIdentityProviderKind = 'oidc' | 'saml';
@@ -125,7 +119,7 @@ const adminIdentityProviderKeys = {
   list: () => ['admin', 'identityProviders', 'list'] as const,
 };
 
-/** `GET /admin/identity_providers/administration`. */
+/** `GET /console/identity_providers/console`. */
 export function useAdminIdentityProviders(): UseQueryResult<
   readonly AdminIdentityProvider[],
   Error
@@ -173,7 +167,7 @@ function previousIssuerOf(body: SavedProviderBody): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/** `PUT /admin/identity_providers/administration/{key}`. */
+/** `PUT /console/identity_providers/console/{key}`. */
 export function useSaveAdminIdentityProvider(): UseMutationResult<
   AdminIdentityProviderSaveResult,
   Error,
@@ -188,7 +182,7 @@ export function useSaveAdminIdentityProvider(): UseMutationResult<
         kind: draft.kind,
         display_name: draft.displayName,
         enabled: draft.enabled,
-        ...reasonFields('PUT /api/v2/admin/identity_providers/administration/{key} trust', reason),
+        ...reasonFields('PUT /api/v2/console/identity_providers/console/{key} trust', reason),
       };
       // Exactly one document is sent, and it is the one the kind names. Sending
       // both would ask the server to store a definition of one protocol
@@ -216,7 +210,7 @@ export function useSaveAdminIdentityProvider(): UseMutationResult<
   });
 }
 
-/** `DELETE /admin/identity_providers/administration/{key}`. */
+/** `DELETE /console/identity_providers/console/{key}`. */
 export function useDeleteAdminIdentityProvider(): UseMutationResult<
   void,
   Error,
@@ -227,8 +221,60 @@ export function useDeleteAdminIdentityProvider(): UseMutationResult<
     mutationFn: async ({ key, reason }) => {
       await eliteaFetch<unknown>(providerUrl(key), {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/identity_providers/administration/{key}', reason),
+        ...reasonHeaders('DELETE /api/v2/console/identity_providers/console/{key}', reason),
       });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminIdentityProviderKeys.all }),
+  });
+}
+
+/**
+ * Which accounts a re-bind moves onto the provider's current issuer (#2624):
+ * the ones bound to a given issuer of this provider (after an issuer change),
+ * the ones with no binding at all, or the ones bound to the environment provider.
+ */
+export type RebindSource =
+  | { readonly kind: 'issuer'; readonly issuer: string }
+  | { readonly kind: 'unbound' }
+  | { readonly kind: 'environment'; readonly issuer: string };
+
+/** What a re-bind reports: how many accounts moved, and onto which issuer. */
+export interface AdminIdentityRebindResult {
+  readonly rebound: number;
+  readonly issuer: string;
+}
+
+/** The server's own names for the source (`from_issuer`, `from_provider_key`, `from_unbound`). */
+function rebindSourceFields(source: RebindSource): Record<string, unknown> {
+  if (source.kind === 'unbound') return { from_unbound: true };
+  if (source.kind === 'environment') return { from_provider_key: '@environment', from_issuer: source.issuer };
+  return { from_issuer: source.issuer };
+}
+
+/** `POST /console/identity_providers/console/{key}/rebind`: a super admin's re-bind (critical, with a reason). */
+export function useRebindAdminIdentityProvider(): UseMutationResult<
+  AdminIdentityRebindResult,
+  Error,
+  { readonly key: string; readonly source: RebindSource; readonly reason: AdminReason }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ key, source, reason }) => {
+      const body = {
+        ...rebindSourceFields(source),
+        ...reasonFields('POST /api/v2/console/identity_providers/console/{key}/rebind', reason),
+      };
+      const done = unwrapBody(
+        await eliteaFetch<unknown>(`${providerUrl(key)}/rebind`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      ) as { rebound?: unknown; issuer?: unknown } | undefined;
+      return {
+        rebound: typeof done?.rebound === 'number' ? done.rebound : 0,
+        issuer: typeof done?.issuer === 'string' ? done.issuer : '',
+      };
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminIdentityProviderKeys.all }),
   });

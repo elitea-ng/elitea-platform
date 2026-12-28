@@ -81,18 +81,18 @@ function useEmailHandlers(
   options: { state?: unknown; saveStatus?: number; saveBody?: Record<string, string> } = {},
 ): void {
   server.use(
-    http.get('*/admin/email/administration', ({ request }) => {
+    http.get('*/console/email/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(options.state ?? STATE);
     }),
-    http.put('*/admin/email/administration', async ({ request }) => {
+    http.put('*/console/email/console', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       if (options.saveStatus !== undefined) {
         return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       }
       return HttpResponse.json(options.state ?? STATE);
     }),
-    http.post('*/admin/email/test/administration', async ({ request }) => {
+    http.post('*/console/email/test/console', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json({ sent: true, to: 'ops@acme.example' });
     }),
@@ -224,7 +224,7 @@ describe('AdminEmailEditor', () => {
       state: {
         ...STATE,
         configured: false,
-        reason: 'a sender address is required before e-mail can be sent: set From on Admin › E-mail, or EMAIL_FROM',
+        reason: 'a sender address is required before e-mail can be sent: set From on Console › E-mail, or EMAIL_FROM',
       },
     });
     renderAdminRoute(<AdminEmailEditor />);

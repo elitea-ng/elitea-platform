@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 )
@@ -288,7 +289,7 @@ func (v *FormAssertionVerifier) Verify(
 		Expiration:          &expiration,
 		ProtocolCorrelation: verification.Correlation,
 	}
-	if assertion.Validate() != nil || authenticatedState(assertion, 1).Validate() != nil {
+	if assertion.Validate() != nil || authenticatedState(assertion, objectids.New[objectids.UserID]()).Validate() != nil {
 		return browserflow.VerifiedAssertion{}, ErrUnauthenticated
 	}
 	return assertion, nil

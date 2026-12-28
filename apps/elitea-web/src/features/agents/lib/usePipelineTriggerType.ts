@@ -1,6 +1,7 @@
-import { useGetPipelineInboundTrigger, useGetPipelineSchedule } from '@/shared/api/generated/applications/applications';
-import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
-import { wireId } from '@elitea/client-core/ids';
+import { toWebhookScope, useVersionWebhooks } from '@/entities/inbound-webhook';
+import { useGetPipelineSchedule } from '@/shared/api/generated/applications/applications';
+import type { PipelineSchedule } from '@/shared/api/generated/model';
+
 
 /**
  * What the application-information panel says started, or will start, this
@@ -9,7 +10,7 @@ import { wireId } from '@elitea/client-core/ids';
  * NOTE(#899): this was a read of the legacy runtime's deleted
  * `/elitea_core/pipeline_trigger/...` route, which answered one row carrying a
  * `type` discriminator and a schedule/webhook blob. The Go backend has no
- * trigger-type column — it serves a cron schedule and an inbound trigger
+ * trigger-type column — it serves a cron schedule and the webhooks
  * INDEPENDENTLY — so the type is derived here the same way the pipeline
  * editor's own selector derives it, and the `schedule` blob is assembled from
  * the schedule read rather than passed through. `timezone` and `webhook_type`
@@ -30,7 +31,7 @@ export interface PipelineTriggerTypeResult {
   readonly type: string | null | undefined;
   readonly schedule: unknown;
   /** The row of `type`: a `workspace_thread` target (ADR-0045 decision 9) shows as "Runs on <thread>". */
-  readonly target?: PipelineSchedule | PipelineInboundTrigger | undefined;
+  readonly target?: PipelineSchedule | undefined;
 }
 
 /**
@@ -45,20 +46,16 @@ function okBody<T>(answer: { readonly status: number; readonly data: unknown } |
 
 export function usePipelineTriggerType({ isPipeline, projectId, versionId }: PipelineTriggerParams): PipelineTriggerTypeResult {
   const enabled = isPipeline && projectId !== undefined && versionId !== undefined;
-  const project = wireId(projectId ?? 0);
-  const version = wireId(versionId ?? 0);
+  const project = projectId ?? '';
+  const version = versionId ?? '';
   const scheduleQuery = useGetPipelineSchedule(project, version, { query: { enabled, retry: false } });
-  const triggerQuery = useGetPipelineInboundTrigger(project, version, { query: { enabled, retry: false } });
   const schedule = okBody<PipelineSchedule>(scheduleQuery.data);
-  const webhook = okBody<PipelineInboundTrigger>(triggerQuery.data);
+  const webhooks = useVersionWebhooks(enabled ? toWebhookScope(projectId, versionId) : undefined).webhooks;
 
   if (schedule?.configured === true) {
     return { type: 'schedule', schedule: { cron: schedule.cron, last_run: schedule.last_run }, target: schedule };
   }
-  // A REVOKED trigger is kept as evidence and refused by the inbound path, so
-  // it must not read as a live webhook here either.
-  if (webhook?.configured === true && webhook.revoked_at === undefined) {
-    return { type: 'webhook', schedule: {}, target: webhook };
-  }
+  // A webhook of the version (ADR-0069) is the trigger.
+  if (webhooks.length > 0) return { type: 'webhook', schedule: {} };
   return { type: undefined, schedule: undefined };
 }

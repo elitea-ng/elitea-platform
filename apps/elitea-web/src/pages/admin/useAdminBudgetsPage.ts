@@ -33,7 +33,7 @@ import {
 import type { BudgetDialogInitialValues } from './AdminBudgetDialog';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { useClampOffset } from './useAdminListUrlState';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 export const ADMIN_BUDGETS_PAGE_SIZE = 20;
 
@@ -46,7 +46,7 @@ type DialogTarget =
   | {
       readonly scope: 'member';
       readonly projectId: ProjectId;
-      readonly userId: number;
+      readonly userId: string;
       readonly name: string;
       readonly row: MemberBudgetRow;
     };
@@ -57,6 +57,8 @@ export interface AdminBudgetsPageState {
   readonly counts: Readonly<Record<string, number>>;
   readonly isLoading: boolean;
   readonly loadFailed: boolean;
+  /** Asks for the list again after a failure. */
+  readonly onRetry: () => void;
   readonly offset: number;
   readonly search: string;
   readonly projectType: ProjectTypeFilter;
@@ -144,6 +146,7 @@ interface ListingView {
   readonly counts: Readonly<Record<string, number>>;
   readonly isLoading: boolean;
   readonly loadFailed: boolean;
+  readonly onRetry: () => void;
   readonly anyBudgetAuthored: boolean;
 }
 
@@ -156,6 +159,7 @@ function listingView(query: ReturnType<typeof useProjectBudgets>): ListingView {
     counts: data === undefined ? {} : data.counts,
     isLoading: query.isLoading,
     loadFailed: query.isError,
+    onRetry: () => void query.refetch(),
     anyBudgetAuthored: hasAuthoredCeiling(rows),
   };
 }
@@ -169,19 +173,14 @@ interface MembersView {
   readonly membersError: string | undefined;
 }
 
-function membersView(
-  project: ProjectBudgetRow | undefined,
-  query: ReturnType<typeof useMemberBudgets>,
-): MembersView {
+function membersView(project: ProjectBudgetRow | undefined, query: ReturnType<typeof useMemberBudgets>): MembersView {
   const open = project !== undefined;
   return {
     membersOpen: open,
     membersProjectName: project === undefined ? '' : project.display_name,
     memberRows: query.data === undefined ? [] : query.data.rows,
     membersLoading: open && query.isLoading,
-    membersError: query.isError
-      ? t('pages.admin.budgets.error.members', 'Failed to load member budgets.')
-      : undefined,
+    membersError: query.isError ? t('pages.admin.budgets.error.members', 'Failed to load member budgets.') : undefined,
   };
 }
 
@@ -206,8 +205,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
   const clearFailed = useCallback(
     (error: unknown) => {
       sinks.onListError(
-        adminBudgetFailureReason(error) ??
-          t('pages.admin.budgets.error.clear', 'Failed to clear the budget.'),
+        adminBudgetFailureReason(error) ?? t('pages.admin.budgets.error.clear', 'Failed to clear the budget.'),
       );
     },
     [sinks],
@@ -221,8 +219,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
       },
       onError: (error: unknown) =>
         sinks.onSaveError(
-          adminBudgetFailureReason(error) ??
-            t('pages.admin.budgets.error.save', 'Failed to save the budget.'),
+          adminBudgetFailureReason(error) ?? t('pages.admin.budgets.error.save', 'Failed to save the budget.'),
         ),
     }),
     [sinks],
@@ -236,22 +233,20 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
   return {
     isSaving: saveProject.isPending || saveMember.isPending,
     saveProject: useCallback(
-      (projectId: ProjectId, values: BudgetFormValues) =>
-        saveProject.mutate({ projectId, values }, saveHandlers),
+      (projectId: ProjectId, values: BudgetFormValues) => saveProject.mutate({ projectId, values }, saveHandlers),
       [saveHandlers, saveProject],
     ),
     saveMember: useCallback(
-      (projectId: ProjectId, userId: number, values: BudgetFormValues) =>
+      (projectId: ProjectId, userId: string, values: BudgetFormValues) =>
         saveMember.mutate({ projectId, userId, values }, saveHandlers),
       [saveHandlers, saveMember],
     ),
     clearProject: useCallback(
-      (projectId: ProjectId) => clearProject.mutate(wireId(projectId), clearHandlers),
+      (projectId: ProjectId) => clearProject.mutate(projectId, clearHandlers),
       [clearHandlers, clearProject],
     ),
     clearMember: useCallback(
-      (projectId: ProjectId, userId: number) =>
-        clearMember.mutate({ projectId, userId }, clearHandlers),
+      (projectId: ProjectId, userId: string) => clearMember.mutate({ projectId, userId }, clearHandlers),
       [clearHandlers, clearMember],
     ),
   };
@@ -375,10 +370,7 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
       setSaveError(undefined);
       setTarget({ scope: 'project', projectId: row.project_id, name: row.display_name });
     }, []),
-    onClearProject: useCallback(
-      (row: ProjectBudgetRow) => writes.clearProject(row.project_id),
-      [writes],
-    ),
+    onClearProject: useCallback((row: ProjectBudgetRow) => writes.clearProject(row.project_id), [writes]),
     onOpenMembers: useCallback((row: ProjectBudgetRow) => setMembersProject(row), []),
     onCloseMembers: useCallback(() => setMembersProject(undefined), []),
     onEditMember,

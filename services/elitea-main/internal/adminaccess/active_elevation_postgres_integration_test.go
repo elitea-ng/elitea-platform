@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -17,7 +18,7 @@ func TestActiveElevationIsTrueWhileAnElevationRunsInAnySessionAndFalseAfter(t *t
 	elevation := startAt(t, pool, now.Add(-time.Minute), time.Hour)
 	ctx := t.Context()
 
-	active := func(userID int64, at time.Time) bool {
+	active := func(userID objectids.UserID, at time.Time) bool {
 		t.Helper()
 		got, err := adminaccess.ActiveElevation(ctx, pool, userID, at)
 		if err != nil {
@@ -37,7 +38,7 @@ func TestActiveElevationIsTrueWhileAnElevationRunsInAnySessionAndFalseAfter(t *t
 	if !active(elevation.UserID, now) {
 		t.Error("a second session of the person changed the answer")
 	}
-	if active(elevation.UserID+1_000_000, now) {
+	if active(objectids.UserIDFromTestNumber(1_000_000), now) {
 		t.Error("another person is reported elevated")
 	}
 	if active(elevation.UserID, elevation.ExpiresAt.Add(time.Second)) {

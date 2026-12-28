@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { TeamImportSetup, TeamImportSetupResult } from '@/shared/api/generated/model';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 
@@ -11,6 +12,8 @@ import type { ConvertedImport } from './useConvertedImport';
 
 export interface ImportRequest {
   readonly document: EntityExportDocument;
+  /** The person's choices in the team setup step; absent for a file with no team. */
+  readonly setup?: TeamImportSetup | undefined;
   readonly team?: TeamImportTeamBody | undefined;
   readonly avatars?: readonly PendingAvatar[] | undefined;
 }
@@ -18,6 +21,15 @@ export interface ImportRequest {
 interface Done {
   readonly names: readonly string[];
   readonly followUps: ImportFollowUps;
+  /** What the team setup step did; absent for a file that is no team. */
+  readonly setup: TeamImportSetupResult | undefined;
+  readonly document: EntityExportDocument;
+}
+
+/** The write's request: the team's setup rides along only for a team file. */
+function requestOf(document: EntityExportDocument, pending: ReadImportResult, setup: TeamImportSetup | undefined): ImportRequest {
+  const withSetup = pending.team === undefined || setup === undefined ? {} : { setup };
+  return { document, team: pending.team, avatars: pending.avatars, ...withSetup };
 }
 
 function refusalOf(cause: unknown): ImportRefusal {
@@ -40,6 +52,8 @@ interface ImportDialogFlowOptions {
   readonly applyChoices?: ((document: EntityExportDocument) => EntityExportDocument) | undefined;
   /** The server refused to reuse a toolkit: its import uuid, so the preview falls back to a new one. */
   readonly onReuseRefused?: ((importUuid: string) => void) | undefined;
+  /** The person's choices in the team setup step (#4113); the only source of an approval. */
+  readonly setup?: TeamImportSetup | undefined;
 }
 
 export interface ImportDialogFlow {
@@ -50,7 +64,7 @@ export interface ImportDialogFlow {
 }
 
 /** The Import dialog's write: the refusal or the follow-ups it leaves, and closing (never mid-import). */
-export function useImportDialogFlow({ pending, converted, isImporting, onImport, onClose, applyChoices, onReuseRefused }: ImportDialogFlowOptions): ImportDialogFlow {
+export function useImportDialogFlow({ pending, converted, isImporting, onImport, onClose, applyChoices, onReuseRefused, setup }: ImportDialogFlowOptions): ImportDialogFlow {
   const [refusal, setRefusal] = useState<ImportRefusal>();
   const [done, setDone] = useState<Done>();
 
@@ -67,8 +81,8 @@ export function useImportDialogFlow({ pending, converted, isImporting, onImport,
     setRefusal(undefined);
     try {
       const document = applyChoices?.(converted.document) ?? converted.document;
-      const outcome = await onImport({ document, team: pending.team, avatars: pending.avatars });
-      setDone({ names: converted.summary.names, followUps: importFollowUps(converted.document, outcome?.result) });
+      const outcome = await onImport(requestOf(document, pending, setup));
+      setDone({ names: converted.summary.names, followUps: importFollowUps(converted.document, outcome?.result), setup: outcome?.setup, document });
     } catch (cause) {
       const refused = refusalOf(cause);
       setRefusal(refused);

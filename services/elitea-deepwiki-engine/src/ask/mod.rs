@@ -365,7 +365,7 @@ pub async fn stored_embedding_model(
     sqlx::query_scalar::<_, Option<String>>(
         "SELECT embedding_model FROM wikis WHERE project_id = $1 AND wiki_id = $2",
     )
-    .bind(project.id())
+    .bind(project.uuid())
     .bind(wiki_id)
     .fetch_optional(pool)
     .await

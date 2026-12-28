@@ -149,7 +149,7 @@ func TestProductionRouterCompressesTheJSONAPI(t *testing.T) {
 	// The call is authenticated, and the unreachable pool then answers a JSON
 	// error from inside the group. The body shape does not matter here — the
 	// encoding of a JSON answer does.
-	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/1", nil))
+	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 	req.Header.Set("Accept-Encoding", "gzip")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -163,7 +163,7 @@ func TestProductionRouterCompressesTheJSONAPI(t *testing.T) {
 
 	// The compressor sits above the authentication middleware, so an
 	// anonymous error answer is compressed too.
-	anonymous := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/1", nil)
+	anonymous := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	anonymous.Header.Set("Accept-Encoding", "gzip")
 	anonymousRec := httptest.NewRecorder()
 	router.ServeHTTP(anonymousRec, anonymous)

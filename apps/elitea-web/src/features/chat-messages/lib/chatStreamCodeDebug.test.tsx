@@ -50,7 +50,7 @@ describe('completion-only Code debug trace', () => {
       status: ToolActionStatus.complete, toolInputs: {}, toolOutputs: null,
       toolMeta: { code_debug_v1: fixture.first_attempt_history.metadata.code_debug_v1 } });
     expect(history[0]).toMatchObject({ content: 'debug_probe succeeded', isStreaming: false });
-    renderWithTheme(<TraceStepDetailProvider projectId="7"><ToolModal open onClose={vi.fn()} toolAction={{ toolMeta: exportAction.toolMeta ?? {} }} /></TraceStepDetailProvider>);
+    renderWithTheme(<TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}><ToolModal open onClose={vi.fn()} toolAction={{ toolMeta: exportAction.toolMeta ?? {} }} /></TraceStepDetailProvider>);
     expect(screen.getByText('Code debug · run · attempt 1')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Download verified snapshot' })).toBeVisible();
   });
@@ -58,7 +58,7 @@ describe('completion-only Code debug trace', () => {
   it.each(['denied', 'unavailable'])('retains a completion-only %s warning', (status) => {
     const history = applyChatStreamFrame(initial, changedProof({ status, artifact: undefined }));
     expect(actions(history)).toHaveLength(1);
-    renderWithTheme(<TraceStepDetailProvider projectId="7"><ToolModal open onClose={vi.fn()} toolAction={{ toolMeta: actions(history)[0]?.toolMeta ?? {} }} /></TraceStepDetailProvider>);
+    renderWithTheme(<TraceStepDetailProvider projectId={'00000007-0000-4000-8001-000000000000'}><ToolModal open onClose={vi.fn()} toolAction={{ toolMeta: actions(history)[0]?.toolMeta ?? {} }} /></TraceStepDetailProvider>);
     expect(screen.getByRole('status')).toHaveTextContent(status === 'denied' ? 'export was denied' : 'artifact is unavailable');
     expect(screen.queryByRole('button', { name: 'Download verified snapshot' })).toBeNull();
   });
@@ -87,7 +87,7 @@ describe('completion-only Code debug trace', () => {
 
   it.each([
     changedProof({ revision: 2 }), changedProof({ extra: 'private' }),
-    { ...debugFrame(), execution_generation: '7' },
+    { ...debugFrame(), execution_generation: '00000007-0000-4000-8001-000000000000' },
     { ...debugFrame(), execution_generation: 'bf100012-c520-4a0f-8150-fb9d356b6658' }, { ...debugFrame(), message_id: 'another-response' },
     { ...debugFrame(), execution_id: 'another-execution' }, { ...debugFrame(), execution_generation: undefined },
     { ...debugFrame(), content: 'private payload' },

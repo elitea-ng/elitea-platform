@@ -14,9 +14,9 @@ var now = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
 func validProposal() Proposal {
 	return Proposal{
-		TenantProjectID:       7,
+		TenantProjectID:       objectids.ProjectIDFromTestNumber(7),
 		AgentBindingID:        "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f01",
-		ToolkitID:             11,
+		ToolkitID:             objectids.ToolkitIDFromTestNumber(11),
 		CredentialReferenceID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f03",
 		TargetBindingID:       "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f04",
 		Capabilities:          []Capability{CapUse},
@@ -30,8 +30,8 @@ func TestProposalValidation(t *testing.T) {
 	}
 	past := now.Add(-time.Second)
 	cases := map[string]func(*Proposal){
-		"tenant":             func(p *Proposal) { p.TenantProjectID = 0 },
-		"toolkit":            func(p *Proposal) { p.ToolkitID = 0 },
+		"tenant":             func(p *Proposal) { p.TenantProjectID = objectids.ProjectID{} },
+		"toolkit":            func(p *Proposal) { p.ToolkitID = objectids.ToolkitID{} },
 		"binding":            func(p *Proposal) { p.AgentBindingID = "x" },
 		"credential":         func(p *Proposal) { p.CredentialReferenceID = "" },
 		"target":             func(p *Proposal) { p.TargetBindingID = "y" },
@@ -172,17 +172,44 @@ func TestServiceProposeApproveAndTenantScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.TransitionGrant(context.Background(), 7, g.ID, ActionApprove, "100"); !errors.Is(err, ErrSelfApproval) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(7), g.ID, ActionApprove, "100"); !errors.Is(err, ErrSelfApproval) {
 		t.Fatalf("self approval = %v", err)
 	}
-	if _, err := svc.TransitionGrant(context.Background(), 8, g.ID, ActionApprove, "200"); !errors.Is(err, ErrGrantNotFound) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(8), g.ID, ActionApprove, "200"); !errors.Is(err, ErrGrantNotFound) {
 		t.Fatalf("approval through another tenant = %v", err)
 	}
 	clock = expires
-	if _, err := svc.TransitionGrant(context.Background(), 7, g.ID, ActionApprove, "200"); !errors.Is(err, ErrInvalidTransition) {
+	if _, err := svc.TransitionGrant(context.Background(), objectids.ProjectIDFromTestNumber(7), g.ID, ActionApprove, "200"); !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("approval of an expired grant = %v", err)
 	}
 	if _, err := svc.ListGrants(context.Background(), ListFilter{}); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("list without a tenant = %v", err)
+	}
+}
+
+// The ids of a proposal are canonical GUIDs: upper case, a number and other text
+// are refused, as an id no object has.
+func TestValidUUIDReadsCanonicalGUIDsOnly(t *testing.T) {
+	id := "0192f5e2-7c3a-7b1e-8a9d-000000000031"
+	if err := validUUID("id", id); err != nil {
+		t.Fatalf("validUUID(%q) = %v", id, err)
+	}
+	for _, bad := range []string{strings.ToUpper(id), "7", "not-a-guid", "", "00000000-0000-0000-0000-000000000000"} {
+		if err := validUUID("id", bad); !errors.Is(err, ErrInvalidGrant) {
+			t.Errorf("validUUID(%q) = %v, want ErrInvalidGrant", bad, err)
+		}
+	}
+}
+
+// A grant for the read-only GitHub providers (ADR-0045 Amendment 1) passes
+// the proposal check with its operation and one repository as resource scope.
+func TestProposalAcceptsTheGitHubReadOperationAndARepositoryScope(t *testing.T) {
+	for _, operation := range []string{"github.checks.read", "github_app.checks.read"} {
+		p := validProposal()
+		p.OperationScopes = []string{operation}
+		p.ResourceScopes = []string{"acme/service"}
+		if err := p.Validate(now); err != nil {
+			t.Errorf("%s with a repository scope refused: %v", operation, err)
+		}
 	}
 }

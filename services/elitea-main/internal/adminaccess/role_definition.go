@@ -1,8 +1,10 @@
 package adminaccess
 
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 // What a role can do, and whether a caller may hand it out (ADR-0059
 // decision 8, "Reading it"; story R3.9a, issue 2540). The Access page reads
-// it through GET /api/v2/admin/access/role-definitions, so the browser never
+// it through GET /api/v2/console/access/role-definitions, so the browser never
 // re-implements a rule of this package.
 //
 // "As areas" is ConsoleAccess, the function of the capability document,
@@ -90,7 +92,7 @@ func (caller Assigner) SelfRefusal(role StoredRole, seedRecord bool) *Refusal {
 	}
 	// The same principal on both sides: the rule refuses it unless the
 	// caller is a standing global administrator.
-	const self = 1
+	self := objectids.New[objectids.UserID]()
 	return CheckSelfAssignment(self, caller.SuperAdmin, self, role.Name)
 }
 

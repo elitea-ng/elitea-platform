@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
+import { AGENT as AGENT_ID, PROJECT as PROJECT_ID, USER } from "./ids.ts";
 import { json, startStub, type StubRequest } from "./stub.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..", "..");
@@ -39,10 +40,11 @@ export function node(type: string, content: string | null, metadata: Record<stri
 
 export const CONVERSATION = "0b6f2c1e-3c57-4e0f-9f0a-6a3f5f1d2c10";
 export const ANSWER = "aa5ea578-4aae-55a8-a361-08dae0136a9e";
-/** The agent's id, and its row id in the conversation: they are different numbers on a server. */
-export const AGENT = 5;
-export const PARTICIPANT = 9001;
-export const PROJECT = 7;
+/** The agent's id (a GUID), and its row id in the conversation (a number): they differ on a server. */
+export const AGENT = AGENT_ID;
+export const PARTICIPANT = "00000000-0000-4000-8000-004000009001";
+/** The id of the nth conversation the stand-in makes: the first is the example of the contract. */
+export const PROJECT = PROJECT_ID;
 
 export const chunk = (text: string) => node("agent_llm_chunk", text, { tool_run_id: "llm-1" });
 /** events.rs `finish`: pipeline_finish, agent_response, full_message, in this order, each with the whole reply. */
@@ -81,6 +83,8 @@ export interface FakeElitea {
   /** Handles a request before the defaults; return true when it answered. */
   intercept?: (req: StubRequest, res: ServerResponse) => boolean | Promise<boolean>;
   sent: Array<Record<string, unknown>>;
+  /** The conversation of each send, from its path. */
+  sentTo: string[];
   /** The stored conversations, by UUID. */
   conversations: Map<string, Record<string, unknown>>;
   /** Accepted continuations: the contract and the body. */
@@ -104,7 +108,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
   const admissions = new Map<string, { body: string; executionId: string; messageId: string }>();
   let admitted = 0;
   let created = 0;
-  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), conversations: new Map(), sent: [], continued: [], next: { frames: finished("done") }, cards: [], decisions: [], waits: [], unread: 0 };
+  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), conversations: new Map(), sent: [], sentTo: [], continued: [], next: { frames: finished("done") }, cards: [], decisions: [], waits: [], unread: 0 };
   const self = fake as FakeElitea;
 
   const stub = await startStub(async (req, res) => {
@@ -116,9 +120,9 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       // internal/api/middleware/auth.go: the nested refusal envelope.
       return json(res, 401, { error: { message: "missing authorization header", type: "authentication_error", code: "no_credential" } });
     }
-    if (path === "/api/v2/social/author") return json(res, 200, { id: "42", name: "Example User", email: "e@example.test", avatar: "", description: "", personal_project_id: String(PROJECT) });
-    if (path === "/api/v2/projects/project/default/1") {
-      return json(res, 200, [{ id: PROJECT, name: "Personal", owner_id: 42, plugins: [], keycloak_groups: {}, create_success: true, suspended: false, groups: [] }]);
+    if (path === "/api/v2/social/author") return json(res, 200, { id: USER, name: "Example User", email: "e@example.test", avatar: "", description: "", personal_project_id: PROJECT });
+    if (path === "/api/v2/projects/project/default") {
+      return json(res, 200, [{ id: PROJECT, name: "Personal", owner_id: USER, plugins: [], keycloak_groups: {}, create_success: true, suspended: false, groups: [] }]);
     }
     if (req.method === "POST" && path === `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`) {
       const body = JSON.parse(req.body) as { name: string; client_request_id: string; participants: Array<{ entity_name: string; entity_meta: Record<string, unknown> }> };
@@ -128,42 +132,43 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       // conversations/handler.go: 201 with the stored conversation; `id` is a string.
       const nth = created++;
       const conversation = {
-        id: String(311 + nth), uuid: nth === 0 ? CONVERSATION : CONVERSATION.replace(/^0b/, String(10 + nth)), project_id: String(PROJECT), name: body.name, is_private: true, message_count: 0, meta: { client_request_id: body.client_request_id }, created_by: "42",
+        id: nth === 0 ? CONVERSATION : CONVERSATION.replace(/^0b/, String(10 + nth)), project_id: PROJECT, name: body.name, is_private: true, message_count: 0, meta: { client_request_id: body.client_request_id }, created_by: "42",
         created_at: "2026-12-21T00:00:00Z", updated_at: "2026-12-21T00:00:00Z",
         participants: [
-          { id: 9000, entity_name: "user", entity_meta: { id: 42 }, meta: { user_name: "Example User" } },
+          { id: "00000000-0000-4000-8000-004000009000", entity_name: "user", entity_meta: { id: USER }, meta: { user_name: "Example User" } },
           ...body.participants.map((p) => ({ id: PARTICIPANT, ...p, meta: { name: "Release helper" } })),
         ],
       };
-      self.conversations.set(conversation.uuid, conversation);
+      self.conversations.set(conversation.id, conversation);
       return json(res, 201, conversation);
     }
     if (req.method === "GET" && path === `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`) {
-      // ConversationSummary: here `id` is a number.
+      // ConversationSummary: `id` is a GUID.
       const rows = [...self.conversations.values()].map((c) => ({
-        id: Number(c.id), uuid: c.uuid, name: c.name, created_at: c.created_at, updated_at: c.updated_at, duration: -1, message_groups_count: 2,
+        id: c.id, name: c.name, created_at: c.created_at, updated_at: c.updated_at, duration: -1, message_groups_count: 2,
         is_pinned: false, is_archived: false, activity: { state: "needs_you", since: c.updated_at },
       }));
       return json(res, 200, { total: rows.length, rows });
     }
-    const chat = /^\/api\/v2\/elitea_core\/(conversation|conversation_export)\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
+    const chat = /^\/api\/v2\/elitea_core\/(conversation|conversation_export)\/prompt_lib\/([0-9a-f-]{36})\/([^/]+)$/.exec(path);
     if (chat && req.method === "GET") {
-      // The id or the UUID, in its own project only.
-      const found = [...self.conversations.values()].find((c) => (c.uuid === chat[3] || c.id === chat[3]) && Number(chat[2]) === Number(c.project_id));
+      // The id, in its own project only.
+      const found = [...self.conversations.values()].find((c) => c.id === chat[3] && chat[2] === c.project_id);
       if (!found) return json(res, 404, { error: "conversation not found" });
       if (chat[1] === "conversation") return json(res, 200, found);
       if (url.searchParams.get("format") === "json") return json(res, 200, { id: found.id, messages: [] });
       return void res.writeHead(200, { "content-type": "text/markdown", "content-disposition": "attachment" }).end(`# ${String(found.name)}\n`);
     }
-    const messages = /^\/api\/v2\/elitea_core\/messages\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
+    const messages = /^\/api\/v2\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/([^/]+)$/.exec(path);
     if (messages && req.method === "POST") {
       const body = JSON.parse(req.body) as Record<string, unknown>;
       self.sent.push(body);
-      const invalid = body.project_id !== Number(messages[1]) || body.conversation_uuid !== messages[2] || !UUID.test(String(body.question_id)) ||
+      self.sentTo.push(messages[2]);
+      const invalid = "project_id" in body || "conversation_uuid" in body || !UUID.test(String(body.question_id)) ||
         url.searchParams.get("execution_contract") !== "agent.execute.application.v1";
       if (invalid) return json(res, 400, { error: "invalid_request" });
       // The participant's row id, never the agent id (ChatSendRequest.participant_id).
-      if (!self.conversations.has(String(body.conversation_uuid))) return json(res, 404, { error: "conversation not found" });
+      if (!self.conversations.has(messages[2])) return json(res, 404, { error: "conversation not found" });
       if (body.participant_id !== PARTICIPANT) return json(res, 422, { error: "unsupported_agent_execution", message: "This agent execution is not supported." });
       const prior = admissions.get(String(body.question_id));
       if (prior && prior.body !== req.body) return json(res, 409, { error: "Agent execution request conflicts with an existing turn" });
@@ -173,15 +178,15 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       return json(res, 200, started(admission.executionId, admission.messageId, !prior));
     }
     if (messages && req.method === "GET") {
-      const items = [...self.rows].map(([uid, row], i) => ({ id: String(1000 + i), uid, conversation_id: "311", role: "assistant", content: "", created_at: "2026-12-21T00:00:00Z", metadata: {}, ...row })).reverse();
+      const items = [...self.rows].map(([id, row]) => ({ id, conversation_id: messages[2], role: "assistant", content: "", created_at: "2026-12-21T00:00:00Z", metadata: {}, ...row })).reverse();
       const offset = Number(url.searchParams.get("offset") ?? 0);
       return json(res, 200, { items: items.slice(offset, offset + Number(url.searchParams.get("limit") ?? 10)), total: items.length, page: 1, page_size: 50, total_pages: 1 });
     }
-    const resume = /^\/api\/v2\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
+    const resume = /^\/api\/v2\/elitea_core\/continue_predict\/prompt_lib\/([0-9a-f-]{36})\/([^/]+)$/.exec(path);
     if (resume && req.method === "POST") {
       const body = JSON.parse(req.body) as Record<string, unknown>;
       const contract = url.searchParams.get("execution_contract") ?? "";
-      if (body.project_id !== Number(resume[1]) || body.conversation_uuid !== resume[2] || !body.message_id || !validContinuation(contract, body)) {
+      if ("project_id" in body || "conversation_uuid" in body || !body.message_id || !validContinuation(contract, body)) {
         return json(res, 422, { error: "unsupported_agent_execution", message: "This agent execution is not supported." });
       }
       const row = self.rows.get(String(body.message_id));
@@ -195,7 +200,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       self.rows.set(String(body.message_id), { is_streaming: true, task_id: executionId });
       return json(res, 200, started(executionId, String(body.message_id), true));
     }
-    const task = /^\/api\/v2\/elitea_core\/task\/prompt_lib\/(\d+)\/([^/]+)(?:\/(.*))?$/.exec(path);
+    const task = /^\/api\/v2\/elitea_core\/task\/prompt_lib\/([0-9a-f-]{36})\/([^/]+)(?:\/(.*))?$/.exec(path);
     if (task && task[3] === undefined && req.method === "DELETE") {
       const row = self.rows.get(task[2]);
       if (!row?.is_streaming) return json(res, 409, { error: "not running" });
@@ -237,7 +242,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       }
       return json(res, 200, { schema: "elitea.pipeline.fanout-interrupt-decision-result.v1", interrupt_key: decide[1], state: "DECIDED", revision: card.revision, request_id: body.request_id, replay: replay !== undefined });
     }
-    const events = /^\/api\/v2\/executions\/(\d+)\/([^/]+)\/events$/.exec(path);
+    const events = /^\/api\/v2\/executions\/([0-9a-f-]{36})\/([^/]+)\/events$/.exec(path);
     if (events) {
       const run = self.runs.get(events[2]);
       if (!run) return void res.writeHead(403, { "content-type": "text/plain" }).end("forbidden");

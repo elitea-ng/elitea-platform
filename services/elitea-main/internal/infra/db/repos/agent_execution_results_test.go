@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -32,12 +33,12 @@ type currentAgentTerminalWriterStub struct {
 func (s *currentAgentTerminalWriterStub) LockCurrentAgentResponseForTerminal(
 	context.Context,
 	sqlcgen.LockCurrentAgentResponseForTerminalParams,
-) (int32, error) {
-	return 17, nil
+) (objectids.MessageID, error) {
+	return objectids.MessageIDFromTestNumber(17), nil
 }
 
-func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextItem(context.Context, int64) (int32, error) {
-	return 23, nil
+func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextItem(context.Context, objectids.MessageID) (objectids.ObjectID, error) {
+	return objectids.ObjectIDFromTestNumber(23), nil
 }
 
 func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextContent(
@@ -102,25 +103,25 @@ func (s *currentAgentTerminalWriterStub) FinalizeCurrentAgentAuthorizationPause(
 	return 1, nil
 }
 
-func (s *currentAgentTerminalWriterStub) GetCurrentAgentInvokedSkills(context.Context, int64) (string, error) {
+func (s *currentAgentTerminalWriterStub) GetCurrentAgentInvokedSkills(context.Context, objectids.MessageID) (string, error) {
 	return s.existingSkills, nil
 }
 
 func TestPersistCurrentAgentTerminalPreservesSkillsAcrossPauseReloadAndContinuation(t *testing.T) {
-	existing := `[{"skill_id":1,"name":"Existing","icon_meta":null}]`
+	existing := `[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"Existing","icon_meta":null}]`
 	pauseWriter := &currentAgentTerminalWriterStub{existingSkills: existing}
 	err := persistCurrentAgentTerminal(t.Context(), pauseWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
 		HITLPause: &currentAgentHITLPause{
 			ThreadID:      "thread-1",
 			Interrupt:     json.RawMessage(`{"interrupt_id":"interrupt-1"}`),
 			Interrupts:    json.RawMessage(`[{"interrupt_id":"interrupt-1"}]`),
-			InvokedSkills: json.RawMessage(`[{"skill_id":2,"name":"Loaded","icon_meta":{"name":"book"}}]`),
+			InvokedSkills: json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000002","name":"Loaded","icon_meta":{"name":"book"}}]`),
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPaused := `[{"skill_id":2,"name":"Loaded","icon_meta":{"name":"book"}},{"skill_id":1,"name":"Existing","icon_meta":null}]`
+	wantPaused := `[{"skill_id":"00000000-0000-0000-0000-000000000002","name":"Loaded","icon_meta":{"name":"book"}},{"skill_id":"00000000-0000-0000-0000-000000000001","name":"Existing","icon_meta":null}]`
 	if string(pauseWriter.hitl.InvokedSkills) != wantPaused {
 		t.Fatalf("paused invoked skills = %s", pauseWriter.hitl.InvokedSkills)
 	}
@@ -131,13 +132,13 @@ func TestPersistCurrentAgentTerminalPreservesSkillsAcrossPauseReloadAndContinuat
 			Content:       "done",
 			ThreadID:      "thread-1",
 			References:    json.RawMessage(`[]`),
-			InvokedSkills: json.RawMessage(`[{"skill_id":3,"name":"LOADED","icon_meta":{"name":"updated"}},{"skill_id":4,"name":"Final","icon_meta":null}]`),
+			InvokedSkills: json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000003","name":"LOADED","icon_meta":{"name":"updated"}},{"skill_id":"00000000-0000-0000-0000-000000000004","name":"Final","icon_meta":null}]`),
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFinal := `[{"skill_id":3,"name":"LOADED","icon_meta":{"name":"updated"}},{"skill_id":4,"name":"Final","icon_meta":null},{"skill_id":1,"name":"Existing","icon_meta":null}]`
+	wantFinal := `[{"skill_id":"00000000-0000-0000-0000-000000000003","name":"LOADED","icon_meta":{"name":"updated"}},{"skill_id":"00000000-0000-0000-0000-000000000004","name":"Final","icon_meta":null},{"skill_id":"00000000-0000-0000-0000-000000000001","name":"Existing","icon_meta":null}]`
 	if string(continuationWriter.full.InvokedSkills) != wantFinal {
 		t.Fatalf("continued invoked skills = %s", continuationWriter.full.InvokedSkills)
 	}
@@ -160,7 +161,7 @@ func TestPersistCurrentAgentTerminalReplacesOnlyItsProvisionalText(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if writer.deletedText.MessageGroupID != 17 ||
+	if writer.deletedText.MessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(17)) ||
 		writer.deletedText.ExecutionID != expected.ExecutionID ||
 		writer.deletedText.Generation != int64(expected.Generation) {
 		t.Fatalf("deleted provisional text binding = %+v", writer.deletedText)
@@ -351,7 +352,7 @@ func TestDecodeCurrentAgentAuthorizationPausePreservesExactInvocationHierarchy(t
 		"tool_run_id":            "legacy-tool-run-sharepoint-1",
 		"authorization_requests": requests,
 		"invoked_skills": []map[string]any{{
-			"skill_id": 41, "name": "SharePoint operations", "icon_meta": nil,
+			"skill_id": "00000000-0000-0000-0000-000000000041", "name": "SharePoint operations", "icon_meta": nil,
 			"instructions": "must not persist",
 		}},
 	})
@@ -371,7 +372,7 @@ func TestDecodeCurrentAgentAuthorizationPausePreservesExactInvocationHierarchy(t
 		persisted[0]["tool_call_id"] != "call-sharepoint-search-1" {
 		t.Fatalf("persisted=%#v error=%v", persisted, err)
 	}
-	if string(pause.InvokedSkills) != `[{"skill_id":41,"name":"SharePoint operations","icon_meta":null}]` {
+	if string(pause.InvokedSkills) != `[{"skill_id":"00000000-0000-0000-0000-000000000041","name":"SharePoint operations","icon_meta":null}]` {
 		t.Fatalf("compact invoked skills = %s", pause.InvokedSkills)
 	}
 }
@@ -445,7 +446,7 @@ func hitlMetadataForInterruptsForTest(t *testing.T, interrupts []map[string]any)
 		"hitl_interrupt":  interrupts[0],
 		"hitl_interrupts": interrupts,
 		"invoked_skills": []map[string]any{{
-			"skill_id": 31, "name": "Safe changes", "icon_meta": map[string]any{"name": "shield"},
+			"skill_id": "00000000-0000-0000-0000-000000000031", "name": "Safe changes", "icon_meta": map[string]any{"name": "shield"},
 		}},
 	})
 	if err != nil {
@@ -498,8 +499,8 @@ func TestPersistCurrentAgentTerminalWritesBackAttachmentContentOnEveryTerminalSt
 			written := writer.attachments[0]
 			// The response group id the lock returned, so the SQL scope has
 			// the turn to check the item against.
-			if written.ResponseMessageGroupID != 17 {
-				t.Fatalf("response message group = %d", written.ResponseMessageGroupID)
+			if written.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(17)) {
+				t.Fatalf("response message group = %v", written.ResponseMessageGroupID)
 			}
 			if written.ItemID != mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000001") {
 				t.Fatalf("item id = %+v", written.ItemID)
@@ -641,7 +642,7 @@ func TestLoadCurrentAgentTerminalCarriesTheFramesAttachmentContents(t *testing.T
 		LastNodeEventDigest: digest[:],
 	}}
 
-	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, 1, projection)
+	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, objectids.ProjectIDFromTestNumber(1), projection)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +722,7 @@ func TestLoadAndPersistCurrentAgentMixedPausePreservesBothGuards(t *testing.T) {
 		LastNodeEventDigest: digest[:],
 	}}
 
-	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, 1, projection)
+	terminal, err := loadCurrentAgentTerminal(t.Context(), stub, objectids.ProjectIDFromTestNumber(1), projection)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,7 +902,7 @@ func (s *unattendedTerminalPgxTxStub) Exec(_ context.Context, sql string, args .
 func (s *unattendedTerminalPgxTxStub) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
 	switch {
 	case strings.Contains(sql, "LockCurrentAgentResponseForTerminal"):
-		return pgxScriptedRow{values: []any{int32(17)}}
+		return pgxScriptedRow{values: []any{objectids.MessageIDFromTestNumber(17)}}
 	case strings.Contains(sql, "invoked_skills"):
 		return pgxScriptedRow{values: []any{"[]"}}
 	case strings.Contains(sql, "execution_jobs"):
@@ -933,7 +934,7 @@ func (r pgxScriptedRow) Scan(dest ...any) error {
 
 func TestPersistCurrentAgentTerminalMarksIsPipelineBeforeUnattendedFailure(t *testing.T) {
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "42",
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		ExecutionID:         "exec-unattended-1",
 		ClientStreamID:      "stream-unattended-1",
 		ClientMessageID:     "msg-unattended-1",

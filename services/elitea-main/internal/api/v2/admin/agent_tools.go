@@ -73,9 +73,10 @@ func agentToolsSection() map[string]any {
 				"key":   platformconfig.KeyAgentsSubagentsMaxDepth,
 				"type":  "integer",
 				"title": "Sub-Agent Depth",
-				"description": "How deep sub-agents may nest. 1 (the default): an agent's sub-agents cannot start " +
-					"sub-agents. 2: each sub-agent may start sub-agents of its own, which cannot start more. " +
+				"description": fmt.Sprintf("How deep sub-agents may nest, from %d to %d. 1 (the default): an agent's sub-agents cannot start "+
+					"sub-agents. Higher values let sub-agents start sub-agents of their own up to that depth. "+
 					"All of them share the run's sub-agent limits and each one gets only tools its parent has.",
+					platformconfig.DefaultSubagentsMaxDepth, platformconfig.MaxSubagentsMaxDepth),
 				"section": section,
 				"default": platformconfig.DefaultSubagentsMaxDepth,
 				"minimum": platformconfig.DefaultSubagentsMaxDepth,
@@ -98,7 +99,7 @@ func validateAgentToolsValues(section string, values map[string]any) string {
 	}
 	if raw, present := values[platformconfig.KeyAgentsSubagentsMaxDepth]; present && raw != nil &&
 		!platformconfig.ValidSubagentsMaxDepth(raw) {
-		return fmt.Sprintf("%q must be %d or %d", platformconfig.KeyAgentsSubagentsMaxDepth,
+		return fmt.Sprintf("%q must be a whole number from %d to %d", platformconfig.KeyAgentsSubagentsMaxDepth,
 			platformconfig.DefaultSubagentsMaxDepth, platformconfig.MaxSubagentsMaxDepth)
 	}
 	if raw, present := values[platformconfig.KeyAgentsUnattendedToolsAllowlist]; present && raw != nil {

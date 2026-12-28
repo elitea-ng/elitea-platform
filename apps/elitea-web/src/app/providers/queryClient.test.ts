@@ -36,7 +36,7 @@ describe('QUERY_DEFAULT_OPTIONS', () => {
 
   describe('queries.retry never repeats a final client answer', () => {
     // A HAR of one page load against a live deployment held 32 requests to
-    // /api/v2/configurations/configurations/1, every one a 403. Half of each
+    // /api/v2/configurations/configurations/00000001-0000-4000-8001-000000000000, every one a 403. Half of each
     // such set was the retry: a plain `retry: 1` repeats every rejection,
     // whatever its cause, so a 4xx was always requested twice.
     it.each([400, 401, 403, 404, 409, 422])('does not retry a %d', (status) => {

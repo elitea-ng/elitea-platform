@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // uuidForm is ref with the dashes of a uuid.
@@ -28,10 +30,10 @@ func TestReferenceResolvesToTheSignalOrItsWindow(t *testing.T) {
 	first := equalInput(1)
 	first.NoticeReference = NewReference()
 	firstRow, firstOut := mustIngest(t, pool, ing, first)
-	if firstOut.Coalesced || firstRow.ID == 0 || firstOut.WindowID == 0 {
+	if firstOut.Coalesced || firstRow.ID == 0 || !firstOut.WindowID.Valid() {
 		t.Fatalf("the first signal: %+v", firstOut)
 	}
-	if ref, ok, err := ResolveReference(ctx, pool, first.NoticeReference); err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID != 0 {
+	if ref, ok, err := ResolveReference(ctx, pool, first.NoticeReference); err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID.Valid() {
 		t.Fatalf("the first signal's reference resolves to %+v (%v, %v), want signal %d", ref, ok, err, firstRow.ID)
 	}
 	// As a person pastes it from a ticket: upper case, surrounding space.
@@ -115,7 +117,7 @@ func TestIngestMintsTheReferenceOfANoticeTypeOnly(t *testing.T) {
 	// A platform signal and a flagged secret (the request went through):
 	// no reference.
 	platform := validInput()
-	platform.Type, platform.Disposition, platform.Actor.Role, platform.ProjectID = "platform.sink_changed", DispositionObserved, "subject", 0
+	platform.Type, platform.Disposition, platform.Actor.Role, platform.ProjectID = "platform.sink_changed", DispositionObserved, "subject", objectids.ProjectIDFromTestNumber(uint64(0))
 	flagged := validInput()
 	flagged.Type, flagged.Disposition, flagged.Actor.Role = "content.secret", DispositionFlagged, "subject"
 	for _, in := range []Input{platform, flagged} {
@@ -132,7 +134,7 @@ func TestIngestMintsTheReferenceOfANoticeTypeOnly(t *testing.T) {
 	if got, ok, err := ReferenceOfSignal(ctx, pool, 1<<40); err != nil || ok || got != "" {
 		t.Errorf("unknown signal: %q, %v, %v", got, ok, err)
 	}
-	if got, ok, err := ReferenceOfWindow(ctx, pool, 1<<40); err != nil || ok || got != "" {
+	if got, ok, err := ReferenceOfWindow(ctx, pool, objectids.V4FromTestNumber[objectids.ObjectID](1<<40)); err != nil || ok || got != "" {
 		t.Errorf("unknown window: %q, %v, %v", got, ok, err)
 	}
 }

@@ -4,7 +4,7 @@ package api
 //
 // # THE DEFECT
 //
-// `POST /api/v2/admin/users/administration/{projectID}` is registered with
+// `POST /api/v2/console/users/console/{projectID}` is registered with
 // `administration` as a STATIC path segment, deliberately: chi's trie must
 // prefer it over the `{mode}` route beside it, whose gate resolves from the
 // caller's MEMBERSHIP of the named project and therefore refuses every
@@ -44,6 +44,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -56,12 +57,16 @@ const (
 	memberWriteProjectID = 2
 	// The operator: an administration-mode `admin`, and nothing else. It holds
 	// no project role anywhere, so a default-mode gate scores it zero.
-	memberWriteAdminID = 9101
+
 	// The control: an ordinary authenticated account with no central role.
-	memberWritePlainID  = 9102
+
 	memberWriteInvitee  = "f1-invited@autotest.local"
 	memberWriteDeadline = 90 * time.Second
 )
+
+var memberWritePlainID = objectids.UserIDFromTestNumber(9102)
+
+var memberWriteAdminID = objectids.UserIDFromTestNumber(9101)
 
 // seedMemberWriteFixture gives the project the four roles a provisioned
 // project has, and gives the operator the administration role that holds
@@ -79,7 +84,7 @@ func seedMemberWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT $1, role_name
 FROM (VALUES ('admin'), ('editor'), ('viewer'), ('system')) AS roles(role_name)
-ON CONFLICT (project_id, name) DO NOTHING`, memberWriteProjectID); err != nil {
+ON CONFLICT (project_id, name) DO NOTHING`, projectOf(memberWriteProjectID)); err != nil {
 		t.Fatalf("seed the project roles: %v", err)
 	}
 
@@ -122,8 +127,8 @@ SELECT EXISTS (
 	}
 }
 
-func newMemberWriteRouter(pool *pgxpool.Pool, userID int) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+func newMemberWriteRouter(pool *pgxpool.Pool, userID objectids.UserID) http.Handler {
+	id := userID.String()
 	user := auth.User{ID: id, UserID: id, Email: "f1-" + id + "@autotest.local"}
 	// The admin panel's caller is a browser session, and since ADR-0059 R1.2a
 	// only a browser credential carries its owner's administration set: the
@@ -166,7 +171,7 @@ FROM public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS role ON role.id = assignment.role_id
 JOIN public.auth_core__user AS account ON account.id = assignment.user_id
 WHERE assignment.project_id = $1 AND account.email = $2
-ORDER BY role.name`, projectID, email)
+ORDER BY role.name`, projectOf(projectID), email)
 	if err != nil {
 		t.Fatalf("read the project membership: %v", err)
 	}
@@ -200,7 +205,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("the fixture already makes %s a member: %v", memberWriteInvitee, before)
 	}
 
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%d", memberWriteProjectID)
+	path := fmt.Sprintf("/api/v2/console/users/console/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{memberWriteInvitee},
 		"roles":  []string{"editor"},
@@ -220,7 +225,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 	}
 
 	// The role EDIT the same dialog submits, on the same static route.
-	var invitedID int
+	var invitedID objectids.UserID
 	ctx, cancel := context.WithTimeout(context.Background(), memberWriteDeadline)
 	defer cancel()
 	if err := pool.QueryRow(ctx,
@@ -229,7 +234,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("read the invited user id: %v", err)
 	}
 	recorder = serveMemberWrite(t, router, http.MethodPut, path, map[string]any{
-		"userId": fmt.Sprintf("%d", invitedID),
+		"userId": invitedID.String(),
 		"roles":  []string{"admin"},
 	})
 	if recorder.Code != http.StatusOK {
@@ -250,7 +255,7 @@ func TestAdministrationModeMemberInviteRefusesACallerWithNoCentralRole(t *testin
 	router := newMemberWriteRouter(pool, memberWritePlainID)
 
 	const refused = "f1-refused@autotest.local"
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%d", memberWriteProjectID)
+	path := fmt.Sprintf("/api/v2/console/users/console/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{refused},
 		"roles":  []string{"editor"},

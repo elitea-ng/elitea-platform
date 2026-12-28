@@ -29,7 +29,7 @@
         "name": "Name Resolver",
         "started_at_unix_ms": 1786708802000,
         "ended_at_unix_ms": 1786708804000,
-        "summary_json": "{\"agent_depth\":1,\"agent_name\":\"Full Name Resolver\",\"agent_type\":\"agent\",\"model\":\"child-model\",\"parent_tool_call_id\":\"root-call-1\",\"status\":\"ok\",\"tool_call_id\":\"child-call-1\",\"tool_name\":\"elitea_agent_18_v_4\"}"
+        "summary_json": "{\"agent_depth\":1,\"agent_name\":\"Full Name Resolver\",\"agent_type\":\"agent\",\"model\":\"child-model\",\"parent_tool_call_id\":\"root-call-1\",\"status\":\"ok\",\"tool_call_id\":\"child-call-1\",\"tool_name\":\"elitea_agent_b2c8fe5fdfaa53682bc8de3e\"}"
       },
       {
         "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
@@ -43,7 +43,7 @@
         "name": "Full Name Resolver",
         "started_at_unix_ms": 1786708801000,
         "ended_at_unix_ms": 1786708806000,
-        "summary_json": "{\"agent_depth\":0,\"agent_type\":\"agent\",\"model\":\"orchestrator-model\",\"status\":\"ok\",\"tool_call_id\":\"root-call-1\",\"tool_name\":\"elitea_agent_17_v_9\"}"
+        "summary_json": "{\"agent_depth\":0,\"agent_type\":\"agent\",\"model\":\"orchestrator-model\",\"status\":\"ok\",\"tool_call_id\":\"root-call-1\",\"tool_name\":\"elitea_agent_d1cb96ca83e55dc7b5dafb61\"}"
       },
       {
         "kind": "RUN_STEP_KIND_V1_MODEL_CALL",

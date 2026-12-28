@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -44,10 +45,10 @@ type ElevationEvent struct {
 	// end reason are recorded. ITS REASON TEXT IS NEVER COPIED.
 	Elevation ElevationRecord
 	// UserID is the person of a step about no elevation (local_admin_signin);
-	// 0 takes the elevation's person.
-	UserID int64
-	// ActorUserID is who took the step; 0 for the platform or an operator.
-	ActorUserID int64
+	// the zero id takes the elevation's person.
+	UserID objectids.UserID
+	// ActorUserID is who took the step; the zero id for the platform or an operator.
+	ActorUserID objectids.UserID
 	// AuthenticationRef is the session or token row behind the step, never
 	// the credential value ("browser_session:<ref>").
 	AuthenticationRef string
@@ -103,7 +104,7 @@ func NewElevationEvent(ev ElevationEvent) (securityaudit.SecurityEvent, error) {
 	if record.ID != uuid.Nil {
 		change.ElevationID = record.ID.String()
 	}
-	if change.UserID == 0 {
+	if change.UserID.IsZero() {
 		change.UserID = record.UserID
 	}
 	if !record.StartedAt.IsZero() {

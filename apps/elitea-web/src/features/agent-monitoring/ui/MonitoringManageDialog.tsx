@@ -20,13 +20,13 @@ import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
-import { wireId } from '@elitea/client-core/ids';
+
 
 const PAGE_SIZE = 50;
 
 export interface WatchListChange {
-  readonly added: readonly number[];
-  readonly removed: readonly number[];
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
 }
 
 export interface MonitoringManageDialogProps {
@@ -39,20 +39,20 @@ export interface MonitoringManageDialogProps {
 }
 
 interface Choice {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
 /** The watched agents first, then the others; a search shows its matches only. */
 function choicesOf(watched: readonly MonitoringAgent[], rows: readonly Application[], searching: boolean): readonly Choice[] {
-  const found = rows.map((row) => ({ id: wireId(row.id), name: row.name }));
+  const found = rows.map((row) => ({ id: row.id, name: row.name }));
   if (searching) return found;
   const known = new Set(watched.map((agent) => agent.application_id));
   return [...watched.map((agent) => ({ id: agent.application_id, name: agent.name })), ...found.filter((row) => !known.has(row.id))];
 }
 
 export function MonitoringManageDialog({ projectId, watched, limit, saving, onSave, onClose }: MonitoringManageDialogProps): ReactNode {
-  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set(watched.map((agent) => agent.application_id)));
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(watched.map((agent) => agent.application_id)));
   const [search, setSearch] = useState('');
   const query = search.trim();
   const list = useListApplications(projectId, { agents_type: 'classic', limit: PAGE_SIZE + watched.length, ...(query === '' ? {} : { query }) });
@@ -64,7 +64,7 @@ export function MonitoringManageDialog({ projectId, watched, limit, saving, onSa
     added: [...ticked].filter((id) => !before.has(id)),
     removed: [...before].filter((id) => !ticked.has(id)),
   };
-  const toggle = (id: number): void => {
+  const toggle = (id: string): void => {
     const next = new Set(ticked);
     if (!next.delete(id)) next.add(id);
     setTicked(next);

@@ -218,13 +218,13 @@ POOLED=(--set postgresql.existingSecret=direct-db --set postgresql.key=database-
         --set main.secrets.DATABASE_URL.secretName=pooled-db
         --set main.secrets.DATABASE_URL.key=database-url)
 output="$(render "${PB[@]}" "${POOLED[@]}" --set main.env.ELITEA_DATABASE_MAX_CONNS=4 \
-  --show-only templates/main/migrate-job.yaml 2>&1)" || true
+  --show-only templates/upgrade/job.yaml 2>&1)" || true
 if [[ "$output" == *"pooled-db"* ]]; then
-  fail "the migrate Job reads the pooled DSN"
+  fail "the upgrade Job reads the pooled DSN"
 elif [[ "$output" != *"direct-db"* ]]; then
-  fail "the migrate Job does not read postgresql.existingSecret: $output"
+  fail "the upgrade Job does not read postgresql.existingSecret: $output"
 else
-  note "the migrate Job keeps the direct DSN behind a pooled elitea-main"
+  note "the upgrade Job keeps the direct DSN behind a pooled elitea-main"
 fi
 output="$(render "${PB[@]}" "${POOLED[@]}" --set main.env.ELITEA_DATABASE_MAX_CONNS=4 \
   --show-only templates/main/deployment.yaml 2>&1)" || true

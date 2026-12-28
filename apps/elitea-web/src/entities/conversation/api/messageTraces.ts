@@ -1,7 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { MessageTraceStep } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
-import { type ChatId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
@@ -12,7 +12,7 @@ function messageRows(payload: unknown): readonly unknown[] | undefined {
   catch { return undefined; } // Keep invalid-envelope handling at the existing caller boundary.
 }
 
-async function fetchTracePage(projectId: ProjectId, conversationId: ChatId, groupIds: readonly number[], offset: number, signal?: AbortSignal): Promise<MessageTraceStep[]> {
+async function fetchTracePage(projectId: ProjectId, conversationId: ChatId, groupIds: readonly string[], offset: number, signal?: AbortSignal): Promise<MessageTraceStep[]> {
   const query = new URLSearchParams({ message_group_ids: groupIds.join(','), limit: '500', offset: String(offset) });
   const response = await eliteaFetch<{ data: { rows: MessageTraceStep[] } }>(
     `/elitea_core/message_traces/prompt_lib/${String(projectId)}/${String(conversationId)}?${query.toString()}`,
@@ -21,8 +21,8 @@ async function fetchTracePage(projectId: ProjectId, conversationId: ChatId, grou
   return response.data.rows;
 }
 
-// Message routes accept UUIDs; trace routes require the numeric database ID.
-function traceConversationIdentity(rows: readonly unknown[], requested: string | number): ChatId | undefined {
+// The trace routes take the conversation that the message rows name.
+function traceConversationIdentity(rows: readonly unknown[], requested: string): ChatId | undefined {
   const parsed = rows.map(row => record(row)?.['conversation_id']).filter(id => id != null).map(parseObjectId);
   const ids = [...new Set(parsed)];
   if (ids.length > 1) return undefined;
@@ -33,14 +33,14 @@ function traceConversationIdentity(rows: readonly unknown[], requested: string |
 export async function attachMessageTraces(payload: unknown, projectId: ProjectId, conversationId: ChatId, signal?: AbortSignal): Promise<unknown> {
   const rows = messageRows(payload);
   if (!rows) return payload;
-  const ids = [...new Set(rows.map(row => Number(record(row)?.['id'])).filter(id => Number.isSafeInteger(id) && id > 0))];
+  const ids = [...new Set(rows.map(row => parseObjectId(record(row)?.['id'])).filter(id => id !== null))];
   if (ids.length === 0) return payload;
-  const byGroup = new Map<number, MessageTraceStep[]>();
+  const byGroup = new Map<string, MessageTraceStep[]>();
   const traceConversationId = traceConversationIdentity(rows, conversationId);
   let failed = false;
   try {
     if (traceConversationId === undefined) {
-      throw new Error('The message page has no unique numeric conversation identity.');
+      throw new Error('The message page has no unique conversation id.');
     }
     await collectTracePages(projectId, traceConversationId, ids, byGroup, signal);
   } catch (error) {
@@ -50,7 +50,7 @@ export async function attachMessageTraces(payload: unknown, projectId: ProjectId
   return enrichPayload(payload, rows, byGroup, String(projectId), String(traceConversationId ?? conversationId), failed);
 }
 
-async function collectTracePages(projectId: ProjectId, traceConversationId: ChatId, ids: readonly number[], byGroup: Map<number, MessageTraceStep[]>, signal?: AbortSignal): Promise<void> {
+async function collectTracePages(projectId: ProjectId, traceConversationId: ChatId, ids: readonly string[], byGroup: Map<string, MessageTraceStep[]>, signal?: AbortSignal): Promise<void> {
     for (let start = 0; start < ids.length; start += 200) {
       const groupIds = ids.slice(start, start + 200);
       for (let offset = 0; ; offset += 500) {
@@ -66,12 +66,12 @@ async function collectTracePages(projectId: ProjectId, traceConversationId: Chat
     }
 }
 
-function enrichPayload(payload: unknown, rows: readonly unknown[], byGroup: ReadonlyMap<number, MessageTraceStep[]>, projectId: string, conversationId: string, failed: boolean): unknown {
+function enrichPayload(payload: unknown, rows: readonly unknown[], byGroup: ReadonlyMap<string, MessageTraceStep[]>, projectId: string, conversationId: string, failed: boolean): unknown {
   const enriched = rows.map(row => {
     const value = record(row);
-    const id = Number(value?.['id']);
-    const steps = byGroup.get(id) ?? [];
-    if (!value || (!failed && steps.length === 0)) return row;
+    const id = parseObjectId(value?.['id']);
+    const steps = (id === null ? undefined : byGroup.get(id)) ?? [];
+    if (!value || id === null || (!failed && steps.length === 0)) return row;
     return { ...value, persisted_trace: { projectId: String(projectId), conversationId: String(conversationId), messageGroupId: id, steps, failed } };
   });
   if (Array.isArray(payload)) return enriched;

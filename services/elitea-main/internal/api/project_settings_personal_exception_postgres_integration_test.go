@@ -24,16 +24,20 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const (
-	settingsCaller        = 9201
-	settingsOther         = 9202
 	settingsOwnPersonal   = 9301
 	settingsOtherPersonal = 9302
 	settingsSquatted      = 9303
+)
+
+var (
+	settingsCaller = objectids.UserIDFromTestNumber(9201)
+	settingsOther  = objectids.UserIDFromTestNumber(9202)
 )
 
 func seedPersonalSettingsFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -50,18 +54,18 @@ VALUES ($1, 'settings-caller@autotest.local', 'Caller'),
        ($2, 'settings-other@autotest.local', 'Other')
 ON CONFLICT (id) DO NOTHING`, []any{settingsCaller, settingsOther}},
 		{`INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES ($1, 'project_user_' || $4::int::text, $4::int, true),
-       ($2, 'project_user_' || $5::int::text, $5::int, true),
-       ($3, 'project_user_' || $4::int::text, $5::int, true)
-ON CONFLICT (id) DO NOTHING`, []any{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted, settingsCaller, settingsOther}},
+VALUES ($1, 'project_user_' || $4::uuid::text, $4::uuid, true),
+       ($2, 'project_user_' || $5::uuid::text, $5::uuid, true),
+       ($3, 'settings team', $5::uuid, true)
+ON CONFLICT (id) DO NOTHING`, []any{projectOf(settingsOwnPersonal), projectOf(settingsOtherPersonal), projectOf(settingsSquatted), settingsCaller, settingsOther}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name)
-SELECT project_id, 'editor' FROM unnest($1::int[]) AS project_id
-ON CONFLICT (project_id, name) DO NOTHING`, []any{[]int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted}}},
+SELECT project_id, 'editor' FROM unnest($1::uuid[]) AS project_id
+ON CONFLICT (project_id, name) DO NOTHING`, []any{projectTexts(settingsOwnPersonal, settingsOtherPersonal, settingsSquatted)}},
 		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT role.project_id, $1, role.id
 FROM public.auth_core__project_role AS role
-WHERE role.project_id = ANY($2::int[]) AND role.name = 'editor'
-ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, []int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted}}},
+WHERE role.project_id = ANY($2::uuid[]) AND role.name = 'editor'
+ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, projectTexts(settingsOwnPersonal, settingsOtherPersonal, settingsSquatted)}},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -71,7 +75,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, []
 }
 
 func newSettingsCallerRouter(pool *pgxpool.Pool) http.Handler {
-	id := fmt.Sprintf("%d", settingsCaller)
+	id := settingsCaller.String()
 	return NewRouter(RouterConfig{
 		Pool:       pool,
 		SkillsRepo: struct{ v2skills.Repository }{},
@@ -91,9 +95,9 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 
 	writes := func(projectID int) []struct{ method, path string } {
 		return []struct{ method, path string }{
-			{http.MethodPut, fmt.Sprintf("/api/v2/elitea_core/project_info/prompt_lib/%d/project-info", projectID)},
-			{http.MethodPost, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%d", projectID)},
-			{http.MethodDelete, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%d/icon.png", projectID)},
+			{http.MethodPut, fmt.Sprintf("/api/v2/elitea_core/project_info/prompt_lib/%s/project-info", projectOf(projectID))},
+			{http.MethodPost, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%s", projectOf(projectID))},
+			{http.MethodDelete, fmt.Sprintf("/api/v2/elitea_core/project_icon/prompt_lib/%s/icon.png", projectOf(projectID))},
 		}
 	}
 
@@ -101,7 +105,7 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 	// settings gate and not a missing membership: the context READ, which
 	// an editor holds, is admitted in each.
 	for _, projectID := range []int{settingsOwnPersonal, settingsOtherPersonal, settingsSquatted} {
-		path := fmt.Sprintf("/api/v2/elitea_core/project_context/prompt_lib/%d/project-context", projectID)
+		path := fmt.Sprintf("/api/v2/elitea_core/project_context/prompt_lib/%s/project-context", projectOf(projectID))
 		if recorder := serveMemberWrite(t, router, http.MethodGet, path, nil); recorder.Code == http.StatusForbidden ||
 			recorder.Code == http.StatusUnauthorized {
 			t.Fatalf("GET %s = %d; the fixture does not make the caller a member", path, recorder.Code)
@@ -113,6 +117,19 @@ func TestProjectSettingsPersonalExceptionThroughTheProductionRouter(t *testing.T
 		if recorder.Code == http.StatusForbidden || recorder.Code == http.StatusUnauthorized {
 			t.Errorf("own personal project: %s %s = %d (%s), want the editor-owner admitted",
 				route.method, route.path, recorder.Code, recorder.Body.String())
+		}
+	}
+	// One personal name is one row, so the caller's own project gives up the
+	// name before the team project takes it.
+	for _, rename := range []struct {
+		project int
+		name    string
+	}{
+		{settingsOwnPersonal, "settings former personal"},
+		{settingsSquatted, "project_user_" + settingsCaller.String()},
+	} {
+		if _, err := pool.Exec(t.Context(), `UPDATE centry.project SET name = $2 WHERE id = $1`, projectOf(rename.project), rename.name); err != nil {
+			t.Fatalf("rename project %d: %v", rename.project, err)
 		}
 	}
 	for name, projectID := range map[string]int{

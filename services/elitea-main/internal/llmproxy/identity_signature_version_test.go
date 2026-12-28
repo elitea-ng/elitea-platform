@@ -26,10 +26,10 @@ import (
 const (
 	frozenSecret = "shared-identity-secret"
 
-	// sha256_hmac("v1\n42\n7\ntenant-a") under frozenSecret.
-	frozenV1Digest = "sha256=6cca2fb17dc0846a9b1054cc48671c39ac26c82974e4519477b05f05addfb81c"
-	// sha256_hmac("v2\n42\n7\ntenant-a\nexec-9") under frozenSecret.
-	frozenV2Digest = "sha256=ef572fc69c2bd8190b14b04dcfb1b78cf40bdf01f7d044703cba3d7bd5fd7dd9"
+	// sha256_hmac("v1\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a") under frozenSecret.
+	frozenV1Digest = "sha256=4fbb17cce2e1066afbf4758d9b129df4dfaf4b0bf47a7d63f4736ac339b34359"
+	// sha256_hmac("v2\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9") under frozenSecret.
+	frozenV2Digest = "sha256=ca48f5b2e3bf2ebf16bd11ca6afe375ae94b950e1c13fede3575e8bf3aa701a8"
 )
 
 func frozenHMAC(t *testing.T, message string) string {
@@ -42,10 +42,10 @@ func frozenHMAC(t *testing.T, message string) string {
 // TestFrozenDigestsMatchTheCanonicalStrings anchors the literals to the strings
 // they claim to be, independently of the signing helper.
 func TestFrozenDigestsMatchTheCanonicalStrings(t *testing.T) {
-	if got := frozenHMAC(t, "v1\n42\n7\ntenant-a"); got != frozenV1Digest {
+	if got := frozenHMAC(t, "v1\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a"); got != frozenV1Digest {
 		t.Fatalf("frozen v1 digest is stale: computed %s, literal %s", got, frozenV1Digest)
 	}
-	if got := frozenHMAC(t, "v2\n42\n7\ntenant-a\nexec-9"); got != frozenV2Digest {
+	if got := frozenHMAC(t, "v2\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9"); got != frozenV2Digest {
 		t.Fatalf("frozen v2 digest is stale: computed %s, literal %s", got, frozenV2Digest)
 	}
 }
@@ -54,8 +54,8 @@ func TestFrozenDigestsMatchTheCanonicalStrings(t *testing.T) {
 // the bytes it produced before the v2 scheme existed. A gateway that has not
 // been redeployed accepts nothing else.
 func TestSignV1IsUnchanged(t *testing.T) {
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a"}
-	if got, want := id.canonical(signatureVersionV1), "v1\n42\n7\ntenant-a"; got != want {
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-a"}
+	if got, want := id.canonical(signatureVersionV1), "v1\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a"; got != want {
 		t.Fatalf("v1 canonical = %q, want %q", got, want)
 	}
 	if got := id.sign([]byte(frozenSecret)); got != frozenV1Digest {
@@ -66,8 +66,8 @@ func TestSignV1IsUnchanged(t *testing.T) {
 // TestSignV2CoversTheExecutionID: with an execution id present the edge signs
 // v2, and the gateway's own frozen v2 digest is what it must produce.
 func TestSignV2CoversTheExecutionID(t *testing.T) {
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
-	if got, want := id.canonical(signatureVersionV2), "v2\n42\n7\ntenant-a\nexec-9"; got != want {
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-a", executionID: "exec-9"}
+	if got, want := id.canonical(signatureVersionV2), "v2\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9"; got != want {
 		t.Fatalf("v2 canonical = %q, want %q", got, want)
 	}
 	if got := id.sign([]byte(frozenSecret)); got != frozenV2Digest {
@@ -79,8 +79,8 @@ func TestSignV2CoversTheExecutionID(t *testing.T) {
 // acceptance rule on this side, so a divergence shows up here too.
 func TestVerifyIdentitySignature_AcceptsBothSchemes(t *testing.T) {
 	v1 := http.Header{}
-	v1.Set(HeaderProjectID, "42")
-	v1.Set(HeaderUserID, "7")
+	v1.Set(HeaderProjectID, "00000000-0000-0000-0000-000000000042")
+	v1.Set(HeaderUserID, "00000000-0000-0000-0000-000000000007")
 	v1.Set(HeaderTenantID, "tenant-a")
 	v1.Set(HeaderSignature, frozenV1Digest)
 	if !verifyIdentitySignature(v1, []byte(frozenSecret)) {
@@ -88,8 +88,8 @@ func TestVerifyIdentitySignature_AcceptsBothSchemes(t *testing.T) {
 	}
 
 	v2 := http.Header{}
-	v2.Set(HeaderProjectID, "42")
-	v2.Set(HeaderUserID, "7")
+	v2.Set(HeaderProjectID, "00000000-0000-0000-0000-000000000042")
+	v2.Set(HeaderUserID, "00000000-0000-0000-0000-000000000007")
 	v2.Set(HeaderTenantID, "tenant-a")
 	v2.Set(HeaderExecutionID, "exec-9")
 	v2.Set(HeaderSignature, frozenV2Digest)
@@ -103,8 +103,8 @@ func TestVerifyIdentitySignature_AcceptsBothSchemes(t *testing.T) {
 // caller-attachable — the one thing signing it prevents.
 func TestVerifyIdentitySignature_RefusesAV1SignatureBesideAnExecutionID(t *testing.T) {
 	h := http.Header{}
-	h.Set(HeaderProjectID, "42")
-	h.Set(HeaderUserID, "7")
+	h.Set(HeaderProjectID, "00000000-0000-0000-0000-000000000042")
+	h.Set(HeaderUserID, "00000000-0000-0000-0000-000000000007")
 	h.Set(HeaderTenantID, "tenant-a")
 	h.Set(HeaderSignature, frozenV1Digest)
 	h.Set(HeaderExecutionID, "exec-forged")
@@ -187,15 +187,15 @@ func TestInjectIdentity_AnInvalidExecutionIDLeavesNoHeader(t *testing.T) {
 }
 
 // The v3 literal (ADR-0058 E1.19, #2567): byte for byte the gateway's.
-// sha256_hmac("v3\n42\n7\ntenant-a\nexec-9\nworker") under frozenSecret.
-const frozenV3Digest = "sha256=50eec4465d1ce494938d7b1038191d717b4ce4a37adf88b3449c1480312bd253"
+// sha256_hmac("v3\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9\nworker") under frozenSecret.
+const frozenV3Digest = "sha256=f76bf612d2f4da79ada56fb1bbaa29cc0133563f99d241a8d149f40b3c45380f"
 
 func TestFrozenV3DigestMatchesItsCanonicalString(t *testing.T) {
-	if got := frozenHMAC(t, "v3\n42\n7\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
+	if got := frozenHMAC(t, "v3\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
 		t.Fatalf("frozen v3 digest is stale: computed %s, literal %s", got, frozenV3Digest)
 	}
-	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
-	if got := id.canonical(signatureVersionV3); got != "v3\n42\n7\ntenant-a\nexec-9\nworker" {
+	id := identity{projectID: "00000000-0000-0000-0000-000000000042", userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
+	if got := id.canonical(signatureVersionV3); got != "v3\n00000000-0000-0000-0000-000000000042\n00000000-0000-0000-0000-000000000007\ntenant-a\nexec-9\nworker" {
 		t.Fatalf("v3 canonical = %q", got)
 	}
 	if got := id.sign([]byte(frozenSecret)); got != frozenV3Digest {

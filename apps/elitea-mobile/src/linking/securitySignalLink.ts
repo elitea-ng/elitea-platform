@@ -27,8 +27,8 @@ export const SIGNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 /** The scope a link's query names, or null when it names none the app reads. */
 export function scopeOf(scope: string | null | undefined, project: string | null | undefined): SignalScope | null {
   if (scope === 'central') return { kind: 'central' };
-  if (scope === 'project' && typeof project === 'string' && parseObjectId(project) !== null) return { kind: 'project', projectId: parseObjectId(project) as ObjectId };
-  return null;
+  const projectId = scope === 'project' ? parseObjectId(project) : null;
+  return projectId === null ? null : { kind: 'project', projectId };
 }
 
 interface Parsed {
@@ -65,7 +65,7 @@ export function parseSignalLink(raw: unknown): SignalLink | null {
 
 /** The route parameters of a link's scope. */
 export function signalParams(link: SignalLink): { scope: 'central' } | { scope: 'project'; project: string } {
-  return link.scope.kind === 'central' ? { scope: 'central' } : { scope: 'project', project: String(link.scope.projectId) };
+  return link.scope.kind === 'central' ? { scope: 'central' } : { scope: 'project', project: link.scope.projectId };
 }
 
 /** The app route of a signal: the read-only signal screen with its scope. */

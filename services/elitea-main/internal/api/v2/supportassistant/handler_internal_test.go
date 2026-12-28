@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -29,7 +31,7 @@ func TestConfigAnswersDisabledWithoutAPool(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.Config(recorder, withUser(
 		httptest.NewRequest(http.MethodGet, "/config/", nil),
-		auth.User{ID: "5", UserID: "5"}))
+		auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
@@ -68,9 +70,9 @@ func TestDisabledConfigCarriesNothingButTheSwitch(t *testing.T) {
 	if err := json.Unmarshal(encoded, &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if body.Enabled || body.SupportProjectID != 0 || body.Title != "" ||
+	if body.Enabled || !body.SupportProjectID.IsZero() || body.Title != "" ||
 		body.WelcomeMessage != "" || body.Placeholder != "" ||
-		body.User.ID != 0 || body.User.Name != "" || body.User.Avatar != "" {
+		body.User.ID != (objectids.UserID{}) || body.User.Name != "" || body.User.Avatar != "" {
 		t.Fatalf("disabled config carries data: %+v", body)
 	}
 	// The strings have no `omitempty`, so the keys are present and empty rather
@@ -142,15 +144,15 @@ func TestProjectExtractorRefusesWithoutResolvedSettings(t *testing.T) {
 		t.Fatal("extractor accepted a request with no resolved settings")
 	}
 	resolved := request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 0}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(0)}))
 	if _, ok := projectIDFromContext(resolved); ok {
 		t.Fatal("extractor accepted a resolved project id of 0")
 	}
 	resolved = request.WithContext(withSettings(request.Context(),
-		platformconfig.SupportAssistant{ProjectID: 42}))
+		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(42)}))
 	got, ok := projectIDFromContext(resolved)
-	if !ok || got != "42" {
-		t.Fatalf("extractor = (%q, %v), want (\"42\", true)", got, ok)
+	if want := objectids.ProjectIDFromTestNumber(42).String(); !ok || got != want {
+		t.Fatalf("extractor = (%q, %v), want (%q, true)", got, ok, want)
 	}
 }
 
@@ -169,7 +171,7 @@ func TestGatedRoutesRefuseWhenNotConfigured(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			routes.ServeHTTP(recorder, withUser(
 				httptest.NewRequest(testCase.method, testCase.path, nil),
-				auth.User{ID: "5", UserID: "5"}))
+				auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 			if recorder.Code != http.StatusServiceUnavailable {
 				t.Fatalf("status = %d, want 503 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -183,7 +185,7 @@ func TestConfigIsReachableWhileEverythingElseRefuses(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	NewHandler(nil, WithPermissionResolver(stubResolver{})).Routes().ServeHTTP(recorder,
 		withUser(httptest.NewRequest(http.MethodGet, "/config/", nil),
-			auth.User{ID: "5", UserID: "5"}))
+			auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}

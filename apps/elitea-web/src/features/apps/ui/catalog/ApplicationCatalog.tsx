@@ -12,16 +12,16 @@ import { RequestAccessModal } from './RequestAccessModal';
 const wrapperSx = {
   display: 'flex',
   flexDirection: 'column' as const,
-  gap: '1.5rem',
-  px: '1.5rem',
-  pt: '1rem',
-  pb: '2rem',
+  gap: 3,
+  px: 3,
+  pt: 2,
+  pb: 4,
 };
 
 const gridSx = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 36rem))',
-  gap: '1rem',
+  gap: 2,
   alignItems: 'stretch',
 };
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,7 +35,6 @@ func NewEvalDatasetsRepo(pool *pgxpool.Pool) *EvalDatasetsRepo {
 // the table at ten rows per dataset.
 const datasetColumns = `
 	d.id::text,
-	COALESCE(d.uuid::text, ''),
 	d.name,
 	COALESCE(d.description, ''),
 	d.application_id,
@@ -51,7 +49,6 @@ func scanDataset(row pgx.Row) (evaluation.Dataset, error) {
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&dataset.ID,
-		&dataset.UUID,
 		&dataset.Name,
 		&dataset.Description,
 		&dataset.ApplicationID,
@@ -164,8 +161,8 @@ func (r *EvalDatasetsRepo) ListDatasets(
 		SELECT `+datasetColumns+`
 		FROM %[1]s.eval_datasets AS d
 		WHERE d.application_id IS NULL
-		   OR ($1::int IS NOT NULL AND d.application_id = $1::int)
-		ORDER BY d.name ASC, d.id ASC`, schema)
+		   OR ($1::uuid IS NOT NULL AND d.application_id = $1::uuid)
+		ORDER BY d.name ASC, d.created_at ASC, d.id ASC`, schema)
 
 	rows, err := r.pool.Query(ctx, query, filter.ApplicationID)
 	if err != nil {
@@ -231,7 +228,7 @@ func (r *EvalDatasetsRepo) GetDataset(
 func (r *EvalDatasetsRepo) casesPage(
 	ctx context.Context,
 	schema string,
-	datasetID int,
+	datasetID objectids.ObjectID,
 	page evaluation.CasePage,
 ) ([]evaluation.DatasetCase, error) {
 	limit := page.Limit
@@ -242,7 +239,7 @@ func (r *EvalDatasetsRepo) casesPage(
 		SELECT `+caseColumns+`
 		FROM %s.eval_dataset_cases
 		WHERE dataset_id = $1
-		ORDER BY order_index ASC, id ASC
+		ORDER BY order_index ASC, seq ASC
 		LIMIT $2 OFFSET $3`, schema), datasetID, limit, page.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("eval datasets: cases: %w", err)
@@ -281,7 +278,7 @@ func (r *EvalDatasetsRepo) CreateDataset(
 	created, err := scanDataset(r.pool.QueryRow(ctx, fmt.Sprintf(`
 		WITH inserted AS (
 			INSERT INTO %[1]s.eval_datasets (name, description, application_id, is_shared)
-			VALUES ($1, NULLIF($2, ''), $3::int, $4)
+			VALUES ($1, NULLIF($2, ''), $3::uuid, $4)
 			RETURNING *
 		)
 		SELECT `+datasetColumns+` FROM inserted AS d`, schema),
@@ -421,7 +418,7 @@ func (r *EvalDatasetsRepo) AddCase(
 // It runs FIRST, so "no such dataset" answers 404 and "the dataset is full"
 // answers 409 — a single zero-row insert cannot tell the two apart, and
 // answering the same code for both sends the caller looking in the wrong place.
-func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*objectids.ApplicationID, error) {
+func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id objectids.ObjectID) (*objectids.ApplicationID, error) {
 	var applicationID *objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id FROM %s.eval_datasets WHERE id = $1 FOR UPDATE`, schema), id).
@@ -437,7 +434,7 @@ func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*ob
 // insertEvalCase appends one case with its source, refusing past the cap. The
 // caller holds the dataset's lock.
 func insertEvalCase(
-	ctx context.Context, tx pgx.Tx, schema string, id int, input evaluation.CaseWriteInput, source string,
+	ctx context.Context, tx pgx.Tx, schema string, id objectids.ObjectID, input evaluation.CaseWriteInput, source string,
 ) (evaluation.DatasetCase, error) {
 	variables, err := json.Marshal(input.Variables)
 	if err != nil {
@@ -597,15 +594,17 @@ func (r *EvalDatasetsRepo) DeleteCase(ctx context.Context, projectID, datasetID,
 	return nil
 }
 
-// parseEvalID turns a path segment into a key, or a 400 naming which segment
-// was wrong. `strconv.Atoi` on its own gives an error message with the raw
-// value in it and no idea which of two path parameters it came from.
-func parseEvalID(raw, what string) (int, error) {
-	parsed, err := strconv.Atoi(raw)
-	if err != nil || parsed <= 0 {
-		return 0, apierr.BadRequest(what + " id must be a positive integer")
+// parseEvalID turns an id of an evaluation object into a key. Text that is not a
+// GUID answers like a GUID nobody has: a 404 that says what was not found.
+func parseEvalID(raw, what string) (objectids.ObjectID, error) {
+	id, ok := objectids.Param[objectids.ObjectID](raw)
+	if !ok {
+		if what == "case" {
+			return id, apierr.NotFound("case not found in this dataset")
+		}
+		return id, apierr.NotFound(what + " not found")
 	}
-	return parsed, nil
+	return id, nil
 }
 
 // wrapEvalWrite turns the tables' own CHECK and FK refusals into a 400.
@@ -634,23 +633,33 @@ func wrapEvalWrite(op string, err error) error {
 	return fmt.Errorf("eval: %s: %w", op, err)
 }
 
-// ensurePathDimension makes the built-in platform dimension "Expected path"
-// exist in the tenant schema (issue 4135), the first time a case gets rules.
-// The unique index of tenant 0267 makes a concurrent first save harmless.
+// ensurePathDimension makes the three built-in platform dimensions of the
+// expected path exist in the tenant schema (issue 4135), the first time a case
+// gets rules: "Required tool calls", "Forbidden tools" and "Tool call budget".
+// Each scores one group of the rules and is skipped on a case with none of
+// them. The unique index of tenant 0279 makes a concurrent first save
+// harmless. The one "Expected path" row that 0267 made is left as it is.
 type evalExec interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }
 
 func ensurePathDimension(ctx context.Context, exec evalExec, schema string) error {
-	if _, err := exec.Exec(ctx, fmt.Sprintf(`
+	for _, dimension := range []struct{ name, rule, description string }{
+		{"Required tool calls", evaluation.PathGroupToolMatch,
+			"Scores 1 when the agent made every tool call the case requires, with the arguments it names and in the order it names, 0 when one is missing. Judged by the platform's own code on every step, never by a model. A case with no required call is skipped."},
+		{"Forbidden tools", evaluation.PathGroupForbiddenTools,
+			"Scores 1 when the agent called none of the tools the case forbids, 0 when it called one. Judged by the platform's own code on every step, never by a model. A case with no forbidden tool is skipped."},
+		{"Tool call budget", evaluation.PathGroupStepBudget,
+			"Scores 1 when the agent stayed within the most tool calls and the repeated calls the case allows, 0 when it went over. Judged by the platform's own code on every step, never by a model. A case with neither limit is skipped."},
+	} {
+		if _, err := exec.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_dimensions (
 			name, description, tier, allowed_engines, scale_type, scale_min, scale_max,
-			polarity, default_weight, default_target, default_target_operator)
-		VALUES ('Expected path',
-		        'Scores 1 when the agent kept to the expected tool path of the case (no required call missing, no forbidden tool called, within the most tool calls), 0 when a rule is broken. Judged by the platform''s own code on every step, never by a model. A case with no rules is skipped.',
-		        'platform', ARRAY['path']::text[], 'binary', 0, 1, 'higher_better', 1, 1, '>=')
-		ON CONFLICT DO NOTHING`, schema)); err != nil {
-		return fmt.Errorf("eval datasets: the Expected path dimension: %w", err)
+			polarity, default_weight, default_target, default_target_operator, path_rule)
+		VALUES ($1, $2, 'platform', ARRAY['path']::text[], 'binary', 0, 1, 'higher_better', 1, 1, '>=', $3)
+		ON CONFLICT DO NOTHING`, schema), dimension.name, dimension.description, dimension.rule); err != nil {
+			return fmt.Errorf("eval datasets: the %s dimension: %w", dimension.name, err)
+		}
 	}
 	return nil
 }

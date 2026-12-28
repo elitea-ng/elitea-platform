@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import type { PipelineGraphDraft } from '@/features/pipelines';
 import { getUpdateApplicationVersionQueryOptions } from '@/shared/api/generated/applications/applications';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 export interface CarryPipelineGraphArgs {
   readonly projectId: string;
@@ -45,7 +45,7 @@ export async function carryPipelineGraphToVersion(
   queryClient: QueryClient,
   { projectId, applicationId, versionId, graph }: CarryPipelineGraphArgs,
 ): Promise<void> {
-  const options = getUpdateApplicationVersionQueryOptions(projectId, wireId(applicationId), wireId(versionId), {
+  const options = getUpdateApplicationVersionQueryOptions(projectId, applicationId, versionId, {
     instructions: graph.instructions,
     pipeline_settings: { ...graph.pipelineSettings },
   });

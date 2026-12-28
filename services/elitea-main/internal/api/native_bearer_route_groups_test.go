@@ -30,6 +30,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
@@ -56,7 +57,7 @@ func (p nativeDevicePermissions) ResolvePermissions(ctx context.Context, user au
 	if mode == auth.PermissionModeAdministration {
 		return p.admin.ResolvePermissions(ctx, user, mode, projectID)
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: slices.Clone(p.granted)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: slices.Clone(p.granted)}, nil
 }
 
 func (p nativeDevicePermissions) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
@@ -65,7 +66,7 @@ func (p nativeDevicePermissions) ResolveMembershipPermissions(ctx context.Contex
 
 func nativeDevice() auth.User {
 	return auth.User{
-		ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop",
+		ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token", NativeClientID: "desktop",
 		CredentialKind: auth.CredentialKindNative,
 	}
 }
@@ -119,7 +120,7 @@ func serveNative(router http.Handler, method, path string) *httptest.ResponseRec
 }
 
 const (
-	nativeTaskPath = "/api/v2/elitea_core/task/prompt_lib/1/00000000-0000-4000-8000-000000000001"
+	nativeTaskPath = "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001"
 	nativeKey      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
@@ -128,22 +129,22 @@ const (
 var nativeRouteGroupRows = []struct {
 	group, method, path, permission string
 }{
-	{"artifacts", http.MethodGet, "/api/v2/artifacts/buckets/1", artifactPermissionView},
-	{"artifacts", http.MethodPost, "/api/v2/artifacts/buckets/1", artifactPermissionCreate},
-	{"artifacts", http.MethodDelete, "/api/v2/artifacts/buckets/1/logs", artifactPermissionDelete},
-	{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/1", notificationsapi.CurrentNotificationsListPermission},
-	{"notifications", http.MethodPut, "/api/v2/notifications/notification/prompt_lib/1/7", notificationsapi.CurrentNotificationUpdatePermission},
-	{"skills", http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/1", "models.applications.skills.list"},
-	{"skills", http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/1", "models.applications.skills.create"},
+	{"artifacts", http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionView},
+	{"artifacts", http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionCreate},
+	{"artifacts", http.MethodDelete, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/logs", artifactPermissionDelete},
+	{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001", notificationsapi.CurrentNotificationsListPermission},
+	{"notifications", http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000001/7", notificationsapi.CurrentNotificationUpdatePermission},
+	{"skills", http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "models.applications.skills.list"},
+	{"skills", http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "models.applications.skills.create"},
 	{"interrupts", http.MethodGet, nativeTaskPath + "/interrupts", "models.applications.task.get"},
 	{"interrupts", http.MethodPost, nativeTaskPath + "/interrupts/" + nativeKey + "/decision", "models.chat.messages.create"},
 }
 
 // nativeAdministrationRoutes are refused to the device of an administrator.
 var nativeAdministrationRoutes = []string{
-	"/api/v2/admin/identity_providers/administration",
-	"/api/v2/admin/user_project_permissions/administration",
-	"/api/v2/admin/gateway/logs",
+	"/api/v2/console/identity_providers/console",
+	"/api/v2/console/user_project_permissions/console",
+	"/api/v2/console/gateway/logs",
 }
 
 func TestANativeBearerOnTheRouteGroups(t *testing.T) {

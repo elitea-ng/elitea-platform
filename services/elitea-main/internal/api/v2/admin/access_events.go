@@ -9,11 +9,11 @@ package admin
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -107,7 +107,7 @@ func requireChangeHookRan(r *http.Request, route string) {
 // in the same transaction. source is the grant history source.
 func (h *Handler) appendRoleAssignment(
 	ctx context.Context, tx pgx.Tx, r *http.Request,
-	actorUserID int64, userID int, mode string, before []string, source string,
+	actorUserID objectids.UserID, userID objectids.UserID, mode string, before []string, source string,
 ) error {
 	after, err := adminaccess.UserCentralRoles(ctx, tx, userID, mode)
 	if err != nil {
@@ -121,7 +121,7 @@ func (h *Handler) appendRoleAssignment(
 	return h.appendAccessChange(ctx, tx, r, securityaudit.AdminAccessChanged{
 		ActorUserID: actorUserID,
 		SubjectType: "user",
-		SubjectID:   strconv.Itoa(userID),
+		SubjectID:   userID.String(),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: mode, Source: source,
 			Before: before, After: after,
@@ -137,7 +137,7 @@ func (h *Handler) appendRoleAssignment(
 // are the unchanged set, and Fields names each role as `direct_grant:<role>`.
 func (h *Handler) appendDirectGrants(
 	ctx context.Context, tx pgx.Tx, r *http.Request,
-	actorUserID int64, userID int, mode string, roles []string, source string,
+	actorUserID objectids.UserID, userID objectids.UserID, mode string, roles []string, source string,
 ) error {
 	if len(roles) == 0 {
 		return nil
@@ -154,7 +154,7 @@ func (h *Handler) appendDirectGrants(
 	return h.appendAccessChange(ctx, tx, r, securityaudit.AdminAccessChanged{
 		ActorUserID: actorUserID,
 		SubjectType: "user",
-		SubjectID:   strconv.Itoa(userID),
+		SubjectID:   userID.String(),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: mode, Source: source,
 			Before: held, After: held, Fields: fields,
@@ -176,14 +176,14 @@ func sortedSet(names []string) []string {
 }
 
 // projectMemberRoles is the person's roles in the project, by name.
-func projectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
+func projectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID objectids.UserID) ([]string, error) {
 	return accessevent.ProjectMemberRoles(ctx, q, projectID, userID)
 }
 
 // appendMembershipChange appends the project_membership event of a
 // membership written through a central route (accessevent.AppendMembershipChange).
 func (h *Handler) appendMembershipChange(
-	ctx context.Context, tx pgx.Tx, r *http.Request, projectID objectids.ProjectID, userID int64, before []string, bulk bool,
+	ctx context.Context, tx pgx.Tx, r *http.Request, projectID objectids.ProjectID, userID objectids.UserID, before []string, bulk bool,
 ) error {
 	if h.accessAudit == nil {
 		return errNoAccessAppender
@@ -196,7 +196,7 @@ func (h *Handler) appendMembershipChange(
 // (ADR-0059 R2.12a, accessevent.AppendProvisionalRoles); nothing when none
 // was given.
 func (h *Handler) appendProvisionalRoles(
-	ctx context.Context, tx pgx.Tx, r *http.Request, caller adminaccess.Caller, userID int, given []string,
+	ctx context.Context, tx pgx.Tx, r *http.Request, caller adminaccess.Caller, userID objectids.UserID, given []string,
 ) error {
 	if len(given) == 0 {
 		return nil
@@ -212,7 +212,7 @@ func (h *Handler) appendProvisionalRoles(
 // R2.12b, accessevent.AppendProvisionalMembership).
 func (h *Handler) appendProvisionalMembership(
 	ctx context.Context, tx pgx.Tx, r *http.Request, caller adminaccess.Caller,
-	projectID objectids.ProjectID, userID int64, roleIDs []int, bulk bool,
+	projectID objectids.ProjectID, userID objectids.UserID, roleIDs []objectids.RoleID, bulk bool,
 ) error {
 	if h.accessAudit == nil {
 		return errNoAccessAppender

@@ -172,10 +172,6 @@ async fn postgres_root_agent_node_runs_effectful_direct_pipeline_tool_once() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     install_call_counter(&db.pool).await;
 
     let request = pipeline_root_request();
@@ -227,10 +223,6 @@ async fn postgres_ordinary_agent_runs_effectful_direct_pipeline_tool_once() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     install_call_counter(&db.pool).await;
 
     let request = ordinary_chat_request();
@@ -271,10 +263,6 @@ async fn run_kill_in_flight(shape: &str) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     install_call_counter(&db.pool).await;
 
     for (phase, expected) in [("crash", Some(CRASH_EXIT_CODE)), ("recover", Some(0))] {

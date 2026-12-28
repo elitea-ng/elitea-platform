@@ -37,8 +37,6 @@ const PACKAGE_DIRECTORIES = new Set(["references", "scripts", "assets"]);
 const RESERVED = ".elitea-skill.json";
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
-/** An id is a number text or a GUID: both are safe in an address and in a folder name. */
-const isId = (value: unknown): value is string => typeof value === "string" && parseObjectId(value) !== null;
 
 export interface SkillRow {
   id: string;
@@ -79,11 +77,13 @@ export async function listSkills(client: ApiClient, projectId: ObjectId, signal?
       const skill = asRecord(item);
       const version = asRecord(skill.version_details ?? (Array.isArray(skill.versions) ? skill.versions[0] : undefined));
       const trust = asRecord(skill.trust);
-      if (!isId(skill.id) || !isId(version.id)) continue;
+      const skillId = parseObjectId(skill.id);
+      const baseVersionId = parseObjectId(version.id);
+      if (skillId === null || baseVersionId === null) continue;
       rows.push({
-        id: skill.id,
-        name: typeof skill.name === "string" ? skill.name : `skill ${skill.id}`,
-        versionId: version.id,
+        id: skillId,
+        name: typeof skill.name === "string" ? skill.name : `skill ${skillId}`,
+        versionId: baseVersionId,
         foreign: trust.foreign === true,
         // A row without trust information is treated as untrusted, never as fine.
         state: typeof trust.state === "string" ? trust.state : "untrusted",
@@ -407,16 +407,23 @@ export class SkillImportConflict extends ApiError {
 }
 
 function matchesOf(value: unknown): SkillMatch[] {
-  return (Array.isArray(value) ? value : []).slice(0, 50).map(asRecord).filter((m) => isId(m.id)).map((m) => ({
-    id: m.id as string,
-    existingName: typeof m.existing_name === "string" && m.existing_name !== "" ? m.existing_name : typeof m.name === "string" ? m.name : "",
-    createdAt: typeof m.created_at === "string" ? m.created_at.slice(0, 10) : "",
-    exact: m.exact === true,
-    packageFileCount: typeof m.package_file_count === "number" ? m.package_file_count : 0,
-    baseState: typeof m.base_state === "string" ? m.base_state : "",
-    canReplace: m.can_replace === true,
-    blockedReason: typeof m.blocked_reason === "string" ? m.blocked_reason : "",
-  }));
+  const out: SkillMatch[] = [];
+  for (const item of (Array.isArray(value) ? value : []).slice(0, 50)) {
+    const m = asRecord(item);
+    const id = parseObjectId(m.id);
+    if (id === null) continue;
+    out.push({
+      id,
+      existingName: typeof m.existing_name === "string" && m.existing_name !== "" ? m.existing_name : typeof m.name === "string" ? m.name : "",
+      createdAt: typeof m.created_at === "string" ? m.created_at.slice(0, 10) : "",
+      exact: m.exact === true,
+      packageFileCount: typeof m.package_file_count === "number" ? m.package_file_count : 0,
+      baseState: typeof m.base_state === "string" ? m.base_state : "",
+      canReplace: m.can_replace === true,
+      blockedReason: typeof m.blocked_reason === "string" ? m.blocked_reason : "",
+    });
+  }
+  return out;
 }
 
 function suggestionsOf(value: unknown): Map<string, string> {
@@ -457,10 +464,11 @@ export async function importSkill(client: ApiClient, projectId: ObjectId, text: 
   }
   const skill = asRecord(await response.json());
   const version = asRecord(skill.version_details ?? (Array.isArray(skill.versions) ? skill.versions[0] : undefined));
-  const versionId = typeof version.id === "string" ? version.id : typeof skill.default_version_id === "string" ? skill.default_version_id : "";
-  if (!isId(skill.id) || !isId(versionId)) throw new ApiError("server", "The import answer has no skill and version id");
+  const versionId = parseObjectId(version.id) ?? parseObjectId(skill.default_version_id);
+  const skillId = parseObjectId(skill.id);
+  if (skillId === null || versionId === null) throw new ApiError("server", "The import answer has no skill and version id");
   return {
-    id: skill.id,
+    id: skillId,
     versionId,
     existing: typeof skill.notice === "string" && skill.notice !== "",
     unusedKeys: Array.isArray(skill.unused_frontmatter_keys) ? skill.unused_frontmatter_keys.filter((k): k is string => typeof k === "string").slice(0, 20) : [],

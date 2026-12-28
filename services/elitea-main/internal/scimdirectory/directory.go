@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -137,7 +138,7 @@ func reservedIdentity(address, displayName string) string {
 // does not count: the identity provider already decides who holds it, so the
 // directory may also deprovision that person. The last administrator stays
 // protected by its own rule, checked before this guard.
-func guardTarget(ctx context.Context, tx pgx.Tx, id int) error {
+func guardTarget(ctx context.Context, tx pgx.Tx, id objectids.UserID) error {
 	var managedBindings bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (
@@ -214,7 +215,7 @@ func refuseReservedValue(address, displayName string) error {
 // addressTaken reports whether ANOTHER account holds the address, compared
 // case-insensitively. The unique index on `email` is case-sensitive, so the
 // database alone would let `Bob@corp.com` and `bob@corp.com` coexist.
-func addressTaken(ctx context.Context, tx pgx.Tx, userName string, id int) (bool, error) {
+func addressTaken(ctx context.Context, tx pgx.Tx, userName string, id objectids.UserID) (bool, error) {
 	var taken bool
 	err := tx.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM auth_core__user WHERE lower(email) = $1 AND id <> $2)`,
@@ -224,7 +225,7 @@ func addressTaken(ctx context.Context, tx pgx.Tx, userName string, id int) (bool
 
 // User is one account as SCIM sees it.
 type User struct {
-	ID         int
+	ID         objectids.UserID
 	ExternalID string
 	// UserName is the SCIM `userName`, and it is the address. The platform has
 	// no separate login name: `auth_core__user` carries an email and nothing
@@ -329,7 +330,7 @@ func (s *Store) List(ctx context.Context, filter Filter, startIndex, count int) 
 	// and the client would either see them twice or not at all.
 	rows, err := s.pool.Query(ctx,
 		`SELECT `+userColumns+` FROM `+userSource+where+
-			` ORDER BY account.id OFFSET $`+argumentIndex(len(arguments)+1)+
+			` ORDER BY account.seq OFFSET $`+argumentIndex(len(arguments)+1)+
 			` LIMIT $`+argumentIndex(len(arguments)+2),
 		append(arguments, startIndex-1, count)...)
 	if err != nil {
@@ -352,7 +353,7 @@ func (s *Store) List(ctx context.Context, filter Filter, startIndex, count int) 
 }
 
 // Get resolves one account by its platform id.
-func (s *Store) Get(ctx context.Context, id int) (User, error) {
+func (s *Store) Get(ctx context.Context, id objectids.UserID) (User, error) {
 	if s == nil || s.pool == nil {
 		return User{}, ErrNoPool
 	}
@@ -419,9 +420,9 @@ func (s *Store) Create(ctx context.Context, user User) (User, error) {
 	// and the insert would create a second account for one person. The existing
 	// row is found by lower(email) first, as joinAccountByEmail does for a
 	// federated login, and adopted under the spelling it already has.
-	var id int
+	var id objectids.UserID
 	err = tx.QueryRow(ctx,
-		`SELECT id FROM auth_core__user WHERE lower(email) = $1 ORDER BY id LIMIT 1 FOR UPDATE`,
+		`SELECT id FROM auth_core__user WHERE lower(email) = $1 ORDER BY seq LIMIT 1 FOR UPDATE`,
 		userName).Scan(&id)
 	switch {
 	case err == nil:
@@ -492,7 +493,7 @@ func (s *Store) Create(ctx context.Context, user User) (User, error) {
 }
 
 // Replace applies a SCIM PUT: the resource becomes exactly what was sent.
-func (s *Store) Replace(ctx context.Context, id int, user User) (User, error) {
+func (s *Store) Replace(ctx context.Context, id objectids.UserID, user User) (User, error) {
 	if s == nil || s.pool == nil {
 		return User{}, ErrNoPool
 	}
@@ -567,7 +568,7 @@ func (s *Store) Replace(ctx context.Context, id int, user User) (User, error) {
 
 // SetActive applies the one PATCH operation an identity provider actually
 // sends: `active` on or off.
-func (s *Store) SetActive(ctx context.Context, id int, active bool) (User, error) {
+func (s *Store) SetActive(ctx context.Context, id objectids.UserID, active bool) (User, error) {
 	if s == nil || s.pool == nil {
 		return User{}, ErrNoPool
 	}
@@ -632,7 +633,7 @@ type UserChanges struct {
 // account row. A changed address is re-checked for uniqueness
 // CASE-INSENSITIVELY — the unique index is case-sensitive, so the database
 // alone would let `Bob@corp.com` and `bob@corp.com` coexist.
-func (s *Store) ApplyUserChanges(ctx context.Context, id int, changes UserChanges) (User, error) {
+func (s *Store) ApplyUserChanges(ctx context.Context, id objectids.UserID, changes UserChanges) (User, error) {
 	if s == nil || s.pool == nil {
 		return User{}, ErrNoPool
 	}
@@ -727,14 +728,14 @@ func (s *Store) ApplyUserChanges(ctx context.Context, id int, changes UserChange
 
 // Deactivate is what a SCIM DELETE performs. See the package comment for why it
 // is not a deletion.
-func (s *Store) Deactivate(ctx context.Context, id int) error {
+func (s *Store) Deactivate(ctx context.Context, id objectids.UserID) error {
 	_, err := s.SetActive(ctx, id, false)
 	return err
 }
 
 // writeNameParts stores the three `name` sub-attributes exactly. The SCIM row
 // exists by now: every caller has upserted it in the same transaction.
-func writeNameParts(ctx context.Context, tx pgx.Tx, id int, given, family, formatted string) error {
+func writeNameParts(ctx context.Context, tx pgx.Tx, id objectids.UserID, given, family, formatted string) error {
 	_, err := tx.Exec(ctx,
 		`UPDATE elitea_auth.scim_users
 		    SET given_name = $2, family_name = $3, formatted_name = $4, updated_at = now()
@@ -743,7 +744,7 @@ func writeNameParts(ctx context.Context, tx pgx.Tx, id int, given, family, forma
 	return err
 }
 
-func upsertSCIMFacts(ctx context.Context, tx pgx.Tx, id int, externalID string) error {
+func upsertSCIMFacts(ctx context.Context, tx pgx.Tx, id objectids.UserID, externalID string) error {
 	externalID = strings.TrimSpace(externalID)
 
 	// Clear a STALE CLAIM on this external id before inserting.
@@ -833,10 +834,10 @@ func argumentIndex(position int) string {
 // provider push: the account's native device sessions and browser sessions are
 // revoked in the same transaction as the suspension, with no operator recorded.
 // Reactivation later restores the account, never the sessions.
-func revokeOnDeactivation(ctx context.Context, tx pgx.Tx, id int) error {
+func revokeOnDeactivation(ctx context.Context, tx pgx.Tx, id objectids.UserID) error {
 	// The person's elevations end and the sealed credentials bound to them
 	// are revoked too (ADR-0059 R2.11).
-	_, err := adminaccess.RevokePersonAccess(ctx, tx, int64(id), adminaccess.PersonAccessEnd{
+	_, err := adminaccess.RevokePersonAccess(ctx, tx, id, adminaccess.PersonAccessEnd{
 		ElevationEnd: adminaccess.ElevationEndSCIMDeactivated,
 	})
 	return err

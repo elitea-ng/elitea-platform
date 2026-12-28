@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -33,7 +34,7 @@ type RowQuerier interface {
 // ActiveElevation answers whether the person holds an active elevation at
 // `at`, in any session. The caller refuses on true, and on an error: the
 // closed failure.
-func ActiveElevation(ctx context.Context, q RowQuerier, userID int64, at time.Time) (bool, error) {
+func ActiveElevation(ctx context.Context, q RowQuerier, userID objectids.UserID, at time.Time) (bool, error) {
 	var elevated bool
 	if err := q.QueryRow(ctx, `SELECT EXISTS (`+activeElevationQuery+`)`, userID, at).Scan(&elevated); err != nil {
 		return false, fmt.Errorf("read the active elevation of a person: %w", err)

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"mime/multipart"
 	"net/http"
@@ -119,19 +120,19 @@ func TestNormalizeSkillFilePath_SecurityAndSpecRules(t *testing.T) {
 
 func TestValidateRawFilePathParam_RejectsEncodedEscapes(t *testing.T) {
 	bad := []string{
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references%2F..%2Fsecret",
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references%5Cfoo",
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references/a%00b",
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references/../etc/passwd",
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references/a\r\nb",
-		"/elitea_core/skill_file/prompt_lib/1/2/3/references/a\u2028b",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references%2F..%2Fsecret",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references%5Cfoo",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/a%00b",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/../etc/passwd",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/a\r\nb",
+		"/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/a\u2028b",
 	}
 	for _, uri := range bad {
 		if err := handler.ValidateRawFilePathParam(uri); err == nil {
 			t.Fatalf("expected raw URI %q to be rejected", uri)
 		}
 	}
-	if err := handler.ValidateRawFilePathParam("/elitea_core/skill_file/prompt_lib/1/2/3/references/guide.md"); err != nil {
+	if err := handler.ValidateRawFilePathParam("/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/guide.md"); err != nil {
 		t.Fatalf("valid raw URI rejected: %v", err)
 	}
 }
@@ -532,7 +533,7 @@ func (m *mockPackageFilesRepo) DeleteVersionFile(_ context.Context, _, _, _, pat
 	return nil
 }
 
-func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID string, _ int64, pkg handler.SkillPackageImport) (handler.Skill, error) {
+func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID string, _ objectids.UserID, pkg handler.SkillPackageImport) (handler.Skill, error) {
 	for _, f := range pkg.Files {
 		m.entries[f.Entry.PathLower] = f
 	}
@@ -559,7 +560,7 @@ func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID s
 	}, nil
 }
 
-func (m *mockPackageFilesRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID int64, pkgs []handler.SkillPackageImport) ([]handler.Skill, error) {
+func (m *mockPackageFilesRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []handler.SkillPackageImport) ([]handler.Skill, error) {
 	out := make([]handler.Skill, 0, len(pkgs))
 	for i, p := range pkgs {
 		sk, err := m.ImportSkillPackage(ctx, projectID, authorID, p)
@@ -596,7 +597,7 @@ func mountPackageFileRouter(h *handler.Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Get("/elitea_core/skill_files/{mode}/{projectID}/{skillID}/{versionID}", h.ListFiles)
@@ -616,7 +617,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	r := mountPackageFileRouter(h)
 
 	// 1. PUT JSON file
-	req := httptest.NewRequest(http.MethodPut, "/elitea_core/skill_file/prompt_lib/1/2/3/references/guide.md", strings.NewReader(`{"content":"# Guide\n"}`))
+	req := httptest.NewRequest(http.MethodPut, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/guide.md", strings.NewReader(`{"content":"# Guide\n"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -630,7 +631,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	fw, _ := mw.CreateFormFile("file", "big.bin")
 	_, _ = fw.Write(bytes.Repeat([]byte("a"), int(handler.MaxFileSizeBytes)+1))
 	_ = mw.Close()
-	req = httptest.NewRequest(http.MethodPut, "/elitea_core/skill_file/prompt_lib/1/2/3/assets/big.bin", &mp)
+	req = httptest.NewRequest(http.MethodPut, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/assets/big.bin", &mp)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -639,7 +640,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	}
 
 	// 3. Raw encoded traversal %2F refused
-	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_file/prompt_lib/1/2/3/references%2Fguide.md", nil)
+	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references%2Fguide.md", nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -647,7 +648,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	}
 
 	// 4. GET file checks nosniff, sandbox CSP, ETag
-	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_file/prompt_lib/1/2/3/references/guide.md", nil)
+	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/guide.md", nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -663,14 +664,14 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	}
 
 	// 5. LIST, PATCH rename, DELETE
-	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_files/prompt_lib/1/2/3", nil)
+	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_files/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "references/guide.md") {
 		t.Fatalf("LIST failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodPatch, "/elitea_core/skill_file/prompt_lib/1/2/3/references/guide.md", strings.NewReader(`{"new_path":"references/renamed.md"}`))
+	req = httptest.NewRequest(http.MethodPatch, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/guide.md", strings.NewReader(`{"new_path":"references/renamed.md"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -678,7 +679,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 		t.Fatalf("PATCH rename failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodDelete, "/elitea_core/skill_file/prompt_lib/1/2/3/references/renamed.md", nil)
+	req = httptest.NewRequest(http.MethodDelete, "/elitea_core/skill_file/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003/references/renamed.md", nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
@@ -696,7 +697,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	fw, _ = mw.CreateFormFile("file", "zip-skill.skill")
 	_, _ = fw.Write(zBytes)
 	_ = mw.Close()
-	req = httptest.NewRequest(http.MethodPost, "/elitea_core/skill_import/prompt_lib/1", &mp)
+	req = httptest.NewRequest(http.MethodPost, "/elitea_core/skill_import/prompt_lib/00000000-0000-0000-0000-000000000001", &mp)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -708,7 +709,7 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 		t.Fatalf("decode import resp: %v", err)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_export/prompt_lib/1/99", nil)
+	req = httptest.NewRequest(http.MethodGet, "/elitea_core/skill_export/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000099", nil)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
@@ -963,7 +964,7 @@ func TestNULByteRejection_MarkdownCommandArchiveAndImport(t *testing.T) {
 	fw, _ := mw.CreateFormFile("file", "skill.md")
 	_, _ = fw.Write([]byte(withNulMD))
 	_ = mw.Close()
-	req := httptest.NewRequest(http.MethodPost, "/elitea_core/skill_import/prompt_lib/1", &mp)
+	req := httptest.NewRequest(http.MethodPost, "/elitea_core/skill_import/prompt_lib/00000000-0000-0000-0000-000000000001", &mp)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -980,7 +981,7 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Post("/elitea_core/skills/prompt_lib/{projectID}", h.Create)
@@ -989,7 +990,7 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 	r.Get("/elitea_core/skill_export/prompt_lib/{projectID}/{skillID}/{versionID}", h.Export)
 
 	oversized := `{"name":"x","description":"y","instructions":"` + strings.Repeat("a", (1<<20)+64) + `"}`
-	for _, url := range []string{"/elitea_core/skills/prompt_lib/1", "/elitea_core/skills/prompt_lib/1/2/versions"} {
+	for _, url := range []string{"/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/versions"} {
 		req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(oversized))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -1000,14 +1001,14 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 	}
 
 	for _, badExport := range []string{
-		"/elitea_core/skill_export/prompt_lib/1/not-an-int",
-		"/elitea_core/skill_export/prompt_lib/1/2/not-an-int",
+		"/elitea_core/skill_export/prompt_lib/00000000-0000-0000-0000-000000000001/not-a-guid",
+		"/elitea_core/skill_export/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/not-a-guid",
 	} {
 		req := httptest.NewRequest(http.MethodGet, badExport, nil)
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, req)
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s invalid rowID status=%d, want 400; body=%s", badExport, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s invalid rowID status=%d, want 404; body=%s", badExport, rec.Code, rec.Body.String())
 		}
 	}
 }

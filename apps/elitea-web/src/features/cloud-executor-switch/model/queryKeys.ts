@@ -1,8 +1,8 @@
 /**
  * One project's Send to cloud switch is read over two routes — the project's
  * own (`/elitea_core/project_cloud_executor/prompt_lib/{id}`, Settings ›
- * General) and the admin one (`/admin/project_cloud_executor/administration/{id}`,
- * Admin › Projects) — so the same state lives under two query keys. A save
+ * General) and the admin one (`/console/project_cloud_executor/console/{id}`,
+ * Console › Projects) — so the same state lives under two query keys. A save
  * through either route must land in both, or the other screen keeps showing
  * the old value until a reload (PR #1319 review).
  *

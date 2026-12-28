@@ -37,8 +37,8 @@ package llmproxy
 
 import (
 	"encoding/json"
-	"math"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The scopes a catalogue row may carry.
@@ -55,7 +55,7 @@ const (
 )
 
 // modelRowGrantsProject reports whether a catalogue row's `data` grants the row
-// to callerProjectID, which is the request's own project as a decimal string.
+// to callerProjectID, which is the request's own project as canonical GUID text.
 //
 // The document is decoded into a MAP rather than into a typed struct, and that
 // is the point of agreement with elitea-main: its own reader
@@ -115,38 +115,24 @@ func modelGrantNamesProject(raw any, callerProjectID string) bool {
 
 // grantedProjectID reduces one `shared_with` entry to a comparable id, or "".
 //
-// Both JSON spellings of an id are accepted — a number, which
-// `encoding/json` gives as a float64, and a string, which a client that
-// stringifies its ids sends — because a grant that failed to parse is a grant
-// that silently does not apply, and the project it named would lose the model
-// with no message anywhere.
+// Only a JSON string with the canonical GUID of a project names a project. A
+// number (an old id), upper case and any other text name none: a grant that
+// does not parse does not apply, and nothing is widened by reading it loosely.
 func grantedProjectID(value any) string {
-	switch typed := value.(type) {
-	case float64:
-		if typed <= 0 || typed != math.Trunc(typed) || typed > math.MaxInt32 {
-			return ""
-		}
-		return strconv.FormatInt(int64(typed), 10)
-	case string:
-		return canonicalProjectID(typed)
-	default:
+	text, ok := value.(string)
+	if !ok {
 		return ""
 	}
+	return canonicalProjectID(text)
 }
 
-// canonicalProjectID reduces a decimal id to a comparable form, and answers ""
-// for anything that is not one. Two ids are the same project only when both
-// canonicalise to the same non-empty string.
+// canonicalProjectID answers the canonical GUID text of a project, and ""
+// for anything that is not one (the nil GUID included). Two ids are the same
+// project only when both are the same non-empty string.
 func canonicalProjectID(value string) string {
-	digits := ""
-	for _, character := range value {
-		if character < '0' || character > '9' {
-			return ""
-		}
-		if digits == "" && character == '0' {
-			continue
-		}
-		digits += string(character)
+	id, err := objectids.ParseProjectID(value)
+	if err != nil || !id.Valid() {
+		return ""
 	}
-	return digits
+	return id.String()
 }

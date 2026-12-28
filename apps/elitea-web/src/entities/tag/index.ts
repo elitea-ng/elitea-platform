@@ -6,6 +6,7 @@ export {
   dedupeTagsById,
   dedupeTagsByName,
   filterTagsByQuery,
+  newTag,
   sortTagsByName,
   tagLabel,
 } from './model/selectors';

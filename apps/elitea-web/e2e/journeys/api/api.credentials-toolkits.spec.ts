@@ -126,7 +126,7 @@ const BUCKETS = `${API_BASE}/artifacts/buckets/${DEFAULT_PROJECT_ID}`;
 const SEALED = /^\{\{secret\.[0-9a-f]{32}\}\}$/;
 
 interface StoredConfiguration {
-  readonly id?: number;
+  readonly id?: string;
   readonly type?: string;
   readonly name?: string;
   readonly elitea_title?: string;

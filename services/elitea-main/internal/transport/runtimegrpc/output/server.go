@@ -1355,6 +1355,11 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 		if outputapp.SafeMessageAdmitted(outputapp.CodeFailureCode, payload.GetSafeMessage()) && strings.HasPrefix(payload.GetSafeMessage(), codeFailedSafeMessage+outputapp.CodeFailureDetailSeparator) {
 			return runtimeFailurePolicy{Code: outputapp.CodeFailureCode, SafeMessage: payload.GetSafeMessage()}, true
 		}
+		// An import or a package the Node.js runtime refuses (#4666): a
+		// sentence of its own, alone or followed by one line that names it.
+		if outputapp.PipelineAuthoringFailure(outputapp.CodeFailureCode, payload.GetSafeMessage()) {
+			return runtimeFailurePolicy{Code: outputapp.CodeFailureCode, SafeMessage: payload.GetSafeMessage()}, true
+		}
 		switch payload.GetSafeMessage() {
 		case "Code dependency preparation failed. Later nodes did not run. Share the support reference with your administrator before retrying.",
 			"Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.",

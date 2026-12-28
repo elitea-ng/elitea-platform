@@ -531,14 +531,14 @@ WHERE role.mode = 'administration'`)
 func rolesAPI(pool *pgxpool.Pool) http.Handler {
 	handler := admin.NewHandler(pool)
 	router := chi.NewRouter()
-	router.Put("/admin/roles/{scope}/{mode}", handler.AdminRoleRename)
-	router.Delete("/admin/roles/{scope}/{mode}", handler.AdminRoleDelete)
+	router.Put("/console/roles/{scope}/{mode}", handler.AdminRoleRename)
+	router.Delete("/console/roles/{scope}/{mode}", handler.AdminRoleDelete)
 	return router
 }
 
 func roleWrite(t *testing.T, router http.Handler, method, body string) int {
 	t.Helper()
-	request := httptest.NewRequest(method, "/admin/roles/administration/administration", bytes.NewBufferString(body))
+	request := httptest.NewRequest(method, "/console/roles/console/console", bytes.NewBufferString(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

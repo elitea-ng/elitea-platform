@@ -25,10 +25,10 @@ const noBody = () => undefined;
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
 
-function memoryRow(id: number, overrides: Record<string, unknown> = {}) {
+function memoryRow(id: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
-    application_id: 41,
+    application_id: '00000041-0000-4000-8001-000000000000',
     kind: 'fact',
     content: `Entry ${id}`,
     subject_user_id: null,
@@ -49,11 +49,11 @@ function memoryRow(id: number, overrides: Record<string, unknown> = {}) {
 describe('ProposalsInboxButton', () => {
   it('counts the open proposals and opens one for review', async () => {
     server.use(http.get(LIST, () => HttpResponse.json({ rows: [proposalFixture()], total: 1 })));
-    renderWithProviders(<ProposalsInboxButton projectId="1" />);
+    renderWithProviders(<ProposalsInboxButton projectId={'00000001-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-proposals-inbox'));
     expect(screen.getByTestId('agent-proposals-inbox')).toHaveTextContent('Proposals (1)');
-    expect(screen.getByTestId('agent-proposal-row-5')).toHaveTextContent('From Mira');
-    await userEvent.click(screen.getByTestId('agent-proposal-review-5'));
+    expect(screen.getByTestId('agent-proposal-row-00000005-0000-4000-8001-000000000000')).toHaveTextContent('From Mira');
+    await userEvent.click(screen.getByTestId('agent-proposal-review-00000005-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-proposal-review')).toBeInTheDocument();
   });
 
@@ -65,19 +65,19 @@ describe('ProposalsInboxButton', () => {
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
-    renderWithProviders(<ProposalsInboxButton projectId="1" />);
+    renderWithProviders(<ProposalsInboxButton projectId={'00000001-0000-4000-8001-000000000000'} />);
     await waitFor(() => expect(asked).toBe(true));
     expect(screen.queryByTestId('agent-proposals-inbox')).not.toBeInTheDocument();
   });
 });
 
 describe('ProposalCards', () => {
-  const call = { id: 'call-1', name: 'propose_agent', status: 'complete', toolOutputs: JSON.stringify({ status: 'proposed', proposal_id: '5', message: '' }) };
+  const call = { id: 'call-1', name: 'propose_agent', status: 'complete', toolOutputs: JSON.stringify({ status: 'proposed', proposal_id: '00000005-0000-4000-8001-000000000000', message: '' }) };
 
   it('shows the proposal as the server holds it now', async () => {
     server.use(http.get(ONE, () => HttpResponse.json(proposalFixture({ status: 'created' }))));
-    renderWithProviders(<ProposalCards toolActions={[call]} projectId="1" agentName="Mira" useStepBody={noBody} />);
-    const card = await screen.findByTestId('agent-proposal-card-5');
+    renderWithProviders(<ProposalCards toolActions={[call]} projectId={'00000001-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />);
+    const card = await screen.findByTestId('agent-proposal-card-00000005-0000-4000-8001-000000000000');
     expect(card).toHaveAttribute('data-state', 'created');
     expect(card).toHaveTextContent('Mira proposes saving a sub-agent as a new agent: Ada (created)');
     expect(screen.queryByTestId('agent-proposal-card-5-review')).not.toBeInTheDocument();
@@ -85,15 +85,15 @@ describe('ProposalCards', () => {
 
   it('has no card for a refused call', () => {
     const refused = { ...call, toolOutputs: { status: 'proposal_limit', message: 'three open' } };
-    renderWithProviders(<ProposalCards toolActions={[refused]} projectId="1" agentName="Mira" useStepBody={noBody} />);
-    expect(screen.queryByTestId('agent-proposal-card-5')).not.toBeInTheDocument();
+    renderWithProviders(<ProposalCards toolActions={[refused]} projectId={'00000001-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />);
+    expect(screen.queryByTestId('agent-proposal-card-00000005-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 });
 
 describe('CopyToProjectButton', () => {
   it('keeps memory about a person, a pending note and a cursor out of the picker', () => {
-    const rows = [memoryRow(1), memoryRow(2, { subject_user_id: 7 }), memoryRow(3, { status: 'pending' }), memoryRow(4, { kind: 'cursor' })];
-    expect(copyableEntries(rows as never).map((row) => row.id)).toEqual([1]);
+    const rows = [memoryRow('00000001-0000-4000-8001-000000000000'), memoryRow('00000002-0000-4000-8001-000000000000', { subject_user_id: '00000007-0000-4000-8001-000000000000' }), memoryRow('00000003-0000-4000-8001-000000000000', { status: 'pending' }), memoryRow('00000004-0000-4000-8001-000000000000', { kind: 'cursor' })];
+    expect(copyableEntries(rows as never).map((row) => row.id)).toEqual(['00000001-0000-4000-8001-000000000000']);
   });
 
   it('forks the agent, then copies only the picked memory into the copy', async () => {
@@ -101,11 +101,11 @@ describe('CopyToProjectButton', () => {
     let copyBody: unknown;
     let copyPath: string | undefined;
     server.use(
-      http.get(MEMORY, () => HttpResponse.json({ rows: [memoryRow(1), memoryRow(2)], total: 2, people: {}, can_manage: true, can_delete: true, can_approve: true, opted_out: false })),
+      http.get(MEMORY, () => HttpResponse.json({ rows: [memoryRow('00000001-0000-4000-8001-000000000000'), memoryRow('00000002-0000-4000-8001-000000000000')], total: 2, people: {}, can_manage: true, can_delete: true, can_approve: true, opted_out: false })),
       http.get(EXPORT, () => HttpResponse.json({ ok: true, applications: [{ name: 'Mira' }], toolkits: [] })),
       http.post(FORK, ({ params }) => {
         forkedInto = String(params['projectId']);
-        return HttpResponse.json({ result: { agents: [{ id: '90', name: 'Mira' }], toolkits: [], skills: [] }, errors: { agents: [], toolkits: [], skills: [] } }, { status: 201 });
+        return HttpResponse.json({ result: { agents: [{ id: '00000090-0000-4000-8001-000000000000', name: 'Mira' }], toolkits: [], skills: [] }, errors: { agents: [], toolkits: [], skills: [] } }, { status: 201 });
       }),
       http.post(COPY, async ({ request, params }) => {
         copyPath = `${String(params['projectId'])}/${String(params['applicationId'])}`;
@@ -114,18 +114,18 @@ describe('CopyToProjectButton', () => {
       }),
     );
     const onCopied = vi.fn();
-    renderWithProviders(<CopyToProjectButton projectId="3" applicationId={41} agentName="Mira" projects={[{ id: '9', name: 'Team' }]} onCopied={onCopied} />);
+    renderWithProviders(<CopyToProjectButton projectId={'00000003-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" projects={[{ id: '00000009-0000-4000-8001-000000000000', name: 'Team' }]} onCopied={onCopied} />);
     await userEvent.click(screen.getByTestId('agent-copy-to-project'));
-    await userEvent.click(await screen.findByTestId('agent-copy-entry-2'));
+    await userEvent.click(await screen.findByTestId('agent-copy-entry-00000002-0000-4000-8001-000000000000'));
     await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('9', 90, 1));
-    expect(forkedInto).toBe('9');
-    expect(copyPath).toBe('9/90');
-    expect(copyBody).toEqual({ source_project_id: 3, source_application_id: 41, entry_ids: [2] });
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000', 1));
+    expect(forkedInto).toBe('00000009-0000-4000-8001-000000000000');
+    expect(copyPath).toBe('00000009-0000-4000-8001-000000000000/00000090-0000-4000-8001-000000000000');
+    expect(copyBody).toEqual({ source_project_id: '00000003-0000-4000-8001-000000000000', source_application_id: '00000041-0000-4000-8001-000000000000', entry_ids: ['00000002-0000-4000-8001-000000000000'] });
   });
 
   it('is not offered without a team project to copy to', () => {
-    renderWithProviders(<CopyToProjectButton projectId="3" applicationId={41} agentName="Mira" projects={[]} />);
+    renderWithProviders(<CopyToProjectButton projectId={'00000003-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" projects={[]} />);
     expect(screen.queryByTestId('agent-copy-to-project')).not.toBeInTheDocument();
   });
 });

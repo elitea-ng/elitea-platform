@@ -90,7 +90,7 @@ func TestCostsAnswersInvalidDateRange(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet,
-		"/analytics_costs/prompt_lib/3?date_from=2026-09-26&date_to=2026-09-24", nil))
+		"/analytics_costs/prompt_lib/00000000-0000-0000-0000-000000000003?date_from=2026-09-26&date_to=2026-09-24", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
 	}

@@ -22,17 +22,17 @@ describe('buildEntityShareLink', () => {
       buildEntityShareLink({
         origin: 'http://localhost:8084',
         basename: '/app',
-        projectId: '17015',
+        projectId: '00017015-0000-4000-8001-000000000000',
         entity: 'agents',
         tab: 'all',
         entityId: '7',
-        versionId: '11',
+        versionId: '00000011-0000-4000-8001-000000000000',
         name: 'Audit Agent',
       }),
-    ).toBe('http://localhost:8084/app/17015/agents/all/7/11?name=Audit%20Agent');
+    ).toBe('http://localhost:8084/app/00017015-0000-4000-8001-000000000000/agents/all/7/00000011-0000-4000-8001-000000000000?name=Audit%20Agent');
     expect(
-      buildEntityShareLink({ origin: 'https://h', basename: '', projectId: '3', entity: 'pipelines', tab: 'all', entityId: '4' }),
-    ).toBe('https://h/3/pipelines/all/4');
+      buildEntityShareLink({ origin: 'https://h', basename: '', projectId: '00000003-0000-4000-8001-000000000000', entity: 'pipelines', tab: 'all', entityId: '4' }),
+    ).toBe('https://h/00000003-0000-4000-8001-000000000000/pipelines/all/4');
   });
 
   it('builds a VERSION link with the version segment', () => {
@@ -43,10 +43,10 @@ describe('buildEntityShareLink', () => {
         entity: 'agents',
         tab: 'all',
         entityId: '7',
-        versionId: '11',
+        versionId: '00000011-0000-4000-8001-000000000000',
         name: 'Audit Agent',
       }),
-    ).toBe('http://localhost:8084/app/agents/all/7/11?name=Audit%20Agent');
+    ).toBe('http://localhost:8084/app/agents/all/7/00000011-0000-4000-8001-000000000000?name=Audit%20Agent');
   });
 
   it('serves pipelines from the pipelines route, not the agents one', () => {
@@ -56,9 +56,9 @@ describe('buildEntityShareLink', () => {
         basename: '',
         entity: 'pipelines',
         tab: 'all',
-        entityId: '3',
+        entityId: '00000003-0000-4000-8001-000000000000',
       }),
-    ).toBe('https://elitea.example/pipelines/all/3');
+    ).toBe('https://elitea.example/pipelines/all/00000003-0000-4000-8001-000000000000');
   });
 
   // A basename with a trailing slash produced `…/app//agents/…`, which this

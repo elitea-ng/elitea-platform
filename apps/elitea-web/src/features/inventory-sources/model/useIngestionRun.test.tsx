@@ -28,8 +28,8 @@ const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
 
 const TARGET: InventoryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   settings: { bucket: 'graphs', llm_model: 'gpt-5' },
 };
 
@@ -72,7 +72,7 @@ const COMPLETED = {
     {
       object_type: 'message',
       result_target: 'response',
-      data: 'Ingested 4 entities and 3 relations from github:9010.',
+      data: 'Ingested 4 entities and 3 relations from github:00009010-0000-4000-8001-000000000000.',
     },
     { name: 'graph.json', object_type: 'knowledge_graph', result_target: 'artifact' },
     {
@@ -97,18 +97,18 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
 
-    expect(result.current.runningSourceId).toBe('9010');
+    expect(result.current.runningSourceId).toBe('00009010-0000-4000-8001-000000000000');
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
     });
-    expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/run_ingestion/invoke');
+    expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/00000007-0000-4000-8001-000000000000/inventory/run_ingestion/invoke');
     // `full_rebuild: false` is NOT sent: the provider's merge ignores a falsy
     // tool argument anyway, and sending it suggests it turns a configured
     // rebuild off.
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010 });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '00009010-0000-4000-8001-000000000000' });
   });
 
   it('sends full_rebuild only when it is asked for', async () => {
@@ -116,12 +116,12 @@ describe('useIngestionRun', () => {
     servePolls({ status: 'InProgress' });
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', true);
+      result.current.start('00009010-0000-4000-8001-000000000000', true);
     });
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
     });
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010, full_rebuild: true });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '00009010-0000-4000-8001-000000000000', full_rebuild: true });
   });
 
   it('sends confirm only for a run the user confirmed after the estimate', async () => {
@@ -129,14 +129,14 @@ describe('useIngestionRun', () => {
     servePolls({ status: 'InProgress' });
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false, true);
+      result.current.start('00009010-0000-4000-8001-000000000000', false, true);
     });
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
     });
     // Without `confirm` the engine estimates again and refuses a run above
     // its threshold; with it, the guard the user already passed is skipped.
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010, confirm: true });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '00009010-0000-4000-8001-000000000000', confirm: true });
   });
 
   it('refuses a start with no source, which has nothing to ingest', () => {
@@ -156,11 +156,11 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, onSettled));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
 
     await waitFor(() => {
-      expect(result.current.summary).toBe('Ingested 4 entities and 3 relations from github:9010.');
+      expect(result.current.summary).toBe('Ingested 4 entities and 3 relations from github:00009010-0000-4000-8001-000000000000.');
     });
     // The checkpoint is the record that the run got far enough to be resumable,
     // and it is named in the terminal body and nowhere else.
@@ -186,7 +186,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(result.current.steps).toEqual(['Reading the source files', 'Extracting entities']);
@@ -206,7 +206,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(result.current.steps).toEqual(['Building the graph', 'Writing the checkpoint']);
@@ -217,7 +217,7 @@ describe('useIngestionRun', () => {
     server.use(http.post(INVOKE_ROUTE, () => HttpResponse.json({ status: 'Started' })));
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
 
     await waitFor(() => {
@@ -233,7 +233,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, onSettled));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(result.current.error).toBe('This toolkit configures no llm_model.');
@@ -269,7 +269,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, vi.fn()));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(result.current.error).toBe(refusal);
@@ -298,7 +298,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
@@ -308,11 +308,11 @@ describe('useIngestionRun', () => {
       result.current.stop();
     });
     await waitFor(() => {
-      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-1']);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory/run_ingestion/inv-1']);
     });
     // Still running as far as the screen is concerned: the `Stopped` poll is
     // what settles it.
-    expect(result.current.runningSourceId).toBe('9010');
+    expect(result.current.runningSourceId).toBe('00009010-0000-4000-8001-000000000000');
   });
 
   it('cancels a run whose Stop was pressed before its invocation id came back', async () => {
@@ -335,7 +335,7 @@ describe('useIngestionRun', () => {
 
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(answer).toBeDefined();
@@ -346,7 +346,7 @@ describe('useIngestionRun', () => {
     expect(cancels).toEqual([]);
     answer?.();
     await waitFor(() => {
-      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-late']);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory/run_ingestion/inv-late']);
     });
   });
 
@@ -363,7 +363,7 @@ describe('useIngestionRun', () => {
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
 
     act(() => {
-      result.current.start('9010', false);
+      result.current.start('00009010-0000-4000-8001-000000000000', false);
     });
     await waitFor(() => {
       expect(result.current.summary).not.toBeNull();
@@ -398,7 +398,7 @@ describe('useIngestionRun', () => {
       result.current.stopRunning('inv-elsewhere');
     });
     await waitFor(() => {
-      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-elsewhere']);
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/00000007-0000-4000-8001-000000000000/inventory/run_ingestion/inv-elsewhere']);
     });
     // Its progress lines belong to whoever started it: a poll would take them.
     expect(polls).toBe(0);

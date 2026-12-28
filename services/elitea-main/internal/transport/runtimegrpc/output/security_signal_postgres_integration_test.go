@@ -19,17 +19,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	signalDatabaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	signalBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
-	signalWorkload        = "spiffe://elitea.test/workload/worker-1"
+	signalDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
+	signalWorkload       = "spiffe://elitea.test/workload/worker-1"
 )
 
 var (
@@ -42,11 +41,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(signalBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -54,7 +48,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -110,7 +104,7 @@ type signalTestKeys []securitysignal.DigestKey
 
 func (k signalTestKeys) DigestKeys() ([]securitysignal.DigestKey, error) { return k, nil }
 
-// seedSignalClaim seeds one execution (project 7, generation 1) and its
+// seedSignalClaim seeds one execution (project signalProject, generation 1) and its
 // claim attempt 2, epoch 3, of the test workload. lease is "live",
 // "released" or "expired".
 func seedSignalClaim(t *testing.T, pool *pgxpool.Pool, executionID, lease string) {
@@ -124,19 +118,19 @@ func seedSignalClaim(t *testing.T, pool *pgxpool.Pool, executionID, lease string
 	case "expired":
 		claimed, expires = "clock_timestamp() - interval '2 hours'", "clock_timestamp() - interval '1 hour'"
 	}
+	dbtest.On(pool).CreateProject(t, signalProject, "signal-frames")
 	for _, stmt := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO centry.project (id, name, owner_id) VALUES (7, 'signal-frames', 1) ON CONFLICT DO NOTHING`, nil},
 		{`INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type, manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ($1, 'admission:'||$1, 7, 'application/x-protobuf', decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle}},
+VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf', decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, []any{bundle, signalProject}},
 		{`INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref,
     capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state
-) VALUES ($1, 1, 'cmd-'||$1, '1', 7, 7, 'actor-1', 'actor-1', 'agent.execute.application.v1', 'v1', $2,
-    decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING')`, []any{executionID, bundle}},
+) VALUES ($1, 1, 'cmd-'||$1, '1', $3, $3, 'actor-1', 'actor-1', 'agent.execute.application.v1', 'v1', $2,
+    decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING')`, []any{executionID, bundle, signalProject}},
 		{`INSERT INTO elitea_runtime.execution_claims (
     claim_id, execution_id, generation, workload_session_id, workload_identity, producer_id,
     claim_attempt, lease_epoch, fence_token, claimed_at, lease_expires_at, released_at
@@ -176,13 +170,13 @@ func publishSignals(t *testing.T, pool *pgxpool.Pool, frames ...*runtimev1.Execu
 
 type storedSignal struct {
 	eventID, signalType, attribution string
-	projectID                        int64
+	projectID                        objectids.ProjectID
 }
 
 func storedSignals(t *testing.T, pool *pgxpool.Pool) []storedSignal {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT event_id::text, signal_type, convert_from(canonical, 'UTF8')::jsonb->'signal'->>'attribution', project_id
+SELECT event_id::text, signal_type, convert_from(canonical, 'UTF8')::jsonb->'signal'->>'attribution', project_guid
   FROM elitea_runtime.security_signals
  WHERE signal_type <> 'chain.epoch_link'
  ORDER BY id`)
@@ -221,7 +215,7 @@ func TestASignalAfterTheLeaseEndedIsStoredAsStaleLease(t *testing.T) {
 				t.Fatalf("acks = %v", acks)
 			}
 			got := storedSignals(t, pool)
-			if len(got) != 1 || got[0].signalType != "egress.host_refused" || got[0].attribution != tc.want || got[0].projectID != 7 {
+			if len(got) != 1 || got[0].signalType != "egress.host_refused" || got[0].attribution != tc.want || got[0].projectID != signalProject {
 				t.Fatalf("stored = %+v", got)
 			}
 		})

@@ -37,7 +37,7 @@ func NewCallbackMinter(minter *v2auth.CallbackTokenMinter) Minter {
 
 func (a authCallbackMinter) Mint(
 	ctx context.Context,
-	ownerID int64,
+	ownerID objectids.UserID,
 	projectID objectids.ProjectID,
 	name string,
 	lifetime time.Duration,
@@ -49,6 +49,6 @@ func (a authCallbackMinter) Mint(
 	return Grant{Bearer: token.Bearer, Expires: token.Expires, UUID: token.UUID}, nil
 }
 
-func (a authCallbackMinter) Revoke(ctx context.Context, ownerID int64, tokenUUID string) error {
+func (a authCallbackMinter) Revoke(ctx context.Context, ownerID objectids.UserID, tokenUUID string) error {
 	return a.minter.Revoke(ctx, ownerID, tokenUUID)
 }

@@ -19,7 +19,7 @@ import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { ChatPlayback } from './ChatPlayback';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 const CONVERSATION = 'c-1';
 
 function wrap(ui: ReactNode): ReactElement {
@@ -55,8 +55,8 @@ describe('ChatPlayback', () => {
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
           items: [
-            { id: 'g1', uuid: 'u1', content: 'first', created_at: '2026-08-01 10:00:00' },
-            { id: 'g2', uuid: 'u2', content: 'second', created_at: '2026-08-01 10:01:00' },
+            { id: 'u1', content: 'first', created_at: '2026-08-01 10:00:00' },
+            { id: 'u2', content: 'second', created_at: '2026-08-01 10:01:00' },
           ],
           total: 2,
           page: 1,

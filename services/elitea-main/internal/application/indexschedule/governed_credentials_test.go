@@ -19,14 +19,14 @@ import (
 type freezerStub struct {
 	calls   int
 	binding string
-	toolkit int64
+	toolkit objectids.ToolkitID
 	freeze  *agentexecutionapp.GovernedCredentialFreeze
 	err     error
 }
 
 func (stub *freezerStub) FreezeToolkit(_ context.Context, _ objectids.ProjectID, bindingID string, toolkitID objectids.ToolkitID) (*agentexecutionapp.GovernedCredentialFreeze, error) {
 	stub.calls++
-	stub.binding, stub.toolkit = bindingID, toolkitID.Int64()
+	stub.binding, stub.toolkit = bindingID, toolkitID
 	return stub.freeze, stub.err
 }
 
@@ -53,21 +53,21 @@ func TestGovernedIndexScheduleFreezesTheToolkitCredential(t *testing.T) {
 	freeze := &agentexecutionapp.GovernedCredentialFreeze{
 		AgentBindingID: "binding-1",
 		References: []agentexecutionapp.GovernedCredentialReference{{
-			ToolkitID: 7, CredentialReferenceID: "11111111-1111-4111-8111-111111111111",
+			ToolkitID: objectids.ToolkitIDFromTestNumber(7), CredentialReferenceID: "11111111-1111-4111-8111-111111111111",
 		}},
 	}
 	freezer := &freezerStub{freeze: freeze}
 	executor.WithCredentialFreezer(freezer)
 
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:frozen")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:frozen")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if outcome.Disposition != ExecutionAdmitted || dependencies.start.calls != 1 {
 		t.Fatalf("outcome=%+v start calls=%d", outcome, dependencies.start.calls)
 	}
-	if freezer.calls != 1 || freezer.binding != "binding-1" || freezer.toolkit != 7 {
-		t.Fatalf("freezer calls=%d binding=%q toolkit=%d", freezer.calls, freezer.binding, freezer.toolkit)
+	if freezer.calls != 1 || freezer.binding != "binding-1" || freezer.toolkit != objectids.ToolkitIDFromTestNumber(7) {
+		t.Fatalf("freezer calls=%d binding=%q toolkit=%s", freezer.calls, freezer.binding, freezer.toolkit)
 	}
 	if recorder.freeze != freeze {
 		t.Fatalf("the admission context carries freeze %+v", recorder.freeze)
@@ -81,9 +81,9 @@ func TestGovernedIndexScheduleFreezesTheToolkitCredential(t *testing.T) {
 // typed reason; nothing is admitted.
 func TestGovernedIndexScheduleRefusesAnUnfreezableCredential(t *testing.T) {
 	executor, dependencies, _, _ := governedExecutor(t, "auto")
-	executor.WithCredentialFreezer(&freezerStub{err: &agentexecutionapp.GovernedCredentialAdmissionError{Code: "credential_grant_missing", ToolkitID: 7}})
+	executor.WithCredentialFreezer(&freezerStub{err: &agentexecutionapp.GovernedCredentialAdmissionError{Code: "credential_grant_missing", ToolkitID: objectids.ToolkitIDFromTestNumber(7)}})
 
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:unfrozen")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:unfrozen")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestGovernedIndexScheduleRevokedMandateFreezesNothing(t *testing.T) {
 	executor.WithCredentialFreezer(freezer)
 	store.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked })
 
-	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:revoked-frozen")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "index-schedule-v1:revoked-frozen")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,10 +116,10 @@ func TestGovernedIndexScheduleRevokedMandateFreezesNothing(t *testing.T) {
 
 // An ungoverned executor never freezes, even with a freezer composed.
 func TestUngovernedIndexScheduleNeverFreezes(t *testing.T) {
-	executor, dependencies := validCurrentExecutor(t, scheduledExecutorCandidate(-1))
+	executor, dependencies := validCurrentExecutor(t, scheduledExecutorCandidate(objectids.UserID{}))
 	freezer := &freezerStub{}
 	executor.WithCredentialFreezer(freezer)
-	if _, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "k"); err != nil {
+	if _, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(objectids.UserID{}), time.Now(), "k"); err != nil {
 		t.Fatal(err)
 	}
 	if freezer.calls != 0 || dependencies.system.calls != 1 {
@@ -160,10 +160,10 @@ func TestGovernedIndexScheduleNeverRunsTheLegacyResolver(t *testing.T) {
 	executor.WithCredentialFreezer(&freezerStub{freeze: &agentexecutionapp.GovernedCredentialFreeze{
 		AgentBindingID: "binding-1",
 		References: []agentexecutionapp.GovernedCredentialReference{{
-			ToolkitID: 7, CredentialReferenceID: "11111111-1111-4111-8111-111111111111",
+			ToolkitID: objectids.ToolkitIDFromTestNumber(7), CredentialReferenceID: "11111111-1111-4111-8111-111111111111",
 		}},
 	}})
-	candidate := scheduledExecutorCandidate(-1)
+	candidate := scheduledExecutorCandidate(objectids.UserID{})
 	candidate.Schedule.Credentials = &Credentials{EliteaTitle: "another-title"}
 
 	outcome, err := executor.ExecuteScheduled(context.Background(), candidate, time.Now(), "index-schedule-v1:governed-ctx")
@@ -189,7 +189,7 @@ func TestGovernedIndexScheduleNeverRunsTheLegacyResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = expansion.Expand(configurationapp.WithGovernedRun(context.Background()), configurationapp.CurrentExpansionRequest{
-		Payload: reference, CurrentProjectID: 42,
+		Payload: reference, CurrentProjectID: objectids.ProjectIDFromTestNumber(42),
 	})
 	if !errors.Is(err, configurationapp.ErrLegacyResolverInGovernedRun) {
 		t.Fatalf("legacy expansion under a governed run: %v", err)
@@ -200,9 +200,11 @@ func TestGovernedIndexScheduleNeverRunsTheLegacyResolver(t *testing.T) {
 // redemption fails the test.
 type legacyScopeStub struct{}
 
-func (legacyScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) { return 1, nil }
-func (legacyScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
-	return 2, nil
+func (legacyScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
+	return objectids.ProjectIDFromTestNumber(1), nil
+}
+func (legacyScopeStub) PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error) {
+	return objectids.ProjectIDFromTestNumber(2), nil
 }
 
 type legacyFinderStub struct{ t *testing.T }

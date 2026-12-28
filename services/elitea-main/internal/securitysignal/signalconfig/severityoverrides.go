@@ -179,7 +179,7 @@ func (k overrideKey) String() string {
 type SeverityOverrideSet struct {
 	registry *securitysignal.Registry
 	platform map[overrideKey]securitysignal.Severity
-	projects map[int64]map[overrideKey]securitysignal.Severity
+	projects map[objectids.ProjectID]map[overrideKey]securitysignal.Severity
 	// recording is what ingest applies of the section besides the
 	// severities (the cache sets it from the same read).
 	recording securitysignal.RecordingSettings
@@ -195,7 +195,7 @@ func NewSeverityOverrideSet(reg *securitysignal.Registry, platform []SeverityOve
 	s := &SeverityOverrideSet{
 		registry: reg,
 		platform: map[overrideKey]securitysignal.Severity{},
-		projects: map[int64]map[overrideKey]securitysignal.Severity{},
+		projects: map[objectids.ProjectID]map[overrideKey]securitysignal.Severity{},
 	}
 	for _, o := range platform {
 		if _, err := ValidatePlatformOverrides(reg, []SeverityOverride{o}); err == nil {
@@ -203,13 +203,13 @@ func NewSeverityOverrideSet(reg *securitysignal.Registry, platform []SeverityOve
 		}
 	}
 	for _, p := range projects {
-		if _, _, err := affectedRows(reg, p.SeverityOverride); err != nil || p.ProjectID <= 0 || !p.Severity.Valid() {
+		if _, _, err := affectedRows(reg, p.SeverityOverride); err != nil || !p.ProjectID.Valid() || !p.Severity.Valid() {
 			continue
 		}
-		rows := s.projects[p.ProjectID.Int64()]
+		rows := s.projects[p.ProjectID]
 		if rows == nil {
 			rows = map[overrideKey]securitysignal.Severity{}
-			s.projects[p.ProjectID.Int64()] = rows
+			s.projects[p.ProjectID] = rows
 		}
 		rows[overrideKey{p.Type, p.RowKey}] = p.Severity
 	}
@@ -246,7 +246,7 @@ func (s *SeverityOverrideSet) PlatformSeverity(signalType string, disposition se
 
 // EffectiveSeverity is the severity of one event: the registry value, then
 // the platform override, then the project override where it is higher.
-// projectID 0 is the platform partition, which has no project overrides.
+// the zero project id is the platform partition, which has no project overrides.
 func (s *SeverityOverrideSet) EffectiveSeverity(signalType string, disposition securitysignal.Disposition, value string, projectID objectids.ProjectID) (securitysignal.Severity, error) {
 	t, ok := s.registry.Lookup(signalType)
 	if !ok {
@@ -256,8 +256,8 @@ func (s *SeverityOverrideSet) EffectiveSeverity(signalType string, disposition s
 	if err != nil {
 		return "", err
 	}
-	if projectID > 0 {
-		if sev, ok := lookupLayer(s.projects[projectID.Int64()], signalType, eventRowKey(t, disposition, value)); ok && sev.Rank() > effective.Rank() {
+	if projectID.Valid() {
+		if sev, ok := lookupLayer(s.projects[projectID], signalType, eventRowKey(t, disposition, value)); ok && sev.Rank() > effective.Rank() {
 			effective = sev
 		}
 	}
@@ -289,11 +289,11 @@ func (s *SeverityOverrideSet) CheckProjectOverride(o SeverityOverride) error {
 
 // ProjectOverrideCount is the number of rows a project holds.
 func (s *SeverityOverrideSet) ProjectOverrideCount(projectID objectids.ProjectID) int {
-	return len(s.projects[projectID.Int64()])
+	return len(s.projects[projectID])
 }
 
 // HasProjectOverride reports whether the project already holds the row.
 func (s *SeverityOverrideSet) HasProjectOverride(projectID objectids.ProjectID, o SeverityOverride) bool {
-	_, ok := s.projects[projectID.Int64()][overrideKey{o.Type, o.RowKey}]
+	_, ok := s.projects[projectID][overrideKey{o.Type, o.RowKey}]
 	return ok
 }

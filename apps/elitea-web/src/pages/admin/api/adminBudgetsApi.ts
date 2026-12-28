@@ -53,8 +53,9 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import { useGatewayStatus } from './adminLlmProxyApi';
 import { keepWhilePaging } from './keepWhilePaging';
 import type { ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 const LIST_URL = `/elitea_core/project_budgets/${ADMIN_MODE}`;
 
 function projectBudgetUrl(projectId: ProjectId): string {
@@ -65,7 +66,7 @@ function memberBudgetListUrl(projectId: ProjectId): string {
   return `/elitea_core/user_budgets/${ADMIN_MODE}/${projectId}`;
 }
 
-function memberBudgetUrl(projectId: ProjectId, userId: number): string {
+function memberBudgetUrl(projectId: ProjectId, userId: string): string {
   return `/elitea_core/user_budget/${ADMIN_MODE}/${projectId}/user_budget/${userId}`;
 }
 
@@ -145,7 +146,7 @@ export interface ProjectBudget extends BudgetState {
 }
 
 export interface MemberBudgetRow extends BudgetState {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly name?: string;
   readonly email?: string;
   readonly enforced?: boolean;
@@ -239,10 +240,10 @@ export function useProjectBudget(
   projectId: ProjectId | undefined,
 ): UseQueryResult<ProjectBudget, Error> {
   return useQuery({
-    queryKey: adminBudgetsKeys.project(projectId ?? 0),
+    queryKey: adminBudgetsKeys.project(projectId ?? ''),
     enabled: projectId !== undefined,
     queryFn: async (): Promise<ProjectBudget> =>
-      unwrapBody(await eliteaFetch<unknown>(projectBudgetUrl(projectId ?? 0))) as ProjectBudget,
+      unwrapBody(await eliteaFetch<unknown>(projectBudgetUrl(projectId ?? ''))) as ProjectBudget,
   });
 }
 
@@ -250,10 +251,10 @@ export function useMemberBudgets(
   projectId: ProjectId | undefined,
 ): UseQueryResult<MemberBudgetListing, Error> {
   return useQuery({
-    queryKey: adminBudgetsKeys.members(projectId ?? 0),
+    queryKey: adminBudgetsKeys.members(projectId ?? ''),
     enabled: projectId !== undefined,
     queryFn: async (): Promise<MemberBudgetListing> => {
-      const response = await eliteaFetch<unknown>(memberBudgetListUrl(projectId ?? 0));
+      const response = await eliteaFetch<unknown>(memberBudgetListUrl(projectId ?? ''));
       const { rows, total } = unwrapListPage<MemberBudgetRow>(response, 'adminMemberBudgets');
       return { rows, total };
     },
@@ -329,7 +330,7 @@ export function useClearProjectBudget(): UseMutationResult<void, Error, ProjectI
 
 export interface MemberBudgetWrite {
   readonly projectId: ProjectId;
-  readonly userId: number;
+  readonly userId: string;
   readonly values: BudgetFormValues;
 }
 
@@ -349,7 +350,7 @@ export function useSaveMemberBudget(): UseMutationResult<void, Error, MemberBudg
 
 export interface MemberBudgetClear {
   readonly projectId: ProjectId;
-  readonly userId: number;
+  readonly userId: string;
 }
 
 export function useClearMemberBudget(): UseMutationResult<void, Error, MemberBudgetClear> {

@@ -28,7 +28,7 @@ tests:
           - exp_labels: {severity: critical}
             exp_annotations:
               summary: "1 break-glass elevation(s) are active"
-              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Console > Access, or `elitea-main break-glass end`). See the break-glass runbook."
       # Back to 0: the alert resolves.
       - eval_time: 16m
         alertname: EliteaBreakGlassActive
@@ -49,7 +49,7 @@ tests:
           - exp_labels: {severity: critical}
             exp_annotations:
               summary: "1 break-glass elevation(s) are active"
-              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Console > Access, or `elitea-main break-glass end`). See the break-glass runbook."
 
   # An overdue review: 0, then 1 on both replicas.
   - interval: 1m
@@ -68,7 +68,7 @@ tests:
           - exp_labels: {severity: warning}
             exp_annotations:
               summary: "1 break-glass review(s) are overdue"
-              description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Admin > Access. See the break-glass runbook."
+              description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Console > Access. See the break-glass runbook."
       # The active alert does not fire on an overdue review.
       - eval_time: 6m
         alertname: EliteaBreakGlassActive

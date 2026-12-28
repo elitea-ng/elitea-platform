@@ -14,13 +14,14 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useRequestChange } from '../api/governanceApi';
 import { isValidPublishVersionName, type PublishCategory } from '../lib/publishValidation';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { changeRequestStateLabel, tierLabel } from './governanceLabels';
 import { PublishPreparationStep } from './PublishPreparationStep';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Request publish (ADR-0040 decision 3, #1497).
@@ -66,7 +67,7 @@ function RequestPublishBody({
 
   const submit = (): void => {
     if (!canSubmit || request.isPending) return;
-    request.mutate({ kind: 'release', version_id: wireId(versionId), version_name: versionName, category, summary: summary.trim() });
+    request.mutate({ kind: 'release', version_id: versionId, version_name: versionName, category, summary: summary.trim() });
   };
 
   return (
@@ -163,7 +164,7 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
       data-testid="request-publish-outcome"
     >
       <Alert severity="success">
-        {t(
+        <ShortIds text={t(
           'features.agentLifecycle.requestPublish.submitted',
           'Change request #{{id}} is {{state}}. It needs {{approvals}} approval(s) before the version is published.',
           {
@@ -171,7 +172,7 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
             state: changeRequestStateLabel(changeRequest.state),
             approvals: changeRequest.required_approvals,
           },
-        )}
+        )} />
       </Alert>
       <Typography
         variant="bodySmall"

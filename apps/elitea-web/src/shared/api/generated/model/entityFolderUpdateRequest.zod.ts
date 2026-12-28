@@ -48,8 +48,8 @@ export const EntityFolderUpdateRequest = zod
   .object({
     name: zod.string().max(entityFolderUpdateRequestNameMax).optional(),
     position: zod.int().nullish(),
-    neighbor_above_id: zod.string().nullish(),
-    neighbor_below_id: zod.string().nullish(),
+    neighbor_above_id: zod.uuid().nullish(),
+    neighbor_below_id: zod.uuid().nullish(),
   })
   .describe(
     "Every field is optional. `name` alone renames and leaves the order alone. The neighbour ids say where the folder was dropped and win over `position`; `position` alone is stored as given.\n",

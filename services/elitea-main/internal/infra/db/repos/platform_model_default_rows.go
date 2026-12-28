@@ -46,7 +46,7 @@ func (r *PlatformModelDefaultRowsRepository) ListActiveProjectIDsAfter(
 	if r == nil || r.pool == nil {
 		return nil, errors.New("the project directory is not available")
 	}
-	if ctx == nil || after < 0 || limit <= 0 || limit > configurationapp.PlatformModelDefaultProjectPage {
+	if ctx == nil || limit <= 0 || limit > configurationapp.PlatformModelDefaultProjectPage {
 		return nil, configurationapp.ErrInvalidPlatformModelDefault
 	}
 	rows, err := r.pool.Query(ctx, listActiveProjectIDsAfter, after, limit)
@@ -82,12 +82,12 @@ func (r *PlatformModelDefaultRowsRepository) ModelRowExists(
 	if r == nil || r.projects == nil {
 		return false, errors.New("the configuration store is not available")
 	}
-	if ctx == nil || query.ProjectID <= 0 || query.Name == "" ||
+	if ctx == nil || !query.ProjectID.Valid() || query.Name == "" ||
 		!configurationapp.IsSupportedCurrentModelSection(query.Section) {
 		return false, configurationapp.ErrInvalidPlatformModelDefault
 	}
 	var exists bool
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(query.ProjectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, query.ProjectID, pgx.TxOptions{
 		IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
 		return tx.QueryRow(ctx, modelRowExists,

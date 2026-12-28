@@ -29,7 +29,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"hash"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -194,7 +193,7 @@ func (f DedupFields) values() []string {
 		clientKey = f.ClientKey
 	}
 	out := []string{
-		f.Type, strconv.FormatInt(f.ProjectID.Int64(), 10), f.Subject, f.Agent,
+		f.Type, f.ProjectID.String(), f.Subject, f.Agent,
 		component, name, typ, string(f.Disposition), clientKey,
 	}
 	return append(out, f.Labels...)
@@ -218,7 +217,7 @@ func subjectWindowKey(ks KeySource, signalType string, projectID objectids.Proje
 	if err != nil {
 		return "", err
 	}
-	return keyedValue(key, windowSubjectLabel, signalType, strconv.FormatInt(projectID.Int64(), 10), subject), nil
+	return keyedValue(key, windowSubjectLabel, signalType, projectID.String(), subject), nil
 }
 
 // ContentDigest is the keyed digest of an untrusted part or a stored

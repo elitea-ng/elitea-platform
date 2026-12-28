@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -36,19 +37,19 @@ func packageEnvironment(t *testing.T) (chi.Router, *v2branding.Resolver, *v2bran
 		admin.WithBrandingPackages(packages),
 		admin.WithPermissionResolver(grantingResolver("configuration.branding")),
 	)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/branding/administration", handler.BrandingRead)
-	router.Put("/admin/branding/administration", handler.BrandingSave)
-	router.Get("/admin/branding/package/administration", handler.BrandingPackageExport)
-	router.Post("/admin/branding/package/administration", handler.BrandingPackageImport)
-	router.Get("/admin/branding/package/administration/versions", handler.BrandingPackageVersions)
-	router.Post("/admin/branding/package/administration/versions/{digest}/restore", handler.BrandingPackageRestore)
+	router.Get("/console/branding/console", handler.BrandingRead)
+	router.Put("/console/branding/console", handler.BrandingSave)
+	router.Get("/console/branding/package/console", handler.BrandingPackageExport)
+	router.Post("/console/branding/package/console", handler.BrandingPackageImport)
+	router.Get("/console/branding/package/console/versions", handler.BrandingPackageVersions)
+	router.Post("/console/branding/package/console/versions/{digest}/restore", handler.BrandingPackageRestore)
 	return router, resolver, assets
 }
 
@@ -61,7 +62,7 @@ func TestBrandingPackage_ExportImportRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := configDo(t, routerA, http.MethodPut, "/admin/branding/administration", map[string]any{"values": map[string]any{
+	rec := configDo(t, routerA, http.MethodPut, "/console/branding/console", map[string]any{"values": map[string]any{
 		platformconfig.KeyBrandingProductName: "Acme AI",
 		platformconfig.KeyBrandingHue:         "#FF6600",
 		platformconfig.KeyBrandingLogoFull:    logo.Path,
@@ -69,7 +70,7 @@ func TestBrandingPackage_ExportImportRestore(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("brand A: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = configDo(t, routerA, http.MethodGet, "/admin/branding/package/administration", nil)
+	rec = configDo(t, routerA, http.MethodGet, "/console/branding/package/console", nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("export: %d %s", rec.Code, rec.Header().Get("Content-Type"))
 	}
@@ -78,7 +79,7 @@ func TestBrandingPackage_ExportImportRestore(t *testing.T) {
 	// Deployment B: fresh. Dry run first, then apply.
 	routerB, resolverB, _ := packageEnvironment(t)
 	rec = httptest.NewRecorder()
-	routerB.ServeHTTP(rec, multipartZip(t, "/admin/branding/package/administration?dry_run=true", packageBytes))
+	routerB.ServeHTTP(rec, multipartZip(t, "/console/branding/package/console?dry_run=true", packageBytes))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"dry_run":true`) || strings.Contains(rec.Body.String(), `"applied":true`) {
 		t.Fatalf("dry run: %d %s", rec.Code, rec.Body.String())
 	}
@@ -86,7 +87,7 @@ func TestBrandingPackage_ExportImportRestore(t *testing.T) {
 		t.Fatal("a dry run changed the served pack")
 	}
 	rec = httptest.NewRecorder()
-	routerB.ServeHTTP(rec, multipartZip(t, "/admin/branding/package/administration", packageBytes))
+	routerB.ServeHTTP(rec, multipartZip(t, "/console/branding/package/console", packageBytes))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"applied":true`) {
 		t.Fatalf("apply: %d %s", rec.Code, rec.Body.String())
 	}
@@ -102,20 +103,20 @@ func TestBrandingPackage_ExportImportRestore(t *testing.T) {
 	}
 
 	// A second brand on B, then restore the first from the kept versions.
-	rec = configDo(t, routerB, http.MethodPut, "/admin/branding/administration", map[string]any{"values": map[string]any{
+	rec = configDo(t, routerB, http.MethodPut, "/console/branding/console", map[string]any{"values": map[string]any{
 		platformconfig.KeyBrandingProductName: "Second Brand", platformconfig.KeyBrandingHue: "#00AA00",
 	}})
 	if rec.Code != http.StatusOK || resolverB.Current(ctx).Pack.Product.Name != "Second Brand" {
 		t.Fatalf("second brand: %d", rec.Code)
 	}
-	rec = configDo(t, routerB, http.MethodGet, "/admin/branding/package/administration/versions", nil)
+	rec = configDo(t, routerB, http.MethodGet, "/console/branding/package/console/versions", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"product":"Acme AI"`) {
 		t.Fatalf("versions: %d %s", rec.Code, rec.Body.String())
 	}
 	digest := rec.Body.String()
 	digest = digest[strings.Index(digest, `"digest":"`)+len(`"digest":"`):]
 	digest = digest[:64]
-	rec = configDo(t, routerB, http.MethodPost, "/admin/branding/package/administration/versions/"+digest+"/restore", nil)
+	rec = configDo(t, routerB, http.MethodPost, "/console/branding/package/console/versions/"+digest+"/restore", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"applied":true`) {
 		t.Fatalf("restore: %d %s", rec.Code, rec.Body.String())
 	}

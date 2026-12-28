@@ -29,7 +29,7 @@ function renderAt(pathname: string) {
 
 describe('useSavePipeline', () => {
   it('isFromPipeline is true on a pipeline detail route (/pipelines/:tab/:agentId)', async () => {
-    renderAt('/pipelines/latest/42');
+    renderAt('/pipelines/latest/00000042-0000-4000-8001-000000000000');
     const output = await screen.findByText(/isFromPipeline/);
     expect(JSON.parse(output.textContent ?? '{}')).toMatchObject({ isFromPipeline: true });
   });
@@ -53,7 +53,7 @@ describe('useSavePipeline', () => {
   });
 
   it('always returns empty nodes/edges and an empty yamlCode (disclosed store gap, never fabricated data)', async () => {
-    renderAt('/pipelines/latest/42');
+    renderAt('/pipelines/latest/00000042-0000-4000-8001-000000000000');
     const output = await screen.findByText(/isFromPipeline/);
     expect(JSON.parse(output.textContent ?? '{}')).toEqual({
       isFromPipeline: true,

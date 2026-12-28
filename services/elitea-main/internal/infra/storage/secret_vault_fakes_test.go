@@ -69,17 +69,17 @@ func canonicalFakeProjectID(secret centrysecrets.Secret, err error) (centrysecre
 }
 
 type fakeSecretVaultLoader struct {
-	projects     map[int64]SecretVault
+	projects     map[objectids.ProjectID]SecretVault
 	admin        SecretVault
-	projectLoads map[int64]int
+	projectLoads map[objectids.ProjectID]int
 	adminLoads   int
 }
 
 func (l *fakeSecretVaultLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if l.projectLoads != nil {
-		l.projectLoads[projectID.Int64()]++
+		l.projectLoads[projectID]++
 	}
-	vault, ok := l.projects[projectID.Int64()]
+	vault, ok := l.projects[projectID]
 	if !ok || vault == nil {
 		return nil, ErrContentUnavailable
 	}

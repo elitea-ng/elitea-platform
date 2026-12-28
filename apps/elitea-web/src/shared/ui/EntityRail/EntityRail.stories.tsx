@@ -10,10 +10,10 @@ const meta = {
   parameters: { a11y: { test: 'error' } },
   args: {
     tags: [
-      { id: 1, name: 'analysis' },
-      { id: 2, name: 'legal' },
-      { id: 3, name: 'release' },
-      { id: 4, name: 'confluence', label: 'Confluence pages' },
+      { id: '00000001-0000-4000-8001-000000000000', name: 'analysis' },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'legal' },
+      { id: '00000003-0000-4000-8001-000000000000', name: 'release' },
+      { id: '00000004-0000-4000-8001-000000000000', name: 'confluence', label: 'Confluence pages' },
     ],
     selectedTags: [],
     onToggleTag: fn(),
@@ -131,8 +131,8 @@ export const AuthorLoading: Story = {
 };
 
 const authors = [
-  { id: '1', name: 'Maria Novak', email: 'maria.novak@example.com' },
-  { id: '2', name: 'Jan Kowal', email: 'jan.kowal@example.com' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Maria Novak', email: 'maria.novak@example.com' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Jan Kowal', email: 'jan.kowal@example.com' },
 ];
 
 export const TrendingAuthors: Story = {

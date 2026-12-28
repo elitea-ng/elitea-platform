@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,11 +50,11 @@ var (
 
 // Projects lists the projects whose schemas exist, after one, in order.
 func (r *InventoryRefreshRepository) Projects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error) {
-	if after < 0 || limit <= 0 || limit > 1024 {
+	if limit <= 0 || limit > 1024 {
 		return nil, errors.New("inventory refresh: invalid project page")
 	}
 	rows, err := r.pool.Query(ctx, `
-SELECT id::bigint FROM centry.project WHERE create_success IS TRUE AND id > $1 ORDER BY id LIMIT $2`, after, limit)
+SELECT id FROM centry.project WHERE create_success IS TRUE AND id > $1 ORDER BY id LIMIT $2`, after, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
@@ -70,9 +69,9 @@ func (r *InventoryRefreshRepository) Enabled(ctx context.Context, project object
 			// The text prefilter keeps the parse to toolkits that mention the
 			// key at all; the parse is what decides.
 			rows, err := tx.Query(ctx, `
-SELECT id::bigint, settings::text FROM elitea_tools
+SELECT id, settings::text FROM elitea_tools
 WHERE type = 'inventory' AND settings::text LIKE '%auto_refresh%'
-ORDER BY id LIMIT $1`, maxRefreshToolkitsPerProject)
+ORDER BY created_at, id LIMIT $1`, maxRefreshToolkitsPerProject)
 			if err != nil {
 				return err
 			}
@@ -168,7 +167,11 @@ WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
 	if err != nil {
 		return refreshapp.Grant{}, false, fmt.Errorf("read inventory refresh grant: %w", err)
 	}
-	grant.Key, grant.ActorUserID = key, parseID(actor)
+	owner, ok := objectids.Param[objectids.UserID](actor)
+	if !ok {
+		return refreshapp.Grant{}, false, errors.New("read inventory refresh grant: the grant names no person")
+	}
+	grant.Key, grant.ActorUserID = key, owner
 	return grant, true, nil
 }
 
@@ -180,7 +183,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id, scope_hash = EXCLUDED.scope_hash,
     source_fingerprint = EXCLUDED.source_fingerprint, enabled_at = EXCLUDED.enabled_at`,
-		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), idText(grant.ActorUserID),
+		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), grant.ActorUserID.String(),
 		grant.ScopeHash, grant.Fingerprint, grant.EnabledAt.UTC())
 	if err != nil {
 		return fmt.Errorf("record inventory refresh grant: %w", err)
@@ -254,11 +257,20 @@ func decodeSettings(raw string) map[string]any {
 	return settings
 }
 
-func idText(id int64) string { return strconv.FormatInt(id, 10) }
+// projectCursorText is the scan cursor as the table keeps it: "0" is no round,
+// any other value is the GUID of the project the round goes on after.
+func projectCursorText(project objectids.ProjectID) string {
+	if project.IsZero() {
+		return "0"
+	}
+	return project.String()
+}
 
-func parseID(text string) int64 {
-	id, _ := strconv.ParseInt(text, 10, 64)
-	return id
+// parseProjectCursor reads the cursor back; "0" and any text that is not a
+// project GUID start a new round.
+func parseProjectCursor(text string) objectids.ProjectID {
+	project, _ := objectids.Param[objectids.ProjectID](text)
+	return project
 }
 
 // refreshScanLease keeps a second replica from working on the same round.
@@ -284,17 +296,17 @@ RETURNING cursor_project_id`, now.UTC(), every.Seconds(), refreshScanLease.Secon
 	if err != nil {
 		return refreshapp.ScanClaim{}, fmt.Errorf("claim inventory refresh scan: %w", err)
 	}
-	return refreshapp.ScanClaim{Due: true, Cursor: objectids.ProjectIDFromInt64(parseID(cursor))}, nil
+	return refreshapp.ScanClaim{Due: true, Cursor: parseProjectCursor(cursor)}, nil
 }
 
 // ScanAdvance records the project the round got to, and ends the round when
 // finished (the cursor is 0 again and the claim is released).
 func (r *InventoryRefreshRepository) ScanAdvance(ctx context.Context, cursor objectids.ProjectID, finished bool) error {
 	if finished {
-		cursor = 0
+		cursor = objectids.ProjectID{}
 	}
 	_, err := r.pool.Exec(ctx, `
-UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, cursor.String())
+UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, projectCursorText(cursor))
 	if err != nil {
 		return fmt.Errorf("advance inventory refresh scan: %w", err)
 	}
@@ -350,7 +362,13 @@ RETURNING s.project_id, s.toolkit_id, s.source_id, s.head_sha, s.etag, s.pending
 			&state.Outcome, &outcomeAt, &busySince, &notedAt); err != nil {
 			return state, err
 		}
-		state.Key = refreshapp.Key{ProjectID: objectids.ProjectIDFromInt64(parseID(project)), ToolkitID: objectids.ToolkitIDFromInt64(parseID(toolkit)), SourceID: objectids.ToolkitIDFromInt64(parseID(source))}
+		projectID, okProject := objectids.Param[objectids.ProjectID](project)
+		toolkitID, okToolkit := objectids.Param[objectids.ToolkitID](toolkit)
+		sourceID, okSource := objectids.Param[objectids.ToolkitID](source)
+		if !okProject || !okToolkit || !okSource {
+			return state, errors.New("an inventory refresh row holds an id that is not a GUID")
+		}
+		state.Key = refreshapp.Key{ProjectID: projectID, ToolkitID: toolkitID, SourceID: sourceID}
 		state.AdmittedAt, state.LastPolledAt, state.OutcomeAt = timeOrZero(admitted), timeOrZero(polled), timeOrZero(outcomeAt)
 		state.BusySince, state.NotedAt = timeOrZero(busySince), timeOrZero(notedAt)
 		return state, nil

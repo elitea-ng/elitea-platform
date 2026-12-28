@@ -102,10 +102,10 @@ import { readsPlatformFlags } from '../fixtures/platformFlags';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const CONVERSATION_CREATED_RE = /\/elitea_core\/conversations\/prompt_lib\/\d+$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const CONVERSATION_CREATED_RE = /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/;
 /** The attach the "+ MCP" picker performs — `setToolkitRelation` in `features/agents/lib/toolRelation.ts:59-83`. */
-const TOOL_RELATION_RE = /\/elitea_core\/tool\/prompt_lib\/\d+\/\d+$/;
+const TOOL_RELATION_RE = /\/elitea_core\/tool\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
 
 /**
  * The mock MCP server, as the WORKER dials it — a compose-network name, not a
@@ -213,7 +213,7 @@ async function chatWithOpenAgent(
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation to attach to').not.toBe('');
   // Reported at once, so a failure after the send still lets the caller settle the turn.

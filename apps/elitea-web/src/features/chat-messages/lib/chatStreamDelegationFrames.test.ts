@@ -24,7 +24,7 @@ const refused = {
   kind: 'refused',
   reason: 'no_grant',
   code: 'DELEGATION_GRANT_MISSING',
-  edge: { caller_id: 2, caller_name: 'Agent2', callee_id: 1, callee_name: 'Agent1', kind: 'agent_tool' },
+  edge: { caller_id: '00000002-0000-4000-8001-000000000000', caller_name: 'Agent2', callee_id: '00000001-0000-4000-8001-000000000000', callee_name: 'Agent1', kind: 'agent_tool' },
   missing: [{ kind: 'toolkit', name: 'Git' }],
   can_review: true,
 };
@@ -80,7 +80,7 @@ describe('delegation notices on the live stream', () => {
         kind: 'refused',
         reason: 'no_grant',
         code: 'DELEGATION_GRANT_MISSING',
-        edge: { caller_id: 174, caller_name: 'P0r refusal', callee_id: 171, callee_name: 'delegate', kind: 'pipeline_node' },
+        edge: { caller_id: '00000174-0000-4000-8001-000000000000', caller_name: 'P0r refusal', callee_id: '00000171-0000-4000-8001-000000000000', callee_name: 'delegate', kind: 'pipeline_node' },
         missing: [{ kind: 'toolkit', name: 'c1mockmcp' }],
         can_review: true,
       },
@@ -92,7 +92,7 @@ describe('delegation notices on the live stream', () => {
         kind: 'refused',
         reason: 'no_grant',
         code: 'DELEGATION_GRANT_MISSING',
-        edge: { caller_id: 174, caller_name: 'P0r refusal', callee_id: 172, callee_name: 'child_pipe', kind: 'pipeline_node' },
+        edge: { caller_id: '00000174-0000-4000-8001-000000000000', caller_name: 'P0r refusal', callee_id: '00000172-0000-4000-8001-000000000000', callee_name: 'child_pipe', kind: 'pipeline_node' },
         missing: [{ kind: 'toolkit', name: 'c1mockmcp' }],
         can_review: true,
       },
@@ -127,8 +127,7 @@ describe('delegation notices on the live stream', () => {
     const reloaded = convertMessagesToChatHistory(
       [
         {
-          id: '4',
-          uuid: MESSAGE_ID,
+          id: MESSAGE_ID,
           role: 'assistant',
           content: '',
           created_at: '2026-11-10 10:00:05',
@@ -210,7 +209,7 @@ describe('delegation notices on the live stream', () => {
 
 describe('meta.delegation_notices_v1 after a reload', () => {
   const row = (meta: Record<string, unknown>): MessageGroupWire =>
-    ({ id: '4', uuid: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: false, meta }) as unknown as MessageGroupWire;
+    ({ id: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: false, meta }) as unknown as MessageGroupWire;
 
   it('reads the stored notices with the viewer stamp', () => {
     const [answer] = convertMessagesToChatHistory([row({ delegation_notices_v1: [refused, { ...narrowed, can_review: false, editors: ['Ada'] }] })], []);

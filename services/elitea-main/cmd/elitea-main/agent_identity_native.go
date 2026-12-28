@@ -113,12 +113,12 @@ func eliteaNativeAgentIdentityAtBoot(
 			if store == nil {
 				return eliteaNativeAgentIdentity{}, errors.New("agent assertion key ring: a key names Vault, but ELITEA_SECRETSTORE_VAULT_* is not configured")
 			}
-			if publicProjectID <= 0 {
+			if !publicProjectID.Valid() {
 				return eliteaNativeAgentIdentity{}, errors.New("agent assertion key ring: the Vault read needs the platform's public project id")
 			}
 			sources.Vault = store
 			sources.VaultContext = secretstore.StoreContext{
-				TenantProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)), CredentialRefID: agentAssertionCredentialRef,
+				TenantProjectID: publicProjectID, CredentialRefID: agentAssertionCredentialRef,
 				DecisionID: agentAssertionDecision, WorkloadScope: agentAssertionWorkloadScope,
 				PolicyRevisionID: revision.ID,
 			}

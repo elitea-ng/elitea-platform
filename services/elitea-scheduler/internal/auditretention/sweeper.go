@@ -214,6 +214,9 @@ const deleteBatchHeldSQL = `
 //     at most one relay interval later. A link whose audit row is already
 //     gone counts as expired, so it cannot wedge the prefix.
 //
+// The chain key '0' is the name of the one platform-wide chain. It is a
+// chain name, not the id of an object, so it stays text '0' when ids become GUIDs.
+//
 // and it moves the head's prune anchor to the last link it deletes, so the
 // chain still verifies from the anchor. The head is locked first: two
 // sweepers serialise on it instead of deleting overlapping prefixes, and a

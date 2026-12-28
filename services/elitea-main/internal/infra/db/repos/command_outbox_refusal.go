@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -118,7 +117,7 @@ RETURNING j.capability_id, j.projection_project_id`,
 // streaming, `is_error`, the message as its error and egress_policy_invalid
 // (or connector_not_approved) as its error code. The question is kept: the refusal is the answer.
 func projectAgentRefusal(ctx context.Context, tx pgx.Tx, projectionProjectID objectids.ProjectID, executionID string, generation uint64, code, message string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectionProjectID.Int64(), 10))
+	schema, err := tenantSchema(projectionProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -134,7 +133,7 @@ SET is_streaming = FALSE,
 FROM elitea_runtime.agent_execution_jobs AS binding
 WHERE binding.execution_id = $1
   AND binding.generation = $2
-  AND response.uuid::text = binding.client_message_id
+  AND response.id::text = binding.client_message_id
   AND response.task_id = binding.execution_id
   AND response.meta ->> 'execution_generation' = binding.client_execution_generation`, schema),
 		executionID, int64(generation), message, refusalChatErrorCodes[code]); err != nil {

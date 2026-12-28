@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -43,7 +44,8 @@ func WriteAuditRows(ctx context.Context, pool Beginner, limit int) (int, error) 
 	var events []audit.Event
 	for rows.Next() {
 		var (
-			id, person                       int64
+			id                               int64
+			person                           objectids.UserID
 			what, plan, sealer, fingerprint  string
 			client, credentialKind, planTool string
 			step                             int
@@ -59,7 +61,7 @@ func WriteAuditRows(ctx context.Context, pool Beginner, limit int) (int, error) 
 		}
 		taken = append(taken, id)
 		events = append(events, audit.Event{
-			Timestamp: at.UTC(), EventType: audit.EventTypeAPI, UserID: audit.ID(person),
+			Timestamp: at.UTC(), EventType: audit.EventTypeAPI, UserGUID: audit.UserGUID(person),
 			Action:     "Agent plan credential " + what,
 			EntityType: EntityType, EntityName: fmt.Sprintf("step %d, %s, %s", step+1, sealer, fingerprint),
 			Via: via, MCPClient: client, Tool: planTool, PlanID: plan,

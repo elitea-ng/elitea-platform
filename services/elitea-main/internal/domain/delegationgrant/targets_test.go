@@ -3,6 +3,8 @@ package delegationgrant
 import (
 	"reflect"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The allowed targets of a toolkit are part of the grant (ADR-0044 amendment
@@ -193,20 +195,22 @@ func TestACallerThatHoldsTheToolkitSetsTheListOfAnEdgeWithNoGrant(t *testing.T) 
 func TestTheListIsReadFromTheToolkitSettings(t *testing.T) {
 	t.Parallel()
 	set := FromTools([]Tool{
-		{ID: 7, Type: "github", Settings: map[string]any{"allowed_targets": []any{"acme/widgets", " ACME/* "}}},
-		{ID: 8, Type: "qtest", Settings: map[string]any{"allowed_targets": []any{float64(3), "11"}}},
+		{ID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Settings: map[string]any{"allowed_targets": []any{"acme/widgets", " ACME/* "}}},
+		{ID: objectids.ToolkitIDFromTestNumber(8), Type: "qtest", Settings: map[string]any{"allowed_targets": []any{float64(3), "11"}}},
 		// A list that cannot be read leaves the toolkit out: an empty list would
 		// read as "any target".
-		{ID: 9, Type: "github", Settings: map[string]any{"allowed_targets": "acme/widgets"}},
+		{ID: objectids.ToolkitIDFromTestNumber(9), Type: "github", Settings: map[string]any{"allowed_targets": "acme/widgets"}},
 		// A type with no targets is not read.
-		{ID: 10, Type: "jira", Settings: map[string]any{"allowed_targets": []any{"x"}}},
+		{ID: objectids.ToolkitIDFromTestNumber(10), Type: "jira", Settings: map[string]any{"allowed_targets": []any{"x"}}},
 	}, nil)
 	byKey := map[string][]string{}
 	for _, toolkit := range set.Toolkits {
 		byKey[toolkit.Key] = toolkit.Targets
 	}
 	want := map[string][]string{
-		"toolkit:7": {"ACME/*", "acme/widgets"}, "toolkit:8": {"11", "3"}, "toolkit:10": nil,
+		"toolkit:00000000-0000-0000-0000-000000000007": {"ACME/*", "acme/widgets"},
+		"toolkit:00000000-0000-0000-0000-000000000008": {"11", "3"},
+		"toolkit:00000000-0000-0000-0000-000000000010": nil,
 	}
 	if !reflect.DeepEqual(byKey, want) {
 		t.Fatalf("targets = %v, want %v", byKey, want)

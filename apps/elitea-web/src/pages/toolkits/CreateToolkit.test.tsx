@@ -200,8 +200,8 @@ describe('CreateToolkit', () => {
   it('a successful Save opened from an agent goes back to its return_url with newToolkitId', async () => {
     server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
-    const createToolkit = vi.fn().mockResolvedValue({ id: 77, type: 'github', name: 'GitHub' });
-    const returnUrl = encodeURIComponent('/agents/all/5?name=Agent&destTab=Configuration');
+    const createToolkit = vi.fn().mockResolvedValue({ id: '00000077-0000-4000-8001-000000000000', type: 'github', name: 'GitHub' });
+    const returnUrl = encodeURIComponent('/agents/all/00000005-0000-4000-8001-000000000000?name=Agent&destTab=Configuration');
 
     const { router } = renderToolkitsRoute(
       <CreateToolkit deps={{ createToolkit }} />,
@@ -215,8 +215,8 @@ describe('CreateToolkit', () => {
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/5'));
-    expect(router.state.location.search).toMatchObject({ name: 'Agent', destTab: 'Configuration', newToolkitId: 77 });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/00000005-0000-4000-8001-000000000000'));
+    expect(router.state.location.search).toMatchObject({ name: 'Agent', destTab: 'Configuration', newToolkitId: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('ignores a return_url that would leave the app and opens the created toolkit instead (issue 3684)', async () => {
@@ -242,14 +242,14 @@ describe('CreateToolkit', () => {
   it('an application create keeps its own destination even with a return_url (issue 3684 review)', async () => {
     server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { ...GITHUB_SCHEMA, metadata: { label: 'GitHub', application: true } } })));
     const user = userEvent.setup();
-    const createToolkit = vi.fn().mockResolvedValue({ id: 12, type: 'github', name: 'GitHub' });
+    const createToolkit = vi.fn().mockResolvedValue({ id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub' });
 
     const { router } = renderToolkitsRoute(
       <CreateToolkit
         isApplication
         deps={{ createToolkit }}
       />,
-      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/5')}`,
+      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/00000005-0000-4000-8001-000000000000')}`,
       { projectId: 'proj-1' },
     );
 
@@ -259,7 +259,7 @@ describe('CreateToolkit', () => {
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/apps/all/12'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/apps/all/00000012-0000-4000-8001-000000000000'));
   });
 
   it('a failed Save stays on the create route and shows the error', async () => {

@@ -16,7 +16,7 @@
  * `ELITEA-0971` (the manual case) expected the tooltip to list six named
  * legacy-runtime plugins. That was never true of this service and the fix must
  * not make it look true: `useResourcesConfig.ts` hardcoded `components: []`
- * because `GET /admin/system_info/prompt_lib` answered 501 unconditionally,
+ * because `GET /console/system_info/prompt_lib` answered 501 unconditionally,
  * and issue #219 is the reason it did — this service loads no plugins and has
  * no Arbiter bus to ask about other processes. #892 closes the OTHER half of
  * that 501: the two real, local facts this service CAN report about itself
@@ -40,7 +40,7 @@ import { withPlatformFlagLock } from '../../fixtures/platformFlags';
 test.use({ storageState: STORAGE_STATE.admin });
 
 const HELP_CENTER_PAGE = `${BASE_URL}/app/help-center`;
-const RESOURCES_SECTION_URL = `${BASE_URL}/api/v2/admin/plugin_config_values/administration/resources`;
+const RESOURCES_SECTION_URL = `${BASE_URL}/api/v2/console/plugin_config_values/console/resources`;
 
 async function putResourcesInformationVersion(
   request: APIRequestContext,

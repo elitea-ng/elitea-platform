@@ -11,7 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const completeURL = "/api/v2/elitea_core/workspace_handoff_complete/prompt_lib/1/0b7e4c1a-2d3f-4a5b-9c6d-7e8f9a0b1c2d"
+const completeURL = "/api/v2/elitea_core/workspace_handoff_complete/prompt_lib/00000000-0000-0000-0000-000000000001/0b7e4c1a-2d3f-4a5b-9c6d-7e8f9a0b1c2d"
 
 // Contract 1.33 (ADR-0045 decision 8): the complete's take_back_when_done
 // and continue reach the service, and the answer names the cloud turn.
@@ -104,7 +104,7 @@ func TestStateAnswersTakeBackWhenDoneAndTheLastCloudRun(t *testing.T) {
 		h := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, LastCloudRun: run, Handoff: handoffapp.Handoff{
 			State: workspacestore.StateCloudIdle, Epoch: 4, TakeBackWhenDone: true, UpdatedAt: time.Unix(0, 0),
 		}}}, store: &fakeStore{}, conversations: fakeConversations{}}
-		response := serve(t, h.state, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{ReadPermission},
+		response := serve(t, h.state, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{ReadPermission},
 			http.MethodGet, HandoffPath, handoffURL, "")
 		answer := decode(t, response)
 		value, present := answer["last_cloud_run"]

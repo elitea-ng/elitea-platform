@@ -18,9 +18,9 @@ import { BASE_URL } from '../../playwright.config';
 import { readStoredAssistantAnswer, fillComposer } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
 
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'E2E-MOCK-MODEL';
 const SLOW_MARKER = '[[mock:slow]]';
@@ -56,7 +56,7 @@ test('#6654: a reload mid-turn shows the final answer without another reload', a
   expect(createdResponse.status()).toBe(201);
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
   expect((await started).status(), 'the turn must be admitted').toBe(200);
   await expectChatAddress(page, conversationId, { timeout: 60_000 });
 

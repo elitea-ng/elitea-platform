@@ -1,0 +1,21 @@
+---
+title: "Move a sender to a webhook"
+description: "Give a sender a webhook address after the address of an old trigger stopped answering."
+---
+
+A trigger made before webhooks were their own resource had one address and one secret for a version. Its address stopped answering with the upgrade to webhook addresses made of an identifier: a call to it always gets the same `401`, also when the trigger was never revoked, and its events are lost. If a sender still calls an old address, make a webhook for it and give the sender the new address and the new secret.
+
+<Steps>
+1. Open the editor of the version the sender should start. For a pipeline it is **Triggers & schedules**, for an agent it is **Webhooks**.
+2. Select **Create webhook**. Choose the same sender and the same way of proving a call as the old trigger had. Use a signed mode if you plan to let an agent run without asking later.
+3. Copy the address and the secret from the window that opens. They are shown once.
+4. Change the sender to call the new address with the new secret.
+5. Make a call from the sender and check that the webhook shows it as the last call, on **Settings > Inbound webhooks** or in the editor.
+</Steps>
+
+Two things are different with a webhook:
+
+- A pipeline webhook has limits. A call over a limit gets `429` with `Retry-After`, and the sender should try again later. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#limits-on-the-runs-of-a-webhook).
+- A webhook has its own owner. A run uses the access of the owner, who must be able to run the version.
+
+An old trigger has no address and no secret to read back. If you lost them, make a webhook and give its address and secret to the sender.

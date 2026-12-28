@@ -51,9 +51,9 @@ describe('Access › Tokens', () => {
   it('shows an inherit token a stale server sends as None, with no end date', async () => {
     const example = getListAdministrationAccessTokensResponseMock();
     // The contract has no `inherit` row since 2026-12-20: a stale server is simulated by hand.
-    const stale = { ...example.rows[0]!, id: 9001, admin_access: 'inherit', admin_scopes: [] };
+    const stale = { ...example.rows[0]!, id: '00009001-0000-4000-8001-000000000000', admin_access: 'inherit', admin_scopes: [] };
     const rows = [stale, ...example.rows];
-    server.use(http.get('*/admin/access/tokens', () => HttpResponse.json({ ...example, rows })));
+    server.use(http.get('*/console/access/tokens', () => HttpResponse.json({ ...example, rows })));
     await mountAdmin('/access?tab=tokens');
 
     const row = await screen.findByTestId(`admin-access-token-${stale.id}`);
@@ -69,7 +69,7 @@ describe('Access › Tokens', () => {
     let total = 60;
     const offsets: number[] = [];
     server.use(
-      http.get('*/admin/access/tokens', ({ request }) => {
+      http.get('*/console/access/tokens', ({ request }) => {
         const offset = Number(new URL(request.url).searchParams.get('offset') ?? '0');
         offsets.push(offset);
         return HttpResponse.json({ total, rows: tokens(total).slice(offset, offset + 50) });

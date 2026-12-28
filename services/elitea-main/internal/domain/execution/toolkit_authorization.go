@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const ToolkitAuthorizationMessage = "Authorization is required to run this tool."
@@ -49,7 +50,7 @@ func (a ToolkitAuthorizationRequired) Validate() error {
 			return invalid
 		}
 	}
-	if id, err := strconv.ParseInt(a.ToolkitID, 10, 64); err != nil || id <= 0 || strconv.FormatInt(id, 10) != a.ToolkitID {
+	if _, ok := objectids.Param[objectids.ToolkitID](a.ToolkitID); !ok {
 		return invalid
 	}
 	if !authorizationURL(a.ServerURL) || a.ResourceMetadataURL != "" && !authorizationURL(a.ResourceMetadataURL) {

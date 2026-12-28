@@ -11,17 +11,16 @@ function renderHook<Result,Props>(callback:(props:Props)=>Result,options?:Render
  return renderTestingHook(callback,{...options,wrapper:({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>});
 }
 const identity: PipelineTestChatIdentity = {
-  projectId: "7",
-  applicationId: "12",
-  versionId: "19",
-  userId: "41",
+  projectId: '00000007-0000-4000-8001-000000000000',
+  applicationId: '00000012-0000-4000-8001-000000000000',
+  versionId: '00000019-0000-4000-8001-000000000000',
+  userId: "00000041-0000-4000-8001-000000000000",
   pipelineName: "Pipeline",
   agentType: "pipeline",
 };
-function detail(version = "19", actor = "41") {
+function detail(version = "00000019-0000-4000-8001-000000000000", actor = "00000041-0000-4000-8001-000000000000") {
   return {
-    id: "10",
-    uuid: "c79eb6f8-7344-4b57-a9d0-585c28f33fa8",
+    id: "00000010-0000-4000-8001-000000000000",
     name: "Test",
     source: "editor_test",
     is_private: true,
@@ -30,16 +29,16 @@ function detail(version = "19", actor = "41") {
       editor_test: {
         revision: 1,
         actor_id: actor,
-        project_id: "7",
-        application_id: "12",
+        project_id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000012-0000-4000-8001-000000000000',
         application_version_id: version,
       },
     },
     participants: [
       {
-        id: "9",
+        id: "00000009-0000-4000-8001-000000000000",
         entity_name: "application",
-        entity_meta: { id: "12", project_id: "7" },
+        entity_meta: { id: "00000012-0000-4000-8001-000000000000", project_id: '00000007-0000-4000-8001-000000000000' },
         entity_settings: { version_id: version },
       },
     ],
@@ -58,10 +57,10 @@ beforeEach(() => {
   resetPipelineTestConversationsForTests();
   configureGeneratedClient({baseUrl:'/api/v2'});
   server.use(
-   http.post('/api/v2/elitea_core/conversations/prompt_lib/7',async({request})=>HttpResponse.json(await api.create(await request.json()))),
-   http.get('/api/v2/elitea_core/conversation/prompt_lib/7/:id',async({request,params})=>{
+   http.post('/api/v2/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000',async({request})=>HttpResponse.json(await api.create(await request.json()))),
+   http.get('/api/v2/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/:id',async({request,params})=>{
     const query=new URL(request.url).searchParams;
-    const input={projectId:'7',id:String(params['id']),editor_test_runs:query.get('editor_test_runs')==='true',runs_limit:Number(query.get('runs_limit'))};
+    const input={projectId:'00000007-0000-4000-8001-000000000000',id:String(params['id']),editor_test_runs:query.get('editor_test_runs')==='true',runs_limit:Number(query.get('runs_limit'))};
     return HttpResponse.json(await api.details(input,request.signal));
    }),
   );
@@ -78,7 +77,7 @@ describe("immutable editor Test lifecycle", () => {
       hook.result.current.ensure();
     });
     await waitFor(() =>
-      expect(hook.result.current.conversation?.id).toBe("10"),
+      expect(hook.result.current.conversation?.id).toBe("00000010-0000-4000-8001-000000000000"),
     );
     expect(api.create).toHaveBeenCalledTimes(1);
     expect(api.details).not.toHaveBeenCalled();
@@ -94,20 +93,19 @@ describe("immutable editor Test lifecycle", () => {
     });
     act(() => hook.result.current.ensure());
     await waitFor(() => expect(hook.result.current.conversation).toBeDefined());
-    hook.rerender({ input: { ...identity, versionId: "20" } });
-    api.create.mockResolvedValue(detail("20"));
+    hook.rerender({ input: { ...identity, versionId: '00000020-0000-4000-8001-000000000000' } });
+    api.create.mockResolvedValue(detail("00000020-0000-4000-8001-000000000000"));
     act(() => hook.result.current.ensure());
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(hook.result.current.conversation?.participants?.[0]).toMatchObject(
-        { entity_settings: { version_id: "20" } },
+        { entity_settings: { version_id: '00000020-0000-4000-8001-000000000000' } },
       ),
     );
   });
   it("refuses older Main responses without typed context and never enables ordinary Test execution", async () => {
     api.create.mockResolvedValue({
-      id: "10",
-      uuid: "ordinary",
+      id: "00000010-0000-4000-8001-000000000000",
       name: "Test",
       participants: [],
     });
@@ -123,14 +121,14 @@ describe("immutable editor Test lifecycle", () => {
       initialProps: { input: identity },
     });
     act(() => hook.result.current.ensure());
-    hook.rerender({ input: { ...identity, userId: "42" } });
+    hook.rerender({ input: { ...identity, userId: "00000042-0000-4000-8001-000000000000" } });
     await act(async () => {first.resolve(detail());await Promise.resolve();});
     expect(hook.result.current.conversation).toBeUndefined();
   });
   it("restores existing saved identity without creation and survives completion acknowledgement", async () => {
     const onComplete = vi.fn();
-    api.details.mockResolvedValue(detail("18"));
-    const initialProps: {id:string|undefined} = {id:"10"};
+    api.details.mockResolvedValue(detail("00000018-0000-4000-8001-000000000000"));
+    const initialProps: {id:string|undefined} = {id:"00000010-0000-4000-8001-000000000000"};
     const hook = renderHook(
       ({ id }: {id:string|undefined}) =>
         usePipelineTestConversation(identity, {
@@ -144,20 +142,20 @@ describe("immutable editor Test lifecycle", () => {
     expect(api.create).not.toHaveBeenCalled();
     expect(api.details).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "10",
+        id: "00000010-0000-4000-8001-000000000000",
         editor_test_runs: true,
         runs_limit: 50,
       }),
       expect.any(AbortSignal),
     );
     hook.rerender({ id: undefined });
-    expect(hook.result.current.conversation?.id).toBe("10");
+    expect(hook.result.current.conversation?.id).toBe("00000010-0000-4000-8001-000000000000");
   });
   it("drops stale restore and refuses foreign actor context", async () => {
     const first = deferred<ReturnType<typeof detail>>();
     api.details
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce(detail("19", "99"));
+      .mockResolvedValueOnce(detail("00000019-0000-4000-8001-000000000000", "00000099-0000-4000-8001-000000000000"));
     const complete = vi.fn();
     const hook = renderHook(
       ({ id }: {id:string|undefined}) =>
@@ -165,9 +163,9 @@ describe("immutable editor Test lifecycle", () => {
           conversationId: id,
           onComplete: complete,
         }),
-      { initialProps: { id: "10" } },
+      { initialProps: { id: "00000010-0000-4000-8001-000000000000" } },
     );
-    hook.rerender({ id: "11" });
+    hook.rerender({ id: "00000011-0000-4000-8001-000000000000" });
     await act(async () => {first.resolve(detail());await Promise.resolve();});
     await waitFor(() => expect(hook.result.current.hasFailed).toBe(true));
     expect(complete).not.toHaveBeenCalled();
@@ -210,9 +208,9 @@ it("selects original paused response and question without restoring other run de
       has_more: false,
     },
     message_groups: [
-      { uuid: firstQuestion, meta: {} },
+      { id: firstQuestion, meta: {} },
       {
-        uuid: firstResponse,
+        id: firstResponse,
         meta: {
           execution_generation: "original-generation",
           thread_id: "original-thread",
@@ -224,9 +222,9 @@ it("selects original paused response and question without restoring other run de
           ],
         },
       },
-      { uuid: secondQuestion, meta: {} },
+      { id: secondQuestion, meta: {} },
       {
-        uuid: secondResponse,
+        id: secondResponse,
         meta: { hitl_interrupts: [{ interrupt_id: "other-interrupt" }] },
       },
     ],
@@ -234,7 +232,7 @@ it("selects original paused response and question without restoring other run de
   api.details.mockResolvedValue(snapshot);
   const hook = renderHook(() =>
     usePipelineTestConversation(identity, {
-      conversationId: "10",
+      conversationId: '00000010-0000-4000-8001-000000000000',
       onComplete: vi.fn(),
     }),
   );

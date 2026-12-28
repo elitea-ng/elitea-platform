@@ -20,7 +20,7 @@ import {
 } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
 import { createRequestOf, type ReviewDraft } from '../lib/proposalDraft';
-import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
+import { hasId, parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /** The created agent's id in its one normal form: text that spells a number becomes the number. */
 function readAgentId(id: unknown): AgentId {
@@ -51,11 +51,11 @@ export function useOpenProposals(projectId: string | undefined, enabled = true) 
 }
 
 /** One proposal as it is now (it may have been decided elsewhere). */
-export function useProposal(projectId: string | undefined, proposalId: number | undefined) {
+export function useProposal(projectId: string | undefined, proposalId: string | undefined) {
   return useQuery<AgentProposal>({
     queryKey: [...proposalsKey(projectId ?? ''), 'one', proposalId],
-    queryFn: () => fetchAgentProposal(projectId ?? '', proposalId ?? 0),
-    enabled: enabledFor(projectId) && proposalId !== undefined && proposalId > 0,
+    queryFn: () => fetchAgentProposal(projectId ?? '', proposalId ?? ''),
+    enabled: enabledFor(projectId) && hasId(proposalId),
     retry: false,
   });
 }
@@ -90,7 +90,7 @@ export function useProposalDecisions(projectId: string) {
     },
     onSettled: invalidate,
   });
-  const dismiss = useMutation<AgentProposal, Error, number>({
+  const dismiss = useMutation<AgentProposal, Error, string>({
     mutationFn: (proposalId) => dismissProposal(projectId, proposalId),
     onSettled: invalidate,
   });

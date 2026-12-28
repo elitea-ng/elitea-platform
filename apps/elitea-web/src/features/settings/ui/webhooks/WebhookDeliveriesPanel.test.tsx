@@ -24,7 +24,7 @@ import { server } from '../../../../test/setup';
 import { WebhookDeliveriesPanel } from './WebhookDeliveriesPanel';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '7';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
 const WEBHOOK_ID = 'wh-1';
 
 let redeliverCalls: string[];

@@ -47,7 +47,7 @@ export const monitoringTrendPointScoreMax = 100;
 
 export const MonitoringTrendPoint = zod
   .object({
-    run_id: zod.int(),
+    run_id: zod.uuid(),
     mode: zod.enum(["live", "history", "hybrid"]),
     score: zod
       .number()

@@ -237,7 +237,7 @@ func (r *ContextResolver) ResolveWorkspaceContext(ctx context.Context, claim Tur
 	if r == nil {
 		return nil, nil
 	}
-	if claim.ExecutionID == "" || claim.Generation == 0 || claim.ProjectID <= 0 {
+	if claim.ExecutionID == "" || claim.Generation == 0 || !claim.ProjectID.Valid() {
 		return nil, ErrInvalidRequest
 	}
 	turn, ok, err := r.turns.ResolveCloudTurn(ctx, claim)

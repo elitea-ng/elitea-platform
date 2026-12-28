@@ -46,7 +46,7 @@ func (g *GovernanceStore) BudgetFraction(
 	if err != nil {
 		if !errors.Is(err, failmode.ErrNoBudgetRow) {
 			g.log.Debug("governance: budget fraction unavailable; routing sees budget_used = 0",
-				slog.Int64("project_id", projectID.Int64()), slog.Any("err", err))
+				slog.String("project_id", projectID.String()), slog.Any("err", err))
 		}
 		return 0, false
 	}

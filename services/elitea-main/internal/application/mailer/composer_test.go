@@ -3,6 +3,7 @@ package mailer
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"strings"
@@ -247,7 +248,7 @@ func TestAccessNoticesRenderWithTheBrandView(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render the request: %v", err)
 	}
-	link := "https://console.acme.example/admin/app/break-glass/requests/0b5a1c8e-2f41-4c55-9a7e-2d1f3e4a5b6c"
+	link := "https://console.acme.example/console/break-glass/requests/0b5a1c8e-2f41-4c55-9a7e-2d1f3e4a5b6c"
 	if !strings.Contains(html, `href="`+link+`"`) || !strings.Contains(text, link) {
 		t.Errorf("the request does not link to the approval page under the public origin:\n%s\n%s", html, text)
 	}
@@ -255,7 +256,7 @@ func TestAccessNoticesRenderWithTheBrandView(t *testing.T) {
 	// origin, never to a relative or request-derived one.
 	request.ApprovalURL = ""
 	if _, html, _, _ = composer.RenderAccessNotice(context.Background(), request); !strings.Contains(html,
-		`href="https://ai.acme.example/admin/app/break-glass/requests/0b5a1c8e-2f41-4c55-9a7e-2d1f3e4a5b6c"`) {
+		`href="https://ai.acme.example/console/break-glass/requests/0b5a1c8e-2f41-4c55-9a7e-2d1f3e4a5b6c"`) {
 		t.Errorf("fallback link missing:\n%s", html)
 	}
 	// A recipient who may not read the reason gets the code only.
@@ -317,7 +318,7 @@ const routeNoticeEventID = "3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8"
 func routeNotice() SignalNotice {
 	return SignalNotice{
 		EventID: routeNoticeEventID, Type: "derived.secret_exposure", Category: "derived",
-		Severity: "high", Confidence: "medium", ProjectID: 7, ProjectName: "Payments",
+		Severity: "high", Confidence: "medium", ProjectID: objectids.ProjectIDFromTestNumber(7), ProjectName: "Payments",
 		Time: time.Date(2026, 12, 9, 10, 15, 0, 0, time.UTC), ConsoleLink: true, InvolvesPerson: true,
 	}
 }
@@ -337,7 +338,7 @@ Time: 2026-12-09 10:15:00 UTC
 A person is involved; this message does not name them.
 
 Review it in the console:
-https://ai.acme.example/admin/app/security/signals/3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8
+https://ai.acme.example/console/security/signals/3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8
 
 Need help? help@acme.example
 `
@@ -365,7 +366,7 @@ func TestSignalNoticeRendersWithTheBrandAndOnlyItsFields(t *testing.T) {
 		t.Fatalf("sender name %q, want the pack's", m.FromName)
 	}
 	for _, want := range []string{"#ff6600", "Acme &lt;AI&gt;", "derived.secret_exposure", "project Payments",
-		"https://ai.acme.example/admin/app/security/signals/" + routeNoticeEventID} {
+		"https://ai.acme.example/console/security/signals/" + routeNoticeEventID} {
 		if !strings.Contains(m.HTML, want) {
 			t.Fatalf("the html part lacks %q", want)
 		}
@@ -403,11 +404,11 @@ func TestSignalNoticeWithoutConsoleLinkOrProjectNameOrPerson(t *testing.T) {
 		if strings.Contains(part, "/security/signals") || strings.Contains(part, "person") || strings.Contains(part, "Confidence") {
 			t.Fatalf("the message carries a link, a person or an empty confidence:\n%s", part)
 		}
-		if !strings.Contains(part, "project 7") || !strings.Contains(part, "Sign in to review the signal.") {
+		if !strings.Contains(part, "project "+objectids.ProjectIDFromTestNumber(7).String()) || !strings.Contains(part, "Sign in to review the signal.") {
 			t.Fatalf("the message does not name the project by id or ask to sign in:\n%s", part)
 		}
 	}
-	notice.ProjectID = 0
+	notice.ProjectID = objectids.ProjectID{}
 	if _, _, text, err = composer.RenderSignalNotice(context.Background(), notice); err != nil || !strings.Contains(text, "Where: the platform") {
 		t.Fatalf("platform notice: %v\n%s", err, text)
 	}
@@ -425,7 +426,6 @@ func TestSignalNoticeRefusesValuesOutsideTheirGrammar(t *testing.T) {
 		"severity":   func(n *SignalNotice) { n.Severity = "urgent" },
 		"confidence": func(n *SignalNotice) { n.Confidence = "certain" },
 		"event id":   func(n *SignalNotice) { n.EventID = "not-a-uuid" },
-		"project":    func(n *SignalNotice) { n.ProjectID = -1 },
 	} {
 		notice := routeNotice()
 		mutate(&notice)
@@ -486,7 +486,7 @@ By type:
   derived.secret_exposure: 2
 
 Review them in the console:
-https://ai.acme.example/admin/app/security/signals
+https://ai.acme.example/console/security/signals
 
 Need help? help@acme.example
 `
@@ -511,7 +511,7 @@ func TestSignalDigestRendersCountsAndALinkOnly(t *testing.T) {
 		t.Fatalf("subject %q", m.Subject)
 	}
 	for _, want := range []string{"#ff6600", "content.prompt_injection", "derived.secret_exposure",
-		"https://ai.acme.example/admin/app/security/signals\""} {
+		"https://ai.acme.example/console/security/signals\""} {
 		if !strings.Contains(m.HTML, want) {
 			t.Fatalf("the html part lacks %q", want)
 		}

@@ -86,6 +86,10 @@ read-only at `/workspace/wheels` in the Code container. `terminate_code_job`
 and `remove_code_job` remove it again, and removal ignores a volume that is already
 gone. Its tests are not among the opt-in real-container tests yet. When you re-sync
 the crate from upstream, keep this volume code with the rest of `docker_code_jobs.rs`.
+Its native bundle transfer (`docker_dependency_content.rs`) admits the bundle
+kind `node` next to `deno` and `cargo` for native Node.js Code, through the
+helper `native_kind_admitted`, which has a test. When you re-sync the crate,
+keep that kind.
 Its receipt check admits the runner's optional `signal` field (the signal that
 ended the program, #2381) and still refuses any other unknown field.
 Each package includes the upstream Apache 2.0 license.
@@ -112,6 +116,9 @@ and argument fingerprint answers it. 2.3.0 added a live `ToolConfirmationHandler
 inside the tool executor; the check is asked there too, so a run with a handler
 cannot skip it. Unset, nothing changes. The worker uses it
 to ask before a destructive `run_command` of a cloud workspace.
+`requires_confirmation_for_call` is the same check with the id of the call, and
+the loop asks it at both places; its default is `requires_confirmation`. The
+worker's check of a webhook grant overrides it (ADR-0069 decision 14.2a).
 
 `steering_source` (steering during execution) adds a `SteeringSource` to
 `LlmAgentBuilder`. The loop asks it at each safe point: after the tool results
@@ -483,7 +490,7 @@ formula text. `Error::Zip` carries `zip` 9's error, which `elitea-office-core`
 already printed with `to_string()`. The lock moves `atoi_simd` 0.16.1 to
 0.18.1 and nothing else.
 
-## `agent-desktop/` — agent-desktop 1.2.0 (`core`, `macos`, `windows`, `linux`) with six patches
+## `agent-desktop/` — agent-desktop 1.2.0 (`core`, `macos`, `windows`, `linux`) with seven patches
 
 The macOS, Windows and Linux drivers behind `elitea-desktop-control`
 (ADR-0047, #1581; Windows and Linux: decision 10, #1586). That crate is its
@@ -498,7 +505,7 @@ synthetic events and a few small read-only accessors that upstream does not have
 | | |
 | --- | --- |
 | Source | `https://github.com/vercel-labs/agent-desktop`, commit `b43ac4f6e892ef608f8851428613c4009f0e84c7`, crates `crates/core`, `crates/macos`, `crates/windows` and `crates/linux` |
-| Tree digest | `65ea3eae722b0a61902c05b448e4c51d1421d4f067b10b7a1b8210c17c08f38c` (1429 files, 9.1 MB, after the patches; command below) |
+| Tree digest | `f1a941e9e4c24b6a33a590eb321b2907f2c70b57b38bdebcc428822d77f40a2e` (1429 files, 9.1 MB, after the patches; command below) |
 | Licence | `Apache-2.0`; the repository's `LICENSE` is at `agent-desktop/LICENSE`. Upstream has no `NOTICE` file. The root `NOTICE` names the copy. |
 | Copied | `LICENSE`, `core/src/**`, `macos/src/**` (Rust and the 8 Objective-C `.m` bridges), `macos/build.rs`, `windows/src/**`, `linux/src/**`; the upstream manifests as `<crate>/Cargo.toml.orig` |
 | Not copied | the unit tests (`*_tests.rs`, `tests.rs`), `src/bin` (the repository's `.gitignore` ignores `bin/`), examples, integration tests, `testdata/` and the `.py` helper scripts of the Windows and Linux crates, the CLI crate (`src/` at the root), `skills/`, `npm/`, `apps/`, benchmarks, probes |
@@ -561,12 +568,18 @@ synthetic events and a few small read-only accessors that upstream does not have
    release build sets `MACOSX_DEPLOYMENT_TARGET=12.0` (tauri.conf.json
    `minimumSystemVersion`), and that build failed (#1697). The behaviour is
    unchanged; upstream has no by-name replacement.
+7. `AtomicUsize::fetch_update` and `AtomicU8::fetch_update` are called by
+   their new name, `try_update`, in `macos/src/system/launch_completion.rs`,
+   `linux/src/input/x11/progress.rs` and `linux/src/system/x11/bounded.rs`.
+   Rust deprecated the old name, so each build printed a warning (#2320). The
+   arguments, the result and the behaviour are the same.
 
 The four `Cargo.toml` files are rewritten as standalone manifests:
 
 - the `workspace = true` keys are written out with the upstream root's values;
-- `rust-version` is 1.89, the upstream value, which is at or below the
-  `rust-toolchain.toml` pin;
+- `rust-version` is 1.89, the upstream value, in core and windows, and 1.95
+  in macos and linux, where `try_update` is stable (patch 7); both are at or
+  below the `rust-toolchain.toml` pin;
 - core is taken by path;
 - `[lib] test = false, doctest = false`, because the tests are not copied;
 - `autobins`, `autoexamples`, `autotests` and `autobenches` are false;
@@ -685,61 +698,66 @@ Last move: 2026-12-23, from `=9.1.3` to `=9.10.1`. It changed only the pin in
 `calamine/`, `zavora-xlsx/`, `zavora-docx-opc/`, `zavora-slide-opc/` and `zavora-slide-xlsx/`;
 no source line of a copy changed.
 
-## `sqlx-postgres/`, `sqlx-mysql/` — SQLx 0.9.0 guarded dial and environment-free options
+## `sqlx-postgres/` — SQLx 0.9.1 with environment-free options; `sqlx-mysql` from crates.io
 
-Patched copies of `sqlx-postgres 0.9.0` and `sqlx-mysql 0.9.0`, applied via
-`[patch.crates-io]` in `libs/rust/Cargo.toml` and
-`services/elitea-worker-rust/Cargo.toml`.
+A patched copy of `sqlx-postgres 0.9.1`, applied via `[patch.crates-io]` in
+`libs/rust/Cargo.toml` and `services/elitea-worker-rust/Cargo.toml`. The
+inventory and DeepWiki engine workspaces use the registry crate.
 
-**Why vendored.** Upstream `sqlx 0.9.0` dials `&options.host` directly in TCP
-connect and uses the same `&options.host` for TLS hostname verification
-(`PgSslMode::VerifyFull`, `MySqlSslMode::VerifyIdentity`), so an egress guard
-cannot pin the TCP dial to a pre-checked IP without breaking certificate
-hostname verification. Upstream `PgConnectOptions::new_without_pgpass` also
-reads ambient `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`, and other `PG*`
-environment variables with no constructor to bypass them.
+**What went away (0.9.0 to 0.9.1).** The 0.9.0 copies of `sqlx-postgres` and
+`sqlx-mysql` carried a `connect_addr` patch: the egress guard resolves and checks
+a host itself, then must dial that exact IP (no second lookup) while TLS still
+verifies the certificate against the original name. SQLx 0.9.1 has this in the
+stock crates (its changelog, #4514 and #4529), so that patch and the whole
+`sqlx-mysql` copy are gone. `elitea-agent-runtime` (`toolkit-sql`) now uses:
+
+- PostgreSQL: `PgConnectOptions::hostaddr(ip)`, which dials the IP and keeps
+  `host` for SNI and `VerifyFull`.
+- MySQL: `.host(<checked IP>)` (the dial target) and
+  `.tls_sni_servername(<original name>)` (the name the certificate is verified
+  against under `VerifyIdentity`).
+
+**What stays, and why.** Upstream `PgConnectOptions::new_without_pgpass` (and
+`new`) still read the ambient `PGSSLROOTCERT`, `PGSSLCERT` and `PGSSLKEY` (and
+the other `PG*` variables) of the worker process, and no stock constructor skips
+them. A tenant-chosen server must not be offered a file that the operator named
+for the platform's own database, so the copy adds one constructor and four
+getters, all in `src/options/mod.rs`; every other file is the archive.
+`stream.rs` and all of `sqlx-mysql` are stock (the MySQL driver reads no
+environment variable). Refusing at run time when one of the three variables is
+set was weighed and rejected: it would switch the toolkit off for any worker
+that sets one of them for its own database.
 
 | | |
 | --- | --- |
 | Upstream repository | `https://github.com/launchbadge/sqlx` |
-| Published commit | `003b698e99e024f3621b8043a2426fde5b741171` (`.cargo_vcs_info.json`) |
-| `sqlx-postgres 0.9.0` archive SHA-256 | `87a2bdd6e83f6b3ea525ca9fee568030508b58355a43d0b2c1674d5f79dcd65e` |
-| `sqlx-mysql 0.9.0` archive SHA-256 | `90b8020fe17c5f2c245bfa2505d7ef59c5604839527c740266ad2214acebea27` |
+| Published commit | `30f4eae0793ecaafbf6808623c84ff57e8001222` (`.cargo_vcs_info.json`) |
+| `sqlx-postgres 0.9.1` archive SHA-256 | `b0e9e02f764a1fe640eeefc8eb33eeddd274204654ec9f2db8ff851a1dee2364` (equals the crates.io index `cksum` and the `checksum` in every `Cargo.lock`) |
 | Licence | `MIT OR Apache-2.0` |
-| Changes | Removed each archive's `Cargo.lock` (see "Why no `Cargo.lock`" above). Added `connect_addr: Option<IpAddr>` (`connect_addr` builder + `get_connect_addr`) to `PgConnectOptions` and `MySqlConnectOptions` and used it in `PgStream::connect` (`sqlx-postgres/src/connection/stream.rs`) and `MySqlConnection::establish` (`sqlx-mysql/src/connection/establish.rs`) so TCP dials the checked IP literal with no DNS lookup while TLS verifies `&options.host`. Added `PgConnectOptions::new_without_env` and `has_ssl_{root_cert,client_cert,client_key}` in `sqlx-postgres/src/options/mod.rs`. |
+| Changes | Removed the archive's `Cargo.lock` and `.cargo-ok` (see "Why no `Cargo.lock`" above). In `src/options/mod.rs`: `PgConnectOptions::new_without_env()` (no `PG*` variable, no `.pgpass`, no OS user name, no Unix socket), `get_hostaddr()`, and `has_ssl_{root_cert,client_cert,client_key}()`. |
 
-**Compile-time guard.** `elitea-agent-runtime` (`toolkit-sql`) calls
-`PgConnectOptions::new_without_env`, `PgConnectOptions::connect_addr`, and
-`MySqlConnectOptions::connect_addr`. Any workspace that enables `toolkit-sql`
-without the `[patch.crates-io]` entries fails to compile.
+**Compile-time guard.** `elitea-agent-runtime` calls
+`PgConnectOptions::new_without_env`. Any workspace that enables `toolkit-sql`
+without the `[patch.crates-io]` entry fails to compile.
+
+**Host names that start with `/`.** Stock 0.9.1 routes such a host to a Unix
+socket before it looks at `hostaddr` (the 0.9.0 copy let the pinned address
+win). `SqlToolkitConfig` refuses every host that is not a DNS name or an IP
+literal (`validate_host`), so no tenant value reaches that path; a test pins it.
 
 **Re-vendoring on a `sqlx` update / security fix.**
 
-1. Download the new `sqlx-postgres-<ver>.crate` and `sqlx-mysql-<ver>.crate`
-   archives from `https://static.crates.io/crates/` and record their SHA-256
-   digests and `.cargo_vcs_info.json` commit in the table above.
-2. Replace `libs/rust/vendor/sqlx-postgres/` and `libs/rust/vendor/sqlx-mysql/`
-   with the extracted archives and remove each archive's `Cargo.lock` (and
-   `.cargo-ok` if present).
-3. Re-apply the 4 small patched source files (keep every other file identical
-   to the archive):
-   - `sqlx-postgres/src/options/mod.rs`: `connect_addr: Option<IpAddr>`,
-     `connect_addr()` / `get_connect_addr()`, `PgConnectOptions::new_without_env()`,
-     and `has_ssl_{root_cert,client_cert,client_key}()`.
-   - `sqlx-postgres/src/connection/stream.rs`: dial `&addr.to_string()` when
-     `options.connect_addr` is `Some` (skipping UDS and DNS lookup) while
-     `MaybeUpgradeTls` verifies `&options.host`.
-   - `sqlx-mysql/src/options/mod.rs`: `connect_addr: Option<IpAddr>`,
-     `connect_addr()` / `get_connect_addr()`.
-   - `sqlx-mysql/src/connection/establish.rs`: dial `&addr.to_string()` when
-     `options.connect_addr` is `Some` while `tls::maybe_upgrade` verifies
-     `&options.host`.
-4. Bump the `sqlx` / `sqlx-postgres` / `sqlx-mysql` version pins consistently
-   across `libs/rust/Cargo.toml`, `libs/rust/agent-runtime/Cargo.toml`, and
-   `services/elitea-worker-rust/Cargo.toml`, and refresh `libs/rust/Cargo.lock`
-   and `services/elitea-worker-rust/Cargo.lock` (keep `Cargo.toml` and
-   `Cargo.lock` locked to the matching version so `[patch.crates-io]` stays
-   active).
+1. Download `sqlx-postgres-<ver>.crate` from `https://static.crates.io/crates/`
+   and record its SHA-256 and `.cargo_vcs_info.json` commit in the table above.
+2. Replace `libs/rust/vendor/sqlx-postgres/` with the extracted archive and
+   remove its `Cargo.lock` and `.cargo-ok`.
+3. Re-apply the additions to `src/options/mod.rs` (the constructor before
+   `apply_pgpass`, the getters after `get_options`); keep every other file
+   identical to the archive.
+4. Bump `sqlx` consistently in `libs/rust/agent-runtime/Cargo.toml`,
+   `libs/rust/pg-migrate/Cargo.toml` and `services/elitea-worker-rust/Cargo.toml`
+   (`sqlx` pins `sqlx-postgres` and `sqlx-mysql` with `=`, so the copy and the
+   registry crates move together), and refresh the two lockfiles.
 5. Verify before merging:
    - `cargo test --locked -p elitea-agent-runtime --features toolkit-sql sql_tests`
    - `cargo clippy --locked -p elitea-agent-runtime --features toolkit-sql --all-targets -- -D warnings`
@@ -747,9 +765,8 @@ without the `[patch.crates-io]` entries fails to compile.
    - `cargo deny --manifest-path services/elitea-worker-rust/Cargo.toml --all-features check advisories`
    - `node scripts/ci/check-vendor-manifest-notes.mjs origin/main HEAD` and
      `bash scripts/ci/check-dependabot-coverage.sh`.
-6. Drop the vendored copies and `.github/dependabot.yml` ignore entries once
-   upstream `sqlx` provides separated `connect_addr` dialing and environment-free
-   PostgreSQL options.
+6. Drop the copy and the `.github/dependabot.yml` ignore entries once upstream
+   `sqlx-postgres` has a constructor that reads no `PG*` variable.
 
 ## A vendored manifest needs its note
 

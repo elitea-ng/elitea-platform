@@ -62,9 +62,9 @@ import {
 import { ensureChatPanelExpanded } from '../fixtures/pipelines';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The document a pipeline created through `/pipelines/create` is stored with
@@ -162,7 +162,7 @@ async function createPipelineWithGraph(page: Page, name: string, instructions: s
     versionId: String(body.version_details?.id ?? ''),
     versionName: String(body.version_details?.name ?? 'latest'),
   };
-  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   expect(pipeline.versionId, 'the created pipeline must carry a version').not.toBe('');
   expect(
     body.version_details?.agent_type,
@@ -218,7 +218,7 @@ async function openTestChat(page: Page, pipeline: CreatedPipeline): Promise<stri
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );
@@ -230,7 +230,7 @@ async function openTestChat(page: Page, pipeline: CreatedPipeline): Promise<stri
     response.status(),
     `the editor pane must create its own conversation: ${(await response.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await response.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await response.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the pane must create a conversation before it can send').not.toBe('');
   return conversationId;
 }
@@ -341,7 +341,7 @@ test('a pipeline answers in the editor’s test chat, and each send appends the 
   // The FIRST exchange survived the second turn, verbatim — the half a length
   // check cannot give.
   expect(afterSecond[0]?.content).toContain(first);
-  expect(afterSecond[1]?.uid, 'the first answer must be the same row, not a rewritten one').toBe(afterFirst[1]?.uid);
+  expect(afterSecond[1]?.id, 'the first answer must be the same row, not a rewritten one').toBe(afterFirst[1]?.id);
 
   await page.request.delete(
     `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${pipeline.projectId}/${pipeline.pipelineId}`,
@@ -439,7 +439,7 @@ test('a pipeline the runtime cannot compile fails its turn visibly, rather than 
   // a real conversation against the stored empty pipeline version.
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );
@@ -451,7 +451,7 @@ test('a pipeline the runtime cannot compile fails its turn visibly, rather than 
     createdResponse.status(),
     `the Chat button must create a conversation: ${(await createdResponse.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await createdResponse.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await createdResponse.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });
 

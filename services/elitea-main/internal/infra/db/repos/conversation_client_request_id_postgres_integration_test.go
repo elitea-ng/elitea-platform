@@ -21,7 +21,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		t.Setenv(key, "2")
 	}
 	pool := newFreshInstallPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 	const id = "0b6f6d1e-4f2a-4c3b-9d1e-3077aaaaaaaa"
@@ -34,7 +34,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], errs[i] = repo.Create(ctx, "1", conversations.Conversation{Name: "fix the build", ClientRequestID: id, Source: "local_work"})
+			results[i], errs[i] = repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "fix the build", ClientRequestID: id, Source: "local_work"})
 		}()
 	}
 	wg.Wait()
@@ -43,7 +43,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create %d: %v", i, err)
 		}
-		if results[i].ID != results[0].ID || results[i].UUID != results[0].UUID {
+		if results[i].ID != results[0].ID {
 			t.Fatalf("create %d answered conversation %s, create 0 answered %s", i, results[i].ID, results[0].ID)
 		}
 		if results[i].Replayed {
@@ -54,7 +54,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		t.Fatalf("%d creates were replays, want 2", replayed)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_conversations WHERE meta->>'client_request_id' = $1`, id).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->>'client_request_id' = $1`, id).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {
@@ -66,11 +66,11 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 	}
 
 	// Another id, or none, creates another conversation.
-	other, err := repo.Create(ctx, "1", conversations.Conversation{Name: "fix the build", ClientRequestID: "0b6f6d1e-4f2a-4c3b-9d1e-3077bbbbbbbb"})
+	other, err := repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "fix the build", ClientRequestID: "0b6f6d1e-4f2a-4c3b-9d1e-3077bbbbbbbb"})
 	if err != nil || other.ID == results[0].ID || other.Replayed {
 		t.Fatalf("another id: %v, %+v", err, other)
 	}
-	plain, err := repo.Create(ctx, "1", conversations.Conversation{Name: "fix the build"})
+	plain, err := repo.Create(ctx, "00000000-0000-0000-0000-000000000001", conversations.Conversation{Name: "fix the build"})
 	if err != nil || plain.ID == results[0].ID || plain.Replayed {
 		t.Fatalf("no id: %v, %+v", err, plain)
 	}

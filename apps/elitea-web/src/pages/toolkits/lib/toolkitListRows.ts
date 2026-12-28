@@ -27,8 +27,8 @@ export function toListItem(row: ToolkitInstance): ToolkitListItem {
 }
 
 /** `tagList` — the "Types" filter's entries: every distinct toolkit TYPE seen so far, name-sorted. Simpler than `useLoadToolkits.ts`'s own `buildProjectWideTagList` (the full schema-catalogue-derived list): that hook's `toolkitSchemas`/label-lookup machinery (`useGetCurrentToolkitSchemas`) is not exported from `features/toolkits`' public `index.ts` either (same §3.5 budget ceiling — see that barrel's own doc comment), so this reads the raw `type` string directly, same "presentation-layer, not a full re-implementation" scope every other disclosed gap in this unit takes. */
-export function toTypeTagList(types: readonly string[]): { readonly id: number; readonly name: string; readonly label: string }[] {
-  return [...new Set(types)].sort((a, b) => a.localeCompare(b)).map((name, index) => ({ id: index + 1, name, label: toolkitTypeLabel(name) }));
+export function toTypeTagList(types: readonly string[]): { readonly id: string; readonly name: string; readonly label: string }[] {
+  return [...new Set(types)].sort((a, b) => a.localeCompare(b)).map((name) => ({ id: name, name, label: toolkitTypeLabel(name) }));
 }
 
 /**

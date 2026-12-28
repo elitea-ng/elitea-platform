@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func (stub *currentConfigurationTypesRepositoryStub) ListDistinctTypes(
 func TestCurrentConfigurationTypesServiceReturnsBoundedDistinctSortedRows(t *testing.T) {
 	repository := &currentConfigurationTypesRepositoryStub{
 		list: func(_ context.Context, filter CurrentConfigurationTypesFilter) ([]string, error) {
-			if filter.ProjectID != 7 || filter.Section != "credentials" ||
+			if filter.ProjectID != objectids.ProjectIDFromTestNumber(7) || filter.Section != "credentials" ||
 				filter.MaxRows != MaxCurrentConfigurationTypes+1 {
 				t.Fatalf("unexpected repository filter: %+v", filter)
 			}
@@ -42,7 +43,7 @@ func TestCurrentConfigurationTypesServiceReturnsBoundedDistinctSortedRows(t *tes
 	}
 
 	result, err := service.List(context.Background(), CurrentConfigurationTypesQuery{
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Section:   "credentials",
 	})
 	if err != nil {
@@ -60,7 +61,7 @@ func TestCurrentConfigurationTypesServicePreservesExplicitEmptySectionAndEmptyRo
 		t.Fatal(err)
 	}
 
-	result, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: 7})
+	result, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +88,10 @@ func TestCurrentConfigurationTypesServiceRejectsInvalidInputBeforeRepository(t *
 		query CurrentConfigurationTypesQuery
 		want  error
 	}{
-		{name: "nil context", query: CurrentConfigurationTypesQuery{ProjectID: 7}, want: ErrInvalidCurrentConfigurationTypesRequest},
+		{name: "nil context", query: CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7)}, want: ErrInvalidCurrentConfigurationTypesRequest},
 		{name: "invalid project", ctx: context.Background(), query: CurrentConfigurationTypesQuery{}, want: ErrInvalidCurrentConfigurationTypesRequest},
-		{name: "section too long", ctx: context.Background(), query: CurrentConfigurationTypesQuery{ProjectID: 7, Section: strings.Repeat("x", MaxCurrentConfigurationTypeLength+1)}, want: ErrInvalidCurrentConfigurationTypesRequest},
-		{name: "canceled", ctx: canceled, query: CurrentConfigurationTypesQuery{ProjectID: 7}, want: context.Canceled},
+		{name: "section too long", ctx: context.Background(), query: CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7), Section: strings.Repeat("x", MaxCurrentConfigurationTypeLength+1)}, want: ErrInvalidCurrentConfigurationTypesRequest},
+		{name: "canceled", ctx: canceled, query: CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7)}, want: context.Canceled},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -127,7 +128,7 @@ func TestCurrentConfigurationTypesServiceFailsClosedOnRepositoryAndResponseBound
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: 7}); err == nil {
+			if _, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7)}); err == nil {
 				t.Fatal("expected bounded failure")
 			} else if test.err != nil && !errors.Is(err, dependencyFailure) {
 				t.Fatalf("dependency error identity lost: %v", err)
@@ -147,7 +148,7 @@ func TestCurrentConfigurationTypesServiceAllowsExactResponseBound(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	result, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: 7})
+	result, err := service.List(context.Background(), CurrentConfigurationTypesQuery{ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}

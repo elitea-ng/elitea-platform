@@ -43,7 +43,7 @@ export function scimClientDialog(pending: AdminScimClientPendingAction): ScimCli
   switch (pending.action) {
     case "create":
       return {
-        action: "POST /api/v2/admin/scim_clients/administration",
+        action: "POST /api/v2/console/scim_clients/console",
         title: t("pages.admin.scimClients.createConfirm.title", "Create SCIM client"),
         change: t(
           "pages.admin.scimClients.createConfirm.body",
@@ -56,7 +56,7 @@ export function scimClientDialog(pending: AdminScimClientPendingAction): ScimCli
       };
     case "rotate":
       return {
-        action: "POST /api/v2/admin/scim_clients/administration/{id}/rotate",
+        action: "POST /api/v2/console/scim_clients/console/{id}/rotate",
         title: t("pages.admin.scimClients.rotate.title", "Rotate secret"),
         change: rotateChange(pending.client),
         reach,
@@ -65,7 +65,7 @@ export function scimClientDialog(pending: AdminScimClientPendingAction): ScimCli
       };
     case "revoke":
       return {
-        action: "POST /api/v2/admin/scim_clients/administration/{id}/revoke",
+        action: "POST /api/v2/console/scim_clients/console/{id}/revoke",
         title: t("pages.admin.scimClients.revoke.title", "Revoke SCIM client"),
         change: t(
           "pages.admin.scimClients.revoke.body",
@@ -78,7 +78,7 @@ export function scimClientDialog(pending: AdminScimClientPendingAction): ScimCli
       };
     case "delete":
       return {
-        action: "DELETE /api/v2/admin/scim_clients/administration/{id}",
+        action: "DELETE /api/v2/console/scim_clients/console/{id}",
         title: t("pages.admin.scimClients.delete.title", "Delete SCIM client"),
         change: t(
           "pages.admin.scimClients.delete.body",

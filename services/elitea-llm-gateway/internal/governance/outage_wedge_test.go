@@ -15,6 +15,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // outage_wedge_test.go is the end-to-end reproduction of issue #515 and the
@@ -41,9 +43,10 @@ import (
 // models, and the model dispatches on the production statements rather than on
 // invented ones.
 
+var wedgeProject = objectids.ProjectIDFromTestNumber(42)
+
 const (
-	wedgeProject     = 42
-	wedgeScopeID     = "42"
+	wedgeScopeID     = "00000000-0000-0000-0000-000000000042"
 	wedgePeriodStart = int64(1_000_000)
 	wedgePeriodEnd   = int64(1_086_400)
 )
@@ -346,7 +349,7 @@ func (m *modelPG) applyDelta(t *testing.T, payload []byte) bool {
 		EventID      string `json:"event_id"`
 		Scope        string `json:"scope"`
 		ScopeID      string `json:"scope_id"`
-		ProjectID    int    `json:"project_id"`
+		ProjectID    string `json:"project_id"`
 		PeriodStart  int64  `json:"period_start"`
 		PeriodEnd    int64  `json:"period_end"`
 		DeltaNanoUSD int64  `json:"delta_nano_usd"`
@@ -434,7 +437,7 @@ func (r *wedgeRig) bill(t *testing.T, eventID string, costNano int64) {
 // ledger half of each write is exercised (issue #320).
 func (r *wedgeRig) billWithUsage(t *testing.T, eventID string, costNano int64) {
 	t.Helper()
-	userID := 7
+	userID := objectids.UserIDFromTestNumber(7)
 	dims := &failmode.UsageDimensions{
 		UserID: &userID, Provider: "openai", Model: "gpt-4o",
 		PromptTokens: 10, CompletionTokens: 20, OccurredAtUnix: wedgePeriodStart + 60,
@@ -739,7 +742,7 @@ func TestOutageWedge_SweepIsGatedOnTheBreakerState(t *testing.T) {
 // chances to enter the outage window per request is about double.
 func TestOutageWedge_MemberScopeWedgesAndClears(t *testing.T) {
 	rig := newWedgeRig(t)
-	memberScopeID := failmode.UserScopeID(wedgeProject, 7)
+	memberScopeID := failmode.UserScopeID(wedgeProject, objectids.UserIDFromTestNumber(7))
 	const (
 		cost = 2 * failmode.NanoUSD
 		evt  = "77777777-7777-7777-7777-777777777777"
@@ -891,7 +894,7 @@ func TestOutageWedge_PublishFailureOntoAnOutageOwnedRowStaysOutageOwned(t *testi
 
 func mustDeltaWithUsage(t *testing.T, eventID string, costNano int64) []byte {
 	t.Helper()
-	userID := 7
+	userID := objectids.UserIDFromTestNumber(7)
 	payload, err := json.Marshal(deltaPayload{
 		EventID:      eventID,
 		Scope:        failmode.ScopeProject,

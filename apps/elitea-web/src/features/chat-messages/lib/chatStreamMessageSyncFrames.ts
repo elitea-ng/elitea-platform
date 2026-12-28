@@ -7,6 +7,7 @@
  * `index`. A separate file because `chatStreamReducer.ts` exceeded the §3.5
  * file-length budget; the case and its comments are unchanged.
  */
+import { sameId } from '@elitea/client-core/ids';
 import { convertJsonToString } from '@/shared/lib/json';
 import { convertTime } from '@/entities/message/lib/normalise';
 import { ROLES } from '@/shared/lib/enums';
@@ -19,16 +20,6 @@ import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 /**
  * Match a roster participant against an id the frame states.
  *
- * String-normalised on BOTH sides, exactly as the persisted path does
- * (`entities/message/lib/normalise.ts`'s `normaliseUserMessage`:
- * `String(user.id) === String(messageGroup.author_participant_id)`). The two
- * spellings genuinely coexist on the wire — the Go payloads state participant
- * ids as NUMBERS while the socket-era payloads this frame vocabulary was
- * captured from stated them as STRINGS, which is why `ChatStreamFrame` types
- * `author_participant_id`/`sent_to_id` as `string | number` while
- * `MessageParticipantWire.id` is typed `string`. A strict `===` across the two
- * resolves NO participant, silently.
- *
  * That single comparison governs three things together, so its failure is not
  * a cosmetic degradation: `name`, `avatar` AND `userId` all come off the
  * participant it finds, and a missing `userId` is what the edit and delete
@@ -39,9 +30,8 @@ import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
  * `undefined` never matches: a frame that states no id must resolve nobody,
  * not a participant whose id stringifies to `"undefined"`.
  */
-function isParticipant(participantId: string | number | undefined, statedId: string | number | undefined): boolean {
-  if (participantId === undefined || statedId === undefined) return false;
-  return String(participantId) === String(statedId);
+function isParticipant(participantId: string | undefined, statedId: string | undefined): boolean {
+  return sameId(participantId, statedId);
 }
 
 /**

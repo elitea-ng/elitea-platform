@@ -1,5 +1,5 @@
 /**
- * The project override form of Admin > Data retention, and the helpers the
+ * The project override form of Console > Data retention, and the helpers the
  * policy rows share with it (issue 1495). Every write asks for the reason of
  * a dangerous action first (ADR-0059 R3.8b).
  */
@@ -17,7 +17,7 @@ import type { AdminDangerousRequest } from './useAdminDangerousConfirm';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { retentionFailureReason, useSetProjectOverride } from './api/adminRetentionApi';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export function classLabel(dataClass: string): string {
   switch (dataClass) {
@@ -103,16 +103,16 @@ export function OverrideForm({
   }
 
   const onSubmit = () => {
-    const parsedProject = parseDays(projectId);
+    const parsedProject = parseObjectId(projectId.trim());
     const parsedMax = parseDays(maxDays);
-    if (parsedProject === null || parsedProject === 'invalid' || parsedProject < 1 || parsedMax === 'invalid') {
+    if (parsedProject === null || parsedMax === 'invalid') {
       onError(t('pages.admin.retention.error.override', 'Enter a project id and a whole number of days.'));
       return;
     }
     const draft = { dataClass, projectId: parsedProject, maxAgeDays: parsedMax };
     ask({
       ...retentionRequest(dataClass, parsedProject),
-      action: 'PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten',
+      action: 'PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten',
       run: (reason) =>
         setOverride.mutate(
           { draft, reason },

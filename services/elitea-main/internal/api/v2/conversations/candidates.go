@@ -39,9 +39,9 @@ const (
 
 // ParticipantCandidate is one project member as a candidate participant.
 type ParticipantCandidate struct {
-	UserID int64  `json:"user_id"`
-	Name   string `json:"name"`
-	Email  string `json:"email,omitempty"`
+	UserID objectids.UserID `json:"user_id"`
+	Name   string           `json:"name"`
+	Email  string           `json:"email,omitempty"`
 	// AlreadyParticipant is true when the user is a participant of the
 	// conversation the candidates were asked for.
 	AlreadyParticipant bool `json:"already_participant"`
@@ -50,8 +50,8 @@ type ParticipantCandidate struct {
 // CandidateCursor is the keyset position after the last row of a page: the
 // row's sort key and its user id. Opaque to clients.
 type CandidateCursor struct {
-	SortKey string `json:"k"`
-	UserID  int64  `json:"i"`
+	SortKey string           `json:"k"`
+	UserID  objectids.UserID `json:"i"`
 }
 
 // ParticipantCandidateStore reads project members. Implemented over
@@ -89,9 +89,9 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		apierr.Write(w, apierr.NotImplemented("participant candidates are not available on this deployment"))
 		return
 	}
-	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.Write(w, apierr.BadRequest("invalid project id"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}
 	query := r.URL.Query()
@@ -148,12 +148,12 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		apierr.Write(w, err)
 		return
 	}
-	present := map[int64]bool{}
+	present := map[objectids.UserID]bool{}
 	for _, participant := range participants {
 		if participant.EntityName != "user" {
 			continue
 		}
-		if id, err := participantPositiveID(participant.EntityMeta["id"]); err == nil {
+		if id, ok := participantUser(participant.EntityMeta["id"]); ok {
 			present[id] = true
 		}
 	}
@@ -179,7 +179,7 @@ func decodeCandidateCursor(raw string) (CandidateCursor, error) {
 		return CandidateCursor{}, errInvalidCandidateCursor
 	}
 	var cursor CandidateCursor
-	if err := json.Unmarshal(decoded, &cursor); err != nil || cursor.UserID <= 0 {
+	if err := json.Unmarshal(decoded, &cursor); err != nil || !cursor.UserID.Valid() {
 		return CandidateCursor{}, errInvalidCandidateCursor
 	}
 	return cursor, nil

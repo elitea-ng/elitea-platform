@@ -1,5 +1,5 @@
 /**
- * Admin › Permission trimming (ADR-0044 decision 5, #1501): the report across
+ * Console › Permission trimming (ADR-0044 decision 5, #1501): the report across
  * projects with project and agent columns, the platform egress entry, and a
  * removal's body carrying the project id the admin route needs.
  */
@@ -23,10 +23,10 @@ const REPORT: PermissionTrimmingReport = {
     {
       kind: 'toolkit',
       key: '11/51',
-      project_id: 12,
-      application_id: 31,
+      project_id: '00000012-0000-4000-8001-000000000000',
+      application_id: '00000031-0000-4000-8001-000000000000',
       application_name: 'Refund assistant',
-      toolkit_id: 51,
+      toolkit_id: '00000051-0000-4000-8001-000000000000',
       toolkit_name: 'Jira',
       scopes: [],
       unused_scopes: [],
@@ -38,8 +38,8 @@ const REPORT: PermissionTrimmingReport = {
     {
       kind: 'egress_host',
       key: 'platform:api.example.com',
-      project_id: 0,
-      application_id: 0,
+      project_id: null,
+      application_id: null,
       host: 'api.example.com',
       allowlist_level: 'platform',
       scopes: [],
@@ -60,11 +60,11 @@ beforeEach(() => {
   removals = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/permission_trimming', ({ request }) => {
+    http.get('*/console/permission_trimming', ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       return HttpResponse.json(REPORT);
     }),
-    http.post('*/admin/permission_trimming/remove', async ({ request }) => {
+    http.post('*/console/permission_trimming/remove', async ({ request }) => {
       removals.push(await request.json());
       return HttpResponse.json({
         kind: 'toolkit',
@@ -96,7 +96,7 @@ describe('AdminPermissionTrimming', () => {
     renderAdminRoute(<AdminPermissionTrimming />);
     await user.click(await screen.findByTestId('permission-trimming-remove-toolkit-11/51'));
     await waitFor(() =>
-      expect(removals).toEqual([{ project_id: 12, application_id: 31, kind: 'toolkit', key: '11/51' }]),
+      expect(removals).toEqual([{ project_id: '00000012-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', kind: 'toolkit', key: '11/51' }]),
     );
   });
 });

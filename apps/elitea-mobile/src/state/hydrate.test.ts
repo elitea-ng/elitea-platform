@@ -16,6 +16,7 @@ import { getSchemePreference, resetSchemePreferenceForTests } from '@/state/appe
 import { __resetHydrateForTests, hydrateSession } from '@/state/hydrate';
 import { __resetSessionForTests, getBearerToken, getSession, subscribeSession } from '@/state/session';
 import { TEST_WORKSPACE, registryValue, wsKey, type FakeSecureStore } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/security/freshInstall', () => ({
@@ -93,10 +94,18 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('hydrateSession', () => {
   it('restores origin, PAT credential and selected project', async () => {
-    stored({ serverOrigin: ORIGIN, credentialKind: 'pat', pat: 'tok', projectSelected: '7' });
+    stored({ serverOrigin: ORIGIN, credentialKind: 'pat', pat: 'tok', projectSelected: gid(7) });
     await hydrateSession({ devSignIn: true });
     const s = getSession();
-    expect(s).toMatchObject({ hydrated: true, serverOrigin: ORIGIN, projectId: 7, credential: { kind: 'pat' } });
+    expect(s).toMatchObject({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7), credential: { kind: 'pat' } });
+    expect(getBearerToken()).toBe('tok');
+  });
+
+  it('forgets a selected project that an earlier build saved as a number: no project is sent, nothing crashes', async () => {
+    stored({ serverOrigin: ORIGIN, credentialKind: 'pat', pat: 'tok', projectSelected: '7' });
+    await hydrateSession({ devSignIn: true });
+    expect(getSession()).toMatchObject({ hydrated: true, serverOrigin: ORIGIN, projectId: null, credential: { kind: 'pat' } });
+    expect(fake.values.has(SECURE_KEYS.projectSelected)).toBe(false);
     expect(getBearerToken()).toBe('tok');
   });
 
@@ -375,7 +384,7 @@ describe('upgrade from the single-workspace layout', () => {
       deviceId: 'd',
     }),
     accessToken: JSON.stringify({ v: 1, accessToken: opaqueToken('elnat_', 1), accessExpiresAt: Date.now() + 9e5 }),
-    projectSelected: '7',
+    projectSelected: gid(7),
     dbKey: 'ab'.repeat(32),
     policy: JSON.stringify({ v: 1, origin: ORIGIN, policy: clientPolicy({ require_device_lock: false }) }),
   });
@@ -383,7 +392,7 @@ describe('upgrade from the single-workspace layout', () => {
   it('moves the signed-in workspace into the first slot: no new sign-in, same project, same database', async () => {
     legacy(nativeItems());
     await hydrateSession();
-    expect(getSession()).toMatchObject({ hydrated: true, serverOrigin: ORIGIN, projectId: 7, credential: { kind: 'oauth' } });
+    expect(getSession()).toMatchObject({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7), credential: { kind: 'oauth' } });
     expect(getBearerToken()).toBe(opaqueToken('elnat_', 1));
     expect(boundWorkspace()).toBe(MIGRATED_WORKSPACE_ID);
     expect(JSON.parse(fake.values.get(DEVICE_KEYS.workspaces)!)).toEqual({
@@ -417,11 +426,11 @@ describe('upgrade from the single-workspace layout', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(getSession().hydrated).toBe(false);
     // The old items are still there: nothing was lost.
-    expect(fake.values.get(SECURE_KEYS.projectSelected)).toBe('7');
+    expect(fake.values.get(SECURE_KEYS.projectSelected)).toBe(gid(7));
     failRegistry = false;
     appState.emit('active');
     await done;
-    expect(getSession()).toMatchObject({ serverOrigin: ORIGIN, projectId: 7, credential: { kind: 'oauth' } });
+    expect(getSession()).toMatchObject({ serverOrigin: ORIGIN, projectId: gid(7), credential: { kind: 'oauth' } });
     expect(fake.values.has(SECURE_KEYS.projectSelected)).toBe(false);
   });
 

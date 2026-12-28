@@ -64,7 +64,7 @@ func (service *CurrentConfigurationTypesService) List(
 	ctx context.Context,
 	query CurrentConfigurationTypesQuery,
 ) (CurrentConfigurationTypesResult, error) {
-	if ctx == nil || query.ProjectID <= 0 || len(query.Section) > MaxCurrentConfigurationTypeLength {
+	if ctx == nil || !query.ProjectID.Valid() || len(query.Section) > MaxCurrentConfigurationTypeLength {
 		return CurrentConfigurationTypesResult{}, ErrInvalidCurrentConfigurationTypesRequest
 	}
 	if err := ctx.Err(); err != nil {

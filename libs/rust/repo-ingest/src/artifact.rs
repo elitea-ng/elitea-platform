@@ -200,13 +200,12 @@ impl PlatformObjects {
             settings,
             &["organization", "openai_organization", "project_id"],
         );
-        if project.trim().is_empty() {
+        if project.is_empty() {
             return Err(value_error(
                 "an artifact source needs the invoking project (llm_settings.organization), and this invocation names none".to_owned(),
             ));
         }
         let project_id = project
-            .trim()
             .parse::<ProjectId>()
             .ok()
             .filter(|id| id.is_valid())
@@ -223,8 +222,8 @@ impl PlatformObjects {
     }
 
     #[must_use]
-    pub fn project_id(&self) -> i64 {
-        self.project_id.as_i64()
+    pub fn project_id(&self) -> ProjectId {
+        self.project_id
     }
 
     fn caller(&self) -> Result<Caller, EngineError> {

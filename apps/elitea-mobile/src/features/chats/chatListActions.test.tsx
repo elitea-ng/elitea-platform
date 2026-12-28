@@ -6,13 +6,14 @@ import { ConversationList, type ChatListItem } from '@/features/chats/Conversati
 import { canSaveName } from '@/features/chats/RenameView';
 import { UndoToast } from '@/features/chats/UndoToast';
 import { UNDO_WINDOW_MS, usePendingDelete } from '@/features/chats/usePendingDelete';
+import { gid } from '@/test/ids';
 
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 const NOW = Date.parse('2026-10-07T12:00:00Z');
 const summary = (id: number, name: string, updated_at: string, is_pinned?: boolean) => ({
-  id,
+  id: gid(id),
   name,
   updated_at,
   created_at: updated_at,
@@ -26,14 +27,14 @@ describe('buildChatRows', () => {
     const loaded = [summary(1, 'A', '2026-10-07T11:00:00Z'), summary(2, 'B', '2026-10-06T11:00:00Z', true), summary(3, 'C', '2026-10-05T11:00:00Z')];
     const savedPinned = [summary(2, 'B (saved)', '2026-10-06T11:00:00Z', true), summary(9, 'Old pin', '2026-09-01T11:00:00Z', true)];
     const overlay = new Map([
-      [1, { name: 'A renamed' }],
-      [3, { pinned: true }],
+      [gid(1), { name: 'A renamed' }],
+      [gid(3), { pinned: true }],
     ]);
-    const rows = buildChatRows({ loaded, savedPinned, overlay, hidden: new Set([9]), now: NOW });
+    const rows = buildChatRows({ loaded, savedPinned, overlay, hidden: new Set([gid(9)]), now: NOW });
     expect(rows.map((r) => [r.id, r.name, r.pinned])).toEqual([
-      [2, 'B', true],
-      [3, 'C', true],
-      [1, 'A renamed', false],
+      [gid(2), 'B', true],
+      [gid(3), 'C', true],
+      [gid(1), 'A renamed', false],
     ]);
   });
 });
@@ -45,10 +46,10 @@ describe('the Local work list (desktop threads)', () => {
     const loaded = [thread(1, 'Refactor', 'cloud'), thread(2, 'Docs', 'returning'), thread(3, 'Tests', 'local'), thread(4, 'Old row')];
     const rows = buildChatRows({ loaded, savedPinned: [], overlay: new Map(), now: NOW, localWork: true });
     expect(rows.map((r) => [r.id, r.executor])).toEqual([
-      [1, 'cloud'],
-      [2, 'returning'],
-      [3, 'local'],
-      [4, 'local'],
+      [gid(1), 'cloud'],
+      [gid(2), 'returning'],
+      [gid(3), 'local'],
+      [gid(4), 'local'],
     ]);
     expect(buildChatRows({ loaded, savedPinned: [], overlay: new Map(), now: NOW }).every((r) => r.executor === undefined)).toBe(true);
   });
@@ -60,9 +61,9 @@ describe('the Local work list (desktop threads)', () => {
 
   it('draws the badge on the row and reads it to screen readers', async () => {
     const rows: ChatListItem[] = [
-      { id: 1, name: 'Refactor', updated_at: '2026-10-07T11:00:00Z', age: '1h', executor: 'cloud' },
-      { id: 2, name: 'Docs', updated_at: '2026-10-07T10:00:00Z', age: '2h', executor: 'returning' },
-      { id: 3, name: 'Tests', updated_at: '2026-10-07T09:00:00Z', age: '3h', executor: 'local' },
+      { id: gid(1), name: 'Refactor', updated_at: '2026-10-07T11:00:00Z', age: '1h', executor: 'cloud' },
+      { id: gid(2), name: 'Docs', updated_at: '2026-10-07T10:00:00Z', age: '2h', executor: 'returning' },
+      { id: gid(3), name: 'Tests', updated_at: '2026-10-07T09:00:00Z', age: '3h', executor: 'local' },
     ];
     await render(<ConversationList rows={rows} now={NOW} onOpen={jest.fn()} empty={<Text>none</Text>} />);
     expect(screen.getByText('In cloud')).toBeTruthy();
@@ -79,23 +80,23 @@ describe('the Local work list (desktop threads)', () => {
 
 describe('buildSearchRows', () => {
   it('lists index hits with their passage, then loaded title matches the index lacks', () => {
-    const hits = [{ id: 5, name: 'Trip', updatedAt: '2026-10-01T09:00:00Z', row: null, snippet: [{ text: 'nata', match: true }] }];
+    const hits = [{ id: gid(5), name: 'Trip', updatedAt: '2026-10-01T09:00:00Z', row: null, snippet: [{ text: 'nata', match: true }] }];
     const loaded = [summary(5, 'Trip', '2026-10-01T09:00:00Z'), summary(6, 'Nata recipes', '2026-10-02T09:00:00Z')];
-    const rows = buildSearchRows({ hits, loaded, query: 'nata', overlay: new Map([[6, { pinned: true }]]), now: NOW });
+    const rows = buildSearchRows({ hits, loaded, query: 'nata', overlay: new Map([[gid(6), { pinned: true }]]), now: NOW });
     expect(rows.map((r) => [r.id, r.pinned, r.snippet?.length ?? 0])).toEqual([
-      [5, false, 1],
-      [6, true, 0],
+      [gid(5), false, 1],
+      [gid(6), true, 0],
     ]);
   });
   it('falls back to the title filter without an index, and hides deleted chats', () => {
     const loaded = [summary(5, 'Trip', '2026-10-01T09:00:00Z'), summary(6, 'Trip notes', '2026-10-02T09:00:00Z')];
-    expect(buildSearchRows({ hits: null, loaded, query: 'trip', overlay: new Map([[6, { deleted: true }]]) }).map((r) => r.id)).toEqual([5]);
+    expect(buildSearchRows({ hits: null, loaded, query: 'trip', overlay: new Map([[gid(6), { deleted: true }]]) }).map((r) => r.id)).toEqual([gid(5)]);
   });
 });
 
 const ROWS: ChatListItem[] = [
-  { id: 1, name: 'Q3 planning', updated_at: '2026-10-07T11:00:00Z', age: '1h', pinned: true },
-  { id: 2, name: 'Film club', updated_at: '2026-10-07T10:00:00Z', age: '2h' },
+  { id: gid(1), name: 'Q3 planning', updated_at: '2026-10-07T11:00:00Z', age: '1h', pinned: true },
+  { id: gid(2), name: 'Film club', updated_at: '2026-10-07T10:00:00Z', age: '2h' },
 ];
 
 describe('Chats rows: pin, rename, delete (issue #6)', () => {
@@ -139,7 +140,7 @@ describe('Chats rows: pin, rename, delete (issue #6)', () => {
   it('search results are one Results section, a message hit with its passage (matched words in bold)', async () => {
     const rows: ChatListItem[] = [
       {
-        id: 3,
+        id: gid(3),
         name: 'Trip to Lisbon',
         updated_at: '2026-10-01T09:00:00Z',
         age: '6d',
@@ -243,9 +244,9 @@ describe('usePendingDelete (undo, then sync)', () => {
 describe('UndoToast', () => {
   it('announces every delete, a second one while the toast is up included, with what Undo now restores', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
-    const a = { id: 1, name: 'Q3 planning' };
-    const b = { id: 2, name: 'Film club' };
-    const toast = (row: { id: number; name: string }) => <UndoToast text="Chat deleted" subject={row} subjectName={row.name} onUndo={jest.fn()} />;
+    const a = { id: gid(1), name: 'Q3 planning' };
+    const b = { id: gid(2), name: 'Film club' };
+    const toast = (row: { id: string; name: string }) => <UndoToast text="Chat deleted" subject={row} subjectName={row.name} onUndo={jest.fn()} />;
     const view = await render(toast(a));
     await view.rerender(toast(b));
     expect(announce.mock.calls.map((call) => call[0])).toEqual([

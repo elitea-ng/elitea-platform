@@ -48,11 +48,9 @@ export const UserInviteResult = zod
     status: zod.enum(["ok", "error"]),
     email: zod.string(),
     id: zod
-      .string()
+      .uuid()
       .optional()
-      .describe(
-        "Numeric id of the invited user, present only when status is ok.",
-      ),
+      .describe("The invited user's id, present only when status is ok."),
     invitation_delivered: zod
       .boolean()
       .optional()

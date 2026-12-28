@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the product identity group: name, short name, tagline
+ * Console › Branding — the product identity group: name, short name, tagline
  * and the two links (ADR-0024 WP4).
  */
 import Box from '@mui/material/Box';

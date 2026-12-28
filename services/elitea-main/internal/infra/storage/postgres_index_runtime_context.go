@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -87,12 +86,12 @@ SELECT j.capability_id = 'toolkit.call_tool.v1',
        COALESCE((
            SELECT CASE
                       WHEN convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'type' = 'artifact'
-                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::bigint
+                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::uuid
                   END
            FROM elitea_runtime.input_bundle_entries AS e
            WHERE e.input_bundle_id = j.input_bundle_id
              AND e.semantic_role = 'toolkit.call_tool.settings'
-       ), 0)
+       ), '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_runtime.execution_jobs AS j
 WHERE j.execution_id = $1 AND j.generation = $2`,
 		claim.ExecutionID, claim.Generation,
@@ -106,10 +105,10 @@ WHERE j.execution_id = $1 AND j.generation = $2`,
 	if !toolRun {
 		return authorization, nil
 	}
-	if toolkitID <= 0 {
+	if !toolkitID.Valid() {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
 	}
-	schema := tenantschema.QuoteIntOrInvalid(authorization.ResourceProjectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(authorization.ResourceProjectID.String())
 	var artifact bool
 	err = r.store.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM `+schema+`.elitea_tools WHERE id = $1 AND type = 'artifact')`,
@@ -156,7 +155,7 @@ WHERE claim_id = $1
 // own conversation (chat_conversations.uuid).
 type PublicRuntimeClaimScope struct {
 	ProjectID      objectids.ProjectID
-	ActorID        int64
+	ActorID        objectids.UserID
 	ConversationID string
 }
 
@@ -204,8 +203,8 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return PublicRuntimeClaimScope{}, fmt.Errorf("resolve public runtime claim: %w", err)
 	}
-	scope.ActorID, err = strconv.ParseInt(actor, 10, 64)
-	if err != nil || scope.ActorID <= 0 || scope.ProjectID <= 0 {
+	scope.ActorID, err = objectids.ParseUserID(actor)
+	if err != nil || !scope.ActorID.Valid() || !scope.ProjectID.Valid() {
 		return PublicRuntimeClaimScope{}, ErrContentUnauthorized
 	}
 	return scope, nil
@@ -244,15 +243,15 @@ const agentRuntimeContextCapabilityFilter = `
 // positive ActorUserID — the authenticated user who asked — and writes it as
 // BOTH actor_id and principal_ref. No schedule or system path creates one.
 //
-// So the job row itself must carry that interactive shape: a positive
-// integer user id as actor_id, repeated as principal_ref. A row in any other
+// So the job row itself must carry that interactive shape: the
+// GUID of a user as actor_id, repeated as principal_ref. A row in any other
 // shape (a system or schedule actor, a principal that is not the actor) is
 // not a user's run and is refused rather than labelled 'user'. A new
 // non-interactive creator must add a detail row with its own initiator, as
 // index_ingest_jobs does, and an arm here that reads it.
 const toolkitCallToolInteractiveJob = `
           j.capability_id = 'toolkit.call_tool.v1'
-          AND j.actor_id ~ '^[1-9][0-9]{0,18}$'
+          AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND j.actor_id <> '00000000-0000-0000-0000-000000000000'
           AND j.principal_ref = j.actor_id`
 
 // AuthorizeRuntimeContextForWorkload is AuthorizeRuntimeContext for a caller
@@ -377,7 +376,7 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return RuntimeContextAuthorization{}, fmt.Errorf("authorize runtime context: %w", err)
 	}
-	if authorization.ResourceProjectID <= 0 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeContextAuthorization{}, errors.New("authorize runtime context: invalid project")
 	}
 	if authorization.ActorID == "" || authorization.Initiator == "" {

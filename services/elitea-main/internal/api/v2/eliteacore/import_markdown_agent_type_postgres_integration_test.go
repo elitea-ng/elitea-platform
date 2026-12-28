@@ -23,12 +23,11 @@ package eliteacore_test
 import (
 	"context"
 	"encoding/json"
+	"gopkg.in/yaml.v3"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
@@ -126,9 +125,9 @@ func TestMarkdownExportImportsWithoutAClientSideRename(t *testing.T) {
 	var storedType, storedInstructions, storedLLM string
 	if err := pool.QueryRow(ctx, `
 SELECT agent_type, COALESCE(instructions, ''), COALESCE(llm_settings::text, '{}')
-FROM p_1.application_versions
+FROM p_00000000000000000000000000000001.application_versions
 WHERE application_id = $1`, importedID).Scan(&storedType, &storedInstructions, &storedLLM); err != nil {
-		t.Fatalf("the import wrote no version for application %d: %v", importedID, err)
+		t.Fatalf("the import wrote no version for application %s: %v", importedID, err)
 	}
 	if storedType != "openai" {
 		t.Errorf("the imported version stores agent_type = %q, want %q", storedType, "openai")
@@ -149,7 +148,7 @@ WHERE application_id = $1`, importedID).Scan(&storedType, &storedInstructions, &
 
 	var sourceType, sourceInstructions string
 	if err := pool.QueryRow(ctx, `
-SELECT agent_type, COALESCE(instructions, '') FROM p_1.application_versions WHERE id = $1`,
+SELECT agent_type, COALESCE(instructions, '') FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		seeded.versionID).Scan(&sourceType, &sourceInstructions); err != nil {
 		t.Fatalf("read the source version back: %v", err)
 	}
@@ -186,7 +185,7 @@ func TestImportStillRefusesAnUnknownAgentType(t *testing.T) {
 	if len(answer.Result.Agents) != 0 {
 		t.Errorf("a refused entry still produced %d agents", len(answer.Result.Agents))
 	}
-	if got := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); got != 0 {
+	if got := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); got != 0 {
 		t.Errorf("a refused entry wrote %d application rows", got)
 	}
 }
@@ -221,7 +220,7 @@ func TestImportStoresOpenaiForBothSpellings(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		var stored string
 		err := pool.QueryRow(ctx, `
-SELECT agent_type FROM p_1.application_versions WHERE application_id = $1`, importedID).Scan(&stored)
+SELECT agent_type FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, importedID).Scan(&stored)
 		cancel()
 		if err != nil {
 			t.Fatalf("agent_type %#v: the import wrote no version: %v", spelling, err)

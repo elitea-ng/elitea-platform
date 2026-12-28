@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"strings"
 	"time"
 
@@ -30,6 +29,11 @@ type ScheduledInputResolver interface {
 type ScheduledIndex struct {
 	State         string
 	Configuration any
+	// Target and Branch are what the index's last run read (ADR-0044 amendment
+	// 2): the repository or project, and the branch. A scheduled run reads them
+	// again. Empty when no run stored them.
+	Target string
+	Branch string
 }
 
 // ScheduledIndexInspector performs one exact type=index_meta and collection
@@ -39,7 +43,7 @@ type ScheduledIndexInspector interface {
 	InspectScheduledIndex(
 		context.Context,
 		Candidate,
-		int64,
+		objectids.UserID,
 		indexingapp.CurrentToolkitSnapshot,
 	) (ScheduledIndex, bool, error)
 }
@@ -104,10 +108,6 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	idempotencyKey string,
 ) (ExecutionOutcome, error) {
 	if executor == nil || ctx == nil || !validCandidate(candidate) ||
-		candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID > math.MaxInt32 ||
-		candidate.Schedule.CreatedBy > math.MaxInt32 ||
-		candidate.ScheduleUserID > math.MaxInt32 ||
 		idempotencyKey == "" ||
 		len(idempotencyKey) > 200 {
 		return ExecutionOutcome{}, ErrInvalidRequest
@@ -117,7 +117,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	}
 
 	accessUserID := candidate.ScheduleUserID
-	if accessUserID == -1 {
+	if accessUserID.IsZero() {
 		accessUserID = candidate.Schedule.CreatedBy
 	}
 	governed := executor.gate != nil
@@ -141,7 +141,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	toolkit, found, err := executor.toolkits.GetCurrentToolkit(
 		ctx,
 		candidate.ProjectID,
-		int32(accessUserID),
+		accessUserID,
 		candidate.ToolkitID,
 	)
 	if err != nil {
@@ -215,7 +215,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 				ToolkitType: toolkit.Type,
 				Settings:    cloneScheduleSettings(settings),
 				ProjectID:   candidate.ProjectID,
-				UserID:      int32(accessUserID),
+				UserID:      accessUserID,
 				Mode:        configurationapp.CurrentToolkitSettingsClaimMode,
 			},
 		)
@@ -256,6 +256,13 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	parameters, err := scheduledIndexParameters(index)
 	if err != nil {
 		return ExecutionOutcome{}, err
+	}
+	// The run reads the target its index stored, or does not start when the
+	// toolkit's allowed list no longer holds it.
+	var targetHeld bool
+	toolkit, parameters, targetHeld = holdToStoredTarget(toolkit, index, parameters)
+	if !targetHeld {
+		return scheduleInitializationFailure(scheduleTargetNotAllowedReason), nil
 	}
 
 	inputs, err := executor.inputs.ResolveScheduled(
@@ -345,7 +352,7 @@ func scheduledToolkitSettings(
 		}
 		return settings, true
 	}
-	if candidate.ScheduleUserID == -1 &&
+	if candidate.ScheduleUserID.IsZero() &&
 		candidate.Schedule.Credentials == nil {
 		return settings, true
 	}

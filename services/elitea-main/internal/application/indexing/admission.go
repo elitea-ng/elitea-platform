@@ -346,7 +346,7 @@ func (s *AdmissionService) Submit(ctx context.Context, request SubmitRequest) (A
 		!validOptionalText(request.ClientStreamID, MaxClientCorrelationBytes) ||
 		!validOptionalText(request.ClientMessageID, MaxClientCorrelationBytes) ||
 		!validIndexSIOEvent(request.SIOEvent) ||
-		request.ToolkitID <= 0 || !request.Initiator.Valid() {
+		!request.ToolkitID.Valid() || !request.Initiator.Valid() {
 		return AdmissionOutcome{}, ErrInvalidIndexStart
 	}
 	if err := request.Inputs.validate(); err != nil {

@@ -10,7 +10,7 @@ import (
 type ThreadRow struct {
 	State              State
 	Epoch              int64
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	RunningExecutionID string
 	HasUpstream        bool
 	LastSeq            int64
@@ -27,7 +27,7 @@ type PublishPrecheck struct {
 
 // WorkspaceBucket is the project's hidden workspace bucket row.
 type WorkspaceBucket struct {
-	ID   int64
+	ID   objectids.BucketID
 	Name string
 }
 
@@ -53,7 +53,7 @@ type SegmentRow struct {
 type GrantRecord struct {
 	ID          string
 	ProjectID   objectids.ProjectID
-	BucketID    int64
+	BucketID    objectids.BucketID
 	Key         string
 	MaxBytes    int64
 	Digest      []byte
@@ -174,7 +174,7 @@ type Repository interface {
 	// no open one, and no project row: what a delete left when the replica that
 	// ran it did not know the workspace step (a rolling upgrade). A missing
 	// project row alone is no proof of a delete.
-	ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error)
+	ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]objectids.ProjectID, error)
 	// ProjectSegmentsToPurge answers the project's segment rows whose object is
 	// not yet deleted (live or superseded), id above `after`, oldest first, at
 	// most limit. Shared is true when a row of ANOTHER project still needs the
@@ -190,7 +190,7 @@ type Repository interface {
 	KeyReferencedByOtherProject(ctx context.Context, projectID objectids.ProjectID, physicalBucket, key string) (bool, error)
 	// WorkspaceProjects answers projects that own a workspace bucket, after
 	// `after`, at most limit.
-	WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error)
+	WorkspaceProjects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error)
 }
 
 // Audit is the store's audit sink.
@@ -207,7 +207,7 @@ type AuditEvent struct {
 	Kind          string
 	Prerequisites int
 	Thread        Thread
-	UserID        int64
+	UserID        objectids.UserID
 	Writer        Writer
 	Epoch         int64
 	Seq           int64

@@ -1,7 +1,7 @@
 /**
  * The Client health card of the Security signals overview (ADR-0058 §12,
  * E9.12, issue 2704): what the clients reported, from
- * `GET /admin/security_signals/client_health`.
+ * `GET /console/security_signals/client_health`.
  *
  * - One row per client kind (web, desktop, mobile) with its reports, the
  *   people who sent them and its policy. A kind with no report says why:

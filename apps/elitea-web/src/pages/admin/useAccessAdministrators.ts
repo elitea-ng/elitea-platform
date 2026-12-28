@@ -1,7 +1,7 @@
 /**
  * The state of the Administrators tab of Access (ADR-0059 decision 6; R3.9b,
  * issue 2615): every holder of an administration role, from
- * `GET /admin/access/roles` (R0.10b), and the change of one person's whole
+ * `GET /console/access/roles` (R0.10b), and the change of one person's whole
  * set through the contract of R0.8b (`set_admin_role` with `role_names`).
  *
  * A role change is `critical`: it waits for the dangerous-action dialog of
@@ -50,7 +50,7 @@ export interface AccessAdministratorsState {
   /** The control state of a role change: view only, or a caller without `admin.auth.users`. */
   readonly control: AdminWriteControlState;
   /** The person whose change is in flight. */
-  readonly savingUserId: number | undefined;
+  readonly savingUserId: string | undefined;
   readonly pending: PendingRoleChange | undefined;
   readonly error: string;
   readonly onRequest: (holder: AdministrationRoleHolder, roleNames: readonly string[]) => void;

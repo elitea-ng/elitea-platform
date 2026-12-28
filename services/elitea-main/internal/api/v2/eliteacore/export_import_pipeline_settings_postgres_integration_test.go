@@ -28,7 +28,7 @@ func TestExportImportRoundTripKeepsThePipelineLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roundTripExec(t, pool, `UPDATE p_1.application_versions SET pipeline_settings = $2::jsonb WHERE id = $1`, seeded.versionID, string(encoded))
+	roundTripExec(t, pool, `UPDATE p_00000000000000000000000000000001.application_versions SET pipeline_settings = $2::jsonb WHERE id = $1`, seeded.versionID, string(encoded))
 
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
 	applications, _ := document["applications"].([]any)
@@ -46,7 +46,7 @@ func TestExportImportRoundTripKeepsThePipelineLayout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stored string
-	if err := pool.QueryRow(ctx, `SELECT pipeline_settings::text FROM p_1.application_versions WHERE id <> $1`, seeded.versionID).Scan(&stored); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT pipeline_settings::text FROM p_00000000000000000000000000000001.application_versions WHERE id <> $1`, seeded.versionID).Scan(&stored); err != nil {
 		t.Fatalf("the import wrote no version: %v", err)
 	}
 	var imported map[string]any
@@ -80,7 +80,7 @@ func TestExportImportRoundTripOfAutoMaxTokens(t *testing.T) {
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool)
 	seeded := seedRoundTripAgent(t, pool)
-	roundTripExec(t, pool, `UPDATE p_1.application_versions SET llm_settings = llm_settings::jsonb || '{"max_tokens": -1}'::jsonb WHERE id = $1`, seeded.versionID)
+	roundTripExec(t, pool, `UPDATE p_00000000000000000000000000000001.application_versions SET llm_settings = llm_settings::jsonb || '{"max_tokens": -1}'::jsonb WHERE id = $1`, seeded.versionID)
 
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
 	applications, _ := document["applications"].([]any)

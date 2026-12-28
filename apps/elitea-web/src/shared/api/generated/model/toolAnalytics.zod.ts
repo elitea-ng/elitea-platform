@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ToolAnalytics = zod
   .object({
     toolkit_id: zod
-      .string()
+      .uuid()
       .describe(
         "EMPTY when the producer did not know one. The two producers know different halves of a toolkit's identity: an explicit tool run holds the saved toolkit's row id, and an agent turn holds only the toolkit NAME its tool metadata carried. A row with a name and no id is a real measurement, not a broken one — resolving the name to an id at write time would store a guess as a fact (issue 618).\n",
       ),

@@ -53,7 +53,7 @@ export const ConfigurationModelListResponse = zod
       .describe(
         "`reviewed` only. `compat` emits neither this key nor the one below, and its `is_default` is always false, so a client reading a default model from a compat deployment gets nothing rather than a wrong answer.\n",
       ),
-    default_model_project_id: zod.int().nullish().describe("`reviewed` only."),
+    default_model_project_id: zod.uuid().nullish().describe("`reviewed` only."),
     default_model_configured: zod
       .boolean()
       .optional()
@@ -65,7 +65,7 @@ export const ConfigurationModelListResponse = zod
       .nullish()
       .describe("`reviewed` only, and omitted when unset."),
     low_tier_default_model_project_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe("`reviewed` only, and omitted when unset."),
     high_tier_default_model_name: zod
@@ -73,7 +73,7 @@ export const ConfigurationModelListResponse = zod
       .nullish()
       .describe("`reviewed` only, and omitted when unset."),
     high_tier_default_model_project_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe("`reviewed` only, and omitted when unset."),
   })

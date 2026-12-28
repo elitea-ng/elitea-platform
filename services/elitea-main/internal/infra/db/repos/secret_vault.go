@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -112,10 +112,10 @@ func (r *CurrentSecretVaultRepository) MutateProject(
 	projectID objectids.ProjectID,
 	mutations []centrysecrets.Mutation,
 ) error {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return ErrInvalidCurrentVaultMutation
 	}
-	return r.mutate(ctx, "project-"+strconv.FormatInt(projectID.Int64(), 10), mutations)
+	return r.mutate(ctx, idforms.ProjectVaultRowID(projectID.String()), mutations)
 }
 
 func (r *CurrentSecretVaultRepository) MutateAdmin(ctx context.Context, mutations []centrysecrets.Mutation) error {
@@ -140,7 +140,7 @@ func (r *CurrentSecretVaultRepository) SealProjectHiddenSecrets(
 	if r == nil {
 		return ErrCurrentVaultUnavailable
 	}
-	if ctx == nil || tx == nil || projectID <= 0 {
+	if ctx == nil || tx == nil || !projectID.Valid() {
 		return ErrInvalidCurrentVaultMutation
 	}
 	if len(mutations) == 0 || len(mutations) > maxCurrentVaultMutations {
@@ -161,13 +161,13 @@ func (r *CurrentSecretVaultRepository) SealProjectHiddenSecrets(
 		}
 	}
 	executor := pgxExecutor{queryer: tx}
-	project := strconv.FormatInt(projectID.Int64(), 10)
-	vault, err := lockCurrentSecretVault(ctx, executor, "project-"+project)
+	project := projectID.String()
+	vault, err := lockCurrentSecretVault(ctx, executor, idforms.ProjectVaultRowID(project))
 	if errors.Is(err, errCurrentVaultAbsent) {
 		if createErr := r.createAbsentProjectVault(ctx, tx, project); createErr != nil {
 			return createErr
 		}
-		vault, err = lockCurrentSecretVault(ctx, executor, "project-"+project)
+		vault, err = lockCurrentSecretVault(ctx, executor, idforms.ProjectVaultRowID(project))
 	}
 	if err != nil {
 		return err
@@ -196,7 +196,7 @@ func (r *CurrentSecretVaultRepository) PurgeProjectHiddenSecrets(
 	if r == nil {
 		return ErrCurrentVaultUnavailable
 	}
-	if ctx == nil || tx == nil || projectID <= 0 {
+	if ctx == nil || tx == nil || !projectID.Valid() {
 		return ErrInvalidCurrentVaultMutation
 	}
 	if len(names) == 0 {
@@ -225,7 +225,7 @@ func (r *CurrentSecretVaultRepository) PurgeProjectHiddenSecrets(
 		})
 	}
 	executor := pgxExecutor{queryer: tx}
-	vault, err := lockCurrentSecretVault(ctx, executor, "project-"+strconv.FormatInt(projectID.Int64(), 10))
+	vault, err := lockCurrentSecretVault(ctx, executor, idforms.ProjectVaultRowID(projectID.String()))
 	if errors.Is(err, errCurrentVaultAbsent) {
 		return nil
 	}

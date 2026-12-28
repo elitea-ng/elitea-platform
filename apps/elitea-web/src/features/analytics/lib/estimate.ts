@@ -1,3 +1,4 @@
+import { shortId } from '@/shared/ui/IdText';
 import type {
   AnalyticsEstimateAgent,
   AnalyticsEstimateModel,
@@ -35,13 +36,13 @@ export function modelRow(model: AnalyticsEstimateModel): EstimateRow {
 /**
  * A caller row.
  *
- * The label falls back to the numeric id when the identity corpus is not on the
+ * The label falls back to the short id when the identity corpus is not on the
  * database. That is the honest label for a caller the platform can count and
  * cannot name — a blank cell would read as a row with no owner.
  */
 export function userRow(user: AnalyticsEstimateUser): EstimateRow {
   const label =
-    user.email !== '' ? user.email : t('analytics.estimate.unnamedUser', 'User {{id}}', { id: user.user_id });
+    user.email !== '' ? user.email : t('analytics.estimate.unnamedUser', 'User {{id}}', { id: shortId(user.user_id) });
   return {
     key: String(user.user_id),
     label,
@@ -57,7 +58,7 @@ export function userRow(user: AnalyticsEstimateUser): EstimateRow {
 /**
  * An agent row (issue #875).
  *
- * The label falls back to the numeric application id when the tenant chat
+ * The label falls back to the short application id when the tenant chat
  * projection carries no display name — a real state (agentUsage's own
  * `nameSelect` falls back to `''` for a Go-bootstrapped database with no
  * legacy-runtime-owned `applications` table), and a blank cell would read as a
@@ -67,7 +68,7 @@ export function agentRow(agent: AnalyticsEstimateAgent): EstimateRow {
   const label =
     agent.name !== ''
       ? agent.name
-      : t('analytics.estimate.unnamedAgent', 'Agent {{id}}', { id: agent.application_id });
+      : t('analytics.estimate.unnamedAgent', 'Agent {{id}}', { id: shortId(agent.application_id) });
   return {
     key: agent.application_id,
     label,

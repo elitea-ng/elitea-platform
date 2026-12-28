@@ -25,7 +25,7 @@ import { renderHookWithProviders } from '../__tests__/testUtils';
 import { manifestPages } from '../lib/manifestPages';
 import { useWikiList } from './useWikiList';
 
-const PROJECT = '1';
+const PROJECT = '00000001-0000-4000-8001-000000000000';
 const BUCKET = 'wiki-artifacts';
 const OBJECTS = `/api/v2/artifacts/objects/${PROJECT}/${BUCKET}`;
 

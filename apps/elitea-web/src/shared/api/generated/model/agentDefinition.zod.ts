@@ -121,7 +121,7 @@ export const AgentDefinition = zod
     tools: zod
       .array(
         zod.object({
-          id: zod.string().min(1),
+          id: zod.uuid(),
           name: zod.string().optional(),
           type: zod.string().optional(),
         }),
@@ -133,7 +133,7 @@ export const AgentDefinition = zod
     skills: zod
       .array(
         zod.object({
-          id: zod.string().min(1),
+          id: zod.uuid(),
           name: zod.string().optional(),
         }),
       )

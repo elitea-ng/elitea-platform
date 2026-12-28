@@ -84,9 +84,9 @@ import {
 } from '../fixtures/api';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /** The REST resume — `POST …/continue_predict/prompt_lib/{project}/{conversationUuid}`. */
-const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The structured result a denied call is replaced by (`BLOCKED_TOOL_RESULT_TYPE`). */
 const BLOCKED_RESULT_TYPE = 'sensitive_tool_blocked';
@@ -876,14 +876,14 @@ test('the guardrails configuration is stored platform-wide and reads back unchan
   // section is not something an ordinary member can read back, let alone save.
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   const refusedForMember = await page.request.get(
-    `${BASE_URL}/api/v2/admin/plugin_config_values/administration/guardrails`,
+    `${BASE_URL}/api/v2/console/plugin_config_values/console/guardrails`,
   );
   expect(
     refusedForMember.status(),
     'the guardrails section must not be readable by a non-administrator',
   ).toBe(403);
 
-  const stored = await admin.get(`${BASE_URL}/api/v2/admin/plugin_config_values/administration/guardrails`);
+  const stored = await admin.get(`${BASE_URL}/api/v2/console/plugin_config_values/console/guardrails`);
   expect(
     stored.status(),
     'the guardrails section must be readable by the Platform Administrator that saved it',
@@ -916,11 +916,11 @@ test('the guardrails configuration is stored platform-wide and reads back unchan
   // all, and `resolveToolkitGuardrails` reads `centry.platform_config` and
   // nothing else — so there is no scope in which two projects could disagree.
   // That is the half of ELITEA-1008 this lane can answer; the admin form's own
-  // grouping and display names belong to the admin UI.
+  // grouping and display names belong to the console.
   expect(
     new URL(stored.url()).pathname,
     'a policy addressed through a project would not be environment-wide',
-  ).not.toMatch(/\/\d+(?:\/|$)/);
+  ).not.toMatch(/\/(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27})(?:\/|$)/);
 
   await admin.dispose();
 });

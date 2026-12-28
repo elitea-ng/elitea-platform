@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -14,8 +16,8 @@ import (
 
 func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {"models.applications.applications.list"},
-		"42": {"models.applications.applications.list"},
+		"00000000-0000-0000-0000-000000000041": {"models.applications.applications.list"},
+		"00000000-0000-0000-0000-000000000042": {"models.applications.applications.list"},
 	}}
 	h := NewHandler(nil, nil, nil, perms)
 
@@ -29,8 +31,8 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 							Version:           1,
 							Ctx:               "ctx-docs-1",
-							ActorUserID:       41,
-							ProjectID:         7,
+							ActorUserID:       objectids.UserIDFromTestNumber(41),
+							ProjectID:         objectids.ProjectIDFromTestNumber(7),
 							AllowedOperations: oboOps,
 							Epoch:             1,
 						})
@@ -44,10 +46,10 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 		return r
 	}
 
-	r := makeRouter("41", []string{OBOOpRead})
+	r := makeRouter("00000000-0000-0000-0000-000000000041", []string{OBOOpRead})
 
 	// 1. overview covers all 16 admitted types, marks printer deprecated, lists refused types, and stays concise.
-	ovRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+	ovRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"overview"}}}`))
 	isErr, ovMap := decodeBuilderResultText(t, ovRes)
 	if isErr {
@@ -72,7 +74,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	}
 
 	// 2. state_and_mappings covers state types, reducers, and input_mapping forms.
-	smRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+	smRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"state_and_mappings"}}}`))
 	isErr, smMap := decodeBuilderResultText(t, smRes)
 	if isErr {
@@ -88,7 +90,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	// 3. Every admitted node:<type> doc is served concisely via both get_pipeline_docs and builder_ref (RegisterBuilderRefDoc).
 	settingsFamilies := pipelinelimits.SettingsFamilies()
 	for _, nt := range pipelinelimits.AdmittedNodeTypes() {
-		res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"node:`+nt+`"}}}`))
 		isErr, docMap := decodeBuilderResultText(t, res)
 		if isErr {
@@ -108,7 +110,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 		}
 
 		// Verify RegisterBuilderRefDoc wiring for builder_ref("pipeline:node:<type>").
-		refRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		refRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_ref","arguments":{"topic":"pipeline:node:`+nt+`"}}}`))
 		isErrRef, refMap := decodeBuilderResultText(t, refRes)
 		if isErrRef || refMap["body"] != body {
@@ -118,7 +120,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 
 	// 4. Refused legacy node types return 404 with available_topics.
 	for _, refused := range pipelinelimits.RefusedNodeTypes() {
-		res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"node:`+refused+`"}}}`))
 		if res["isError"] != true {
 			t.Fatalf("expected refused node type %q to fail doc lookup", refused)
@@ -126,14 +128,14 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	}
 
 	// 5. example:etl is served cleanly and itself passes ValidatePipelineYAML!
-	etlRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+	etlRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"example:etl"}}}`))
 	isErrETL, etlMap := decodeBuilderResultText(t, etlRes)
 	if isErrETL {
 		t.Fatalf("example:etl failed: %+v", etlMap)
 	}
 	etlBody, _ := etlMap["body"].(string)
-	valReport := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "etl-sample", "chat", etlBody)
+	valReport := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "etl-sample", "chat", etlBody)
 	if !valReport.OK {
 		t.Fatalf("example:etl must pass ValidatePipelineYAML, got errors: %+v", valReport.Errors)
 	}
@@ -164,12 +166,12 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	}
 
 	// 7. Authz: unauthenticated & foreign project actor refused.
-	unauth := resultOf(t, post(t, makeRouter("", nil), "/app/7/mcp/elitea_core/builder",
+	unauth := resultOf(t, post(t, makeRouter("", nil), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"overview"}}}`))
 	if unauth["isError"] != true {
 		t.Fatalf("expected unauthenticated get_pipeline_docs refused")
 	}
-	foreign := resultOf(t, post(t, makeRouter("77", nil), "/app/7/mcp/elitea_core/builder",
+	foreign := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000077", nil), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"overview"}}}`))
 	if foreign["isError"] != true {
 		t.Fatalf("expected foreign-project get_pipeline_docs refused")

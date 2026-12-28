@@ -24,7 +24,7 @@ func personalDataRequest(t *testing.T) *http.Request {
 	t.Helper()
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"mail jane.doe@corp-mail.io card 4111 1111 1111 1111"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	return req
 }
 

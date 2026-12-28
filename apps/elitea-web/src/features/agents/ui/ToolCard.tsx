@@ -134,7 +134,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
       applicationId: view.applicationId,
       applicationVersionId: view.applicationVersionId,
       agentType: tool.agent_type,
-      // The toolkit instance, not the attachment row: the two id spaces are unrelated (issue 3390).
+      // The toolkit instance (issue 3390).
       toolId: resolveToolkitId(tool),
       projectId: view.projectId,
       viewMode: context.viewMode,
@@ -150,7 +150,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
   const extraAuthSlot = useMemo(() => resolveExtraAuthSlot(tool.type, delegatedAuth), [tool.type, delegatedAuth]);
   const showAttention = view.hasValidationIssue || someToolsAreUnavailable || context.unavailableReason !== undefined;
   const mcpDisconnectedTip = resolveMcpDisconnectedTip(tool.name, view.mcpIsAuthorized);
-  const openAction = useMemo(() => resolveOpenAction({ onClick: onOpenInNewTab, entityType, isMcp: view.isMcp, disabled, toolId: tool.id, applicationId: view.applicationId }), [onOpenInNewTab, entityType, view.isMcp, disabled, tool.id, view.applicationId]);
+  const openAction = useMemo(() => resolveOpenAction({ onClick: onOpenInNewTab, entityType, isMcp: view.isMcp, disabled, toolId: resolveToolkitId(tool), applicationId: view.applicationId }), [onOpenInNewTab, entityType, view.isMcp, disabled, tool, view.applicationId]);
   const removeAction = useMemo(() => resolveRemoveAction({ onClick: onDelete, entityType, disabled }), [onDelete, entityType, disabled]);
 
   return (

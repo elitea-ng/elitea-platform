@@ -23,7 +23,7 @@ func agentTypeRouter(repo applications.Repository) *chi.Mux {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		})
 	})
 	r.Post("/api/v2/projects/{projectID}/applications", h.Create)
@@ -46,10 +46,10 @@ func TestRESTWritesRefuseUnrunnableAgentType(t *testing.T) {
 		name, method, path string
 		body               map[string]any
 	}{
-		{"create", "POST", "/api/v2/projects/1/applications", map[string]any{
+		{"create", "POST", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications", map[string]any{
 			"name": "A", "versions": []any{map[string]any{"name": "base", "agent_type": "react"}}}},
-		{"version create", "POST", "/versions/prompt_lib/1/2", map[string]any{"name": "v2", "agent_type": "react"}},
-		{"version update", "PUT", "/version/prompt_lib/1/2/3", map[string]any{"agent_type": "react"}},
+		{"version create", "POST", "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002", map[string]any{"name": "v2", "agent_type": "react"}},
+		{"version update", "PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"agent_type": "react"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &recordingRepo{}
@@ -67,7 +67,7 @@ func TestRESTWritesRefuseUnrunnableAgentType(t *testing.T) {
 func TestRESTWritesAdmitRunnableAgentType(t *testing.T) {
 	for _, agentType := range []string{"openai", "pipeline"} {
 		repo := &recordingRepo{}
-		rec := sendAgentTypeBody(agentTypeRouter(repo), "PUT", "/version/prompt_lib/1/2/3", map[string]any{"agent_type": agentType})
+		rec := sendAgentTypeBody(agentTypeRouter(repo), "PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"agent_type": agentType})
 		if rec.Code != http.StatusCreated || repo.lastUpdate.AgentType != agentType {
 			t.Errorf("%s: status %d, stored %q", agentType, rec.Code, repo.lastUpdate.AgentType)
 		}
@@ -78,7 +78,7 @@ func TestRESTWritesAdmitRunnableAgentType(t *testing.T) {
 // and store `openai`, as import does.
 func TestRESTWritesStoreTheRuntimeAliasAsOpenai(t *testing.T) {
 	repo := &recordingRepo{}
-	rec := sendAgentTypeBody(agentTypeRouter(repo), "PUT", "/version/prompt_lib/1/2/3", map[string]any{"agent_type": "agent"})
+	rec := sendAgentTypeBody(agentTypeRouter(repo), "PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", map[string]any{"agent_type": "agent"})
 	if rec.Code != http.StatusCreated || repo.lastUpdate.AgentType != "openai" {
 		t.Fatalf("status %d, stored %q; want 201 and openai", rec.Code, repo.lastUpdate.AgentType)
 	}

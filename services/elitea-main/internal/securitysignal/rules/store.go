@@ -75,8 +75,8 @@ WITH last_fire AS (
 )
 SELECT COALESCE((SELECT fired_in_window FROM last_fire), false),
        count(*)::int,
-       count(DISTINCT project_id)::int,
-       COALESCE(min(project_id), 0),
+       count(DISTINCT COALESCE(project_id::text, ''))::int,
+       (array_agg(project_id ORDER BY project_id) FILTER (WHERE project_id IS NOT NULL))[1],
        GREATEST(min(first_seen), $4),
        max(last_seen),
        COALESCE((array_agg(event_id::text ORDER BY last_seen DESC, member_id))[1:20], '{}'),
@@ -211,7 +211,7 @@ func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysigna
 		// sink read it from the row, not from this process's rule set.
 		d.Labels = append(d.Labels, NotifyOnlyLabel)
 	}
-	if c.projects == 1 && c.projectID > 0 {
+	if c.projects == 1 && c.projectID.Valid() {
 		d.ProjectID = c.projectID
 	} else {
 		d.SpansProjects = c.projects > 1

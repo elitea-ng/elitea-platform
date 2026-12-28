@@ -5,33 +5,26 @@ import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
 import { isObjectId, type ObjectId } from '@/api/ids';
 
-/**
- * The caller's projects (`listProjects`). The contract mounts the list at
- * `/projects/project/default/{public_project_id}` and the live route uses the
- * literal `1` there (plan-app F2).
- */
-export const PROJECT_LIST_SEGMENT = 1;
-
 export interface Project {
   id: ObjectId;
   name: string;
   suspended: boolean;
 }
 
+/** The caller's projects (`listProjects`). */
 export async function fetchProjects(
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<Project[]> {
   const rows = await unwrap(
-    client.GET('/projects/project/default/{public_project_id}', {
-      params: { path: { public_project_id: PROJECT_LIST_SEGMENT } },
+    client.GET('/projects/project/default', {
       signal,
     }),
   );
   if (!Array.isArray(rows)) return [];
   return rows
     .filter((p) => isObjectId(p.id))
-    .map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : `Project ${p.id}`, suspended: p.suspended === true }));
+    .map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : 'Project', suspended: p.suspended === true }));
 }
 
 /** Projects the user can switch to: the suspended ones are hidden. */

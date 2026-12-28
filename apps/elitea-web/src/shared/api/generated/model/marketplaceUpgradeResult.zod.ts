@@ -44,15 +44,15 @@ import * as zod from "zod";
 
 export const MarketplaceUpgradeResult = zod
   .object({
-    application_id: zod.string(),
-    version_id: zod.string(),
+    application_id: zod.uuid(),
+    version_id: zod.uuid(),
     applied: zod.boolean(),
     awaiting_approval: zod
       .boolean()
       .describe(
         "A change request of kind `upgrade` waits for a person; the agent stays on its pinned version.",
       ),
-    change_request_id: zod.string().optional(),
+    change_request_id: zod.uuid().optional(),
   })
   .describe(
     "What the upgrade did (internal/api/v2/eliteacore/marketplace_upgrade.go).\n",

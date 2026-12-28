@@ -102,8 +102,8 @@ export interface ActionViewProps {
     readonly created_at?: unknown;
     readonly ended_at?: unknown;
     /** A pin rebuilt from a persisted trace row — see `ToolModalProps` (#951). */
-    readonly traceStepId?: number;
-    readonly traceMessageGroupId?: number;
+    readonly traceStepId?: string;
+    readonly traceMessageGroupId?: string;
   };
   /** Called when the action is clicked. */
   readonly onClick?: (() => void) | undefined;
@@ -323,7 +323,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
                   fontSize: theme.typography.labelSmall.fontSize,
                   fontWeight: 500,
                   '&:hover': {
-                    color: theme.vars.palette.role.primary,
+                    color: theme.vars.palette.role.primaryText,
                     textDecoration: 'underline',
                   },
                 })}

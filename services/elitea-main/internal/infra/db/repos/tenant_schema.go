@@ -5,7 +5,7 @@ import (
 )
 
 // schema returns the project's tenant schema as a QUOTED PostgreSQL
-// identifier, for example `"p_1"`, ready to interpolate with %s.
+// identifier, for example `"p_<32 hex digits>"`, ready to interpolate with %s.
 //
 // It returns a fail-closed sentinel rather than an error, for the older
 // callers that have no error path. New code should use tenantSchema, which
@@ -24,15 +24,13 @@ func schema(projectID string) string {
 }
 
 // tenantSchema returns the project's tenant schema as a fully quoted
-// PostgreSQL identifier (e.g. `"p_1"`), ready to interpolate with %s, or a
-// 400 when projectID is not a plain decimal project id.
+// PostgreSQL identifier (e.g. `"p_<32 hex digits>"`), ready to interpolate with %s,
+// or a 400 when projectID is not a canonical project GUID.
 func tenantSchema(projectID string) (string, error) {
 	return tenantschema.Quote(projectID)
 }
 
-// isNumericRowID reports whether an id path parameter is a plain decimal row
-// id. Row ids reach SQL as bind parameters, so a non-numeric one is not an
-// injection risk — it is simply an id that cannot exist, and PostgreSQL would
-// answer it with "invalid input syntax for type integer" (a 500) instead of a
-// 404.
+// isNumericRowID reports whether an id path parameter is a canonical object
+// GUID. The name is older than the switch; the callers that read a row of an
+// object table (agent, version) still use it.
 func isNumericRowID(id string) bool { return tenantschema.Valid(id) }

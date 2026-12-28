@@ -168,8 +168,7 @@ impl ChatModelBinder for ModelFacade {
         };
         // The index's model is the claim's resource project's (or the shared
         // public fallback the gateway resolves), like the step-back binder.
-        let owner = u32::try_from(context.resource_project_id())
-            .map_err(|_| ModelFacadeError::InvalidInvocation)?;
+        let owner = context.resource_project_id();
         Self::bind(
             self,
             ModelAdapterKind::OpenAiCompatible,

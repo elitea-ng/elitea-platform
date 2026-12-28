@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -24,7 +25,7 @@ func grantingUser42(permissions ...string) permissionResolverFunc {
 		if projectID != "7" {
 			return auth.PermissionResolution{}, auth.ErrPermissionDenied
 		}
-		return auth.PermissionResolution{UserID: 42, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: permissions}, nil
 	}
 }
 
@@ -34,12 +35,12 @@ type personalFor struct {
 	err   error
 }
 
-func (p *personalFor) check(_ context.Context, projectID string, userID int64) (bool, error) {
+func (p *personalFor) check(_ context.Context, projectID string, userID objectids.UserID) (bool, error) {
 	p.calls++
 	if p.err != nil {
 		return false, p.err
 	}
-	return projectID == "7" && userID == 42, nil
+	return projectID == "7" && userID == objectids.UserIDFromTestNumber(42), nil
 }
 
 func serveSettingsWrite(
@@ -51,13 +52,13 @@ func serveSettingsWrite(
 		resolver, auth.PermissionModeDefault, check, contextEdit, settingsEdit,
 	)).Put("/{projectID}", func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFromContext(r.Context())
-		if owner, ok := user.OwningUserID(); !ok || owner != 42 {
-			t.Fatalf("resolved owner = (%d, %v), want (42, true)", owner, ok)
+		if owner, ok := user.OwningUserID(); !ok || owner != objectids.UserIDFromTestNumber(42) {
+			t.Fatalf("resolved owner = (%s, %v), want (42, true)", owner, ok)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodPut, "/"+projectID, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec.Code
@@ -76,7 +77,7 @@ func TestPersonalProjectGate_AdminPermissionAdmitsWithoutAnOwnershipLookup(t *te
 // The team-project case of #6789: an editor holds the context permission but
 // not the settings one, and the project is not their personal project.
 func TestPersonalProjectGate_EditorIsRefusedOutsideTheirPersonalProject(t *testing.T) {
-	notPersonal := func(context.Context, string, int64) (bool, error) { return false, nil }
+	notPersonal := func(context.Context, string, objectids.UserID) (bool, error) { return false, nil }
 	if code := serveSettingsWrite(t, grantingUser42(contextEdit), notPersonal, "7"); code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", code)
 	}
@@ -149,7 +150,7 @@ func TestResolvedPermissionFlag_MarksOnlyAHolder(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 		req := httptest.NewRequest(http.MethodGet, "/"+projectID, nil)
-		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec.Code, marked
@@ -191,7 +192,7 @@ func TestResolvedPermissionFlag_FailsOnAResolverError(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 				})
 			req := httptest.NewRequest(http.MethodGet, "/7", nil)
-			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42"}))
+			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String()}))
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if rec.Code != tc.want || reached {

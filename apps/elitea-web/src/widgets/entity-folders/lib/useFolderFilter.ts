@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 
 import { entityIdsInFolder, isPinnedGroupId, pinnedGroupId, useEntityFolders, useEntityPins, type EntityFolderKind } from '@/entities/entity-folder';
 import { useRailFolderSelection } from '@/shared/ui/EntityRail';
-import { wireId, type EntityId } from '@elitea/client-core/ids';
+import { type EntityId } from '@elitea/client-core/ids';
 
 export interface FolderFilter {
   /** A folder is open and exists in this list, so the list narrows to it. */
@@ -40,13 +40,13 @@ export function useFolderFilter(projectId: string | undefined, kind: EntityFolde
   return useMemo(() => {
     if (pinnedOpen && projectId !== undefined) {
       const ids = new Set(pins ?? []);
-      return { active: true, pinned: true, folderId: pinnedGroupId(kind), includes: (entityId) => ids.has(wireId(entityId)), pending: pins === undefined };
+      return { active: true, pinned: true, folderId: pinnedGroupId(kind), includes: (entityId) => ids.has(entityId), pending: pins === undefined };
     }
     if (selectedFolderId === undefined || !known) {
       return { active: false, pinned: false, folderId: undefined, includes: () => true, pending: pendingFolder };
     }
     const ids = entityIdsInFolder(folders ?? [], selectedFolderId);
-    return { active: true, pinned: false, folderId: selectedFolderId, includes: (entityId) => ids?.has(wireId(entityId)) === true, pending: false };
+    return { active: true, pinned: false, folderId: selectedFolderId, includes: (entityId) => ids?.has(entityId) === true, pending: false };
   }, [folders, pins, pinnedOpen, kind, projectId, selectedFolderId, known, pendingFolder]);
 }
 

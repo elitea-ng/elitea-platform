@@ -14,7 +14,7 @@ import (
 
 type oneToolkit struct{ row dbrepos.CurrentToolkit }
 
-func (o oneToolkit) GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (dbrepos.CurrentToolkit, error) {
+func (o oneToolkit) GetMCPVisible(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (dbrepos.CurrentToolkit, error) {
 	return o.row, nil
 }
 
@@ -53,7 +53,7 @@ func TestRefreshToolkitsChecksTheFingerprintAndTheAllowlistBeforeTheVault(t *tes
 		"github_configuration": map[string]any{"elitea_title": "gh"}}
 	row := dbrepos.CurrentToolkit{Type: "github", Settings: settings}
 	print := refreshapp.Fingerprint("github", settings)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: 2, SourceID: 3}
+	key := refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(2), SourceID: objectids.ToolkitIDFromTestNumber(3)}
 	for name, tc := range map[string]struct {
 		allowlist, fingerprint string
 		want                   error
@@ -66,7 +66,7 @@ func TestRefreshToolkitsChecksTheFingerprintAndTheAllowlistBeforeTheVault(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := &vault{}
-			_, err := toolkitsWith(t, tc.allowlist, v, row).Toolkit(t.Context(), key, 9, tc.fingerprint)
+			_, err := toolkitsWith(t, tc.allowlist, v, row).Toolkit(t.Context(), key, objectids.UserIDFromTestNumber(9), tc.fingerprint)
 			if !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

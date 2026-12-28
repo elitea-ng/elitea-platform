@@ -1,6 +1,6 @@
 package configurations
 
-// Global LLM providers — `/api/v2/admin/gateway/providers`.
+// Global LLM providers — `/api/v2/console/gateway/providers`.
 //
 // ## What "global" means here, and why it needed no new storage
 //
@@ -86,6 +86,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -146,7 +147,7 @@ func (h *Handler) GlobalProviderRoutes(gates CatalogueGates) chi.Router {
 	return r
 }
 
-// CheckGlobalProviderConnection serves POST /admin/gateway/providers/{configID}/check.
+// CheckGlobalProviderConnection serves POST /console/gateway/providers/{configID}/check.
 //
 // It is the project plane's single stored check, pointed at the public
 // project's row: no request body, HTTP 200 with {"success":true} on a proven
@@ -194,7 +195,7 @@ func (h *Handler) CheckGlobalProviderConnection(w http.ResponseWriter, r *http.R
 	h.CheckStoredConnection(w, request)
 }
 
-// RevalidateGlobalProvider serves POST /admin/gateway/providers/{configID}/revalidate.
+// RevalidateGlobalProvider serves POST /console/gateway/providers/{configID}/revalidate.
 //
 // It re-runs ADMISSION for the public project's row and persists `status_ok`,
 // answering with the row as it now stands — the same Configuration object the
@@ -258,8 +259,8 @@ var (
 // platform MODEL's status column from this surface — under a permission
 // granted for governance.
 func (h *Handler) admitGlobalProviderRow(r *http.Request) error {
-	configID := chi.URLParam(r, "configID")
-	if configID == "" {
+	configID := configurationPathID(r)
+	if configID.IsZero() {
 		return errGlobalProviderRowMissing
 	}
 	section, found, err := h.globalRowSection(r.Context(), configID)
@@ -285,7 +286,7 @@ func (h *Handler) admitGlobalProviderRow(r *http.Request) error {
 // project 1 would publish a credential into a schema this deployment's gateway
 // may never read, and the operator would be shown a success.
 func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-	if h.publicProjectID <= 0 {
+	if !h.publicProjectID.Valid() {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable,
 			"this deployment names no public project, so a platform-wide provider has nowhere to be "+
 				"published. Set ELITEA_AI_PROJECT_ID to the shared project's id — the same variable "+
@@ -302,7 +303,7 @@ func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*htt
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return nil, false
 	}
-	routeCtx.URLParams.Add("projectID", fmt.Sprintf("%d", h.publicProjectID))
+	routeCtx.URLParams.Add("projectID", h.publicProjectID.String())
 	return r, true
 }
 
@@ -325,11 +326,10 @@ func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*htt
 // gateway will admit it, and whether each secret is SET — never what the secret
 // is. `Secrets` answers the last of those as booleans.
 type GlobalProvider struct {
-	ID    int    `json:"id"`
-	UUID  string `json:"uuid"`
-	Name  string `json:"elitea_title"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+	ID    objectids.ConfigurationID `json:"id"`
+	Name  string                    `json:"elitea_title"`
+	Label string                    `json:"label"`
+	Type  string                    `json:"type"`
 	// StatusOK is the column the gateway requires. A credential with false here
 	// is stored, listed and completely inert, which is a state an operator has
 	// no other way to see.
@@ -401,19 +401,19 @@ var globalProviderSettingFields = []string{
 // it is built from `h.publicProjectID`, an operator-configured integer, and
 // never from request data. The two predicates are constants.
 const listGlobalProvidersSQL = `
-	SELECT id, COALESCE(uuid::text, ''), COALESCE(label, ''), elitea_title, type,
+	SELECT id, COALESCE(label, ''), elitea_title, type,
 	       data, status_ok, COALESCE(status_logs, ''), created_at, updated_at
 	  FROM %s.configuration
 	 WHERE section = '` + GlobalProviderSection + `' AND shared = true
-	 ORDER BY elitea_title, id`
+	 ORDER BY elitea_title, seq`
 
-// ListGlobalProviders serves GET /admin/gateway/providers.
+// ListGlobalProviders serves GET /console/gateway/providers.
 func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.pinPublicProject(w, r); !ok {
 		return
 	}
 	ctx := r.Context()
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(listGlobalProvidersSQL, schema))
 	if err != nil {
@@ -462,7 +462,7 @@ func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 // writes `created_at` only. Scanning into a `time.Time` made pgx refuse the
 // row with `cannot scan NULL into *time.Time`, and because the refusal is
 // raised per row on a listing, ONE never-updated credential turned every
-// operator's GET /admin/gateway/providers into 500 "list failed": creating a
+// operator's GET /console/gateway/providers into 500 "list failed": creating a
 // platform provider bricked the screen that shows it. Every other reader in
 // this package (handler.go List/Get/Update, revalidate.go) already scans these
 // two columns this way; these two scanners were the outliers.
@@ -470,7 +470,7 @@ func scanGlobalProvider(scan func(...any) error) (GlobalProvider, error) {
 	var item GlobalProvider
 	var data []byte
 	var createdAt, updatedAt *time.Time
-	if err := scan(&item.ID, &item.UUID, &item.Label, &item.Name, &item.Type,
+	if err := scan(&item.ID, &item.Label, &item.Name, &item.Type,
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalProvider{}, err
 	}
@@ -553,7 +553,7 @@ func globalProviderString(data map[string]any, key string) string {
 	}
 }
 
-// CreateGlobalProvider serves POST /admin/gateway/providers.
+// CreateGlobalProvider serves POST /console/gateway/providers.
 func (h *Handler) CreateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -566,7 +566,7 @@ func (h *Handler) CreateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	h.Create(w, rewritten)
 }
 
-// UpdateGlobalProvider serves PUT /admin/gateway/providers/{configID}.
+// UpdateGlobalProvider serves PUT /console/gateway/providers/{configID}.
 //
 // The type is optional on an update — the delegated handler applies a PARTIAL
 // change — but when it IS present it is checked, so a row cannot be edited out
@@ -586,7 +586,7 @@ func (h *Handler) UpdateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	h.Update(w, rewritten)
 }
 
-// DeleteGlobalProvider serves DELETE /admin/gateway/providers/{configID}.
+// DeleteGlobalProvider serves DELETE /console/gateway/providers/{configID}.
 //
 // It carries no body, so there is nothing to rewrite and nothing to force. The
 // route is still pinned to the public project, which is what stops a `configID`
@@ -735,13 +735,13 @@ func (h *Handler) readStoredGlobalProvider(w http.ResponseWriter, r *http.Reques
 	if h.pool == nil {
 		return storedGlobalProvider{}, true
 	}
-	configID := chi.URLParam(r, "configID")
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	configID := configurationPathID(r)
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 	var raw []byte
 	stored := storedGlobalProvider{found: true}
 	err := h.pool.QueryRow(r.Context(), fmt.Sprintf(
-		`SELECT data, type FROM %s.configuration WHERE %s = $1`,
-		schema, configurationIDColumn(configID)), configID).Scan(&raw, &stored.configType)
+		`SELECT data, type FROM %s.configuration WHERE id = $1`,
+		schema), configID).Scan(&raw, &stored.configType)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
@@ -1086,8 +1086,8 @@ func (h *Handler) admitGlobalProviderType(
 func (h *Handler) requireGlobalRowSection(
 	w http.ResponseWriter, r *http.Request, allowed ...string,
 ) bool {
-	configID := chi.URLParam(r, "configID")
-	if configID != "" {
+	configID := configurationPathID(r)
+	if configID.Valid() {
 		if section, found, err := h.globalRowSection(r.Context(), configID); found && err == nil {
 			for _, want := range allowed {
 				if section == want {
@@ -1111,16 +1111,16 @@ func (h *Handler) requireGlobalRowSection(
 // It is shared by every verb of this surface that addresses a stored row, so
 // the fence's QUERY exists once: a second copy would be where a later edit
 // makes one surface's scoping disagree with another's.
-func (h *Handler) globalRowSection(ctx context.Context, configID string) (string, bool, error) {
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+func (h *Handler) globalRowSection(ctx context.Context, configID objectids.ConfigurationID) (string, bool, error) {
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	var section string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		// COALESCE so a NULL section is a clean refusal rather than a scan
 		// error logged as a failure: a row with no section belongs to no
 		// surface, which is the same answer either way.
-		`SELECT COALESCE(section, '') FROM %s.configuration WHERE %s = $1`,
-		schema, configurationIDColumn(configID)), configID).Scan(&section)
+		`SELECT COALESCE(section, '') FROM %s.configuration WHERE id = $1`,
+		schema), configID).Scan(&section)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", false, nil

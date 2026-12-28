@@ -14,12 +14,12 @@ describe('toLlmModel', () => {
     expect(toLlmModel({ name: 'claude' } as never).id).toBe('claude');
   });
 
-  it('stringifies numeric id', () => {
-    expect(toLlmModel({ id: 7, name: 'gpt' } as never).id).toBe('7');
+  it('keeps the id', () => {
+    expect(toLlmModel({ id: '00000007-0000-4000-8001-000000000000', name: 'gpt' } as never).id).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   it('includes optional boolean/number fields when present', () => {
-    const result = toLlmModel({ id: 1, name: 'x', shared: true, supports_vision: false, max_output_tokens: 4096 } as never);
+    const result = toLlmModel({ id: '00000001-0000-4000-8001-000000000000', name: 'x', shared: true, supports_vision: false, max_output_tokens: 4096 } as never);
     expect(result.shared).toBe(true);
     expect(result.supports_vision).toBe(false);
     expect(result.max_output_tokens).toBe(4096);

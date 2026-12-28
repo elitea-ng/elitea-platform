@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/proxy"
 )
@@ -48,7 +49,7 @@ func refusalSignal(n int) proxy.Signal {
 	at := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	return proxy.Signal{
 		EventID: "0b8f0f4e-8d1c-4c1e-9d55-6c7e2c1a0000", Type: refusalsignal.HostRefused, Reason: "host-not-allowed",
-		Host: strings.Repeat("h", 200) + ".example", Port: 443, ExecutionID: "exec-1", ProjectID: 7,
+		Host: strings.Repeat("h", 200) + ".example", Port: 443, ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Count: int64(n + 1), FirstSeen: at, LastSeen: at.Add(time.Second),
 	}
 }
@@ -105,7 +106,7 @@ func TestSignalRequestsFitMainsBounds(t *testing.T) {
 	}
 	got := requests[0].GetSignals()[0]
 	if got.GetType() != runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED || got.GetExecutionId() != "exec-1" ||
-		got.GetProjectId() != 7 || got.GetPort() != 443 || got.GetCount() != 1 || got.GetLastSeenUnixMs()-got.GetFirstSeenUnixMs() != 1000 {
+		got.GetProjectId() != "00000000-0000-0000-0000-000000000007" || got.GetPort() != 443 || got.GetCount() != 1 || got.GetLastSeenUnixMs()-got.GetFirstSeenUnixMs() != 1000 {
 		t.Fatalf("%v", got)
 	}
 }

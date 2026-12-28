@@ -60,16 +60,16 @@ func (r *ProjectContextRepo) ResolveCurrentProjectContext(
 	if r == nil || r.pool == nil {
 		return agentexecutionapp.CurrentProjectContext{}, errors.New("project context: no pool")
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return agentexecutionapp.CurrentProjectContext{}, errors.New("project context: invalid project id")
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return agentexecutionapp.CurrentProjectContext{}, err
 	}
 	var data []byte
 	query := fmt.Sprintf(
-		`SELECT data FROM %s.configuration WHERE project_id = $1 AND type = 'project_context' LIMIT 1`,
+		`SELECT data FROM %s.configuration WHERE project_id = $1 AND type = 'project_context' ORDER BY seq LIMIT 1`,
 		schema,
 	)
 	if err := r.pool.QueryRow(ctx, query, projectID).Scan(&data); err != nil {

@@ -47,7 +47,7 @@ export const getMessageTraceParamsExecutionIdMax = 256;
 export const getMessageTraceParamsExecutionGenerationMax = 256;
 
 export const GetMessageTraceParams = zod.object({
-  message_group_id: zod.int(),
+  message_group_id: zod.uuid(),
   execution_id: zod
     .string()
     .min(1)

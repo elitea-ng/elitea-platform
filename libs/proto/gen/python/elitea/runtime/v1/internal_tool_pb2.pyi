@@ -6,13 +6,37 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class AdminToolListRequestV1(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class AdminToolListResponseV1(_message.Message):
+    __slots__ = ("result_json",)
+    RESULT_JSON_FIELD_NUMBER: _ClassVar[int]
+    result_json: bytes
+    def __init__(self, result_json: _Optional[bytes] = ...) -> None: ...
+
+class AdminToolCallRequestV1(_message.Message):
+    __slots__ = ("name", "arguments_json")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    arguments_json: bytes
+    def __init__(self, name: _Optional[str] = ..., arguments_json: _Optional[bytes] = ...) -> None: ...
+
+class AdminToolCallResponseV1(_message.Message):
+    __slots__ = ("result_json",)
+    RESULT_JSON_FIELD_NUMBER: _ClassVar[int]
+    result_json: bytes
+    def __init__(self, result_json: _Optional[bytes] = ...) -> None: ...
+
 class InternalToolScopeV1(_message.Message):
     __slots__ = ("project_id", "scope")
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     SCOPE_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     scope: str
-    def __init__(self, project_id: _Optional[int] = ..., scope: _Optional[str] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., scope: _Optional[str] = ...) -> None: ...
 
 class InternalToolRefusalV1(_message.Message):
     __slots__ = ("http_status", "body")
@@ -77,12 +101,12 @@ class InternalToolInvokeRequestV1(_message.Message):
     TOOL_NAME_FIELD_NUMBER: _ClassVar[int]
     TOOL_PARAMS_JSON_FIELD_NUMBER: _ClassVar[int]
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     toolkit_id: str
     tool_name: str
     tool_params_json: bytes
     request_id: str
-    def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ..., tool_name: _Optional[str] = ..., tool_params_json: _Optional[bytes] = ..., request_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., toolkit_id: _Optional[str] = ..., tool_name: _Optional[str] = ..., tool_params_json: _Optional[bytes] = ..., request_id: _Optional[str] = ...) -> None: ...
 
 class InternalToolInvokeFrameV1(_message.Message):
     __slots__ = ("progress", "result_json")
@@ -99,12 +123,12 @@ class SearchCapabilitiesRequestV1(_message.Message):
     KINDS_FIELD_NUMBER: _ClassVar[int]
     TAGS_FIELD_NUMBER: _ClassVar[int]
     LIMIT_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     query: str
     kinds: _containers.RepeatedScalarFieldContainer[str]
     tags: _containers.RepeatedScalarFieldContainer[str]
     limit: int
-    def __init__(self, project_id: _Optional[int] = ..., query: _Optional[str] = ..., kinds: _Optional[_Iterable[str]] = ..., tags: _Optional[_Iterable[str]] = ..., limit: _Optional[int] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., query: _Optional[str] = ..., kinds: _Optional[_Iterable[str]] = ..., tags: _Optional[_Iterable[str]] = ..., limit: _Optional[int] = ...) -> None: ...
 
 class CapabilityIndexEntryV1(_message.Message):
     __slots__ = ("id", "version_id", "kind", "name", "tags", "summary", "trust")
@@ -115,14 +139,14 @@ class CapabilityIndexEntryV1(_message.Message):
     TAGS_FIELD_NUMBER: _ClassVar[int]
     SUMMARY_FIELD_NUMBER: _ClassVar[int]
     TRUST_FIELD_NUMBER: _ClassVar[int]
-    id: int
-    version_id: int
+    id: str
+    version_id: str
     kind: str
     name: str
     tags: _containers.RepeatedScalarFieldContainer[str]
     summary: str
     trust: str
-    def __init__(self, id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., summary: _Optional[str] = ..., trust: _Optional[str] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., summary: _Optional[str] = ..., trust: _Optional[str] = ...) -> None: ...
 
 class SearchCapabilitiesResponseV1(_message.Message):
     __slots__ = ("items", "total_matching")
@@ -138,11 +162,11 @@ class DescribeCapabilityRequestV1(_message.Message):
     KIND_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     VERSION_ID_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     kind: str
-    id: int
-    version_id: int
-    def __init__(self, project_id: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[int] = ..., version_id: _Optional[int] = ...) -> None: ...
+    id: str
+    version_id: str
+    def __init__(self, project_id: _Optional[str] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ...) -> None: ...
 
 class DescribeCapabilityResponseV1(_message.Message):
     __slots__ = ("id", "version_id", "kind", "name", "trust", "spec_json", "truncated")
@@ -153,17 +177,17 @@ class DescribeCapabilityResponseV1(_message.Message):
     TRUST_FIELD_NUMBER: _ClassVar[int]
     SPEC_JSON_FIELD_NUMBER: _ClassVar[int]
     TRUNCATED_FIELD_NUMBER: _ClassVar[int]
-    id: int
-    version_id: int
+    id: str
+    version_id: str
     kind: str
     name: str
     trust: str
     spec_json: bytes
     truncated: bool
-    def __init__(self, id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., trust: _Optional[str] = ..., spec_json: _Optional[bytes] = ..., truncated: _Optional[bool] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., trust: _Optional[str] = ..., spec_json: _Optional[bytes] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
 class AdmitDelegatedLaunchRequestV1(_message.Message):
-    __slots__ = ("project_id", "parent_execution_id", "parent_generation", "kind", "id", "version_id", "active_ancestor_ids", "current_depth")
+    __slots__ = ("project_id", "parent_execution_id", "parent_generation", "kind", "id", "version_id", "active_ancestor_ids", "current_depth", "claim_id", "fence_token", "parent_launch_id", "call_id", "batch_event_id", "ordinal", "arguments_sha256")
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -172,18 +196,32 @@ class AdmitDelegatedLaunchRequestV1(_message.Message):
     VERSION_ID_FIELD_NUMBER: _ClassVar[int]
     ACTIVE_ANCESTOR_IDS_FIELD_NUMBER: _ClassVar[int]
     CURRENT_DEPTH_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    CLAIM_ID_FIELD_NUMBER: _ClassVar[int]
+    FENCE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    PARENT_LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    CALL_ID_FIELD_NUMBER: _ClassVar[int]
+    BATCH_EVENT_ID_FIELD_NUMBER: _ClassVar[int]
+    ORDINAL_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENTS_SHA256_FIELD_NUMBER: _ClassVar[int]
+    project_id: str
     parent_execution_id: str
     parent_generation: int
     kind: str
-    id: int
-    version_id: int
-    active_ancestor_ids: _containers.RepeatedScalarFieldContainer[int]
+    id: str
+    version_id: str
+    active_ancestor_ids: _containers.RepeatedScalarFieldContainer[str]
     current_depth: int
-    def __init__(self, project_id: _Optional[int] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[int] = ..., version_id: _Optional[int] = ..., active_ancestor_ids: _Optional[_Iterable[int]] = ..., current_depth: _Optional[int] = ...) -> None: ...
+    claim_id: str
+    fence_token: bytes
+    parent_launch_id: str
+    call_id: str
+    batch_event_id: str
+    ordinal: int
+    arguments_sha256: str
+    def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[str]] = ..., current_depth: _Optional[int] = ..., claim_id: _Optional[str] = ..., fence_token: _Optional[bytes] = ..., parent_launch_id: _Optional[str] = ..., call_id: _Optional[str] = ..., batch_event_id: _Optional[str] = ..., ordinal: _Optional[int] = ..., arguments_sha256: _Optional[str] = ...) -> None: ...
 
 class AdmitDelegatedLaunchResponseV1(_message.Message):
-    __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes")
+    __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes", "launch_id", "launch_digest_sha256", "definition_sha256", "admitted_depth")
     ADMITTED_FIELD_NUMBER: _ClassVar[int]
     REFUSAL_CODE_FIELD_NUMBER: _ClassVar[int]
     REFUSAL_MESSAGE_FIELD_NUMBER: _ClassVar[int]
@@ -195,18 +233,26 @@ class AdmitDelegatedLaunchResponseV1(_message.Message):
     GRANT_JSON_FIELD_NUMBER: _ClassVar[int]
     REQUIRED_TOOLKIT_TYPES_FIELD_NUMBER: _ClassVar[int]
     REQUIRED_DATA_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_ID_FIELD_NUMBER: _ClassVar[int]
+    LAUNCH_DIGEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    DEFINITION_SHA256_FIELD_NUMBER: _ClassVar[int]
+    ADMITTED_DEPTH_FIELD_NUMBER: _ClassVar[int]
     admitted: bool
     refusal_code: str
     refusal_message: str
-    application_id: int
-    version_id: int
+    application_id: str
+    version_id: str
     kind: str
     name: str
     frozen_application_json: bytes
     grant_json: bytes
     required_toolkit_types: _containers.RepeatedScalarFieldContainer[str]
     required_data_classes: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ...) -> None: ...
+    launch_id: str
+    launch_digest_sha256: str
+    definition_sha256: str
+    admitted_depth: int
+    def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ..., launch_id: _Optional[str] = ..., launch_digest_sha256: _Optional[str] = ..., definition_sha256: _Optional[str] = ..., admitted_depth: _Optional[int] = ...) -> None: ...
 
 class ReadSkillFileRequestV1(_message.Message):
     __slots__ = ("project_id", "skill_id", "skill_version_id", "manifest_sha256", "path", "offset_bytes", "max_bytes", "allow_binary")
@@ -218,15 +264,15 @@ class ReadSkillFileRequestV1(_message.Message):
     OFFSET_BYTES_FIELD_NUMBER: _ClassVar[int]
     MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
     ALLOW_BINARY_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
-    skill_id: int
-    skill_version_id: int
+    project_id: str
+    skill_id: str
+    skill_version_id: str
     manifest_sha256: str
     path: str
     offset_bytes: int
     max_bytes: int
     allow_binary: bool
-    def __init__(self, project_id: _Optional[int] = ..., skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., manifest_sha256: _Optional[str] = ..., path: _Optional[str] = ..., offset_bytes: _Optional[int] = ..., max_bytes: _Optional[int] = ..., allow_binary: _Optional[bool] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., skill_id: _Optional[str] = ..., skill_version_id: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., path: _Optional[str] = ..., offset_bytes: _Optional[int] = ..., max_bytes: _Optional[int] = ..., allow_binary: _Optional[bool] = ...) -> None: ...
 
 class ReadSkillFileResponseV1(_message.Message):
     __slots__ = ("path", "manifest_sha256", "file_sha256", "content_type", "is_text", "total_size_bytes", "offset_bytes", "content", "eof", "truncated")
@@ -252,13 +298,45 @@ class ReadSkillFileResponseV1(_message.Message):
     truncated: bool
     def __init__(self, path: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., file_sha256: _Optional[str] = ..., content_type: _Optional[str] = ..., is_text: _Optional[bool] = ..., total_size_bytes: _Optional[int] = ..., offset_bytes: _Optional[int] = ..., content: _Optional[bytes] = ..., eof: _Optional[bool] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
+class SearchSkillsRequestV1(_message.Message):
+    __slots__ = ("project_id", "query")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    project_id: str
+    query: str
+    def __init__(self, project_id: _Optional[str] = ..., query: _Optional[str] = ...) -> None: ...
+
+class SkillSearchEntryV1(_message.Message):
+    __slots__ = ("skill_id", "skill_version_id", "name", "description", "argument_hint")
+    SKILL_ID_FIELD_NUMBER: _ClassVar[int]
+    SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENT_HINT_FIELD_NUMBER: _ClassVar[int]
+    skill_id: str
+    skill_version_id: str
+    name: str
+    description: str
+    argument_hint: str
+    def __init__(self, skill_id: _Optional[str] = ..., skill_version_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., argument_hint: _Optional[str] = ...) -> None: ...
+
+class SearchSkillsResponseV1(_message.Message):
+    __slots__ = ("skills", "total_matching", "capped")
+    SKILLS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_MATCHING_FIELD_NUMBER: _ClassVar[int]
+    CAPPED_FIELD_NUMBER: _ClassVar[int]
+    skills: _containers.RepeatedCompositeFieldContainer[SkillSearchEntryV1]
+    total_matching: int
+    capped: bool
+    def __init__(self, skills: _Optional[_Iterable[_Union[SkillSearchEntryV1, _Mapping]]] = ..., total_matching: _Optional[int] = ..., capped: _Optional[bool] = ...) -> None: ...
+
 class ProviderToolListRequestV1(_message.Message):
     __slots__ = ("project_id", "toolkit_id")
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     toolkit_id: str
-    def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., toolkit_id: _Optional[str] = ...) -> None: ...
 
 class ProviderToolV1(_message.Message):
     __slots__ = ("name", "description", "input_schema_json", "read_only")
@@ -287,12 +365,12 @@ class ProviderToolInvokeRequestV1(_message.Message):
     TOOL_NAME_FIELD_NUMBER: _ClassVar[int]
     TOOL_PARAMS_JSON_FIELD_NUMBER: _ClassVar[int]
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     toolkit_id: str
     tool_name: str
     tool_params_json: bytes
     request_id: str
-    def __init__(self, project_id: _Optional[int] = ..., toolkit_id: _Optional[str] = ..., tool_name: _Optional[str] = ..., tool_params_json: _Optional[bytes] = ..., request_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., toolkit_id: _Optional[str] = ..., tool_name: _Optional[str] = ..., tool_params_json: _Optional[bytes] = ..., request_id: _Optional[str] = ...) -> None: ...
 
 class ProviderToolResultV1(_message.Message):
     __slots__ = ("ok", "result", "truncated", "toolkit_id", "toolkit_type", "invocation_id")

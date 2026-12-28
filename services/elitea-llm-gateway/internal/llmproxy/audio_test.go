@@ -36,7 +36,7 @@ func postAudioJSON(t *testing.T, h http.Handler, path, body string) *httptest.Re
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -67,7 +67,7 @@ func postAudioFile(t *testing.T, h http.Handler, path string, fields map[string]
 	}
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(buf.Bytes()))
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec

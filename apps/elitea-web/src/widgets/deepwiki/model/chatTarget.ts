@@ -8,7 +8,7 @@ import { chatPinsFor, type ToolkitSettings, type WikiManifest } from '@/entities
 import type { WikiTree } from '@/features/wiki-browser';
 
 import type { WikiChatTarget } from '../api/wikiChatApi';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** The provider's toolkit name — the SPI addresses it lowercased. */
 const WIKI_TOOLKIT_NAME = 'wikis';
@@ -26,8 +26,8 @@ export function chatTargetFor(
 ): WikiChatTarget | null {
   if (toolkitId === undefined || settings === undefined) return null;
   return {
-    projectId: wireId(projectId),
-    toolkitId: wireId(toolkitId),
+    projectId: projectId,
+    toolkitId: toolkitId,
     toolkitName: WIKI_TOOLKIT_NAME,
     toolkitType: WIKI_TOOLKIT_NAME,
     settings,

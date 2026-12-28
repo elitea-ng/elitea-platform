@@ -1,0 +1,80 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The ingress rules the upgrade pods need on the stores, as hooks.
+
+  The NetworkPolicies of NATS and Qdrant are ordinary release objects. On the
+  FIRST upgrade from an older chart the cluster holds the OLD ones, which do
+  not name elitea-upgrade (the old migrate Job was elitea-main-migrate), and the
+  new ones are applied after the pre-upgrade hook. Step A1 of the job connects
+  to NATS with both identities and the vector sidecar dials Qdrant, so without
+  these two the first upgrade would stop in A1 on a cluster whose CNI enforces
+  policy, and no later try could fix it.
+
+  Policies add up, so these are separate objects and no existing policy is
+  edited. They are hooks at weight -10 (Argo CD: PreSync, wave -10), with the
+  ServiceAccount and the Role. They are kept, like those: the next run replaces
+  them (before-hook-creation).
+*/ -}}
+{{- $hook := include "elitea.upgrade.hookAnnotations" (dict "helm" "pre-install,pre-upgrade" "weight" "-10" "policy" "before-hook-creation" "argo" "PreSync" "argoPolicy" "BeforeHookCreation") }}
+{{- if and .Values.nats.enabled .Values.nats.networkPolicy.enabled }}
+{{- $ns := include "elitea-nats.namespace" . }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") }}-nats
+  namespace: {{ $ns }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- $hook | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "elitea-nats.serverSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 4222
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "elitea.upgrade.appName" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+---
+{{- end }}
+{{- if and .Values.vector.enabled .Values.networkPolicies.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade") }}-qdrant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- $hook | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "elitea-vector.qdrantSelectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 6334
+          protocol: TCP
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "elitea.upgrade.appName" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: upgrade
+{{- end }}
+{{- end }}

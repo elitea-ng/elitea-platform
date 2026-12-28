@@ -7,7 +7,7 @@ package api
 // ROOT router, beside — not inside — the r.Group that applies NoStore,
 // Maintenance, the ADR-0025 minimum client version and Audit. The routes carry their
 // own Auth, so nothing looked wrong: they authenticated, they authorized, they
-// answered. They also answered GET /api/v2/projects/project/default/1 and the
+// answered. They also answered GET /api/v2/projects/project/default and the
 // notification list without `Cache-Control: no-store`, served a native client
 // below min_client_version instead of answering 426, and stayed open to every
 // caller during a maintenance window; the configuration writes among them
@@ -82,7 +82,7 @@ const gateNativeClient = "ai.elitea.ios"
 type gateValidator struct{}
 
 func (gateValidator) ValidateToken(_ context.Context, token string) (auth.User, error) {
-	user := auth.User{ID: "7", UserID: "7", TokenID: "70", Email: "gates@example.test", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", Email: "gates@example.test", AuthType: "token"}
 	if strings.HasPrefix(token, "native-") {
 		user.NativeClientID = gateNativeClient
 	}
@@ -114,6 +114,7 @@ var outsideTheGroupByDesign = []struct{ prefix, reason string }{
 	{SharedChatUnlockPath, "share-by-link unlock, anonymous for the same reason."},
 	{"/api/v2/microsoft_login:callback", "Entra's redirect (ADR-0057 decision 6): on desktop and mobile it runs in the system browser, which holds no session, and on web in a popup that may belong to a victim. It attaches nothing to anyone; only the starter can redeem the handoff it parks, over the gated routes."},
 	{"/api/v2/pipeline_trigger/", "the inbound pipeline trigger; its only credential is the per-pipeline secret, so there is no principal to gate."},
+	{"/api/v2/hooks/", "the inbound webhook (ADR-0069); its only credential is the secret of the webhook, so there is no principal to gate."},
 	{"/api/v2/telemetry/csp", "a browser's content security policy report (ADR-0058 E9.9a): the browser posts it with no credential and no client version header, so neither gate can judge it. It answers 204 with no body and no-store whatever it receives, so it serves nothing; during a maintenance window it keeps recording, as the branding bootstrap keeps serving, because a report reads and changes no tenant data."},
 }
 
@@ -418,7 +419,7 @@ func TestEveryAPIRouteIsSubjectToTheClientVersionGate(t *testing.T) {
 // same version is not judged, as on every other route.
 func TestTheMCPServerIsSubjectToTheClientVersionGate(t *testing.T) {
 	router := NewRouter(gatesRouterConfig(t))
-	for _, path := range []string{"/app/1/mcp", "/app/1/mcp/chat"} {
+	for _, path := range []string{"/app/00000000-0000-0000-0000-000000000001/mcp", "/app/00000000-0000-0000-0000-000000000001/mcp/chat"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			call := func(bearer, version string) int {
 				request := httptest.NewRequest(method, path, strings.NewReader("{}"))

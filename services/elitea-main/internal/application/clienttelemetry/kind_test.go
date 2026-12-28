@@ -27,7 +27,7 @@ func TestKindOfCallerFollowsTheCredential(t *testing.T) {
 		"personal token":       {auth.User{CredentialKind: auth.CredentialKindToken}, "", false},
 		"run token":            {auth.User{CredentialKind: auth.CredentialKindRun}, "", false},
 		"system token":         {auth.User{CredentialKind: auth.CredentialKindSystem}, "", false},
-		"hand-built principal": {auth.User{UserID: "1"}, "", false},
+		"hand-built principal": {auth.User{UserID: "00000000-0000-0000-0000-000000000001"}, "", false},
 		// A browser session whose platform field somehow says ios is still
 		// web: only a native credential reads the platform.
 		"session ignores platform": {auth.User{CredentialKind: auth.CredentialKindSession, NativePlatform: "ios"}, KindWeb, true},
@@ -45,7 +45,7 @@ func TestKindOfCallerFollowsTheCredential(t *testing.T) {
 // with no kind at all.
 func TestKindOfCallerIgnoresAClientSuppliedKind(t *testing.T) {
 	var user auth.User
-	claimed := `{"id":"1","user_id":"1","CredentialKind":"session","credential_kind":"native",` +
+	claimed := `{"id":"1","user_id":"00000000-0000-0000-0000-000000000001","CredentialKind":"session","credential_kind":"native",` +
 		`"NativePlatform":"ios","native_platform":"macos","kind":"desktop","client_kind":"desktop"}`
 	if err := json.Unmarshal([]byte(claimed), &user); err != nil {
 		t.Fatal(err)
@@ -94,12 +94,12 @@ func TestEntryForCallerFailsClosedForANativeSessionOfNoKind(t *testing.T) {
 		want          string
 	}{
 		"signed out":     {auth.User{}, false, platformconfig.TelemetryDefaultOn},
-		"browser":        {auth.User{UserID: "1", CredentialKind: auth.CredentialKindSession}, true, platformconfig.TelemetryDefaultOn},
-		"personal token": {auth.User{UserID: "1", CredentialKind: auth.CredentialKindToken}, true, platformconfig.TelemetryDefaultOn},
-		"desktop":        {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "linux"}, true, platformconfig.TelemetryRequired},
-		"mobile":         {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "ios"}, true, platformconfig.TelemetryDefaultOff},
-		"native other":   {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, true, platformconfig.TelemetryForbidden},
-		"native none":    {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative}, true, platformconfig.TelemetryForbidden},
+		"browser":        {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindSession}, true, platformconfig.TelemetryDefaultOn},
+		"personal token": {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindToken}, true, platformconfig.TelemetryDefaultOn},
+		"desktop":        {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindNative, NativePlatform: "linux"}, true, platformconfig.TelemetryRequired},
+		"mobile":         {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindNative, NativePlatform: "ios"}, true, platformconfig.TelemetryDefaultOff},
+		"native other":   {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, true, platformconfig.TelemetryForbidden},
+		"native none":    {auth.User{UserID: "00000000-0000-0000-0000-000000000001", CredentialKind: auth.CredentialKindNative}, true, platformconfig.TelemetryForbidden},
 	} {
 		got := EntryForCaller(policy, test.user, test.authenticated)
 		if got.Policy != test.want || got.Level != platformconfig.TelemetryLevelErrorsAndPerformance {

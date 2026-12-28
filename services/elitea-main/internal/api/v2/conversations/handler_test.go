@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -32,7 +33,7 @@ type mockRepo struct {
 	deleteFn                  func(ctx context.Context, projectID, conversationID string) error
 	listMessagesFn            func(ctx context.Context, projectID, conversationID string, query conversations.MessagesQuery) (conversations.MessagesListResponse, error)
 	addParticipantFn          func(ctx context.Context, projectID, conversationID string, body map[string]any) error
-	addParticipantsFn         func(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error)
+	addParticipantsFn         func(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error)
 	removeParticipantFn       func(ctx context.Context, projectID, conversationID, participantID string) error
 	updateEntitySettingsFn    func(ctx context.Context, projectID, conversationID, participantID string, settings map[string]any) error
 	batchUpdateEntitySettings func(ctx context.Context, projectID, conversationID string, settings []map[string]any) error
@@ -113,16 +114,16 @@ func (m *mockRepo) AddParticipant(ctx context.Context, projectID, conversationID
 	return m.addParticipantFn(ctx, projectID, conversationID, body)
 }
 
-func (m *mockRepo) AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error) {
+func (m *mockRepo) AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
 	if m.addParticipantsFn != nil {
 		return m.addParticipantsFn(ctx, projectID, conversationID, bodies)
 	}
-	ids := make([]int, 0, len(bodies))
+	ids := make([]objectids.ParticipantID, 0, len(bodies))
 	for index, body := range bodies {
 		if err := m.AddParticipant(ctx, projectID, conversationID, body); err != nil {
 			return nil, err
 		}
-		ids = append(ids, index+1)
+		ids = append(ids, objectids.ParticipantIDFromTestNumber(uint64(index+1)))
 	}
 	return ids, nil
 }
@@ -268,7 +269,7 @@ func newRouter(h *conversations.Handler) chi.Router {
 		r.Get("/", h.List)
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := auth.UserFromContext(r.Context()); !ok {
-				r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"}))
+				r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}))
 			}
 			h.Create(w, r)
 		})
@@ -847,7 +848,7 @@ func TestAddParticipant_Success(t *testing.T) {
 	router := newRouter(h)
 
 	// Handler expects a JSON array of participant objects.
-	body, _ := json.Marshal([]map[string]any{{"entity_name": "user", "entity_meta": map[string]any{"id": 1}}})
+	body, _ := json.Marshal([]map[string]any{{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000001"}}})
 	req := httptest.NewRequest(http.MethodPost, "/projects/proj-1/conversations/conv-1/participants", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -1206,7 +1207,7 @@ func TestUpdateCanvas_Success(t *testing.T) {
 	repo := &mockRepo{
 		updateCanvasFn: func(_ context.Context, _, _ string, _ map[string]any) error { return nil },
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID, "canvas_content": "print(2)"}, nil
+			return map[string]any{"id": canvasID, "canvas_content": "print(2)"}, nil
 		},
 	}
 	h := conversations.NewHandler(repo)
@@ -1272,7 +1273,7 @@ func TestCanvasWritesUseTheParticipantRuleAndReadsTheReadRule(t *testing.T) {
 			return nil
 		},
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID}, nil
+			return map[string]any{"id": canvasID}, nil
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
@@ -1310,7 +1311,7 @@ func TestUpdateCanvasRefusesOversizedContentWithASafeMessage(t *testing.T) {
 			return nil
 		},
 		getCanvasFn: func(_ context.Context, _, canvasID string) (map[string]any, error) {
-			return map[string]any{"uuid": canvasID}, nil
+			return map[string]any{"id": canvasID}, nil
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
@@ -1718,7 +1719,7 @@ func TestContextStrategy_FallsBackToTheCallersUserDefaults(t *testing.T) {
 	router := newRouter(h)
 
 	req := httptest.NewRequest(http.MethodGet, "/projects/proj-1/conversations/conv-1/context-strategy", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -1740,7 +1741,7 @@ func TestContextStrategy_ConversationBeatsUserDefaults(t *testing.T) {
 	router := newRouter(h)
 
 	req := httptest.NewRequest(http.MethodGet, "/projects/proj-1/conversations/conv-1/context-strategy", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -1811,7 +1812,7 @@ type stubUserDefaults struct {
 	defaults contextsettings.UserDefaults
 }
 
-func (s stubUserDefaults) ContextDefaults(_ context.Context, _ int64) (contextsettings.UserDefaults, error) {
+func (s stubUserDefaults) ContextDefaults(_ context.Context, _ objectids.UserID) (contextsettings.UserDefaults, error) {
 	return s.defaults, nil
 }
 
@@ -2037,22 +2038,22 @@ func (m *mockRepo) AuthorizeChatWrite(ctx context.Context, projectID, resourceKi
 // whole conversation (F5).
 func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 	repo := &mockRepo{
-		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]int, error) {
+		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
 			if len(bodies) != 3 {
 				t.Fatalf("repository got %d bodies, want 3", len(bodies))
 			}
-			return []int{30, 20, 30}, nil
+			return []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(30), objectids.ParticipantIDFromTestNumber(20), objectids.ParticipantIDFromTestNumber(30)}, nil
 		},
 		listParticipantsFn: func(_ context.Context, _, _ string) ([]conversations.Participant, error) {
 			return []conversations.Participant{
-				{ID: 10, EntityName: "user", EntityMeta: map[string]any{"id": 1}},
-				{ID: 20, EntityName: "user", EntityMeta: map[string]any{"id": 2}},
-				{ID: 30, EntityName: "user", EntityMeta: map[string]any{"id": 3}},
+				{ID: objectids.ParticipantIDFromTestNumber(10), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000001"}},
+				{ID: objectids.ParticipantIDFromTestNumber(20), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000002"}},
+				{ID: objectids.ParticipantIDFromTestNumber(30), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000003"}},
 			}, nil
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
-	body := `[{"entity_name":"user","entity_meta":{"id":3}},{"entity_name":"user","entity_meta":{"id":2}},{"entity_name":"user","entity_meta":{"id":3}}]`
+	body := `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000002"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`
 	req := httptest.NewRequest(http.MethodPost, "/projects/proj-1/conversations/conv-1/participants", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -2064,7 +2065,7 @@ func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode %s: %v", w.Body.String(), err)
 	}
-	if len(got) != 2 || got[0].ID != 30 || got[1].ID != 20 {
+	if len(got) != 2 || got[0].ID != objectids.ParticipantIDFromTestNumber(30) || got[1].ID != objectids.ParticipantIDFromTestNumber(20) {
 		t.Fatalf("answer = %+v, want participants 30 then 20 only", got)
 	}
 }
@@ -2113,7 +2114,7 @@ func TestUpdate_ValidatesTheName(t *testing.T) {
 				},
 			}
 			router := newRouter(conversations.NewHandler(repo))
-			req := httptest.NewRequest(http.MethodPut, "/projects/1/conversations/5", strings.NewReader(tc.body))
+			req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/conversations/5", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
@@ -2165,7 +2166,7 @@ func TestUpdate_EchoedStoredNameIsNotValidated(t *testing.T) {
 			}
 			router := newRouter(conversations.NewHandler(repo))
 			body, _ := json.Marshal(map[string]any{"name": storedName, "is_private": false})
-			req := httptest.NewRequest(http.MethodPut, "/projects/7/conversations/5", bytes.NewReader(body))
+			req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000007/conversations/5", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
@@ -2196,7 +2197,7 @@ func TestUpdate_EchoedStoredNameIsNotValidated(t *testing.T) {
 		},
 	}
 	router := newRouter(conversations.NewHandler(repo))
-	req := httptest.NewRequest(http.MethodPut, "/projects/7/conversations/5", strings.NewReader(`{"name": "a\nc"}`))
+	req := httptest.NewRequest(http.MethodPut, "/projects/00000000-0000-0000-0000-000000000007/conversations/5", strings.NewReader(`{"name": "a\nc"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)

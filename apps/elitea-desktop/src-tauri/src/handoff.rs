@@ -44,6 +44,7 @@
 //!   [`take_back_mode`] picks apply or a worktree, and a native notice says
 //!   which.
 
+use elitea_object_ids::{MessageId, ProjectId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,7 +61,6 @@ use elitea_local_tools::handoff::snapshot::{self, SendConfig, Snapshot, Source};
 use elitea_local_tools::handoff::{SendRecord, check_conversation};
 use elitea_local_tools::policy::LocalWorkPolicy;
 use elitea_local_tools::sandbox::SandboxConfig;
-use elitea_object_ids::ProjectId;
 use elitea_workspace_store::StoreError;
 use elitea_workspace_store::bundle::Limits;
 use elitea_workspace_store::refs::{self as store_refs, Allowlist, Writer};
@@ -232,7 +232,7 @@ struct RestRecord {
     /// `C'_k`: the take-back's replayed commit of turn `k`.
     replayed: String,
     /// The message groups the take-back left out of the agent's seed.
-    skipped_groups: Vec<i64>,
+    skipped_groups: Vec<MessageId>,
 }
 
 /// The server keeps the remaining turns of a partial take-back.
@@ -243,6 +243,15 @@ fn rest_pending(state: &Value) -> bool {
 /// The number in a release body (`turns_not_taken`).
 fn turns_not_taken_of(release: Option<&Value>) -> u64 {
     release.map_or(0, |body| u64_of(body, "turns_not_taken"))
+}
+
+/// Whether a stored record's `project_id` is there but is not a GUID (an id from before
+/// contract 2.0).
+fn names_an_old_project(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(bytes)
+        .ok()
+        .and_then(|record| record.get("project_id").cloned())
+        .is_some_and(|project| ProjectId::from_value(&project).is_none())
 }
 
 /// The records, one owner-only JSON file per thread.
@@ -262,9 +271,20 @@ impl Records {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match std::fs::read(self.path(uuid)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|_| HandoffError::new("storage", "the handoff record is unreadable")),
+            Ok(bytes) => match serde_json::from_slice::<ThreadRecord>(&bytes) {
+                Ok(record) => Ok(Some(record)),
+                // A record of an older version of the app holds its project as a number
+                // (ADR-0068): it cannot name the project any more, so it is dropped, as if the
+                // thread had never been sent from here.
+                Err(_) if names_an_old_project(&bytes) => {
+                    let _ = std::fs::remove_file(self.path(uuid));
+                    Ok(None)
+                }
+                Err(_) => Err(HandoffError::new(
+                    "storage",
+                    "the handoff record is unreadable",
+                )),
+            },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(HandoffError::new(
                 "storage",
@@ -814,7 +834,7 @@ impl HandoffHost {
         Ok(RestStore::new(
             client,
             &bearer.origin,
-            project_id.as_i64(),
+            project_id,
             uuid,
             Arc::new(Tokens(self.deps.credentials.clone())),
         )
@@ -2486,7 +2506,7 @@ impl HandoffHost {
         record: &ThreadRecord,
         chain: &[String],
         up_to_turn: usize,
-    ) -> Vec<i64> {
+    ) -> Vec<MessageId> {
         let path = format!(
             "/api/v2/elitea_core/conversation/prompt_lib/{}/{}?messages_limit=1000&sort_order=asc",
             record.project_id, record.conversation_uuid
@@ -2503,9 +2523,9 @@ impl HandoffHost {
         };
         let groups = message_groups(&detail);
         let bound = taken_bound(&groups, chain, up_to_turn);
-        let later: Vec<i64> = groups[bound..]
+        let later: Vec<MessageId> = groups[bound..]
             .iter()
-            .filter_map(|group| group.get("id").and_then(Value::as_i64))
+            .filter_map(|group| MessageId::from_field(group, "id"))
             .collect();
         if !later.is_empty() {
             self.deps
@@ -3371,9 +3391,9 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
         0 => 0,
         k => taken_bound(&groups, &chain, k),
     };
-    let by_id: BTreeMap<i64, &Value> = groups
+    let by_id: BTreeMap<MessageId, &Value> = groups
         .iter()
-        .filter_map(|group| Some((group.get("id")?.as_i64()?, *group)))
+        .filter_map(|group| Some((MessageId::from_field(group, "id")?, *group)))
         .collect();
     let mut out = Vec::new();
     for (index, group) in groups.iter().enumerate().take(bound).skip(start) {
@@ -3388,17 +3408,15 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
         if epoch < from || epoch > to {
             continue;
         }
-        let question = group
-            .get("reply_to_id")
-            .and_then(Value::as_i64)
+        let question = MessageId::from_field(group, "reply_to_id")
             .and_then(|id| by_id.get(&id).copied())
             .or_else(|| index.checked_sub(1).and_then(|i| groups.get(i).copied()));
-        let answer_uuid = group
-            .get("uuid")
+        let answer_id = group
+            .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        if answer_uuid.is_empty() {
+        if answer_id.is_empty() {
             continue;
         }
         let changes = meta
@@ -3417,7 +3435,7 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
             .collect();
         let finished = parse_time(group.get("created_at")).unwrap_or_default();
         out.push(ImportedTurn {
-            turn_id: format!("cloud:{answer_uuid}"),
+            turn_id: format!("cloud:{answer_id}"),
             prompt: question.map(group_text).unwrap_or_default(),
             answer: group_text(group),
             is_error: meta
@@ -3429,10 +3447,10 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
                 .unwrap_or(finished),
             finished_at: finished,
             message_ids: question
-                .and_then(|q| q.get("uuid").and_then(Value::as_str))
+                .and_then(|q| q.get("id").and_then(Value::as_str))
                 .map(str::to_owned)
                 .into_iter()
-                .chain([answer_uuid])
+                .chain([answer_id])
                 .collect(),
             changes,
         });

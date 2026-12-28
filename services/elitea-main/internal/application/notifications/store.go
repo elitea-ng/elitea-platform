@@ -15,13 +15,12 @@ var ErrNotificationNotFound = errors.New("notification not found")
 // Notification preserves the current centry.notifications data contract. It is
 // intentionally generic: producers may use any event type and metadata shape.
 type Notification struct {
-	ID     int32
-	UUID   string
+	ID     objectids.NotificationID
 	IsSeen bool
 	// ProjectID is nil for a platform notification that no project owns
 	// (shared 0316, issue 2485).
 	ProjectID *objectids.ProjectID
-	UserID    int32
+	UserID    objectids.UserID
 	Meta      json.RawMessage
 	EventType string
 	CreatedAt time.Time
@@ -41,13 +40,13 @@ type ListFilter struct {
 // Store is user-scoped for every operation. The project in the HTTP route is
 // authorization context; current notification ownership is global per user.
 type Store interface {
-	Count(context.Context, int64, ListFilter) (int64, error)
-	List(context.Context, int64, ListFilter) ([]Notification, error)
-	Get(context.Context, int64, int64) (Notification, error)
-	MarkSeen(context.Context, int64, int64) (Notification, error)
-	Delete(context.Context, int64, int64) error
-	BulkSetSeen(context.Context, int64, []int64, bool, bool) (int64, error)
-	BulkDelete(context.Context, int64, []int64) (int64, error)
+	Count(context.Context, objectids.UserID, ListFilter) (int64, error)
+	List(context.Context, objectids.UserID, ListFilter) ([]Notification, error)
+	Get(context.Context, objectids.UserID, objectids.NotificationID) (Notification, error)
+	MarkSeen(context.Context, objectids.UserID, objectids.NotificationID) (Notification, error)
+	Delete(context.Context, objectids.UserID, objectids.NotificationID) error
+	BulkSetSeen(context.Context, objectids.UserID, []objectids.NotificationID, bool, bool) (int64, error)
+	BulkDelete(context.Context, objectids.UserID, []objectids.NotificationID) (int64, error)
 }
 
 // Changes is one page of the caller's notification delta (`changes_since`,
@@ -63,5 +62,5 @@ type Changes struct {
 // ChangesStore is the optional delta half of a Store. Optional so test
 // doubles of Store keep compiling; the production repository implements it.
 type ChangesStore interface {
-	ListChanges(ctx context.Context, userID int64, changesSince string, limit int) (Changes, error)
+	ListChanges(ctx context.Context, userID objectids.UserID, changesSince string, limit int) (Changes, error)
 }

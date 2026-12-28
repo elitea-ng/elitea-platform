@@ -3,6 +3,8 @@ package steprunner
 import (
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The limiter's bounds. A key holds at most the limit's worth of call times
@@ -30,7 +32,7 @@ type ReadLimiter struct {
 }
 
 type limiterKey struct {
-	person int64
+	person objectids.UserID
 	client string
 }
 
@@ -48,7 +50,7 @@ func NewReadLimiter(window time.Duration, now func() time.Time) *ReadLimiter {
 
 // Allow counts one call of the person through the client, or says when the
 // next call is admitted. A limit of zero or less admits nothing.
-func (l *ReadLimiter) Allow(person int64, client string, limit int) (retryAfter time.Duration, ok bool) {
+func (l *ReadLimiter) Allow(person objectids.UserID, client string, limit int) (retryAfter time.Duration, ok bool) {
 	if l == nil || limit <= 0 {
 		return l.windowOrZero(), false
 	}
@@ -84,7 +86,7 @@ func (l *ReadLimiter) Allow(person int64, client string, limit int) (retryAfter 
 // signals now: once per minute per person and client, so a looping agent
 // cannot flood the signal ledger. Every refused call still answers, and still
 // leaves its audit row.
-func (l *ReadLimiter) NoticeDue(person int64, client string) bool {
+func (l *ReadLimiter) NoticeDue(person objectids.UserID, client string) bool {
 	if l == nil {
 		return true
 	}

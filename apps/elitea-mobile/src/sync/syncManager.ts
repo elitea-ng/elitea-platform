@@ -6,7 +6,6 @@ import {
   dirtyConversations,
   dropProject,
   localWorkScope,
-  messageGroupId,
   messagesScope,
   notificationsScope,
   upsertConversationRow,
@@ -93,7 +92,7 @@ function messagesSpec(client: ApiClient, projectId: ObjectId, conversationId: Ob
         await tx.run('DELETE FROM messages WHERE project_id = ? AND conversation_id = ? AND id = ?', [projectId, conversationId, id]);
       }
       for (const row of page.rows) {
-        if (messageGroupId(row) !== null) await upsertMessageRow(tx, projectId, conversationId, row, gen);
+        await upsertMessageRow(tx, projectId, conversationId, row, gen);
       }
     },
     sweep: async (tx, gen) => {

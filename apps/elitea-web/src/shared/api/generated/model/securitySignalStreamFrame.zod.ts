@@ -46,7 +46,7 @@ export const SecuritySignalStreamFrame = zod
   .object({
     signal_id: zod.uuid().describe("The signal's event id."),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The owning project; null for the platform partition."),
     type: zod.string().describe("The signal type."),

@@ -721,7 +721,7 @@ pub(crate) async fn search_dense(
         Err(error) if error.unavailable => {
             tracing::warn!(
                 wiki = key.wiki_id(),
-                project = key.project_id(),
+                project = %key.project_id(),
                 %error,
                 "elitea-vector is unavailable; answering with the lexical search only"
             );
@@ -732,7 +732,7 @@ pub(crate) async fn search_dense(
     if !still_active(pool, key, &active.generation).await? {
         tracing::info!(
             wiki = key.wiki_id(),
-            project = key.project_id(),
+            project = %key.project_id(),
             generation = %active.generation,
             "the wiki was republished during the search; searching again"
         );

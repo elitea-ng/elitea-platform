@@ -1,5 +1,5 @@
 // global_provider_models.go serves POST
-// /api/v2/admin/gateway/providers/{configID}/models: the model ids a SAVED
+// /api/v2/console/gateway/providers/{configID}/models: the model ids a SAVED
 // platform credential can see at its provider.
 //
 // # Why this route exists
@@ -11,7 +11,7 @@
 //
 // The write half is NOT here, deliberately. This route answers with names; the
 // admin panel then creates each adopted model through the existing platform
-// model surface (`POST /admin/gateway/platform_models`, global_models.go),
+// model surface (`POST /console/gateway/platform_models`, global_models.go),
 // which is the one place that derives a model's `section`, validates its
 // credential link against the platform's own providers, and runs provider
 // admission for `status_ok`. A bulk writer here would be a second author of
@@ -48,7 +48,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -62,7 +61,7 @@ import (
 // the route. It never fabricates an empty catalogue.
 const providerModelListingUnavailableMessage = "Reading a provider's models is not available right now."
 
-// ListGlobalProviderModels serves POST /admin/gateway/providers/{configID}/models.
+// ListGlobalProviderModels serves POST /console/gateway/providers/{configID}/models.
 //
 // The answer is `{"models":[…],"total":n,"truncated":bool,"type":"open_ai"}`
 // on HTTP 200, and `{"error":"…"}` on every failure — the shape the three CRUD
@@ -105,7 +104,7 @@ func (h *Handler) ListGlobalProviderModels(w http.ResponseWriter, r *http.Reques
 // database standing in the way.
 func (h *Handler) writeStoredProviderModels(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -271,13 +270,13 @@ func (h *Handler) providerModelLister() ProviderModelLister {
 // refused rather than narrowed. That is stored_check.go's rule, applied here
 // to the same resolver.
 func storedResolutionFor(projectID string, row storedConfigurationRow) (StoredConfigurationResolution, bool) {
-	owner, err := objectids.ParseProjectID(projectID)
-	if err != nil || owner <= 0 || owner > math.MaxInt32 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return StoredConfigurationResolution{}, false
 	}
 	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data}
-	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
-		author := int32(*row.authorID)
+	if row.authorID != nil && row.authorID.Valid() {
+		author := *row.authorID
 		resolution.AuthorID = &author
 	}
 	return resolution, true

@@ -54,7 +54,7 @@ import type {
   EvalRunStartRequest,
   EvalScorecard,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The reference's own page size for a dataset's cases
@@ -80,7 +80,7 @@ function body<T>(envelope: unknown): T {
 }
 
 export async function fetchEvalDatasets(projectId: string, agentId?: AgentId): Promise<EvalDataset[]> {
-  const envelope = await listEvalDatasets(projectId, agentId === undefined ? undefined : { agent_id: wireId(agentId) });
+  const envelope = await listEvalDatasets(projectId, agentId === undefined ? undefined : { agent_id: agentId });
   // `.rows` and not `?? []`: the server always sends the key, and a silent
   // empty array here would turn a shape change into a blank page with nothing
   // in the console.
@@ -163,7 +163,7 @@ export async function removeCase(projectId: string, datasetId: string, caseId: s
 export async function fetchEvalRuns(projectId: string, agentId?: AgentId): Promise<EvalRun[]> {
   const envelope = await listEvalRuns(
     projectId,
-    agentId === undefined ? undefined : { application_id: wireId(agentId) },
+    agentId === undefined ? undefined : { application_id: agentId },
   );
   return body<{ readonly rows: EvalRun[] }>(envelope).rows;
 }

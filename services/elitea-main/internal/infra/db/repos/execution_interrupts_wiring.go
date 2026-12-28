@@ -76,11 +76,11 @@ func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID ob
 	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}
@@ -228,7 +228,7 @@ const LiveFanoutWakeAdmittedEventType = "agent_fanout_wake_admitted"
 // with more readers gets no live copy (the durable replay copy remains).
 const maxLiveAudience = 256
 
-// conversationReadersSQL selects, as a bigint[] in id order, the users who
+// conversationReadersSQL selects, as a uuid[] in id order, the users who
 // may read the conversation whose uuid text is in streamExpression: its
 // author and its user participants. At most maxLiveAudience+1 ids, so an
 // oversized audience is detectable without an unbounded read. A stream id
@@ -238,19 +238,19 @@ func conversationReadersSQL(streamExpression string) string {
   SELECT array_agg(readers.user_id ORDER BY readers.user_id) FROM (
     SELECT DISTINCT reader.user_id FROM chat_conversations conversation
     CROSS JOIN LATERAL (
-      SELECT conversation.author_id::bigint AS user_id
+      SELECT conversation.author_id AS user_id
       UNION
-      SELECT (participant.entity_meta ->> 'id')::bigint
+      SELECT (participant.entity_meta ->> 'id')::uuid
       FROM chat_participant_mapping mapping
       JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
-      WHERE mapping.conversation_id = conversation.id AND participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,17}$'
+      WHERE mapping.conversation_id = conversation.id AND participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     ) reader
-    WHERE conversation.uuid = CASE WHEN ` + streamExpression + ` ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    WHERE conversation.id = CASE WHEN ` + streamExpression + ` ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                     THEN (` + streamExpression + `)::uuid END
-      AND reader.user_id > 0
+      AND reader.user_id <> '00000000-0000-0000-0000-000000000000'::uuid
     ORDER BY reader.user_id
     LIMIT ` + strconv.Itoa(maxLiveAudience+1) + `
-  ) readers), '{}'::bigint[])`
+  ) readers), '{}'::uuid[])`
 }
 
 // liveEventData is the project-plane payload of agent_hitl_resolved: the
@@ -281,12 +281,12 @@ type resolvedNotice struct {
 	executionID    string
 	cursor         int64
 	conversationID string
-	audience       []int64
+	audience       []objectids.UserID
 	live           []liveEvent
 }
 
 func (n resolvedNotice) valid() bool {
-	return n.projectID > 0 && n.executionID != "" && n.cursor > 0
+	return n.projectID.Valid() && n.executionID != "" && n.cursor > 0
 }
 
 // InterruptReplayNotifier wakes live replay streams of one execution (the
@@ -326,9 +326,9 @@ func (s *ExecutionInterruptSignals) resolved(ctx context.Context, notices ...res
 	}
 	for _, notice := range notices {
 		if s.Replay != nil && notice.valid() {
-			s.Replay.Notify(strconv.FormatInt(notice.projectID.Int64(), 10), notice.executionID, uint64(notice.cursor))
+			s.Replay.Notify(notice.projectID.String(), notice.executionID, uint64(notice.cursor))
 		}
-		if s.Live == nil || len(notice.live) == 0 || notice.projectID <= 0 {
+		if s.Live == nil || len(notice.live) == 0 || !notice.projectID.Valid() {
 			continue
 		}
 		if len(notice.audience) == 0 || len(notice.audience) > maxLiveAudience {
@@ -417,7 +417,7 @@ func (r *ExecutionInterruptRepository) SettleParkedResponse(ctx context.Context,
 }
 
 func settleParkedResponse(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
-	if tx == nil || projectID <= 0 || !domain.ValidResponseMessageID(rootResponseID) || !domain.ValidExecutionID(executionID) ||
+	if tx == nil || !projectID.Valid() || !domain.ValidResponseMessageID(rootResponseID) || !domain.ValidExecutionID(executionID) ||
 		generation <= 0 || decisionRevisionSeen < 0 {
 		return ParkSettlement{}, domain.ErrInvalidRaise
 	}

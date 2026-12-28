@@ -113,7 +113,7 @@ describe('useCreateChatReset', () => {
 
   it('leaves a conversation path and lands on bare /chat', async () => {
     const onReset = vi.fn();
-    const { Wrapper, router } = makeWrapper('/chat/42?create=1');
+    const { Wrapper, router } = makeWrapper('/chat/00000042-0000-4000-8001-000000000000?create=1');
 
     renderHook(() => useCreateChatReset(onReset), { wrapper: Wrapper });
 

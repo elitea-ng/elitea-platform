@@ -134,8 +134,8 @@ const (
 // ($3), with occurred_at in [$1, $2], with how many users and projects they
 // name and their time range.
 const reconcileRefusalGroupsSQL = `
-SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
-       count(DISTINCT COALESCE(r.project_id, 0))::bigint, min(r.occurred_at), max(r.occurred_at)
+SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint,
+       count(DISTINCT COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid))::bigint, min(r.occurred_at), max(r.occurred_at)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
    AND r.occurred_at >= $1 AND r.occurred_at <= $2
@@ -217,10 +217,10 @@ func applyRefusalGroups(rows []reconcileRow, groups map[string]refusalGroup) {
 	for n := range rows {
 		g := groups[rows[n].eventID]
 		if g.users > 1 {
-			rows[n].userID = 0
+			rows[n].userID = objectids.UserID{}
 		}
 		if g.projects > 1 {
-			rows[n].projectID = 0
+			rows[n].projectID = objectids.ProjectID{}
 		}
 	}
 }
@@ -269,8 +269,8 @@ const (
 // for an erased user id.
 const (
 	reconcileVerdictQuery = `
-SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE 0 END,
+SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(v.execution_id, ''), v.route, v.stage, v.detector_type, v.outcome, v.labels
   FROM gateway.guardrail_verdicts v
  WHERE v.occurred_at >= $1 AND v.occurred_at < $2
@@ -283,8 +283,8 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
  ORDER BY v.occurred_at, v.id
  LIMIT $5`
 	reconcileRefusalQuery = `
-SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0),
-       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
+SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        COALESCE(r.execution_id, ''), r.route, r.error_code, COALESCE(r.duration_ms, 0)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
@@ -305,7 +305,7 @@ type reconcileRow struct {
 	at          time.Time
 	eventID     string
 	projectID   objectids.ProjectID
-	userID      int64
+	userID      objectids.UserID
 	executionID string
 	route       string
 	// A verdict row.
@@ -742,9 +742,9 @@ func (r *Reconciler) single(ctx context.Context, in Input) (ReconcileRound, erro
 // towards a missed backfill, never a double count.
 const reconcileFoldedSQL = `
 SELECT c.n
-  FROM unnest($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[]) WITH ORDINALITY AS c(event_id, signal_type, project_id, at, n)
+  FROM unnest($1::uuid[], $2::text[], $3::text[], $4::timestamptz[]) WITH ORDINALITY AS c(event_id, signal_type, project_id, at, n)
  WHERE EXISTS (SELECT 1 FROM elitea_runtime.security_signal_windows w
-                WHERE w.partition = c.project_id::text
+                WHERE w.partition = c.project_id
                   AND w.signal_type = c.signal_type
                   AND (w.first_event_id = c.event_id OR c.event_id = ANY (w.folded_event_ids)
                        OR c.at BETWEEN w.first_seen AND w.last_seen))`
@@ -755,9 +755,9 @@ func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) 
 	if len(inputs) == 0 {
 		return inputs, 0, nil
 	}
-	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]int64, len(inputs)), make([]time.Time, len(inputs))
+	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]string, len(inputs)), make([]time.Time, len(inputs))
 	for n, in := range inputs {
-		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID.Int64(), in.Time
+		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, PartitionFor(in.ProjectID), in.Time
 	}
 	rows, err := tx.Query(ctx, reconcileFoldedSQL, ids, types, projects, times)
 	if err != nil {
@@ -856,10 +856,10 @@ func baseWire(row reconcileRow) gatewayWire {
 		V: GatewaySignalWireVersion, EventID: row.eventID, Time: row.at, Origin: OriginServer,
 		ExecutionID: row.executionID, Route: row.route,
 	}
-	if row.projectID > 0 {
+	if row.projectID.Valid() {
 		w.ProjectID = row.projectID
 	}
-	if row.userID > 0 {
+	if row.userID.Valid() {
 		w.UserID = row.userID
 	}
 	return w

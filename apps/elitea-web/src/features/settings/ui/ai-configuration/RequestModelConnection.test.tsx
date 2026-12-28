@@ -38,7 +38,7 @@ import {
 import { testTimeout } from '@/test/timeouts';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 
 interface CapturedRequest {
   url: string;
@@ -50,12 +50,12 @@ let captured: CapturedRequest[] = [];
 
 function mockCreate(status = 201): void {
   server.use(
-    http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ request }) => {
+    http.post('*/console/moderation_status/default/:projectId/:entityId', async ({ request }) => {
       captured.push({ url: request.url, body: await request.json() });
       if (status !== 201) {
         return HttpResponse.json({ error: 'forbidden' }, { status });
       }
-      return HttpResponse.json({ id: 1, status: 'pending' }, { status: 201 });
+      return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
     }),
   );
 }
@@ -144,7 +144,7 @@ describe('RequestModelConnection', () => {
     expect(request).toBeDefined();
     expect(entitySegmentOf(request as CapturedRequest)).toBe('provider:anthropic');
     expect(new URL((request as CapturedRequest).url, 'http://localhost').pathname).toContain(
-      `/admin/moderation_status/default/${PROJECT_ID}/`,
+      `/console/moderation_status/default/${PROJECT_ID}/`,
     );
 
     /* `issue_type` is the ONLY thing separating this from the app-access

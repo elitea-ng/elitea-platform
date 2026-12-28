@@ -58,6 +58,15 @@ const (
 	ReasonBudgetServiceUnavailable = "BUDGET_SERVICE_UNAVAILABLE"
 )
 
+// Identity refusal codes and reasons.
+const (
+	// CodeUserIDUnreadable refuses a request that names a user whose id is not
+	// the canonical GUID of a user. A request that names no user is not
+	// refused for it.
+	CodeUserIDUnreadable   = "user_id_unreadable"
+	ReasonUserIDUnreadable = "USER_ID_UNREADABLE"
+)
+
 // Egress and credential refusal codes and reasons.
 const (
 	// The provider secret source is elitea-main (issue #2974).

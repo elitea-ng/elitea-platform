@@ -5,19 +5,20 @@ package mcp
 //
 //	/app/{pid}/mcp                       → everything the project exposes
 //	/app/{pid}/mcp/{category}            → one category of it
-//	/app/{pid}/mcp/{entity}/{versionID}  → one agent or one toolkit
+//	/app/{pid}/mcp/{entity}/{id}         → one agent (its version) or one toolkit
 //
 // The legacy runtime registers those as three Werkzeug rules and lets the
 // router rank them. chi does not rank overlapping wildcards, so the tail is
 // matched once and classified here; the classification is the same one Werkzeug
 // arrives at, because the two-segment "second part is an integer" case is
-// exactly what `<string:entity>/<int:entity_version_id>` matches and nothing else is.
+// exactly what `<string:entity>/<uuid:id>` matches and nothing else is.
 
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type scopeKind int
@@ -36,7 +37,9 @@ type scope struct {
 	// resourceType is "toolkit" or "application", set when kind is
 	// scopeResource. Same normalisation as the legacy ENTITY_TYPE_MAP.
 	resourceType string
-	resourceID   int64
+	// resourceID is the id of a toolkit, or the id of an agent version: the
+	// kind comes from resourceType.
+	resourceID objectids.ObjectID
 }
 
 // mcpEntityTypes is the legacy `ENTITY_TYPE_MAP`
@@ -92,7 +95,7 @@ func parseScope(tail string) (scope, error) {
 	}
 
 	if len(segments) == 2 {
-		if id, err := strconv.ParseInt(segments[1], 10, 64); err == nil && id > 0 {
+		if id, ok := objectids.Param[objectids.ObjectID](segments[1]); ok {
 			resourceType, known := mcpEntityTypes[strings.ToLower(segments[0])]
 			if !known {
 				return scope{}, fmt.Errorf(
@@ -133,8 +136,8 @@ func sortedKeys[V any](m map[string]V) string {
 func (s scope) serverIdentity() (name, instructions string) {
 	switch s.kind {
 	case scopeResource:
-		return fmt.Sprintf("ELITEA-%s-%d", strings.ToUpper(s.resourceType), s.resourceID),
-			fmt.Sprintf("ELITEA %s (ID: %d)", titleCase(s.resourceType), s.resourceID)
+		return fmt.Sprintf("ELITEA-%s-%s", strings.ToUpper(s.resourceType), s.resourceID),
+			fmt.Sprintf("ELITEA %s (ID: %s)", titleCase(s.resourceType), s.resourceID)
 	case scopeCategory:
 		name := strings.NewReplacer("/", "-", "_", "-").Replace(strings.ToUpper(s.category))
 		return fmt.Sprintf("ELITEA-%s", name), fmt.Sprintf("ELITEA %s", s.category)

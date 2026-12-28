@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const AgentHeartbeatRelease = zod
   .object({
-    release_id: zod.int(),
-    version_id: zod.int(),
+    release_id: zod.uuid(),
+    version_id: zod.uuid(),
     mode: zod.enum(["off", "heartbeat"]),
     interval: zod.string(),
     quiet_hours: zod.string().optional(),

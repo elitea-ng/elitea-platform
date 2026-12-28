@@ -68,10 +68,10 @@ func TestThePATCounterLabelsTheIssuer(t *testing.T) {
 // never from the token name, which any caller chooses.
 func TestThePATIssuerIsTheOwnersNotTheName(t *testing.T) {
 	for email, want := range map[string]string{
-		"system_user_7@centry.user":      patIssuerPlatform,
-		"owner@example.test":             patIssuerUser,
-		"system_user_7@centry.user.evil": patIssuerUser,
-		"":                               patIssuerUser,
+		"system_user_00000000-0000-4000-8000-000000000007@centry.user": patIssuerPlatform,
+		"owner@example.test": patIssuerUser,
+		"system_user_00000000-0000-4000-8000-000000000007@centry.user.evil": patIssuerUser,
+		"": patIssuerUser,
 	} {
 		if got := patIssuer(email, nil); got != want {
 			t.Errorf("patIssuer(%q) = %q, want %q", email, got, want)

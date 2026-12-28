@@ -18,6 +18,7 @@ import type { MessageContextView, MessageContextViewEntry } from '@/shared/api/g
 import { t } from '@/shared/i18n';
 import { contextHistoryLabel } from '@/shared/lib/contextHistory';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { fetchMessageContextView, type ContextViewOutcome } from '../../api/contextViewApi';
 
@@ -84,7 +85,7 @@ function EntryRow({ entry }: { readonly entry: MessageContextViewEntry }): React
         {entry.created_at === null ? '' : ` · ${new Date(entry.created_at).toLocaleString()}`}
       </Typography>
       <Typography variant="labelSmall" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-        {entry.message_id}
+        <ShortIds text={entry.message_id} />
       </Typography>
       {!included && entry.reason !== null && (
         <Typography variant="labelSmall" color="text.secondary" data-testid="context-view-reason">

@@ -17,6 +17,7 @@ import { abortAll } from '@/lib/abortRegistry';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'F59416E1-C2EF-436A-8108-674C616D3DCF') }));
@@ -24,7 +25,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'F59416E1-C2EF-436A-
 const P = CAPTURE.projectId;
 const target = {
   projectId: P,
-  conversationUuid: CAPTURE.conversationUuid,
+  conversationUuid: CAPTURE.conversationId,
   participantId: CAPTURE.agentParticipantId,
   questionUuid: CAPTURE.questionUuid,
   answerUuid: CAPTURE.answerUuid,
@@ -45,16 +46,13 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('regeneration body', () => {
-  it('is the body the captured server admitted: message_id = stream_id = the answer, question_id = the question group', () => {
+  it('is the body the captured server admitted: the path names the answer, question_id = the question', () => {
     const { bodyJson } = prepareRegeneration({ ...target, regenerationId: REGENERATION_ID });
     expect(JSON.parse(bodyJson)).toEqual({
       payload: { user_input: questionGroup.content },
-      project_id: P,
       participant_id: CAPTURE.agentParticipantId,
-      conversation_uuid: CAPTURE.conversationUuid,
+      conversation_uuid: CAPTURE.conversationId,
       question_id: CAPTURE.questionUuid,
-      message_id: CAPTURE.answerUuid,
-      stream_id: CAPTURE.answerUuid,
       regeneration_id: REGENERATION_ID,
     });
   });
@@ -63,13 +61,13 @@ describe('regeneration body', () => {
     const { bodyJson } = prepareRegeneration({
       ...target,
       questionText: '  ',
-      participantId: 0,
-      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: 1 },
+      participantId: null,
+      model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(1) },
       regenerationId: REGENERATION_ID,
     });
     expect(JSON.parse(bodyJson).payload).toEqual({
       user_input: '(regenerate)',
-      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: 1, stream: true },
+      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(1), stream: true },
     });
   });
 
@@ -80,8 +78,8 @@ describe('regeneration body', () => {
 });
 
 describe('a regeneration replaces the answer (captured on the mobile-wave stack)', () => {
-  it('the rewritten answer keeps its uuid, gets a new item and carries the regeneration id as its generation', () => {
-    expect(answerGroupAfterRegenerate.uuid).toBe(answerGroupBefore.uuid);
+  it('the rewritten answer keeps its id, gets a new item and carries the regeneration id as its generation', () => {
+    expect(answerGroupAfterRegenerate.id).toBe(answerGroupBefore.id);
     expect(answerGroupAfterRegenerate.task_id).not.toBe(answerGroupBefore.task_id);
     expect(answerRegenerated({ message_groups: [questionGroup, answerGroupBefore] }, CAPTURE.answerUuid, REGENERATION_ID)).toBe(false);
     expect(answerRegenerated({ message_groups: [questionGroup, answerGroupAfterRegenerate] }, CAPTURE.answerUuid, REGENERATION_ID)).toBe(true);

@@ -23,7 +23,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -36,6 +35,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
@@ -75,7 +75,7 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 		rig.pats.inner = cfg.AuthValidator
 		cfg.AuthValidator = rig.pats
 		cfg.GatewayProxy = proxy
-		cfg.GatewayProjectResolver = personalProject{id: codingProjectB}
+		cfg.GatewayProjectResolver = personalProject{id: codingProject(codingProjectB)}
 		cfg.RunTokens = runValidator
 	})
 	rig.seed()
@@ -84,16 +84,16 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 
 func (f *codingRig) seed() {
 	for _, id := range []int{codingProjectA, codingProjectB} {
-		f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ($1, $2, 1, '{}', true)`,
-			id, "project_"+strconv.Itoa(id))
-		f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, 'admin')`, id*100, id)
-		f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`, id, f.person, id*100)
+		f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '{}', true)`,
+			codingProject(id), "project_"+strconv.Itoa(id))
+		f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, 'admin')`, objectids.RoleIDFromTestNumber(uint64(id*100)), codingProject(id))
+		f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`, codingProject(id), f.person, objectids.RoleIDFromTestNumber(uint64(id*100)))
 	}
 	f.client(codingClient, "mcp", true, "http://127.0.0.1/callback")
 }
 
 func (f *codingRig) projectResource(project int) string {
-	return adminMCPOrigin + nativeauth.ProjectMCPPath(objectids.ProjectIDFromInt64(int64(project)))
+	return adminMCPOrigin + nativeauth.ProjectMCPPath(codingProject(project))
 }
 
 func (f *codingRig) coding(resource string, scopes ...string) string {
@@ -118,7 +118,7 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 	patScoped, _ := f.pat("scoped", "scoped")
 	run, err := f.signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1", FenceToken: bytes.Repeat([]byte{1}, 32),
-		ProjectID: codingProjectA, UserID: f.person, TokenID: anchor,
+		ProjectID: codingProject(codingProjectA), UserID: f.person, TokenID: anchor,
 	})
 	if err != nil {
 		f.t.Fatal(err)
@@ -149,15 +149,15 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 			r.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(f.coding(f.projectResource(codingProjectA), nativeauth.ScopeProjectMCPTools)+":x")))
 		},
 		"mcp admin on another origin": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/admin", scopes: []string{adminReadScope()}})
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/console", scopes: []string{adminReadScope()}})
 			return t
 		}()),
 		"mcp model on another origin": bearer(func() string {
 			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/llm", scopes: []string{nativeauth.ScopeModelInvoke}})
 			return t
 		}()),
-		"mcp project 0007 (not canon.)": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
+		"mcp project without dashes (not canon.)": bearer(func() string {
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/00000000000000000000000000000007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
 			return t
 		}()),
 	}
@@ -177,9 +177,9 @@ const (
 func probes() []probe {
 	initialize := adminMCPInitialize
 	return []probe{
-		{"project MCP of A", http.MethodPost, "/app/7/mcp", nil, initialize},
-		{"project MCP of B", http.MethodPost, "/app/8/mcp", nil, initialize},
-		{"project MCP of A, a category", http.MethodPost, "/app/7/mcp/applications", nil, initialize},
+		{"project MCP of A", http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp", nil, initialize},
+		{"project MCP of B", http.MethodPost, "/app/00000000-0000-0000-0000-000000000008/mcp", nil, initialize},
+		{"project MCP of A, a category", http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/applications", nil, initialize},
 		{"llm models", http.MethodGet, "/llm/v1/models", projectHeader(), ""},
 		{"llm chat", http.MethodPost, "/llm/v1/chat/completions", projectHeader(), `{"model":"m"}`},
 		{"llm messages", http.MethodPost, "/llm/v1/messages", projectHeader(), `{"model":"m"}`},
@@ -189,14 +189,14 @@ func probes() []probe {
 		{"llm provider models", http.MethodPost, "/llm/v1/list_provider_models", projectHeader(), `{}`},
 		{"llm audio", http.MethodPost, "/llm/v1/audio/speech", projectHeader(), `{"model":"m","input":"x"}`},
 		{"llm metered", http.MethodPost, "/llm/v1/metered/admit", projectHeader(), `{}`},
-		{"admin MCP", http.MethodPost, "/mcp/admin", nil, adminMCPInitialize},
-		{"api project", http.MethodGet, "/api/v2/projects/project/default/7", nil, ""},
+		{"admin MCP", http.MethodPost, "/mcp/console", nil, adminMCPInitialize},
+		{"api project", http.MethodGet, "/api/v2/projects/project/default", nil, ""},
 		{"api social", http.MethodGet, "/api/v2/social/author", nil, ""},
 		{"api devices", http.MethodGet, "/api/v2/auth/native/devices", nil, ""},
 		{"api billing", http.MethodGet, "/api/v2/billing/summary", nil, ""},
-		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=7", nil, ""},
-		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", nil, ""},
-		{"administration console", http.MethodGet, "/api/v2/admin/access/roles", nil, ""},
+		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007", nil, ""},
+		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil, ""},
+		{"console", http.MethodGet, "/api/v2/console/access/roles", nil, ""},
 	}
 }
 
@@ -215,7 +215,7 @@ func expected(credential string, p probe, open bool) string {
 	isMCP := strings.HasPrefix(group, "project MCP")
 	isLLM := strings.HasPrefix(group, "llm ")
 	isAdminMCP := group == "admin MCP"
-	isAdministration := group == "administration console"
+	isAdministration := group == "console"
 	general := !isMCP && !isLLM && !isAdminMCP
 	if credential == "none" {
 		return outUnauth
@@ -411,7 +411,7 @@ func TestNoTokenOfAnMCPSignInReachesAnAdministrationRoute(t *testing.T) {
 		}
 		// These two answer every signed-in person with their own set, which is
 		// empty for a person with none; they are no administration action.
-		if strings.HasSuffix(path, "/admin/console") || strings.HasSuffix(path, "/auth/permissions/administration") {
+		if strings.HasSuffix(path, "/console/capabilities") || strings.HasSuffix(path, "/auth/permissions/console") {
 			continue
 		}
 		for _, credential := range []string{"app native", "pat none", "pat scoped", "browser session", "run token"} {
@@ -447,7 +447,7 @@ func routeIsPublic(path string) bool {
 func TestEveryRouteOfTheRouterIsClassifiedForTheMCPCredential(t *testing.T) {
 	f := newCodingRig(t, true)
 	credentials := f.credentials()
-	own := map[string]string{"mcp project A": "/app/{projectID}/mcp", "mcp project B": "/app/{projectID}/mcp", "mcp model": "/llm", "mcp admin": "/mcp/admin"}
+	own := map[string]string{"mcp project A": "/app/{projectID}/mcp", "mcp project B": "/app/{projectID}/mcp", "mcp model": "/llm", "mcp admin": "/mcp/console"}
 	var unclassified []string
 	walked := 0
 	err := chi.Walk(f.router.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {

@@ -23,12 +23,12 @@ export function consoleGolden(role: string): AdminConsoleDocument {
 }
 
 /**
- * Serves `GET /admin/console` as `base` (the super_admin document unless
+ * Serves `GET /console/capabilities` as `base` (the super_admin document unless
  * given), with exactly `actions`.
  */
 export function serveConsoleActions(
   actions: readonly AdminConsoleAction[],
   base: AdminConsoleDocument = consoleGolden('super_admin'),
 ): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json({ ...base, actions: [...actions] })));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json({ ...base, actions: [...actions] })));
 }

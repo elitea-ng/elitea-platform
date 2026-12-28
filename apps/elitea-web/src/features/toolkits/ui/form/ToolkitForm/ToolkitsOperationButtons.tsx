@@ -146,7 +146,7 @@ export function ToolkitsOperationButtons({
   const saveToolkit = useCallback(async () => {
     try {
       const toolkitName = getToolkitName(formValues, toolSchema);
-      const saved = await onSave({ projectId, toolId: formValues.id as string | number | undefined, values: formValues, name: toolkitName });
+      const saved = await onSave({ projectId, toolId: formValues.id as string | undefined, values: formValues, name: toolkitName });
       onSaveSuccess?.(saved);
     } catch (caught) {
       onSaveError?.(toolkitFormErrorMessage(caught));

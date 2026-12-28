@@ -12,7 +12,7 @@ const PRIVATE_REF = { eliteaTitle: 'my-gh', credentialType: 'github', isPrivate:
 
 describe('selectPersonalProjectId', () => {
   it('reads the id off the router context, and survives every shape that carries none', () => {
-    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: '7' }) } })).toBe('7');
+    expect(selectPersonalProjectId({ auth: { getUser: () => ({ personal_project_id: '00000007-0000-4000-8001-000000000000' }) } })).toBe('00000007-0000-4000-8001-000000000000');
     expect(selectPersonalProjectId({ auth: { getUser: () => undefined } })).toBeUndefined();
     expect(selectPersonalProjectId({ auth: {} })).toBeUndefined();
     expect(selectPersonalProjectId(null)).toBeUndefined();

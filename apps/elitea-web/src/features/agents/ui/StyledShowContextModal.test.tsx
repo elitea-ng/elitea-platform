@@ -58,8 +58,8 @@ describe('StyledShowContextModal', () => {
         open
         onClose={vi.fn()}
         messages={[
-          { id: 1, role: 'user', content: 'Hi there' },
-          { id: 2, role: 'assistant', content: 'Hello!' },
+          { id: '00000001-0000-4000-8001-000000000000', role: 'user', content: 'Hi there' },
+          { id: '00000002-0000-4000-8001-000000000000', role: 'assistant', content: 'Hello!' },
         ]}
       />,
     );

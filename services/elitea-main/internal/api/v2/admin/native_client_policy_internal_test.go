@@ -14,7 +14,10 @@ func TestValidateNativeClientPolicyValues(t *testing.T) {
 	}{
 		{"empty", `{}`, ""},
 		{"all valid", `{"require_device_lock":true,"idle_lock_seconds":300,"allow_screenshots":false,
-			"offline_retention_days":90,"offline_max_mb":0,"offline_attachments":true,"min_client_version":"1.4.0-rc.1"}`, ""},
+			"offline_retention_days":90,"offline_max_mb":0,"offline_attachments":true,"min_client_version":"2.1.0-rc.1"}`, ""},
+		{"version at the contract minimum", `{"min_client_version":"2.0.0"}`, ""},
+		{"version below the contract minimum", `{"min_client_version":"1.4.0"}`, "cannot be lower than 2.0.0"},
+		{"pre-release of the contract minimum", `{"min_client_version":"2.0.0-rc.1"}`, "cannot be lower than 2.0.0"},
 		{"empty version clears the minimum", `{"min_client_version":""}`, ""},
 		{"idle lock above the cap", `{"idle_lock_seconds":86401}`, "idle_lock_seconds"},
 		{"negative idle lock", `{"idle_lock_seconds":-1}`, "idle_lock_seconds"},

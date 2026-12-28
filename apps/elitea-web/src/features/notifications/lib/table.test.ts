@@ -96,12 +96,11 @@ describe('apiSearchTerm', () => {
 });
 
 describe('parseHighlightedNotificationId', () => {
-  it('accepts a positive integer as a string or a number', () => {
-    expect(parseHighlightedNotificationId('42')).toBe('42');
-    expect(parseHighlightedNotificationId(42)).toBe('42');
+  it('accepts a GUID', () => {
+    expect(parseHighlightedNotificationId('00000042-0000-4000-8001-000000000000')).toBe('00000042-0000-4000-8001-000000000000');
   });
 
-  it.each(['', 'abc', '0', '-3', '1.5', '7x', ' 7', '007', undefined, null, {}, 0, 1.5, Number.MAX_SAFE_INTEGER + 2])(
+  it.each(['', 'abc', '42', 42, '0', '-3', '1.5', '7x', ' 7', '007', undefined, null, {}, 0, 1.5, Number.MAX_SAFE_INTEGER + 2])(
     'ignores %j',
     (raw) => {
       expect(parseHighlightedNotificationId(raw)).toBeUndefined();

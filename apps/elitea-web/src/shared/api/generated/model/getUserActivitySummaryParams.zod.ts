@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const GetUserActivitySummaryParams = zod.object({
-  user_id: zod.int().min(1),
+  user_id: zod.uuid(),
   date_from: zod.iso.datetime({ offset: true }),
   date_to: zod.iso.datetime({ offset: true }),
 });

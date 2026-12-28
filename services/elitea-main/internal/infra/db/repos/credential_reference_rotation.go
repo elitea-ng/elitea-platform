@@ -36,6 +36,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 )
@@ -170,7 +171,7 @@ WHERE id = $1::uuid`, stage.ReferenceID, stage.Locator, stage.Generation, stager
 // carries the replaced value as Superseded, for the caller to retire after
 // the replicas drop their caches.
 func (s *CredentialReferences) activateRotation(ctx context.Context, tx pgx.Tx, current CredentialReferenceRecord,
-	actorID int64, actor string) (CredentialReferenceRecord, error) {
+	actorID objectids.UserID, actor string) (CredentialReferenceRecord, error) {
 	pending := current.Rotation
 	if pending.StagedBy == actor {
 		return CredentialReferenceRecord{}, ErrCredentialReferenceSelfRotation
@@ -219,7 +220,7 @@ WHERE id = $1::uuid AND state = 'active' AND rotation_locator = $4 AND rotation_
 // answer carries the cancelled value as Superseded, for the caller to
 // retire.
 func (s *CredentialReferences) cancelRotation(ctx context.Context, tx pgx.Tx, current CredentialReferenceRecord,
-	actorID int64, actor string) (CredentialReferenceRecord, error) {
+	actorID objectids.UserID, actor string) (CredentialReferenceRecord, error) {
 	pending := current.Rotation
 	if pending == nil {
 		return CredentialReferenceRecord{}, ErrCredentialReferenceNoRotation

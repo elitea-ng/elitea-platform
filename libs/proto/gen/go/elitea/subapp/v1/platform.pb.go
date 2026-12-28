@@ -23,8 +23,8 @@ const (
 
 type DeleteProjectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform project id; a positive integer.
-	ProjectId     int32 `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The platform project id.
+	ProjectId     string `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -59,16 +59,16 @@ func (*DeleteProjectRequest) Descriptor() ([]byte, []int) {
 	return file_elitea_subapp_v1_platform_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *DeleteProjectRequest) GetProjectId() int32 {
+func (x *DeleteProjectRequest) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 type DeleteProjectResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int32                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,11,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// What was removed from each wiki that had an index, in deletion order.
 	Wikis []*WikiDeletion `protobuf:"bytes,2,rep,name=wikis,proto3" json:"wikis,omitempty"`
 	// Builds in progress (staged rows of generations that have not published)
@@ -81,7 +81,7 @@ type DeleteProjectResponse struct {
 	Errors []string `protobuf:"bytes,5,rep,name=errors,proto3" json:"errors,omitempty"`
 	// Inventory: the toolkits whose graph was deleted, and what the deletion
 	// removed in all. Empty for an application that has no graphs.
-	GraphToolkitIds []int64        `protobuf:"varint,6,rep,packed,name=graph_toolkit_ids,json=graphToolkitIds,proto3" json:"graph_toolkit_ids,omitempty"`
+	GraphToolkitIds []string       `protobuf:"bytes,12,rep,name=graph_toolkit_ids,json=graphToolkitIds,proto3" json:"graph_toolkit_ids,omitempty"`
 	Graphs          *GraphDeletion `protobuf:"bytes,7,opt,name=graphs,proto3" json:"graphs,omitempty"`
 	// True when something of the project was left alone: a toolkit's graph an
 	// ingest holds (busy_toolkit_ids) or a build whose heartbeat is live
@@ -91,7 +91,7 @@ type DeleteProjectResponse struct {
 	Incomplete bool `protobuf:"varint,8,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
 	// Inventory: the toolkits whose graph was NOT deleted because an ingest
 	// (or another write) holds it. Empty unless incomplete.
-	BusyToolkitIds []int64 `protobuf:"varint,9,rep,packed,name=busy_toolkit_ids,json=busyToolkitIds,proto3" json:"busy_toolkit_ids,omitempty"`
+	BusyToolkitIds []string `protobuf:"bytes,13,rep,name=busy_toolkit_ids,json=busyToolkitIds,proto3" json:"busy_toolkit_ids,omitempty"`
 	// Inventory: what each deleted toolkit's graph held, in deletion order;
 	// `graphs` is their sum.
 	ToolkitGraphs []*ToolkitGraphDeletion `protobuf:"bytes,10,rep,name=toolkit_graphs,json=toolkitGraphs,proto3" json:"toolkit_graphs,omitempty"`
@@ -129,11 +129,11 @@ func (*DeleteProjectResponse) Descriptor() ([]byte, []int) {
 	return file_elitea_subapp_v1_platform_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *DeleteProjectResponse) GetProjectId() int32 {
+func (x *DeleteProjectResponse) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *DeleteProjectResponse) GetWikis() []*WikiDeletion {
@@ -164,7 +164,7 @@ func (x *DeleteProjectResponse) GetErrors() []string {
 	return nil
 }
 
-func (x *DeleteProjectResponse) GetGraphToolkitIds() []int64 {
+func (x *DeleteProjectResponse) GetGraphToolkitIds() []string {
 	if x != nil {
 		return x.GraphToolkitIds
 	}
@@ -185,7 +185,7 @@ func (x *DeleteProjectResponse) GetIncomplete() bool {
 	return false
 }
 
-func (x *DeleteProjectResponse) GetBusyToolkitIds() []int64 {
+func (x *DeleteProjectResponse) GetBusyToolkitIds() []string {
 	if x != nil {
 		return x.BusyToolkitIds
 	}
@@ -203,7 +203,7 @@ func (x *DeleteProjectResponse) GetToolkitGraphs() []*ToolkitGraphDeletion {
 // removed, within a project deletion.
 type ToolkitGraphDeletion struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ToolkitId     int64                  `protobuf:"varint,1,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId     string                 `protobuf:"bytes,3,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	Removed       *GraphDeletion         `protobuf:"bytes,2,opt,name=removed,proto3" json:"removed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -239,11 +239,11 @@ func (*ToolkitGraphDeletion) Descriptor() ([]byte, []int) {
 	return file_elitea_subapp_v1_platform_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ToolkitGraphDeletion) GetToolkitId() int64 {
+func (x *ToolkitGraphDeletion) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *ToolkitGraphDeletion) GetRemoved() *GraphDeletion {
@@ -255,10 +255,10 @@ func (x *ToolkitGraphDeletion) GetRemoved() *GraphDeletion {
 
 type DeleteToolkitRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform project id; a positive integer.
-	ProjectId int32 `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	// The toolkit (application) id within the project; a positive integer.
-	ToolkitId     int32 `protobuf:"varint,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	// The platform project id.
+	ProjectId string `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The toolkit (application) id within the project.
+	ToolkitId     string `protobuf:"bytes,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -293,24 +293,24 @@ func (*DeleteToolkitRequest) Descriptor() ([]byte, []int) {
 	return file_elitea_subapp_v1_platform_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *DeleteToolkitRequest) GetProjectId() int32 {
+func (x *DeleteToolkitRequest) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
-func (x *DeleteToolkitRequest) GetToolkitId() int32 {
+func (x *DeleteToolkitRequest) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 type DeleteToolkitResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int32                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	ToolkitId int32                  `protobuf:"varint,2,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,5,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ToolkitId string                 `protobuf:"bytes,6,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// True when anything of the toolkit went: its graph, or source state and
 	// document versions a failed first ingestion left without a graph. False
 	// only when there was nothing at all to delete.
@@ -350,18 +350,18 @@ func (*DeleteToolkitResponse) Descriptor() ([]byte, []int) {
 	return file_elitea_subapp_v1_platform_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *DeleteToolkitResponse) GetProjectId() int32 {
+func (x *DeleteToolkitResponse) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
-func (x *DeleteToolkitResponse) GetToolkitId() int32 {
+func (x *DeleteToolkitResponse) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *DeleteToolkitResponse) GetDeleted() bool {
@@ -538,42 +538,43 @@ var File_elitea_subapp_v1_platform_proto protoreflect.FileDescriptor
 
 const file_elitea_subapp_v1_platform_proto_rawDesc = "" +
 	"\n" +
-	"\x1felitea/subapp/v1/platform.proto\x12\x10elitea.subapp.v1\"5\n" +
+	"\x1felitea/subapp/v1/platform.proto\x12\x10elitea.subapp.v1\";\n" +
 	"\x14DeleteProjectRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x05R\tprojectId\"\xd5\x03\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectIdJ\x04\b\x01\x10\x02\"\xe7\x03\n" +
 	"\x15DeleteProjectResponse\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x05R\tprojectId\x124\n" +
+	"project_id\x18\v \x01(\tR\tprojectId\x124\n" +
 	"\x05wikis\x18\x02 \x03(\v2\x1e.elitea.subapp.v1.WikiDeletionR\x05wikis\x12\x1f\n" +
 	"\vlive_builds\x18\x03 \x01(\x03R\n" +
 	"liveBuilds\x120\n" +
 	"\x14stale_builds_removed\x18\x04 \x01(\x03R\x12staleBuildsRemoved\x12\x16\n" +
 	"\x06errors\x18\x05 \x03(\tR\x06errors\x12*\n" +
-	"\x11graph_toolkit_ids\x18\x06 \x03(\x03R\x0fgraphToolkitIds\x127\n" +
+	"\x11graph_toolkit_ids\x18\f \x03(\tR\x0fgraphToolkitIds\x127\n" +
 	"\x06graphs\x18\a \x01(\v2\x1f.elitea.subapp.v1.GraphDeletionR\x06graphs\x12\x1e\n" +
 	"\n" +
 	"incomplete\x18\b \x01(\bR\n" +
 	"incomplete\x12(\n" +
-	"\x10busy_toolkit_ids\x18\t \x03(\x03R\x0ebusyToolkitIds\x12M\n" +
+	"\x10busy_toolkit_ids\x18\r \x03(\tR\x0ebusyToolkitIds\x12M\n" +
 	"\x0etoolkit_graphs\x18\n" +
-	" \x03(\v2&.elitea.subapp.v1.ToolkitGraphDeletionR\rtoolkitGraphs\"p\n" +
+	" \x03(\v2&.elitea.subapp.v1.ToolkitGraphDeletionR\rtoolkitGraphsJ\x04\b\x01\x10\x02J\x04\b\x06\x10\aJ\x04\b\t\x10\n" +
+	"\"v\n" +
 	"\x14ToolkitGraphDeletion\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x01 \x01(\x03R\ttoolkitId\x129\n" +
-	"\aremoved\x18\x02 \x01(\v2\x1f.elitea.subapp.v1.GraphDeletionR\aremoved\"T\n" +
+	"toolkit_id\x18\x03 \x01(\tR\ttoolkitId\x129\n" +
+	"\aremoved\x18\x02 \x01(\v2\x1f.elitea.subapp.v1.GraphDeletionR\aremovedJ\x04\b\x01\x10\x02\"`\n" +
 	"\x14DeleteToolkitRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x05R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x02 \x01(\x05R\ttoolkitId\"\xaa\x01\n" +
+	"toolkit_id\x18\x04 \x01(\tR\ttoolkitIdJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xb6\x01\n" +
 	"\x15DeleteToolkitResponse\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x05R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x05 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x02 \x01(\x05R\ttoolkitId\x12\x18\n" +
+	"toolkit_id\x18\x06 \x01(\tR\ttoolkitId\x12\x18\n" +
 	"\adeleted\x18\x03 \x01(\bR\adeleted\x129\n" +
-	"\aremoved\x18\x04 \x01(\v2\x1f.elitea.subapp.v1.GraphDeletionR\aremoved\"\x81\x01\n" +
+	"\aremoved\x18\x04 \x01(\v2\x1f.elitea.subapp.v1.GraphDeletionR\aremovedJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x81\x01\n" +
 	"\rGraphDeletion\x12\x1a\n" +
 	"\bentities\x18\x01 \x01(\x03R\bentities\x12\x1c\n" +
 	"\trelations\x18\x02 \x01(\x03R\trelations\x12\x18\n" +

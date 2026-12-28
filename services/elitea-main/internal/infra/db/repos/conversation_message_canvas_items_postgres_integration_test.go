@@ -23,27 +23,29 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
 // seedTranscriptCanvasItem writes a `canvas_message` item, its chat_messages_canvas row
 // and one version, and returns the item id and its uuid — the id a client
 // addresses the canvas by.
-func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, canvasType, content, language string) (itemID int, itemUUID string) {
+func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, name, canvasType, content, language string) (itemID objectids.ObjectID, itemUUID string) {
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'canvas_message', $1, $2, now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid::text
+    RETURNING id
 ), canvas AS (
-    INSERT INTO p_1.chat_messages_canvas (id, name, canvas_type)
+    INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas (id, name, canvas_type)
     SELECT item.id, $3, $4 FROM item
     RETURNING id
 )
-INSERT INTO p_1.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
 SELECT $5, $6, canvas.id, now() AT TIME ZONE 'UTC' FROM canvas
-RETURNING (SELECT id FROM item), (SELECT uuid FROM item)`,
+RETURNING (SELECT id FROM item), (SELECT id FROM item)`,
 		orderIndex, groupID, name, canvasType, content, language).Scan(&itemID, &itemUUID); err != nil {
 		t.Fatalf("seed canvas item: %v", err)
 	}
@@ -62,7 +64,7 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 	seedAttachmentTextItem(t, repo, groupID, 0, "here is the code")
 	_, canvasUUID := seedTranscriptCanvasItem(t, repo, groupID, 1, "Edit code", "code", "print('hello')", "python")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -77,7 +79,7 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 		t.Errorf("row content = %q, want the text item alone", row.Content)
 	}
 
-	groups, err := repo.ListMessageGroups(context.Background(), "1", conversationUUID, 50, "asc")
+	groups, err := repo.ListMessageGroups(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, 50, "asc")
 	if err != nil {
 		t.Fatalf("list message groups: %v", err)
 	}
@@ -102,15 +104,15 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 		t.Errorf("transcript item = %s\ndetails item   = %s\nthe two projections must serve one shape", gotJSON, wantJSON)
 	}
 
-	// The three keys the renderer actually reads, spelled out once: the uuid it
+	// The three keys the renderer actually reads, spelled out once: the id it
 	// addresses the canvas by, and the document under `latest_version`. An
 	// absent `latest_version` is a crash in the client, not an empty editor.
 	details, ok := row.MessageItems[0]["item_details"].(map[string]any)
 	if !ok {
 		t.Fatalf("item_details is %T, want map[string]any", row.MessageItems[0]["item_details"])
 	}
-	if got := details["uuid"]; got != canvasUUID {
-		t.Errorf("item_details[\"uuid\"] = %#v, want the item uuid %q", got, canvasUUID)
+	if got := fmt.Sprint(details["id"]); got != canvasUUID {
+		t.Errorf("item_details[\"id\"] = %#v, want the item id %q", got, canvasUUID)
 	}
 	if got := details["name"]; got != "Edit code" {
 		t.Errorf("item_details[\"name\"] = %#v, want %q", got, "Edit code")
@@ -141,7 +143,7 @@ func TestListMessagesOrdersMixedItemsByTheirStoredOrder(t *testing.T) {
 	seedTranscriptCanvasItem(t, repo, groupID, 0, "Edit code", "code", "print('first')", "python")
 	seedAttachmentPayloadItem(t, repo, groupID, 1, conversationUUID+"/report.pdf", "chat-attachments", "document", "")
 
-	resp, err := repo.ListMessages(context.Background(), "1", conversationUUID, wholeTranscript())
+	resp, err := repo.ListMessages(context.Background(), "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}

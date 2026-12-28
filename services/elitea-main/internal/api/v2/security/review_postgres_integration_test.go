@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 )
 
@@ -43,30 +44,30 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 		{0, "access.authz_denied", "medium", "", 3 * time.Minute, false},
 	})
 	signal := reviewed(t, store, ids[0])
-	if signal.ProjectID != 7 || signal.ID <= 0 || signal.EventID != ids[0] {
+	if signal.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) || signal.ID <= 0 || signal.EventID != ids[0] {
 		t.Fatalf("reviewed signal %+v", signal)
 	}
 	for _, state := range []string{security.TriageAcknowledged, security.TriageResolved, security.TriageFalsePositive} {
 		got := appendReview(t, store, security.NewReview{Signal: signal, State: state, ReasonCode: "detector_error",
-			Note: "the detector matched a test fixture", ReviewerID: 42})
+			Note: "the detector matched a test fixture", ReviewerID: objectids.UserIDFromTestNumber(42)})
 		if got.State != state || got.ReasonCode == nil || *got.ReasonCode != "detector_error" {
 			t.Fatalf("stored %+v, want %s", got, state)
 		}
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = 7 AND reviewer_user_id = 42`,
-		signal.ID).Scan(&rows); err != nil || rows != 3 {
+		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = $2 AND reviewer_user_id = '00000000-0000-0000-0000-000000000042'`,
+		signal.ID, objectids.ProjectIDFromTestNumber(7)).Scan(&rows); err != nil || rows != 3 {
 		t.Fatalf("%d review rows (%v), want 3", rows, err)
 	}
 	// An action that is not a state change keeps the newest state.
-	kept := appendReview(t, store, security.NewReview{Signal: signal, Action: security.ActionOpenUser, ReviewerID: 42})
+	kept := appendReview(t, store, security.NewReview{Signal: signal, Action: security.ActionOpenUser, ReviewerID: objectids.UserIDFromTestNumber(42)})
 	if kept.State != security.TriageFalsePositive || kept.Action == nil || *kept.Action != security.ActionOpenUser {
 		t.Fatalf("an open_user row %+v, want the false_positive state kept", kept)
 	}
 	// On a new signal it is acknowledged.
 	other := reviewed(t, store, ids[1])
-	if got := appendReview(t, store, security.NewReview{Signal: other, Action: security.ActionOpenUser, ReviewerID: 42}); got.State != security.TriageAcknowledged {
+	if got := appendReview(t, store, security.NewReview{Signal: other, Action: security.ActionOpenUser, ReviewerID: objectids.UserIDFromTestNumber(42)}); got.State != security.TriageAcknowledged {
 		t.Fatalf("an action on a new signal: %+v, want acknowledged", got)
 	}
 
@@ -78,14 +79,14 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 		security.TriageResolved:      nil,
 		security.TriageOpen:          {ids[1], ids[2]},
 	} {
-		got := idsOf(list(t, r, "/admin/security_signals", url.Values{"triage_state": {state}}))
+		got := idsOf(list(t, r, "/console/security_signals", url.Values{"triage_state": {state}}))
 		slices.Sort(got)
 		want = slices.Sorted(slices.Values(want))
 		if !slices.Equal(got, want) {
 			t.Fatalf("triage_state=%s: %v, want %v", state, got, want)
 		}
 	}
-	all := list(t, r, "/admin/security_signals", nil)
+	all := list(t, r, "/console/security_signals", nil)
 	for _, s := range all.Signals {
 		want := map[string]string{ids[0]: security.TriageFalsePositive, ids[1]: security.TriageAcknowledged, ids[2]: security.TriageNew}[s.SignalID]
 		if s.TriageState != want {
@@ -94,7 +95,7 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 	}
 	// The platform partition's review row has no project.
 	platform := reviewed(t, store, ids[2])
-	appendReview(t, store, security.NewReview{Signal: platform, State: security.TriageResolved, ReasonCode: "other", ReviewerID: 42})
+	appendReview(t, store, security.NewReview{Signal: platform, State: security.TriageResolved, ReasonCode: "other", ReviewerID: objectids.UserIDFromTestNumber(42)})
 	if err := pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id IS NULL`,
 		platform.ID).Scan(&rows); err != nil || rows != 1 {
@@ -112,9 +113,9 @@ func TestTheDatabaseRefusesALongNoteAndAStateOutsideTheList(t *testing.T) {
 		long[i] = 'a'
 	}
 	for name, review := range map[string]security.NewReview{
-		"long note":   {Signal: signal, State: security.TriageResolved, Note: string(long), ReviewerID: 42},
-		"state":       {Signal: signal, State: "closed", ReviewerID: 42},
-		"reason code": {Signal: signal, State: security.TriageResolved, ReasonCode: "bored", ReviewerID: 42},
+		"long note":   {Signal: signal, State: security.TriageResolved, Note: string(long), ReviewerID: objectids.UserIDFromTestNumber(42)},
+		"state":       {Signal: signal, State: "closed", ReviewerID: objectids.UserIDFromTestNumber(42)},
+		"reason code": {Signal: signal, State: security.TriageResolved, ReasonCode: "bored", ReviewerID: objectids.UserIDFromTestNumber(42)},
 	} {
 		if _, err := store.AppendReview(context.Background(), review); err == nil {
 			t.Fatalf("%s: the database took the row", name)
@@ -141,9 +142,9 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 	}
 	// A false positive leaves every count; a resolved signal stays counted
 	// but is no longer open; an acknowledged one is still open.
-	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[0]), State: security.TriageFalsePositive, ReasonCode: "test_traffic", ReviewerID: 42})
-	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[1]), State: security.TriageResolved, ReasonCode: "confirmed_abuse", ReviewerID: 42})
-	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[2]), State: security.TriageAcknowledged, ReasonCode: "other", ReviewerID: 42})
+	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[0]), State: security.TriageFalsePositive, ReasonCode: "test_traffic", ReviewerID: objectids.UserIDFromTestNumber(42)})
+	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[1]), State: security.TriageResolved, ReasonCode: "confirmed_abuse", ReviewerID: objectids.UserIDFromTestNumber(42)})
+	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[2]), State: security.TriageAcknowledged, ReasonCode: "other", ReviewerID: objectids.UserIDFromTestNumber(42)})
 	after, err := store.Aggregate(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +156,7 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 		t.Fatalf("open high %d, want 2 (the acknowledged and the new one)", after.OpenHighSeverity)
 	}
 	for _, p := range after.TopProjects {
-		if p.ProjectID == 7 && p.Count != 1 {
+		if p.ProjectID != nil && *p.ProjectID == objectids.ProjectIDFromTestNumber(uint64(7)) && p.Count != 1 {
 			t.Fatalf("project 7 counts %d, want 1 without its false positive", p.Count)
 		}
 	}
@@ -167,7 +168,7 @@ func TestAFalsePositiveLeavesTheOverviewCountsAndTheOpenHighFigure(t *testing.T)
 		t.Fatalf("top sources count %d, want 3", sources)
 	}
 	// A later review that is not false_positive brings the signal back.
-	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[0]), State: security.TriageAcknowledged, ReasonCode: "other", ReviewerID: 42})
+	appendReview(t, store, security.NewReview{Signal: reviewed(t, store, ids[0]), State: security.TriageAcknowledged, ReasonCode: "other", ReviewerID: objectids.UserIDFromTestNumber(42)})
 	again, err := store.Aggregate(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)

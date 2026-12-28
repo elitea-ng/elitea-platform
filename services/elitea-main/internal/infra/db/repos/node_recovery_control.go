@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
@@ -125,7 +124,7 @@ FOR UPDATE OF visit,action`, claim.ExecutionID, int64(claim.Generation), ack.Act
 		}
 		want := sha256.Sum256(raw)
 		var action recoveryAction
-		if json.Unmarshal(actionBytes, &action) != nil || action.RequestID != ack.RequestID || action.ActivationID != ack.ActivationID || action.ExpectedRevision != ack.ExpectedRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != ack.ReceiptSHA256 || action.Action != receipt.AllowedActions[0] || receipt.ActivationID != ack.ActivationID || receipt.JournalRevision != ack.ExpectedRevision || !bytes.Equal(digest, want[:]) || ack.ReceiptSHA256 != hex.EncodeToString(want[:]) || actor != strconv.FormatInt(scope.actorID, 10) {
+		if json.Unmarshal(actionBytes, &action) != nil || action.RequestID != ack.RequestID || action.ActivationID != ack.ActivationID || action.ExpectedRevision != ack.ExpectedRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != ack.ReceiptSHA256 || action.Action != receipt.AllowedActions[0] || receipt.ActivationID != ack.ActivationID || receipt.JournalRevision != ack.ExpectedRevision || !bytes.Equal(digest, want[:]) || ack.ReceiptSHA256 != hex.EncodeToString(want[:]) || actor != scope.actorID.String() {
 			return storage.ErrContentRejected
 		}
 		if ack.FailureRouteContinuation != nil {
@@ -320,7 +319,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'SUSPENDED')`, claim.ExecutionID, 
 		return err
 	}
 	tag, err = tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta=jsonb_set(COALESCE(meta,'{}'::jsonb),'{node_recovery_required_v1}',$2::jsonb),updated_at=(clock_timestamp() AT TIME ZONE 'UTC')
-WHERE uuid=$1::uuid AND task_id=$3 AND is_streaming=TRUE`, schema), scope.responseID, raw, claim.ExecutionID)
+WHERE id = $1::uuid AND task_id=$3 AND is_streaming=TRUE`, schema), scope.responseID, raw, claim.ExecutionID)
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
 import { createStorage } from '@/shared/lib/storage';
 import type { TestToolkitToolOutcome } from './toolkitTestRun';
 
-type ToolkitIdentity = string | number | undefined | null;
+type ToolkitIdentity = string | undefined | null;
 
 const KEY = 'toolkits.pendingTest';
 interface PendingTest { readonly projectId: string; readonly toolkitId: string; readonly taskId: string; readonly lookup?: 'request' }

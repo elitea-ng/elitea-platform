@@ -51,7 +51,7 @@ export const listAdminConnectorRequestsParamsOffsetMin = 0;
 
 export const ListAdminConnectorRequestsParams = zod.object({
   state: ConnectorRequestState.optional(),
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
   limit: zod
     .int()
     .min(1)

@@ -12,9 +12,9 @@ import { BASE, PROJECT, renderInRouter, serveFolders, wireFolder } from './harne
 const CREATE = 'models.applications.skills.create';
 const UPDATE = 'models.applications.skills.update';
 const FOLDERS = [
-  { id: '3', name: 'Reviews', position: 3_000_000, item_ids: [11, 12] },
+  { id: '3', name: 'Reviews', position: 3_000_000, item_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] },
   { id: '2', name: 'Drafts', position: 2_000_000, item_ids: [] },
-  { id: '1', name: 'Archive', position: 1_000_000, item_ids: [13] },
+  { id: '1', name: 'Archive', position: 1_000_000, item_ids: ['00000013-0000-4000-8001-000000000000'] },
 ];
 const URL = `${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/skill`;
 

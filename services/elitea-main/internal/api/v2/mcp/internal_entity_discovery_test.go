@@ -2,14 +2,16 @@ package mcp
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 func TestInternalDiscoveryCatalogHasOnlyCurrentReadOperations(t *testing.T) {
-	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_1"`, scope{kind: scopeCategory, category: internalDiscoveryCategory})
+	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_00000000000000000000000000000001"`, scope{kind: scopeCategory, category: internalDiscoveryCategory})
 	if err != nil || len(tools) != 2 {
 		t.Fatalf("tools=%v err=%v", tools, err)
 	}
@@ -30,16 +32,16 @@ func TestInternalDiscoveryAuthorityPrecedesDataAccess(t *testing.T) {
 		permissions []string
 		wantCalls   int
 	}{
-		{"foreign project", float64(2), []string{tool.permission}, 0},
-		{"no permission", float64(1), nil, 1},
-		{"authorized unavailable", float64(1), []string{tool.permission}, 1},
+		{"foreign project", guidText(2), []string{tool.permission}, 0},
+		{"no permission", guidText(1), nil, 1},
+		{"authorized unavailable", guidText(1), []string{tool.permission}, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: test.permissions}}
+			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: test.permissions}}
 			h := NewHandler(nil, nil, nil, resolver)
-			req, _ := http.NewRequest(http.MethodPost, "/app/1/mcp/elitea_core/discovery", nil)
-			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
-			result := h.callInternalDiscoveryTool(req, 1, tool, map[string]any{"project_id": test.project})
+			req, _ := http.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil)
+			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
+			result := h.callInternalDiscoveryTool(req, objectids.ProjectIDFromTestNumber(1), tool, map[string]any{"project_id": test.project})
 			if result["isError"] != true || resolver.calls != test.wantCalls {
 				t.Fatalf("result=%v resolver=%+v", result, resolver)
 			}
@@ -51,7 +53,7 @@ func TestInternalDiscoveryAuthorityPrecedesDataAccess(t *testing.T) {
 }
 func TestInternalDiscoveryRefusesUnknownAndOversizedArguments(t *testing.T) {
 	tool := internalDiscoveryTools()[0]
-	for _, args := range []map[string]any{{"schema": "p_2"}, {"query": strings.Repeat("x", 1025)}, {"tags": make([]any, 101)}, {"tags": "1"}, {"query": true}, {"my_liked": "true"}} {
+	for _, args := range []map[string]any{{"schema": "p_00000000000000000000000000000002"}, {"query": strings.Repeat("x", 1025)}, {"tags": make([]any, 101)}, {"tags": "1"}, {"query": true}, {"my_liked": "true"}} {
 		if _, err := internalDiscoveryQuery(tool, args); err == nil {
 			t.Fatalf("accepted %v", args)
 		}
@@ -62,7 +64,7 @@ func TestInternalDiscoveryArraysKeepRESTQueryNames(t *testing.T) {
 	values, err := internalDiscoveryQuery(internalDiscoveryTools()[1], map[string]any{
 		"entities": []any{"application", "skill"},
 		"statuses": []any{"published"},
-		"tags":     []any{float64(7), float64(11)},
+		"tags":     []any{guidText(7), guidText(11)},
 	})
 	if err != nil {
 		t.Fatal(err)

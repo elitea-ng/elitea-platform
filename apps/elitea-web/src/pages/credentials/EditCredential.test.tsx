@@ -10,7 +10,7 @@ import { renderCredentialsRoute, withShellCrumbs } from './__tests__/testRouter'
 import { EditCredential } from './EditCredential';
 
 const BASE = '/api/v2';
-const CONTEXT = { projectId: '7', isTeamProject: true, canUpdate: true, canDelete: true };
+const CONTEXT = { projectId: '00000007-0000-4000-8001-000000000000', isTeamProject: true, canUpdate: true, canDelete: true };
 
 /**
  * The value a SAVED credential's secret field actually holds once it has been
@@ -37,14 +37,14 @@ function recordingHandlers(recorded: { url: string; body: string }[]) {
   };
   return [
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
-    http.get(`${BASE}/configurations/configuration/7/abc`, () =>
-      HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+    http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
+      HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
     ),
-    http.post(`${BASE}/configurations/check_stored_connection/7/abc`, async (info) => {
+    http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, async (info) => {
       await record(info);
       return HttpResponse.json({ success: true, message: 'ok' });
     }),
-    http.post(`${BASE}/configurations/check_connection/7/openai`, async (info) => {
+    http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, async (info) => {
       await record(info);
       return HttpResponse.json({});
     }),
@@ -74,7 +74,7 @@ describe('EditCredential (ROUTE-025/065 target)', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([{ type: 'openai', config_schema: { title: 'OpenAI', properties: { data: { properties: {} } } } }])));
     server.use(
-      http.get(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
@@ -94,7 +94,7 @@ describe('EditCredential (ROUTE-025/065 target)', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([{ type: 'openai', config_schema: { title: 'OpenAI', properties: { data: { properties: {} } } } }])));
     server.use(
-      http.get(`${BASE}/configurations/configuration/7/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
@@ -135,7 +135,7 @@ describe('EditCredential — Test connection on a SAVED row', () => {
 
     // Exactly one request, to the stored route, with an EMPTY body.
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]?.url).toBe('/api/v2/configurations/check_stored_connection/7/abc');
+    expect(recorded[0]?.url).toBe('/api/v2/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc');
     expect(recorded[0]?.body).toBe('');
     // And the payload route — the only one that could have carried the
     // credential — was never called at all.
@@ -160,7 +160,7 @@ describe('EditCredential — Test connection on a SAVED row', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
 
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]?.url).toBe('/api/v2/configurations/check_connection/7/openai');
+    expect(recorded[0]?.url).toBe('/api/v2/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai');
     // The candidate the user wants tested is the one in the box — and it is
     // the one the browser holds, so sending it is not a leak.
     expect(recorded[0]?.body).toContain('sk-typed-by-hand');
@@ -171,10 +171,10 @@ describe('EditCredential — Test connection on a SAVED row', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
-      http.get(`${BASE}/configurations/configuration/7/abc`, () =>
-        HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
       ),
-      http.post(`${BASE}/configurations/check_stored_connection/7/abc`, () =>
+      http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json(
           { success: false, unsupported: true, message: 'Checking connection is not supported yet for configuration type openai' },
           { status: 400 },
@@ -202,13 +202,13 @@ describe('EditCredential — Save is never blocked by a connection check (#2143)
     const puts: string[] = [];
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
-      http.get(`${BASE}/configurations/configuration/7/abc`, () =>
-        HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
       ),
-      http.post(`${BASE}/configurations/check_stored_connection/7/abc`, () => HttpResponse.json(body, { status })),
-      http.put(`${BASE}/configurations/configuration/7/abc`, async ({ request }) => {
+      http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json(body, { status })),
+      http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         puts.push(await request.text());
-        return HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } });
+        return HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } });
       }),
     );
 
@@ -262,8 +262,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
   };
 
   const STORED_MODEL = {
-    id: 42,
-    uid: '42',
+    id: '00000042-0000-4000-8001-000000000000',
     type: 'llm_model',
     section: 'models',
     elitea_title: 'qwen3-0.6b',
@@ -278,7 +277,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   /** The rows the `ai_credentials` picker draws its options from. */
   const CREDENTIAL_ROWS = {
-    items: [{ id: 7, uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
+    items: [{ id: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
     total: 1,
     limit: 200,
     offset: 0,
@@ -290,7 +289,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
       <QueryClientProvider client={client}>
         <EditCredential
           context={CONTEXT}
-          credentialUid="42"
+          credentialUid="00000042-0000-4000-8001-000000000000"
           configurationMode
           onSaved={vi.fn()}
           onDiscarded={vi.fn()}
@@ -304,9 +303,9 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
     const puts: { url: string; body: string }[] = [];
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([LLM_MODEL_TYPE])),
-      http.get(`${BASE}/configurations/configuration/7/42`, () => HttpResponse.json(STORED_MODEL)),
-      http.get(`${BASE}/configurations/configurations/7`, () => HttpResponse.json(CREDENTIAL_ROWS)),
-      http.put(`${BASE}/configurations/configuration/7/42`, async ({ request }) => {
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json(STORED_MODEL)),
+      http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json(CREDENTIAL_ROWS)),
+      http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         puts.push({ url: new URL(request.url).pathname, body: await request.text() });
         return HttpResponse.json(STORED_MODEL);
       }),
@@ -328,7 +327,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]?.url).toBe('/api/v2/configurations/configuration/7/42');
+    expect(puts[0]?.url).toBe('/api/v2/configurations/configuration/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000');
     const body = JSON.parse(puts[0]?.body ?? '{}') as Record<string, unknown>;
     // The stable lookup key other domains resolve this row by survives the
     // round trip, and so does every value that was loaded into the form.

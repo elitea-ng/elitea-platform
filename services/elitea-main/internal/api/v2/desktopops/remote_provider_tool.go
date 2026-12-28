@@ -129,7 +129,7 @@ func (h *remoteToolkitHandler) runProviderTool(
 	ctx, cancel := context.WithTimeout(request.Context(), providerToolTimeout)
 	defer cancel()
 	answer, err := h.provider.CallProviderTool(ctx, ProviderToolCall{
-		ProjectID: objectids.ProjectIDFromInt64(call.project), ToolkitID: objectids.ToolkitIDFromInt64(call.toolkit), Tool: call.toolName,
+		ProjectID: call.project, ToolkitID: call.toolkit, Tool: call.toolName,
 		Arguments: arguments, RequestID: requestID, Bearer: requestBearer(request),
 	})
 	body := map[string]any{

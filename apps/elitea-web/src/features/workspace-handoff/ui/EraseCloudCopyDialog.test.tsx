@@ -12,7 +12,7 @@ describe('EraseCloudCopyDialog', () => {
     const user = userEvent.setup();
     const ipc = createFakeHandoffIpc({ status: { state: 'CLOUD_IDLE', executor: 'cloud' } });
     const onErased = vi.fn();
-    renderWithClient(<EraseCloudCopyDialog open ipc={ipc} conversationUuid="u1" projectId={42} onClose={vi.fn()} onErased={onErased} />);
+    renderWithClient(<EraseCloudCopyDialog open ipc={ipc} conversationUuid="u1" projectId={'00000042-0000-4000-8001-000000000000'} onClose={vi.fn()} onErased={onErased} />);
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Your folder on this computer is kept as it is');
     expect(ipc.calls.erases).toEqual([]);

@@ -15,8 +15,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
@@ -112,7 +114,7 @@ func TestDisablingOneBrandRefusesOnlyItsSignIn(t *testing.T) {
 
 	disabled := acmeApp.client("Acme Assistant")
 	disabled.Enabled = false
-	revoked, err := s.store.UpsertClient(context.Background(), disabled, 0)
+	revoked, err := s.store.UpsertClient(context.Background(), disabled, objectids.UserIDFromTestNumber(0))
 	if err != nil {
 		t.Fatalf("disable acme: %v", err)
 	}
@@ -142,24 +144,24 @@ func TestPerBrandMinimumVersionHoldsOnlyThatBrandBack(t *testing.T) {
 	s := newBrandsStack(t)
 	userID := s.seedUser("brand-minimum@example.test")
 	raised := acmeApp.client("Acme Assistant")
-	raised.MinClientVersion = "2.0.0"
-	if _, err := s.store.UpsertClient(context.Background(), raised, 0); err != nil {
+	raised.MinClientVersion = "2.5.0"
+	if _, err := s.store.UpsertClient(context.Background(), raised, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("raise acme minimum: %v", err)
 	}
 	s.registry.Invalidate()
 
-	old := withHeader(apimw.ClientVersionHeader, "1.5.0")
+	old := withHeader(apimw.ClientVersionHeader, clientversion.ContractMinimum)
 	acmeCode := s.signInWith(userID, "brand-minimum@example.test", acmeApp.authorize(nil))
 	if recorder := s.exchangeAs(acmeApp, acmeCode, old); recorder.Code != http.StatusUpgradeRequired ||
-		recorder.Header().Get(apimw.MinClientVersionHeader) != "2.0.0" {
-		t.Fatalf("acme 1.5.0 exchange = %d %s, want 426 with minimum 2.0.0", recorder.Code, recorder.Body.String())
+		recorder.Header().Get(apimw.MinClientVersionHeader) != "2.5.0" {
+		t.Fatalf("acme %s exchange = %d %s, want 426 with minimum 2.5.0", clientversion.ContractMinimum, recorder.Code, recorder.Body.String())
 	}
 	// The refusal did not consume the code: the updated app redeems it.
-	if recorder := s.exchangeAs(acmeApp, acmeCode, withHeader(apimw.ClientVersionHeader, "2.0.0")); recorder.Code != http.StatusOK {
-		t.Fatalf("acme 2.0.0 exchange = %d %s, want 200", recorder.Code, recorder.Body.String())
+	if recorder := s.exchangeAs(acmeApp, acmeCode, withHeader(apimw.ClientVersionHeader, "2.5.0")); recorder.Code != http.StatusOK {
+		t.Fatalf("acme 2.5.0 exchange = %d %s, want 200", recorder.Code, recorder.Body.String())
 	}
 	eliteaCode := s.signInWith(userID, "brand-minimum@example.test", eliteaApp.authorize(nil))
 	if recorder := s.exchangeAs(eliteaApp, eliteaCode, old); recorder.Code != http.StatusOK {
-		t.Fatalf("ELITEA 1.5.0 exchange = %d %s, want 200 (its own minimum is unset)", recorder.Code, recorder.Body.String())
+		t.Fatalf("ELITEA %s exchange = %d %s, want 200 (its own minimum is unset, so the contract minimum holds)", clientversion.ContractMinimum, recorder.Code, recorder.Body.String())
 	}
 }

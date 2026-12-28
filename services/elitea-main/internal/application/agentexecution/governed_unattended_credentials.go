@@ -31,16 +31,16 @@ func (g *GovernedCredentials) FreezeToolkit(ctx context.Context, tenantProjectID
 	if g == nil {
 		return nil, errors.New("governed credentials: not composed")
 	}
-	if tenantProjectID <= 0 || agentBindingID == "" || toolkitID <= 0 {
+	if !tenantProjectID.Valid() || agentBindingID == "" || !toolkitID.Valid() {
 		return nil, ErrInvalidAgentAdmission
 	}
 	ctx = configurationapp.WithGovernedRun(ctx)
-	entry, err := json.Marshal(map[string]int64{"id": toolkitID.Int64()})
+	entry, err := json.Marshal(map[string]objectids.ToolkitID{"id": toolkitID})
 	if err != nil {
 		return nil, err
 	}
 	freeze := &GovernedCredentialFreeze{AgentBindingID: agentBindingID}
-	_, ref, err := g.freezeToolkit(ctx, tenantProjectID.Int64(), agentBindingID, entry)
+	_, ref, err := g.freezeToolkit(ctx, tenantProjectID, agentBindingID, entry)
 	if err != nil {
 		return nil, err
 	}

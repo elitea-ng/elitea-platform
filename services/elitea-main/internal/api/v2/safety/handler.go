@@ -1,8 +1,8 @@
 // Package safety serves the kill switch (ADR-0041 decision 1, issue #1493)
 // on two browser-facing surfaces that share one handler:
 //
-//	GET|POST /api/v2/admin/execution_suspensions
-//	POST     /api/v2/admin/execution_suspensions/{suspension_id}:resume
+//	GET|POST /api/v2/console/execution_suspensions
+//	POST     /api/v2/console/execution_suspensions/{suspension_id}:resume
 //	         the admin console, every scope; central safety.suspend
 //	         (administration mode)
 //	GET|POST /api/v2/elitea_core/execution_suspensions/prompt_lib/{projectID}
@@ -19,12 +19,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -36,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to their /api/v2/admin and
+// The route patterns, relative to their /api/v2/console and
 // /api/v2/elitea_core groups.
 const (
 	AdminPath         = "/execution_suspensions"
@@ -76,28 +74,30 @@ func NewHandler(service Service) (*Handler, error) {
 
 // Suspension is the wire shape.
 type Suspension struct {
-	ID             int64                    `json:"id"`
-	Scope          string                   `json:"scope"`
-	ProjectID      *objectids.ProjectID     `json:"project_id"`
-	ApplicationID  *objectids.ApplicationID `json:"application_id"`
-	ToolkitType    *string                  `json:"toolkit_type"`
-	Reason         string                   `json:"reason"`
-	ActorID        int64                    `json:"actor_id"`
-	Source         string                   `json:"source"`
-	ResumeRequires string                   `json:"resume_requires"`
-	CreatedAt      time.Time                `json:"created_at"`
-	CancelledRuns  int                      `json:"cancelled_runs"`
-	Active         bool                     `json:"active"`
-	ResumedAt      *time.Time               `json:"resumed_at"`
-	ResumedBy      *int64                   `json:"resumed_by"`
-	ResumeReason   *string                  `json:"resume_reason"`
+	ID            objectids.ObjectID       `json:"id"`
+	Scope         string                   `json:"scope"`
+	ProjectID     *objectids.ProjectID     `json:"project_id"`
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+	ToolkitType   *string                  `json:"toolkit_type"`
+	Reason        string                   `json:"reason"`
+	// ActorID is null when the system made the stop: the circuit breaker or
+	// the scheduled self-test.
+	ActorID        *objectids.UserID `json:"actor_id"`
+	Source         string            `json:"source"`
+	ResumeRequires string            `json:"resume_requires"`
+	CreatedAt      time.Time         `json:"created_at"`
+	CancelledRuns  int               `json:"cancelled_runs"`
+	Active         bool              `json:"active"`
+	ResumedAt      *time.Time        `json:"resumed_at"`
+	ResumedBy      *objectids.UserID `json:"resumed_by"`
+	ResumeReason   *string           `json:"resume_reason"`
 	// Breaker is what the circuit breaker recorded about its trip (the
 	// rule and the observed values); null for every other source.
 	Breaker *BreakerDetail `json:"breaker"`
 	// ResumeApprovedBy and ResumeApprovedAt are the first of the two
 	// platform administrators a breaker suspension at two_person needs.
-	ResumeApprovedBy *int64     `json:"resume_approved_by"`
-	ResumeApprovedAt *time.Time `json:"resume_approved_at"`
+	ResumeApprovedBy *objectids.UserID `json:"resume_approved_by"`
+	ResumeApprovedAt *time.Time        `json:"resume_approved_at"`
 }
 
 // BreakerDetail is a breaker suspension's record of its trip.
@@ -150,10 +150,14 @@ func breakerDetail(s safetyapp.Suspension) *BreakerDetail {
 
 func wire(s safetyapp.Suspension) Suspension {
 	out := Suspension{
-		ID: s.ID, Scope: string(s.Target.Scope), Reason: s.Reason, ActorID: s.ActorID,
+		ID: s.ID, Scope: string(s.Target.Scope), Reason: s.Reason,
 		Source: string(s.Source), ResumeRequires: string(s.ResumeRequires), CreatedAt: s.CreatedAt,
 		CancelledRuns: s.CancelledRuns, Active: s.Active(), ResumedAt: s.ResumedAt, ResumedBy: s.ResumedBy,
 		Breaker: breakerDetail(s), ResumeApprovedBy: s.ResumeApprovedBy, ResumeApprovedAt: s.ResumeApprovedAt,
+	}
+	if s.ActorID.Valid() {
+		actor := s.ActorID
+		out.ActorID = &actor
 	}
 	switch s.Target.Scope {
 	case safetyapp.ScopeProject:
@@ -184,6 +188,17 @@ type createBody struct {
 	Confirm        string                   `json:"confirm"`
 }
 
+// projectCreateBody is createBody without project_id: the project surface
+// takes the project from the path and refuses one in the body.
+type projectCreateBody struct {
+	Scope          string                   `json:"scope"`
+	ApplicationID  *objectids.ApplicationID `json:"application_id"`
+	ToolkitType    string                   `json:"toolkit_type"`
+	Reason         string                   `json:"reason"`
+	ResumeRequires string                   `json:"resume_requires"`
+	Confirm        string                   `json:"confirm"`
+}
+
 type resumeBody struct {
 	Reason string `json:"reason"`
 }
@@ -191,7 +206,7 @@ type resumeBody struct {
 // AdminList lists suspensions: ?active=true for the active ones only,
 // ?project_id= for one project's.
 func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
@@ -200,9 +215,11 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
-		id, err := objectids.ParseProjectID32(raw)
-		if err != nil || !id.Valid() {
-			apierr.WriteStatus(w, http.StatusBadRequest, "invalid project_id")
+		id, ok := objectids.Param[objectids.ProjectID](raw)
+		if !ok {
+			// Not a GUID: it names no project, so nothing is listed, as for a
+			// GUID nobody has.
+			writeJSON(w, http.StatusOK, map[string]any{"suspensions": []Suspension{}})
 			return
 		}
 		filter.ProjectID = id
@@ -242,11 +259,15 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, actor safetyapp.A
 
 // AdminCreate suspends any scope.
 func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
-	h.create(w, r, actor)
+	var body createBody
+	if !decodeCreate(w, r, &body) {
+		return
+	}
+	h.create(w, r, actor, body)
 }
 
 // ProjectCreate suspends one agent of the project, or the whole project.
@@ -259,22 +280,28 @@ func (h *Handler) ProjectCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.create(w, r, actor)
+	var body projectCreateBody
+	if !decodeCreate(w, r, &body) {
+		return
+	}
+	h.create(w, r, actor, createBody{
+		Scope: body.Scope, ApplicationID: body.ApplicationID, ToolkitType: body.ToolkitType,
+		Reason: body.Reason, ResumeRequires: body.ResumeRequires, Confirm: body.Confirm,
+	})
 }
 
-func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor) {
-	var body createBody
+// decodeCreate reads one strict create body, or answers 400.
+func decodeCreate(w http.ResponseWriter, r *http.Request, body any) bool {
 	decoder := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil {
+	if err := decoder.Decode(body); err != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
-		return
+		return false
 	}
-	if name := outOfRangeTarget(body); name != "" {
-		apierr.WriteStatus(w, http.StatusBadRequest,
-			fmt.Sprintf("%s must be between 1 and %d", name, safetyapp.MaxTargetID))
-		return
-	}
+	return true
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor, body createBody) {
 	target := safetyapp.Target{Scope: safetyapp.Scope(body.Scope), ToolkitType: body.ToolkitType}
 	if body.ProjectID != nil {
 		target.ProjectID = *body.ProjectID
@@ -284,14 +311,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 	}
 	if !actor.PlatformAdmin {
 		// The project surface: the project is the path's.
-		if body.ProjectID != nil && *body.ProjectID != actor.ProjectID {
-			apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be the project of the path")
-			return
-		}
 		target.ProjectID = actor.ProjectID
 	}
-	if target.Scope == safetyapp.ScopeAgent && target.ApplicationID <= 0 {
-		// The synthetic agent (0, 0) is the self-test's; no caller sets it.
+	if target.Scope == safetyapp.ScopeAgent && !target.ApplicationID.Valid() {
+		// The synthetic agent (the zero ids) is the self-test's; no caller sets it.
 		apierr.WriteStatus(w, http.StatusBadRequest, "an agent suspension needs application_id")
 		return
 	}
@@ -309,7 +332,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 
 // AdminResume resumes any suspension the resume rule lets the caller.
 func (h *Handler) AdminResume(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, 0)
+	actor, ok := h.actor(w, r, objectids.ProjectID{})
 	if !ok {
 		return
 	}
@@ -330,11 +353,8 @@ func (h *Handler) ProjectResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) resume(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "suspension_id"), 10, 64)
-	if err != nil || id <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid suspension id")
-		return
-	}
+	// An id that is not a GUID is the zero id: no suspension has it.
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "suspension_id"))
 	var body resumeBody
 	if r.ContentLength != 0 {
 		decoder := json.NewDecoder(io.LimitReader(r.Body, 4<<10))
@@ -369,34 +389,16 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return safetyapp.Actor{}, false
 	}
 	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID}, true
 }
 
-func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
-	}
-	return projectID, true
-}
-
-// outOfRangeTarget names the first id of a suspension that is outside
-// 1..MaxTargetID, or returns "". Both ids are PostgreSQL integers: a value
-// outside that range names nothing, and is refused here rather than narrowed
-// into an id that does.
-func outOfRangeTarget(body createBody) string {
-	if body.ProjectID != nil && (body.ProjectID.Int64() < 1 || body.ProjectID.Int64() > safetyapp.MaxTargetID) {
-		return "project_id"
-	}
-	if body.ApplicationID != nil && (body.ApplicationID.Int64() < 1 || body.ApplicationID.Int64() > safetyapp.MaxTargetID) {
-		return "application_id"
-	}
-	return ""
+func pathProject(_ http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	// Not a GUID: a project nobody has (never the zero id, the admin surface).
+	return pathproject.Of(chi.URLParam(r, "projectID")), true
 }
 
 func listFilter(w http.ResponseWriter, r *http.Request) (safetyapp.ListFilter, bool) {
@@ -418,13 +420,13 @@ func annotate(ctx context.Context, action string, s safetyapp.Suspension) {
 	annotation := audit.Annotation{
 		Action:     action,
 		EntityType: "execution_suspension",
-		EntityID:   &id,
+		EntityGUID: audit.GUID(id),
 		EntityName: string(s.Target.Scope),
 	}
 	if key := s.Target.Key(); key != "" {
 		annotation.EntityName += ":" + key
 	}
-	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID > 0 {
+	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID.Valid() {
 		project := s.Target.ProjectID
 		annotation.ProjectID = &project
 	}

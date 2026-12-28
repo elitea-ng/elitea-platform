@@ -15,7 +15,8 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme as renderWithThemeImpl } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme as renderWithThemeImpl, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { server } from '../../../test/setup';
 import { getSavedCredentials } from '../lib/storage';
@@ -78,6 +79,7 @@ afterEach(() => {
 function baseProps(overrides: Partial<Parameters<typeof McpAuthModal>[0]> = {}) {
   return {
     serverUrl: 'https://mcp.example.com',
+    projectId: '00000001-0000-4000-8001-000000000000',
     mcpAuthMetadata: {
       authServers: ['https://as.example.com'],
       oauthAuthorizationServer: { authorization_endpoint: 'https://as.example.com/authorize', token_endpoint: 'https://as.example.com/token', registration_endpoint: 'https://as.example.com/register' },
@@ -285,8 +287,8 @@ describe('McpAuthModal', () => {
     const popup = stubPopup();
     let exchangeBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/1', () => HttpResponse.json({ client_id: 'dcr-client' })),
-      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-client' })),
+      http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', async ({ request }) => {
         exchangeBody = await request.json();
         return HttpResponse.json({ access_token: 'issued-token' });
       }),
@@ -298,7 +300,7 @@ describe('McpAuthModal', () => {
     await waitFor(() => expect(popup.location.href).toContain('https://as.example.com/authorize?'));
     deliverAuthResult({ code: 'real-auth-code' }, stateFromPopupUrl(popup));
 
-    expect(await screen.findByText(/Authorization successful/i)).toBeInTheDocument();
+    expect(getComputedStyle(await screen.findByText(/Authorization successful/i)).marginTop).toBe(spacingStep(2));
     expect(exchangeBody).toMatchObject({ code: 'real-auth-code', client_id: 'dcr-client' });
   });
 
@@ -306,7 +308,7 @@ describe('McpAuthModal', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const user = userEvent.setup();
     const popup = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/1', () => HttpResponse.json({ client_id: 'dcr-client' })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-client' })));
     const onClose = vi.fn();
     renderWithTheme(<McpAuthModal {...baseProps({ onClose })} />);
 
@@ -314,7 +316,7 @@ describe('McpAuthModal', () => {
     await waitFor(() => expect(popup.location.href).toContain('https://as.example.com/authorize?'));
     deliverAuthResult({ error: 'Authorization cancelled by user' }, stateFromPopupUrl(popup));
 
-    expect(await screen.findByText('Authorization cancelled by user')).toBeInTheDocument();
+    expect(getComputedStyle(await screen.findByText('Authorization cancelled by user')).marginTop).toBe(spacingStep(2));
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -331,7 +333,7 @@ describe('McpAuthModal', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const user = userEvent.setup();
     const popup = stubPopup();
-    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/1', () => HttpResponse.json({ access_token: 'tok' })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_oauth_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ access_token: 'tok' })));
 
     renderWithTheme(
       <McpAuthModal
@@ -369,7 +371,7 @@ describe('McpAuthModal', () => {
     const user = userEvent.setup();
     const popup = stubPopup();
     const closeSpy = vi.spyOn(popup, 'close');
-    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/1', () => HttpResponse.json({ client_id: 'dcr-client' })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000001-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'dcr-client' })));
     const onCancel = vi.fn();
     renderWithTheme(<McpAuthModal {...baseProps({ onCancel })} />);
 
@@ -421,5 +423,11 @@ describe('McpAuthModal', () => {
       />,
     );
     expect(screen.getByPlaceholderText('Enter OAuth scopes (space-separated)')).toHaveValue('issues:write');
+  });
+
+  it('keeps two steps under the description and paints the server line in the text role', () => {
+    renderWithTheme(<McpAuthModal {...baseProps()} />);
+    expect(getComputedStyle(screen.getByText(/requires OAuth authorization/)).marginBottom).toBe(spacingStep(2));
+    expect(rulesOf(screen.getByText('Server:'))).toContain('color: var(--el-palette-role-text)');
   });
 });

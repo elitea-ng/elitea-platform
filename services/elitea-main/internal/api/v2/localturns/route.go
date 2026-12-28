@@ -64,7 +64,7 @@ func NewRoute(useCase UseCase, authConfig apimw.AuthConfig, permissions auth.Per
 			permissions, Mode,
 			func(request *http.Request) (string, bool) {
 				projectID := chi.URLParam(request, "projectID")
-				_, valid := desktopwire.PositiveID(projectID)
+				_, valid := objectids.Param[objectids.ProjectID](projectID)
 				return projectID, valid
 			},
 			Permission,
@@ -107,15 +107,15 @@ type handler struct {
 }
 
 type startBody struct {
-	QuestionID    string `json:"question_id"`
-	UserInput     string `json:"user_input"`
-	ParticipantID int64  `json:"participant_id"`
+	QuestionID    string                  `json:"question_id"`
+	UserInput     string                  `json:"user_input"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
 	// Unattended is the turn's grant (ADR-0045, client contract 1.30).
 	Unattended *unattendedBody `json:"unattended"`
 	// AddressedTo are the agents the person addressed, and FloorTurn a
 	// later turn of a routed message (ADR-0050 decision 7f, contract 1.47).
-	AddressedTo []int64        `json:"addressed_to"`
-	FloorTurn   *floorTurnBody `json:"floor_turn"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
+	FloorTurn   *floorTurnBody            `json:"floor_turn"`
 }
 
 type floorTurnBody struct {
@@ -150,7 +150,7 @@ func floorAgents(list []localturn.FloorAgent) []map[string]any {
 		entry := map[string]any{
 			"participant_id": agent.ParticipantID, "name": agent.Name, "executor": agent.Executor,
 		}
-		if agent.ApplicationID > 0 {
+		if agent.ApplicationID.Valid() {
 			entry["application_id"] = agent.ApplicationID
 		}
 		agents = append(agents, entry)
@@ -205,21 +205,21 @@ type commitBody struct {
 // caller is the token principal both operations require. A local turn is a
 // desktop (native token) or programmatic (PAT) operation; a browser session
 // has no local machine to run it on.
-func caller(writer http.ResponseWriter, request *http.Request) (auth.User, int64, bool) {
+func caller(writer http.ResponseWriter, request *http.Request) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if user.TokenID == "" || !strings.EqualFold(user.AuthType, "token") {
 		desktopwire.WriteError(writer, http.StatusForbidden, "local_turn_requires_token",
 			"Local turns need a native app token or a personal access token.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }
@@ -250,7 +250,7 @@ func decodeBody(writer http.ResponseWriter, request *http.Request, limit int64, 
 }
 
 func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_local_turn", "Invalid local turn request")
 		return
@@ -264,7 +264,7 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	outcome, err := h.useCase.Start(request.Context(), localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, TokenID: user.TokenID,
+		ProjectID: projectID, ActorUserID: actor, TokenID: user.TokenID,
 		NativeClientID: user.NativeClientID, ConversationUUID: chi.URLParam(request, "conversationID"),
 		QuestionID: body.QuestionID, UserInput: body.UserInput, ParticipantID: body.ParticipantID,
 		AuditRoute: StartPath, Unattended: body.Unattended.request(),
@@ -299,12 +299,12 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 	}
 	started["executor"] = outcome.Executor
 	// The project's computer use setting (ADR-0047 decision 9, contract 1.41).
-	started["computer_use"] = h.computerUseStarted(request.Context(), objectids.ProjectIDFromInt64(projectID))
+	started["computer_use"] = h.computerUseStarted(request.Context(), projectID)
 	desktopwire.WriteJSON(writer, http.StatusOK, started)
 }
 
 func (h *handler) commit(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_local_turn", "Invalid local turn request")
 		return
@@ -326,7 +326,7 @@ func (h *handler) commit(writer http.ResponseWriter, request *http.Request) {
 		steering = append(steering, message.Content)
 	}
 	turn, err := h.useCase.Commit(request.Context(), localturn.CommitRequest{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
+		ProjectID: projectID, ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
 		Credential:       localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID},
 		UserMessage:      body.UserMessage.Content,
 		SteeringMessages: steering,

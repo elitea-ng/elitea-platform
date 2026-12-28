@@ -45,7 +45,7 @@ import { DelegationReviewCaller } from "./delegationReviewCaller.zod";
 
 export const DelegationReviewProject = zod
   .object({
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     project_name: zod.string(),
     pending: zod.int(),
     legacy: zod

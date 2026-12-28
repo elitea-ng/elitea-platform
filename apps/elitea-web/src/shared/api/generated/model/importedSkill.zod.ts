@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ImportedSkill = zod
   .object({
     id: zod
-      .string()
+      .uuid()
       .describe("The id of the skill row the import or the fork wrote."),
     name: zod
       .string()

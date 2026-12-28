@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const SecuritySignalReidentifiedPerson = zod.object({
-  user_id: zod.int(),
+  user_id: zod.uuid(),
   display_name: zod
     .string()
     .nullable()

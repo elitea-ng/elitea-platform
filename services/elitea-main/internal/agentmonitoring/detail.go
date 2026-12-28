@@ -1,6 +1,10 @@
 package agentmonitoring
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // ErrRunNotFound is a run, or a turn of it, that is not an agent's own in this
 // project.
@@ -13,7 +17,7 @@ var ErrRunNotRunning = errors.New("agent monitoring: the run is not running")
 // TurnFigure is what a turn of a run shows to everyone who may read the tab:
 // figures and codes, never a word of the chat.
 type TurnFigure struct {
-	ID              int64
+	ID              objectids.ObjectID
 	Label           string // User 1: local to the run
 	Status          string // ok, error or skipped
 	Reason          string
@@ -33,8 +37,8 @@ type RunDetail struct {
 // the evidence permission only. Rationale is already masked, and empty once
 // erased.
 type TurnText struct {
-	RunID            int64
-	TurnID           int64
+	RunID            objectids.ObjectID
+	TurnID           objectids.ObjectID
 	ConversationUUID string
 	Rationale        string
 }

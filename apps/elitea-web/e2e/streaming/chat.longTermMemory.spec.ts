@@ -56,8 +56,8 @@ import {
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/\d+\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]+/;
 
 function uniqueToken(tag: string): string {
   return `AUTOTEST${tag}${Date.now().toString(36).toUpperCase()}`;
@@ -130,7 +130,7 @@ test('a memory saved in Settings > Memory reaches a later chat turn’s system p
     const createdResponse = await created;
     expect(createdResponse.status(), 'the send must create a real conversation').toBe(201);
     conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-    expect(conversationId).toMatch(/^\d+$/);
+    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
     const startResponse = await started;
     expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);

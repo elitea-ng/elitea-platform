@@ -170,7 +170,7 @@ func (c *BrowserViewClient) Close() {
 func (c *BrowserViewClient) SignViewGrant(session browsersession.Session, control bool) (*runtimev1.SignedSandboxJobGrantV1, error) {
 	if c == nil || !browsersession.ValidName(session.SessionID) || session.Spec.Name != session.SessionID ||
 		browsersession.ValidateSpec(session.Spec) != nil || session.ExecutionID == "" || session.Generation == 0 ||
-		session.Generation > math.MaxInt64 || !browserViewIdentity(session.TenantID) || session.ProjectID <= 0 || session.ProjectID > math.MaxInt32 {
+		session.Generation > math.MaxInt64 || !browserViewIdentity(session.TenantID) || !session.ProjectID.Valid() {
 		return nil, ErrBrowserViewRejected
 	}
 	if _, ok := c.endpoints[session.SupervisorAudience]; !ok {
@@ -179,7 +179,7 @@ func (c *BrowserViewClient) SignViewGrant(session browsersession.Session, contro
 	digest := browsersession.ViewDigest(session.Spec, control)
 	now := c.now().UTC()
 	claims := &runtimev1.SandboxJobGrantClaimsV1{
-		Revision: 1, TenantId: session.TenantID, ProjectId: int32(session.ProjectID), ExecutionId: session.ExecutionID, //nolint:gosec // bounded above
+		Revision: 1, TenantId: session.TenantID, ProjectId: session.ProjectID.String(), ExecutionId: session.ExecutionID, //nolint:gosec // bounded above
 		ActivationId: session.SessionID, RequestDigest: digest[:], SubmitterWorkloadIdentity: c.requester,
 		Audience: session.SupervisorAudience, IssuedAtUnixMillis: now.UnixMilli(),
 		ExpiresAtUnixMillis: now.Add(browserViewGrantLifetime).UnixMilli(), Generation: session.Generation,

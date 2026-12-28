@@ -1,17 +1,18 @@
 /**
  * The suggestion pickers of the Configuration fields (`GET
- * /admin/plugin_config_suggestions/administration/{source}`), split out of
+ * /console/plugin_config_suggestions/console/{source}`), split out of
  * `./adminConfigurationApi.ts` for the file-size gate.
  */
 import { useQuery } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
 /**
- * `GET /admin/plugin_config_suggestions/administration/{source}`.
+ * `GET /console/plugin_config_suggestions/console/{source}`.
  *
  * The pickers behind the Guardrails fields. The endpoint answers
  * `{values, labels}`; only `values` is read here, because for both toolkit
@@ -29,7 +30,7 @@ const ADMIN_MODE = 'administration';
  * re-asking on every keystroke-driven remount.
  */
 function suggestionsUrl(source: string, toolkit?: string): string {
-  const base = `/admin/plugin_config_suggestions/${ADMIN_MODE}/${encodeURIComponent(source)}`;
+  const base = `/console/plugin_config_suggestions/${ADMIN_MODE}/${encodeURIComponent(source)}`;
   return toolkit === undefined ? base : `${base}?toolkit=${encodeURIComponent(toolkit)}`;
 }
 

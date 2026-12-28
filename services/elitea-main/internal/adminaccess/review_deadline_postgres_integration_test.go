@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -40,7 +41,7 @@ func endedElevation(t *testing.T, pool *pgxpool.Pool, path string, endAt time.Ti
 	start := validElevationStart()
 	start.UserID = seedPerson(t, pool, holderRoles...)
 	start.Path = path
-	start.ApproverUserID = 0
+	start.ApproverUserID = objectids.UserIDFromTestNumber(0)
 	if path == adminaccess.ElevationPathApproved {
 		start.ApproverUserID = seedPerson(t, pool, adminaccess.RoleAdmin)
 	}

@@ -25,7 +25,7 @@ const BASE = '/api/v2';
 const UUID = '5b0f4a42-0f0f-4c1f-9c55-0a7d8f1a2b3c';
 const TOKEN_KEY = `${UUID}:https://login.microsoftonline.com/tenant-1`;
 const AUTHORIZE = 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/authorize?client_id=abc&state=state-1';
-const CONTEXT: CredentialFormContext = { projectId: '7', isTeamProject: false, canUpdate: true, canDelete: true };
+const CONTEXT: CredentialFormContext = { projectId: '00000007-0000-4000-8001-000000000000', isTeamProject: false, canUpdate: true, canDelete: true };
 
 const NOTE = 'Microsoft Graph permissions requested at sign-in.\n\n- The token always holds every permission you already approved for this Entra app.';
 
@@ -117,7 +117,7 @@ function renderForm(ui: ReactElement) {
 
 function mockRegistry(apps: readonly { id: string; name: string }[], customAllowed = true): void {
   server.use(
-    http.get(`${BASE}/microsoft_oauth_apps/7`, () =>
+    http.get(`${BASE}/microsoft_oauth_apps/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ credential_type: 'outlook', apps: apps.map((app) => ({ ...app, description: '' })), custom_app_allowed: customAllowed }),
     ),
   );
@@ -154,20 +154,20 @@ function createForm(onSaved = vi.fn()) {
 function mockSignInBackend(check: () => Response | Promise<Response>) {
   const calls = { created: [] as unknown[], updated: [] as unknown[], checks: [] as Record<string, unknown>[], redeemed: 0 };
   server.use(
-    http.post(`${BASE}/configurations/configurations/7`, async ({ request }) => {
+    http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       calls.created.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: UUID, type: 'outlook' });
     }),
-    http.put(`${BASE}/configurations/configuration/7/11`, async ({ request }) => {
+    http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
       calls.updated.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: UUID, type: 'outlook' });
     }),
     http.post(`${BASE}/microsoft_login\\:start`, () => HttpResponse.json(START)),
     http.post(`${BASE}/microsoft_login\\:redeem`, () => {
       calls.redeemed += 1;
       return HttpResponse.json(REDEEMED);
     }),
-    http.post(`${BASE}/configurations/check_connection/7/outlook`, async ({ request }) => {
+    http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/outlook`, async ({ request }) => {
       calls.checks.push((await request.json()) as Record<string, unknown>);
       return check();
     }),
@@ -254,7 +254,7 @@ describe('Microsoft credential form — sign-in', () => {
     expect(calls.created[0]).toMatchObject({ type: 'outlook', label: 'my-outlook', data: { scopes: ['Mail.Read'] } });
     // The form stays open: no navigation until the person saves or discards.
     expect(onSaved).not.toHaveBeenCalled();
-    // Runs read the token under {credential uuid}:{authority}.
+    // Runs read the token under {credential id}:{authority}.
     expect(getAccessToken(TOKEN_KEY)).toBe('access-token-1');
     // The check after the sign-in carries the token, and passes.
     await waitFor(() => expect(calls.checks).toHaveLength(1));
@@ -269,7 +269,7 @@ describe('Microsoft credential form — sign-in', () => {
     // A rename after the sign-in changes the label, never the stable elitea_title other domains resolve the credential by.
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed-outlook' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('11'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(UUID));
     expect(calls.created).toHaveLength(1);
     expect(calls.updated).toHaveLength(1);
     expect(calls.updated[0]).toMatchObject({ label: 'renamed-outlook', elitea_title: 'my-outlook' });

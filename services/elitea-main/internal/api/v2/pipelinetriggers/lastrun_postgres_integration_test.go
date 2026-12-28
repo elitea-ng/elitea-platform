@@ -8,7 +8,6 @@ package pipelinetriggers_test
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 )
@@ -18,11 +17,11 @@ import (
 func seedRunAnswer(t *testing.T, h *harness, conversationUUID, executionID string, streaming bool, meta string) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
- WHERE conversation.uuid = $1::uuid
+ WHERE conversation.id = $1::uuid
  LIMIT 1`, homeSchema), conversationUUID, streaming, meta, executionID); err != nil {
 		t.Fatalf("seed the run's answer: %v", err)
 	}
@@ -37,14 +36,22 @@ func (h *harness) setAnswer(t *testing.T, executionID string, streaming bool, me
 	}
 }
 
-// installExecutionJobs creates the one shared table the stop is told apart
-// with, in the shape the read uses: the package corpus applies tenant
-// migrations only.
+// installExecutionJobs puts the one shared table the stop is told apart with
+// into the shape the read uses: two columns. The converted database has the
+// full table, whose other columns need a whole admitted run; this private copy
+// of the database can lose it.
 func (h *harness) installExecutionJobs(t *testing.T, executionID, desiredState string) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := h.pool.Exec(ctx, `
-CREATE SCHEMA IF NOT EXISTS elitea_runtime;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'elitea_runtime' AND table_name = 'execution_jobs' AND column_name = 'generation') THEN
+        DROP TABLE elitea_runtime.execution_jobs CASCADE;
+    END IF;
+END
+$$;
 CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (execution_id text PRIMARY KEY, desired_state text NOT NULL)`); err != nil {
 		t.Fatalf("create execution jobs: %v", err)
 	}
@@ -123,26 +130,6 @@ func TestScheduleReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 	}
 }
 
-func TestTriggerReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
-	h := newHarness(t)
-	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "On push", ownerUserID)
-	fired := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"go"}`,
-		map[string]string{"Authorization": "Bearer " + secret})
-	if fired.Code != http.StatusAccepted {
-		t.Fatalf("inbound call: status = %d, body = %s", fired.Code, fired.Body.String())
-	}
-	request, _ := h.start.last()
-	seedRunAnswer(t, h, request.ConversationUUID, "execution-1", false,
-		`{"is_error": true, "error": "The run stopped", "error_code": "approval_required_unattended"}`)
-
-	view := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil))
-	want := [3]any{"failed", "approval_required_unattended", request.ConversationUUID}
-	if got := lastRunFields(view); got != want {
-		t.Fatalf("trigger last run = %v, want %v", got, want)
-	}
-}
-
 // TestAnotherScheduleRunIsNotThisOutcome: the read is scoped to this
 // schedule's conversations, so an answer with the same task id elsewhere in
 // the project is not read as this schedule's run.
@@ -216,7 +203,7 @@ func TestAResumedReviewReadsTheContinuation(t *testing.T) {
 	seedRunAnswer(t, h, conversation, "execution-1", false,
 		`{"pipeline_hitl_resolution": {"action": "approve", "continuation_message_id": "`+continuation+`"}}`)
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
-INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
+INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
 SELECT $1::uuid, response.conversation_id, response.author_participant_id, TRUE, '{}'::jsonb, 'execution-1', now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_message_group AS response
  WHERE response.task_id = 'execution-1'
@@ -226,7 +213,7 @@ SELECT $1::uuid, response.conversation_id, response.author_participant_id, TRUE,
 	setContinuation := func(streaming bool, meta string) {
 		t.Helper()
 		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
-			`UPDATE %s.chat_message_group SET is_streaming = $2, meta = $3::jsonb WHERE uuid = $1::uuid`, homeSchema),
+			`UPDATE %s.chat_message_group SET is_streaming = $2, meta = $3::jsonb WHERE id = $1::uuid`, homeSchema),
 			continuation, streaming, meta); err != nil {
 			t.Fatalf("settle the continuation: %v", err)
 		}

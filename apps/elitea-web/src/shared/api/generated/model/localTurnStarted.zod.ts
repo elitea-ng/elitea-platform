@@ -61,7 +61,7 @@ export const LocalTurnStarted = zod
       .describe("The answer's message uuid after the commit."),
     conversation_uuid: zod.uuid(),
     participant_id: zod
-      .int()
+      .uuid()
       .describe(
         "The participant that answers (the model participant when the start named none).",
       ),

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestIndexDataToolSelectedTreatsAnEmptyListAsUnrestricted(t *testing.T) {
@@ -35,7 +37,7 @@ func TestIndexDataToolSelectedTreatsAnEmptyListAsUnrestricted(t *testing.T) {
 func TestCurrentAuthoritativeInputResolverRefusesAToolkitWithoutIndexData(t *testing.T) {
 	t.Parallel()
 	restricted := CurrentToolkitSnapshot{
-		ID:       19,
+		ID:       objectids.ToolkitIDFromTestNumber(19),
 		Type:     "github",
 		Name:     "repo",
 		Settings: map[string]any{"selected_tools": []any{"search_index", "get_issues"}},
@@ -89,7 +91,7 @@ func TestStartIndexDataDoesNotAdmitWhenIndexDataIsNotSelected(t *testing.T) {
 	resolver := newCurrentAuthoritativeResolverWithSettingsAndEmbeddingsForTest(
 		t,
 		&currentToolkitReaderStub{found: true, toolkit: CurrentToolkitSnapshot{
-			ID: 19, Type: "github", Name: "repo",
+			ID: objectids.ToolkitIDFromTestNumber(19), Type: "github", Name: "repo",
 			Settings: map[string]any{"selected_tools": []any{"search_index"}},
 		}},
 		&currentModelCatalogStub{},

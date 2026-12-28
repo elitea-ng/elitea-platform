@@ -8,6 +8,7 @@
  * (`tool`, `program`) and participant names only: never from command text or
  * tool arguments. It is at most `MAX_ACTIVITY_LABEL` characters.
  */
+import type { ParticipantId } from '../ids';
 import { AGENT_STATE, WAITING_ON, type AgentActivity, type AgentState } from '../stream/frameTypes';
 
 /** The longest label `activityLabel` returns. */
@@ -53,7 +54,7 @@ export const ACTIVITY_LABELS_EN: ActivityLabels = {
 };
 
 /** A participant's display name, or `undefined` when it is not known. */
-export type ParticipantName = (participantId: number) => string | undefined;
+export type ParticipantName = (participantId: ParticipantId) => string | undefined;
 
 function fill(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
@@ -74,7 +75,7 @@ export function activityLabel(
   names: ParticipantName = () => undefined,
   labels: ActivityLabels = ACTIVITY_LABELS_EN,
 ): string {
-  const nameOf = (id: number | undefined) => (id === undefined ? undefined : names(id)?.trim() || undefined);
+  const nameOf = (id: ParticipantId | undefined) => (id === undefined ? undefined : names(id)?.trim() || undefined);
   switch (state) {
     case AGENT_STATE.Thinking:
       return cut(labels.thinking);

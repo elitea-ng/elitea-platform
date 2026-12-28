@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestInternalPromptEditsRefuseAnInstalledAgent pins ADR-0051 decision 3 on the
@@ -15,22 +17,22 @@ func TestInternalPromptEditsRefuseAnInstalledAgent(t *testing.T) {
 	ctx := context.Background()
 	applicationID, versionID := seedInternalApplicationVersion(t, pool)
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.application_versions SET meta = COALESCE(meta, '{}'::jsonb) || '{"origin_kind":"installed"}'::jsonb WHERE id = $1`, versionID); err != nil {
+UPDATE p_00000000000000000000000000000001.application_versions SET meta = COALESCE(meta, '{}'::jsonb) || '{"origin_kind":"installed"}'::jsonb WHERE id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
 	executor := newPostgresInternalApplicationExecutor(pool)
 	const stored = "First rule.\nSecond rule."
 
-	patch, err := executor.Execute(ctx, 1, 73, internalPatchInstructions, map[string]any{
-		"application_id": applicationID, "version_id": versionID,
+	patch, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
+		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(stored),
 		"replace_all":                  true, "replacement": "Changed rule.",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	update, err := executor.Execute(ctx, 1, 73, internalUpdateVersion, map[string]any{
-		"application_id": applicationID, "version_id": versionID, "instructions": "Changed rule.",
+	update, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateVersion, map[string]any{
+		"application_id": applicationID.String(), "version_id": versionID.String(), "instructions": "Changed rule.",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -42,10 +44,10 @@ UPDATE p_1.application_versions SET meta = COALESCE(meta, '{}'::jsonb) || '{"ori
 	}
 	var instructions string
 	var backups int
-	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&instructions); err != nil || instructions != stored {
+	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&instructions); err != nil || instructions != stored {
 		t.Errorf("instructions after refused edits = %q (%v)", instructions, err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE name LIKE 'mcp-backup-%'`).Scan(&backups); err != nil || backups != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE name LIKE 'mcp-backup-%'`).Scan(&backups); err != nil || backups != 0 {
 		t.Errorf("a refused edit made %d backups (%v)", backups, err)
 	}
 }

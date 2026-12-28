@@ -79,7 +79,7 @@ fn summary_model_requires_its_own_limits_and_preserves_its_selection() {
     let mut message = application_message();
     assert!(message.summary_model.is_none());
     message.summary_model = Some(SummaryModelSnapshotV1 {
-        llm_settings: br#"{"model_name":"summary-model","model_project_id":7,"max_tokens":2048,"openai_compatible":true}"#.to_vec(),
+        llm_settings: br#"{"model_name":"summary-model","model_project_id": "00000000-0000-0000-0000-000000000007","max_tokens":2048,"openai_compatible":true}"#.to_vec(),
         model_context_limits: Some(ModelContextLimitsV1 {
             context_window_tokens: 32_000, max_output_tokens: 4_000,
             context_window_fallback: false, max_output_fallback: false, max_input_tokens: Some(24_000),
@@ -324,7 +324,7 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
     let text = "reference material ".repeat(30_000);
     for nested in [false, true] {
         let mut message = application_message();
-        let mut app = serde_json::json!({"id": 11, "version_id": 22});
+        let mut app = serde_json::json!({"id": "00000000-0000-0000-0000-000000000011", "version_id": "00000000-0000-0000-0000-000000000022"});
         if nested {
             app["version_details"] = serde_json::json!({"instructions": text});
         } else {
@@ -341,10 +341,10 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
         assert_eq!(actual.as_str(), Some(text.as_str()));
     }
     for app in [
-        serde_json::json!({"id":11,"version_id":22,"description":text}),
-        serde_json::json!({"id":11,"version_id":22,"meta":{"instructions":text}}),
-        serde_json::json!({"id":11,"version_id":22,"version_details":{"meta":{"instructions":text}}}),
-        serde_json::json!({"id":11,"version_id":22,"instructions":[text]}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","description":text}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","meta":{"instructions":text}}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","version_details":{"meta":{"instructions":text}}}),
+        serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","instructions":[text]}),
     ] {
         let mut message = application_message();
         message.application = serde_json::to_vec(&app).unwrap();
@@ -358,14 +358,16 @@ fn instruction_content_reaches_context_admission_without_relaxing_metadata_strin
     }
     let mut message = application_message();
     message.application =
-        br#"{"id":11,"version_id":22,"instructions":"a","\u0069nstructions":"b"}"#.to_vec();
+        br#"{"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022","instructions":"a","\u0069nstructions":"b"}"#.to_vec();
     assert!(matches!(
         request_from(message, AgentExecutionKind::Application, binding()),
         Err(AgentProtocolError::InvalidInput(_))
     ));
     let mut message = application_message();
-    message.application = serde_json::to_vec(&serde_json::json!({"id":11,"version_id":22,
-        "instructions":"x".repeat(8 * 1024 * 1024)}))
+    message.application = serde_json::to_vec(
+        &serde_json::json!({"id":"00000000-0000-0000-0000-000000000011","version_id": "00000000-0000-0000-0000-000000000022",
+        "instructions":"x".repeat(8 * 1024 * 1024)}),
+    )
     .unwrap();
     assert!(matches!(
         parse_agent_execution_input(&message.encode_to_vec()),
@@ -379,7 +381,9 @@ fn json_boundary_preserves_python_sized_integers_without_rounding() {
     message.llm =
         format!("{{\"kwargs\":{{\"model\":\"fixture-model\",\"limit\":{ARBITRARY_INTEGER}}}}}")
             .into_bytes();
-    message.application = format!("{{\"id\":{ARBITRARY_INTEGER},\"version_id\":22}}").into_bytes();
+    message.application =
+        format!("{{\"id\":{ARBITRARY_INTEGER},\"version_id\":22,\"version_details\":{{}}}}")
+            .into_bytes();
 
     let request = request_from(message, AgentExecutionKind::Application, binding())
         .expect("arbitrary precision integer contract");
@@ -778,7 +782,7 @@ fn an_unattended_grant_survives_canonical_wire_and_a_malformed_one_is_refused() 
     assert!(message.unattended_grant.is_none());
     message.unattended_grant = Some(UnattendedGrantV1 {
         grant_id: "0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4".to_owned(),
-        owner_user_id: 7,
+        owner_user_id: "00000000-0000-0000-0000-000000000007".to_owned(),
         sensitive_tools: vec![UnattendedGrantToolV1 {
             toolkit_name: "github".to_owned(),
             tool_name: "create_issue".to_owned(),
@@ -788,7 +792,7 @@ fn an_unattended_grant_survives_canonical_wire_and_a_malformed_one_is_refused() 
     });
     let decoded = parse_agent_execution_input(&message.encode_to_vec()).unwrap();
     assert!(request_from(decoded, AgentExecutionKind::Application, binding()).is_ok());
-    message.unattended_grant.as_mut().unwrap().owner_user_id = 0;
+    message.unattended_grant.as_mut().unwrap().owner_user_id = "7".to_owned();
     let decoded = parse_agent_execution_input(&message.encode_to_vec()).unwrap();
     assert!(matches!(
         request_from(decoded, AgentExecutionKind::Application, binding()),

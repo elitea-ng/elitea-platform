@@ -51,6 +51,10 @@ export function volatileRegions(page: Page): Locator[] {
     // The account menu's version line names the build under test, which every
     // release and every PR build changes.
     page.locator('[data-testid="account-menu-version"]'),
+    // The project's GUID is new on every fresh stack: the first project is
+    // created at seed time. Only the id text is masked, not its row. `settle`
+    // gives the text a fixed width, because the width of a GUID differs too.
+    page.locator('[data-testid="project-general-project-id"]'),
     // The Inventory graph canvas (issue 3972): a force layout places the
     // nodes differently on every run. Its status line carries the walk's time
     // in milliseconds. The Nodes list beside it is the canvas's text and is
@@ -235,6 +239,12 @@ export async function settle(page: Page): Promise<void> {
       transition-duration: 0s !important;
       transition-delay: 0s !important;
       caret-color: transparent !important;
+    }
+    [data-testid="project-general-project-id"] {
+      flex: none !important;
+      width: 282px !important;
+      box-sizing: border-box !important;
+      white-space: nowrap !important;
     }`,
   });
   // Every image has its intrinsic size, so nothing under it can still move.

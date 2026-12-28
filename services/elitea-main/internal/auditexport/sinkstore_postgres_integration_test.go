@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -61,7 +62,7 @@ type sinkStoreHarness struct {
 	logger  *slog.Logger
 	enabled bool
 	targets []AllowedTarget
-	user    int64
+	user    objectids.UserID
 }
 
 func newSinkStoreHarness(t *testing.T, permissions PermissionChecker) *sinkStoreHarness {
@@ -457,8 +458,8 @@ func TestSinkStoreEveryChangeIsAudited(t *testing.T) {
 // environment sinks stay identified under both defaults.
 func TestSinkStoreIdentityModeGuard(t *testing.T) {
 	signaltest.Install(t)
-	holder := int64(0)
-	perms := permissionFunc(func(userID int64, permission string) bool {
+	holder := objectids.UserID{}
+	perms := permissionFunc(func(userID objectids.UserID, permission string) bool {
 		return userID == holder && permission == securitysignal.PermissionReidentify
 	})
 	h := newSinkStoreHarness(t, perms)
@@ -513,7 +514,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 			holder = h.user
 		}
 		_, err := h.svc.Create(ctx, in, actor)
-		holder = 0
+		holder = objectids.UserID{}
 		if !errors.As(err, &refusal) || refusal.Code != c.code {
 			t.Fatalf("create %s: %v, want %s", name, err, c.code)
 		}
@@ -571,9 +572,9 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 }
 
 // permissionFunc is a PermissionChecker over a function.
-type permissionFunc func(userID int64, permission string) bool
+type permissionFunc func(userID objectids.UserID, permission string) bool
 
-func (f permissionFunc) HasPermission(_ context.Context, userID int64, permission string) (bool, error) {
+func (f permissionFunc) HasPermission(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	return f(userID, permission), nil
 }
 
@@ -1020,5 +1021,30 @@ func TestSinkStoreDisableAndEnableThroughTheOwnerFunctions(t *testing.T) {
 	}
 	if !enabled.Enabled || !stored {
 		t.Fatalf("after the enable: answered %v, stored %v; want enabled", enabled.Enabled, stored)
+	}
+}
+
+// A sink is named by its canonical GUID. The same GUID in upper case, a number
+// and text that is not a GUID find no sink, as a GUID that no sink has does,
+// and none of them is a server error.
+func TestSinkStoreReadsASinkByItsCanonicalIDOnly(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	hook, err := h.svc.Create(ctx, SinkInput{Name: "admin_hook", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in",
+		Secrets: map[string]SinkSecret{SecretHMACKeys: NewSinkSecret(testHMACDocument())}}, h.actor())
+	if err != nil {
+		t.Fatalf("create the webhook sink: %v", err)
+	}
+	if got, err := h.svc.Get(ctx, hook.ID); err != nil || got.ID != hook.ID {
+		t.Fatalf("Get(%q) = %v, %v", hook.ID, got.ID, err)
+	}
+	for _, spelling := range []string{strings.ToUpper(hook.ID), "7", "not-a-guid", hook.ID[:8]} {
+		if _, err := h.svc.Get(ctx, spelling); !errors.Is(err, ErrSinkNotFound) {
+			t.Fatalf("Get(%q) = %v, want not found", spelling, err)
+		}
+		if _, err := h.svc.Identity.Identity(ctx, spelling); !errors.Is(err, ErrSinkNotFound) {
+			t.Fatalf("Identity(%q) = %v, want not found", spelling, err)
+		}
 	}
 }

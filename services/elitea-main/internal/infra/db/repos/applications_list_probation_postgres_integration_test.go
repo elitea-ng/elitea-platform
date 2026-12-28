@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -19,31 +20,31 @@ func TestApplicationsRepoPostgres_ListCarriesTheProbationOfAnAutomaticHire(t *te
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	seedUser(t, pool, 1, "first@example.com")
-	probation := createTestApplication(t, repo, "On probation", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	kept := createTestApplication(t, repo, "Kept", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	person := createTestApplication(t, repo, "By a person", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	probation := createTestApplication(t, repo, "On probation", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	kept := createTestApplication(t, repo, "Kept", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	person := createTestApplication(t, repo, "By a person", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hired_at, probation_until)
-VALUES (1, $1::bigint, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z')
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z')
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET auto_hired_at = EXCLUDED.auto_hired_at, probation_until = EXCLUDED.probation_until`, probation.ID); err != nil {
 		t.Fatalf("seed the probation: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hired_at, probation_until, probation_reviewed_at)
-VALUES (1, $1::bigint, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z', '2026-11-05T00:00:00Z')
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z', '2026-11-05T00:00:00Z')
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET auto_hired_at = EXCLUDED.auto_hired_at, probation_until = EXCLUDED.probation_until, probation_reviewed_at = EXCLUDED.probation_reviewed_at`, kept.ID); err != nil {
 		t.Fatalf("seed the kept agent: %v", err)
 	}
 	// The same application id in ANOTHER project must not leak in.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hired_at, probation_until)
-VALUES (2, $1::bigint, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z')
+VALUES ('00000000-0000-0000-0000-000000000002', $1::uuid, '2026-11-01T00:00:00Z', '2026-11-15T00:00:00Z')
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET auto_hired_at = EXCLUDED.auto_hired_at, probation_until = EXCLUDED.probation_until`, person.ID); err != nil {
 		t.Fatalf("seed the other project: %v", err)
 	}
 
-	result, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", SortBy: "name", SortOrder: "asc"})
+	result, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}

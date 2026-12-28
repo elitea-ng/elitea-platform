@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
@@ -158,7 +159,7 @@ func (e *Engine) RunOnce(ctx context.Context) (Result, error) {
 	return res, errors.Join(evalErr, sweepErr)
 }
 
-const (
+var (
 	tryLockSQL    = `SELECT pg_try_advisory_xact_lock($1)`
 	readCursorSQL = `
 SELECT recorded_at FROM elitea_runtime.security_signal_response_cursor WHERE id = 1 FOR UPDATE`
@@ -170,7 +171,7 @@ UPDATE elitea_runtime.security_signal_response_cursor SET recorded_at = greatest
 	// The committed derived rows from the cursor minus the overlap that no
 	// pass evaluated yet.
 	derivedPageSQL = `
-SELECT s.event_id::text, s.signal_type, s.project_id, s.recorded_at, s.canonical
+SELECT s.event_id::text, s.signal_type, ` + securitysignal.RowProjectSQL("s") + `, s.recorded_at, s.canonical
   FROM elitea_runtime.security_signals AS s
  WHERE s.recorded_at >= $1::timestamptz
    AND s.category = 'derived'
@@ -469,7 +470,7 @@ func (e *Engine) startIn(ctx context.Context, tx pgx.Tx, s start) (Response, boo
 // record writes the change's audit event (in tx: an audit that cannot be
 // written fails the change) and its signal (under a savepoint: a signal
 // never fails the change).
-func (e *Engine) record(ctx context.Context, tx pgx.Tx, r Response, phase string, operatorID int64, at time.Time) error {
+func (e *Engine) record(ctx context.Context, tx pgx.Tx, r Response, phase string, operatorID objectids.UserID, at time.Time) error {
 	if e.audit != nil {
 		if err := e.audit.Append(ctx, tx, auditEvent(r, phase, operatorID, at)); err != nil {
 			return fmt.Errorf("append the audit event: %w", err)
@@ -503,12 +504,12 @@ const (
 
 // auditEvent is the ai.elitea.security.v1.user.restriction event of one
 // change: reason codes only, never the operator's note.
-func auditEvent(r Response, phase string, operatorID int64, at time.Time) securityaudit.SecurityEvent {
+func auditEvent(r Response, phase string, operatorID objectids.UserID, at time.Time) securityaudit.SecurityEvent {
 	action := AuditActionStarted
 	if phase == securitysignal.RestrictionEnded {
 		action = AuditActionEnded
 	}
-	reasons := []string{"kind:" + r.Kind, "cause:" + r.Cause, "response:" + strconv.FormatInt(r.ID, 10)}
+	reasons := []string{"kind:" + r.Kind, "cause:" + r.Cause, "response:" + r.ID.String()}
 	if r.RuleID != "" {
 		reasons = append(reasons, "rule:"+r.RuleID)
 	}
@@ -521,19 +522,19 @@ func auditEvent(r Response, phase string, operatorID int64, at time.Time) securi
 		reasons = append(reasons, "expires_at:"+strconv.FormatInt(r.ExpiresAt.Unix(), 10))
 	}
 	principal := "system:security_signal_responses"
-	if operatorID > 0 {
-		principal = "user:" + strconv.FormatInt(operatorID, 10)
+	if operatorID.Valid() {
+		principal = userref.Ref(operatorID)
 	}
 	e := securityaudit.SecurityEvent{
-		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
-		Type: securityaudit.TypeUserRestriction, Time: at.UTC(), TenantProjectID: r.CauseProjectID,
+		ID:   uuid.NewSHA1(auditNamespace, []byte(r.ID.String()+"\x00"+phase)).String(),
+		Type: securityaudit.TypeUserRestriction, Time: at.UTC(),
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: principal,
-		ResourceType: "user", ResourceID: strconv.FormatInt(r.TargetUserID, 10),
+		ResourceType: "user", ResourceID: r.TargetUserID.String(),
 	}
-	if r.TargetUserID <= 0 {
+	if !r.TargetUserID.Valid() {
 		e.ResourceID = ""
 	}
-	return e
+	return e.InProject(uuid.UUID(r.CauseProjectID))
 }
 
 var auditNamespace = uuid.MustParse("9d2c4e71-3b8a-5f06-a1d7-4e6c2b9f8a15")
@@ -574,7 +575,7 @@ func (e *Engine) Sweep(ctx context.Context) (Result, error) {
 }
 
 type due struct {
-	id      int64
+	id      objectids.ObjectID
 	endedBy string
 }
 
@@ -587,7 +588,7 @@ SELECT r.id, CASE WHEN r.expires_at <= $1 THEN 'expiry' ELSE 'rule' END
  WHERE r.ended_at IS NULL
    AND (r.expires_at <= $1
         OR (r.cause = 'rule' AND (k.rule_id IS NULL OR NOT k.enabled OR NOT (k.responses ? r.kind))))
- ORDER BY r.expires_at, r.id
+ ORDER BY r.expires_at, r.seq
  LIMIT $2`
 
 const overdueSQL = `
@@ -640,17 +641,17 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 			// An expiry ends at the expires_at, whenever the sweep ran.
 			d.endedBy, at = EndedByExpiry, r.ExpiresAt
 		}
-		if err := end(ctx, tx, &r, d.endedBy, 0, at); err != nil {
+		if err := end(ctx, tx, &r, d.endedBy, objectids.UserID{}, at); err != nil {
 			return err
 		}
-		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, 0, at); err != nil {
+		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, objectids.UserID{}, at); err != nil {
 			return err
 		}
 		kind, ended = r.Kind, true
 		return nil
 	})
 	if err != nil {
-		return false, false, fmt.Errorf("security signal response sweep: end response %d: %w", d.id, err)
+		return false, false, fmt.Errorf("security signal response sweep: end response %s: %w", d.id, err)
 	}
 	if ended {
 		e.metrics.endedOne(ctx, kind, d.endedBy)
@@ -658,7 +659,7 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 	return ended, skipped, nil
 }
 
-func (e *Engine) countFailure(ctx context.Context, id int64) {
+func (e *Engine) countFailure(ctx context.Context, id objectids.ObjectID) {
 	if err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, countEndFailureSQL, id)
 		return err
@@ -679,8 +680,8 @@ func (e *Engine) overdue(ctx context.Context, now time.Time) (int64, error) {
 }
 
 // reviewedSQL reads the signal an operator acts on.
-const reviewedSQL = `
-SELECT s.event_id::text, s.project_id, s.canonical FROM elitea_runtime.security_signals AS s
+var reviewedSQL = `
+SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `, s.canonical FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid AND s.signal_type <> 'chain.epoch_link'`
 
 // StartManual starts an operator's response from a signal: the same guards
@@ -688,7 +689,7 @@ SELECT s.event_id::text, s.project_id, s.canonical FROM elitea_runtime.security_
 // affected, and resolves), the same bounds and expiry. The threshold guard
 // is the rule engine's; an operator's decision is the evidence here.
 func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, error) {
-	if !slices.Contains(rules.ResponseKinds, m.Kind) || m.OperatorID <= 0 {
+	if !slices.Contains(rules.ResponseKinds, m.Kind) || !m.OperatorID.Valid() {
 		return Response{}, ErrInvalid
 	}
 	if err := rules.CheckResponses(rules.Rule{ID: "derived.manual"}, rules.Responses{m.Kind: m.Binding}); err != nil {
@@ -745,30 +746,30 @@ func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, erro
 // subjectOf is the person a signal names as its subject: the actor, or a
 // person target the actor is not (a membership's account). ErrAffected for
 // a person named as affected.
-func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (int64, error) {
+func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (objectids.UserID, error) {
 	surrogate := ""
 	switch {
 	case (c.Actor.Type == "user" || c.Actor.Type == "principal") && c.Actor.ID != "":
 		if c.Actor.Role == "affected" {
-			return 0, ErrAffected
+			return objectids.UserID{}, ErrAffected
 		}
 		surrogate = c.Actor.ID
 	case c.Target != nil && c.Target.Type == "user" && c.Target.ID != "":
 		surrogate = c.Target.ID
 	default:
-		return 0, ErrNoSubject
+		return objectids.UserID{}, ErrNoSubject
 	}
 	userID, err := securitysignal.Resolve(ctx, tx, surrogate, securitysignal.PurposeExport)
 	if errors.Is(err, securitysignal.ErrSubjectNotFound) {
-		return 0, ErrNoSubject
+		return objectids.UserID{}, ErrNoSubject
 	}
 	return userID, err
 }
 
 // End ends an active response early (POST
-// /api/v2/admin/security_signal_responses/{id}:end). An early end happens
+// /api/v2/console/security_signal_responses/{id}:end). An early end happens
 // once: a second is ErrEnded.
-func (e *Engine) End(ctx context.Context, id, operatorID int64) (Response, error) {
+func (e *Engine) End(ctx context.Context, id objectids.ObjectID, operatorID objectids.UserID) (Response, error) {
 	var r Response
 	err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var err error
@@ -795,7 +796,7 @@ func (e *Engine) End(ctx context.Context, id, operatorID int64) (Response, error
 		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, operatorID, at); err != nil {
 			return err
 		}
-		if r.TargetUserID > 0 {
+		if r.TargetUserID.Valid() {
 			if err := tx.QueryRow(ctx, subjectSQL, r.TargetUserID).Scan(&r.TargetSubject); err != nil {
 				return fmt.Errorf("read the subject: %w", err)
 			}

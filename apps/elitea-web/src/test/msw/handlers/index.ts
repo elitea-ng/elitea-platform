@@ -96,7 +96,7 @@ export const handlers: RequestHandler[] = [
   // exportApplication answers an empty octet-stream (see download.ts).
   exportDocumentDefault(),
   // Ahead of the generated admin handlers: orval registers
-  // `*/admin/security_signals/:signalId` before these static routes, so it
+  // `*/console/security_signals/:signalId` before these static routes, so it
   // would answer them with a signal. The real router prefers the static
   // segment (ADR-0058 E5.3, E9.12).
   getGetSecuritySignalAggregatesMockHandler(),

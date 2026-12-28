@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -22,7 +23,7 @@ func validContext() Context {
 	return Context{
 		PolicyRevisionID:    "2026-10-r1",
 		PolicyDigest:        runtimedomain.SHA256([]byte("policy")),
-		TenantProjectID:     42,
+		TenantProjectID:     objectids.ProjectIDFromTestNumber(42),
 		SubjectPrincipalRef: "7",
 		AgentBindingID:      "0192f0aa-0000-7000-8000-000000000001",
 		AgentBindingEpoch:   3,
@@ -38,10 +39,10 @@ func validContext() Context {
 // digest alone.
 func governedContext() Context {
 	c := validContext()
-	c.ApplicationID, c.ApplicationVersionID = 11, 12
+	c.ApplicationID, c.ApplicationVersionID = objectids.ApplicationIDFromTestNumber(11), objectids.ApplicationVersionIDFromTestNumber(12)
 	c.CredentialReferences = []CredentialReference{
-		{ToolkitID: 5, CredentialReferenceID: "0192f0aa-0000-7000-8000-0000000000c1", TargetBindingID: "0192f0aa-0000-7000-8000-0000000000d1", Generation: 2, ToolkitDigest: runtimedomain.SHA256([]byte("toolkit-5"))},
-		{ToolkitID: 9, ToolkitDigest: runtimedomain.SHA256([]byte("toolkit-9"))},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(5), CredentialReferenceID: "0192f0aa-0000-7000-8000-0000000000c1", TargetBindingID: "0192f0aa-0000-7000-8000-0000000000d1", Generation: 2, ToolkitDigest: runtimedomain.SHA256([]byte("toolkit-5"))},
+		{ToolkitID: objectids.ToolkitIDFromTestNumber(9), ToolkitDigest: runtimedomain.SHA256([]byte("toolkit-9"))},
 	}
 	return c
 }
@@ -55,16 +56,20 @@ func TestCredentialReferencesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded.GetApplicationId() != 11 || decoded.GetApplicationVersionId() != 12 {
-		t.Fatalf("application = %d/%d", decoded.GetApplicationId(), decoded.GetApplicationVersionId())
+	// The ids travel as canonical GUID text, never as numbers.
+	if decoded.GetTenantProjectId() != "00000000-0000-0000-0000-000000000042" || decoded.GetApplicationId() != "00000000-0000-0000-0000-000000000011" || decoded.GetApplicationVersionId() != "00000000-0000-0000-0000-000000000012" {
+		t.Fatalf("ids = %q %q %q", decoded.GetTenantProjectId(), decoded.GetApplicationId(), decoded.GetApplicationVersionId())
+	}
+	if decoded.GetCredentialReferences()[0].GetToolkitId() != "00000000-0000-0000-0000-000000000005" {
+		t.Fatalf("toolkit = %q", decoded.GetCredentialReferences()[0].GetToolkitId())
 	}
 	for _, want := range governedContext().CredentialReferences {
 		got, ok := CredentialReferenceFor(decoded, want.ToolkitID)
 		if !ok || got != want {
-			t.Fatalf("toolkit %d = %+v %v", want.ToolkitID, got, ok)
+			t.Fatalf("toolkit %s = %+v %v", want.ToolkitID, got, ok)
 		}
 	}
-	if _, ok := CredentialReferenceFor(decoded, 6); ok {
+	if _, ok := CredentialReferenceFor(decoded, objectids.ToolkitIDFromTestNumber(6)); ok {
 		t.Fatal("a toolkit with no frozen reference must answer none")
 	}
 }
@@ -104,7 +109,7 @@ func TestValidateRefuses(t *testing.T) {
 	cases := map[string]func(*Context){
 		"no revision":           func(c *Context) { c.PolicyRevisionID = "" },
 		"no policy digest":      func(c *Context) { c.PolicyDigest = runtimedomain.Digest{} },
-		"no tenant":             func(c *Context) { c.TenantProjectID = 0 },
+		"no tenant":             func(c *Context) { c.TenantProjectID = objectids.ProjectID{} },
 		"no issued at":          func(c *Context) { c.IssuedAt = time.Time{} },
 		"epoch without mandate": func(c *Context) { c.MandateEpoch = 1 },
 		"negative epoch":        func(c *Context) { c.AgentBindingEpoch = -1 },
@@ -120,7 +125,7 @@ func TestValidateRefuses(t *testing.T) {
 			}
 		},
 		"empty actor link":            func(c *Context) { c.ActorChain = []ActorLink{{Kind: "user"}} },
-		"version without application": func(c *Context) { c.ApplicationID = 0 },
+		"version without application": func(c *Context) { c.ApplicationID = objectids.ApplicationID{} },
 		"references out of order": func(c *Context) {
 			c.CredentialReferences[0], c.CredentialReferences[1] = c.CredentialReferences[1], c.CredentialReferences[0]
 		},
@@ -289,5 +294,35 @@ func TestConformanceCorpus(t *testing.T) {
 				t.Errorf("%s: err = %v", v.Name, err)
 			}
 		}
+	}
+}
+
+// A parent context that names its project, application or toolkit by a
+// number or the nil GUID is not inheritable and holds no credential reference.
+func TestIDsThatAreNotGUIDsAreRefused(t *testing.T) {
+	parent := governedContext().Proto()
+	project := objectids.ProjectIDFromTestNumber(42)
+	if _, err := InheritedFrom(parent, "r", runtimedomain.SHA256([]byte("p")), project, time.Now()); err != nil {
+		t.Fatalf("a GUID parent: %v", err)
+	}
+	for name, edit := range map[string]func(*runtimev1.ExecutionSecurityContextV1){
+		"number project": func(m *runtimev1.ExecutionSecurityContextV1) { m.TenantProjectId = "42" },
+		"nil GUID project": func(m *runtimev1.ExecutionSecurityContextV1) {
+			m.TenantProjectId = "00000000-0000-0000-0000-000000000000"
+		},
+		"number application": func(m *runtimev1.ExecutionSecurityContextV1) { m.ApplicationId = "11" },
+		"number version":     func(m *runtimev1.ExecutionSecurityContextV1) { m.ApplicationVersionId = "12" },
+		"number toolkit":     func(m *runtimev1.ExecutionSecurityContextV1) { m.CredentialReferences[0].ToolkitId = "5" },
+	} {
+		message := governedContext().Proto()
+		edit(message)
+		if _, err := InheritedFrom(message, "r", runtimedomain.SHA256([]byte("p")), project, time.Now()); err == nil {
+			t.Errorf("%s: inherited", name)
+		}
+	}
+	number := governedContext().Proto()
+	number.CredentialReferences[0].ToolkitId = "5"
+	if _, ok := CredentialReferenceFor(number, objectids.ToolkitIDFromTestNumber(5)); ok {
+		t.Error("a numeric toolkit id matched a GUID")
 	}
 }

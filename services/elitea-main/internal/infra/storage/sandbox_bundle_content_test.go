@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math/big"
 	"strings"
@@ -88,7 +89,7 @@ func sandboxNewRPCFixture(t *testing.T) *sandboxRPCFixture {
 	return &sandboxRPCFixture{store: store, backend: backend, scope: scope, bundle: bundle, files: files, service: service,
 		client: dial(pki.ClientTLS(t, "sandbox.test")), wrong: dial(pki.ClientTLS(t, "other.test")), anonymous: dial(pki.AnonymousTLS()),
 		signer: private,
-		claims: &runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: "tenant-a", ProjectId: 2,
+		claims: &runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: "tenant-a", ProjectId: objectids.ProjectIDFromTestNumber(2).String(),
 			ExecutionId: "execution-1", ActivationId: "node/activation-1", RequestDigest: bytes.Repeat([]byte{3}, 32),
 			SubmitterWorkloadIdentity: "dns:worker.test", Audience: "dns:sandbox.test", Generation: 1,
 			IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), DependencyBundleSha256: root}}
@@ -189,7 +190,9 @@ func TestSandboxBundleRPCVerifiedMTLSTransfer(t *testing.T) {
 	require.Error(t, err)
 	_, err = sandboxGet(f.client, runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED, root, grant)
 	requireContentCode(t, err, codes.FailedPrecondition)
-	other := f.grant(t, func(c *runtimev1.SandboxJobGrantClaimsV1) { c.ProjectId = 3 })
+	other := f.grant(t, func(c *runtimev1.SandboxJobGrantClaimsV1) {
+		c.ProjectId = objectids.ProjectIDFromTestNumber(3).String()
+	})
 	_, err = sandboxGet(f.client, pythonBundle, root, other)
 	requireContentCode(t, err, codes.NotFound)
 	for ref, content := range f.backend.objects {
@@ -215,7 +218,7 @@ func TestSandboxBundleRPCRejectsWrongAuthorityBeforeStorage(t *testing.T) {
 		"long_life": func(c *runtimev1.SandboxJobGrantClaimsV1) { c.ExpiresAtUnixMillis++ },
 		"root":      func(c *runtimev1.SandboxJobGrantClaimsV1) { c.DependencyBundleSha256[0] ^= 1 },
 		"recipient": func(c *runtimev1.SandboxJobGrantClaimsV1) { c.Audience = "dns:other.test" },
-		"project":   func(c *runtimev1.SandboxJobGrantClaimsV1) { c.ProjectId = 0 },
+		"project":   func(c *runtimev1.SandboxJobGrantClaimsV1) { c.ProjectId = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := sandboxGet(f.client, pythonBundle, root, f.grant(t, change))

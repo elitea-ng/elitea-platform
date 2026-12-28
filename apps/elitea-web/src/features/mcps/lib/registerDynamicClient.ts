@@ -27,7 +27,7 @@
  */
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 
-import { registerMcpDynamicClient } from '../api/mcpOAuthClient';
+import { registerMcpDynamicClient, requireOAuthProject } from '../api/mcpOAuthClient';
 
 import { MCP_OAUTH_ERRORS } from './constants';
 import { productName } from '@/shared/brand';
@@ -94,10 +94,12 @@ export interface RegisterDynamicClientResult {
  * supported in document memory, but it must never reach browser storage.
  */
 export async function registerDynamicClient(registrationEndpoint: string, redirectUri: string, projectId: ProjectId | undefined, binding?: { tokenEndpoint: string | undefined; resource: string | undefined }): Promise<RegisterDynamicClientResult> {
+  // Before the call, so a missing project is said as it is and not as a refused registration.
+  const project = requireOAuthProject(projectId);
   let registration: Awaited<ReturnType<typeof registerMcpDynamicClient>>;
   try {
     registration = await registerMcpDynamicClient({
-      projectId: projectId ?? 1,
+      projectId: project,
       registration_endpoint: registrationEndpoint,
       token_endpoint: binding?.tokenEndpoint,
       resource: binding?.resource,

@@ -64,7 +64,7 @@ impl JobLedger {
         };
         let mut tx = self.pool.begin().await?;
         let row=sqlx::query("SELECT code_recovery_binding_json,code_platform_binding_json,phase FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 FOR UPDATE")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).fetch_optional(&mut *tx).await?.ok_or(LedgerError::Missing)?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).fetch_optional(&mut *tx).await?.ok_or(LedgerError::Missing)?;
         intent
             .binding(scope, chrono::Utc::now().timestamp_millis())
             .map_err(|_| LedgerError::Fenced)?;
@@ -84,7 +84,7 @@ impl JobLedger {
             Some(_) => return Err(LedgerError::Conflict),
             None => {
                 let changed=sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET code_platform_binding_json=$5,updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase='reserved' AND dispatched_at IS NULL AND NOT cancellation_requested AND code_platform_binding_json IS NULL")
-                    .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(broker).execute(&mut *tx).await?.rows_affected();
+                    .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(broker).execute(&mut *tx).await?.rows_affected();
                 super::changed(changed)?;
             }
         }
@@ -160,7 +160,7 @@ impl JobLedger {
         let scope = authority.scope();
         // Select identity before digest filtering. Conflicts cannot become absence.
         let row = sqlx::query("SELECT request_digest,phase,dispatched_at IS NOT NULL AS was_dispatched,cancellation_requested,code_recovery_receipt_json IS NOT NULL AS has_receipt,(runtime_id IS NOT NULL AND owner_id IS NOT NULL AND lease_epoch>0 AND COALESCE(lease_until > clock_timestamp(),FALSE)) AS running_owner,code_recovery_binding_json,code_platform_binding_json,result_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).fetch_optional(&self.pool).await?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).fetch_optional(&self.pool).await?;
         let Some(row) = row else { return Ok(None) };
         let binding = row
             .try_get::<Option<String>, _>("code_recovery_binding_json")?
@@ -194,7 +194,7 @@ impl JobLedger {
     ) -> Result<OwnedCodePlatformRuntime, LedgerError> {
         let scope = authority.scope();
         let row=sqlx::query("SELECT runtime_id,owner_id,lease_epoch,code_recovery_binding_json,code_platform_binding_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND phase='dispatched' AND dispatched_at IS NOT NULL AND runtime_id IS NOT NULL AND owner_id IS NOT NULL AND lease_until > clock_timestamp() AND NOT cancellation_requested AND code_recovery_receipt_json IS NULL")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).fetch_optional(&self.pool).await?.ok_or(LedgerError::Fenced)?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).fetch_optional(&self.pool).await?.ok_or(LedgerError::Fenced)?;
         let binding: WholeCodeBinding =
             serde_json::from_str(&row.try_get::<String, _>("code_recovery_binding_json")?)
                 .map_err(|_| LedgerError::Invalid)?;
@@ -239,7 +239,7 @@ impl JobLedger {
     ) -> Result<Option<Vec<u8>>, LedgerError> {
         let scope = &lease.scope;
         let row=sqlx::query("SELECT runtime_id,code_recovery_binding_json,code_platform_binding_json FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase='reserved' AND dispatched_at IS NULL AND NOT cancellation_requested")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).fetch_optional(&self.pool).await?.ok_or(LedgerError::Fenced)?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).bind(scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).fetch_optional(&self.pool).await?.ok_or(LedgerError::Fenced)?;
         let Some(broker) = row.try_get::<Option<String>, _>("code_platform_binding_json")? else {
             return Ok(None);
         };

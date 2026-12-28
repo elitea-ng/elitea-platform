@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestSessionTokensStayInExecutionInputForStartAndRegeneration(t *testing.T) {
@@ -17,17 +19,17 @@ func TestSessionTokensStayInExecutionInputForStartAndRegeneration(t *testing.T) 
 			}
 			resolver := &currentApplicationResolverStub{
 				target: CurrentApplicationTarget{
-					ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`),
-					VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+					ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`),
+					VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 					ChatHistory:    json.RawMessage(`[]`),
 				},
 				adhocTarget: CurrentAdhocTarget{
-					TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":7}`),
+					TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 					Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`),
 				},
 				regenerationTarget: CurrentRegenerationTarget{
 					Kind: regenerationKind, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-					TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question",
+					TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question",
 				},
 			}
 			admissions := &currentApplicationAdmissionStub{}

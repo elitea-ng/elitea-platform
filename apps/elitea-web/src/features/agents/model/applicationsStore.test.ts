@@ -58,7 +58,7 @@ describe('useApplicationsStore (lazy singleton)', () => {
 
 describe('buildVersionValidationKey', () => {
   it('joins projectId/applicationId/versionId with underscores', () => {
-    expect(buildVersionValidationKey('proj-1', 42, 7)).toBe('proj-1_42_7');
+    expect(buildVersionValidationKey('proj-1', '00000042-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe('proj-1_00000042-0000-4000-8001-000000000000_00000007-0000-4000-8001-000000000000');
   });
 
   it('stringifies undefined segments rather than throwing', () => {

@@ -10,6 +10,7 @@ import {
   isLocalWork,
   lastAnswerRanOnDesktop,
 } from '@/features/localWork/model';
+import { gid } from '@/test/ids';
 
 describe('executorOf / executorOfState', () => {
   it('reads cloud and returning, and everything else as the laptop', () => {
@@ -66,12 +67,12 @@ describe('lastAnswerRanOnDesktop', () => {
 });
 
 describe('thread rules', () => {
-  const detail = { source: 'local_work', created_by: '8', meta: { local_work: { folder_name: 'api' } } };
-  const owner = (executor: 'local' | 'cloud' | 'returning') => describeLocalWork(detail, executor, 8)!;
-  const other = (executor: 'local' | 'cloud' | 'returning') => describeLocalWork(detail, executor, 9)!;
+  const detail = { source: 'local_work', created_by: gid(8), meta: { local_work: { folder_name: 'api' } } };
+  const owner = (executor: 'local' | 'cloud' | 'returning') => describeLocalWork(detail, executor, gid(8))!;
+  const other = (executor: 'local' | 'cloud' | 'returning') => describeLocalWork(detail, executor, gid(9))!;
 
   it('is null for an ordinary chat', () => {
-    expect(describeLocalWork({ source: 'chat', created_by: '8' }, 'local', 8)).toBeNull();
+    expect(describeLocalWork({ source: 'chat', created_by: gid(8) }, 'local', gid(8))).toBeNull();
   });
 
   it('the composer works only while the cloud runs the thread', () => {
@@ -79,7 +80,7 @@ describe('thread rules', () => {
     expect(composerBlockedReason(owner('cloud'))).toBeNull();
     expect(composerBlockedReason(owner('returning'))).toBe('Your laptop is taking this thread back.');
     expect(composerBlockedReason(owner('local'))).toBe('This thread runs on api on your laptop. Send it to the cloud from the desktop app to continue here.');
-    expect(composerBlockedReason(describeLocalWork({ source: 'local_work', created_by: '8' }, 'local', 8))).toBe(
+    expect(composerBlockedReason(describeLocalWork({ source: 'local_work', created_by: gid(8) }, 'local', gid(8)))).toBe(
       'This thread runs on your laptop. Send it to the cloud from the desktop app to continue here.',
     );
   });

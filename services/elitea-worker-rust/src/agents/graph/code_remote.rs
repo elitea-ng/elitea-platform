@@ -26,8 +26,13 @@ pub(in crate::agents::graph) mod attempt_remote;
 #[path = "code_compiled.rs"]
 mod compiled;
 use elitea_agent_runtime::graph::code_platform_drive as platform_drive;
+use elitea_object_ids::ProjectId;
 #[path = "code_preparation.rs"]
 mod preparation;
+
+/// The project of the startup check of a compiled profile. It names no stored
+/// project; the check only proves that the profile accepts a binding.
+const STARTUP_VALIDATION_PROJECT: ProjectId = ProjectId::from_uuid(uuid::Uuid::from_u128(1));
 
 #[derive(Clone)]
 pub(super) struct CodeRuntimeProfile {
@@ -208,7 +213,11 @@ impl CodeRuntimeFactory {
         .map_err(|_| failed("The broker execution profile is invalid."))?;
         if let Some(profile) = &compiled_profile {
             profile
-                .binding(&validation_job, "startup-validation", 1)
+                .binding(
+                    &validation_job,
+                    "startup-validation",
+                    STARTUP_VALIDATION_PROJECT,
+                )
                 .map_err(|_| {
                     failed("The broker compiled attestation does not match its execution profile.")
                 })?;
@@ -1933,8 +1942,10 @@ impl CodeSandboxRuntime for RemoteCodeRuntime {
     fn admit_fanout(
         &self,
         request: &super::code_runtime::FanoutCodeAdmission<'_>,
-    ) -> Result<(), elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient>
-    {
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient,
+    > {
         let mut items = 0_u32;
         let mut item_time = Duration::ZERO;
         let mut slots = u32::MAX;
@@ -1946,16 +1957,28 @@ impl CodeSandboxRuntime for RemoteCodeRuntime {
             }
         }
         if items == 0 {
-            return Ok(());
+            return Ok(None);
         }
-        let admitted = elitea_agent_runtime::graph::fanout::admission::admit_fanout_window(
-            items,
-            request.concurrency,
-            slots,
-            item_time,
-            self.execution_deadline,
-            tokio::time::Instant::now(),
-        );
+        let now = tokio::time::Instant::now();
+        let admitted = match request.run_budget {
+            Some(budget) => budget.try_reserve_code_fanout(
+                items,
+                request.concurrency,
+                slots,
+                item_time,
+                self.execution_deadline,
+                now,
+            ),
+            None => elitea_agent_runtime::graph::fanout::admission::admit_fanout_window(
+                items,
+                request.concurrency,
+                slots,
+                item_time,
+                self.execution_deadline,
+                now,
+            )
+            .map(|()| None),
+        };
         if let Err(refusal) = &admitted {
             let millis =
                 |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
@@ -2057,7 +2080,18 @@ impl CodeSandboxRuntime for RemoteCodeRuntime {
         Box::pin(code_attempt_scope(self.execute_reporting(invocation, None))).await
     }
 
-    async fn record_terminal_failure_detail(&self, detail: Option<&str>) {
+    async fn record_terminal_failure_detail(&self, code: &'static str, detail: Option<&str>) {
+        // #4666: one line for the author, after the refusal's own sentence. It
+        // is no program output, so it stays out of that slot.
+        if code == elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str()
+            || code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str()
+        {
+            if let Some(line) = detail {
+                let (execution_id, _) = self.authority.trace_identity();
+                crate::protocol::pipeline_detail::note(execution_id, line);
+            }
+            return;
+        }
         self.keep_failure_detail(detail).await;
     }
 
@@ -2420,7 +2454,7 @@ mod skill_wheels_tests {
         let invocation = SkillScriptInvocation {
             activation_key: [7; 32],
             spec: SkillScriptSpec {
-                skill_version_id: elitea_object_ids::SkillVersionId::from_i64(1),
+                skill_version_id: elitea_object_ids::SkillVersionId::from_test_number(1),
                 manifest_sha256: "b".repeat(64),
                 script_path: "scripts/run.py".into(),
                 args: vec![],

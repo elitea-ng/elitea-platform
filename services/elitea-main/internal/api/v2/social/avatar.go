@@ -8,9 +8,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -37,8 +37,8 @@ var ErrInvalidCurrentAvatarRoute = errors.New("invalid current avatar route depe
 // avatar URL, scoped by user_id (centry.social_users.avatar is per-user, not
 // per-project — RBAC is still project-scoped like every other social route).
 type CurrentAvatarStore interface {
-	GetCurrentAvatar(ctx context.Context, userID int64) (*string, error)
-	SetCurrentAvatar(ctx context.Context, userID int64, avatarURL string) error
+	GetCurrentAvatar(ctx context.Context, userID objectids.UserID) (*string, error)
+	SetCurrentAvatar(ctx context.Context, userID objectids.UserID, avatarURL string) error
 }
 
 // CurrentAvatarRoute owns the current-user avatar GET/PUT endpoints. It
@@ -209,18 +209,17 @@ func DownloadAvatar(store storage.ObjectStore) http.HandlerFunc {
 	}
 }
 
-func currentAvatarUserID(r *http.Request) (int64, bool) {
+func currentAvatarUserID(r *http.Request) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return principal.OwningUserID()
 }
 
 func currentAvatarProjectID(request *http.Request) (string, bool) {
-	value := chi.URLParam(request, "projectID")
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	return value, err == nil && projectID > 0 && strconv.FormatInt(projectID, 10) == value
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
+	return projectID.String(), ok
 }
 
 func writeCurrentAvatarError(w http.ResponseWriter, status int, message string) {

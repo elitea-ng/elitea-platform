@@ -25,7 +25,7 @@ const DETAIL: ApplicationDetail = {
 
 const VERSION: ApplicationVersionDetail = {
   id: '1',
-  application_id: '42',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   instructions: 'Be helpful.',
@@ -47,7 +47,7 @@ function useEditApplicationFormHarness(
   version: ApplicationVersionDetail | undefined,
 ) {
   const versionFields = useEditApplicationVersionFields(version);
-  const form = useEditApplicationForm(detail, version, '9', 42, versionFields);
+  const form = useEditApplicationForm(detail, version, '9', '00000042-0000-4000-8001-000000000000', versionFields);
   return { ...form, applyFieldChange: versionFields.applyFieldChange, versionFields };
 }
 
@@ -86,7 +86,7 @@ describe('useEditApplicationForm', () => {
   it('handleSave is a no-op (does not call the save endpoint) when activeVersion is undefined', () => {
     const saveSpy = vi.fn(() => ({
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
     }));
@@ -103,7 +103,7 @@ describe('useEditApplicationForm', () => {
   it('handleSave calls the save endpoint with the current form values once valid', async () => {
     const saveSpy = vi.fn(() => ({
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
     }));
@@ -120,7 +120,7 @@ describe('useEditApplicationForm', () => {
   it('isSaving reflects the in-flight save state', () => {
     const saveSpy = vi.fn(() => ({
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       name: 'base',
       status: 'draft',
     }));
@@ -171,7 +171,7 @@ describe('useEditApplicationForm', () => {
     server.use(
       getUpdateApplicationVersionMockHandler({
         id: '1',
-        application_id: '42',
+        application_id: '00000042-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
       }),
@@ -199,7 +199,7 @@ describe('useEditApplicationForm', () => {
     server.use(
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', async ({ request }) => {
         versionBodies.push(await request.json());
-        return HttpResponse.json({ id: '1', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
+        return HttpResponse.json({ id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }, { status: 201 });
       }),
       http.put('*/elitea_core/application/prompt_lib/:projectId/:id', async ({ request }) => {
         applicationBodies.push(await request.json());
@@ -300,7 +300,7 @@ describe('useEditApplicationForm', () => {
    * form's equivalent field — see gaps.md).
    */
   it('#6054 — a blank conversation starter makes the form invalid, so Save cannot fire the request at all', async () => {
-    const saveSpy = vi.fn(() => ({ id: '1', application_id: '42', name: 'base', status: 'draft' }));
+    const saveSpy = vi.fn(() => ({ id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' }));
     server.use(getUpdateApplicationVersionMockHandler(saveSpy));
     const { result } = renderHook(() => useEditApplicationFormHarness(DETAIL, VERSION), { wrapper });
 

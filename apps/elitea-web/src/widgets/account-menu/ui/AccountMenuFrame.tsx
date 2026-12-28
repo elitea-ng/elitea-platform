@@ -1,6 +1,6 @@
 /**
  * The account menu's frame, shared by the user app (web and desktop,
- * `AccountMenu.tsx`) and the admin console (`pages/admin/AdminNavFooter.tsx`):
+ * `AccountMenu.tsx`) and the console (`pages/admin/AdminNavFooter.tsx`):
  * the person at the sidebar's foot, and the menu that opens upward from them.
  *
  * The button reads "avatar · name · tenant ⌄"; on a collapsed rail it is the

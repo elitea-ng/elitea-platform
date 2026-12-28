@@ -47,9 +47,9 @@ export const legalHoldCreateReasonMax = 2000;
 export const LegalHoldCreate = zod
   .object({
     scope: zod.string(),
-    project_id: zod.int().min(1).optional(),
-    agent_id: zod.int().min(1).optional(),
-    user_id: zod.int().min(1).optional(),
+    project_id: zod.uuid().optional(),
+    agent_id: zod.uuid().optional(),
+    user_id: zod.uuid().optional(),
     reason: zod.string().min(1).max(legalHoldCreateReasonMax),
   })
   .describe(

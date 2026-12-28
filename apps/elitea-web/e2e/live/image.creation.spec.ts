@@ -49,7 +49,7 @@ import { selectedProjectId } from './liveToolkits';
 const IMAGE_TOOL = 'image_generation';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The conversation's `meta.internal_tools`, as the server holds it right now. */
 async function readInternalTools(

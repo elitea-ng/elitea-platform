@@ -15,10 +15,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
-const linkSignatureFixture = "../../../../libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json"
+// sinkProject is the project of the project sinks of these tests.
+var sinkProject = objectids.V4FromTestNumber[objectids.ProjectID](9)
+
+const linkSignatureFixture = "../../../../libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json"
 
 func loadLinkGolden(t *testing.T) (checkpointGolden, Event, ChainLinkDetails) {
 	t.Helper()
@@ -134,10 +138,10 @@ func TestReanchorRefusesBeforeTouchingTheDatabase(t *testing.T) {
 		want error
 	}{
 		"no actor":       {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", AcknowledgedSequence: 2}, ErrReanchorNoActor},
-		"no reason":      {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "  ", ActorUserID: 1}, ErrReanchorReasonRequired},
-		"long reason":    {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: strings.Repeat("é", 251), ActorUserID: 1}, ErrReanchorReasonTooLong},
-		"unknown stream": {ReanchorRequest{Stream: "nope", Partition: "0", Reason: "x", ActorUserID: 1}, ErrReanchorUnknownStream},
-		"epoch off the ledger": {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", ActorUserID: 1,
+		"no reason":      {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "  ", ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorReasonRequired},
+		"long reason":    {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: strings.Repeat("é", 251), ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorReasonTooLong},
+		"unknown stream": {ReanchorRequest{Stream: "nope", Partition: "0", Reason: "x", ActorUserID: objectids.UserIDFromTestNumber(1)}, ErrReanchorUnknownStream},
+		"epoch off the ledger": {ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", Reason: "x", ActorUserID: objectids.UserIDFromTestNumber(1),
 			AcknowledgedEpoch: 3}, ErrReanchorOutOfRange},
 	} {
 		if _, err := s.Reanchor(ctx, tc.req); !errors.Is(err, tc.want) {
@@ -153,7 +157,7 @@ func TestALinkPassesEveryFilterAndIsPseudonymized(t *testing.T) {
 	l := chainLink{id: 1, stream: StreamSecuritySignals, partition: "3", sinceEpoch: 7, breakAt: 4, ackEpoch: 7, ackAt: 9,
 		surrogate: surrogate.String(), reason: "r", keyID: "k", signature: make([]byte, 64), createdAt: time.Now()}
 	e := l.event("42")
-	narrow := Filter{Sources: []Source{SourceRunStep}, MinSeverity: "critical", Categories: []string{"none"}, Projects: []int64{99}}
+	narrow := Filter{Sources: []Source{SourceRunStep}, MinSeverity: "critical", Categories: []string{"none"}, Projects: []objectids.ProjectID{objectids.V4FromTestNumber[objectids.ProjectID](99)}}
 	if !narrow.Admits(e) {
 		t.Fatal("a narrow filter removed a chain link")
 	}
@@ -214,7 +218,7 @@ func TestALinkToANonProjectSinkIsUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, scope := range []SinkScope{{Origin: SinkOriginOperator}, {Origin: SinkOriginAdministrator},
-		{Origin: SinkOriginAdministrator, ProjectID: 9}} {
+		{Origin: SinkOriginAdministrator, ProjectID: sinkProject}} {
 		events := []Event{l.event(unknownID)}
 		withProjectTenant(events, scope.Project())
 		after, err := json.Marshal(events[0])
@@ -230,11 +234,13 @@ func TestALinkToANonProjectSinkIsUnchanged(t *testing.T) {
 	}
 
 	project := []Event{l.event(unknownID)}
-	withProjectTenant(project, SinkScope{Origin: SinkOriginProject, ProjectID: 9}.Project())
+	withProjectTenant(project, SinkScope{Origin: SinkOriginProject, ProjectID: sinkProject}.Project())
 	got, _ := json.Marshal(project[0])
-	if !strings.Contains(string(got), `"tenant":{"project_id":9}`) ||
-		strings.Replace(string(got), `"tenant":{"project_id":9}`, `"tenant":{"project_id":null}`, 1) != string(before) {
-		t.Fatalf("a project sink's link differs in more than its tenant:\n got %s\nwant %s", got, before)
+	// A project sink's link says it is its own project's: the tenant carries
+	// the sink's project GUID, and nothing else of the envelope changes.
+	want := strings.Replace(string(before), `"tenant":{"project_id":null}`, `"tenant":{"project_id":"`+sinkProject.String()+`"}`, 1)
+	if string(got) != want || project[0].Tenant.ProjectID == nil || *project[0].Tenant.ProjectID != sinkProject {
+		t.Fatalf("a project sink's link differs in more than its tenant:\n got %s\nwant %s", got, want)
 	}
 	public, _ := signer.PublicKeys()
 	if err := VerifyLink(public, project[0], project[0].Details.(ChainLinkDetails)); err != nil {

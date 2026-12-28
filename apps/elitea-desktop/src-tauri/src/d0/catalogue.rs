@@ -24,11 +24,11 @@
 //!   [`ReasoningReplay`] says so. Every other model is spoken to through the
 //!   OpenAI-compatible chat route, whose schema has no reasoning items.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use elitea_object_ids::ProjectId;
 use reqwest::Method;
 use serde_json::Value;
 
@@ -41,7 +41,8 @@ pub const CATALOGUE_TTL: Duration = Duration::from_secs(60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogueModel {
     pub name: String,
-    pub project_id: ProjectId,
+    /// The project that owns the model; `None` for the platform's own (a null in the row).
+    pub project_id: Option<ProjectId>,
     pub openai_compatible: Option<bool>,
     /// The row as the catalogue answered it (the context limits are read
     /// from it).
@@ -88,27 +89,22 @@ impl Catalogue {
                 }
                 Some(CatalogueModel {
                     name,
-                    project_id: ProjectId::from_i64(
-                        item.get("project_id").and_then(Value::as_i64).unwrap_or(0),
-                    ),
+                    project_id: ProjectId::from_field(item, "project_id"),
                     openai_compatible: item.get("openai_compatible").and_then(Value::as_bool),
                     row: item.clone(),
                 })
             })
             .collect();
-        models.sort_by_key(|model| model.project_id != project_id);
+        models.sort_by_key(|model| model.project_id != Some(project_id));
         // An empty name (and the `""` project id) is "none configured".
         let low_tier = body
             .get("low_tier_default_model_name")
             .and_then(Value::as_str)
             .filter(|name| !name.is_empty())
             .and_then(|name| {
-                let owner = body
-                    .get("low_tier_default_model_project_id")
-                    .and_then(Value::as_i64)
-                    .map(ProjectId::from_i64);
+                let owner = ProjectId::from_field(body, "low_tier_default_model_project_id");
                 models.iter().position(|model| {
-                    model.name == name && owner.is_none_or(|owner| model.project_id == owner)
+                    model.name == name && owner.is_none_or(|owner| model.project_id == Some(owner))
                 })
             });
         Self { models, low_tier }
@@ -306,18 +302,19 @@ pub async fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
     use serde_json::json;
 
     #[test]
     fn the_reasoning_control_is_read_from_the_row() {
         let catalogue = Catalogue::from_body(
             &json!({"items": [
-                {"name": "qwen", "project_id": 1, "reasoning_control": "toggle"},
-                {"name": "claude", "project_id": 1, "reasoning_control": "budget", "reasoning_tool_steps": true},
-                {"name": "newer", "project_id": 1, "reasoning_control": "adaptive"},
-                {"name": "plain", "project_id": 1}
+                {"name": "qwen", "project_id": guid_text(1), "reasoning_control": "toggle"},
+                {"name": "claude", "project_id": guid_text(1), "reasoning_control": "budget", "reasoning_tool_steps": true},
+                {"name": "newer", "project_id": guid_text(1), "reasoning_control": "adaptive"},
+                {"name": "plain", "project_id": guid_text(1)}
             ]}),
-            ProjectId::from_i64(1),
+            guid(1),
         );
         let qwen = model_reasoning(catalogue.find("qwen")).expect("toggle");
         assert_eq!(qwen.control.as_str(), "toggle");
@@ -336,12 +333,12 @@ mod tests {
     fn the_projects_own_model_comes_first_and_only_chat_models_count() {
         let catalogue = Catalogue::from_body(
             &json!({"items": [
-                {"name": "shared", "project_id": 2, "openai_compatible": false},
-                {"name": "mine", "project_id": 1, "max_output_tokens": 512, "supports_reasoning": true},
-                {"name": "embed", "project_id": 1, "type": "embedding_model"},
-                {"name": "chat", "project_id": 1, "type": "llm_model"},
+                {"name": "shared", "project_id": guid_text(2), "openai_compatible": false},
+                {"name": "mine", "project_id": guid_text(1), "max_output_tokens": 512, "supports_reasoning": true},
+                {"name": "embed", "project_id": guid_text(1), "type": "embedding_model"},
+                {"name": "chat", "project_id": guid_text(1), "type": "llm_model"},
             ]}),
-            ProjectId::from_i64(1),
+            guid(1),
         );
         let names: Vec<&str> = catalogue.models.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["mine", "chat", "shared"]);
@@ -366,35 +363,32 @@ mod tests {
         let body = |name: Value, project: Value| {
             json!({
                 "items": [
-                    {"name": "big", "project_id": 1},
-                    {"name": "small", "project_id": 2},
-                    {"name": "small", "project_id": 1},
+                    {"name": "big", "project_id": guid_text(1)},
+                    {"name": "small", "project_id": guid_text(2)},
+                    {"name": "small", "project_id": guid_text(1)},
                 ],
                 "low_tier_default_model_name": name,
                 "low_tier_default_model_project_id": project,
             })
         };
-        let shared = Catalogue::from_body(&body(json!("small"), json!(2)), ProjectId::from_i64(1));
+        let shared = Catalogue::from_body(&body(json!("small"), json!(guid_text(2))), guid(1));
         let chosen = shared.low_tier_default().unwrap();
         assert_eq!(
             (chosen.name.as_str(), chosen.project_id),
-            ("small", ProjectId::from_i64(2))
+            ("small", Some(guid(2)))
         );
         // No project id: the project's own model first.
-        let own = Catalogue::from_body(&body(json!("small"), json!("")), ProjectId::from_i64(1));
-        assert_eq!(
-            own.low_tier_default().unwrap().project_id,
-            ProjectId::from_i64(1)
-        );
+        let own = Catalogue::from_body(&body(json!("small"), json!("")), guid(1));
+        assert_eq!(own.low_tier_default().unwrap().project_id, Some(guid(1)));
         // None configured, or one the catalogue does not list.
         for (name, project) in [
             (json!(""), json!("")),
             (json!(null), json!(null)),
-            (json!("gone"), json!(1)),
-            (json!("small"), json!(9)),
+            (json!("gone"), json!(guid_text(1))),
+            (json!("small"), json!(guid_text(9))),
         ] {
             assert!(
-                Catalogue::from_body(&body(name.clone(), project), ProjectId::from_i64(1))
+                Catalogue::from_body(&body(name.clone(), project), guid(1))
                     .low_tier_default()
                     .is_none(),
                 "{name}"
@@ -423,20 +417,20 @@ mod tests {
     fn only_paid_providers_with_a_prompt_cache_qualify_for_idle_compaction() {
         let catalogue = Catalogue::from_body(
             &json!({"items": [
-                {"name": "claude-sonnet-4-5", "project_id": 1, "openai_compatible": false},
-                {"name": "claude-proxy", "project_id": 1, "openai_compatible": true,
+                {"name": "claude-sonnet-4-5", "project_id": guid_text(1), "openai_compatible": false},
+                {"name": "claude-proxy", "project_id": guid_text(1), "openai_compatible": true,
                  "input_cost_per_1m_tokens": 3, "cached_input_cost_per_1m_tokens": 0.3},
-                {"name": "gpt-5", "project_id": 1, "input_cost_per_1m_tokens": 1.25,
+                {"name": "gpt-5", "project_id": guid_text(1), "input_cost_per_1m_tokens": 1.25,
                  "cached_input_cost_per_1m_tokens": 0.125},
-                {"name": "azure-gpt-4o", "project_id": 1, "input_cost_per_1m_tokens": "2.5",
+                {"name": "azure-gpt-4o", "project_id": guid_text(1), "input_cost_per_1m_tokens": "2.5",
                  "cached_input_cost_per_1m_tokens": "1.25"},
-                {"name": "qwen-vllm", "project_id": 1},
-                {"name": "free-local", "project_id": 1, "input_cost_per_1m_tokens": 0,
+                {"name": "qwen-vllm", "project_id": guid_text(1)},
+                {"name": "free-local", "project_id": guid_text(1), "input_cost_per_1m_tokens": 0,
                  "cached_input_cost_per_1m_tokens": 0},
-                {"name": "no-discount", "project_id": 1, "input_cost_per_1m_tokens": 1,
+                {"name": "no-discount", "project_id": guid_text(1), "input_cost_per_1m_tokens": 1,
                  "cached_input_cost_per_1m_tokens": 1},
             ]}),
-            ProjectId::from_i64(1),
+            guid(1),
         );
         let qualifies = |name: &str| caches_paid_prompts(catalogue.find(name), name);
         assert!(qualifies("claude-sonnet-4-5"));

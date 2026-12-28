@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const WebhookWithSecret = zod
   .object({
     id: zod.string(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     url: zod.string(),
     events: zod.array(zod.string()),
     has_secret: zod.boolean(),

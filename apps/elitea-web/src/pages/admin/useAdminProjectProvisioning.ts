@@ -54,10 +54,10 @@ import { adminProjectsKeys, type AdminProjectRow } from './api/adminProjectsApi'
  */
 
 export interface AdminProjectProvisioningState {
-  readonly selectedIds: readonly number[];
+  readonly selectedIds: readonly string[];
   readonly selectedProjects: readonly AdminProjectRow[];
   /** `undefined` ⇒ no checkbox column: this operator may not delete. */
-  readonly onSelectionChange: ((ids: number[]) => void) | undefined;
+  readonly onSelectionChange: ((ids: string[]) => void) | undefined;
   readonly clearSelection: () => void;
 
   /** `undefined` ⇒ the control is not rendered for this operator. */
@@ -86,7 +86,7 @@ function messageOf(error: unknown, fallback: string): string {
 export function useAdminProjectProvisioning(
   rows: readonly AdminProjectRow[],
 ): AdminProjectProvisioningState {
-  const [selectedIds, setSelectedIds] = useState<readonly number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
@@ -138,7 +138,7 @@ export function useAdminProjectProvisioning(
    * inline arrow is a new identity every render, which defeats
    * `AdminProjectsTable`'s `memo` on every keystroke in the search box.
    */
-  const onSelectionChange = useCallback((ids: number[]) => setSelectedIds(ids), []);
+  const onSelectionChange = useCallback((ids: string[]) => setSelectedIds(ids), []);
 
   const onOpenCreate = useCallback(() => {
     setCreateError(undefined);

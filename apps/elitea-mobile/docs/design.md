@@ -272,7 +272,7 @@ server it is hidden, not broken.
   Retry-After). The new answer streams in place of the old one. Afterwards the app checks
   that the persisted answer's `meta.execution_generation` is the regeneration id (the first
   answer carries its question's id); if not, the thread says the answer was not replaced.
-  Proven on the mobile-wave stack: same uuid, new task id and item, generation = the id.
+  Proven on the mobile-wave stack: same id, new task id and item, generation = the id.
 - **Speech, on the device only.** Dictation uses expo-speech-recognition with
   `requiresOnDeviceRecognition`: no audio leaves the device, and a device or language
   without an on-device model has no dictation rather than a server fallback. Apple's

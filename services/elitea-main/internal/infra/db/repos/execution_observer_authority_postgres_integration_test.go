@@ -11,6 +11,7 @@ package repos
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,7 +32,7 @@ INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by, created_at
 ) VALUES (
-    $1, '1', 'application/x-protobuf', 1,
+    $1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid,
     decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp()
 ) ON CONFLICT (input_bundle_id) DO NOTHING`, inputBundleID); err != nil {
 		t.Fatal(err)
@@ -55,8 +56,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, $2, '1', 1,
-    1, $3, 'user:' || $3, $4,
+    $1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid,
+    '00000000-0000-0000-0000-000000000001'::uuid, $3, 'user:' || $3, $4,
     '1', $5, decode(repeat('ef', 32), 'hex'), 'execution-observer',
     $6, 'RUNNING', 'RUNNING', clock_timestamp()
 )`, executionID, "command-"+executionID, actorID, executiondomain.AgentApplicationCapability, inputBundleID, "idempotency-"+executionID); err != nil {
@@ -74,17 +75,17 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
 	}
 }
 
-func addUserParticipant(t *testing.T, pool *pgxpool.Pool, conversationUUID string, userID int) {
+func addUserParticipant(t *testing.T, pool *pgxpool.Pool, conversationUUID string, userID objectids.UserID) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
+	if _, err := pool.Exec(t.Context(), tq(`
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::int)) RETURNING id
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid)) RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
-SELECT c.id, participant.id, now() AT TIME ZONE 'UTC' FROM p_1.chat_conversations c, participant WHERE c.uuid::text = $1`,
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
+SELECT c.id, participant.id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations c, participant WHERE c.id::text = $1`),
 		conversationUUID, userID); err != nil {
-		t.Fatalf("add participant %d: %v", userID, err)
+		t.Fatalf("add participant %s: %v", userID, err)
 	}
 }
 
@@ -98,52 +99,52 @@ func TestExecutionObserverAuthorityBindsAgentEventsToTheExecution(t *testing.T) 
 	// A private conversation of user 7. seedConversationWithParticipant makes
 	// user 7 its only participant.
 	_, conversationUUID, _ := seedConversationWithParticipant(t, repo, "question", "answer")
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_conversations SET is_private = true WHERE uuid::text = $1`, conversationUUID); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true WHERE id::text = $1`), conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	seedObservedAgentExecution(t, pool, "exec-private-chat", "7", conversationUUID)
-	seedObservedAgentExecution(t, pool, "exec-no-conversation", "7", "00000000-0000-4000-8000-000000000000")
+	seedObservedAgentExecution(t, pool, "exec-private-chat", "00000000-0000-0000-0000-000000000007", conversationUUID)
+	seedObservedAgentExecution(t, pool, "exec-no-conversation", "00000000-0000-0000-0000-000000000007", "00000000-0000-4000-8000-000000000000")
 
-	may := func(executionID string, project int64, userID string) bool {
+	may := func(executionID string, project uint64, userID string) bool {
 		t.Helper()
-		allowed, err := authority.MayObserveAgentExecution(t.Context(), project, executionID, auth.User{ID: userID, UserID: userID})
+		allowed, err := authority.MayObserveAgentExecution(t.Context(), objectids.ProjectIDFromTestNumber(project), executionID, auth.User{ID: userID, UserID: userID})
 		if err != nil {
 			t.Fatalf("observe %s as %s: %v", executionID, userID, err)
 		}
 		return allowed
 	}
 
-	if !may("exec-private-chat", 1, "7") {
+	if !may("exec-private-chat", 1, "00000000-0000-0000-0000-000000000007") {
 		t.Error("the starter was refused its own execution")
 	}
-	if may("exec-private-chat", 1, "9") {
+	if may("exec-private-chat", 1, "00000000-0000-0000-0000-000000000009") {
 		t.Error("member 9, not a participant, may replay user 7's private chat execution")
 	}
-	if may("exec-no-conversation", 1, "9") {
+	if may("exec-no-conversation", 1, "00000000-0000-0000-0000-000000000009") {
 		t.Error("member 9 may replay an execution whose conversation is gone and that it did not start")
 	}
-	if !may("exec-no-conversation", 1, "7") {
+	if !may("exec-no-conversation", 1, "00000000-0000-0000-0000-000000000007") {
 		t.Error("the starter was refused its own execution whose conversation is gone")
 	}
-	if may("exec-unknown", 1, "7") || may("exec-private-chat", 2, "7") {
+	if may("exec-unknown", 1, "00000000-0000-0000-0000-000000000007") || may("exec-private-chat", 2, "00000000-0000-0000-0000-000000000007") {
 		t.Error("an unknown execution or another project's id was admitted")
 	}
-	if allowed, err := authority.MayObserveAgentExecution(t.Context(), 1, "exec-private-chat", auth.User{ID: "token-1", TokenID: "token-1"}); err != nil || allowed {
+	if allowed, err := authority.MayObserveAgentExecution(t.Context(), objectids.ProjectIDFromTestNumber(1), "exec-private-chat", auth.User{ID: "token-1", TokenID: "token-1"}); err != nil || allowed {
 		t.Errorf("a principal with no owning user: allowed=%v err=%v", allowed, err)
 	}
 
 	// A participant of the conversation keeps the reattach after a reload.
-	addUserParticipant(t, pool, conversationUUID, 8)
-	if !may("exec-private-chat", 1, "8") {
+	addUserParticipant(t, pool, conversationUUID, objectids.UserIDFromTestNumber(8))
+	if !may("exec-private-chat", 1, "00000000-0000-0000-0000-000000000008") {
 		t.Error("participant 8 of the private conversation was refused")
 	}
 
 	// A shared (not private) conversation is readable by the project, so its
 	// executions are too.
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_conversations SET is_private = false WHERE uuid::text = $1`, conversationUUID); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = false WHERE id::text = $1`), conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	if !may("exec-private-chat", 1, "9") {
+	if !may("exec-private-chat", 1, "00000000-0000-0000-0000-000000000009") {
 		t.Error("member 9 was refused an execution of a shared conversation")
 	}
 }

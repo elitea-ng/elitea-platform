@@ -1,16 +1,16 @@
 // Package credentialreview serves the evidence for credential and access
 // review (ADR-0044 decision 5, #1501):
 //
-//	GET  /admin/credential_inventory            the inventory (credentials.inventory.read)
-//	POST /admin/credential_inventory/revoke     revoke a PAT or use grant (credentials.inventory.manage)
-//	GET  /admin/permission_trimming             the report across projects (credentials.inventory.read)
-//	POST /admin/permission_trimming/remove      remove one item (credentials.inventory.manage)
+//	GET  /console/credential_inventory            the inventory (credentials.inventory.read)
+//	POST /console/credential_inventory/revoke     revoke a PAT or use grant (credentials.inventory.manage)
+//	GET  /console/permission_trimming             the report across projects (credentials.inventory.read)
+//	POST /console/permission_trimming/remove      remove one item (credentials.inventory.manage)
 //	GET  /elitea_core/permission_trimming/prompt_lib/{projectID}         the project's report (agents.trimming.manage)
 //	POST /elitea_core/permission_trimming/prompt_lib/{projectID}/remove  remove one item (agents.trimming.manage;
 //	     a project egress entry also needs models.project_settings.edit, the configuration route's gate)
 //
 // The router applies the route permissions; the admin routes are under the
-// audited /api/v2/admin/ prefix and the project routes under the audited
+// audited /api/v2/console/ prefix and the project routes under the audited
 // /api/v2/elitea_core/permission_trimming/ prefix, and every revoke and
 // removal also appends a security audit event in its own transaction. A
 // handler with no store answers 503.
@@ -20,9 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,7 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-// The route patterns. The admin ones are relative to /api/v2/admin, the
+// The route patterns. The admin ones are relative to /api/v2/console, the
 // project ones to /api/v2/elitea_core.
 const (
 	InventoryPath          = "/credential_inventory"
@@ -121,12 +121,12 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func actorID(r *http.Request) int64 {
+func actorID(r *http.Request) objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.Param[objectids.UserID](user.UserID)
 	return id
 }
 
@@ -140,6 +140,31 @@ func queryInt(r *http.Request, name string, minimum, maximum int) (int, bool) {
 		return 0, false
 	}
 	return value, true
+}
+
+// queryID reads an optional id filter. Text that is not a GUID filters by an id
+// that names no object, so the answer is the one for a GUID nobody has. The
+// zero id means the filter was not given.
+func queryID[T ~[16]byte](r *http.Request, name string) T {
+	raw := strings.TrimSpace(r.URL.Query().Get(name))
+	if raw == "" {
+		return T{}
+	}
+	if id, ok := objectids.Param[T](raw); ok {
+		return id
+	}
+	// All 0xff (version nibble 15): no database generates it, so no object has it.
+	return T(pathproject.None)
+}
+
+// pathProject reads {projectID}. A number or other text is a project that does
+// not exist: the id that no object has, so the route answers as for any GUID
+// nobody has.
+func pathProject(r *http.Request) objectids.ProjectID {
+	if id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID")); ok {
+		return id
+	}
+	return pathproject.None
 }
 
 func queryBool(r *http.Request, name string) (*bool, bool) {
@@ -181,7 +206,7 @@ type InventoryList struct {
 	StaleAction    string `json:"stale_action"`
 }
 
-// Inventory answers GET /admin/credential_inventory.
+// Inventory answers GET /console/credential_inventory.
 func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -194,15 +219,14 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	project, ok1 := queryInt(r, "project_id", 1, 1<<31-1)
 	limit, ok2 := queryInt(r, "limit", 0, maxLimit)
 	offset, ok3 := queryInt(r, "offset", 0, 1<<31-1)
 	stale, ok4 := queryBool(r, "stale")
-	if !ok1 || !ok2 || !ok3 || !ok4 {
+	if !ok2 || !ok3 || !ok4 {
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return
 	}
-	filter.ProjectID, filter.Offset, filter.Stale = objectids.ProjectIDFromInt64(int64(project)), offset, stale
+	filter.ProjectID, filter.Offset, filter.Stale = queryID[objectids.ProjectID](r, "project_id"), offset, stale
 	if r.URL.Query().Has("limit") {
 		filter.Limit = limit
 	}
@@ -235,7 +259,7 @@ type RevokeBody struct {
 	Reason       string `json:"reason"`
 }
 
-// Revoke answers POST /admin/credential_inventory/revoke.
+// Revoke answers POST /console/credential_inventory/revoke.
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -262,21 +286,20 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func trimmingFilter(w http.ResponseWriter, r *http.Request) (repos.TrimmingFilter, bool) {
-	app, ok1 := queryInt(r, "application_id", 1, math.MaxInt)
 	window, ok2 := queryInt(r, "window_days", 1, 365)
 	candidates, ok3 := queryBool(r, "candidates_only")
-	if !ok1 || !ok2 || !ok3 {
+	if !ok2 || !ok3 {
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return repos.TrimmingFilter{}, false
 	}
-	filter := repos.TrimmingFilter{ApplicationID: objectids.ApplicationIDFromInt64(int64(app)), WindowDays: window}
+	filter := repos.TrimmingFilter{ApplicationID: queryID[objectids.ApplicationID](r, "application_id"), WindowDays: window}
 	if candidates != nil {
 		filter.CandidatesOnly = *candidates
 	}
 	return filter, true
 }
 
-// AdminTrimming answers GET /admin/permission_trimming.
+// AdminTrimming answers GET /console/permission_trimming.
 func (h *Handler) AdminTrimming(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -285,12 +308,12 @@ func (h *Handler) AdminTrimming(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	project, ok := queryInt(r, "project_id", 1, 1<<31-1)
-	if !ok || (filter.ApplicationID > 0 && project == 0) {
+	project := queryID[objectids.ProjectID](r, "project_id")
+	if filter.ApplicationID.Valid() && project.IsZero() {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id is not valid (application_id needs it).")
 		return
 	}
-	filter.ProjectID = objectids.ProjectIDFromInt64(int64(project))
+	filter.ProjectID = project
 	filter.IncludePlatform = true
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
@@ -305,16 +328,12 @@ func (h *Handler) ProjectTrimming(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
 	}
-	project, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || project <= 0 {
-		refuse(w, http.StatusBadRequest, "invalid_request", "The project id is not valid.")
-		return
-	}
+	project := pathProject(r)
 	filter, ok := trimmingFilter(w, r)
 	if !ok {
 		return
 	}
-	filter.ProjectID = objectids.ProjectIDFromInt64(project)
+	filter.ProjectID = project
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
 		writeStoreError(w, r, err)
@@ -339,34 +358,34 @@ func normalizeReport(report repos.TrimmingReport) repos.TrimmingReport {
 	return report
 }
 
-// RemoveBody is a removal request.
+// RemoveBody is a removal request of the administration route.
 type RemoveBody struct {
-	// ProjectID is required on the admin route (0 with a platform egress
-	// entry) and ignored on the project route (the path names it).
+	// ProjectID is required, except with a platform egress entry.
 	ProjectID     objectids.ProjectID     `json:"project_id"`
 	ApplicationID objectids.ApplicationID `json:"application_id"`
 	Kind          string                  `json:"kind"`
 	Key           string                  `json:"key"`
 }
 
-func validRemove(body RemoveBody) bool {
-	switch body.Kind {
+// ProjectRemoveBody is a removal request of the project route. The path names
+// the project.
+type ProjectRemoveBody struct {
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Kind          string                  `json:"kind"`
+	Key           string                  `json:"key"`
+}
+
+func validRemove(kind, key string) bool {
+	switch kind {
 	case repos.TrimTool, repos.TrimToolkit, repos.TrimCredentialGrant, repos.TrimEgressHost:
 	default:
 		return false
 	}
-	return strings.TrimSpace(body.Key) != "" && len(body.Key) <= 1024 && body.ProjectID >= 0 && body.ApplicationID >= 0
+	return strings.TrimSpace(key) != "" && len(key) <= 1024
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.RemoveRequest) {
-	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
-	if request.ApplicationID > 0 {
-		annotation.EntityID = audit.ID(request.ApplicationID.Int64())
-	}
-	if request.ProjectID > 0 {
-		annotation.ProjectID = audit.ID(request.ProjectID)
-	}
-	audit.Annotate(r.Context(), annotation)
+	audit.Annotate(r.Context(), removeAnnotation(request))
 	result, err := h.trimming.Remove(r.Context(), request)
 	if err != nil {
 		writeStoreError(w, r, err)
@@ -375,7 +394,7 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.R
 	writeJSON(w, http.StatusOK, result)
 }
 
-// AdminRemove answers POST /admin/permission_trimming/remove.
+// AdminRemove answers POST /console/permission_trimming/remove.
 func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -385,7 +404,7 @@ func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform := body.Kind == repos.TrimEgressHost && strings.HasPrefix(body.Key, "platform:")
-	if !validRemove(body) || (body.ProjectID == 0 && !platform) {
+	if !validRemove(body.Kind, body.Key) || (body.ProjectID.IsZero() && !platform) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id, kind and key are required.")
 		return
 	}
@@ -398,17 +417,12 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
 	}
-	project, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || project <= 0 {
-		refuse(w, http.StatusBadRequest, "invalid_request", "The project id is not valid.")
-		return
-	}
-	var body RemoveBody
+	project := pathProject(r)
+	var body ProjectRemoveBody
 	if !decode(w, r, &body) {
 		return
 	}
-	body.ProjectID = objectids.ProjectIDFromInt64(project)
-	if !validRemove(body) || strings.HasPrefix(body.Key, "platform:") {
+	if !validRemove(body.Kind, body.Key) || strings.HasPrefix(body.Key, "platform:") {
 		refuse(w, http.StatusBadRequest, "invalid_request", "kind and key are required; a platform entry is removed by an administrator.")
 		return
 	}
@@ -417,6 +431,7 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 		// configuration route's own gate applies.
 		allowed := false
 		if h.projectAdmin != nil {
+			var err error
 			allowed, err = h.projectAdmin(r)
 			if err != nil {
 				writeStoreError(w, r, err)
@@ -428,6 +443,19 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.remove(w, r, repos.RemoveRequest{ProjectID: objectids.ProjectIDFromInt64(project), ApplicationID: body.ApplicationID,
+	h.remove(w, r, repos.RemoveRequest{ProjectID: project, ApplicationID: body.ApplicationID,
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r)})
+}
+
+// removeAnnotation is the audit annotation of a permission trim: the key is
+// the entity name, the agent is the entity GUID, the project is the project.
+func removeAnnotation(request repos.RemoveRequest) audit.Annotation {
+	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
+	if request.ApplicationID.Valid() {
+		annotation.EntityGUID = audit.GUID(request.ApplicationID)
+	}
+	if request.ProjectID.Valid() {
+		annotation.ProjectID = &request.ProjectID
+	}
+	return annotation
 }

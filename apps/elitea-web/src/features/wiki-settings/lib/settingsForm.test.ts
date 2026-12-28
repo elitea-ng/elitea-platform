@@ -140,7 +140,7 @@ describe('parseSettingsDraft', () => {
       // picker that left the repository behind would produce exactly what the
       // next save refuses, and the operator would finish the job by hand.
       const next = withArtifactSource(
-        { code_toolkit: 9, github_repository: 'acme/x', repo: 'acme/x', llm_model: 'gpt-5' },
+        { code_toolkit: '00000009-0000-4000-8001-000000000000', github_repository: 'acme/x', repo: 'acme/x', llm_model: 'gpt-5' },
         { bucket: 'docs', prefix: 'handbook' },
       );
       expect(next).toEqual({

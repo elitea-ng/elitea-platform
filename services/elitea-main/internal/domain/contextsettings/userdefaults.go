@@ -139,7 +139,7 @@ func (u UserDefaults) SummaryLLMSettings() map[string]any {
 	if sm.SummaryModelName != nil && *sm.SummaryModelName != "" {
 		llm["model_name"] = *sm.SummaryModelName
 		if sm.SummaryModelProjectID != nil {
-			llm["model_project_id"] = int(sm.SummaryModelProjectID.Int64())
+			llm["model_project_id"] = sm.SummaryModelProjectID.String()
 		}
 	}
 	if sm.TargetSummaryTokens != nil {

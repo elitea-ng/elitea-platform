@@ -8,7 +8,7 @@ import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { addParticipants } from '@/api/queries/participants';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, objectIdSchema } from '@/api/ids';
 
 /**
  * Discover (client contract 1.3): the workspace's public agent catalogue.
@@ -33,12 +33,7 @@ export const DISCOVER_PAGE_SIZE = 20;
 const MAX_TAGS = 12;
 const MAX_STARTERS = 6;
 
-const NumericId = z
-  .union([z.number(), z.string().regex(/^\d{1,15}$/)])
-  .transform(Number)
-  .refine((n) => Number.isSafeInteger(n) && n > 0);
-
-const Tag = z.looseObject({ id: z.union([z.number(), z.string()]), name: z.string().min(1).max(100) });
+const Tag = z.looseObject({ id: z.string(), name: z.string().min(1).max(100) });
 
 const Meta = z
   .looseObject({
@@ -49,11 +44,11 @@ const Meta = z
   .catch(null);
 
 const Row = z.looseObject({
-  project_id: NumericId,
-  id: NumericId,
+  project_id: objectIdSchema,
+  id: objectIdSchema,
   name: z.string().max(500),
   description: z.string().max(10_000).nullish(),
-  version_id: NumericId,
+  version_id: objectIdSchema,
   version_name: z.string().max(200).nullish(),
   agent_type: z.string().max(100).nullish(),
   meta: Meta,
@@ -195,7 +190,7 @@ export async function fetchPublicAgents(
 export function usePublicAgents(projectId: ObjectId | null, search: string, enabled: boolean) {
   const needle = search.trim();
   return useInfiniteQuery({
-    queryKey: [...queryKeys.discover(projectId ?? 0), 'list', needle],
+    queryKey: [...queryKeys.discover(projectId), 'list', needle],
     enabled: enabled && projectId !== null,
     initialPageParam: 0,
     staleTime: 60_000,
@@ -268,7 +263,7 @@ export async function fetchPublicAgentDetail(
 ): Promise<PublicAgentDetail | null> {
   if (agent.versionName === '') return null;
   const { data, response } = await client.GET('/elitea_core/public_application/prompt_lib/{application_id}/{version_name}', {
-    params: { path: { application_id: wireId(agent.id), version_name: agent.versionName } },
+    params: { path: { application_id: agent.id, version_name: agent.versionName } },
     signal,
   });
   if (!response.ok) return null;
@@ -277,7 +272,7 @@ export async function fetchPublicAgentDetail(
 
 export function usePublicAgentDetail(projectId: ObjectId | null, agent: PublicAgent | null) {
   return useQuery({
-    queryKey: [...queryKeys.discover(projectId ?? 0), 'detail', agent?.id ?? 0, agent?.versionName ?? ''],
+    queryKey: [...queryKeys.discover(projectId), 'detail', agent?.id, agent?.versionName ?? ''],
     enabled: projectId !== null && agent !== null,
     staleTime: 5 * 60_000,
     retry: false,
@@ -322,7 +317,7 @@ export function useCachedPublicAgent(projectId: ObjectId | null, agentId: Object
 
 type CreateConversationBody = components['schemas']['ConversationCreateRequest'];
 
-const Created = z.looseObject({ id: NumericId, uuid: z.string().min(1).max(100) });
+const Created = z.looseObject({ id: objectIdSchema });
 
 /**
  * Why a start failed. The two steps fail for different reasons, so they are
@@ -385,10 +380,10 @@ export async function startConversationWithPublicAgent(
   projectId: ObjectId,
   agent: Pick<PublicAgent, 'id' | 'publicProjectId' | 'name' | 'versionId'>,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: ObjectId; uuid: string }> {
+): Promise<{ id: ObjectId }> {
   const body: CreateConversationBody = { name: clipToLimit(agent.name, NAME_MAX_LENGTH), is_private: true, participants: [] };
   const create = await client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
-    params: { path: { project_id: String(projectId) } },
+    params: { path: { project_id: projectId } },
     body,
   });
   if (!create.response.ok) throw createFailureOf(create.response.status);
@@ -397,12 +392,12 @@ export async function startConversationWithPublicAgent(
   try {
     const rows = await addParticipants(
       projectId,
-      created.data.uuid,
+      created.data.id,
       [
         {
           entity_name: 'application',
-          entity_meta: { id: wireId(agent.id), project_id: wireId(agent.publicProjectId), name: agent.name },
-          entity_settings: { version_id: wireId(agent.versionId) },
+          entity_meta: { id: agent.id, project_id: agent.publicProjectId, name: agent.name },
+          entity_settings: { version_id: agent.versionId },
         },
       ],
       client,
@@ -411,7 +406,7 @@ export async function startConversationWithPublicAgent(
   } catch (e) {
     const removed = await client
       .DELETE('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {
-        params: { path: { project_id: String(projectId), conversation_id: created.data.uuid } },
+        params: { path: { project_id: projectId, conversation_id: created.data.id } },
       })
       .then(
         ({ response }) => response.ok,
@@ -423,5 +418,5 @@ export async function startConversationWithPublicAgent(
     // addParticipants' own error: the agent's version is gone (400/404/422) or not shared with the caller (403).
     throw new StartPublicChatError(addFailureOf(status), status, leftover);
   }
-  return { id: created.data.id, uuid: created.data.uuid };
+  return { id: created.data.id };
 }

@@ -52,7 +52,7 @@ export const listMessageTracesParamsExecutionIdMax = 256;
 export const listMessageTracesParamsExecutionGenerationMax = 256;
 
 export const ListMessageTracesParams = zod.object({
-  message_group_id: zod.int().optional(),
+  message_group_id: zod.uuid().optional(),
   message_group_ids: zod.string().optional(),
   kind: zod.string().optional(),
   limit: zod

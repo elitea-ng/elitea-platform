@@ -116,7 +116,7 @@ function speak(doubles: ServerAsrDoubles): void {
 function mockBatchAsrModel(): void {
   server.use(
     http.get(`${BASE}/configurations/models/:projectId`, () =>
-      HttpResponse.json({ items: [{ name: 'whisper-1', project_id: 1, default: true }], total: 1 }),
+      HttpResponse.json({ items: [{ name: 'whisper-1', project_id: '00000001-0000-4000-8001-000000000000', default: true }], total: 1 }),
     ),
   );
 }

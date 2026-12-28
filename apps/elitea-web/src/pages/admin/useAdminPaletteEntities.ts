@@ -50,7 +50,7 @@ export interface EntityArgs {
 
 function entry(
   group: PaletteEntityGroup,
-  id: string | number,
+  id: string,
   label: string,
   gate: string,
   target: PaletteTarget,

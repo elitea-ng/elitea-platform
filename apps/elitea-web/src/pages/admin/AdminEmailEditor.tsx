@@ -1,11 +1,11 @@
 /**
- * Admin › E-mail — the outbound relay editor (gap G7).
+ * Console › E-mail — the outbound relay editor (gap G7).
  *
  * ## What this screen is
  *
  * The place a deployment's SMTP relay is configured. Before it, the transport
  * was read from the process environment at boot, so an operator with no access
- * to the chart could not turn e-mail on at all — and `POST /admin/user_invite`
+ * to the chart could not turn e-mail on at all — and `POST /console/user_invite`
  * answered `invitation_delivered: false` on every such install. The settings
  * now live in the database, the resolver merges them over the environment on
  * every send, and a save therefore reaches the NEXT message rather than the

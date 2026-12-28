@@ -37,7 +37,7 @@ export interface WikiChatMessagesProps {
    */
   readonly streamingText: string;
   /** The wiki being asked, so a cited wiki page opens in it. Without it a wiki chip is a label. */
-  readonly toolkitId?: ToolkitId | string | undefined;
+  readonly toolkitId?: ToolkitId | undefined;
   /** The open wiki version: its repository and commit pin a code chip to the cited lines. Without it a code chip is a label. */
   readonly manifest?: WikiManifest | undefined;
 }

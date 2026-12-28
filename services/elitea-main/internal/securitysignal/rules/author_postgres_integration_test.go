@@ -16,42 +16,42 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const (
-	uploader  int64 = 736251421
-	authorPID int64 = 7
-)
+const authorPID int64 = 7
+
+var uploader = objectids.UserIDFromTestNumber(736251421)
+
+var authorProject = objectids.ProjectIDFromTestNumber(uint64(authorPID))
 
 // authorTenant seeds project 7's tenant schema with one participant per
 // person and returns a function that adds a message group (an upload) sent
 // by a person and answers its uuid.
-func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...int64) func(userID int64) string {
+func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) func(userID objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
-	name := fmt.Sprintf("p_%d", authorPID)
-	schema := pgx.Identifier{name}.Sanitize()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, name); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
-	participants := map[int64]int64{}
+	db := dbtest.On(pool)
+	db.CreateProject(t, authorProject, "Author")
+	schema := db.Schema(authorProject)
+	participants := map[objectids.UserID]objectids.ParticipantID{}
 	for _, p := range people {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
-			fmt.Sprintf(`{"id": %d}`, p)).Scan(&id); err != nil {
+			fmt.Sprintf(`{"id": %q}`, p)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		participants[p] = id
 	}
-	return func(userID int64) string {
+	return func(userID objectids.UserID) string {
 		var u string
-		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING uuid::text`, schema),
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
 			participants[userID]).Scan(&u); err != nil {
 			t.Fatalf("seed message group: %v", err)
 		}
@@ -62,13 +62,13 @@ func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...int64) func(userID
 // attachmentSignal is the gateway's signal of a finding in an attachment
 // read by reader in run: the uploader's own turn (a self-supplied
 // jailbreak) when self, else an injection against the reader.
-func attachmentSignal(t *testing.T, c *clock, run string, reader int64, record string, self bool, text string) securitysignal.Input {
+func attachmentSignal(t *testing.T, c *clock, run string, reader objectids.UserID, record string, self bool, text string) securitysignal.Input {
 	t.Helper()
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": guardrailoutcome.DispositionBlocked,
 		"confidence": guardrailoutcome.ConfidenceMedium,
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": guardrailoutcome.DetectorTypeHTTP},
-		"project_id": authorPID, "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
+		"project_id": authorProject, "user_id": reader, "execution_id": run, "stage": "input", "time": c.Now(),
 		"origin": guardrailoutcome.OriginServer,
 	}
 	prov := map[string]any{"kind": "attachment", "document_id": record, "source_record_id": record, "digest": gatewayDigest(text)}
@@ -128,17 +128,17 @@ func TestAnAuthorFlaggedInThreeRunsOfOthersFiresInjectionAuthor(t *testing.T) {
 	record := upload(uploader)
 	c := newClock(nine)
 	r := defaultReplica(t, c)
-	for n, reader := range []int64{reader1, reader2, reader3} {
+	for n, reader := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(n) * time.Hour))
 		in := attachmentSignal(t, c, fmt.Sprintf("run-%d", n), reader, record, false, fmt.Sprintf("planted %d", n))
 		ingest(t, pool, r, in)
 		row := signalByEvent(t, pool, in.EventID)
 		pv := row.Signal.Provenance
 		if row.Signal.Type != securitysignal.TypePromptInjection || row.Actor.Role != "affected" || row.Actor.ID != surrogateOf(t, pool, reader) {
-			t.Fatalf("reader %d: %s %+v", reader, row.Signal.Type, row.Actor)
+			t.Fatalf("reader %s: %s %+v", reader, row.Signal.Type, row.Actor)
 		}
 		if pv == nil || pv.Author != surrogateOf(t, pool, uploader) || pv.SelfSupplied == nil || *pv.SelfSupplied {
-			t.Fatalf("reader %d: provenance %+v", reader, pv)
+			t.Fatalf("reader %s: provenance %+v", reader, pv)
 		}
 		if n == 1 && len(derivedSignals(t, pool, securitysignal.TypeInjectionAuthor)) != 0 {
 			t.Fatal("two runs fired")
@@ -156,10 +156,10 @@ func TestAnAuthorFlaggedInThreeRunsOfOthersFiresInjectionAuthor(t *testing.T) {
 	if p := sig.Signal.Provenance; p == nil || p.Author != author || p.DocumentID != "" {
 		t.Fatalf("derived provenance %+v, want the author only", sig.Signal.Provenance)
 	}
-	for _, reader := range []int64{reader1, reader2, reader3} {
+	for _, reader := range []objectids.UserID{reader1, reader2, reader3} {
 		s := surrogateOf(t, pool, reader)
 		if sig.Actor.ID == s || sig.Target != nil {
-			t.Fatalf("the derived signal names reader %d", reader)
+			t.Fatalf("the derived signal names reader %s", reader)
 		}
 	}
 	if !slices.Contains(sig.Signal.Labels, rules.NotifyOnlyLabel) || !rules.Default().NotifyOnly(securitysignal.TypeInjectionAuthor) {

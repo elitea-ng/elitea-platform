@@ -894,20 +894,20 @@ async fn artifact_documents_keep_the_full_key_so_two_folders_do_not_collide() {
     // The artifact store is the platform's `ArtifactObjectService`. The two
     // objects share a name and an etag.
     let mut store = elitea_platform_rpc::testing::FakeArtifactStore::new()
-        .grant("pat", elitea_object_ids::ProjectId::from_i64(1));
+        .grant("pat", elitea_object_ids::ProjectId::from_test_number(1));
     for (key, text) in [
         ("a/readme.md", "# A\n\nfrom folder a\n"),
         ("b/readme.md", "# B\n\nfrom folder b\n"),
     ] {
         store = store
             .with_object(
-                elitea_object_ids::ProjectId::from_i64(1),
+                elitea_object_ids::ProjectId::from_test_number(1),
                 "docs",
                 key,
                 text.as_bytes(),
             )
             .with_etag(
-                elitea_object_ids::ProjectId::from_i64(1),
+                elitea_object_ids::ProjectId::from_test_number(1),
                 "docs",
                 key,
                 "\"same-etag\"",

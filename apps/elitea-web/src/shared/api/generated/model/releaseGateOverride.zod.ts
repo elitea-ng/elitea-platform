@@ -46,7 +46,7 @@ export const releaseGateOverrideReasonMax = 200;
 
 export const ReleaseGateOverride = zod
   .object({
-    actor_id: zod.int(),
+    actor_id: zod.uuid(),
     reason: zod.string().max(releaseGateOverrideReasonMax),
     at: zod.iso.datetime({ offset: true }),
   })

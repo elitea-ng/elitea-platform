@@ -9,7 +9,7 @@
  * supported alternative and keeps the admin bundle's route set out of the main
  * app's generated tree.
  *
- * `basepath` is `/admin/app`, matching `vite.config.ts`'s `base` and the Go
+ * `basepath` is `/console`, matching `vite.config.ts`'s `base` and the Go
  * adminui handler's `BasePath` — the handler serves this SPA at that prefix and
  * rewrites its asset URLs to match.
  *
@@ -45,12 +45,12 @@ import { createRootRoute, createRoute, createRouter, type AnyRouter } from '@tan
 
 import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
+import { CONSOLE_BASE_PATH } from '@/shared/config/consoleBase';
 
 import { AdminLayout } from './AdminLayout';
+import { CircuitBreakerMoved } from './CircuitBreakerMoved';
 import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 import { securitySignalsRoute } from './securityRoutes'; // Security signals and its tabs (ADR-0058 E5.3)
-
-const ADMIN_BASE_PATH = '/admin/app';
 
 /**
  * The fallback the `<Outlet/>` shows while a page chunk loads. Same shape as
@@ -76,6 +76,7 @@ const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
 const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
 const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
+const AdminToolkitSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminToolkitSettings');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -166,14 +167,10 @@ const retentionRoute = createRoute({
 const rolesRoute = pageRoute('/roles', AdminRolesRedirect);
 
 const projectsRoute = pageRoute('/projects', AdminProjects);
-
 const secretsRoute = pageRoute('/secrets', AdminSecrets);
-
 const configurationRoute = pageRoute('/configuration', AdminConfiguration);
-
 const agentPoliciesRoute = pageRoute('/agent-policies', AdminAgentPolicies);
-
-/** `/features` redirects to Configuration, which holds the Features sections (#4201). */
+/** `/features` redirects to Configuration (#4201). */
 const featuresRoute = pageRoute('/features', AdminFeaturesRedirect);
 
 const schedulesRoute = createRoute({
@@ -217,12 +214,12 @@ const appRequestsRoute = createRoute({
  */
 const serviceDescriptorsRoute = pageRoute('/service-descriptors', AdminServiceDescriptors);
 
-/** Admin › Toolkits (shared migration 0114): which toolkit TYPES this platform offers, and to which projects. */
+/** Console › Toolkits (shared migration 0114): which toolkit TYPES this platform offers, and to which projects. */
 const toolkitTypesRoute = pageRoute('/toolkits', AdminToolkitTypes);
 
 /**
- * Admin › Model limits and rules (#218). The Configuration page's Model limits and rules
- * section has always pointed the operator at `/admin/gateway/governance` — an
+ * Console › Model limits and rules (#218). The Configuration page's Model limits and rules
+ * section has always pointed the operator at `/console/gateway/governance` — an
  * elitea-main REST route with no screen behind it in this SPA. This is that
  * screen; the REST path is unchanged and is what the page calls.
  */
@@ -233,7 +230,7 @@ const governanceRoute = createRoute({
 });
 
 /**
- * Admin › Connector requests (ADR-0044 decision 1, #1501). The approval
+ * Console › Connector requests (ADR-0044 decision 1, #1501). The approval
  * queue of the default-deny connector catalogue. See
  * `./ConnectorRequests.tsx`'s header.
  */
@@ -244,7 +241,7 @@ const connectorRequestsRoute = createRoute({
 });
 
 /**
- * Admin › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
+ * Console › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
  * story S6). See `./DelegationReview.tsx`'s header.
  */
 const delegationReviewRoute = createRoute({
@@ -253,7 +250,7 @@ const delegationReviewRoute = createRoute({
   component: AdminDelegationReview,
 });
 
-/** Admin › Credential inventory and Permission trimming (ADR-0044 decision 5, #1501). */
+/** Console › Credential inventory and Permission trimming (ADR-0044 decision 5, #1501). */
 const credentialInventoryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/credential-inventory',
@@ -262,7 +259,7 @@ const credentialInventoryRoute = createRoute({
 
 const permissionTrimmingRoute = pageRoute('/permission-trimming', AdminPermissionTrimming);
 
-/** Admin › Agent registry (ADR-0040, #1497), and the governed agent records as its tabs (ADR-0039, issue 4133). */
+/** Console › Agent registry (ADR-0040, #1497), and the governed agent records as its tabs (ADR-0039, issue 4133). */
 const agentRegistryRoute = pageRoute('/agent-registry', AdminAgentRegistry);
 const agentGovernanceRoute = pageRoute('/agent-governance', AdminGovernanceOverview);
 const agentIdentitiesRoute = pageRoute('/agent-identities', AdminAgentIdentities);
@@ -270,7 +267,7 @@ const credentialGrantsRoute = pageRoute('/credential-grants', AdminCredentialGra
 const agentMandatesRoute = pageRoute('/agent-mandates', AdminAgentMandates);
 
 /**
- * Admin › Budgets (gap G4). The per-project and per-member LLM spend limits.
+ * Console › Budgets (gap G4). The per-project and per-member LLM spend limits.
  * The REST routes have existed since #246 and had no caller at all; this is the
  * screen behind them, and the only writer of `gateway.project_budget`'s
  * `budget_period` and `nats_fail_mode` columns.
@@ -278,7 +275,7 @@ const agentMandatesRoute = pageRoute('/agent-mandates', AdminAgentMandates);
 const budgetsRoute = pageRoute('/budgets', AdminBudgets);
 
 /**
- * Admin › Branding (ADR-0024 WP4). The `branding` section of the platform
+ * Console › Branding (ADR-0024 WP4). The `branding` section of the platform
  * configuration edited as what it is — a brand pack — with a live preview,
  * asset uploads and font faces. The Configuration page keeps the section's
  * row and points here instead of rendering the generic form over the same
@@ -291,7 +288,7 @@ const brandingRoute = createRoute({
 });
 
 /**
- * Admin › E-mail (gap G7). The relay this deployment sends invitations and
+ * Console › E-mail (gap G7). The relay this deployment sends invitations and
  * notices through. The Configuration page keeps the section's row and points
  * here, and both render the same editor component so they cannot drift.
  */
@@ -370,6 +367,8 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
+  pageRoute('/toolkits/settings', AdminToolkitSettings),
+  pageRoute('/models/circuit-breaker', CircuitBreakerMoved),
   pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,
@@ -384,7 +383,7 @@ const adminRouteTree = rootRoute.addChildren([
 export function createAdminRouter(): AnyRouter {
   return createRouter({
     routeTree: adminRouteTree,
-    basepath: ADMIN_BASE_PATH,
+    basepath: CONSOLE_BASE_PATH,
     defaultPreload: 'intent',
     /*
      * Shown from the first frame a page chunk is missing, not after a delay:

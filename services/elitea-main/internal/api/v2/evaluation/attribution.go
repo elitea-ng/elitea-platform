@@ -9,14 +9,14 @@ package evaluation
 //	eval:<run>:case:<case>   the agent turn that answers the case
 //	eval:<run>:judge:<case>  every judge call that grades that answer
 //
-// So "what did run 12 cost" is one prefix (`eval:12:`), and "what did the
+// So "what did this run cost" is one prefix (`eval:<run>:`), and "what did the
 // agent cost against what the judge cost" is a second segment. The agent and
 // the judge are separate roles and the analytics reads never add one into the
 // other's figure (internal/infra/db/repos/analytics_evaluation.go).
 //
-// The run id is the tenant table's integer id, so the id is unique only
-// inside one project. That is enough: every analytics read is already scoped
-// by the project column the log row carries.
+// The run and the case are named by their GUIDs, so an id is 84 characters: the
+// gateway and its log take at most 128. Every analytics read is scoped by the
+// project column the log row carries as well.
 //
 // Before this file the agent turn and the judge call sent NO execution id,
 // and their spend was indistinguishable from a browser's /predict_llm turn.

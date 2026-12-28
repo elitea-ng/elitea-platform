@@ -79,7 +79,7 @@ func decodeCurrentAgentFanoutParked(contentJSON, responseMetadata json.RawMessag
 // row keeps the canonical payload of the open cards for Web to reconcile
 // from. With no open card left on the response, the run ends
 // (endSupersededPark).
-func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID int64, existingSkills string, terminal currentAgentTerminal) error {
+func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID objectids.MessageID, existingSkills string, terminal currentAgentTerminal) error {
 	parked := terminal.FanoutParked
 	projectID, err := parseProjectID(expected.ProjectionProjectID)
 	if err != nil || expected.Generation == 0 || expected.Generation > math.MaxInt64 {
@@ -89,7 +89,7 @@ func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expect
 	if err != nil {
 		return outputapp.ErrAgentExecutionResultMismatch
 	}
-	open, err := openParkCards(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, parked.Parked)
+	open, err := openParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ WHERE id = $1`, messageGroupID, parked.ThreadID, string(parked.Parked.Canonical)
 	if tag.RowsAffected() != 1 {
 		return errors.New("persist current agent fan-out park: response row is unavailable")
 	}
-	settlement, err := settleParkedResponse(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, expected.ExecutionID,
+	settlement, err := settleParkedResponse(ctx, tx, projectID, expected.ClientMessageID, expected.ExecutionID,
 		int64(expected.Generation), parked.Parked.DecisionRevisionSeen)
 	switch {
 	case err == nil:
@@ -221,7 +221,7 @@ ORDER BY interrupt_key`, responseID, projectID)
 // Nothing can continue it, so it records no park and queues no wake. The
 // answer says why it stopped. The readers of a finished run read it as
 // cancelled (responseFacts.Cancelled): it did not fail and is not done.
-func endSupersededPark(ctx context.Context, tx sqlExecutor, messageGroupID int64, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
+func endSupersededPark(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET is_streaming = FALSE,

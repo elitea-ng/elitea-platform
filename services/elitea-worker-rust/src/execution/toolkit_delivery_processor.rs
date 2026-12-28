@@ -2590,6 +2590,12 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::CodePackageLockMismatch => {
             elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
         }
+        RuntimeFailureKind::CodeImportRefused => {
+            elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str()
+        }
+        RuntimeFailureKind::CodePackageRefused => {
+            elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str()
+        }
         RuntimeFailureKind::CodeDeadlineInsufficient => {
             crate::protocol::output::CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE
         }
@@ -2946,7 +2952,7 @@ mod discovery_authorization_tests {
     #[test]
     fn discovery_preserves_public_challenge_without_tool_results() {
         let challenge = ToolkitAuthorizationRequiredV1 {
-            toolkit_id: "57".into(),
+            toolkit_id: "00000000-0000-0000-0000-000000000057".into(),
             toolkit_name: "mcp".into(),
             toolkit_type: "mcp".into(),
             server_url: "https://example.invalid/mcp".into(),
@@ -2955,7 +2961,10 @@ mod discovery_authorization_tests {
                 .to_vec(),
         };
         let result = discovery_authorization_result(&challenge).expect("public challenge");
-        assert_eq!(result["authorization_required"]["toolkit_id"], "57");
+        assert_eq!(
+            result["authorization_required"]["toolkit_id"],
+            "00000000-0000-0000-0000-000000000057"
+        );
         assert_eq!(
             result["authorization_required"]["resource_metadata"]["authorization_servers"][0],
             "https://example.invalid"

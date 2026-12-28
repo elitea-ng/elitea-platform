@@ -134,7 +134,7 @@ describe('ChatHitlActions message hardening', () => {
           action_label: 'Execute untrusted skill script',
           skill_script_confirmation: {
             skill_name: '<img src=x onerror=alert(1)>untrusted-skill',
-            publisher_project_id: 42,
+            publisher_project_id: '00000042-0000-4000-8001-000000000000',
             script_path: 'scripts/<script>alert(1)</script>.py',
             script_sha256: sha,
             input_artifacts: ['in/data.csv', 'in/<svg onload=alert(2)>.json'],
@@ -146,7 +146,7 @@ describe('ChatHitlActions message hardening', () => {
     const provenance = screen.getByTestId('sensitive-skill-script-provenance');
     expect(provenance.textContent).toContain('Untrusted cross-project skill execution');
     expect(provenance.textContent).toContain('<img src=x onerror=alert(1)>untrusted-skill');
-    expect(provenance.textContent).toContain('#42');
+    expect(provenance.textContent).toContain('00000042…');
     expect(provenance.textContent).toContain('scripts/<script>alert(1)</script>.py');
     expect(provenance.textContent).toContain('in/data.csv');
     expect(screen.getByTestId('sensitive-skill-script-sha256').textContent).toBe('0123456789abcdef…89abcdef');
@@ -173,5 +173,14 @@ describe('ChatHitlActions message hardening', () => {
     );
     expect(screen.getByTestId('sensitive-skill-script-provenance').textContent).toContain('Unknown skill');
     expect(screen.queryByTestId('sensitive-skill-script-sha256')).toBeNull();
+  });
+  it('shows where a sensitive call goes, also when the model sent no target', () => {
+    renderCard({ hitlInterrupt: { ...SENSITIVE, resolved_target: 'github: acme/widgets' } });
+    expect(screen.getByTestId('sensitive-action-target')).toHaveTextContent('Goes to: github: acme/widgets');
+  });
+
+  it('shows no target line for a call whose tool has no target', () => {
+    renderCard({ hitlInterrupt: SENSITIVE });
+    expect(screen.queryByTestId('sensitive-action-target')).toBeNull();
   });
 });

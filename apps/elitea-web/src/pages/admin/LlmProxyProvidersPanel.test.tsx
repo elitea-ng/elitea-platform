@@ -51,8 +51,7 @@ const PROVIDER_TYPES = [
 const NARROWED_PROVIDER_TYPES = ['open_ai', 'azure_open_ai', 'ai_dial', 'amazon_bedrock', 'vertex_ai', 'ollama'];
 
 const SEALED_OPENAI = {
-  id: 4,
-  uuid: 'uuid-4',
+  id: '00000004-0000-4000-8001-000000000000',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -65,9 +64,9 @@ const SEALED_OPENAI = {
   updated_at: '2026-08-01T00:00:00Z',
 };
 
-function useProviders(items: unknown[], publicProjectID = 1, providerTypes: readonly string[] = PROVIDER_TYPES): void {
+function useProviders(items: unknown[], publicProjectID = '00000001-0000-4000-8001-000000000000', providerTypes: readonly string[] = PROVIDER_TYPES): void {
   server.use(
-    http.get('*/admin/gateway/providers', () =>
+    http.get('*/console/gateway/providers', () =>
       HttpResponse.json({
         items,
         total: items.length,
@@ -81,7 +80,7 @@ function useProviders(items: unknown[], publicProjectID = 1, providerTypes: read
 /** What the gateway reports about its own shared scope. */
 function useGatewayScope(sharedProjectID: string | undefined): void {
   server.use(
-    http.get('*/admin/gateway/status', () =>
+    http.get('*/console/gateway/status', () =>
       HttpResponse.json({
         reachable: true,
         gateway:
@@ -99,10 +98,10 @@ beforeEach(() => {
   // delete confirmation reads who uses the model as a default. Neither is the
   // subject here, so both answer "nothing stored, nobody affected".
   server.use(
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({ model_name: '', model_project_id: null, available: true, candidates: [] }),
     ),
-    http.get('*/admin/gateway/platform_models/:id/default_usage', () =>
+    http.get('*/console/gateway/platform_models/:id/default_usage', () =>
       HttpResponse.json({ model_name: '', platform_default: false, projects: 0 }),
     ),
   );
@@ -114,7 +113,7 @@ afterEach(() => {
 
 describe('LlmProxyProvidersPanel', () => {
   it('lists the platform providers and names the shared project', async () => {
-    useProviders([SEALED_OPENAI], 7);
+    useProviders([SEALED_OPENAI], '00000007-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     expect(await screen.findByTestId('llm-providers-table')).toHaveTextContent('platform-openai');
@@ -122,7 +121,8 @@ describe('LlmProxyProvidersPanel', () => {
     // Which project is the shared one is echoed: getting it wrong is the
     // failure where every credential is published into a schema the gateway
     // never reads, and everything else on the screen still looks right.
-    expect(screen.getByText(/Shared project: 7/)).toBeVisible();
+    expect(screen.getByText('Shared project:')).toBeVisible();
+    expect(screen.getByLabelText('00000007-0000-4000-8001-000000000000')).toBeVisible();
   });
 
   it('marks a credential the gateway will not admit', async () => {
@@ -145,13 +145,13 @@ describe('LlmProxyProvidersPanel', () => {
 
   it('does not claim there are no providers when the read failed', async () => {
     server.use(
-      http.get('*/admin/gateway/providers', () =>
+      http.get('*/console/gateway/providers', () =>
         HttpResponse.json({ error: 'access_denied' }, { status: 403 }),
       ),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    expect(await screen.findByTestId('llm-providers-load-error')).toBeVisible();
+    expect(await screen.findByTestId('llm-providers-table-error')).toBeVisible();
     // The empty state would send an operator to publish a duplicate of a
     // credential that already exists.
     expect(screen.queryByTestId('llm-providers-empty')).toBeNull();
@@ -171,14 +171,14 @@ describe('LlmProxyProvidersPanel', () => {
     useProviders([SEALED_OPENAI]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/providers/4', async ({ request }) => {
+      http.put('*/console/gateway/providers/00000004-0000-4000-8001-000000000000', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 4 });
+        return HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
 
     // The stored key is not on screen, because the server never sent it.
     const apiKey = await screen.findByTestId('llm-provider-api_key');
@@ -205,14 +205,14 @@ describe('LlmProxyProvidersPanel', () => {
     useProviders([SEALED_OPENAI]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/providers/4', async ({ request }) => {
+      http.put('*/console/gateway/providers/00000004-0000-4000-8001-000000000000', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 4 });
+        return HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.type(await screen.findByTestId('llm-provider-api_key'), 'sk-rotated');
     await userEvent.click(screen.getByTestId('llm-provider-save'));
     await confirmDangerousAction(userEvent.setup(), 'platform-openai');
@@ -227,9 +227,9 @@ describe('LlmProxyProvidersPanel', () => {
     useProviders([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/providers', async ({ request }) => {
+      http.post('*/console/gateway/providers', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 9 }, { status: 201 });
+        return HttpResponse.json({ id: '00000009-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
@@ -253,7 +253,7 @@ describe('LlmProxyProvidersPanel', () => {
   it("renders the server's own refusal rather than a generic failure", async () => {
     useProviders([]);
     server.use(
-      http.post('*/admin/gateway/providers', () =>
+      http.post('*/console/gateway/providers', () =>
         HttpResponse.json(
           { error: 'not an LLM provider credential type the gateway can dispatch to' },
           { status: 400 },
@@ -276,7 +276,7 @@ describe('LlmProxyProvidersPanel', () => {
   it('shows a refusal on the field it names, until that field is filled in', async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.put('*/admin/gateway/providers/4', () =>
+      http.put('*/console/gateway/providers/00000004-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           { error: 'The address changed. Enter this value again.', field: 'data.api_key', code: 'secret_reentry_required' },
           { status: 400 },
@@ -285,7 +285,7 @@ describe('LlmProxyProvidersPanel', () => {
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByTestId('llm-provider-save'));
     await confirmDangerousAction(userEvent.setup(), 'platform-openai');
 
@@ -306,13 +306,13 @@ describe('LlmProxyProvidersPanel', () => {
 
     const codes: Array<string | null> = [];
     server.use(
-      http.delete('*/admin/gateway/providers/4', ({ request }) => {
+      http.delete('*/console/gateway/providers/00000004-0000-4000-8001-000000000000', ({ request }) => {
         codes.push(request.headers.get('Elitea-Reason-Code'));
         return new HttpResponse(null, { status: 204 });
       }),
     );
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     expect(await screen.findByTestId('admin-dangerous-dialog')).toHaveTextContent(
       'every project at once',
     );
@@ -333,15 +333,15 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
   it('renders a tick beside the stored status on a proven round trip', async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.post('*/admin/gateway/providers/4/check', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/check', () =>
         HttpResponse.json({ success: true, message: 'Connection successful' }),
       ),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByTestId('admin-provider-check-4'));
+    await userEvent.click(await screen.findByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000'));
 
-    expect(await screen.findByTestId('admin-provider-check-result-4')).toHaveTextContent(
+    expect(await screen.findByTestId('admin-provider-check-result-00000004-0000-4000-8001-000000000000')).toHaveTextContent(
       'Live check: connected',
     );
     // The stored chip is untouched: a check writes nothing.
@@ -354,7 +354,7 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
   it('renders the failure message inline rather than a generic one', async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.post('*/admin/gateway/providers/4/check', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/check', () =>
         HttpResponse.json(
           { success: false, message: 'Could not verify the connection right now. Please try again.' },
           { status: 400 },
@@ -363,9 +363,9 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByTestId('admin-provider-check-4'));
+    await userEvent.click(await screen.findByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000'));
 
-    expect(await screen.findByTestId('admin-provider-check-result-4')).toHaveTextContent(
+    expect(await screen.findByTestId('admin-provider-check-result-00000004-0000-4000-8001-000000000000')).toHaveTextContent(
       'Could not verify the connection right now',
     );
   });
@@ -382,15 +382,15 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
   it("renders the check's own 404 message rather than throwing", async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.post('*/admin/gateway/providers/4/check', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/check', () =>
         HttpResponse.json({ success: false, message: 'Configuration not found' }, { status: 404 }),
       ),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByTestId('admin-provider-check-4'));
+    await userEvent.click(await screen.findByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000'));
 
-    expect(await screen.findByTestId('admin-provider-check-result-4')).toHaveTextContent(
+    expect(await screen.findByTestId('admin-provider-check-result-00000004-0000-4000-8001-000000000000')).toHaveTextContent(
       'Configuration not found',
     );
     // A thrown, unhandled rejection would have left the mutation `isError`
@@ -398,25 +398,25 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
     // it is still here, and no top-level alert fired for what is a per-row
     // result.
     expect(screen.getByTestId('llm-providers-table')).toBeVisible();
-    expect(screen.queryByTestId('llm-providers-load-error')).toBeNull();
+    expect(screen.queryByTestId('llm-providers-table-error')).toBeNull();
   });
 
   it("patches the row's status_ok from Re-validate's response, without a second read", async () => {
     let requests = 0;
     server.use(
-      http.get('*/admin/gateway/providers', () => {
+      http.get('*/console/gateway/providers', () => {
         requests += 1;
         return HttpResponse.json({
           items: [{ ...SEALED_OPENAI, status_ok: false }],
           total: 1,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           provider_types: PROVIDER_TYPES,
         });
       }),
-      http.post('*/admin/gateway/providers/4/revalidate', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/revalidate', () =>
         HttpResponse.json({
-          id: 4,
-          project_id: '1',
+          id: '00000004-0000-4000-8001-000000000000',
+          project_id: '00000001-0000-4000-8001-000000000000',
           name: 'platform-openai',
           type: 'open_ai',
           section: 'ai_credentials',
@@ -432,7 +432,7 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     expect(await screen.findByText('Not resolving')).toBeVisible();
-    await userEvent.click(screen.getByTestId('admin-provider-revalidate-4'));
+    await userEvent.click(screen.getByTestId('admin-provider-revalidate-00000004-0000-4000-8001-000000000000'));
 
     expect(await screen.findByText('In use')).toBeVisible();
     // The cache was PATCHED from the response, not invalidated — a second
@@ -445,13 +445,13 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
   it("surfaces revalidate's own refusal rather than a generic failure", async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.post('*/admin/gateway/providers/4/revalidate', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/revalidate', () =>
         HttpResponse.json({ error: 'configuration not found' }, { status: 404 }),
       ),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByTestId('admin-provider-revalidate-4'));
+    await userEvent.click(await screen.findByTestId('admin-provider-revalidate-00000004-0000-4000-8001-000000000000'));
 
     expect(await screen.findByTestId('llm-providers-revalidate-error')).toHaveTextContent(
       'configuration not found',
@@ -465,18 +465,18 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
 
 describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   it('warns when the gateway reads a different project', async () => {
-    useProviders([SEALED_OPENAI], 1);
-    useGatewayScope('7');
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
+    useGatewayScope('00000007-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     const warning = await screen.findByTestId('llm-providers-scope-mismatch');
-    // Both numbers, because fixing it means making one match the other.
-    expect(warning).toHaveTextContent('project 7');
-    expect(warning).toHaveTextContent('project 1');
+    // Both ids, because fixing it means making one match the other.
+    expect(warning).toHaveTextContent('project 00000007-0000-4000-8001-000000000000');
+    expect(warning).toHaveTextContent('project 00000001-0000-4000-8001-000000000000');
   });
 
   it('warns when the gateway is not reading the shared scope at all', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     useGatewayScope('');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
@@ -486,8 +486,8 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   });
 
   it('says nothing when the two agree', async () => {
-    useProviders([SEALED_OPENAI], 1);
-    useGatewayScope('1');
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
+    useGatewayScope('00000001-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     await screen.findByTestId('llm-providers-table');
@@ -498,7 +498,7 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   // did not answer, must not raise an alarm about a mismatch nobody can see —
   // an unreachable gateway is already reported on the Status tab.
   it('says nothing when the gateway does not report the field', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     useGatewayScope(undefined);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
@@ -507,9 +507,9 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   });
 
   it('says nothing when the gateway did not answer', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     server.use(
-      http.get('*/admin/gateway/status', () =>
+      http.get('*/console/gateway/status', () =>
         HttpResponse.json({ reachable: false, error: 'dial tcp: connection refused' }),
       ),
     );
@@ -530,7 +530,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
   // nine: with the full list this case could not tell "follows the server" from
   // "draws everything it knows".
   it('offers only the types the server admits', async () => {
-    useProviders([], 1, NARROWED_PROVIDER_TYPES);
+    useProviders([], '00000001-0000-4000-8001-000000000000', NARROWED_PROVIDER_TYPES);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     await userEvent.click(await screen.findByTestId('llm-providers-add'));
@@ -560,11 +560,11 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
 
   it('drops a server-admitted type this build cannot draw a form for', async () => {
     server.use(
-      http.get('*/admin/gateway/providers', () =>
+      http.get('*/console/gateway/providers', () =>
         HttpResponse.json({
           items: [],
           total: 0,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           // A type from a newer catalogue. Offering it would give the operator
           // an empty form and a credential saved with no key in it.
           provider_types: ['open_ai', 'some_future_provider'],
@@ -584,16 +584,16 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
   it('opens the adopt-models dialog for the row that was pressed', async () => {
     useProviders([SEALED_OPENAI]);
     server.use(
-      http.get('*/admin/gateway/platform_models', () =>
+      http.get('*/console/gateway/platform_models', () =>
         HttpResponse.json({
           items: [],
           total: 0,
-          public_project_id: 1,
+          public_project_id: '00000001-0000-4000-8001-000000000000',
           model_types: ['llm_model'],
           credential_names: ['platform-openai'],
         }),
       ),
-      http.post('*/admin/gateway/providers/4/models', () =>
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/models', () =>
         HttpResponse.json({ models: ['gpt-4o'], total: 1, truncated: false, type: 'open_ai' }),
       ),
     );
@@ -602,7 +602,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
     // The wiring itself is the assertion. A dialog written, exported and never
     // reachable from the row is the dead-wiring failure this repository keeps
     // meeting: every unit test of the dialog passes while nothing opens it.
-    await userEvent.click(await screen.findByTestId('admin-provider-adopt-4'));
+    await userEvent.click(await screen.findByTestId('admin-provider-adopt-00000004-0000-4000-8001-000000000000'));
 
     // The dialog names the credential it is adopting FROM: a platform model may
     // only link to a published platform provider, and the title is the link.
@@ -614,7 +614,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
 describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch', () => {
   const DIAL_KEYLESS = {
     ...SEALED_OPENAI,
-    id: 9,
+    id: '00000009-0000-4000-8001-000000000000',
     elitea_title: 'platform-dial',
     type: 'ai_dial',
     endpoint: 'https://dial.example.com/openai',
@@ -625,7 +625,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
 
   function useWorkloadIdentity(enabled: boolean | undefined): void {
     server.use(
-      http.get('*/admin/gateway/status', () =>
+      http.get('*/console/gateway/status', () =>
         HttpResponse.json({
           reachable: true,
           gateway:
@@ -640,14 +640,14 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(false);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/providers/9', async ({ request }) => {
+      http.put('*/console/gateway/providers/00000009-0000-4000-8001-000000000000', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 9 });
+        return HttpResponse.json({ id: '00000009-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
 
     expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
     expect(screen.queryByTestId('llm-provider-api_key')).toBeNull();
@@ -674,7 +674,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(undefined);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await screen.findByRole('radio', { name: 'Key' });
     expect(screen.queryByTestId('llm-provider-workload-identity-off')).toBeNull();
   });
@@ -684,7 +684,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(true);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByRole('radio', { name: 'Key' }));
     expect(await screen.findByTestId('llm-provider-api_key')).toBeVisible();
     expect(screen.queryByTestId('llm-provider-token_audience')).toBeNull();
@@ -695,7 +695,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 11,
+        id: '00000011-0000-4000-8001-000000000000',
         elitea_title: 'platform-vllm',
         type: 'vllm',
         endpoint: 'http://vllm:8000/v1',
@@ -705,14 +705,14 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     ]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/providers/11', async ({ request }) => {
+      http.put('*/console/gateway/providers/00000011-0000-4000-8001-000000000000', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const toggle = await screen.findByRole('checkbox', { name: 'Use Anthropic-compatible endpoints' });
     expect(toggle).toBeChecked();
     await userEvent.click(toggle);
@@ -729,7 +729,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 12,
+        id: '00000012-0000-4000-8001-000000000000',
         elitea_title: 'platform-bedrock',
         type: 'amazon_bedrock',
         endpoint: '',
@@ -745,14 +745,14 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(true);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/providers/12', async ({ request }) => {
+      http.put('*/console/gateway/providers/00000012-0000-4000-8001-000000000000', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
     expect(screen.getByTestId('llm-provider-aws_role_arn')).toHaveValue('arn:aws:iam::123456789012:role/elitea');
     expect(screen.getByTestId('llm-provider-aws_region_name')).toHaveValue('eu-west-1');
@@ -776,7 +776,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useProviders([
       {
         ...SEALED_OPENAI,
-        id: 12,
+        id: '00000012-0000-4000-8001-000000000000',
         elitea_title: 'platform-bedrock',
         type: 'amazon_bedrock',
         endpoint: '',
@@ -788,7 +788,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(true);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByText(/Enter a role ARN like/)).toBeVisible();
     expect(screen.getByTestId('llm-provider-save')).toBeDisabled();
   });

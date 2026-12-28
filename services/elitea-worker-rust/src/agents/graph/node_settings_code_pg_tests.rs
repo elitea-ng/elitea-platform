@@ -15,6 +15,7 @@ use crate::agents::graph::node_recovery::NodeRecoveryPolicy;
 use crate::agents::graph::node_recovery_runtime::NodeAttemptActivation;
 use crate::agents::pipeline::saved_code_child::{SavedCodeFanoutMember, SavedCodeOwner};
 use adk_rust::graph::{Checkpointer, CompiledGraph, ExecutionConfig, State};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
@@ -128,8 +129,8 @@ async fn compile_with_saved_child(
     let fence = [u8::try_from(attempt).unwrap(); 32];
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         root.definition_digest(),
         thread.to_owned(),
@@ -164,7 +165,12 @@ async fn compile_with_saved_child(
         .with_execution_id("execution-1")
         .with_code(h.runtime.clone())
         .with_direct_tool_recovery(journals.clone())
-        .with_saved_code_owner(SavedCodeOwner::new(23, 29, &frozen, saved.code_node_ids()));
+        .with_saved_code_owner(SavedCodeOwner::new(
+            ApplicationId::from_test_number(23),
+            ApplicationVersionId::from_test_number(29),
+            &frozen,
+            saved.code_node_ids(),
+        ));
     let (events, receiver) = crate::agents::graph::node_events::pipeline_node_event_channel();
     tokio::spawn(async move {
         if let Ok(mut drain) = receiver.drain("invocation", "saved", "saved").await {

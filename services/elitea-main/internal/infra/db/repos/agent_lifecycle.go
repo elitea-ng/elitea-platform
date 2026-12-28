@@ -26,15 +26,16 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -90,7 +91,7 @@ type AgentLifecycle struct {
 	// suspensionResumed is told the id of every certification suspension
 	// an approval resumed, after the commit (the kill switch gate's
 	// invalidation).
-	suspensionResumed func(id int64)
+	suspensionResumed func(id objectids.ObjectID)
 }
 
 // AgentLifecycleOption configures the store.
@@ -138,7 +139,7 @@ func WithLifecyclePolicy(policy PolicySource) AgentLifecycleOption {
 
 // WithSuspensionResumed is told every certification suspension an
 // approval resumed.
-func WithSuspensionResumed(notify func(id int64)) AgentLifecycleOption {
+func WithSuspensionResumed(notify func(id objectids.ObjectID)) AgentLifecycleOption {
 	return func(s *AgentLifecycle) { s.suspensionResumed = notify }
 }
 
@@ -168,9 +169,9 @@ type lifecycleQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-const registryColumns = `tenant_project_id, application_id, COALESCE(business_owner_id, 0),
-       COALESCE(technical_owner_id, 0), risk_tier, intended_use, out_of_scope_use, data_classes,
-       certification_state, COALESCE(certified_release_id, 0), certified_at, recertify_by,
+const registryColumns = `tenant_project_id, application_id, COALESCE(business_owner_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       COALESCE(technical_owner_id, '00000000-0000-0000-0000-000000000000'::uuid), risk_tier, intended_use, out_of_scope_use, data_classes,
+       certification_state, COALESCE(certified_release_id, '00000000-0000-0000-0000-000000000000'::uuid), certified_at, recertify_by,
        state_reason, state_changed_at, created_at, updated_at, circuit_breaker`
 
 func scanRegistry(row pgx.Row) (agentlifecycle.Registry, error) {
@@ -196,7 +197,7 @@ func scanRegistry(row pgx.Row) (agentlifecycle.Registry, error) {
 // the technical owner. It creates nothing for an application that does not
 // exist.
 func ensureRegistry(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The project id is invalid.")
 	}
@@ -204,8 +205,8 @@ func ensureRegistry(ctx context.Context, q lifecycleQuerier, projectID objectids
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, technical_owner_id)
 SELECT $1, application.id,
        (SELECT version.author_id FROM %[1]s.application_versions AS version
-        WHERE version.application_id = application.id AND version.author_id > 0
-        ORDER BY version.id LIMIT 1)
+        WHERE version.application_id = application.id AND version.author_id <> '00000000-0000-0000-0000-000000000000'::uuid
+        ORDER BY version.created_at, version.id LIMIT 1)
 FROM %[1]s.applications AS application
 WHERE application.id = $2
   AND COALESCE(application.meta->>'system', '') = ''
@@ -244,7 +245,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`
 // application save's transaction (tier low, the default of a new agent).
 // A database without the registry table (a schema older than shared 0204)
 // skips it: the first read creates the row.
-func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ownerID int64) error {
+func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ownerID objectids.UserID) error {
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("agent lifecycle: create the registry row: %w", err)
@@ -252,7 +253,7 @@ func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.Projec
 	_, err = savepoint.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, technical_owner_id, business_owner_id)
 VALUES ($1, $2, $3, $3)
-ON CONFLICT (tenant_project_id, application_id) DO NOTHING`, projectID, applicationID, nullablePositive(ownerID))
+ON CONFLICT (tenant_project_id, application_id) DO NOTHING`, projectID, applicationID, nullableID(ownerID))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
 		return savepoint.Rollback(ctx)
@@ -277,26 +278,26 @@ func (s *AgentLifecycle) currentPolicy(ctx context.Context, q lifecycleQuerier) 
 }
 
 // event builds one audit event of this package.
-func lifecycleEvent(projectID objectids.ProjectID, action string, actorID int64, resourceType, resourceID string, reasons ...string) securityaudit.SecurityEvent {
+func lifecycleEvent(projectID objectids.ProjectID, action string, actorID objectids.UserID, resourceType, resourceID string, reasons ...string) securityaudit.SecurityEvent {
 	principal := "system:agent_lifecycle"
-	if actorID > 0 {
-		principal = "user:" + strconv.FormatInt(actorID, 10)
+	if actorID.Valid() {
+		principal = userref.Ref(actorID)
 	}
 	if reasons == nil {
 		reasons = []string{}
 	}
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentLifecycle, TenantProjectID: projectID, Action: action,
+		Type: securityaudit.TypeAgentLifecycle, Action: action,
 		Reasons: reasons, PrincipalRef: principal, ResourceType: resourceType, ResourceID: resourceID,
-	}
+	}.InProject(uuid.UUID(projectID))
 }
 
 func agentRef(applicationID objectids.ApplicationID) string {
-	return strconv.FormatInt(applicationID.Int64(), 10)
+	return applicationID.String()
 }
 
-func changeRef(applicationID objectids.ApplicationID, changeID int64) string {
-	return strconv.FormatInt(applicationID.Int64(), 10) + ":" + strconv.FormatInt(changeID, 10)
+func changeRef(applicationID objectids.ApplicationID, changeID objectids.ObjectID) string {
+	return applicationID.String() + ":" + changeID.String()
 }
 
 func (s *AgentLifecycle) append(ctx context.Context, tx pgx.Tx, event securityaudit.SecurityEvent) error {
@@ -338,47 +339,52 @@ func (s *AgentLifecycle) Registry(ctx context.Context, projectID objectids.Proje
 // decorate adds the application names and active agent suspensions. A
 // failure leaves the fields empty: they are display fields.
 func (s *AgentLifecycle) decorate(ctx context.Context, rows []*agentlifecycle.Registry) {
-	byProject := map[int64][]int64{}
+	byProject := map[objectids.ProjectID][]objectids.ApplicationID{}
 	for _, row := range rows {
-		byProject[row.ProjectID.Int64()] = append(byProject[row.ProjectID.Int64()], row.ApplicationID.Int64())
+		byProject[row.ProjectID] = append(byProject[row.ProjectID], row.ApplicationID)
 	}
-	names := map[[2]int64]string{}
+	type agentKey struct {
+		project     objectids.ProjectID
+		application objectids.ApplicationID
+	}
+	names := map[agentKey]string{}
 	for projectID, ids := range byProject {
-		schema, err := tenantschema.QuoteInt(projectID)
+		schema, err := tenantschema.Quote(projectID.String())
 		if err != nil {
 			continue
 		}
-		result, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.applications WHERE id = ANY($1::bigint[])`, schema), ids)
+		result, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.applications WHERE id = ANY($1)`, schema), ids)
 		if err != nil {
 			continue
 		}
 		for result.Next() {
 			var (
-				id   int64
+				id   objectids.ApplicationID
 				name string
 			)
 			if result.Scan(&id, &name) == nil {
-				names[[2]int64{projectID, id}] = name
+				names[agentKey{projectID, id}] = name
 			}
 		}
 		result.Close()
 	}
-	suspensions := map[[2]int64]int64{}
+	suspensions := map[agentKey]objectids.ObjectID{}
 	if result, err := s.pool.Query(ctx, `
-SELECT id, project_id::bigint, scope_key::bigint FROM elitea_runtime.execution_suspensions
-WHERE scope = 'agent' AND resumed_at IS NULL AND scope_key ~ '^[0-9]{1,18}$'`); err == nil {
+SELECT id, project_id, scope_key::uuid FROM elitea_runtime.execution_suspensions
+WHERE scope = 'agent' AND resumed_at IS NULL AND project_id IS NOT NULL
+  AND scope_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`); err == nil {
 		for result.Next() {
-			var id int64
+			var id objectids.ObjectID
 			var projectID objectids.ProjectID
 			var applicationID objectids.ApplicationID
 			if result.Scan(&id, &projectID, &applicationID) == nil {
-				suspensions[[2]int64{projectID.Int64(), applicationID.Int64()}] = id
+				suspensions[agentKey{projectID, applicationID}] = id
 			}
 		}
 		result.Close()
 	}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID.Int64(), row.ApplicationID.Int64()}
+		key := agentKey{row.ProjectID, row.ApplicationID}
 		row.ApplicationName = names[key]
 		row.SuspensionID = suspensions[key]
 	}
@@ -386,7 +392,7 @@ WHERE scope = 'agent' AND resumed_at IS NULL AND scope_key ~ '^[0-9]{1,18}$'`); 
 
 // RegistryActor is the caller of a registry edit.
 type RegistryActor struct {
-	UserID     int64
+	UserID     objectids.UserID
 	Governance bool
 }
 
@@ -409,21 +415,21 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 				fmt.Sprintf("intended_use and out_of_scope_use are at most %d characters.", agentlifecycle.MaxUseText))
 		}
 	}
-	for _, owner := range []*int64{update.BusinessOwnerID, update.TechnicalOwnerID} {
-		if owner != nil && *owner < 0 {
+	for _, owner := range []*objectids.UserID{update.BusinessOwnerID, update.TechnicalOwnerID} {
+		if owner != nil {
 			return agentlifecycle.Registry{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An owner id is a user id, or 0 to clear it.")
 		}
 	}
 	var (
 		updated agentlifecycle.Registry
-		resumed []int64
+		resumed []objectids.ObjectID
 	)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		current, err := readRegistry(ctx, tx, projectID, applicationID, true)
 		if err != nil {
 			return err
 		}
-		ownerless := current.BusinessOwnerID == 0 && current.TechnicalOwnerID == 0
+		ownerless := current.BusinessOwnerID.IsZero() && current.TechnicalOwnerID.IsZero()
 		isOwner := ownerless || current.IsOwner(actor.UserID)
 		if !isOwner && !actor.Governance {
 			return agentlifecycle.Refuse(agentlifecycle.OwnerRequiredCode,
@@ -442,11 +448,11 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 		if err := ownersExist(ctx, tx, update.BusinessOwnerID, update.TechnicalOwnerID); err != nil {
 			return err
 		}
-		pick := func(value *int64, fallback int64) any {
+		pick := func(value *objectids.UserID, fallback objectids.UserID) any {
 			if value == nil {
-				return nullablePositive(fallback)
+				return nullableID(fallback)
 			}
-			return nullablePositive(*value)
+			return nullableID(*value)
 		}
 		text := func(value *string, fallback string) string {
 			if value == nil {
@@ -510,6 +516,39 @@ RETURNING `+registryColumns,
 	return updated, nil
 }
 
+// RaiseNewAgentTierTx sets the risk tier of an agent the same transaction
+// created, to the tier its importer chose (the team import's setup step). It
+// follows the rule of UpdateRegistry for a raise: the importer owns the new
+// agent, so CheckTierChange admits it, and the move is audited as
+// agent.registry.tier_changed. A new agent has no certification, so there is
+// no cadence to move. The tier of a new agent is low; a lower or equal tier is
+// a no-op. A database without the registry table is left as it is: the first
+// read creates the row at low.
+func (s *AgentLifecycle) RaiseNewAgentTierTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor objectids.UserID, tier agentlifecycle.Tier) error {
+	if err := agentlifecycle.CheckTierChange(agentlifecycle.TierChange{
+		From: agentlifecycle.TierLow, To: tier, CallerIsOwner: true,
+	}); err != nil {
+		return err
+	}
+	if tier == agentlifecycle.TierLow {
+		return nil
+	}
+	if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, actor); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+UPDATE elitea_lifecycle.agent_registry SET risk_tier = $3, updated_at = clock_timestamp()
+WHERE tenant_project_id = $1 AND application_id = $2 AND risk_tier = 'low'`, projectID, applicationID, string(tier))
+	if err != nil {
+		return fmt.Errorf("agent lifecycle: set the tier of a new agent: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The agent does not exist.")
+	}
+	return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionRegistryTierChanged, actor,
+		"agent", agentRef(applicationID), "from:low", "to:"+string(tier)))
+}
+
 // applyTierCadence moves a certification to its new tier's cadence, in the
 // tier change's transaction: recertify_by becomes certified_at plus the
 // cadence, NULL when the tier has none. A due, lapsed or suspended agent
@@ -517,7 +556,7 @@ RETURNING `+registryColumns,
 // certified with no deadline and its certification suspension is resumed,
 // each audited. Otherwise a lowered tier could leave an agent suspended
 // with no recertification to clear it. It answers the resumed suspensions.
-func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID int64) ([]int64, error) {
+func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID objectids.UserID) ([]objectids.ObjectID, error) {
 	if registry.State == agentlifecycle.StateUncertified || registry.CertifiedAt == nil {
 		return nil, nil
 	}
@@ -563,9 +602,9 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: resume the certification suspension: %w", err)
 	}
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return nil, err
@@ -580,7 +619,7 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 	for _, id := range resumed {
 		if err := s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionCertificationCert, actorID,
 			"agent", agentRef(applicationID), agentlifecycle.ReasonTierWithoutCadence,
-			"suspension_resumed:"+strconv.FormatInt(id, 10))); err != nil {
+			"suspension_resumed:"+id.String())); err != nil {
 			return nil, err
 		}
 	}
@@ -588,9 +627,9 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 }
 
 // ownersExist refuses an owner id that names no user.
-func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
+func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*objectids.UserID) error {
 	for _, owner := range owners {
-		if owner == nil || *owner == 0 {
+		if owner == nil || owner.IsZero() {
 			continue
 		}
 		var exists bool
@@ -602,7 +641,7 @@ func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
 			return fmt.Errorf("agent lifecycle: read the owner: %w", err)
 		}
 		if !exists {
-			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, fmt.Sprintf("User %d does not exist.", *owner))
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, fmt.Sprintf("User %s does not exist.", *owner))
 		}
 	}
 	return nil
@@ -611,7 +650,7 @@ func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
 // MarkDue sets a certified agent to due, for an external tool (ADR-0040
 // "Delegated outside the platform"). A due, lapsed or suspended agent is
 // left as it is; an uncertified agent is refused.
-func (s *AgentLifecycle) MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64, reason string) (agentlifecycle.Registry, error) {
+func (s *AgentLifecycle) MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID, reason string) (agentlifecycle.Registry, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.Registry{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -661,10 +700,10 @@ SELECT `+registryColumns+`, count(*) OVER ()
 FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1)
   AND ($2 = '' OR certification_state = $2)
-  AND ($3::bigint = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
-  AND ($4::bigint = 0 OR tenant_project_id = $4)
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($4::uuid IS NULL OR tenant_project_id = $4)
 ORDER BY tenant_project_id, application_id
-LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, filter.ProjectID, limit, offset)
+LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID), limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("agent lifecycle: list the registry: %w", err)
 	}
@@ -706,9 +745,9 @@ LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, 
 			if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1) AND ($2 = '' OR certification_state = $2)
-  AND ($3::bigint = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
-  AND ($4::bigint = 0 OR tenant_project_id = $4)`,
-				string(filter.Tier), string(filter.State), filter.OwnerID, filter.ProjectID).Scan(&total); err != nil {
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($4::uuid IS NULL OR tenant_project_id = $4)`,
+				string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID)).Scan(&total); err != nil {
 				return nil, 0, fmt.Errorf("agent lifecycle: count the registry: %w", err)
 			}
 		}
@@ -763,11 +802,11 @@ func (s *AgentLifecycle) RecordDirectPublishTx(ctx context.Context, tx pgx.Tx, p
 	if err := s.directPublishAllowed(ctx, tx, registry); err != nil {
 		return err
 	}
-	if publish.ReleaseID <= 0 {
+	if !publish.ReleaseID.Valid() {
 		// The deployment records no releases: there is nothing to link.
 		return nil
 	}
-	var changeID int64
+	var changeID objectids.ObjectID
 	if err := tx.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
@@ -778,7 +817,7 @@ RETURNING id`,
 		publish.ProjectID, publish.ApplicationID, string(registry.Tier), publish.SourceVersionID,
 		clampText(publish.VersionName, agentlifecycle.MaxVersionName), clampText(publish.Category, agentlifecycle.MaxCategory),
 		"Direct publish of "+string(registry.Tier)+"-tier agent (no approval required).",
-		nullablePositive(publish.ActorID), publish.ReleaseID).Scan(&changeID); err != nil {
+		nullableID(publish.ActorID), publish.ReleaseID).Scan(&changeID); err != nil {
 		return fmt.Errorf("agent lifecycle: record the direct publish: %w", err)
 	}
 	return s.append(ctx, tx, lifecycleEvent(publish.ProjectID, agentlifecycle.ActionChangePublished, publish.ActorID,
@@ -797,11 +836,12 @@ func clampText(text string, limit int) string {
 // Change requests (decision 3)
 
 const changeRequestColumns = `id, tenant_project_id, application_id, kind, state, risk_tier,
-       COALESCE(candidate_version_id, 0), COALESCE(candidate_revision_id, 0), COALESCE(version_name, ''),
-       category, summary, COALESCE(proposed_by, 0), self_approved, required_approvals,
-       required_governance_approvals, COALESCE(gate_id, 0), COALESCE(override_reason, ''),
-       COALESCE(overridden_by, 0), overridden_at, COALESCE(current_release_id, 0), COALESCE(release_id, 0),
-       COALESCE(decided_by, 0), decided_at, decision_reason, created_at, submitted_at, published_at`
+       COALESCE(candidate_version_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(candidate_revision_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(version_name, ''),
+       category, summary, COALESCE(proposed_by, '00000000-0000-0000-0000-000000000000'::uuid), self_approved, required_approvals,
+       required_governance_approvals, COALESCE(gate_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(override_reason, ''),
+       COALESCE(overridden_by, '00000000-0000-0000-0000-000000000000'::uuid), overridden_at, COALESCE(current_release_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       COALESCE(release_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       COALESCE(decided_by, '00000000-0000-0000-0000-000000000000'::uuid), decided_at, decision_reason, created_at, submitted_at, published_at`
 
 func scanChangeRequest(row pgx.Row) (agentlifecycle.ChangeRequest, error) {
 	var (
@@ -819,7 +859,7 @@ func scanChangeRequest(row pgx.Row) (agentlifecycle.ChangeRequest, error) {
 	return c, nil
 }
 
-func readChangeRequest(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, lock bool) (agentlifecycle.ChangeRequest, error) {
+func readChangeRequest(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, lock bool) (agentlifecycle.ChangeRequest, error) {
 	statement := `SELECT ` + changeRequestColumns + ` FROM elitea_lifecycle.change_requests
 WHERE tenant_project_id = $1 AND application_id = $2 AND id = $3`
 	if lock {
@@ -840,10 +880,10 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND id = $3`
 	return change, nil
 }
 
-func readApprovals(ctx context.Context, q lifecycleQuerier, changeID int64) ([]agentlifecycle.RecordedApproval, error) {
+func readApprovals(ctx context.Context, q lifecycleQuerier, changeID objectids.ObjectID) ([]agentlifecycle.RecordedApproval, error) {
 	rows, err := q.Query(ctx, `
 SELECT approver_id, holds_governance_role, note, created_at
-FROM elitea_lifecycle.change_request_approvals WHERE change_request_id = $1 ORDER BY id`, changeID)
+FROM elitea_lifecycle.change_request_approvals WHERE change_request_id = $1 ORDER BY seq`, changeID)
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: read the approvals: %w", err)
 	}
@@ -860,14 +900,14 @@ FROM elitea_lifecycle.change_request_approvals WHERE change_request_id = $1 ORDE
 }
 
 // GetChangeRequest reads one change request with its approvals.
-func (s *AgentLifecycle) GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID) (agentlifecycle.ChangeRequest, error) {
 	return readChangeRequest(ctx, s.pool, projectID, applicationID, changeID, false)
 }
 
 // ListChangeRequests lists an agent's change requests, newest first.
 func (s *AgentLifecycle) ListChangeRequests(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentlifecycle.ChangeRequest, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+changeRequestColumns+` FROM elitea_lifecycle.change_requests
-WHERE tenant_project_id = $1 AND application_id = $2 ORDER BY id DESC LIMIT $3`,
+WHERE tenant_project_id = $1 AND application_id = $2 ORDER BY seq DESC LIMIT $3`,
 		projectID, applicationID, agentlifecycle.MaxRegistryListRows)
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: list the change requests: %w", err)
@@ -886,9 +926,9 @@ WHERE tenant_project_id = $1 AND application_id = $2 ORDER BY id DESC LIMIT $3`,
 
 var versionNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
-// headRelease is the agent's published release, 0 when none.
-func headRelease(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (int64, int64, error) {
-	var releaseID int64
+// headRelease is the agent's published release, the zero id when none.
+func headRelease(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (objectids.ReleaseID, objectids.ApplicationVersionID, error) {
+	var releaseID objectids.ReleaseID
 	var versionID objectids.ApplicationVersionID
 	err := q.QueryRow(ctx, `
 SELECT h.release_id, r.application_version_id
@@ -896,19 +936,19 @@ FROM elitea_lifecycle.application_release_heads AS h
 JOIN elitea_lifecycle.application_releases AS r ON r.id = h.release_id
 WHERE h.tenant_project_id = $1 AND h.application_id = $2`, projectID, applicationID).Scan(&releaseID, &versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, nil
+		return objectids.ReleaseID{}, objectids.ApplicationVersionID{}, nil
 	}
 	if err != nil {
-		return 0, 0, fmt.Errorf("agent lifecycle: read the published release: %w", err)
+		return objectids.ReleaseID{}, objectids.ApplicationVersionID{}, fmt.Errorf("agent lifecycle: read the published release: %w", err)
 	}
-	return releaseID, versionID.Int64(), nil
+	return releaseID, versionID, nil
 }
 
 // candidateVersion reads the application and status of a version.
-func candidateVersion(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func candidateVersion(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ApplicationID, string, error) {
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
-		return 0, "", agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The project id is invalid.")
+		return objectids.ApplicationID{}, "", agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The project id is invalid.")
 	}
 	var (
 		applicationID objectids.ApplicationID
@@ -917,22 +957,26 @@ func candidateVersion(ctx context.Context, q lifecycleQuerier, projectID objecti
 	err = q.QueryRow(ctx, fmt.Sprintf(`SELECT application_id, COALESCE(status, '') FROM %s.application_versions WHERE id = $1`, schema),
 		versionID).Scan(&applicationID, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, "", agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The version is not a version of this agent.")
+		return objectids.ApplicationID{}, "", agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The version is not a version of this agent.")
 	}
 	if err != nil {
-		return 0, "", fmt.Errorf("agent lifecycle: read the candidate version: %w", err)
+		return objectids.ApplicationID{}, "", fmt.Errorf("agent lifecycle: read the candidate version: %w", err)
 	}
-	return applicationID.Int64(), status, nil
+	return applicationID, status, nil
 }
 
-// latestRevision is the newest draft revision of a version, 0 when none.
-func latestRevision(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error) {
-	var id int64
+// latestRevision is the newest draft revision of a version, the zero id when none.
+func latestRevision(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ObjectID, error) {
+	var id objectids.ObjectID
 	err := q.QueryRow(ctx, `
-SELECT COALESCE(max(id), 0) FROM elitea_lifecycle.version_revisions
-WHERE tenant_project_id = $1 AND application_version_id = $2`, projectID, versionID).Scan(&id)
+SELECT id FROM elitea_lifecycle.version_revisions
+WHERE tenant_project_id = $1 AND application_version_id = $2
+ORDER BY seq DESC LIMIT 1`, projectID, versionID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return objectids.ObjectID{}, nil
+	}
 	if err != nil {
-		return 0, fmt.Errorf("agent lifecycle: read the candidate revision: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("agent lifecycle: read the candidate revision: %w", err)
 	}
 	return id, nil
 }
@@ -943,7 +987,7 @@ WHERE tenant_project_id = $1 AND application_version_id = $2`, projectID, versio
 func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentlifecycle.NewChangeRequest) (agentlifecycle.ChangeRequest, error) {
 	request.Summary = strings.TrimSpace(request.Summary)
 	request.VersionName = strings.TrimSpace(request.VersionName)
-	if request.ProposedBy <= 0 {
+	if !request.ProposedBy.Valid() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A change request needs a signed-in user.")
 	}
 	if request.Summary == "" || !agentlifecycle.TextWithin(request.Summary, agentlifecycle.MaxSummary) {
@@ -952,7 +996,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 	}
 	switch request.Kind {
 	case agentlifecycle.KindRelease:
-		if request.CandidateVersionID <= 0 || request.VersionName == "" ||
+		if !request.CandidateVersionID.Valid() || request.VersionName == "" ||
 			len(request.VersionName) > agentlifecycle.MaxVersionName || !versionNamePattern.MatchString(request.VersionName) {
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
 				"A release change request needs version_id and a version_name of letters, digits, '.', '_' and '-'.")
@@ -961,7 +1005,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The category is too long.")
 		}
 	case agentlifecycle.KindRecertification:
-		request.CandidateVersionID, request.VersionName, request.Category = 0, "", ""
+		request.CandidateVersionID, request.VersionName, request.Category = objectids.ApplicationVersionID{}, "", ""
 	default:
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "kind must be release or recertification.")
 	}
@@ -982,7 +1026,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 				map[string]any{"risk_tier": string(registry.Tier)})
 		}
 		var candidateVersionID objectids.ApplicationVersionID
-		var currentReleaseID int64
+		var currentReleaseID objectids.ReleaseID
 		head, headVersion, err := headRelease(ctx, tx, request.ProjectID, request.ApplicationID)
 		if err != nil {
 			return err
@@ -992,7 +1036,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 			if err != nil {
 				return err
 			}
-			if objectids.ApplicationIDFromInt64(applicationID) != request.ApplicationID {
+			if applicationID != request.ApplicationID {
 				return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The version is not a version of this agent.")
 			}
 			if status == "published" || status == "embedded" {
@@ -1000,11 +1044,11 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 			}
 			candidateVersionID = request.CandidateVersionID
 		} else {
-			if head == 0 {
+			if !head.Valid() {
 				return agentlifecycle.Refuse(agentlifecycle.NotReleasedCode,
 					"The agent has no published release to recertify. Publish it through a release change request.")
 			}
-			candidateVersionID = objectids.ApplicationVersionIDFromInt64(headVersion)
+			candidateVersionID = headVersion
 		}
 		currentReleaseID = head
 		created, err = scanChangeRequest(tx.QueryRow(ctx, `
@@ -1014,8 +1058,8 @@ INSERT INTO elitea_lifecycle.change_requests
 VALUES ($1, $2, $3, 'draft', $4, $5, NULLIF($6, ''), $7, $8, $9, $10, $11, $12)
 RETURNING `+changeRequestColumns,
 			request.ProjectID, request.ApplicationID, string(request.Kind), string(registry.Tier),
-			nullablePositive(candidateVersionID.Int64()), request.VersionName, request.Category, request.Summary,
-			request.ProposedBy, requirement.Approvals, requirement.GovernanceApprovals, nullablePositive(currentReleaseID)))
+			nullableID(candidateVersionID), request.VersionName, request.Category, request.Summary,
+			request.ProposedBy, requirement.Approvals, requirement.GovernanceApprovals, nullableID(currentReleaseID)))
 		if isUniqueViolation(err, "change_requests_one_open") {
 			return agentlifecycle.Refuse(agentlifecycle.OpenChangeCode,
 				"The agent already has an open change request. Withdraw it or finish it first.")
@@ -1057,7 +1101,7 @@ func isUniqueViolation(err error, constraint string) bool {
 // change answers change_request_stale without moving to submitted. A gate
 // started for a candidate that went stale is not attached: it settles on
 // the gate routine's next pass and nothing reads it.
-func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID) (agentlifecycle.ChangeRequest, error) {
 	draft, err := readChangeRequest(ctx, s.pool, projectID, applicationID, changeID, false)
 	if err != nil {
 		return agentlifecycle.ChangeRequest{}, err
@@ -1076,10 +1120,10 @@ func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID obje
 	if draft.Kind == agentlifecycle.KindRecertification {
 		// The release published now, not the one at create time: a publish
 		// or a rollback in between moved it.
-		if head == 0 {
+		if !head.Valid() {
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.NotReleasedCode, "The agent has no published release to recertify.")
 		}
-		candidateVersionID = objectids.ApplicationVersionIDFromInt64(headVersion)
+		candidateVersionID = headVersion
 	}
 	revision, err := latestRevision(ctx, s.pool, projectID, candidateVersionID)
 	if err != nil {
@@ -1165,15 +1209,15 @@ SET state = 'submitted', submitted_at = clock_timestamp(), updated_at = clock_ti
 WHERE tenant_project_id = $1 AND application_id = $2 AND id = $3
 RETURNING `+changeRequestColumns,
 			projectID, applicationID, changeID, string(registry.Tier), requirement.Approvals,
-			requirement.GovernanceApprovals, nullablePositive(gateID), nullablePositive(revision), nullablePositive(head),
-			nullablePositive(candidateVersionID.Int64()), digest))
+			requirement.GovernanceApprovals, nullableID(gateID), nullableID(revision), nullableID(head),
+			nullableID(candidateVersionID), digest))
 		if err != nil {
 			return fmt.Errorf("agent lifecycle: submit the change request: %w", err)
 		}
 		submitted.Approvals = current.Approvals
 		reasons := []string{"kind:" + string(current.Kind), "tier:" + string(registry.Tier)}
-		if gateID > 0 {
-			reasons = append(reasons, "gate:"+strconv.FormatInt(gateID, 10))
+		if gateID.Valid() {
+			reasons = append(reasons, "gate:"+gateID.String())
 		}
 		return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionChangeSubmitted, actorID,
 			"agent_change_request", changeRef(applicationID, changeID), reasons...))
@@ -1198,8 +1242,8 @@ func (s *AgentLifecycle) candidateDigest(ctx context.Context, tx pgx.Tx, project
 type Approval struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
-	ChangeID      int64
-	ApproverID    int64
+	ChangeID      objectids.ObjectID
+	ApproverID    objectids.UserID
 	// Governance is whether the approver holds the governance role in the
 	// project (the handler resolves it).
 	Governance bool
@@ -1239,7 +1283,7 @@ func (s *AgentLifecycle) ApproveChangeRequest(ctx context.Context, approval Appr
 	}
 	// The gate runs outside this service: read it before the transaction.
 	// A passed gate does not fail later, and an override only releases.
-	if snapshot.GateID > 0 && snapshot.OverriddenBy == 0 {
+	if snapshot.GateID.Valid() && snapshot.OverriddenBy.IsZero() {
 		result, err := s.gate.GateResult(ctx, approval.ProjectID, snapshot.GateID)
 		if err != nil {
 			return ApprovalOutcome{}, fmt.Errorf("agent lifecycle: read the release gate: %w", err)
@@ -1250,7 +1294,7 @@ func (s *AgentLifecycle) ApproveChangeRequest(ctx context.Context, approval Appr
 	}
 	var (
 		outcome ApprovalOutcome
-		resumed []int64
+		resumed []objectids.ObjectID
 	)
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		registry, err := readRegistry(ctx, tx, approval.ProjectID, approval.ApplicationID, true)
@@ -1366,7 +1410,7 @@ func (s *AgentLifecycle) checkFresh(ctx context.Context, tx pgx.Tx, change agent
 		return err
 	}
 	if change.Kind == agentlifecycle.KindRecertification {
-		if head == 0 || head != change.CurrentReleaseID {
+		if !head.Valid() || head != change.CurrentReleaseID {
 			return stale
 		}
 	} else {
@@ -1415,8 +1459,8 @@ func (s *AgentLifecycle) missingAttestations(ctx context.Context, tx pgx.Tx, cha
 		return nil, nil
 	}
 	releaseRef := ""
-	if change.Kind == agentlifecycle.KindRecertification && change.CurrentReleaseID > 0 {
-		releaseRef = strconv.FormatInt(change.CurrentReleaseID, 10)
+	if change.Kind == agentlifecycle.KindRecertification && change.CurrentReleaseID.Valid() {
+		releaseRef = change.CurrentReleaseID.String()
 	}
 	rows, err := tx.Query(ctx, `
 SELECT DISTINCT kind FROM elitea_lifecycle.attestations
@@ -1443,7 +1487,7 @@ WHERE tenant_project_id = $1 AND revoked_at IS NULL
 }
 
 // finalize publishes or certifies after the final approval, in tx.
-func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID int64, outcome *ApprovalOutcome) ([]int64, error) {
+func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID objectids.UserID, outcome *ApprovalOutcome) ([]objectids.ObjectID, error) {
 	if change.Kind.IsMarketplace() {
 		// A hire enables the tools of the hired agent. It publishes nothing
 		// and certifies nothing (agent_lifecycle_marketplace.go).
@@ -1481,7 +1525,7 @@ WHERE id = $1`, change.ID, string(state), releaseID, approverID); err != nil {
 	if state == agentlifecycle.ChangePublished {
 		if err := s.append(ctx, tx, lifecycleEvent(change.ProjectID, agentlifecycle.ActionChangePublished, approverID,
 			"agent_change_request", changeRef(change.ApplicationID, change.ID),
-			"release:"+strconv.FormatInt(releaseID, 10), "tier:"+string(registry.Tier))); err != nil {
+			"release:"+releaseID.String(), "tier:"+string(registry.Tier))); err != nil {
 			return nil, err
 		}
 	}
@@ -1495,8 +1539,8 @@ WHERE tenant_project_id = $1 AND application_id = $2`,
 		return nil, fmt.Errorf("agent lifecycle: certify the agent: %w", err)
 	}
 	if err := s.append(ctx, tx, lifecycleEvent(change.ProjectID, agentlifecycle.ActionCertificationCert, approverID,
-		"agent", agentRef(change.ApplicationID), "release:"+strconv.FormatInt(releaseID, 10),
-		"change_request:"+strconv.FormatInt(change.ID, 10))); err != nil {
+		"agent", agentRef(change.ApplicationID), "release:"+releaseID.String(),
+		"change_request:"+change.ID.String())); err != nil {
 		return nil, err
 	}
 	// A recertified agent runs again: resume the suspension its lapse wrote.
@@ -1505,14 +1549,14 @@ UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $3, resume_reason = $4
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND source = 'certification' AND resumed_at IS NULL
 RETURNING id`, change.ProjectID, agentRef(change.ApplicationID), approverID,
-		"Recertified by change request "+strconv.FormatInt(change.ID, 10)+".")
+		"Recertified by change request "+change.ID.String()+".")
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: resume the certification suspension: %w", err)
 	}
 	defer rows.Close()
-	var resumed []int64
+	var resumed []objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -1528,17 +1572,17 @@ RETURNING id`, change.ProjectID, agentRef(change.ApplicationID), approverID,
 
 // RejectChangeRequest rejects a submitted change request. The proposer
 // withdraws instead.
-func (s *AgentLifecycle) RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.ChangeRequest, error) {
 	return s.close(ctx, projectID, applicationID, changeID, actorID, reason, agentlifecycle.ChangeRejected, false)
 }
 
 // WithdrawChangeRequest withdraws a draft or submitted change request: the
 // proposer, or a governance role holder.
-func (s *AgentLifecycle) WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
 	return s.close(ctx, projectID, applicationID, changeID, actorID, reason, agentlifecycle.ChangeWithdrawn, governance)
 }
 
-func (s *AgentLifecycle) close(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string, to agentlifecycle.ChangeState, governance bool) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) close(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, reason string, to agentlifecycle.ChangeState, governance bool) (agentlifecycle.ChangeRequest, error) {
 	reason = strings.TrimSpace(reason)
 	if !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1592,7 +1636,7 @@ RETURNING `+changeRequestColumns, projectID, applicationID, changeID, string(to)
 // OverrideGate releases a failed or stuck release gate: a governance role
 // holder who is not the proposer, with a reason. Approval still needs the
 // tier's approvers.
-func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID objectids.ObjectID, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || !agentlifecycle.TextWithin(reason, agentlifecycle.MaxOverrideReason) {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1612,7 +1656,7 @@ func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.P
 	if actorID == snapshot.ProposedBy {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.SelfApprovalCode, "The author of a change request cannot override its gate.")
 	}
-	if snapshot.GateID == 0 || snapshot.OverriddenBy != 0 {
+	if !snapshot.GateID.Valid() || !snapshot.OverriddenBy.IsZero() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.GateNotOverridableCode, "The change request has no failed gate to override.")
 	}
 	result, err := s.gate.GateResult(ctx, projectID, snapshot.GateID)
@@ -1636,7 +1680,7 @@ func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.P
 		if err != nil {
 			return err
 		}
-		if change.State != agentlifecycle.ChangeSubmitted || change.OverriddenBy != 0 {
+		if change.State != agentlifecycle.ChangeSubmitted || !change.OverriddenBy.IsZero() {
 			return agentlifecycle.Refuse(agentlifecycle.GateNotOverridableCode, "The change request has no failed gate to override.")
 		}
 		overridden, err = scanChangeRequest(tx.QueryRow(ctx, `
@@ -1650,14 +1694,14 @@ RETURNING `+changeRequestColumns, projectID, applicationID, changeID, reason, ac
 		overridden.Approvals = change.Approvals
 		return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionChangeGateOverride, actorID,
 			"agent_change_request", changeRef(applicationID, changeID),
-			"gate:"+strconv.FormatInt(change.GateID, 10), "gate_state:"+string(result.State)))
+			"gate:"+change.GateID.String(), "gate_state:"+string(result.State)))
 	})
 	return overridden, err
 }
 
 // GateResult reads the release gate of a change request (display).
-func (s *AgentLifecycle) GateResult(ctx context.Context, projectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error) {
-	if gateID <= 0 {
+func (s *AgentLifecycle) GateResult(ctx context.Context, projectID objectids.ProjectID, gateID objectids.ObjectID) (agentlifecycle.GateResult, error) {
+	if !gateID.Valid() {
 		return agentlifecycle.GateResult{State: agentlifecycle.GatePassed}, nil
 	}
 	return s.gate.GateResult(ctx, projectID, gateID)
@@ -1667,8 +1711,8 @@ func (s *AgentLifecycle) GateResult(ctx context.Context, projectID objectids.Pro
 // Attestations (decision 6)
 
 const attestationColumns = `id, tenant_project_id, kind, custom_kind, subject_type, subject_id, attester,
-       COALESCE(attester_user_id, 0), valid_until, evidence_url, note, recorded_by, created_at, revoked_at,
-       COALESCE(revoked_by, 0), COALESCE(revoke_reason, '')`
+       COALESCE(attester_user_id, '00000000-0000-0000-0000-000000000000'::uuid), valid_until, evidence_url, note, recorded_by, created_at, revoked_at,
+       COALESCE(revoked_by, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(revoke_reason, '')`
 
 func scanAttestation(row pgx.Row) (agentlifecycle.Attestation, error) {
 	var (
@@ -1700,7 +1744,7 @@ func (s *AgentLifecycle) RecordAttestation(ctx context.Context, a agentlifecycle
 		!agentlifecycle.TextWithin(a.Note, agentlifecycle.MaxNote) || len(a.EvidenceURL) > agentlifecycle.MaxEvidenceURL {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "attester is required; attester, note and evidence_url have length limits.")
 	}
-	if a.RecordedBy <= 0 {
+	if !a.RecordedBy.Valid() {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An attestation needs a signed-in caller.")
 	}
 	var recorded agentlifecycle.Attestation
@@ -1715,12 +1759,12 @@ INSERT INTO elitea_lifecycle.attestations
      evidence_url, note, recorded_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING `+attestationColumns, a.ProjectID, string(a.Kind), a.CustomKind, string(a.SubjectType), a.SubjectID,
-			a.Attester, nullablePositive(a.AttesterUserID), a.ValidUntil, a.EvidenceURL, a.Note, a.RecordedBy))
+			a.Attester, nullableID(a.AttesterUserID), a.ValidUntil, a.EvidenceURL, a.Note, a.RecordedBy))
 		if err != nil {
 			return fmt.Errorf("agent lifecycle: record the attestation: %w", err)
 		}
 		return s.append(ctx, tx, lifecycleEvent(a.ProjectID, agentlifecycle.ActionAttestationRecorded, a.RecordedBy,
-			"agent_attestation", strconv.FormatInt(recorded.ID, 10), "kind:"+string(a.Kind),
+			"agent_attestation", recorded.ID.String(), "kind:"+string(a.Kind),
 			"subject:"+string(a.SubjectType)+":"+a.SubjectID))
 	})
 	return recorded, err
@@ -1730,26 +1774,31 @@ RETURNING `+attestationColumns, a.ProjectID, string(a.Kind), a.CustomKind, strin
 // not have. A toolkit or an index is not checked: their stores differ by
 // type and the id is a reference the GRC tool owns.
 func subjectExists(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) error {
-	id, err := strconv.ParseInt(subjectID, 10, 64)
 	switch subjectType {
 	case agentlifecycle.SubjectAgent:
-		if err != nil || id <= 0 {
-			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An agent subject is the agent's numeric id.")
+		application, ok := objectids.Param[objectids.ApplicationID](subjectID)
+		if !ok {
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An agent subject is the agent's GUID.")
 		}
-		if _, err := readRegistry(ctx, tx, projectID, objectids.ApplicationIDFromInt64(id), false); err != nil {
+		if _, err := readRegistry(ctx, tx, projectID, application, false); err != nil {
 			return err
 		}
 	case agentlifecycle.SubjectRelease:
-		if err != nil || id <= 0 {
-			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A release subject is the release's numeric id.")
+		release, ok := objectids.Param[objectids.ReleaseID](subjectID)
+		if !ok {
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A release subject is the release's GUID.")
 		}
 		var exists bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.application_releases
-WHERE tenant_project_id = $1 AND id = $2)`, projectID, id).Scan(&exists); err != nil {
+WHERE tenant_project_id = $1 AND id = $2)`, projectID, release).Scan(&exists); err != nil {
 			return fmt.Errorf("agent lifecycle: read the release: %w", err)
 		}
 		if !exists {
 			return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The release is not a release of this project.")
+		}
+	case agentlifecycle.SubjectConnector:
+		if _, ok := objectids.Param[objectids.ObjectID](subjectID); !ok {
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A connector subject is the connector request's GUID.")
 		}
 	}
 	return nil
@@ -1760,7 +1809,7 @@ WHERE tenant_project_id = $1 AND id = $2)`, projectID, id).Scan(&exists); err !=
 func (s *AgentLifecycle) ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+attestationColumns+` FROM elitea_lifecycle.attestations
 WHERE tenant_project_id = $1 AND ($2 = '' OR subject_type = $2) AND ($3 = '' OR subject_id = $3)
-ORDER BY id DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlifecycle.MaxRegistryListRows)
+ORDER BY seq DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlifecycle.MaxRegistryListRows)
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: list the attestations: %w", err)
 	}
@@ -1778,7 +1827,7 @@ ORDER BY id DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlife
 
 // RevokeAttestation stamps a revocation. A revoked attestation no longer
 // satisfies a mandatory kind.
-func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID, actorID int64, reason string) (agentlifecycle.Attestation, error) {
+func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error) {
 	reason = strings.TrimSpace(reason)
 	if !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1799,7 +1848,7 @@ RETURNING `+attestationColumns, projectID, attestationID, actorID, reason))
 			return fmt.Errorf("agent lifecycle: revoke the attestation: %w", err)
 		}
 		return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionAttestationRevoked, actorID,
-			"agent_attestation", strconv.FormatInt(attestationID, 10), "kind:"+string(revoked.Kind)))
+			"agent_attestation", attestationID.String(), "kind:"+string(revoked.Kind)))
 	})
 	return revoked, err
 }

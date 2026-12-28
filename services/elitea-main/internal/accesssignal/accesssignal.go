@@ -20,11 +20,12 @@ package accesssignal
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/trace"
@@ -76,6 +77,12 @@ const (
 	// the confirmation of an agent's plan (ADR-0064 section 5, "Security
 	// signals"). EntityID names the client that made the plan.
 	KindAgentAdminConfirmationDeclined Kind = "access.agent_admin_confirmation_declined"
+	// KindAgentAdminCriticalApplied is access.agent_admin_critical_applied: a
+	// critical plan was applied from a client, on the approval of its person
+	// (ADR-0064 section 5, "Rules for the critical apply from the client"). It
+	// is raised for every such apply, is not coalesced and is a floor type.
+	// EntityID names the client; Route is the tool of the plan.
+	KindAgentAdminCriticalApplied Kind = "access.agent_admin_critical_applied"
 )
 
 // Check is what the signal's consumer must establish, off the request path,
@@ -118,8 +125,8 @@ type Refusal struct {
 	// project-plane role change; 0 for the platform partition (the central
 	// administration gate, the administration plane).
 	ProjectID objectids.ProjectID
-	// UserID is the authenticated caller (0 when the request has none).
-	UserID int64
+	// UserGUID is the authenticated caller (the zero id when the request has none).
+	UserGUID objectids.UserID
 	// Route is the matched route template (chi's RoutePattern), never the
 	// path with its ids.
 	Route string

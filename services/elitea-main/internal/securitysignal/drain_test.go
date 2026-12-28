@@ -111,7 +111,7 @@ var drainSigningKey = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.See
 // signedMsg builds a message as the gateway publishes it.
 func signedMsg(ev *events, n int, mutate func(body string) string) *fakeMsg {
 	id := fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", n)
-	body := `{"v":1,"event_id":"` + id + `","type":"content.prompt_injection","disposition":"blocked","project_id":42,"time":"` +
+	body := `{"v":1,"event_id":"` + id + `","type":"content.prompt_injection","disposition":"blocked","project_id":"00000000-0000-0000-0000-000000000042","time":"` +
 		drainNow.Add(-time.Minute).Format(time.RFC3339Nano) + `","origin":"server"}`
 	if mutate != nil {
 		body = mutate(body)

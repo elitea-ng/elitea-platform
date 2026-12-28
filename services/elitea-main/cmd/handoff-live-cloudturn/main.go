@@ -71,7 +71,7 @@ import (
 const cloudRef = "refs/elitea/cloud"
 
 func main() {
-	project := flag.Int64("project", 0, "project id")
+	project := flag.String("project", "", "project id (a GUID)")
 	conversation := flag.String("conversation", "", "conversation uuid")
 	bundle := flag.String("bundle", "", "the git bundle of the cloud turn (every ref plus refs/elitea/cloud)")
 	commit := flag.String("commit", "", "the commit refs/elitea/cloud moves to")
@@ -88,7 +88,7 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, project int64, conversation, bundle, commit, hold, changesFile, query string) error {
+func run(ctx context.Context, projectText string, conversation, bundle, commit, hold, changesFile, query string) error {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL is required")
@@ -96,7 +96,8 @@ func run(ctx context.Context, project int64, conversation, bundle, commit, hold,
 	if query != "" {
 		return printRows(ctx, dsn, query)
 	}
-	if project <= 0 || !workspacestore.ValidUUID(conversation) || bundle == "" || commit == "" {
+	project, projectOK := objectids.Param[objectids.ProjectID](projectText)
+	if !projectOK || !workspacestore.ValidUUID(conversation) || bundle == "" || commit == "" {
 		return errors.New("-project, -conversation, -bundle and -commit are required")
 	}
 	pool, err := pgxpool.New(ctx, dsn)
@@ -108,7 +109,7 @@ func run(ctx context.Context, project int64, conversation, bundle, commit, hold,
 	if err != nil {
 		return err
 	}
-	thread := workspacestore.Thread{ProjectID: objectids.ProjectID(project), ConversationUUID: conversation}
+	thread := workspacestore.Thread{ProjectID: project, ConversationUUID: conversation}
 
 	var epoch int64
 	if err := pool.QueryRow(ctx, `SELECT epoch FROM elitea_runtime.workspace_handoffs
@@ -147,7 +148,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND deleted_at IS NULL`, 
 	}
 	var meta map[string]any
 	var raw []byte
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteIntOrInvalid(project)),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE id = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
 		answer).Scan(&raw); err != nil {
 		return fmt.Errorf("read the answer's meta: %w", err)
 	}
@@ -336,7 +337,7 @@ func (discardRecorder) Record(context.Context, audit.Event) {}
 
 type noCanceller struct{}
 
-func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, int64, string) error {
+func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, objectids.UserID, string) error {
 	return errors.New("the cloud turn simulator cannot cancel a turn")
 }
 
@@ -395,15 +396,15 @@ func (r *byteReader) Read(p []byte) (int, error) {
 // conversation's user participant, the answer by its application (or dummy)
 // participant, paired by reply_to_id, the answer's task_id empty. It returns
 // the answer's uuid.
-func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project int64, conversation string) (string, error) {
-	schema := tenantschema.QuoteIntOrInvalid(project)
+func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project objectids.ProjectID, conversation string) (string, error) {
+	schema := tenantschema.QuoteOrInvalid(project.String())
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var conversationID objectids.ConversationID
-	var userID, answeringID int64
+	var userID, answeringID objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.id, author.id, answering.id
 FROM %[1]s.chat_conversations AS conversation
@@ -414,11 +415,11 @@ JOIN LATERAL (
     FROM %[1]s.chat_participant_mapping AS mapping
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     WHERE mapping.conversation_id = conversation.id AND participant.entity_name IN ('application', 'dummy')
-    ORDER BY (participant.entity_name = 'application') DESC, participant.id
+    ORDER BY (participant.entity_name = 'application') DESC, participant.seq
     LIMIT 1
 ) AS answering ON TRUE
-WHERE conversation.uuid = $1::uuid
-ORDER BY author.id
+WHERE conversation.id = $1::uuid
+ORDER BY author.seq
 LIMIT 1`, schema), conversation).Scan(&conversationID, &userID, &answeringID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errors.New("the conversation has no user participant and answering participant")
@@ -426,11 +427,11 @@ LIMIT 1`, schema), conversation).Scan(&conversationID, &userID, &answeringID)
 	if err != nil {
 		return "", fmt.Errorf("resolve the participants: %w", err)
 	}
-	var questionID int64
+	var questionID objectids.MessageID
 	var questionAt time.Time
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
 VALUES ($1::uuid, $2, $3, $4, '{}'::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond' FROM %[1]s.chat_message_group WHERE conversation_id = $3)))
@@ -441,10 +442,10 @@ RETURNING id, created_at`, schema), uuid.NewString(), userID, conversationID, an
 		return "", err
 	}
 	answer := uuid.NewString()
-	var answerID int64
+	var answerID objectids.MessageID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
 VALUES ($1::uuid, $2, $3, $4, '{}'::jsonb, FALSE, $5::timestamp + interval '1 millisecond')
 RETURNING id`, schema), answer, answeringID, conversationID, questionID, questionAt).Scan(&answerID); err != nil {
 		return "", fmt.Errorf("insert the answer: %w", err)
@@ -458,10 +459,10 @@ RETURNING id`, schema), answer, answeringID, conversationID, questionID, questio
 	return answer, nil
 }
 
-func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID int64, content string) error {
+func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID objectids.MessageID, content string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
-    INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -531,6 +532,8 @@ func text(value any) string {
 		return v
 	case []byte:
 		return string(v)
+	case [16]byte: // a uuid column
+		return uuid.UUID(v).String()
 	case time.Time:
 		return v.UTC().Format(time.RFC3339Nano)
 	case bool, int16, int32, int64, float32, float64:

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -60,7 +59,7 @@ func (service *CurrentApplicationStartService) resolveAgentMemory(
 	conversationUUID, userInput string,
 	versionDetails json.RawMessage,
 ) AgentMemoryRecall {
-	if service.agentMemory == nil || applicationID <= 0 || currentApplicationInstructionsAreAGraph(versionDetails) {
+	if service.agentMemory == nil || !applicationID.Valid() || currentApplicationInstructionsAreAGraph(versionDetails) {
 		return AgentMemoryRecall{}
 	}
 	settings, err := versionMemorySettings(versionDetails)
@@ -105,7 +104,7 @@ func recalledMemoryInput(recall AgentMemoryRecall, application []byte) ([]*runti
 	out := make([]*runtimev1.RecalledMemoryEntryV1, len(recall.Entries))
 	for i, entry := range recall.Entries {
 		out[i] = &runtimev1.RecalledMemoryEntryV1{
-			EntryId: strconv.FormatInt(entry.ID, 10), Content: entry.Content,
+			EntryId: entry.ID.String(), Content: entry.Content,
 		}
 	}
 	tag := recall.Tag

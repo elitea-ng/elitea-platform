@@ -3,12 +3,12 @@ package auth
 import (
 	"context"
 	"fmt"
-	"math"
 	"os"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -112,18 +112,18 @@ func initialGlobalAdminMatch(admins []string, providerRef, verifiedEmail string)
 func applyFirstLoginGrants(
 	ctx context.Context,
 	tx pgx.Tx,
-	userID int,
+	userID objectids.UserID,
 	providerRef string,
 	verifiedEmail string,
 	policy FirstLoginPolicy,
 ) error {
-	if userID <= 0 || userID > math.MaxInt32 {
-		return fmt.Errorf("first login grants: user id %d is invalid", userID)
+	if !userID.Valid() {
+		return fmt.Errorf("first login grants: user id %s is invalid", userID)
 	}
 
 	if shape := initialGlobalAdminMatch(policy.InitialGlobalAdmins, providerRef, verifiedEmail); shape != "" {
 		if err := identityrepo.ApplyInitialAdministrationRole(
-			ctx, tx, int32(userID),
+			ctx, tx, userID,
 			identity.InitialAdministrationMode, identity.InitialAdministrationRole, shape,
 		); err != nil {
 			return err

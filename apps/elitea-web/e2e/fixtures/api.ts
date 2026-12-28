@@ -8,6 +8,8 @@
  * All entities created here use the `autotest_` prefix (per qa/ convention)
  * so failed runs' leftovers are identifiable and sweepable.
  */
+import { createHash } from 'node:crypto';
+
 import type { APIRequestContext, APIResponse, Locator, Page, Request, Response } from '@playwright/test';
 import { expect, request as playwrightRequest } from '@playwright/test';
 
@@ -157,12 +159,9 @@ export const PRIVATE_MODEL_NAME = 'E2E-PRIVATE-MODEL';
 /**
  * The route the project switcher itself calls.
  *
- * The trailing `1` is part of the reference URL, not a project id the caller
- * chooses: `internal/api/v2/projects/handler.go` mounts this exact path and
- * uses the segment for the `check_public_role` filter alone. The handler
- * answers the CALLER's projects, whatever stands there.
+ * It names no project: the handler answers the CALLER's projects.
  */
-const PROJECT_LIST_PATH = '/projects/project/default/1';
+const PROJECT_LIST_PATH = '/projects/project/default';
 
 /** Resolved ids, memoised per worker process. Only successes are cached. */
 const resolvedProjectIds = new Map<string, string>();
@@ -273,13 +272,13 @@ export async function resolveCatalogueProjectId(request: APIRequestContext): Pro
   }
   const body = (await response.json()) as { public_project_id?: unknown };
   const id = body.public_project_id;
-  if (typeof id !== 'number' && typeof id !== 'string') {
+  if (typeof id !== 'string') {
     throw new Error(
       `resolveCatalogueProjectId: platform_settings named no public_project_id: ` +
         `${JSON.stringify(body).slice(0, 300)}`,
     );
   }
-  const value = String(id);
+  const value = id;
   if (CATALOGUE_PROJECT_ID_OVERRIDE !== undefined && CATALOGUE_PROJECT_ID_OVERRIDE !== value) {
     throw new Error(
       `resolveCatalogueProjectId: the run declares E2E_CATALOGUE_PROJECT_ID=` +
@@ -491,7 +490,7 @@ export async function addConversationParticipant(
 
 /** The conversation's own participants, as `GET .../conversation/...` embeds them. */
 export interface ConversationParticipantRow {
-  readonly id: number;
+  readonly id: string;
   readonly entity_name: string;
   readonly entity_meta?: Readonly<Record<string, unknown>>;
   /** Read-time enrichments, e.g. `version_withdrawn` (issue 3438). */
@@ -1130,8 +1129,8 @@ function changeSubAgentRelation(
     `${child.applicationId}/${child.versionId}`;
   return request.patch(url, {
     data: {
-      application_id: Number(parent.id),
-      version_id: Number(parent.versionId),
+      application_id: parent.id,
+      version_id: parent.versionId,
       has_relation: hasRelation,
     },
   });
@@ -1636,7 +1635,7 @@ export async function sweepAutotestEntities(
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)$/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})$/;
 
 /**
  * The longest agent name that survives the create form.
@@ -1724,7 +1723,7 @@ export async function createAgentThroughForm(
     version_details?: { id?: string; meta?: { internal_tools?: readonly string[] } };
   };
   const agentId = body.id ?? '';
-  expect(agentId, 'the created agent must carry an id').toMatch(/^\d+$/);
+  expect(agentId, 'the created agent must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created agent must carry a version, or the resolver joins nothing').not.toBe('');
 
@@ -1781,7 +1780,7 @@ export interface StoredAssistantAnswerOptions {
 export async function expectStoredAssistantAnswer(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: StoredAssistantAnswerOptions = {},
 ): Promise<void> {
   const {
@@ -1902,7 +1901,7 @@ export interface StoredTurnRefusalOptions {
 export async function expectStoredTurnRefusal(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: StoredTurnRefusalOptions = {},
 ): Promise<void> {
   const {
@@ -1954,7 +1953,7 @@ export const TURN_ADMISSION_TIMEOUT_MS = 150_000;
 export async function settleStoredTurn(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: { readonly timeout?: number } = {},
 ): Promise<boolean> {
   const { timeout = 60_000 } = options;
@@ -1987,10 +1986,8 @@ export async function settleStoredTurn(
 
 /** One persisted `chat_message_group`, as the transcript route serves it. */
 export interface StoredTranscriptRow {
-  /** `chat_message_group.id` — the numeric key. */
+  /** The id of the message group. A regeneration REUSES it (see `chat.regenerate.spec.ts`). */
   readonly id: string;
-  /** `chat_message_group.uuid` — the identity a regeneration REUSES (see `chat.regenerate.spec.ts`). */
-  readonly uid: string;
   /** `user` for a question, `assistant` for every other author (the route maps `entity_name` this way). */
   readonly role: string;
   /** `string_agg` of the group's `text_message` items, in `order_index` order. */
@@ -2002,7 +1999,7 @@ export interface StoredTranscriptRow {
    *
    * Carried because one of its keys is the only witness a regeneration leaves:
    * `execution_generation` is rewritten to the run's own id by
-   * `ResetCurrentAgentResponse`, while the row keeps its `id`, `uid` and
+   * `ResetCurrentAgentResponse`, while the row keeps its `id` and
    * `created_at`. Row identity alone cannot tell "re-ran in place" from "left
    * untouched"; this can.
    */
@@ -2031,7 +2028,7 @@ export interface StoredTranscriptRow {
 export async function readStoredTranscript(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
 ): Promise<readonly StoredTranscriptRow[]> {
   const url =
     `${BASE_URL}/api/v2/elitea_core/messages/prompt_lib/${projectId}/${String(conversationId)}` +
@@ -2047,7 +2044,6 @@ export async function readStoredTranscript(
   const body = (await response.json()) as {
     items?: readonly {
       id?: string;
-      uid?: string;
       role?: string;
       content?: string;
       metadata?: Record<string, unknown>;
@@ -2055,7 +2051,6 @@ export async function readStoredTranscript(
   };
   return (body.items ?? []).map((item) => ({
     id: String(item.id ?? ''),
-    uid: String(item.uid ?? ''),
     role: item.role ?? '',
     content: item.content ?? '',
     isError: item.metadata?.['is_error'] === true,
@@ -2099,7 +2094,7 @@ export interface StoredAssistantAnswer {
 export async function readStoredAssistantAnswer(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
 ): Promise<StoredAssistantAnswer> {
   const response = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/messages/prompt_lib/${projectId}/${String(conversationId)}`,
@@ -2144,7 +2139,6 @@ export interface StoredMessageItem {
 /** One `chat_message_group` with its items, as the details route embeds it. */
 export interface StoredMessageGroup {
   readonly id: string;
-  readonly uuid: string;
   /** `string_agg` of the group's `text_message` items ALONE — attachments are not spliced in. */
   readonly content: string;
   readonly items: readonly StoredMessageItem[];
@@ -2201,7 +2195,7 @@ export interface StoredMessageGroup {
 export async function readStoredMessageGroups(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   limit = 50,
 ): Promise<readonly StoredMessageGroup[]> {
   const url =
@@ -2218,7 +2212,6 @@ export async function readStoredMessageGroups(
   const body = (await response.json()) as {
     message_groups?: readonly {
       id?: unknown;
-      uuid?: unknown;
       content?: unknown;
       author_participant_id?: unknown;
       sent_to_id?: unknown;
@@ -2234,7 +2227,6 @@ export async function readStoredMessageGroups(
     value === undefined || value === null ? '' : String(value);
   return (body.message_groups ?? []).map((group) => ({
     id: String(group.id ?? ''),
-    uuid: String(group.uuid ?? ''),
     content: typeof group.content === 'string' ? group.content : '',
     authorParticipantId: optionalId(group.author_participant_id),
     sentToId: optionalId(group.sent_to_id),
@@ -2329,11 +2321,11 @@ export async function createMcpConnection(
       `createMcpConnection: POST ${path} returned ${response.status()}: ${(await response.text()).slice(0, 300)}`,
     );
   }
-  const body = (await response.json()) as { id?: string | number; settings?: Record<string, unknown> };
+  const body = (await response.json()) as { id?: string; settings?: Record<string, unknown> };
   const id = String(body.id ?? '');
-  if (!/^\d+$/.test(id)) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
     throw new Error(
-      `createMcpConnection: POST ${path} answered without a numeric id: ${JSON.stringify(body).slice(0, 300)}`,
+      `createMcpConnection: POST ${path} answered without a GUID id: ${JSON.stringify(body).slice(0, 300)}`,
     );
   }
   return { id, settings: body.settings ?? {} };
@@ -2426,7 +2418,7 @@ export async function createGithubToolkit(
       `createGithubToolkit: the credential POST returned ${credential.status()}: ${(await credential.text()).slice(0, 300)}`,
     );
   }
-  const credentialId = String(((await credential.json()) as { id?: string | number }).id ?? '');
+  const credentialId = String(((await credential.json()) as { id?: string }).id ?? '');
 
   const created = await request.post(
     `${BASE_URL}/api/v2/elitea_core/tools/prompt_lib/${projectId}`,
@@ -2450,7 +2442,7 @@ export async function createGithubToolkit(
       `createGithubToolkit: the toolkit POST returned ${created.status()}: ${(await created.text()).slice(0, 300)}`,
     );
   }
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   if (toolkitId === '') {
     throw new Error('createGithubToolkit: the created toolkit carries no id');
   }
@@ -2526,8 +2518,8 @@ export async function readAttachedToolkits(
   const body = (await response.json()) as {
     version_details?: {
       tools?: readonly {
-        tool_id?: string | number;
-        id?: string | number;
+        tool_id?: string;
+        id?: string;
         type?: string;
         name?: string;
         config?: Record<string, unknown>;
@@ -2678,7 +2670,7 @@ function markerNestingDepth(text: string): number {
 /**
  * The function name a SAVED AGENT is offered to the model under, when it is
  * attached to another agent or sitting in a conversation as a participant:
- * `elitea_agent_<applicationId>_v_<versionId>` (`application_tool_name`,
+ * `elitea_agent_` and the first 12 bytes of a SHA-256 over the two GUIDs (`application_key`,
  * services/elitea-worker-rust/src/agents/application_tools.rs).
  *
  * Every caller asserts the offered tool list actually CONTAINS what this
@@ -2686,7 +2678,8 @@ function markerNestingDepth(text: string): number {
  * rather than with a turn that quietly did nothing.
  */
 export function agentAsToolName(agent: { readonly agentId: string; readonly versionId: string }): string {
-  return `elitea_agent_${agent.agentId}_v_${agent.versionId}`;
+  const digest = createHash('sha256').update(`elitea.application-tool-key.v1\0${agent.agentId}${agent.versionId}`).digest('hex');
+  return `elitea_agent_${digest.slice(0, 24)}`;
 }
 
 /** One entry of the mock's TOOL journal — see `_record_tool` in the mock. */
@@ -2794,7 +2787,7 @@ export async function clearMockToolJournal(page: Page): Promise<void> {
  */
 export async function readMockLlmJournal(
   page: Page,
-  projectId?: string | number,
+  projectId?: string,
 ): Promise<readonly MockLlmJournalEntry[]> {
   const entries = await readMockJournal<MockLlmJournalEntry>(page, `${MOCK_HOST}/__journal`);
   const failure = mockLlmJournalScopeFailure({ entries, projectId, host: MOCK_HOST });
@@ -2901,7 +2894,7 @@ export interface OpenApiToolkitCreatedThroughForm {
 }
 
 /** Matched WITHOUT a project id: these journeys work inside the driver's personal project (#290). */
-const TOOLKITS_RE = /\/elitea_core\/tools\/prompt_lib\/(\d+)$/;
+const TOOLKITS_RE = /\/elitea_core\/tools\/prompt_lib\/([0-9a-f-]{36})$/;
 
 /**
  * Author an `openapi` toolkit by filling in the toolkit form, and hand back
@@ -2983,7 +2976,7 @@ export async function createOpenApiToolkitThroughForm(
     settings?: { spec?: string; selected_tools?: readonly string[] };
   };
   const toolkitId = String(body.id ?? '');
-  expect(toolkitId, 'the created toolkit must carry an id').toMatch(/^\d+$/);
+  expect(toolkitId, 'the created toolkit must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   expect(
     body.settings?.selected_tools ?? [],
     'the form must have selected the operations it parsed, or the agent exposes no tool',
@@ -3004,7 +2997,7 @@ export async function createOpenApiToolkitThroughForm(
  */
 export async function attachToolkitThroughPicker(page: Page, toolkitName: string): Promise<void> {
   const attached = page.waitForResponse(
-    (r) => /\/elitea_core\/tool\/prompt_lib\/\d+\/\d+$/.test(new URL(r.url()).pathname) &&
+    (r) => /\/elitea_core\/tool\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'PATCH',
     { timeout: 45_000 },
   );
@@ -3139,8 +3132,8 @@ export async function createMockToolAgent(page: Page, label: string): Promise<Mo
     `${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`,
     {
       data: {
-        entity_version_id: Number(agent.versionId),
-        entity_id: Number(agent.id),
+        entity_version_id: agent.versionId,
+        entity_id: agent.id,
         entity_type: 'agent',
         has_relation: true,
       },
@@ -3183,10 +3176,10 @@ export async function createMockToolAgent(page: Page, label: string): Promise<Mo
         data: [
           {
             entity_name: 'application',
-            entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+            entity_meta: { id: agent.id, project_id: projectId, name: agentName },
             entity_settings: { version_id: agent.versionId },
           },
-          { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+          { entity_name: 'user', entity_meta: { id: caller.id } },
         ],
       },
     );
@@ -3225,7 +3218,7 @@ export interface ToolkitGuardrailValues {
   readonly sensitive_action_message_template: string;
 }
 
-const GUARDRAILS_PATH = '/api/v2/admin/plugin_config_values/administration/guardrails';
+const GUARDRAILS_PATH = '/api/v2/console/plugin_config_values/console/guardrails';
 
 /**
  * Write the platform-wide `toolkit_security` policy, as the ADMIN persona.
@@ -3313,7 +3306,7 @@ export interface StoredHitlInterrupt {
 export async function readStoredHitlInterrupt(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   timeout = 150_000,
 ): Promise<StoredHitlInterrupt> {
   let interrupt: StoredHitlInterrupt | undefined;
@@ -3368,7 +3361,7 @@ export async function readStoredHitlInterrupt(
 export async function readStoredHitlInterrupts(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   minimum = 1,
   timeout = 150_000,
 ): Promise<readonly StoredHitlInterrupt[]> {

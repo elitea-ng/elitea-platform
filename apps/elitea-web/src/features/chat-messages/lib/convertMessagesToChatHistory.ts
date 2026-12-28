@@ -46,7 +46,7 @@ import { ChatParticipantType, TOOL_ACTION_TYPES, ToolActionStatus } from '@/shar
 import type { MessageGroupWire, MessageParticipantWire } from '@/entities/message/lib/wire';
 import type { PersistedTraceSteps } from '@/entities/message/lib/traceSteps';
 import { withMemberThinkingSteps } from '@/entities/message/lib/traceSteps';
-import { convertTime, isParticipant, normaliseAssistantMessage, normaliseUserMessage } from '@/entities/message/lib/normalise';
+import { convertTime, inItemOrder, isParticipant, normaliseAssistantMessage, normaliseUserMessage } from '@/entities/message/lib/normalise';
 import type { SubAgentGroupable } from '@/entities/message/lib/subAgentGrouping';
 import { delegationNoticesOf } from './delegationNoticesOf';
 
@@ -72,10 +72,10 @@ export type { ChatMessage } from './convertMessagesToChatHistory.types';
  * the known user participant ids.
  */
 export function isUserMessage(
-  authorParticipantId: string | number | undefined,
-  sentToId: string | number | undefined,
-  userIds: readonly (string | number)[],
-  replyToId: string | number | undefined,
+  authorParticipantId: string | undefined,
+  sentToId: string | undefined,
+  userIds: readonly string[],
+  replyToId: string | undefined,
   sentTo: { entity_name?: string } | undefined,
   /**
    * The row's own `role`, when the source states one.
@@ -93,13 +93,7 @@ export function isUserMessage(
 ): boolean {
   if (role === 'user') return true;
   if (role === 'assistant') return false;
-  // The membership tests are the same participant lookup in `includes` form,
-  // and `includes` is strict: a Go row stating `author_participant_id: 1`
-  // against a roster of string ids matched nothing, and a question whose
-  // `sent_to_id` is set (so the `(!sentToId && !replyToId)` clause is false)
-  // was then classified as an ASSISTANT answer and normalised as one.
-  // `?? ''` is dropped with it: an id the row never states must not match a
-  // roster entry that happens to be empty.
+  // An id the row never states matches no roster entry.
   return (
     userIds.some((id) => isParticipant(id, authorParticipantId)) ||
     userIds.some((id) => isParticipant(id, sentToId)) ||
@@ -115,7 +109,7 @@ export function isUserMessage(
 /** Player info shape accepted by `convertToPlayerQuestion`. */
 export interface PlayerInfo {
   readonly user: { readonly name?: string | undefined; readonly avatar?: string | undefined };
-  readonly firstUserMessage?: { readonly author_participant_id?: string | number };
+  readonly firstUserMessage?: { readonly author_participant_id?: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,7 +126,7 @@ export function convertToPlayerQuestion(
   playerInfo: PlayerInfo,
   participants: readonly MessageParticipantWire[],
 ): ChatMessage {
-  const { content, message_items, created_at, uuid, sent_to_id, author_participant_id, likes } = messageGroup;
+  const { content, message_items, created_at, id, sent_to_id, author_participant_id, likes } = messageGroup;
   // `isParticipant`, not `===`: the ids cross this wire in two spellings (see
   // its docblock). One lookup governs `name` and `avatar` below, the other
   // `sentTo` — and this function already stringifies `sent_to_id` for
@@ -145,9 +139,7 @@ export function convertToPlayerQuestion(
   // also reads these same properties from its Participant shape.
   let name = authorParticipant?.meta?.user_name ?? 'You';
   let avatar = authorParticipant?.meta?.user_avatar ?? '';
-  // Declared `string | number` on one side and `string` on the other, compared
-  // strictly — the mismatch that decides whether the player's own name and
-  // avatar are used at all. `undefined` on either side no longer matches: a
+  // This decides whether the player's own name and avatar are used at all. `undefined` on either side no longer matches: a
   // `playerInfo` carrying no `firstUserMessage` used to compare equal to an
   // author who did not resolve, and captioned an anonymous row as the player.
   if (isParticipant(authorParticipant?.id, playerInfo.firstUserMessage?.author_participant_id)) {
@@ -155,10 +147,10 @@ export function convertToPlayerQuestion(
     avatar = playerInfo.user.avatar ?? avatar;
   }
 
-  const sortedItems = [...(message_items ?? [])].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  const sortedItems = inItemOrder(message_items ?? []);
 
   return {
-    id: uuid,
+    id,
     role: ROLES.User,
     name,
     avatar,
@@ -186,7 +178,7 @@ function buildSwarmChildAction(child: MessageGroupWire): Record<string, unknown>
   const content = textItem?.item_details?.content ?? child.content ?? '';
 
   return {
-    id: child.uuid,
+    id: child.id,
     name: meta?.child_agent_name ?? 'Child Agent',
     type: TOOL_ACTION_TYPES.SwarmChild,
     status: ToolActionStatus.complete,
@@ -294,11 +286,11 @@ export function convertMessagesToChatHistory(
   }
 
   // An answer shows the continuation mark only when its question does not (an output-limit continuation has no new question).
-  const continuedRows = new Set(parentMessages.filter((mg) => mg.meta?.continued_automatically === true).flatMap((mg) => [String(mg.id), mg.uuid]));
+  const continuedRows = new Set(parentMessages.filter((mg) => mg.meta?.continued_automatically === true).map((mg) => mg.id));
 
   // Convert parent messages and attach swarm-child toolActions.
   return parentMessages.map((messageGroup) => {
-    const { author_participant_id, sent_to_id, reply_to_id, sent_to, uuid } = messageGroup;
+    const { author_participant_id, sent_to_id, reply_to_id, sent_to, id } = messageGroup;
     const isUser = isUserMessage(
       author_participant_id,
       sent_to_id,
@@ -336,8 +328,8 @@ export function convertMessagesToChatHistory(
       ...(meta?.execution_generation ? { executionGeneration: meta.execution_generation } : {}),
       ...(meta?.thread_id ? { threadId: meta.thread_id } : {}),
       nodeRecoveryRequired: messageGroup.is_streaming === true && meta?.is_error !== true && !normalised.exception && !normalised.failureCode
-        ? nodeRecoveryBinding(uuid, meta?.execution_generation, meta?.node_recovery_required_v1) : undefined,
-      staticPause: staticPauseBinding(uuid, meta?.execution_generation, meta?.thread_id, meta?.pipeline_static_v1, meta?.pipeline_static_tools_v1),
+        ? nodeRecoveryBinding(id, meta?.execution_generation, meta?.node_recovery_required_v1) : undefined,
+      staticPause: staticPauseBinding(id, meta?.execution_generation, meta?.thread_id, meta?.pipeline_static_v1, meta?.pipeline_static_tools_v1),
       ...(meta?.skipped_capabilities === undefined ? {} : { skippedCapabilities: meta.skipped_capabilities }),
       ...(meta?.grounding === undefined ? {} : { grounding: meta.grounding }),
       ...(meta?.invoked_skills === undefined ? {} : { invokedSkills: meta.invoked_skills }),
@@ -348,7 +340,7 @@ export function convertMessagesToChatHistory(
     if (messageGroup.persisted_trace) Object.assign(aiMessage, { persistedTrace: messageGroup.persisted_trace });
 
     // Attach child messages as SwarmChild toolActions.
-    const childMessages = childMessagesByParent[uuid] ?? [];
+    const childMessages = childMessagesByParent[id] ?? [];
     if (childMessages.length > 0) {
       const swarmChildActions: SubAgentGroupable[] = childMessages.map((child) => buildSwarmChildAction(child) as unknown as SubAgentGroupable);
 

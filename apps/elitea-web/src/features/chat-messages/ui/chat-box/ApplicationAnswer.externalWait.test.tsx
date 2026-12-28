@@ -25,7 +25,7 @@ import { EXTERNAL_WAIT_UPDATED_EVENT } from '../../model/useExternalWaits';
 import { ApplicationAnswer } from './ApplicationAnswer';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const PREFIX = `/api/v2/elitea_core/task/prompt_lib/7/${WAIT_RESPONSE}/external-waits`;
+const PREFIX = `/api/v2/elitea_core/task/prompt_lib/00000007-0000-4000-8001-000000000000/${WAIT_RESPONSE}/external-waits`;
 const CONVERSATION = 'c0000000-0000-4000-8000-000000000001';
 let registry: TestEventSourceRegistry;
 
@@ -51,7 +51,7 @@ function renderAnswer(answer: ChatMessage, onStopRun: (id: string) => void = vi.
       messageId={answer.id}
       toolActions={answer.toolActions}
       hitl={{ hitlInterrupts: answer.hitlInterrupts, onHitlResume: vi.fn(), onStopRun }}
-      feedback={{ projectId: '7', enabled: true }}
+      feedback={{ projectId: '00000007-0000-4000-8001-000000000000', enabled: true }}
     />,
   );
 }
@@ -110,7 +110,7 @@ describe('the wait for CI card in an answer', () => {
     renderAnswer(answerWith([interruptOf(waitCardWire())]));
     await waitFor(() => expect(calls()).toBe(1));
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
   });
 
   it('updates the counts from the poll event without a refetch, for this response only', async () => {
@@ -194,7 +194,7 @@ describe('the wait for CI card in an answer', () => {
       return (
         <>
           <button type="button" data-testid="resolve" onClick={() => setHistory((previous) => dropLedgerCardFromMessage(previous, WAIT_RESPONSE, CARD_KEY))}>resolve</button>
-          {message && <ApplicationAnswer answer={message} messageId={message.id} toolActions={message.toolActions} hitl={{ hitlInterrupts: message.hitlInterrupts }} feedback={{ projectId: '7', enabled: true }} />}
+          {message && <ApplicationAnswer answer={message} messageId={message.id} toolActions={message.toolActions} hitl={{ hitlInterrupts: message.hitlInterrupts }} feedback={{ projectId: '00000007-0000-4000-8001-000000000000', enabled: true }} />}
         </>
       );
     }

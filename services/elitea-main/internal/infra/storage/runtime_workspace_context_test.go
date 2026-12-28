@@ -148,7 +148,7 @@ func TestRuntimeContextServesTheWorkspaceFieldToAWorkerThatAsks(t *testing.T) {
 	require.True(t, decoded.HasUpstream)
 	// The policy is recomputed at this claim, for the claim's project.
 	require.Equal(t, int32(1), policies.calls.Load())
-	require.Equal(t, objectids.ProjectID(42), turns.seen.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), turns.seen.ProjectID)
 }
 
 func TestRuntimeContextServesNoWorkspaceFieldForAnOrdinaryTurn(t *testing.T) {

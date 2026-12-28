@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const LlmSettings = zod.object({
   model_name: zod.string().optional(),
   model_project_id: zod
-    .union([zod.string(), zod.int()])
+    .uuid()
     .optional()
     .describe(
       "Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597).\n",

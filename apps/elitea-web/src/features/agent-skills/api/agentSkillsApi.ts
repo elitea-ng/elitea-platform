@@ -1,5 +1,5 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
-import { idOrNone, wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ObjectId, parseObjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent↔skill link, as the Go service already serves it.
@@ -108,7 +108,7 @@ export interface SkillVersionOption {
 export async function fetchSkillVersions(projectId: string, skillId: SkillId): Promise<readonly SkillVersionOption[]> {
   // The server writes a version's id as a string; the attached row's version id has one form.
   const envelope = await eliteaFetch<
-    Envelope<{ readonly versions?: readonly { readonly id: number | string; readonly name: string }[] }>
+    Envelope<{ readonly versions?: readonly { readonly id: string; readonly name: string }[] }>
   >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
   return (envelope.data.versions ?? [])
     .flatMap((version) => {
@@ -173,9 +173,9 @@ export async function attachSkill(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         has_relation: true,
-        entity_version_id: wireId(entityVersionId),
+        entity_version_id: entityVersionId,
         entity_type: 'agent',
-        skill_version_id: wireId(skillVersionId),
+        skill_version_id: skillVersionId,
       }),
     },
   );
@@ -191,7 +191,7 @@ export async function detachSkill(projectId: string, skillId: SkillId, entityVer
       // `entity_type` rides along on the detach too: it is part of the row's
       // key `(entity_version_id, skill_id, entity_type)`, so omitting it
       // deletes nothing while answering 200.
-      body: JSON.stringify({ has_relation: false, entity_version_id: wireId(entityVersionId), entity_type: 'agent' }),
+      body: JSON.stringify({ has_relation: false, entity_version_id: entityVersionId, entity_type: 'agent' }),
     },
   );
 }

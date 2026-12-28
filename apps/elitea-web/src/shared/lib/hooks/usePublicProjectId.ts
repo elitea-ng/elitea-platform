@@ -52,10 +52,9 @@ interface RawPublicProject {
   readonly public_project_id?: unknown;
 }
 
-/** Accepts the number the server sends, a numeric string and a GUID, and nothing else. */
+/** Accepts a GUID and nothing else; an old number reads as no project. */
 function normalisePublicProjectId(raw: unknown): string {
-  const id = parseObjectId(raw);
-  return id === null ? '' : String(id);
+  return parseObjectId(raw) ?? '';
 }
 
 /** The build-time copy in `config.js`, or `''` when the config never resolved. */
@@ -89,9 +88,8 @@ function usePublicProjectIdState(): PublicProjectIdState {
 }
 
 /**
- * The public project's id itself, for the callers that LIST by it (the project
- * list is read under `/projects/project/default/{publicProjectId}`) rather than
- * compare a project with it. Same answer as `useIsPublicProject`: the server's
+ * The public project's id itself, for the callers that order or read by it
+ * rather than compare a project with it. Same answer as `useIsPublicProject`: the server's
  * value, else the build-time copy; `''` only when neither exists.
  */
 export function usePublicProjectId(): string {

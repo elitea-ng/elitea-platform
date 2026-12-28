@@ -17,7 +17,7 @@ const REQUEST: ApprovalRequestPayload = {
   title: 'Jira needs your sign-in',
   detail: 'https://mcp.example.com/mcp',
   server_url: 'https://mcp.example.com/mcp',
-  authorize_path: '/app/1/mcps/all/7',
+  authorize_path: '/app/00000001-0000-4000-8001-000000000000/mcps/all/00000007-0000-4000-8001-000000000000',
   reason: '',
   can_remember: false,
 };
@@ -31,7 +31,7 @@ describe('McpAuthorizationCard', () => {
     expect(screen.getByText('Jira needs your sign-in')).toBeInTheDocument();
     expect(screen.getByText('https://mcp.example.com/mcp')).toBeInTheDocument();
     const authorize = screen.getByRole('link', { name: 'Authorize in browser' });
-    expect(authorize).toHaveAttribute('href', '/app/1/mcps/all/7');
+    expect(authorize).toHaveAttribute('href', '/app/00000001-0000-4000-8001-000000000000/mcps/all/00000007-0000-4000-8001-000000000000');
     expect(authorize).toHaveAttribute('target', '_blank');
     expect(screen.getByText(/the agent waits here/)).toBeInTheDocument();
 
@@ -50,7 +50,7 @@ describe('McpAuthorizationCard', () => {
     const requests: ApprovalRequestPayload[] = [
       withoutPath,
       { ...REQUEST, authorize_path: 'https://evil.example/app/1/mcps/all/7' },
-      { ...REQUEST, authorize_path: '/app/1/mcps/all/7/../../x' },
+      { ...REQUEST, authorize_path: '/app/00000001-0000-4000-8001-000000000000/mcps/all/00000007-0000-4000-8001-000000000000/../../x' },
     ];
     for (const request of requests) {
       const { unmount } = renderWithTheme(<McpAuthorizationCard request={request} respond={vi.fn()} />);

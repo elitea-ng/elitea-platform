@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { ApplicationVersionDetail, EvalDatasetCase } from '@/shared/api/generated/model';
 
 import type { EvalDimension } from '../model/types';
-import { caseWriteInput, dimensionWriteInput, draftVersionBody, draftVersionName } from './enhanceApply';
+import { draftVersionBody } from '@/shared/lib/versionDraft';
+
+import { caseWriteInput, dimensionWriteInput, draftVersionName } from './enhanceApply';
 
 const row: EvalDimension = {
   id: '3', name: 'Helpfulness', description: 'old rubric', tier: 'project', application_id: null,
@@ -35,7 +37,7 @@ describe('caseWriteInput', () => {
 describe('draft version', () => {
   // Everything the pinned version holds, including keys this file has never heard of.
   const base = {
-    id: '9', application_id: '1', name: 'base', status: 'draft', created_at: '2026-11-01T00:00:00Z', author_id: '3',
+    id: '9', application_id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft', created_at: '2026-11-01T00:00:00Z', author_id: '3',
     author: { id: '3' }, is_forked: false, tools: [{ id: 1 }],
     instructions: 'old', agent_type: 'openai', welcome_message: 'hi', llm_settings: { model_name: 'qwen', temperature: 0.2 },
     conversation_starters: ['a', 'b'], variables: [{ name: 'x', value: '1' }], tags: [{ name: 't' }],

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -48,7 +49,7 @@ func (repository *CurrentAgentTaskStatusRepository) ReadCurrentAgentTaskState(
 	if repository == nil || repository.projects == nil || request.Validate() != nil {
 		return agentexecutionapp.CurrentAgentTaskState{}, agentexecutionapp.ErrInvalidCurrentAgentTaskStatus
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
+	projectID, valid := currentAgentDatabaseID(request.ProjectID)
 	if !valid {
 		return agentexecutionapp.CurrentAgentTaskState{}, agentexecutionapp.ErrInvalidCurrentAgentTaskStatus
 	}
@@ -75,7 +76,7 @@ func (repository *CurrentAgentTaskStatusRepository) ReadCurrentAgentTaskState(
 				sqlcgen.GetCurrentAgentTaskStatusParams{
 					ResponseMessageID: responseMessageID,
 					ProjectID:         projectID,
-					ActorUserID:       request.ActorUserID,
+					ActorUserID:       objectids.PG(request.ActorUserID),
 				},
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {

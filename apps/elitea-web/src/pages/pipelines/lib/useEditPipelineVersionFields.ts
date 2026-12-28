@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import type { Tag } from '@/entities/tag';
+import { newTag, type Tag } from '@/entities/tag';
 import {
   areAgentLlmSettingsEqual,
   toAgentLlmSettings,
@@ -66,8 +66,8 @@ export interface EditPipelineVersionFieldsState {
  */
 function toTags(version: ApplicationVersionDetail | undefined): readonly Tag[] {
   return (version?.tags ?? [])
-    .filter((tag): tag is { id?: number; name: string; data?: unknown } => typeof tag.name === 'string' && tag.name !== '')
-    .map((tag) => ({ id: tag.id ?? 0, name: tag.name, data: tag.data ?? null }));
+    .filter((tag): tag is { id?: string; name: string; data?: unknown } => typeof tag.name === 'string' && tag.name !== '')
+    .map((tag) => ({ ...newTag(tag.name), ...(tag.id === undefined ? {} : { id: tag.id }), data: tag.data ?? null }));
 }
 
 function fromVersion(version: ApplicationVersionDetail | undefined): EditPipelineVersionFields {

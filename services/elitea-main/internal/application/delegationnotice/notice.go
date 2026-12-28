@@ -69,11 +69,11 @@ type Item struct {
 
 // Edge is the composition edge the delegation crossed.
 type Edge struct {
-	CallerID   int64  `json:"caller_id,omitempty"`
-	CallerName string `json:"caller_name,omitempty"`
-	CalleeID   int64  `json:"callee_id,omitempty"`
-	CalleeName string `json:"callee_name"`
-	Kind       string `json:"kind"`
+	CallerID   objectids.ApplicationID `json:"caller_id,omitzero"`
+	CallerName string                  `json:"caller_name,omitempty"`
+	CalleeID   objectids.ApplicationID `json:"callee_id,omitzero"`
+	CalleeName string                  `json:"callee_name"`
+	Kind       string                  `json:"kind"`
 }
 
 // Notice is one refused or narrowed delegation, as the answer keeps it.
@@ -83,14 +83,14 @@ type Notice struct {
 	// Kind is `refused` or `narrowed`.
 	Kind string `json:"kind"`
 	// Reason is `no_grant`, `stale`, `principal` or `depth`.
-	Reason       string `json:"reason"`
-	Code         string `json:"code,omitempty"`
-	Edge         Edge   `json:"edge"`
-	Missing      []Item `json:"missing"`
-	MissingTotal int    `json:"missing_total,omitempty"`
-	GrantID      int64  `json:"grant_id,omitempty"`
-	Depth        int    `json:"depth,omitempty"`
-	MaxDepth     int    `json:"max_depth,omitempty"`
+	Reason       string             `json:"reason"`
+	Code         string             `json:"code,omitempty"`
+	Edge         Edge               `json:"edge"`
+	Missing      []Item             `json:"missing"`
+	MissingTotal int                `json:"missing_total,omitempty"`
+	GrantID      objectids.ObjectID `json:"grant_id,omitzero"`
+	Depth        int                `json:"depth,omitempty"`
+	MaxDepth     int                `json:"max_depth,omitempty"`
 }
 
 // Sanitize rebuilds a notice from the worker's value into the closed, bounded
@@ -98,16 +98,16 @@ type Notice struct {
 // is ignored and never fails the turn.
 func Sanitize(raw json.RawMessage) (Notice, bool) {
 	var in struct {
-		ID           string `json:"id"`
-		Kind         string `json:"kind"`
-		Reason       string `json:"reason"`
-		Code         string `json:"code"`
-		Edge         Edge   `json:"edge"`
-		Missing      []Item `json:"missing"`
-		MissingTotal int    `json:"missing_total"`
-		GrantID      int64  `json:"grant_id"`
-		Depth        int    `json:"depth"`
-		MaxDepth     int    `json:"max_depth"`
+		ID           string             `json:"id"`
+		Kind         string             `json:"kind"`
+		Reason       string             `json:"reason"`
+		Code         string             `json:"code"`
+		Edge         Edge               `json:"edge"`
+		Missing      []Item             `json:"missing"`
+		MissingTotal int                `json:"missing_total"`
+		GrantID      objectids.ObjectID `json:"grant_id"`
+		Depth        int                `json:"depth"`
+		MaxDepth     int                `json:"max_depth"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
 		return Notice{}, false
@@ -124,13 +124,13 @@ func Sanitize(raw json.RawMessage) (Notice, bool) {
 	out := Notice{
 		ID: in.ID, Kind: in.Kind, Reason: in.Reason, Code: in.Code,
 		Edge: Edge{
-			CallerID: positive(in.Edge.CallerID), CallerName: clip(in.Edge.CallerName),
-			CalleeID: positive(in.Edge.CalleeID), CalleeName: clip(in.Edge.CalleeName),
+			CallerID: in.Edge.CallerID, CallerName: clip(in.Edge.CallerName),
+			CalleeID: in.Edge.CalleeID, CalleeName: clip(in.Edge.CalleeName),
 			Kind: in.Edge.Kind,
 		},
 		Missing:      []Item{},
 		MissingTotal: max(0, min(in.MissingTotal, 1<<20)),
-		GrantID:      positive(in.GrantID),
+		GrantID:      in.GrantID,
 		Depth:        max(0, min(in.Depth, 1<<10)),
 		MaxDepth:     max(0, min(in.MaxDepth, 1<<10)),
 	}
@@ -197,8 +197,8 @@ type Review struct {
 // Reviewer answers a viewer's Review of the delegations of one agent.
 type Reviewer interface {
 	// DelegationReview answers for the user in the project and the calling
-	// agent (0 when the caller has no saved identity).
-	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error)
+	// agent (the zero id when the caller has no saved identity).
+	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, callerID objectids.ApplicationID) (Review, error)
 }
 
 // Stamp returns the notice as a viewer is served it: `can_review`, and the
@@ -224,22 +224,20 @@ func Stamp(notice map[string]any, review Review) {
 }
 
 // CallerOf is the calling agent of a notice in a decoded frame or meta value.
-func CallerOf(notice map[string]any) int64 {
+// It is the zero id when the notice names none, or names it with a number
+// (a notice stored before the GUID switch): such a caller has no grant to
+// review.
+func CallerOf(notice map[string]any) objectids.ApplicationID {
 	edge, _ := notice["edge"].(map[string]any)
-	switch id := edge["caller_id"].(type) {
-	case float64:
-		return int64(id)
-	case json.Number:
-		parsed, _ := id.Int64()
-		return parsed
-	}
-	return 0
+	text, _ := edge["caller_id"].(string)
+	id, _ := objectids.Param[objectids.ApplicationID](text)
+	return id
 }
 
 // StampFrame stamps the notice of one served node event. It answers the frame
 // unchanged when it carries none (or cannot be read), so the stream never
 // fails on a display decoration.
-func StampFrame(ctx context.Context, data []byte, projectID objectids.ProjectID, userID int64, reviewer Reviewer) []byte {
+func StampFrame(ctx context.Context, data []byte, projectID objectids.ProjectID, userID objectids.UserID, reviewer Reviewer) []byte {
 	if reviewer == nil || !bytes.Contains(data, FrameMarker) {
 		return data
 	}
@@ -301,7 +299,7 @@ func nameCaller(notice map[string]any, name string) {
 // map it was given is never modified: it may be shared with a cache, and
 // another viewer's stamp must not leak into it. It returns meta itself when
 // there is nothing to stamp.
-func StampMeta(ctx context.Context, meta map[string]any, projectID objectids.ProjectID, userID int64, reviewer Reviewer) map[string]any {
+func StampMeta(ctx context.Context, meta map[string]any, projectID objectids.ProjectID, userID objectids.UserID, reviewer Reviewer) map[string]any {
 	if reviewer == nil {
 		return meta
 	}
@@ -331,13 +329,6 @@ func StampMeta(ctx context.Context, meta map[string]any, projectID objectids.Pro
 	}
 	out[MetaKey] = stamped
 	return out
-}
-
-func positive(value int64) int64 {
-	if value < 0 {
-		return 0
-	}
-	return value
 }
 
 // ClipName bounds an agent's display name the way a notice does.

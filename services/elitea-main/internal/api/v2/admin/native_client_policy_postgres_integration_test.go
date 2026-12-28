@@ -5,23 +5,25 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 )
 
 type invalidationSpy struct{ calls int }
 
 func (s *invalidationSpy) Invalidate() { s.calls++ }
 
-const nativePolicyPath = "/admin/plugin_config_values/administration/native_client_policy"
+const nativePolicyPath = "/console/plugin_config_values/console/native_client_policy"
 
 // TestNativeClientPolicySaveReachesTheReader — a valid save lands, drops the
 // shared cache, and the reader the three consumers use returns it.
 func TestNativeClientPolicySaveReachesTheReader(t *testing.T) {
 	pool := newConfigPool(t)
 	spy := &invalidationSpy{}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver("configuration.native_clients")),
 		admin.WithNativeClientPolicy(spy),
@@ -41,7 +43,7 @@ func TestNativeClientPolicySaveReachesTheReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if before.MinClientVersion != "" {
+	if before.MinClientVersion != clientversion.ContractMinimum {
 		t.Fatalf("fresh minimum = %q", before.MinClientVersion)
 	}
 
@@ -74,7 +76,7 @@ func TestNativeClientPolicySaveReachesTheReader(t *testing.T) {
 func TestNativeClientPolicyRefusesOutOfRangeAndStoresNothing(t *testing.T) {
 	pool := newConfigPool(t)
 	spy := &invalidationSpy{}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver("configuration.native_clients")),
 		admin.WithNativeClientPolicy(spy),
@@ -103,7 +105,7 @@ func TestNativeClientPolicyRefusesOutOfRangeAndStoresNothing(t *testing.T) {
 // one `configuration.native_clients` grant guards it; platform.config.manage does not.
 func TestNativeClientPolicyRequiresTheNativeClientsPermission(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver("platform.config.manage")),
 	), &principal)

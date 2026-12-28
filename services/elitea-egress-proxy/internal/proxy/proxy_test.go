@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // tlsDestination starts an HTTPS server and routes public 203.0.113.10:443
@@ -78,7 +79,7 @@ func TestConnectToAnAllowedHostSucceedsEndToEnd(t *testing.T) {
 		return strings.Contains(h.logs.String(), `"outcome":"ok"`)
 	})
 	logs := h.logs.String()
-	for _, want := range []string{`"msg":"egress_proxy.connection"`, `"execution_id":"exec-ok"`, `"project_id":9`, `"host":"example.com"`, `"port":443`, `"mode":"CONNECT"`, `"bytes_down":`} {
+	for _, want := range []string{`"msg":"egress_proxy.connection"`, `"execution_id":"exec-ok"`, `"project_id":"00000000-0000-0000-0000-000000000009"`, `"host":"example.com"`, `"port":443`, `"mode":"CONNECT"`, `"bytes_down":`} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("the connection log lacks %s:\n%s", want, logs)
 		}
@@ -161,7 +162,7 @@ func TestTokenRefusals(t *testing.T) {
 	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
 	other, _ := runtoken.NewSigner(otherPriv)
 	nonce, _ := runtoken.NewNonce()
-	foreign, err := other.Sign(runtoken.Claims{ExecutionID: "exec-foreign", ProjectID: 1, Allowlist: allow,
+	foreign, err := other.Sign(runtoken.Claims{ExecutionID: "exec-foreign", ProjectID: objectids.ProjectIDFromTestNumber(1), Allowlist: allow,
 		IssuedAt: now, NotBefore: now, ExpiresAt: now.Add(time.Hour), Nonce: nonce})
 	if err != nil {
 		t.Fatal(err)
@@ -583,7 +584,7 @@ func TestRunSummary(t *testing.T) {
 		t.Fatalf("want one periodic and one final summary, got %v", summaries)
 	}
 	final := summaries[1]
-	if final["execution_id"] != "exec-summary" || final["project_id"] != float64(9) || final["connections"] != float64(2) {
+	if final["execution_id"] != "exec-summary" || final["project_id"] != "00000000-0000-0000-0000-000000000009" || final["connections"] != float64(2) {
 		t.Fatalf("final summary: %v", final)
 	}
 	var reached []HostReached
@@ -711,7 +712,7 @@ func TestOpenTokenAdmitsPublicHostsOnly(t *testing.T) {
 	}
 	now := time.Now().Truncate(time.Second)
 	tok, err := h.signer.Sign(runtoken.Claims{
-		ExecutionID: "exec-open", ProjectID: 9, Open: true,
+		ExecutionID: "exec-open", ProjectID: objectids.ProjectIDFromTestNumber(9), Open: true,
 		IssuedAt: now, NotBefore: now, ExpiresAt: now.Add(time.Hour), Nonce: nonce,
 	})
 	if err != nil {

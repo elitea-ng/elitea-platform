@@ -3,6 +3,7 @@ package safety
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func (m *memoryStore) CreateSuspension(_ context.Context, s NewSuspension) (Susp
 		}
 	}
 	created := Suspension{
-		ID: int64(len(m.rows) + 1), Target: s.Target, Reason: s.Reason, ActorID: s.ActorID,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(len(m.rows) + 1)), Target: s.Target, Reason: s.Reason, ActorID: s.ActorID,
 		Source: s.Source, ResumeRequires: s.ResumeRequires, CreatedAt: time.Now(), Detail: s.Detail,
 	}
 	m.cancelled = append(m.cancelled, s.Target)
@@ -68,7 +69,7 @@ func (m *memoryStore) ResumeSuspension(_ context.Context, r ResumeRecord) (Suspe
 	return Suspension{}, ErrNotFound
 }
 
-func (m *memoryStore) ApproveResume(_ context.Context, id, approvedBy int64) (Suspension, error) {
+func (m *memoryStore) ApproveResume(_ context.Context, id objectids.ObjectID, approvedBy objectids.UserID) (Suspension, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.rows {
@@ -87,7 +88,7 @@ func (m *memoryStore) ApproveResume(_ context.Context, id, approvedBy int64) (Su
 	return Suspension{}, ErrNotFound
 }
 
-func (m *memoryStore) GetSuspension(_ context.Context, id int64) (Suspension, error) {
+func (m *memoryStore) GetSuspension(_ context.Context, id objectids.ObjectID) (Suspension, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, row := range m.rows {
@@ -106,7 +107,7 @@ func (m *memoryStore) ListSuspensions(_ context.Context, f ListFilter) ([]Suspen
 		if f.ActiveOnly && !row.Active() {
 			continue
 		}
-		if f.ProjectID > 0 && row.Target.ProjectID != f.ProjectID {
+		if f.ProjectID.Valid() && row.Target.ProjectID != f.ProjectID {
 			continue
 		}
 		out = append(out, row)
@@ -134,7 +135,7 @@ func newFixture(t *testing.T) (*memoryStore, *Gate, *Service, *clock) {
 	return store, gate, service, c
 }
 
-var platformAdmin = Actor{UserID: 1, PlatformAdmin: true}
+var platformAdmin = Actor{UserID: objectids.UserIDFromTestNumber(1), PlatformAdmin: true}
 
 func TestAdmissionRefusesEachScopeAndOnlyWhatItCovers(t *testing.T) {
 	t.Parallel()
@@ -147,27 +148,27 @@ func TestAdmissionRefusesEachScopeAndOnlyWhatItCovers(t *testing.T) {
 		{
 			name:    "platform",
 			target:  Target{Scope: ScopePlatform},
-			covered: []Subject{{ProjectID: 1}, {ProjectID: 2, ApplicationID: 9}, {ProjectID: 3, ToolkitType: "github"}},
+			covered: []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(1)}, {ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(9)}, {ProjectID: objectids.ProjectIDFromTestNumber(3), ToolkitType: "github"}},
 		},
 		{
 			name:    "project",
-			target:  Target{Scope: ScopeProject, ProjectID: 7},
-			covered: []Subject{{ProjectID: 7}, {ProjectID: 7, ApplicationID: 3}},
-			free:    []Subject{{ProjectID: 8}, {ProjectID: 8, ApplicationID: 3}},
+			target:  Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)},
+			covered: []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(7)}, {ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
+			free:    []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(8)}, {ProjectID: objectids.ProjectIDFromTestNumber(8), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
 		},
 		{
 			name:    "agent",
-			target:  Target{Scope: ScopeAgent, ProjectID: 7, ApplicationID: 3},
-			covered: []Subject{{ProjectID: 7, ApplicationID: 3}},
+			target:  Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
+			covered: []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
 			// Application ids are per tenant schema: agent 3 of project 8 is
 			// another agent. An ad hoc chat (no agent) is not covered.
-			free: []Subject{{ProjectID: 8, ApplicationID: 3}, {ProjectID: 7, ApplicationID: 4}, {ProjectID: 7}},
+			free: []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(8), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}, {ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}, {ProjectID: objectids.ProjectIDFromTestNumber(7)}},
 		},
 		{
 			name:    "toolkit_type",
 			target:  Target{Scope: ScopeToolkitType, ToolkitType: "Git Hub"},
-			covered: []Subject{{ProjectID: 1, ToolkitType: "github"}, {ProjectID: 2, ToolkitType: "git-hub"}},
-			free:    []Subject{{ProjectID: 1}, {ProjectID: 1, ApplicationID: 3}, {ProjectID: 1, ToolkitType: "jira"}},
+			covered: []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitType: "github"}, {ProjectID: objectids.ProjectIDFromTestNumber(2), ToolkitType: "git-hub"}},
+			free:    []Subject{{ProjectID: objectids.ProjectIDFromTestNumber(1)}, {ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}, {ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitType: "jira"}},
 		},
 	}
 	for _, tc := range cases {
@@ -209,16 +210,16 @@ func TestAdmissionRefusesEachScopeAndOnlyWhatItCovers(t *testing.T) {
 func TestMostSpecificSuspensionIsNamed(t *testing.T) {
 	t.Parallel()
 	active := []Suspension{
-		{ID: 1, Target: Target{Scope: ScopePlatform}},
-		{ID: 2, Target: Target{Scope: ScopeProject, ProjectID: 7}},
-		{ID: 3, Target: Target{Scope: ScopeAgent, ProjectID: 7, ApplicationID: 3}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Target: Target{Scope: ScopePlatform}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](2), Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
 	}
-	refusal, _ := AsSuspended(CheckSnapshot(active, Subject{ProjectID: 7, ApplicationID: 3}))
-	if refusal == nil || refusal.SuspensionID != 3 {
+	refusal, _ := AsSuspended(CheckSnapshot(active, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}))
+	if refusal == nil || refusal.SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](3) {
 		t.Fatalf("refusal = %+v, want the agent suspension", refusal)
 	}
-	refusal, _ = AsSuspended(CheckSnapshot(active, Subject{ProjectID: 7, ApplicationID: 4}))
-	if refusal == nil || refusal.SuspensionID != 2 {
+	refusal, _ = AsSuspended(CheckSnapshot(active, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}))
+	if refusal == nil || refusal.SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](2) {
 		t.Fatalf("refusal = %+v, want the project suspension", refusal)
 	}
 }
@@ -228,7 +229,7 @@ func TestGateCachesUntilInvalidatedOrOld(t *testing.T) {
 	store, gate, _, c := newFixture(t)
 	ctx := context.Background()
 	for range 3 {
-		if err := gate.Check(ctx, Subject{ProjectID: 1}); err != nil {
+		if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -238,22 +239,22 @@ func TestGateCachesUntilInvalidatedOrOld(t *testing.T) {
 
 	// A row written behind the gate's back (another replica) is not seen
 	// until an invalidation arrives...
-	store.rows = append(store.rows, Suspension{ID: 9, Target: Target{Scope: ScopePlatform}})
-	if err := gate.Check(ctx, Subject{ProjectID: 1}); err != nil {
+	store.rows = append(store.rows, Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](9), Target: Target{Scope: ScopePlatform}})
+	if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal("the snapshot is fresh; the remote row is not read yet")
 	}
 	// ...a remote invalidation over NATS makes the next check reload.
-	gate.receive([]byte(`{"v":1,"origin":"another-replica","kind":"suspension","id":9}`))
-	if !errors.Is(gate.Check(ctx, Subject{ProjectID: 1}), ErrExecutionSuspended) {
+	gate.receive([]byte(`{"v":1,"origin":"another-replica","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
+	if !errors.Is(gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}), ErrExecutionSuspended) {
 		t.Fatal("an invalidation must make the next check see the suspension")
 	}
 	loads := store.loads
 
 	// Own, foreign-version and malformed messages are ignored.
-	gate.receive([]byte(`{"v":1,"origin":"` + gate.origin + `","kind":"suspension","id":9}`))
-	gate.receive([]byte(`{"v":2,"origin":"x","kind":"suspension","id":9}`))
+	gate.receive([]byte(`{"v":1,"origin":"` + gate.origin + `","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
+	gate.receive([]byte(`{"v":2,"origin":"x","kind":"suspension","id":"` + objectids.V4FromTestNumber[objectids.ObjectID](9).String() + `"}`))
 	gate.receive([]byte(`not json`))
-	_ = gate.Check(ctx, Subject{ProjectID: 1})
+	_ = gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if store.loads != loads {
 		t.Fatalf("loads = %d, want %d: ignored messages must not invalidate", store.loads, loads)
 	}
@@ -261,7 +262,7 @@ func TestGateCachesUntilInvalidatedOrOld(t *testing.T) {
 	// Without any message, the snapshot age is the backstop.
 	store.rows[0].ResumedAt = &c.now
 	c.advance(2 * time.Minute)
-	if err := gate.Check(ctx, Subject{ProjectID: 1}); err != nil {
+	if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatalf("after MaxAge the resumed row must be gone: %v", err)
 	}
 }
@@ -273,7 +274,7 @@ func TestGateKeepsLastSnapshotOnRefreshFailureAndFailsClosedCold(t *testing.T) {
 	// Cold: no snapshot and the read fails. The start is refused.
 	cold := &memoryStore{loadErr: errors.New("db down")}
 	gate, _ := NewGate(cold, GateOptions{})
-	err := gate.Check(ctx, Subject{ProjectID: 1})
+	err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if !errors.Is(err, ErrStateUnavailable) {
 		t.Fatalf("cold err = %v, want ErrStateUnavailable", err)
 	}
@@ -282,7 +283,7 @@ func TestGateKeepsLastSnapshotOnRefreshFailureAndFailsClosedCold(t *testing.T) {
 	}
 	// Cold reads through on every check: it recovers as soon as the database does.
 	cold.loadErr = nil
-	if err := gate.Check(ctx, Subject{ProjectID: 1}); err != nil {
+	if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatalf("cold recovery: %v", err)
 	}
 
@@ -290,26 +291,26 @@ func TestGateKeepsLastSnapshotOnRefreshFailureAndFailsClosedCold(t *testing.T) {
 	// enforced) and backs off before trying again.
 	store, warm, service, c := newFixture(t)
 	if _, err := service.Create(ctx, platformAdmin, CreateRequest{
-		Target: Target{Scope: ScopeProject, ProjectID: 5}, Reason: "x",
+		Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(5)}, Reason: "x",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(warm.Check(ctx, Subject{ProjectID: 5}), ErrExecutionSuspended) {
+	if !errors.Is(warm.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}), ErrExecutionSuspended) {
 		t.Fatal("the warm snapshot holds the suspension")
 	}
 	store.loadErr = errors.New("db blip")
 	warm.Invalidate()
-	if !errors.Is(warm.Check(ctx, Subject{ProjectID: 5}), ErrExecutionSuspended) {
+	if !errors.Is(warm.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}), ErrExecutionSuspended) {
 		t.Fatal("a failed refresh must keep enforcing the last snapshot")
 	}
 	loads := store.loads
-	_ = warm.Check(ctx, Subject{ProjectID: 5})
+	_ = warm.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)})
 	if store.loads != loads {
 		t.Fatal("a failed refresh must back off, not hammer the database")
 	}
 	c.advance(2 * time.Second)
 	store.loadErr = nil
-	_ = warm.Check(ctx, Subject{ProjectID: 5})
+	_ = warm.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)})
 	if store.loads != loads+1 {
 		t.Fatal("after the back-off the gate must read again")
 	}
@@ -319,9 +320,9 @@ func TestCreateCancelsAndInvalidatesAndRefusesDuplicates(t *testing.T) {
 	t.Parallel()
 	store, gate, service, _ := newFixture(t)
 	ctx := context.Background()
-	_ = gate.Check(ctx, Subject{ProjectID: 3}) // warm the snapshot
+	_ = gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(3)}) // warm the snapshot
 
-	target := Target{Scope: ScopeAgent, ProjectID: 3, ApplicationID: 11}
+	target := Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(11)}
 	created, err := service.Create(ctx, platformAdmin, CreateRequest{Target: target, Reason: "loops on a tool"})
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +334,7 @@ func TestCreateCancelsAndInvalidatesAndRefusesDuplicates(t *testing.T) {
 		t.Fatalf("defaults = %s %s", created.Source, created.ResumeRequires)
 	}
 	// The local replica sees it at once, without waiting for MaxAge.
-	if !errors.Is(gate.Check(ctx, Subject{ProjectID: 3, ApplicationID: 11}), ErrExecutionSuspended) {
+	if !errors.Is(gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(11)}), ErrExecutionSuspended) {
 		t.Fatal("a create must invalidate this replica's snapshot")
 	}
 	// The remote copy is queued for the other replicas.
@@ -356,7 +357,7 @@ func TestCreateValidation(t *testing.T) {
 	t.Parallel()
 	_, _, service, _ := newFixture(t)
 	ctx := context.Background()
-	projectAdmin := Actor{UserID: 2, ProjectID: 7}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(2), ProjectID: objectids.ProjectIDFromTestNumber(7)}
 	cases := []struct {
 		name    string
 		actor   Actor
@@ -364,15 +365,15 @@ func TestCreateValidation(t *testing.T) {
 		want    error
 	}{
 		{"platform needs STOP", platformAdmin, CreateRequest{Target: Target{Scope: ScopePlatform}, Reason: "x", Confirmation: "stop"}, ErrConfirmationRequired},
-		{"reason required", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "  "}, ErrInvalidTarget},
+		{"reason required", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Reason: "  "}, ErrInvalidTarget},
 		{"unknown scope", platformAdmin, CreateRequest{Target: Target{Scope: "tenant"}, Reason: "x"}, ErrInvalidTarget},
 		{"empty toolkit key", platformAdmin, CreateRequest{Target: Target{Scope: ScopeToolkitType, ToolkitType: "--"}, Reason: "x"}, ErrInvalidTarget},
-		{"unknown resume rule", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x", ResumeRequires: "three_person"}, ErrInvalidTarget},
+		{"unknown resume rule", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Reason: "x", ResumeRequires: "three_person"}, ErrInvalidTarget},
 		{"project admin: platform", projectAdmin, CreateRequest{Target: Target{Scope: ScopePlatform}, Reason: "x", Confirmation: "STOP"}, ErrScopeForbidden},
 		{"project admin: toolkit type", projectAdmin, CreateRequest{Target: Target{Scope: ScopeToolkitType, ToolkitType: "github"}, Reason: "x"}, ErrScopeForbidden},
-		{"project admin: another project", projectAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 8}, Reason: "x"}, ErrScopeForbidden},
-		{"a breaker row is not written here", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x", source: SourceBreaker}, ErrInvalidTarget},
-		{"no user, no self-test", Actor{PlatformAdmin: true}, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x"}, ErrScopeForbidden},
+		{"project admin: another project", projectAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(8)}, Reason: "x"}, ErrScopeForbidden},
+		{"a breaker row is not written here", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Reason: "x", source: SourceBreaker}, ErrInvalidTarget},
+		{"no user, no self-test", Actor{PlatformAdmin: true}, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)}, Reason: "x"}, ErrScopeForbidden},
 	}
 	for _, tc := range cases {
 		if _, err := service.Create(ctx, tc.actor, tc.request); !errors.Is(err, tc.want) {
@@ -380,7 +381,7 @@ func TestCreateValidation(t *testing.T) {
 		}
 	}
 	if _, err := service.Create(ctx, projectAdmin, CreateRequest{
-		Target: Target{Scope: ScopeAgent, ProjectID: 7, ApplicationID: 3}, Reason: "x",
+		Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}, Reason: "x",
 	}); err != nil {
 		t.Errorf("a project admin suspends an agent of the project: %v", err)
 	}
@@ -389,11 +390,11 @@ func TestCreateValidation(t *testing.T) {
 func TestResumePermissions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	creator := Actor{UserID: 10, PlatformAdmin: true}
-	otherPlatform := Actor{UserID: 11, PlatformAdmin: true}
-	projectAdmin := Actor{UserID: 12, ProjectID: 7}
-	otherProjectAdmin := Actor{UserID: 13, ProjectID: 8}
-	agent := Target{Scope: ScopeAgent, ProjectID: 7, ApplicationID: 3}
+	creator := Actor{UserID: objectids.UserIDFromTestNumber(10), PlatformAdmin: true}
+	otherPlatform := Actor{UserID: objectids.UserIDFromTestNumber(11), PlatformAdmin: true}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(12), ProjectID: objectids.ProjectIDFromTestNumber(7)}
+	otherProjectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(13), ProjectID: objectids.ProjectIDFromTestNumber(8)}
+	agent := Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}
 
 	cases := []struct {
 		name     string
@@ -432,7 +433,7 @@ func TestResumePermissions(t *testing.T) {
 			if resumed.Active() || *resumed.ResumedBy != tc.actor.UserID || resumed.ResumeReason != "fixed" {
 				t.Fatalf("resumed = %+v", resumed)
 			}
-			if err := gate.Check(ctx, Subject{ProjectID: 7, ApplicationID: 3}); err != nil {
+			if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}); err != nil {
 				t.Fatalf("after the resume the start is admitted again: %v", err)
 			}
 			if _, err := service.Resume(ctx, tc.actor, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrNotActive) {
@@ -464,7 +465,7 @@ func TestSelfTestPassesAndLeavesNothingActive(t *testing.T) {
 	if err != nil || outcome != "ok" {
 		t.Fatalf("outcome = %s, err = %v", outcome, err)
 	}
-	if len(recorded) != 1 || !recorded[0].Refused || !recorded[0].Resumed || recorded[0].SuspensionID == 0 {
+	if len(recorded) != 1 || !recorded[0].Refused || !recorded[0].Resumed || !recorded[0].SuspensionID.Valid() {
 		t.Fatalf("recorded = %+v", recorded)
 	}
 	active, _ := store.LoadActiveSuspensions(context.Background())
@@ -527,19 +528,19 @@ func TestGateInvalidationAfterFailedRefreshForcesReload(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, gate, _, _ := newFixture(t)
-	if err := gate.Check(ctx, Subject{ProjectID: 5}); err != nil {
+	if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}); err != nil {
 		t.Fatal(err)
 	}
 	store.loadErr = errors.New("db blip")
 	gate.Invalidate()
-	_ = gate.Check(ctx, Subject{ProjectID: 5}) // fails, backs off
+	_ = gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}) // fails, backs off
 	loads := store.loads
 
 	// Inside the back-off, the database recovers and a suspension lands.
 	store.loadErr = nil
-	store.rows = append(store.rows, Suspension{ID: 99, Target: Target{Scope: ScopeProject, ProjectID: 5}})
+	store.rows = append(store.rows, Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](99), Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(5)}})
 	gate.Invalidate()
-	if !errors.Is(gate.Check(ctx, Subject{ProjectID: 5}), ErrExecutionSuspended) {
+	if !errors.Is(gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}), ErrExecutionSuspended) {
 		t.Fatal("an invalidation during the back-off must force a reload")
 	}
 	if store.loads != loads+1 {
@@ -554,27 +555,38 @@ func TestAdmissionSubjectRoundTrips(t *testing.T) {
 	if _, ok := AdmissionSubject(context.Background()); ok {
 		t.Fatal("an unmarked context carries a subject")
 	}
-	want := Subject{ProjectID: 3, ApplicationID: 4, ToolkitType: "github"}
+	want := Subject{ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(4), ToolkitType: "github"}
 	got, ok := AdmissionSubject(WithAdmissionSubject(context.Background(), want))
 	if !ok || got != want {
 		t.Fatalf("subject = %+v %t", got, ok)
 	}
 }
 
-// A target past the PostgreSQL integer range is invalid, not narrowed.
-func TestTargetRefusesIDsPastTheIntegerRange(t *testing.T) {
+// A target names real GUIDs: a project scope needs a project and no agent,
+// an agent scope needs both or (the self-test) neither.
+func TestTargetNeedsRealIDsForItsScope(t *testing.T) {
 	t.Parallel()
+	project := objectids.ProjectIDFromTestNumber(7)
+	agent := objectids.ApplicationIDFromTestNumber(3)
 	for _, target := range []Target{
-		{Scope: ScopeProject, ProjectID: MaxTargetID + 1},
-		{Scope: ScopeProject, ProjectID: 1 << 32},
-		{Scope: ScopeAgent, ProjectID: 7, ApplicationID: MaxTargetID + 1},
+		{Scope: ScopeProject},
+		{Scope: ScopeProject, ProjectID: project, ApplicationID: agent},
+		{Scope: ScopeAgent, ProjectID: project},
+		{Scope: ScopeAgent, ApplicationID: agent},
+		{Scope: ScopePlatform, ProjectID: project},
 	} {
 		if _, err := target.Normalize(); !errors.Is(err, ErrInvalidTarget) {
 			t.Errorf("%+v: err = %v, want ErrInvalidTarget", target, err)
 		}
 	}
-	if _, err := (Target{Scope: ScopeProject, ProjectID: MaxTargetID}).Normalize(); err != nil {
-		t.Fatalf("the largest integer id: %v", err)
+	for _, target := range []Target{
+		{Scope: ScopeProject, ProjectID: project},
+		{Scope: ScopeAgent, ProjectID: project, ApplicationID: agent},
+		{Scope: ScopeAgent},
+	} {
+		if _, err := target.Normalize(); err != nil {
+			t.Errorf("%+v: %v", target, err)
+		}
 	}
 }
 
@@ -584,17 +596,17 @@ func TestTargetRefusesIDsPastTheIntegerRange(t *testing.T) {
 func TestResume_SystemTwoPersonNeedsTwoPlatformAdministrators(t *testing.T) {
 	store, _, service, _ := newFixture(t)
 	created, err := store.CreateSuspension(t.Context(), NewSuspension{
-		Target: Target{Scope: ScopeAgent, ProjectID: 3, ApplicationID: 9},
-		Reason: "breaker", ActorID: 0, Source: SourceBreaker, ResumeRequires: ResumeTwoPerson,
+		Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)},
+		Reason: "breaker", ActorID: objectids.UserID{}, Source: SourceBreaker, ResumeRequires: ResumeTwoPerson,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectAdmin := Actor{UserID: 5, ProjectID: 3}
+	projectAdmin := Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(3)}
 	if _, err := service.Resume(t.Context(), projectAdmin, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
 		t.Fatalf("project admin err = %v, want ErrResumeForbidden", err)
 	}
-	first := Actor{UserID: 11, PlatformAdmin: true}
+	first := Actor{UserID: objectids.UserIDFromTestNumber(11), PlatformAdmin: true}
 	approved, err := service.Resume(t.Context(), first, ResumeRequest{ID: created.ID})
 	if !errors.Is(err, ErrResumeApprovalRecorded) || !approved.Active() || approved.ResumeApprovedBy == nil {
 		t.Fatalf("first person: err = %v, active = %v", err, approved.Active())
@@ -602,7 +614,7 @@ func TestResume_SystemTwoPersonNeedsTwoPlatformAdministrators(t *testing.T) {
 	if _, err := service.Resume(t.Context(), first, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrSecondPersonRequired) {
 		t.Fatalf("same person again: err = %v, want ErrSecondPersonRequired", err)
 	}
-	resumed, err := service.Resume(t.Context(), Actor{UserID: 12, PlatformAdmin: true}, ResumeRequest{ID: created.ID})
+	resumed, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(12), PlatformAdmin: true}, ResumeRequest{ID: created.ID})
 	if err != nil || resumed.Active() {
 		t.Fatalf("second person: err = %v, active = %v", err, resumed.Active())
 	}
@@ -612,16 +624,16 @@ func TestResume_SystemTwoPersonNeedsTwoPlatformAdministrators(t *testing.T) {
 func TestResume_BreakerGovernanceRoleRefusesProjectAdmin(t *testing.T) {
 	store, _, service, _ := newFixture(t)
 	created, err := store.CreateSuspension(t.Context(), NewSuspension{
-		Target: Target{Scope: ScopeAgent, ProjectID: 3, ApplicationID: 9},
-		Reason: "breaker", ActorID: 0, Source: SourceBreaker, ResumeRequires: ResumeGovernanceRole,
+		Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)},
+		Reason: "breaker", ActorID: objectids.UserID{}, Source: SourceBreaker, ResumeRequires: ResumeGovernanceRole,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Resume(t.Context(), Actor{UserID: 5, ProjectID: 3}, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
+	if _, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(3)}, ResumeRequest{ID: created.ID}); !errors.Is(err, ErrResumeForbidden) {
 		t.Fatalf("err = %v, want ErrResumeForbidden", err)
 	}
-	if resumed, err := service.Resume(t.Context(), Actor{UserID: 6, PlatformAdmin: true}, ResumeRequest{ID: created.ID}); err != nil || resumed.Active() {
+	if resumed, err := service.Resume(t.Context(), Actor{UserID: objectids.UserIDFromTestNumber(6), PlatformAdmin: true}, ResumeRequest{ID: created.ID}); err != nil || resumed.Active() {
 		t.Fatalf("platform admin: err = %v", err)
 	}
 }

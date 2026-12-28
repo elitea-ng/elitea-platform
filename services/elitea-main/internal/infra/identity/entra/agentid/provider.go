@@ -31,7 +31,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -214,7 +213,7 @@ const maxRecordCopies = 10
 //     had not yet shown is left for the reconcile loop, which reports it as
 //     an orphan.
 func (p *Provider) Provision(ctx context.Context, spec agentidentity.ProvisionSpec) (agentidentity.ProvisionResult, error) {
-	if _, err := uuid.Parse(spec.ExternalAgentIdentityID); err != nil || spec.TenantProjectID <= 0 || spec.ApplicationID <= 0 ||
+	if _, err := uuid.Parse(spec.ExternalAgentIdentityID); err != nil || !spec.TenantProjectID.Valid() || !spec.ApplicationID.Valid() ||
 		spec.ProviderTenant != p.cfg.TenantID {
 		return agentidentity.ProvisionResult{}, ErrInvalidRequest
 	}
@@ -224,7 +223,7 @@ func (p *Provider) Provision(ctx context.Context, spec agentidentity.ProvisionSp
 	if err := p.checkConfigKey(spec.ProviderConfigKey); err != nil {
 		return agentidentity.ProvisionResult{}, err
 	}
-	sponsor := p.cfg.SponsorGroups[spec.TenantProjectID.Int64()]
+	sponsor := p.cfg.SponsorGroups[spec.TenantProjectID]
 	if sponsor == "" {
 		sponsor = p.cfg.DefaultSponsorGroupID
 	}
@@ -259,8 +258,8 @@ func (p *Provider) Provision(ctx context.Context, spec agentidentity.ProvisionSp
 			slog.String("blueprint", p.cfg.BlueprintAppID), slog.Int("count", count), slog.Int("limit", p.cfg.IdentityLimit))
 		return agentidentity.ProvisionResult{}, ErrIdentityLimit
 	}
-	tags := []string{tagManaged, recordTag, tagProjectPrefix + strconv.FormatInt(spec.TenantProjectID.Int64(), 10)}
-	object, err := p.createAgent(ctx, p.cfg.DisplayNamePrefix+strconv.FormatInt(spec.ApplicationID.Int64(), 10), sponsor, tags)
+	tags := []string{tagManaged, recordTag, tagProjectPrefix + spec.TenantProjectID.String()}
+	object, err := p.createAgent(ctx, p.cfg.DisplayNamePrefix+spec.ApplicationID.String(), sponsor, tags)
 	if err != nil {
 		return agentidentity.ProvisionResult{}, err
 	}

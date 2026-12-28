@@ -148,7 +148,7 @@ func TestAGitHubToolkitWithANonBooleanAlwaysDraftIsNotSaved(t *testing.T) {
 			`{"name": "kit", "type": "github", "settings": {`+base+`, "always_draft_pull_requests": `+value+`}}`)
 		assertAlwaysDraftRefused(t, created, "create "+value)
 
-		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+		request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 			bytes.NewBufferString(`{"settings": {`+base+`, "always_draft_pull_requests": `+value+`}}`))
 		request.Header.Set("Content-Type", "application/json")
 		updated := httptest.NewRecorder()

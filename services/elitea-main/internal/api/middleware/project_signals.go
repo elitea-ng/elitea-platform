@@ -8,9 +8,9 @@ package middleware
 // project exist, is the caller a member) off the request path.
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -38,14 +38,14 @@ const (
 const AuthzReasonProjectInactive = "project_inactive"
 
 // emitCrossTenant hands one access.cross_tenant candidate to the sink.
-func emitCrossTenant(r *http.Request, userID int64, project int, check accesssignal.Check, reason string) {
-	if accesssignal.SinkFrom(r.Context()) == nil || userID <= 0 || project <= 0 {
+func emitCrossTenant(r *http.Request, userID objectids.UserID, project objectids.ProjectID, check accesssignal.Check, reason string) {
+	if accesssignal.SinkFrom(r.Context()) == nil || !userID.Valid() || !project.Valid() {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindCrossTenant,
-		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
-		UserID:    userID,
+		ProjectID: project,
+		UserGUID:  userID,
 		Reason:    reason,
 		Check:     check,
 	}))
@@ -57,7 +57,7 @@ func emitCrossTenant(r *http.Request, userID int64, project int, check accesssig
 // the caller is not a member of. entityID is a uuid. It reads nothing and
 // never blocks.
 func SignalForeignEntity(r *http.Request, pathProject objectids.ProjectID, kind, entityID string) {
-	if r == nil || accesssignal.SinkFrom(r.Context()) == nil || pathProject <= 0 {
+	if r == nil || accesssignal.SinkFrom(r.Context()) == nil || !pathProject.Valid() {
 		return
 	}
 	user, ok := auth.UserFromContext(r.Context())
@@ -65,13 +65,13 @@ func SignalForeignEntity(r *http.Request, pathProject objectids.ProjectID, kind,
 		return
 	}
 	userID := callerUserID(user)
-	if userID <= 0 {
+	if !userID.Valid() {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:       accesssignal.KindCrossTenant,
 		ProjectID:  pathProject,
-		UserID:     userID,
+		UserGUID:   userID,
 		Reason:     CrossTenantReasonForeignEntity,
 		Check:      accesssignal.CheckEntityOwner,
 		EntityKind: kind,
@@ -81,14 +81,14 @@ func SignalForeignEntity(r *http.Request, pathProject objectids.ProjectID, kind,
 
 // emitProjectInactive records the bound project refusal as an own-project
 // access.authz_denied in the bound project.
-func emitProjectInactive(r *http.Request, user auth.User, boundID int) {
+func emitProjectInactive(r *http.Request, user auth.User, boundID objectids.ProjectID) {
 	if accesssignal.SinkFrom(r.Context()) == nil {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindAuthzDenied,
-		ProjectID: objectids.ProjectIDFromInt64(int64(boundID)),
-		UserID:    max(callerUserID(user), 0),
+		ProjectID: boundID,
+		UserGUID:  callerUserID(user),
 		Code:      AuthzReasonProjectInactive,
 	}))
 }

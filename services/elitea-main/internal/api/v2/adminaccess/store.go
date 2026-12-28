@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -67,7 +68,7 @@ func (p *PostgresRoles) markerColumn(ctx context.Context) (string, string, error
 }
 
 // HeldRoles implements RoleReader.
-func (p *PostgresRoles) HeldRoles(ctx context.Context, userID int64) ([]Role, error) {
+func (p *PostgresRoles) HeldRoles(ctx context.Context, userID objectids.UserID) ([]Role, error) {
 	marker, join, err := p.markerColumn(ctx)
 	if err != nil {
 		return nil, err
@@ -192,8 +193,8 @@ func NewPostgresElevationReader(pool registry.Querier) *PostgresElevationReader 
 // one open elevation per session; should two match, the one that runs out
 // last is the one the console counts down. A database without the ledger
 // (a test database with part of the corpus) holds no elevation.
-func (p *PostgresElevationReader) ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error) {
-	if userID <= 0 || sessionRef <= 0 {
+func (p *PostgresElevationReader) ActiveElevation(ctx context.Context, userID objectids.UserID, sessionRef int64, now time.Time) (*Elevation, error) {
+	if !userID.Valid() || sessionRef <= 0 {
 		return nil, nil
 	}
 	var elevation Elevation
@@ -216,4 +217,19 @@ LIMIT 1`, userID, sessionRef, now.UTC()).Scan(&elevation.ID, &elevation.Level, &
 		return nil, fmt.Errorf("read the active elevation of the session: %w", err)
 	}
 	return &elevation, nil
+}
+
+// uniqueUsers drops the repeats of ids and keeps the order they came in. The
+// order of a GUID means nothing, so nothing here sorts by it.
+func uniqueUsers(ids []objectids.UserID) []objectids.UserID {
+	seen := make(map[objectids.UserID]struct{}, len(ids))
+	out := make([]objectids.UserID, 0, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }

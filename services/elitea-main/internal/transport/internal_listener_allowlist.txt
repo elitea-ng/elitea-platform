@@ -43,11 +43,22 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/SearchCapabilities | re
 grpc | platform | /elitea.runtime.v1.InternalToolService/DescribeCapability | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/ReadSkillFile | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/SearchSkills | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 # The worker → provider bridge (#3992): the toolkit route, the type catalogue
 # and the provider facade's invoke and invocation routes, in process, with the
 # caller's bearer. The facade decides (permission, admission, egress).
 grpc | platform | /elitea.runtime.v1.InternalToolService/ListProviderTools | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeProviderTool | write | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+# The console assistant's tools (ADR-0064 section 4): the admin MCP's own tools,
+# in process, through its own step runner, for the person of the run, read only.
+# The grant credential of the turn is accepted by these two methods and by no
+# other method, service, listener or HTTP route (internal/transport/assistantguard);
+# Main decides again at every call from the database. They list and run reads
+# only: a tool that changes the platform, apply_plan and the plan tools included,
+# is refused whatever the person holds, so neither method can change provider,
+# policy, identity or role data.
+grpc | platform | /elitea.runtime.v1.InternalToolService/ListAdminTools | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/CallAdminTool | write | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 # The sub-application host's and the scheduler's security signal reports
 # (ADR-0058 E2.4a): Main's ingest writes the signal ledger only, from a closed
 # table of reportable types; no administration data.
@@ -58,6 +69,7 @@ grpc | platform | /elitea.security.v1.SecuritySignalService/Report | write | wor
 # project may use; it writes nothing.
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveProviderCredentials | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveGuardrailSecret | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
+grpc | platform | /elitea.gateway.v1.ProviderCredentialService/GetPublicProject | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 # The GUIDs of one project and of the toolkit or agent that owns a namespace
 # (ADR-0068): SELECTs only, no name, setting or secret in the answer.
@@ -141,6 +153,7 @@ grpc | content | /elitea.runtime.v1.RuntimeContentService/RememberAgentMemory | 
 grpc | content | /elitea.runtime.v1.RuntimeContentService/RecallAgentMemory | read | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ForgetAgentMemory | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/HandFloor | write | claim | runtime worker execution claim
+grpc | content | /elitea.runtime.v1.RuntimeContentService/UseWebhookGrant | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ProposeAgent | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ProposeDismissal | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/MarketplaceWorkforce | write | claim | runtime worker execution claim
@@ -236,6 +249,7 @@ mode | internal/api/middleware/central_fallback.go | public-route gate of the ce
 mode | internal/application/identity/provision.go | enrollment carries the configured initial administration role of a new user; it resolves nothing
 mode | internal/infra/identityrepo/postgres.go | enrollment applies that initial administration role; it resolves nothing
 mode | internal/infra/identityrepo/global_administrator.go | the bootstrap rule of that role (R0.12b, #2589) asks whether any account holds super_admin through an administration-mode role; it resolves nothing for a principal
+mode | internal/consolemode/consolemode.go | translates how a URL names the mode into the stored name, for the {mode} routes of the public HTTP API (#4780); it resolves nothing
 mode | internal/adminaccess/policy.go | the role policy (R0.8a, #2497) names the mode of the central roles it rules on; it resolves nothing
 mode | internal/adminaccess/store.go | the role policy resolves the caller of a public /admin role write (ResolveCaller, Caller.Reload, CentralSet) for the request's authenticated principal; only internal/api/v2 handlers call it
 mode | internal/adminaccess/elevation.go | the elevation ledger (R2.1a, #2515) checks that the approver of a super_admin-level elevation holds the super_admin permission through a standing administration-mode role; it resolves nothing for a principal

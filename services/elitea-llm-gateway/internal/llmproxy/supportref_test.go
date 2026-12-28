@@ -24,7 +24,7 @@ var supportRefForm = regexp.MustCompile(`^sr-[0-9a-f]{16}$`)
 func refusingChat(t *testing.T, logger *slog.Logger) http.Handler {
 	t.Helper()
 	snap := snapshotOf(t, govRow(policy.TypeModelConfig, "openai-only", map[string]any{
-		"scope": map[string]any{"project_ids": []any{42.0}, "providers": []any{"openai"}},
+		"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "providers": []any{"openai"}},
 	}))
 	h := newTestHandler(&trackingRouter{}, logger, nil,
 		WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
@@ -35,7 +35,7 @@ func refusingChat(t *testing.T, logger *slog.Logger) http.Handler {
 func refusedChatRequest() *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 		strings.NewReader(`{"model":"bare-model","messages":[{"role":"user","content":"hello"}]}`))
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	return req
 }
 

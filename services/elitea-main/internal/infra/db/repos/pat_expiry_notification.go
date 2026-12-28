@@ -6,7 +6,7 @@ package repos
 // # The shape, and why it is not the bucket producer's
 //
 // artifact_retention_notification.go is the sibling pattern: same
-// centry.notifications table, a deterministic UUID, `ON CONFLICT (uuid) DO
+// centry.notifications table, a deterministic UUID, `ON CONFLICT (id) DO
 // NOTHING`. That dedupe is idempotent for a RETRIED tick and nothing more. A
 // user who deletes the notification gets it back on the next sweep, and with a
 // 15-minute cadence across a 24-hour window that is the same notification up to
@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/patexpiry"
 )
@@ -134,7 +135,7 @@ WHERE token.expires IS NOT NULL
   AND lifecycle.notified_for_expires IS DISTINCT FROM token.expires
   AND (lifecycle.issued_at IS NULL
        OR token.expires - (lifecycle.issued_at AT TIME ZONE 'UTC') > INTERVAL '24 hours')
-ORDER BY token.expires, token.id
+ORDER BY token.expires, token.lookup_no
 LIMIT $3`
 
 // ListPATsNeedingExpiryNotice answers the tokens due a warning at `now`, for a
@@ -204,7 +205,7 @@ func (r *PATExpiryNotificationRepository) NotifyPATExpiring(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var claimedToken int64
+	var claimedToken objectids.TokenID
 	claimErr := tx.QueryRow(ctx, `
 INSERT INTO elitea_identity.token_lifecycle (token_id, notified_for_expires, notified_at)
 VALUES ($1, $2, $3)
@@ -218,7 +219,7 @@ RETURNING token_id`, candidate.TokenID, candidate.Expires, now.UTC()).Scan(&clai
 		return false, nil
 	}
 	if claimErr != nil {
-		return false, fmt.Errorf("mark token %d notified: %w", candidate.TokenID, claimErr)
+		return false, fmt.Errorf("mark token %s notified: %w", candidate.TokenID, claimErr)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -226,11 +227,11 @@ INSERT INTO centry.notifications (is_seen, project_id, user_id, meta, event_type
 VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
 		candidate.UserID, meta, string(PATExpiryNotificationEventType),
 	); err != nil {
-		return false, fmt.Errorf("insert token %d expiry notification: %w", candidate.TokenID, err)
+		return false, fmt.Errorf("insert token %s expiry notification: %w", candidate.TokenID, err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit token %d expiry notice: %w", candidate.TokenID, err)
+		return false, fmt.Errorf("commit token %s expiry notice: %w", candidate.TokenID, err)
 	}
 	return true, nil
 }
@@ -242,13 +243,13 @@ VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
 // It is what makes ELITEA-0755 answerable at all: auth_core__token carries no
 // creation timestamp and this corpus does not add columns to a legacy-owned
 // table (0071's header, 0125's header).
-func RecordPATIssued(ctx context.Context, executor PATLifecycleExecutor, tokenID int64, issuedAt time.Time) error {
+func RecordPATIssued(ctx context.Context, executor PATLifecycleExecutor, tokenID objectids.TokenID, issuedAt time.Time) error {
 	if _, err := executor.Exec(ctx, `
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at)
 VALUES ($1, $2)
 ON CONFLICT (token_id) DO UPDATE SET issued_at = EXCLUDED.issued_at`,
 		tokenID, issuedAt.UTC()); err != nil {
-		return fmt.Errorf("record token %d issue time: %w", tokenID, err)
+		return fmt.Errorf("record token %s issue time: %w", tokenID, err)
 	}
 	return nil
 }

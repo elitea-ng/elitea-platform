@@ -125,7 +125,7 @@ export interface CanvasEditorProps {
     readonly language: string;
     readonly isBlock: boolean;
     readonly canvasId?: string;
-    readonly messageItemId?: string | number;
+    readonly messageItemId?: string;
     readonly viewOnly?: boolean;
     readonly isCreatingCanvas?: boolean;
     readonly createCanvasError?: unknown;
@@ -541,7 +541,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
         setCodeLanguage(newLanguage);
         if (editCanvas && selectedCodeBlockInfo?.canvasId) {
           void editCanvas({
-            projectId: projectId ?? 0,
+            projectId: projectId ?? '',
             canvasUUID: selectedCodeBlockInfo.canvasId,
             code_language: newLanguage,
             canvas_type: 'code',

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const Author = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     email: zod.string(),
     name: zod.string(),
   })

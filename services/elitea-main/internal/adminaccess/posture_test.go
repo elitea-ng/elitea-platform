@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -131,18 +132,18 @@ func TestPlaintextProviderCredentialsCheck(t *testing.T) {
 		return check.Run(t.Context(), adminaccess.PostureSources{PlaintextCredentials: src})
 	}
 	clear, err := run(func(context.Context) ([]adminaccess.PlaintextCredentialCount, error) {
-		return []adminaccess.PlaintextCredentialCount{{ProjectID: 3, Rows: 0}}, nil
+		return []adminaccess.PlaintextCredentialCount{{ProjectID: objectids.ProjectIDFromTestNumber(3), Rows: 0}}, nil
 	})
 	if err != nil || !clear.Pass {
 		t.Fatalf("no rows: %+v, %v, want a pass", clear, err)
 	}
 	found, err := run(func(context.Context) ([]adminaccess.PlaintextCredentialCount, error) {
-		return []adminaccess.PlaintextCredentialCount{{ProjectID: 9, Rows: 1}, {ProjectID: 4, Rows: 2}}, nil
+		return []adminaccess.PlaintextCredentialCount{{ProjectID: objectids.ProjectIDFromTestNumber(9), Rows: 1}, {ProjectID: objectids.ProjectIDFromTestNumber(4), Rows: 2}}, nil
 	})
 	if err != nil || found.Pass || found.Facts.Count != 3 {
 		t.Fatalf("rows: %+v, %v, want attention with 3 rows", found, err)
 	}
-	if !strings.Contains(found.Text, "project 4: 2, project 9: 1") {
+	if !strings.Contains(found.Text, "project "+objectids.ProjectIDFromTestNumber(4).String()+": 2, project "+objectids.ProjectIDFromTestNumber(9).String()+": 1") {
 		t.Fatalf("text %q does not list the projects in order with their counts", found.Text)
 	}
 	unmeasured, err := run(nil)

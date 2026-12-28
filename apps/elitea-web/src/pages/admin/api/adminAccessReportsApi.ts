@@ -2,12 +2,12 @@
  * The access reports of the Access page (ADR-0059 R4.3 and R4.5, issues 2549
  * and 2551):
  *
- *  - the access review export (`GET /admin/entitlements/access_review`): the
+ *  - the access review export (`GET /console/entitlements/access_review`): the
  *    role holders, the grant history of a period, the tokens with
  *    administration access and the elevations of a period, saved as a file;
  *  - the custom roles that still hold a legacy permission
- *    (`GET /admin/access/legacy_permissions`) and the early replacement
- *    (`POST /admin/access/legacy_permissions/{role}/replace`), a critical
+ *    (`GET /console/access/legacy_permissions`) and the early replacement
+ *    (`POST /console/access/legacy_permissions/{role}/replace`), a critical
  *    matrix edit that sends the reason of the dangerous-action dialog.
  */
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
@@ -76,7 +76,7 @@ export function useReplaceLegacyPermissions(): UseMutationResult<
     mutationFn: async ({ role, reason }) => {
       const response = await replaceLegacyPermissions(
         encodeURIComponent(role),
-        reasonHeaders('POST /api/v2/admin/access/legacy_permissions/{role}/replace', reason),
+        reasonHeaders('POST /api/v2/console/access/legacy_permissions/{role}/replace', reason),
       );
       return response.data as LegacyPermissionReplaced;
     },

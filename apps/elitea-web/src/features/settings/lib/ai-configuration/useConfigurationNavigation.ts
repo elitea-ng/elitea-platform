@@ -50,7 +50,7 @@ export function useConfigurationNavigation() {
   );
 
   const navigateToConfiguration = useCallback(
-    (configurationId: string | number) => {
+    (configurationId: string) => {
       const credentialUid = String(configurationId);
       void navigate({
         to: '/settings/edit-configuration/$credential_uid',

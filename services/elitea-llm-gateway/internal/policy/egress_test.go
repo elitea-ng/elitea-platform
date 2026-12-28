@@ -85,7 +85,7 @@ func TestCompileEgressAllowlistRejectsAScope(t *testing.T) {
 	t.Parallel()
 
 	row := egressRow("scoped", "a.example.com")
-	row.Data["scope"] = map[string]any{"project_ids": []any{float64(7)}}
+	row.Data["scope"] = map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}}
 	snap := Compile([]Row{row}, time.Now())
 
 	if len(snap.Rejected) != 1 {

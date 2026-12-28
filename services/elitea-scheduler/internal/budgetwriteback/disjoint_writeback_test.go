@@ -33,6 +33,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // --- faithful in-memory accumulator-table model ------------------------------
@@ -218,7 +220,7 @@ func deltaFor(eventID, scope, scopeID string, periodStart int64, nano int64) Bud
 		EventID:      eventID,
 		Scope:        scope,
 		ScopeID:      scopeID,
-		ProjectID:    99,
+		ProjectID:    objectids.ProjectIDFromTestNumber(99),
 		PeriodStart:  periodStart,
 		PeriodEnd:    periodStart + 2_600_000,
 		DeltaNanoUSD: nano,

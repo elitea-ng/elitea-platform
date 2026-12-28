@@ -17,18 +17,18 @@ import { participantItemStyles } from './ParticipantItem.styles';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function card(projectId: number): AttentionCardProps {
+function card(projectId: string): AttentionCardProps {
   return {
     isActive: true, collapsed: false, displayName: 'Agent', iconNode: null, isBeingEdited: true,
     s: participantItemStyles(theme as never), onClickHandler: () => undefined, onMouseEnter: () => undefined, onMouseLeave: () => undefined,
     containerInfoRow: null, participant: {}, showEditButton: false, isHovering: false,
-    entityMeta: { id: 7, project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
+    entityMeta: { id: '00000007-0000-4000-8001-000000000000', project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
     someToolsAreUnavailable: false, blockedToolkitNames: undefined, isVersionUnavailable: false, isPublishedAgentGone: false,
     remoteMcpLoggedOut: false, spOAuthLoggedOut: false, spConfig: undefined, handleEditClick: () => undefined, isToolkitParticipant: false,
   };
 }
 
-function show(projectId: number): void {
+function show(projectId: string): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
@@ -39,20 +39,20 @@ function show(projectId: number): void {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })));
 });
 afterEach(() => {
   resetGeneratedClient();
 });
 
 describe('the open participant\'s label', () => {
-  it('says Viewing for an entity of the public project (project id 1, a number)', async () => {
-    show(1);
+  it('says Viewing for an entity of the public project', async () => {
+    show('00000001-0000-4000-8001-000000000000');
     expect(await screen.findByText('Viewing...')).toBeInTheDocument();
   });
 
   it('says Editing for an entity of another project', async () => {
-    show(5);
+    show('00000005-0000-4000-8001-000000000000');
     expect(await screen.findByText('Editing...')).toBeInTheDocument();
   });
 });

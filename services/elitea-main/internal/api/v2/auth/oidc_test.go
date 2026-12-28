@@ -54,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -63,6 +64,15 @@ import (
 var testBinding = identityrepo.ProviderBinding{Key: "corporate", Issuer: "https://idp.corp.example"}
 
 /* ── transaction stub ──────────────────────────────────────────────────── */
+
+// scriptedUserID is the person of a scripted value: a GUID, or the number of a
+// test person.
+func scriptedUserID(value any) objectids.UserID {
+	if number, ok := value.(int); ok {
+		return objectids.UserIDFromTestNumber(uint64(number))
+	}
+	return value.(objectids.UserID)
+}
 
 // scriptedRow answers one QueryRow with fixed values, or with an error.
 type scriptedRow struct {
@@ -83,6 +93,8 @@ func (r scriptedRow) Scan(dest ...any) error {
 			*typed = r.values[index].(int)
 		case *int64:
 			*typed = int64(r.values[index].(int))
+		case *objectids.UserID:
+			*typed = scriptedUserID(r.values[index])
 		case *bool:
 			*typed = r.values[index].(bool)
 		default:
@@ -148,8 +160,8 @@ func TestProvisioningReadsTheProviderSubjectBeforeTheEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 7 {
-		t.Fatalf("resolved user %d, want the account the subject already owns (7)", userID)
+	if userID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("resolved user %s, want the account the subject already owns (7)", userID)
 	}
 
 	lock := statementIndex(t, tx, "pg_advisory_xact_lock")
@@ -173,8 +185,8 @@ func TestALinkedSubjectWithANewEmailKeepsItsAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 7 {
-		t.Fatalf("resolved user %d, want 7; a changed address must not create a second account", userID)
+	if userID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("resolved user %s, want 7; a changed address must not create a second account", userID)
 	}
 	if statementIndex(t, tx, "SET last_login = (now() AT TIME ZONE 'UTC'), email =") < 0 {
 		t.Fatalf("the account's address was not repaired: %v", tx.statements)
@@ -287,8 +299,8 @@ func TestANewSubjectOnASuspendedAddressIsReportedAsSuspended(t *testing.T) {
 		t.Fatalf("error is %v, want errUserSuspended", err)
 	}
 	// The provider verified the address: the refused sign-in names account 23.
-	if got := suspendedUserID(err); got != 23 {
-		t.Fatalf("suspended account = %d, want 23", got)
+	if got := suspendedUserID(err); got != objectids.UserIDFromTestNumber(23) {
+		t.Fatalf("suspended account = %s, want 23", got)
 	}
 }
 
@@ -307,8 +319,8 @@ func TestAFirstLoginCreatesAndLinksTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
-	if userID != 11 {
-		t.Fatalf("resolved user %d, want 11", userID)
+	if userID != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("resolved user %s, want 11", userID)
 	}
 	if !strings.Contains(strings.Join(tx.statements, " | "), "ON CONFLICT (provider_ref) DO NOTHING") {
 		t.Fatalf("the link insert is not targeted on provider_ref: %v", tx.statements)
@@ -461,7 +473,7 @@ func TestTheNonceMustMatchTheLoginInThisBrowser(t *testing.T) {
 			if testCase.cookie != "" {
 				request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: testCase.cookie})
 			}
-			if got := handler.consumeNonce(httptest.NewRecorder(), request, testCase.tokenNonce); got != testCase.want {
+			if got := handler.consumeNonce(httptest.NewRecorder(), request, oidcNonceCookie, testCase.tokenNonce); got != testCase.want {
 				t.Fatalf("consumeNonce = %v, want %v", got, testCase.want)
 			}
 		})
@@ -476,7 +488,7 @@ func TestTheNonceCookieIsClearedOnEveryCallback(t *testing.T) {
 	request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: "n-1"})
 	recorder := httptest.NewRecorder()
 
-	handler.consumeNonce(recorder, request, "n-1")
+	handler.consumeNonce(recorder, request, oidcNonceCookie, "n-1")
 
 	for _, cookie := range recorder.Result().Cookies() {
 		if cookie.Name == oidcAttemptCookie(oidcNonceCookie, "") {
@@ -531,7 +543,7 @@ func TestAnOIDCSignInStartedWithALimitSendsMaxAge(t *testing.T) {
 	provider := newFakeIdentityProvider(t)
 	handler := provider.handler(t, nil)
 
-	login := limitedLogin(handler, "max_age=600&target_to=%2Fadmin%2Faccess")
+	login := limitedLogin(handler, "max_age=600&target_to=%2Fconsole%2Faccess")
 	if login.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302: %s", login.Code, login.Body.String())
 	}
@@ -550,8 +562,8 @@ func TestAnOIDCSignInStartedWithALimitSendsMaxAge(t *testing.T) {
 		}
 	}
 	state, ok := handler.consumeState(stateCookie, authorizeURL.Query().Get("state"))
-	if !ok || !state.limited || state.limit != 10*time.Minute || state.targetTo != "/admin/access" {
-		t.Fatalf("state = %+v (ok %v), want a 10m limit and target /admin/access", state, ok)
+	if !ok || !state.limited || state.limit != 10*time.Minute || state.targetTo != "/console/access" {
+		t.Fatalf("state = %+v (ok %v), want a 10m limit and target /console/access", state, ok)
 	}
 
 	// An ordinary sign-in sends no max_age and binds no limit.
@@ -579,14 +591,14 @@ func TestAnOIDCCallbackWithAnOldOrAbsentAuthTimeIsRefused(t *testing.T) {
 		"auth_time is in the far future": &future,
 	} {
 		t.Run(name, func(t *testing.T) {
-			recorder := limitedCallback(t, provider, handler, "max_age=600&target_to=%2Fadmin", authTime)
+			recorder := limitedCallback(t, provider, handler, "max_age=600&target_to=%2Fconsole", authTime)
 			// Refused back to the sign-in page with its error and target. Every
 			// earlier refusal of a callback that carries a code is a plain
 			// error status, so this redirect is the auth_time check's: the
 			// token, its signature and its nonce all verified.
-			if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/admin") {
+			if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/console") {
 				t.Fatalf("status = %d, Location = %q; want 302 to %q: %s", recorder.Code,
-					recorder.Header().Get("Location"), SignInErrorURL("/admin"), recorder.Body.String())
+					recorder.Header().Get("Location"), SignInErrorURL("/console"), recorder.Body.String())
 			}
 			cleared := map[string]bool{}
 			clearedBase := func(base string) bool {
@@ -635,7 +647,7 @@ func TestALimitedSignInRefusesAnAbsoluteOrCrossOriginReturnPath(t *testing.T) {
 			}
 		})
 	}
-	if recorder := limitedLogin(handler, "max_age=600&target_to=%2Fadmin%2Fusers%3Ftab%3Droles"); recorder.Code != http.StatusFound {
+	if recorder := limitedLogin(handler, "max_age=600&target_to=%2Fconsole%2Fusers%3Ftab%3Droles"); recorder.Code != http.StatusFound {
 		t.Fatalf("a same-origin relative path was refused: %d", recorder.Code)
 	}
 }

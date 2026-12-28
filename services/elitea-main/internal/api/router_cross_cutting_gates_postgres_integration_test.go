@@ -18,14 +18,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -34,20 +31,10 @@ func TestEveryAPIRouteIsClosedDuringAMaintenanceWindow(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ($1, $2, 'true'::jsonb, now() AT TIME ZONE 'UTC')`, platformconfig.SectionMaintenance, platformconfig.KeyMaintenanceEnabled); err != nil {
+VALUES ($1, $2, 'true'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, platformconfig.SectionMaintenance, platformconfig.KeyMaintenanceEnabled); err != nil {
 		t.Fatalf("open the maintenance window: %v", err)
 	}
 

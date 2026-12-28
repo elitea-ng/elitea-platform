@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -21,9 +22,10 @@ const coalescingMigration = "shared/0296_security_signal_coalescing.sql"
 // and no column of its table can hold a user id or an address.
 func TestReferencesHoldNoUserIDOrAddress(t *testing.T) {
 	allowed := map[reflect.Type]bool{
-		reflect.TypeFor[uuid.UUID](): true,
-		reflect.TypeFor[*int64]():    true,
-		reflect.TypeFor[time.Time](): true,
+		reflect.TypeFor[uuid.UUID]():           true,
+		reflect.TypeFor[*int64]():              true,
+		reflect.TypeFor[*objectids.ObjectID](): true,
+		reflect.TypeFor[time.Time]():           true,
 	}
 	rt := reflect.TypeFor[referenceRow]()
 	var fields []string
@@ -94,7 +96,7 @@ func TestWindowKeys(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Registry: r})
 	now := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	person := Entry{Actor: Actor{Type: "user", ID: uuid.NewString()}, Signal: Signal{Type: "test.subject_fixture", DedupKey: "k1:dedup"}}
-	in7, in9 := prepared{projectID: 7}, prepared{projectID: 9}
+	in7, in9 := prepared{projectID: objectids.ProjectIDFromTestNumber(uint64(7))}, prepared{projectID: objectids.ProjectIDFromTestNumber(uint64(9))}
 	w7, err := ing.windowOf(in7, person, now)
 	if err != nil {
 		t.Fatal(err)

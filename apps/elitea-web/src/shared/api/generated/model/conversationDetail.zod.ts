@@ -48,19 +48,18 @@ import { EditorTestRunsPage } from "./editorTestRunsPage.zod";
 
 export const ConversationDetail = zod
   .object({
-    id: zod.string(),
-    uuid: zod.uuid().optional(),
-    project_id: zod.string(),
+    id: zod.uuid(),
+    project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string().optional(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
-    created_by: zod.string(),
+    created_by: zod.uuid(),
     message_count: zod.int(),
     source: zod.string().optional(),
     instructions: zod.string().optional(),
     folder_id: zod
-      .string()
+      .uuid()
       .nullish()
       .describe("Null when the conversation sits outside every folder."),
     workspace_executor: zod

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -140,7 +139,10 @@ type Config struct {
 	ProviderAuthorizations provideroauth.AuthorizationReferences
 	// Store wraps the security audit appender: the decision and the
 	// redemption events are appended in the store's transactions.
-	Store    Store
+	Store Store
+	// GitHub mints the narrowed installation token of a github_app use.
+	// Optional: without it a github_app use is refused (CLASS_NOT_SUPPORTED).
+	GitHub   GitHubMinter
 	Pins     profile.PinReader
 	Sessions SessionOpener
 	Catalog  OperationCatalog
@@ -240,7 +242,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 	if err := req.Invocation.validate(); err != nil {
 		return Result{}, err
 	}
-	if req.Run.ExecutionID == "" || req.Run.Generation == 0 || req.Run.TenantProjectID <= 0 || req.Run.WorkloadID == "" {
+	if req.Run.ExecutionID == "" || req.Run.Generation == 0 || !req.Run.TenantProjectID.Valid() || req.Run.WorkloadID == "" {
 		return Result{}, ErrInvalidRequest
 	}
 
@@ -268,7 +270,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 	// (its stored settings name no configuration reference) takes the run's
 	// one usable grant for the toolkit and operation; None, or more than one,
 	// denies, and so does any reference the worker names for it.
-	frozen, ok := sc.frozen[req.Invocation.ToolkitID.Int64()]
+	frozen, ok := sc.frozen[req.Invocation.ToolkitID]
 	switch {
 	case !ok:
 		return deny(CodeDenied, "credential_reference_not_frozen", ""), nil
@@ -348,6 +350,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 	envelope := material.envelope
 	id, err := b.newID()
 	if err != nil {
+		b.discardMinted(ctx, facts, envelope)
 		envelope.Destroy()
 		return Result{}, fmt.Errorf("credential broker: redemption id: %w", err)
 	}
@@ -361,6 +364,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 		DecisionID: decision.DecisionID, Kind: envelope.Kind, NotAfter: envelope.NotAfter,
 	}
 	if err := b.cfg.Store.RecordRedemption(ctx, req.Run, redemption, b.redemptionEvent(req, facts, redemption, decision.EvaluatedRefs["grant"])); err != nil {
+		b.discardMinted(ctx, facts, envelope)
 		envelope.Destroy()
 		if errors.Is(err, ErrAuditFailed) {
 			return deny(CodeDenied, "audit_failed", decision.DecisionID), nil
@@ -382,7 +386,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 // CredentialGrantUseID is the credential inventory id of a use grant: its
 // live-grant key "<agent binding id>/<toolkit id>/<reference id>".
 func CredentialGrantUseID(agentBindingID string, toolkitID objectids.ToolkitID, referenceID string) string {
-	return agentBindingID + "/" + strconv.FormatInt(toolkitID.Int64(), 10) + "/" + referenceID
+	return agentBindingID + "/" + toolkitID.String() + "/" + referenceID
 }
 
 // verifiedContext checks the stored context against the request digest and
@@ -442,7 +446,7 @@ func (b *Broker) ensureSession(ctx context.Context, sc *securitycontextView, req
 	case facts.mandate != nil:
 		m := facts.mandate
 		admission.Profile, admission.MandateID = agentidentity.ProfileAutonomousAttributed, m.ID
-		if m.Kind == mandate.KindDelegatedBackground && facts.request.Subject.UserID > 0 {
+		if m.Kind == mandate.KindDelegatedBackground && facts.request.Subject.UserID.Valid() {
 			admission.Evidence = agentidentity.AssertedUserEvidence{
 				Issuer: assertedIssuer, Subject: facts.request.Subject.PrincipalRef, MandateID: m.ID,
 			}
@@ -503,13 +507,14 @@ func (b *Broker) redemptionEvent(req RedeemRequest, facts requestFacts, redempti
 func (b *Broker) baseEvent(kind securityaudit.EventType, action string, req RedeemRequest, facts requestFacts) securityaudit.SecurityEvent {
 	r := facts.request
 	event := securityaudit.SecurityEvent{
-		Type: kind, Time: b.now().UTC(), TenantProjectID: req.Run.TenantProjectID, Action: action,
+		Type: kind, Time: b.now().UTC(), Action: action,
 		PrincipalRef: r.Subject.PrincipalRef, CallingApplicationID: bounded(r.Subject.CallingApplicationID),
 		AgentBindingID: r.Agent.BindingID, WorkloadID: bounded(req.Run.WorkloadID),
 		ExecutionID: req.Run.ExecutionID, InvocationID: req.Invocation.InvocationID,
 		ResourceType: "credential_reference", ResourceID: req.Invocation.CredentialReferenceID,
 		PolicyRevisionID: r.Context.PolicyRevisionID, ActorFidelity: securityaudit.FidelityNone,
 	}
+	event = event.InProject(uuid.UUID(req.Run.TenantProjectID))
 	if r.Subject.Attributed {
 		event.ActorFidelity = securityaudit.FidelityAttributed
 	}

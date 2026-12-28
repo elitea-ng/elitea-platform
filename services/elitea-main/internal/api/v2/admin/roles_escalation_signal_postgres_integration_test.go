@@ -68,11 +68,11 @@ ON CONFLICT DO NOTHING`, reidentifyPermission); err != nil {
 	}
 	r := got[0]
 	if r.Kind != accesssignal.KindEscalationRefused || r.Code != adminaccess.CodePermissionNotHeld ||
-		r.ProjectID != 0 || r.UserID != int64(env.ids[escalationAdmin]) || r.Role != "editor" ||
+		!r.ProjectID.IsZero() || r.UserGUID != env.ids[escalationAdmin] || r.Role != "editor" ||
 		!slices.Contains(r.Permissions, reidentifyPermission) {
 		t.Fatalf("refusal = %+v", r)
 	}
-	if r.Route != "/m/admin/permissions/{scope}/{mode}" {
+	if r.Route != "/m/console/permissions/{scope}/{mode}" {
 		t.Fatalf("route = %q, want the template", r.Route)
 	}
 }

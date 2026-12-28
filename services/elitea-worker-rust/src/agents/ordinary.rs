@@ -27,7 +27,7 @@ use super::runtime::{
     RedeemedOrdinaryNativeAssembly,
 };
 use super::sensitive_tools::{
-    SensitiveToolCatalog, policy_for_guardrails, sensitive_tools_for_kind,
+    SensitiveToolCatalog, call_targets, policy_for_guardrails, sensitive_tools_for_kind,
 };
 use super::session::{
     ApplicationRuntimeProjection, NativeSessionBackend, NativeToolExecutionMode,
@@ -68,6 +68,8 @@ use elitea_agent_runtime::toolkits::{
     CodeSandboxAuthority, DataAnalysisAuthority, ImageGenerationAuthority,
 };
 use sqlx::PgPool;
+
+mod console_assistant;
 
 /// Shared ordinary application/ad-hoc assembler used after `AUTHORIZED_NOW`.
 ///
@@ -378,6 +380,39 @@ impl OrdinaryNativeAgentAssembler {
         };
         let context = Arc::new(claim_context);
         let runtime_context = Arc::new(runtime_context);
+        // A turn of the console assistant (ADR-0064 section 4): chosen by the
+        // field Main served on this claim, never by the stored agent. It binds
+        // the two console tools and no other source, and it is the only branch
+        // that does; everything below is the ordinary turn.
+        if let console_assistant::TurnMode::ConsoleAssistant(grant) =
+            console_assistant::turn_mode(&context)
+        {
+            if context.workspace().is_some() || context.browser().is_some() {
+                return Err(console_assistant::refuse_other_sources());
+            }
+            let runtime = self
+                .console_assistant_runtime(grant, &context, &tool_policy)?
+                .with_event_source(event_source);
+            let output_continuation = matches!(&start, AdmittedNativeStart::OutputContinuation);
+            let model = self.bind_model(
+                &profile,
+                &runtime.instruction_suffix(profile.instructions()),
+                context.as_ref(),
+                output_continuation,
+                &tool_policy,
+            )?;
+            tracing::Span::current().record("stage", "runner");
+            return Ok(OrdinaryRunnerInputs {
+                model,
+                plan,
+                runtime,
+                mode: NativeToolExecutionMode::Sequential,
+                sessions,
+                start,
+                workspace: None,
+                browser: None,
+            });
+        }
         // ADR-0044 Amendment 1: the root's own toolkits are limited to what
         // the run principal may use.
         let tool_snapshot =
@@ -697,7 +732,7 @@ impl OrdinaryNativeAgentAssembler {
                         platform_channel,
                     ),
                     bearer_token: context.model_facade_token(),
-                    project_id: context.resource_project(),
+                    project_id: context.resource_project_id(),
                     parent_execution_id: context.execution_id().to_owned(),
                     parent_generation: runtime_context.redemption_binding().generation,
                     fallback_llm_settings: Some(fallback_llm),
@@ -1155,7 +1190,7 @@ impl OrdinaryNativeAgentAssembler {
                         Some(Arc::new(super::skills_runtime::ClaimArtifactStore::new(
                             elitea_platform_rpc::artifacts::ArtifactClient::new(ch),
                             b,
-                            context.resource_project(),
+                            context.resource_project_id(),
                             runtime_context,
                             Some(super::attachments::ClaimAttachmentBucket::new(
                                 Arc::clone(&self.platform),
@@ -1192,7 +1227,7 @@ impl OrdinaryNativeAgentAssembler {
                 Some(lib)
             };
             let skill_ctx = super::skills_runtime::SkillRuntimeContext {
-                project_id: context.resource_project(),
+                project_id: context.resource_project_id(),
                 execution_id: context.execution_id().to_owned(),
                 generation: runtime_context.redemption_binding().generation,
                 conversation_id: conversation_id.clone(),
@@ -1559,6 +1594,25 @@ impl OrdinaryNativeAgentAssembler {
             .collect();
         let sensitive_tools = sensitive_tools
             .with_unattended_grant(profile.unattended_grant())
+            .with_call_targets(call_targets(tool_snapshot));
+        // The grant of a webhook is checked with Main at every call
+        // (ADR-0069 decision 14.2a). Without the check a webhook grant lifts
+        // no pause, so nothing here can let a call through unchecked.
+        let sensitive_tools = if profile
+            .unattended_grant()
+            .is_some_and(super::unattended::UnattendedGrant::is_webhook)
+        {
+            sensitive_tools.with_live_grant_checker(Arc::new(
+                super::webhook_grant_gate::PlatformGrantChecker::new(
+                    Arc::clone(&self.platform),
+                    Arc::clone(runtime_context),
+                    call_targets(tool_snapshot),
+                ),
+            ))
+        } else {
+            sensitive_tools
+        };
+        let sensitive_tools = sensitive_tools
             .bind_provider_names(&binding)?
             .with_browser_tools(
                 browser_tools
@@ -1768,7 +1822,10 @@ impl OrdinaryNativeAgentAssembler {
         );
         let (adapter, adapter_name) = model_adapter(profile);
         tracing::Span::current().record("model_adapter", adapter_name);
-        tracing::Span::current().record("model_project_id", profile.model_project_id());
+        tracing::Span::current().record(
+            "model_project_id",
+            tracing::field::display(profile.model_project_id()),
+        );
         tracing::Span::current().record("stage", "model_binding");
         let bound = self
             .model_facade
@@ -2454,7 +2511,7 @@ mod office_host_need_tests {
     }
 
     fn sharepoint(selected: &[&str]) -> serde_json::Value {
-        json!({"id": 1, "type": "sharepoint", "toolkit_name": "SP", "settings": {
+        json!({"id": "00000000-0000-0000-0000-000000000001", "type": "sharepoint", "toolkit_name": "SP", "settings": {
             "sharepoint_configuration": {
                 "client_id": "c", "client_secret": "s",
                 "site_url": "https://t.sharepoint.com/sites/x",
@@ -2488,10 +2545,10 @@ mod office_host_need_tests {
         assert!(!elitea_agent_runtime::toolkits::sharepoint_tool_uses_office_host("get_lists"));
         // The Office families always do; an unrelated toolkit never.
         assert!(carries(
-            &json!([{"id": 2, "type": "pptx", "toolkit_name": "P", "settings": {}}])
+            &json!([{"id": "00000000-0000-0000-0000-000000000002", "type": "pptx", "toolkit_name": "P", "settings": {}}])
         ));
         assert!(!carries(
-            &json!([{"id": 3, "type": "github", "toolkit_name": "G", "settings": {}}])
+            &json!([{"id": "00000000-0000-0000-0000-000000000003", "type": "github", "toolkit_name": "G", "settings": {}}])
         ));
     }
 
@@ -2500,7 +2557,7 @@ mod office_host_need_tests {
         if let Some(selected) = selected {
             settings["selected_tools"] = json!(selected);
         }
-        json!({"id": 4, "type": "artifact", "toolkit_name": "Files", "settings": settings})
+        json!({"id": "00000000-0000-0000-0000-000000000004", "type": "artifact", "toolkit_name": "Files", "settings": settings})
     }
 
     /// #3375: an Artifact-only agent that serves `create_new_bucket` builds

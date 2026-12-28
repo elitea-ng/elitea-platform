@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -23,7 +24,7 @@ func TestAdmitUnattendedInEnforceIsAdmit(t *testing.T) {
 	for _, modes := range []runmandate.Modes{nil, fixedMode(profile.ModeEnforce), fixedMode("garbage")} {
 		service := fixture().ServiceWithModes(modes)
 		admitted, err := service.AdmitUnattended(context.Background(), "background", scheduleTarget("0 * * * *", "x"))
-		if err != nil || !admitted.Enforced() || admitted.Authority.MandateID != "background" || admitted.Authority.SubjectUserID != 42 {
+		if err != nil || !admitted.Enforced() || admitted.Authority.MandateID != "background" || admitted.Authority.SubjectUserID != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("%v: admitted = %+v err=%v", modes, admitted, err)
 		}
 		if _, err := service.AdmitUnattended(context.Background(), "", scheduleTarget("0 * * * *", "x")); !errors.Is(err, runmandate.ErrMandateRequired) {
@@ -37,7 +38,7 @@ func TestAdmitUnattendedInOffAndAuditOnlyIsAStopCheck(t *testing.T) {
 	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
 		t.Run(string(mode), func(t *testing.T) {
 			store := fixture()
-			store.PutMandate("proposed", tenant, mandate.KindAutonomous, "binding-1", 0)
+			store.PutMandate("proposed", tenant, mandate.KindAutonomous, "binding-1", objectids.UserID{})
 			store.Update("proposed", func(m *mandate.Mandate) { m.State = mandate.StateProposed })
 			service := store.ServiceWithModes(fixedMode(mode))
 			target := scheduleTarget("0 * * * *", "x")
@@ -45,7 +46,7 @@ func TestAdmitUnattendedInOffAndAuditOnlyIsAStopCheck(t *testing.T) {
 			// A valid mandate is checked and its authority DISCARDED.
 			for _, id := range []string{"auto", "background", "proposed"} {
 				admitted, err := service.AdmitUnattended(context.Background(), id, target)
-				if err != nil || admitted.Enforced() || admitted.Resolution.Mode != mode || admitted.Authority.MandateID != "" || admitted.Authority.SubjectUserID != 0 {
+				if err != nil || admitted.Enforced() || admitted.Resolution.Mode != mode || admitted.Authority.MandateID != "" || !admitted.Authority.SubjectUserID.IsZero() {
 					t.Fatalf("%s: admitted = %+v err=%v", id, admitted, err)
 				}
 			}

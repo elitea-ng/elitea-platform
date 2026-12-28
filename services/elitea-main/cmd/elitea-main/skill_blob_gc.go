@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -27,7 +27,7 @@ const (
 )
 
 type skillBlobSweeper interface {
-	SkillFileTenantProjects(ctx context.Context) ([]int64, error)
+	SkillFileTenantProjects(ctx context.Context) ([]objectids.ProjectID, error)
 	SweepOrphanSkillFiles(ctx context.Context, projectID string, minAge time.Duration, dryRun bool) (v2skills.SweepResult, error)
 }
 
@@ -90,7 +90,7 @@ func runSkillBlobGCPass(
 		if err := ctx.Err(); err != nil {
 			return routines.OutcomeError, err
 		}
-		pid := strconv.FormatInt(projectID, 10)
+		pid := projectID.String()
 		for batch := 0; batch < skillBlobGCMaxBatchesProj && totalDeleted < skillBlobGCMaxTotalPerRun; batch++ {
 			res, sweepErr := sweeper.SweepOrphanSkillFiles(ctx, pid, minAge, false)
 			if sweepErr != nil {

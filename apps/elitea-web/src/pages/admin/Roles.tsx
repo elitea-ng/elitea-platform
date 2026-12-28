@@ -1,5 +1,5 @@
 /**
- * Admin › Access › Matrix — the platform permission matrix (unit A14, issue
+ * Console › Access › Matrix — the platform permission matrix (unit A14, issue
  * 200; the Matrix tab of Access since ADR-0059 R3.9b, issue 2615).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/RolesPage/`.
@@ -16,7 +16,7 @@
  * of them for real, covered by write-then-re-read tests.
  *
  * Role DEFINITIONS — create, rename, delete — arrived later (gap G9) and are
- * real too: `POST | PUT | DELETE /admin/roles/{scope}/{mode}`, gated on
+ * real too: `POST | PUT | DELETE /console/roles/{scope}/{mode}`, gated on
  * `configuration.roles.roles.{create,edit,delete}` and granted by
  * migrations/shared/0111. Before them the matrix could edit the CELLS of a
  * table whose columns already existed and nothing could change the columns, so
@@ -286,7 +286,7 @@ function RolesPage() {
       {state.roleToDelete !== null ? (
         <AdminDangerousActionDialog
           open
-          action="DELETE /api/v2/admin/roles/{scope}/{mode}"
+          action="DELETE /api/v2/console/roles/{scope}/{mode}"
           title={t('pages.admin.roles.delete.title', 'Delete role')}
           change={t(
             'pages.admin.roles.delete.warningBody',

@@ -147,9 +147,12 @@ fn a_root_node_journal_keeps_its_identity_and_a_child_visit_changes_it() {
     assert_ne!(visited, other);
 }
 
-/// The identity main's root journals have (computed before FU-248).
+/// The identity a root journal has: SHA-256 over the journal domain and the
+/// length-prefixed scope, with the two project ids as their canonical GUID text
+/// (`00000000-0000-0000-0000-000000000001`). Before the GUID move they were
+/// 4-byte big-endian numbers, which gave `0e7d4375...` for the same writer.
 const PINNED_ROOT_JOURNAL_ID: &str =
-    "0e7d43752e08d145b1c6190933615269fe35380fe436de76e3e168e5a861917d";
+    "d23c5ff1a12d0233ff39b372512815d76f40bbec61a5240b84e6c06a70154909";
 
 /// FU-248: a child thread's journal opens only with its visit, and the run
 /// root's only without one. There is no unscoped fallback either way.
@@ -568,8 +571,8 @@ async fn ordinary_session_pipeline_tool_journals_enforce_session_root_fence_and_
         async move {
             let auth = SessionWriterAuthority::new(
                 "tenant-1".to_owned(),
-                11,
-                11,
+                ProjectId::from_test_number(11),
+                ProjectId::from_test_number(11),
                 APPLICATION_CAPABILITY_ID,
                 [0x41; 32],
                 "thread-1".to_owned(),
@@ -664,4 +667,799 @@ async fn ordinary_session_pipeline_tool_journals_enforce_session_root_fence_and_
         .await
         .expect("claim 2 takes over the same journal");
     assert_eq!(writers(&database.pool, "n1:%").await, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn activate_children_enforces_129_thread_limit_idempotently_and_under_concurrency() {
+    let database = database().await;
+    let root = PostgresCheckpointer::activate(
+        database.pool.clone(),
+        writer("execution-1", "claim-1", 1, 1, [0x41; 32], [0x61; 32]),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+    )
+    .await
+    .expect("activate root");
+    let auth_for = |thread: &str| {
+        root.child_authority_for_test(thread.to_owned())
+            .expect("child authority")
+    };
+    let batch_127: Vec<_> = (0..127).map(|i| auth_for(&format!("c-{i}"))).collect();
+    root.activate_children_for_test(batch_127)
+        .await
+        .expect("1 root + 127 children == 128 succeeds");
+
+    // Two concurrent activations race for the final 129th slot under FOR UPDATE.
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let left_root = root.owned().expect("owned");
+    let right_root = root.owned().expect("owned");
+    let left_auth = auth_for("c-race-a");
+    let right_auth = auth_for("c-race-b");
+    let b1 = Arc::clone(&barrier);
+    let b2 = Arc::clone(&barrier);
+    let (left, right) = tokio::join!(
+        async move {
+            b1.wait().await;
+            left_root.activate_children_for_test(vec![left_auth]).await
+        },
+        async move {
+            b2.wait().await;
+            right_root
+                .activate_children_for_test(vec![right_auth])
+                .await
+        }
+    );
+    let results = [left, right];
+    let ok_count = results.iter().filter(|r| r.is_ok()).count();
+    let refused_count = results
+        .iter()
+        .filter(|r| {
+            matches!(
+                r,
+                Err(PostgresCheckpointError::ResourceExhausted(
+                    "the run's child thread limit is exceeded"
+                ))
+            )
+        })
+        .count();
+    assert_eq!(ok_count, 1, "exactly one racer wins slot 129");
+    assert_eq!(refused_count, 1, "exactly one racer is refused slot 130");
+    assert_eq!(writers(&database.pool, "%").await, 129);
+
+    // Re-admission of an already persisted thread at 129 is idempotent.
+    root.activate_children_for_test(vec![auth_for("c-0")])
+        .await
+        .expect("idempotent re-admission at 129");
+
+    // A brand new 130th thread fails with ResourceExhausted.
+    let err = root
+        .activate_children_for_test(vec![auth_for("c-130")])
+        .await
+        .expect_err("130th thread refused");
+    assert!(matches!(
+        err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+
+    assert_continuation_and_single_activation_limit(&database.pool).await;
+}
+
+async fn assert_continuation_and_single_activation_limit(pool: &PgPool) {
+    // Cross-execution continuation (`execution-2`, `claim-2`) resuming the
+    // SAME origin execution (`execution-1`) still sees all 129 live rows.
+    let root_2 = PostgresCheckpointer::activate(
+        pool.clone(),
+        writer("execution-2", "claim-2", 2, 2, [0x41; 32], [0x61; 32]),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+    )
+    .await
+    .expect("activate continuation root");
+    let auth_2 = |thread: &str| {
+        root_2
+            .child_authority_for_test(thread.to_owned())
+            .expect("child authority 2")
+    };
+    root_2
+        .activate_children_with_origin_for_test(vec![auth_2("c-0")], Some("execution-1"))
+        .await
+        .expect("idempotent re-admission across execution continuation");
+    let err = root_2
+        .activate_children_with_origin_for_test(vec![auth_2("c-130")], Some("execution-1"))
+        .await
+        .expect_err("130th thread refused across continuation of same origin");
+    assert!(matches!(
+        err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+
+    // A fresh message on the same chat (`origin = execution-2`) is isolated
+    // from `execution-1`'s live child rows.
+    root_2
+        .activate_children_with_origin_for_test(vec![auth_2("msg2-c-0")], Some("execution-2"))
+        .await
+        .expect("fresh origin execution in same chat succeeds");
+
+    // Single-thread `activate_under_root_for_origin` enforces the same 129 cap
+    // for live graph threads within `execution-1` while excluding auxiliary
+    // `n1:` / `d1:` / `/pt1=ledger` rows.
+    let single_err = PostgresCheckpointer::activate_under_root_for_origin(
+        pool.clone(),
+        auth_2("c-130-single"),
+        "thread-1",
+        Some("execution-1"),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect_err("activate_under_root_for_origin must refuse 130th live graph thread");
+    assert!(matches!(
+        single_err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+    PostgresCheckpointer::activate_under_root_for_origin(
+        pool.clone(),
+        auth_2("n1:aux-journal-at-129"),
+        "thread-1",
+        Some("execution-1"),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect("auxiliary n1: journal does not consume graph thread budget");
+
+    // Settling `execution-1` children frees their budget slots while keeping
+    // every writer row intact as the stale-writer fence.
+    root_2
+        .settle_children_for_test("execution-1", vec!["c-0".to_owned()])
+        .await
+        .expect("settle c-0");
+    assert_eq!(writers(pool, "c-%").await, 128);
+    let settled_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+        "SELECT budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'c-0'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("query budget_settled_at");
+    assert!(settled_at.is_some(), "settled row must carry timestamp");
+    root_2
+        .activate_children_with_origin_for_test(vec![auth_2("c-130")], Some("execution-1"))
+        .await
+        .expect("settling frees slot for sequential child under same origin");
+    assert_eq!(writers(pool, "c-%").await, 129);
+    assert_origin_sync_on_reactivation(pool, &root_2).await;
+}
+
+async fn assert_origin_sync_on_reactivation(pool: &PgPool, root_2: &PostgresCheckpointer) {
+    let auth_2 = |thread: &str| {
+        root_2
+            .child_authority_for_test(thread.to_owned())
+            .expect("child authority 2")
+    };
+    // Reactivating an unsettled child from a newer execution preserves its
+    // original `budget_origin_execution_id` in both Postgres and memory.
+    let unsettled_first = PostgresCheckpointer::activate_under_root_for_origin(
+        pool.clone(),
+        auth_2("origin-sync-unsettled"),
+        "thread-1",
+        Some("exec-a"),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect("activate unsettled child under exec-a");
+    assert_eq!(
+        unsettled_first.effective_execution_budget_origin(),
+        "exec-a"
+    );
+    let unsettled_reactivated = PostgresCheckpointer::activate_under_root_for_origin(
+        pool.clone(),
+        auth_2("origin-sync-unsettled"),
+        "thread-1",
+        Some("exec-b"),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect("reactivate unsettled child under exec-b");
+    assert_eq!(
+        unsettled_reactivated.effective_execution_budget_origin(),
+        "exec-a",
+        "returned handle must sync persisted origin for unsettled row"
+    );
+    let unsettled_db_origin: Option<String> = sqlx::query_scalar(
+        "SELECT budget_origin_execution_id FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'origin-sync-unsettled'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("query unsettled origin");
+    assert_eq!(unsettled_db_origin.as_deref(), Some("exec-a"));
+
+    // Reactivating an already-settled child under a new origin clears
+    // `budget_settled_at` and updates `budget_origin_execution_id` in both
+    // Postgres and the returned handle.
+    let settled_first = root_2
+        .activate_children_with_origin_for_test(vec![auth_2("origin-sync-settled")], Some("exec-a"))
+        .await
+        .expect("activate settled test child under exec-a")
+        .pop()
+        .expect("one child");
+    assert_eq!(settled_first.effective_execution_budget_origin(), "exec-a");
+    root_2
+        .settle_children_for_test("exec-a", vec!["origin-sync-settled".to_owned()])
+        .await
+        .expect("settle origin-sync-settled");
+    let settled_reactivated = root_2
+        .activate_children_with_origin_for_test(vec![auth_2("origin-sync-settled")], Some("exec-b"))
+        .await
+        .expect("reactivate settled test child under exec-b")
+        .pop()
+        .expect("one child");
+    assert_eq!(
+        settled_reactivated.effective_execution_budget_origin(),
+        "exec-b",
+        "returned handle must adopt new origin after settling"
+    );
+    let (settled_db_origin, settled_db_at): (Option<String>, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as(
+            "SELECT budget_origin_execution_id, budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'origin-sync-settled'",
+        )
+        .fetch_one(pool)
+        .await
+        .expect("query settled origin and timestamp");
+    assert_eq!(settled_db_origin.as_deref(), Some("exec-b"));
+    assert!(settled_db_at.is_none());
+    assert_settle_scoping_and_prefix_isolation(pool, root_2).await;
+}
+
+async fn assert_settle_scoping_and_prefix_isolation(pool: &PgPool, root_2: &PostgresCheckpointer) {
+    let auth_2 = |thread: &str| {
+        root_2
+            .child_authority_for_test(thread.to_owned())
+            .expect("child authority 2")
+    };
+    // Cross-origin settle must leave `origin-sync-unsettled` (`exec-a`) live.
+    root_2
+        .settle_children_for_test("exec-other", vec!["origin-sync-unsettled".to_owned()])
+        .await
+        .expect("cross-origin settle is a no-op");
+    let cross_origin_settled: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+        "SELECT budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'origin-sync-unsettled'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("query origin-sync-unsettled");
+    assert!(cross_origin_settled.is_none());
+
+    // Prefix isolation: settling `m1:abc` settles itself and `m1:abc/agent/pt1:xyz`,
+    // while leaving sibling `m1:abcdef` and auxiliary `m1:abc/pt1=ledger` unsettled.
+    root_2
+        .activate_children_with_origin_for_test(
+            vec![
+                auth_2("m1:abc"),
+                auth_2("m1:abcdef"),
+                auth_2("m1:abc/agent/pt1:xyz"),
+                auth_2("m1:abc/pt1=ledger"),
+            ],
+            Some("exec-prefix"),
+        )
+        .await
+        .expect("activate prefix isolation rows");
+    root_2
+        .settle_children_for_test("exec-prefix", vec!["m1:abc".to_owned()])
+        .await
+        .expect("settle m1:abc");
+    for (thread, expect_settled) in [
+        ("m1:abc", true),
+        ("m1:abc/agent/pt1:xyz", true),
+        ("m1:abcdef", false),
+        ("m1:abc/pt1=ledger", false),
+    ] {
+        let settled_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+            "SELECT budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = $1",
+        )
+        .bind(thread)
+        .fetch_one(pool)
+        .await
+        .expect("query prefix row");
+        assert_eq!(settled_at.is_some(), expect_settled, "{thread}");
+    }
+}
+
+struct ChatMapBranches {
+    pause_execution: String,
+    current_execution: String,
+}
+
+#[async_trait::async_trait]
+impl crate::agents::graph::ParallelBranchGraphFactory for ChatMapBranches {
+    fn validate_branch(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+    ) -> Result<(), adk_rust::graph::GraphError> {
+        Ok(())
+    }
+
+    fn requires_application_family(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+    ) -> bool {
+        false
+    }
+
+    fn owned_definition_digest(
+        &self,
+        branch: &crate::agents::graph::ParallelBranchDefinition,
+    ) -> Result<[u8; 32], adk_rust::graph::GraphError> {
+        let mut digest = [0_u8; 32];
+        digest.copy_from_slice(
+            ring::digest::digest(&ring::digest::SHA256, branch.node().as_bytes()).as_ref(),
+        );
+        Ok(digest)
+    }
+
+    fn compile_branch(
+        &self,
+        branch: &crate::agents::graph::ParallelBranchDefinition,
+        execution: crate::agents::graph::ParallelBranchExecution,
+    ) -> Result<adk_rust::graph::CompiledGraph, adk_rust::graph::GraphError> {
+        let pause_here = self.current_execution == self.pause_execution && branch.id() == "0";
+        let id = branch.id().to_owned();
+        let node = adk_rust::graph::FunctionNode::new("work", move |context| {
+            let id = id.clone();
+            async move {
+                if pause_here && !context.state.contains_key("__elitea_hitl_resume_v1") {
+                    return Ok(adk_rust::graph::NodeOutput::interrupt_with_data(
+                        "Child paused.",
+                        serde_json::json!({
+                            "interrupt_id": format!("card-{id}"),
+                            "tool_call_id": format!("call-{id}"),
+                        }),
+                    ));
+                }
+                Ok(adk_rust::graph::NodeOutput::new().with_update("out", serde_json::json!(id)))
+            }
+        });
+        adk_rust::graph::StateGraph::with_channels(&["entity", "out", "__elitea_hitl_resume_v1"])
+            .add_node(execution.wrap_node(node))
+            .add_edge(adk_rust::graph::START, "work")
+            .add_edge("work", adk_rust::graph::END)
+            .compile()
+            .map(|graph| {
+                graph
+                    .with_checkpointer_arc(execution.checkpointer())
+                    .with_strict_channels()
+            })
+    }
+
+    fn project_input(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+        parent: &adk_rust::graph::State,
+    ) -> Result<adk_rust::graph::State, adk_rust::graph::GraphError> {
+        Ok(HashMap::from([(
+            "entity".to_owned(),
+            parent
+                .get("entity")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        )]))
+    }
+
+    fn project_result(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+        child: &adk_rust::graph::State,
+    ) -> Result<crate::agents::graph::ParallelBranchTerminal, adk_rust::graph::GraphError> {
+        let value = child
+            .get("out")
+            .cloned()
+            .ok_or_else(|| adk_rust::graph::GraphError::Other("missing out".to_owned()))?;
+        Ok(crate::agents::graph::ParallelBranchTerminal::Completed(
+            serde_json::Map::from_iter([("out".to_owned(), value)]),
+        ))
+    }
+
+    fn pause_cards(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+        pause: &crate::agents::graph::ParallelBranchPause,
+    ) -> Result<Vec<crate::agents::graph::ParallelPauseCard>, adk_rust::graph::GraphError> {
+        let adk_rust::graph::interrupt::Interrupt::Dynamic {
+            data: Some(data), ..
+        } = &pause.interrupt
+        else {
+            return Err(adk_rust::graph::GraphError::Other(
+                "missing pause".to_owned(),
+            ));
+        };
+        Ok(vec![serde_json::from_value(data.clone()).map_err(
+            |_| adk_rust::graph::GraphError::Other("malformed pause".to_owned()),
+        )?])
+    }
+
+    async fn resume_input(
+        &self,
+        _branch: &crate::agents::graph::ParallelBranchDefinition,
+        _pause: &crate::agents::graph::ParallelBranchPause,
+        decisions: &[crate::agents::graph::ParallelDecision],
+    ) -> Result<adk_rust::graph::State, adk_rust::graph::GraphError> {
+        Ok(HashMap::from([(
+            "__elitea_hitl_resume_v1".to_owned(),
+            serde_json::json!({"action": decisions.first().map(|d| d.action.clone())}),
+        )]))
+    }
+}
+
+fn ten_item_map_source() -> crate::agents::graph::FanoutSource {
+    use crate::agents::graph::map_reduce::{MapDefinition, MapReduction};
+    use crate::agents::graph::{FanoutSource, MapSource};
+    let map = MapDefinition {
+        id: "map_ten".to_owned(),
+        worker: "work".to_owned(),
+        source: "entities".to_owned(),
+        item: "entity".to_owned(),
+        index: "item_index".to_owned(),
+        broadcast: Vec::new(),
+        outputs: vec!["out".to_owned()],
+        destination: "mapped".to_owned(),
+        max_items: 10,
+        max_concurrency: 5,
+        reduction: Some(MapReduction::OrderedCollection),
+        policy: None,
+    };
+    FanoutSource::Map(MapSource::new(map, [0x22; 32]).expect("MapSource"))
+}
+
+fn chat_map_graph(
+    family: &Arc<crate::state::postgres_checkpointer::ApplicationCheckpointers>,
+    current_execution: &str,
+    attempt: u64,
+    resume: bool,
+    pause_execution: &str,
+    decisions: Option<Arc<crate::agents::graph::fanout_test_ledger::LedgerClient>>,
+) -> (
+    adk_rust::graph::CompiledGraph,
+    Arc<crate::agents::graph::AdkParallelBranchRuntime>,
+) {
+    use crate::agents::graph::fanout_turn::FanoutTurnAuthority;
+    use crate::agents::graph::{
+        AdkParallelBranchRuntime, DurableParallelNode, ParallelCheckpointAuthority as _,
+        ParallelOccurrenceCheckpointer,
+    };
+    let turn = Arc::new(
+        FanoutTurnAuthority::new(
+            family.clone(),
+            "thread-1",
+            current_execution,
+            attempt,
+            resume,
+        )
+        .expect("turn authority"),
+    );
+    let occurrence = Arc::new(ParallelOccurrenceCheckpointer::new(turn.clone()));
+    let runtime = Arc::new(AdkParallelBranchRuntime::new(
+        turn,
+        Arc::new(ChatMapBranches {
+            pause_execution: pause_execution.to_owned(),
+            current_execution: current_execution.to_owned(),
+        }),
+        Arc::clone(&occurrence),
+    ));
+    let mut node = DurableParallelNode::from_source(ten_item_map_source(), runtime.clone());
+    if let Some(budget) = family.run_fanout_budget() {
+        node = node.with_run_budget(budget, 1, 0);
+    }
+    if let Some(decisions) = decisions {
+        node = node.with_decisions(decisions);
+    }
+    let graph = adk_rust::graph::StateGraph::with_channels(&["entities", "mapped"])
+        .add_node(node)
+        .add_edge(adk_rust::graph::START, "map_ten")
+        .add_edge("map_ten", adk_rust::graph::END)
+        .compile()
+        .expect("compile map graph")
+        .with_checkpointer_arc(occurrence)
+        .with_strict_channels();
+    (graph, runtime)
+}
+
+async fn simulate_crashed_message(
+    family: &Arc<crate::state::postgres_checkpointer::ApplicationCheckpointers>,
+    execution: &str,
+    attempt: u64,
+    input: adk_rust::graph::State,
+) {
+    use adk_rust::graph::{ExecutionConfig, GraphError};
+    let (graph, _runtime) = chat_map_graph(family, execution, attempt, false, execution, None);
+    let GraphError::Interrupted(_) = graph
+        .invoke(input, ExecutionConfig::new("thread-1"))
+        .await
+        .expect_err("message 12 pauses without joining to leave unsettled m1 rows")
+    else {
+        panic!("expected unsettled pause on message 12");
+    };
+}
+
+async fn run_paused_and_resumed_message(
+    pool: &PgPool,
+    family: &Arc<crate::state::postgres_checkpointer::ApplicationCheckpointers>,
+    execution: &str,
+    attempt: &mut u64,
+    input: adk_rust::graph::State,
+) {
+    use crate::agents::graph::fanout_test_ledger::TestLedger;
+    use crate::agents::graph::{FANOUT_PARKED_SCHEMA, ParallelCheckpointAuthority as _};
+    use adk_rust::graph::{ExecutionConfig, GraphError, interrupt::Interrupt};
+
+    let (graph, _runtime) = chat_map_graph(family, execution, *attempt, false, "msg-5", None);
+    let GraphError::Interrupted(interrupted) = graph
+        .invoke(input, ExecutionConfig::new("thread-1"))
+        .await
+        .expect_err("message 5 pauses on item 0")
+    else {
+        panic!("expected pause on message 5");
+    };
+    let unsettled_paused: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers WHERE budget_origin_execution_id = 'msg-5' AND budget_settled_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count unsettled msg-5");
+    assert_eq!(unsettled_paused, 10, "paused children remain live");
+
+    let Interrupt::Dynamic {
+        data: Some(pause), ..
+    } = interrupted.interrupt
+    else {
+        panic!("expected parked pause data");
+    };
+    assert_eq!(pause["schema"], FANOUT_PARKED_SCHEMA);
+    let ledger = TestLedger::new();
+    for card in pause["pending"].as_array().expect("cards") {
+        ledger.decide(
+            card["interrupt_key"].as_str().expect("key"),
+            "approve",
+            None,
+        );
+    }
+
+    *attempt += 1;
+    let resumed_family = Arc::new(
+        PostgresCheckpointer::activate(
+            pool.clone(),
+            writer(
+                "msg-5-resume",
+                &format!("claim-{attempt}"),
+                *attempt,
+                *attempt,
+                [0x41; 32],
+                [0x61; 32],
+            ),
+            CheckpointLimits::default(),
+            Arc::new(TestStateWriterLease::current()),
+        )
+        .await
+        .expect("activate msg-5 resume")
+        .with_application_paths(&[])
+        .await
+        .expect("resume family"),
+    );
+    let (resumed_graph, _runtime) = chat_map_graph(
+        &resumed_family,
+        "msg-5-resume",
+        *attempt,
+        true,
+        "msg-5",
+        Some(ledger.client(*attempt)),
+    );
+    let result = resumed_graph
+        .invoke(
+            HashMap::new(),
+            ExecutionConfig::new("thread-1").with_resume_from(&interrupted.checkpoint_id),
+        )
+        .await
+        .expect("message 5 resume joins");
+    assert_eq!(result["mapped"].as_array().map(Vec::len), Some(10));
+    let settled_msg5: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers WHERE budget_origin_execution_id = 'msg-5' AND budget_settled_at IS NOT NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count settled msg-5");
+    assert_eq!(
+        settled_msg5, 10,
+        "resumed msg-5 keeps origin and settles all 10"
+    );
+    assert_eq!(
+        resumed_family
+            .run_fanout_budget()
+            .expect("budget")
+            .thread_count(),
+        1
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn twenty_messages_in_one_chat_with_a_map_of_ten_succeed_and_resume_keeps_origin() {
+    use crate::agents::graph::ParallelCheckpointAuthority as _;
+    use adk_rust::graph::ExecutionConfig;
+
+    let database = database().await;
+    let pool = &database.pool;
+    let mut attempt = 0_u64;
+    let entities: Vec<serde_json::Value> = (0..10)
+        .map(|i| serde_json::json!(format!("m{i}")))
+        .collect();
+
+    for msg in 1..=20_u64 {
+        attempt += 1;
+        let execution = format!("msg-{msg}");
+        let family = Arc::new(
+            PostgresCheckpointer::activate(
+                pool.clone(),
+                writer(
+                    &execution,
+                    &format!("claim-{attempt}"),
+                    attempt,
+                    attempt,
+                    [0x41; 32],
+                    [0x61; 32],
+                ),
+                CheckpointLimits::default(),
+                Arc::new(TestStateWriterLease::current()),
+            )
+            .await
+            .expect("activate message root")
+            .with_application_paths(&[])
+            .await
+            .expect("root family"),
+        );
+
+        let budget = family.run_fanout_budget().expect("run budget");
+        let input = HashMap::from([(
+            "entities".to_owned(),
+            serde_json::Value::Array(entities.clone()),
+        )]);
+
+        if msg == 12 {
+            // Simulate a crash after preparing children without joining/settling.
+            simulate_crashed_message(&family, &execution, attempt, input).await;
+            continue;
+        }
+        if msg == 5 {
+            // Message 5 pauses, then resumes under a new execution id while
+            // preserving `budget_origin_execution_id = 'msg-5'`.
+            run_paused_and_resumed_message(pool, &family, &execution, &mut attempt, input).await;
+            continue;
+        }
+
+        let (graph, _runtime) = chat_map_graph(&family, &execution, attempt, false, "msg-5", None);
+        let result = graph
+            .invoke(input, ExecutionConfig::new("thread-1"))
+            .await
+            .unwrap_or_else(|error| panic!("message {msg} failed: {error}"));
+        assert_eq!(result["mapped"].as_array().map(Vec::len), Some(10));
+        assert_eq!(
+            budget.thread_count(),
+            1,
+            "only root stays live after msg {msg}"
+        );
+    }
+
+    let total_children = writers(pool, "m1:%").await;
+    assert_eq!(
+        total_children, 200,
+        "all 200 child fence rows remain preserved"
+    );
+    let settled_children: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id LIKE 'm1:%' AND budget_settled_at IS NOT NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count settled");
+    let unsettled_children: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id LIKE 'm1:%' AND budget_settled_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count unsettled");
+    assert_eq!(settled_children, 190, "19 joined messages settled");
+    assert_eq!(
+        unsettled_children, 10,
+        "only crashed msg-12 stays unsettled"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn three_sequential_maps_of_64_in_one_run_succeed_on_postgres_and_budget() {
+    use crate::agents::graph::ParallelCheckpointAuthority as _;
+    use crate::agents::graph::compiler::{
+        ParallelCompilerBinding, PipelineDefinition, PipelineNodeRuntimes,
+    };
+    use adk_rust::graph::ExecutionConfig;
+
+    const THREE_MAPS_64: &str = r"
+entry_point: map_1
+state:
+  entities: {type: list, value: []}
+  item_result: {type: str, value: ''}
+  mapped_1: {type: list, value: []}
+  mapped_2: {type: list, value: []}
+  mapped_3: {type: list, value: []}
+nodes:
+  - {id: map_1, type: map, worker: render_1, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_1, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: map_2}
+  - {id: map_2, type: map, worker: render_2, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_2, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: map_3}
+  - {id: map_3, type: map, worker: render_3, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_3, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: END}
+  - {id: render_1, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+  - {id: render_2, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+  - {id: render_3, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+";
+    let database = database().await;
+    let pool = &database.pool;
+    let family = Arc::new(
+        PostgresCheckpointer::activate(
+            pool.clone(),
+            writer(
+                "execution-seq-3x64",
+                "claim-1",
+                1,
+                1,
+                [0x41; 32],
+                [0x61; 32],
+            ),
+            CheckpointLimits::default(),
+            Arc::new(TestStateWriterLease::current()),
+        )
+        .await
+        .expect("activate root")
+        .with_application_paths(&[])
+        .await
+        .expect("root family"),
+    );
+    let budget = family.run_fanout_budget().expect("shared run budget");
+    let checkpointer: Arc<dyn adk_rust::graph::Checkpointer> = family.clone();
+    let runtimes =
+        PipelineNodeRuntimes::default().with_parallel(ParallelCompilerBinding::for_tests(
+            family.clone(),
+            tokio::time::Instant::now() + Duration::from_secs(60),
+            None,
+        ));
+    let definition = PipelineDefinition::from_yaml(THREE_MAPS_64).expect("3x64 Map YAML");
+    let graph = definition
+        .compile_subgraph_with_runtime(checkpointer, &runtimes)
+        .expect("compile 3x64 pipeline");
+    let entities: Vec<serde_json::Value> = (0..64)
+        .map(|i| serde_json::json!(format!("e{i}")))
+        .collect();
+    let state = graph
+        .invoke(
+            HashMap::from([("entities".to_owned(), serde_json::Value::Array(entities))]),
+            ExecutionConfig::new("thread-1"),
+        )
+        .await
+        .expect("three sequential Maps of 64 succeed on Postgres");
+    for key in ["mapped_1", "mapped_2", "mapped_3"] {
+        assert_eq!(state[key].as_array().map(Vec::len), Some(64), "{key}");
+    }
+    assert_eq!(
+        writers(pool, "m1:%").await,
+        192,
+        "all 192 child fence rows remain preserved"
+    );
+    let settled: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id LIKE 'm1:%' AND budget_origin_execution_id = 'execution-seq-3x64' AND budget_settled_at IS NOT NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count settled 3x64 rows");
+    assert_eq!(settled, 192);
+    assert_eq!(budget.thread_count(), 1, "only root lease remains live");
 }

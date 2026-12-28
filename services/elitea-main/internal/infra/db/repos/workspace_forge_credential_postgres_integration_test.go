@@ -10,13 +10,14 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 )
 
 func TestPostgresWorkspaceHandoffForgeCredential(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner, stranger int64 = 5301, 5302
+	owner, stranger := objectids.UserIDFromTestNumber(5301), objectids.UserIDFromTestNumber(5302)
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	repo, err := NewWorkspaceHandoffsRepository(pool)

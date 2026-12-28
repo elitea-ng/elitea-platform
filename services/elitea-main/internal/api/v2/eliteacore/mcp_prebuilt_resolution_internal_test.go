@@ -16,7 +16,7 @@ import (
 
 func syncRequest(body string) *http.Request {
 	return httptest.NewRequest(http.MethodPost,
-		"/mcp_sync_tools/prompt_lib/1", strings.NewReader(body))
+		"/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000001", strings.NewReader(body))
 }
 
 // Without a catalogue the route behaves exactly as it did before the catalogue

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ConversationArchivedBy = zod
   .object({
-    id: zod.int().describe("The user id."),
+    id: zod.uuid().describe("The user id."),
     name: zod.string(),
   })
   .describe(

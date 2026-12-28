@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
 
 func TestReplayRetentionJanitorBoundsCandidatesAndDeletesOnlyProgress(t *testing.T) {
 	executor := &scriptedExecutor{
 		rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{
-			"execution-1", int64(1), int64(42),
+			"execution-1", int64(1), objectids.ProjectIDFromTestNumber(42),
 		}}}},
 		rowResults: []scriptedRow{
 			{values: []any{int64(3), "command-1:3", []byte(`{"progress":3}`), digestBytes(`{"progress":3}`), int64(13), int64(10), int64(2), int64(28)}},

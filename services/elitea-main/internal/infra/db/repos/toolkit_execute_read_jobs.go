@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
@@ -52,7 +50,7 @@ func (r *ToolkitExecuteReadJobsRepository) ExpectedToolkitExecuteRead(
 		return outputapp.ExpectedToolkitExecuteRead{}, fmt.Errorf("load direct toolkit output binding: %w", err)
 	}
 	if row.LimitsRevision != r.policy.LimitsRevision || row.Generation <= 0 ||
-		row.ResourceProjectID <= 0 || row.ProjectionProjectID <= 0 {
+		!row.ResourceProjectID.Valid() || !row.ProjectionProjectID.Valid() {
 		return outputapp.ExpectedToolkitExecuteRead{}, outputapp.ErrInvalidToolkitExecuteReadOutput
 	}
 	bundleDigest, err := storedDigest(row.InputBundleDigest)
@@ -65,8 +63,8 @@ func (r *ToolkitExecuteReadJobsRepository) ExpectedToolkitExecuteRead(
 	}
 	expected := outputapp.ExpectedToolkitExecuteRead{
 		TenantID:            row.TenantID,
-		ResourceProjectID:   strconv.FormatInt(int64(row.ResourceProjectID), 10),
-		ProjectionProjectID: strconv.FormatInt(int64(row.ProjectionProjectID), 10),
+		ResourceProjectID:   row.ResourceProjectID.String(),
+		ProjectionProjectID: row.ProjectionProjectID.String(),
 		CapabilityID:        row.CapabilityID, CommandID: row.CommandID,
 		ExecutionID: row.ExecutionID, Generation: uint64(row.Generation),
 		LogicalOutputID: "toolkit-execute-read:" + row.ExecutionID,
@@ -171,14 +169,14 @@ func (r *ToolkitExecuteReadJobsRepository) AdmitToolkitExecuteRead(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	resourceProjectID, err := parseProjectID(admission.Record.Job.ResourceProjectID)
-	if err != nil || resourceProjectID > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
 	projectionProjectID, err := parseProjectID(admission.Record.Job.ProjectionProjectID)
-	if err != nil || projectionProjectID > math.MaxInt32 {
+	if err != nil {
 		return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
-	resourceProjectColumn, projectionProjectColumn := int32(resourceProjectID), int32(projectionProjectID)
+	resourceProjectColumn, projectionProjectColumn := resourceProjectID, projectionProjectID
 
 	var outcome executionapp.AdmissionOutcome
 	var capacityError *executionapp.AdmissionCapacityError
@@ -239,7 +237,7 @@ func (r *ToolkitExecuteReadJobsRepository) AdmitToolkitExecuteRead(
 			return err
 		}
 		if err := insertInputBundle(
-			ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), admission.Record.Job.ActorID,
+			ctx, tx, resourceProjectID, admission.Record.Job.ActorID,
 			admission.Record.InputBundle, timing.AdmittedAt,
 		); err != nil {
 			return err

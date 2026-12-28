@@ -9,7 +9,7 @@ import type { StatusTone } from '@/shared/ui/status-chip';
 
 import type { GovernanceAction } from './api/adminAgentGovernanceApi';
 import { adminUiUserId } from './adminUiConfig';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 export const GOVERNANCE_STATES = ['proposed', 'active', 'suspended', 'revoked'] as const;
 
@@ -84,18 +84,9 @@ export function governanceTime(value: string | null): string {
 
 /* ── form values ───────────────────────────────────────────────────────── */
 
-/** The id of a project, agent, version or toolkit as typed (digits or a GUID), or `undefined`. */
-export function objectIdText(text: string): number | undefined {
-  const id = parseObjectId(text.trim());
-  return id === null ? undefined : wireId(id);
-}
-
-/** A user id as typed: a positive whole number, or `undefined`. */
-export function positiveId(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  const value = Number(trimmed);
-  return Number.isSafeInteger(value) ? value : undefined;
+/** The id of a project, agent, version or toolkit as typed (a GUID), or `undefined`. */
+export function objectIdText(text: string): string | undefined {
+  return parseObjectId(text.trim()) ?? undefined;
 }
 
 /** Scopes typed one per line (spaces and commas separate too), without repeats. */

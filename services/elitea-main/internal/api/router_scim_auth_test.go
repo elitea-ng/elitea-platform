@@ -50,7 +50,7 @@ func TestRefusedSCIMRequestsWriteNoAuditRow(t *testing.T) {
 
 	for _, request := range []*http.Request{
 		httptest.NewRequest(http.MethodPost, scimapi.BasePath+"/Users", strings.NewReader(`{}`)),
-		httptest.NewRequest(http.MethodDelete, scimapi.BasePath+"/Users/1", nil),
+		httptest.NewRequest(http.MethodDelete, scimapi.BasePath+"/Users/00000000-0000-0000-0000-000000000001", nil),
 		httptest.NewRequest(http.MethodGet, scimapi.BasePath+"/Users", nil),
 		func() *http.Request {
 			r := httptest.NewRequest(http.MethodPost, scimapi.TokenPath, strings.NewReader("grant_type=client_credentials"))

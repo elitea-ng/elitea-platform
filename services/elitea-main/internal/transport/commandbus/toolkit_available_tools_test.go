@@ -36,7 +36,7 @@ func validToolkitAvailableToolsDispatch() discovery.Dispatch {
 		TenantID:              "1",
 		ResourceProjectID:     "1",
 		ProjectionProjectID:   "1",
-		PrincipalRef:          "7",
+		PrincipalRef:          "00000000-0000-0000-0000-000000000007",
 		InputBundleID:         "bundle-1",
 		InputBundleVersion:    "admission:bundle-1",
 		InputBundleMediaType:  executiondomain.InputBundleManifestMediaType,

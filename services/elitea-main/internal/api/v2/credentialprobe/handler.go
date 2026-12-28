@@ -26,6 +26,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
@@ -142,7 +144,8 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 	rawProject := chi.URLParam(r, "projectID")
 	tenant, err := objectids.ParseProjectID(rawProject)
 	if err != nil || !tenant.Valid() || tenant.String() != rawProject {
-		writeError(w, http.StatusBadRequest, "invalid project id")
+		// Not a GUID answers exactly like a GUID nobody has.
+		writeError(w, http.StatusNotFound, credentialgrant.ErrReferenceNotFound.Error())
 		return
 	}
 	referenceID := strings.TrimSuffix(chi.URLParam(r, "id"), ":probe")
@@ -219,17 +222,16 @@ func (h *Handler) record(ctx context.Context, w http.ResponseWriter, event secur
 
 func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeProbe,
-		Time:            at,
-		TenantProjectID: tenant,
-		Action:          "credential.probe",
-		Effect:          effect,
-		Reasons:         []string{reason},
-		PrincipalRef:    "user:" + userID,
-		GrantRef:        grantID,
-		ResourceType:    "credential_reference",
-		ResourceID:      referenceID,
-	}
+		Type:         securityaudit.TypeProbe,
+		Time:         at,
+		Action:       "credential.probe",
+		Effect:       effect,
+		Reasons:      []string{reason},
+		PrincipalRef: "user:" + userID,
+		GrantRef:     grantID,
+		ResourceType: "credential_reference",
+		ResourceID:   referenceID,
+	}.InProject(uuid.UUID(tenant))
 }
 
 // probeGrant finds one grant that is active at now, lists `probe` and is

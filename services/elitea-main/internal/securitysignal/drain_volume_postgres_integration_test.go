@@ -41,7 +41,7 @@ func TestVolumeDrainIngestsARateLimitOnceAlsoWhenRedelivered(t *testing.T) {
 	const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01"
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	body := `{"v":1,"event_id":"` + id + `","type":"resource.rate_limited","disposition":"throttled",` +
-		`"detector":{"component":"gateway-admission","name":"rate_limit","type":"rate_limit"},"project_id":42,` +
+		`"detector":{"component":"gateway-admission","name":"rate_limit","type":"rate_limit"},"project_id":"00000000-0000-0000-0000-000000000042",` +
 		`"stage":"admission","time":"` + now.Format(time.RFC3339Nano) + `","origin":"server"}`
 	subject := GatewayRoutedSubject("resource.rate_limited")
 	if subject != "gateway.security.volume.v1.resource_rate_limited" {

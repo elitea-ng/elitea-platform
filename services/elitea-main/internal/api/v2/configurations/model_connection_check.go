@@ -42,9 +42,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -236,8 +234,10 @@ type llmModelCheckInput struct {
 	title        string
 	private      bool
 	credential   map[string]any
-	// configID is the saved row the form edits; "" on the create form.
-	configID string
+	// editsRow says that the form names a saved row (configID). An id that
+	// cannot be read leaves configID empty, which no row has.
+	editsRow bool
+	configID objectids.ConfigurationID
 }
 
 // llmModelConfigurationIDField is the body key that names the saved row the
@@ -250,13 +250,10 @@ const llmModelConfigurationIDField = "configuration_id"
 // private flag: any other key the browser put beside them is dropped.
 func readLLMModelCheckInput(data map[string]any) (llmModelCheckInput, string) {
 	input := llmModelCheckInput{model: strings.TrimSpace(strVal(data, "name"))}
-	switch id := data[llmModelConfigurationIDField].(type) {
-	case string:
-		input.configID = strings.TrimSpace(id)
-	case float64:
-		if id > 0 && id <= math.MaxInt32 && id == math.Trunc(id) {
-			input.configID = strconv.FormatInt(int64(id), 10)
-		}
+	if id := data[llmModelConfigurationIDField]; id != nil && id != "" {
+		input.editsRow = true
+		text, _ := id.(string)
+		input.configID, _ = objectids.Param[objectids.ConfigurationID](text)
 	}
 	reference, _ := data["ai_credentials"].(map[string]any)
 	input.title = strings.TrimSpace(firstStrVal(reference, "elitea_title", "alita_title"))
@@ -307,8 +304,8 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		writeModelCheckFailure(w, storedConnectionCheckUnavailableMessage, nil)
 		return
 	}
-	owner, err := objectids.ParseProjectID(projectID)
-	if err != nil || owner <= 0 || owner > math.MaxInt32 {
+	owner, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		writeModelCheckFailure(w, "invalid project", nil)
 		return
 	}
@@ -330,7 +327,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		return
 	}
 	resolution := StoredConfigurationResolution{
-		ProjectID: objectids.ProjectIDFromInt64(int64(int32(owner))),
+		ProjectID: owner,
 		AuthorID:  authorID,
 		Data:      map[string]any{"ai_credentials": input.credential},
 	}
@@ -355,15 +352,15 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		writeModelCheckFailure(w, err.Error(), nil)
 		return
 	}
-	credentialProject, _ := int64Value(credential["configuration_project_id"])
-	if message := h.refusePlatformCredentialProbe(ctx, owner.Int64(), credentialProject, input); message != "" {
+	credentialProject, _ := projectIDValue(credential["configuration_project_id"])
+	if message := h.refusePlatformCredentialProbe(ctx, owner, credentialProject, input); message != "" {
 		writeModelCheckFailure(w, message, nil)
 		return
 	}
 
 	userID := ""
 	if hasCaller {
-		userID = strconv.FormatInt(int64(caller), 10)
+		userID = caller.String()
 	}
 	signedProject := h.modelProbeSigningProject(projectID, credentialProject, credential)
 	result, err := checker.CheckModel(WithConnectionCheckProjectID(ctx, signedProject), ModelConnectionCheck{
@@ -410,25 +407,25 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 // private flag only), refusePlatformCredentialProbe already limited the model
 // to one the platform publishes with that credential, and the audit line above
 // still names the caller's project and user.
-func (h *Handler) modelProbeSigningProject(projectID string, credentialProject int64, credential map[string]any) string {
-	if h.publicProjectID <= 0 || credentialProject != int64(h.publicProjectID) {
+func (h *Handler) modelProbeSigningProject(projectID string, credentialProject objectids.ProjectID, credential map[string]any) string {
+	if !h.publicProjectID.Valid() || credentialProject != h.publicProjectID {
 		return projectID
 	}
 	if mode, ok := configurationapp.CredentialAuthMode(credential); !ok ||
 		mode != configurationapp.CredentialAuthModeWorkloadIdentity {
 		return projectID
 	}
-	return strconv.Itoa(int(h.publicProjectID.Int64()))
+	return h.publicProjectID.String()
 }
 
 // acquireModelProbe takes one test from the project and user's bound.
-func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bool) func() {
+func (h *Handler) acquireModelProbe(projectID string, caller objectids.UserID, hasCaller bool) func() {
 	if h.modelProbes == nil {
 		return func() {}
 	}
 	user := "-"
 	if hasCaller {
-		user = strconv.FormatInt(int64(caller), 10)
+		user = caller.String()
 	}
 	return h.modelProbes.acquire(projectID + "/" + user)
 }
@@ -447,13 +444,13 @@ func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bo
 // spend the author's personal credential on a model the author never chose.
 // A non-private reference does not read the author at all.
 func (h *Handler) llmModelResolutionAuthor(
-	ctx context.Context, projectID string, input llmModelCheckInput, caller int32, hasCaller bool,
-) (*int32, string, int) {
-	var callerID *int32
-	if hasCaller && caller > 0 {
+	ctx context.Context, projectID string, input llmModelCheckInput, caller objectids.UserID, hasCaller bool,
+) (*objectids.UserID, string, int) {
+	var callerID *objectids.UserID
+	if hasCaller && caller.Valid() {
 		callerID = &caller
 	}
-	if input.configID == "" {
+	if !input.editsRow {
 		return callerID, "", 0
 	}
 	row, found, err := h.loadLLMModelRow(ctx, projectID, input.configID)
@@ -465,9 +462,9 @@ func (h *Handler) llmModelResolutionAuthor(
 	if !found || row.configType != llmModelConfigurationType {
 		return nil, "configuration not found", http.StatusNotFound
 	}
-	var author *int32
-	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
-		value := int32(*row.authorID)
+	var author *objectids.UserID
+	if row.authorID != nil && row.authorID.Valid() {
+		value := *row.authorID
 		author = &value
 	}
 	if !input.private {
@@ -500,7 +497,7 @@ func savedLLMModelMatches(saved map[string]any, input llmModelCheckInput) bool {
 
 // loadLLMModelRow reads the saved row the edit form names, from the schema of
 // the project in the path. A row of another project is not found.
-func (h *Handler) loadLLMModelRow(ctx context.Context, projectID, configID string) (storedConfigurationRow, bool, error) {
+func (h *Handler) loadLLMModelRow(ctx context.Context, projectID string, configID objectids.ConfigurationID) (storedConfigurationRow, bool, error) {
 	if h.llmModelRow != nil {
 		return h.llmModelRow(ctx, projectID, configID)
 	}
@@ -521,12 +518,12 @@ func (h *Handler) loadLLMModelRow(ctx context.Context, projectID, configID strin
 // every budget. A model the platform publishes is one an operator chose for
 // that key, and the runtime already serves it to the project.
 func (h *Handler) refusePlatformCredentialProbe(
-	ctx context.Context, owner, credentialProject int64, input llmModelCheckInput,
+	ctx context.Context, owner, credentialProject objectids.ProjectID, input llmModelCheckInput,
 ) string {
 	platform := false
 	switch {
-	case h.publicProjectID > 0:
-		platform = credentialProject == int64(h.publicProjectID) && owner != int64(h.publicProjectID)
+	case h.publicProjectID.Valid():
+		platform = credentialProject == h.publicProjectID && owner != h.publicProjectID
 	default:
 		// The public project is not configured here, so a credential of
 		// another project cannot be told apart from a platform one. A private
@@ -563,10 +560,10 @@ func (h *Handler) platformModelPublished(ctx context.Context, model, title strin
 	if h.platformModelExposed != nil {
 		return h.platformModelExposed(ctx, model, title)
 	}
-	if h.pool == nil || h.publicProjectID <= 0 {
+	if h.pool == nil || !h.publicProjectID.Valid() {
 		return false, errConfigurationStoreUnavailable
 	}
-	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 	var exists bool
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(platformModelPublishedSQL, schema), model, title).Scan(&exists); err != nil {
 		return false, err
@@ -574,22 +571,14 @@ func (h *Handler) platformModelPublished(ctx context.Context, model, title strin
 	return exists, nil
 }
 
-// int64Value reads a JSON or Go integer.
-func int64Value(value any) (int64, bool) {
-	switch number := value.(type) {
-	case int:
-		return int64(number), true
-	case int32:
-		return int64(number), true
-	case int64:
-		return number, true
-	case float64:
-		if number == math.Trunc(number) {
-			return int64(number), true
-		}
-	case json.Number:
-		parsed, err := number.Int64()
-		return parsed, err == nil
+// projectIDValue reads a project id out of a resolved credential: the GUID as
+// text, or the typed id. A number is not a project id any more.
+func projectIDValue(value any) (objectids.ProjectID, bool) {
+	switch typed := value.(type) {
+	case objectids.ProjectID:
+		return typed, typed.Valid()
+	case string:
+		return objectids.Param[objectids.ProjectID](typed)
 	}
-	return 0, false
+	return objectids.ProjectID{}, false
 }

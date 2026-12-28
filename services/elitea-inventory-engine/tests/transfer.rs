@@ -6,6 +6,7 @@
 mod common;
 
 use elitea_inventory_engine::store::{self, GraphKey};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::Value;
 use std::io::Write as _;
 use std::process::{Command, Output, Stdio};
@@ -23,6 +24,17 @@ const PYTHON_DOCUMENTS: [(&str, &str); 2] = [
         include_str!("../../../libs/rust/inventory-core/tests/fixtures/retrieval_more/graph.json"),
     ),
 ];
+
+/// The canonical GUID text of project test number `n`, as the command line
+/// names it.
+fn project_text(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
+}
+
+/// The canonical GUID text of toolkit test number `n`.
+fn toolkit_text(n: u128) -> String {
+    ToolkitId::from_test_number(n).to_string()
+}
 
 fn engine(database: &str, arguments: &[&str], stdin: Option<&str>) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_elitea-inventory-engine"))
@@ -72,7 +84,8 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
         return;
     };
     for (index, (name, document)) in PYTHON_DOCUMENTS.iter().enumerate() {
-        let toolkit = (index + 1).to_string();
+        let number = u128::try_from(index + 1).expect("id");
+        let (project, toolkit) = (project_text(3), toolkit_text(number));
         let file =
             std::env::temp_dir().join(format!("inv-transfer-{name}-{}.json", std::process::id()));
         std::fs::write(&file, document).expect("write");
@@ -81,7 +94,7 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
             &[
                 "import-graph",
                 "--project-id",
-                "3",
+                &project,
                 "--application-id",
                 &toolkit,
                 "--file",
@@ -103,7 +116,7 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
             &[
                 "export-graph",
                 "--project-id",
-                "3",
+                &project,
                 "--application-id",
                 &toolkit,
             ],
@@ -121,14 +134,18 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
         );
 
         // To a file, and idempotent: a re-import replaces it, revision + 1.
-        let key = GraphKey::new(3, i64::try_from(index + 1).expect("id")).expect("key");
+        let key = GraphKey::new(
+            ProjectId::from_test_number(3),
+            ToolkitId::from_test_number(number),
+        )
+        .expect("key");
         let before = store::revision(&pool, key).await.expect("revision");
         let again = engine(
             "transfer",
             &[
                 "import-graph",
                 "--project-id",
-                "3",
+                &project,
                 "--application-id",
                 &toolkit,
                 "-",
@@ -146,7 +163,7 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
             &[
                 "export-graph",
                 "--project-id",
-                "3",
+                &project,
                 "--application-id",
                 &toolkit,
                 "--file",
@@ -169,14 +186,19 @@ async fn what_cannot_be_imported_is_refused_and_nothing_is_written() {
     let Some(pool) = common::database("transfer_refused").await else {
         return;
     };
-    let key = GraphKey::new(4, 40).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(4),
+        ToolkitId::from_test_number(40),
+    )
+    .expect("key");
+    let (project, toolkit) = (project_text(4), toolkit_text(40));
     let import = |stdin: &str, extra: &[&str]| {
         let mut arguments = vec![
             "import-graph",
             "--project-id",
-            "4",
+            project.as_str(),
             "--application-id",
-            "40",
+            toolkit.as_str(),
         ];
         arguments.extend_from_slice(extra);
         engine("transfer_refused", &arguments, Some(stdin))
@@ -207,31 +229,38 @@ async fn what_cannot_be_imported_is_refused_and_nothing_is_written() {
     }
     let usage = engine(
         "transfer_refused",
-        &["import-graph", "--project-id", "4"],
+        &["import-graph", "--project-id", &project],
         None,
     );
     assert_eq!(usage.status.code(), Some(2));
     assert!(stderr(&usage).contains("needs --application-id"));
+    let absent = toolkit_text(41);
     let missing = engine(
         "transfer_refused",
         &[
             "export-graph",
             "--project-id",
-            "4",
+            &project,
             "--application-id",
-            "41",
+            &absent,
         ],
         None,
     );
     assert_eq!(missing.status.code(), Some(1));
-    assert!(stderr(&missing).contains("no graph is stored for project 4, toolkit 41"));
+    assert!(
+        stderr(&missing).contains(&format!(
+            "no graph is stored for project {project}, toolkit {absent}"
+        )),
+        "{}",
+        stderr(&missing)
+    );
 
     // Native ingestion state: refused unless replacing it is asked for.
     let document = PYTHON_DOCUMENTS[0].1;
     assert!(import(document, &[]).status.success());
     sqlx::query(
         "INSERT INTO inventory_graph.documents (project_id, application_id, source_name, document_key, version)
-         VALUES (4, 40, 'repo', 'a.py', 'abc')",
+         VALUES ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000040', 'repo', 'a.py', 'abc')",
     )
     .execute(&pool)
     .await
@@ -248,7 +277,7 @@ async fn what_cannot_be_imported_is_refused_and_nothing_is_written() {
     let replaced = import(document, &["--replace-ingestion-state"]);
     assert!(replaced.status.success(), "{}", stderr(&replaced));
     let left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM inventory_graph.documents WHERE project_id = 4 AND application_id = 40",
+        "SELECT count(*) FROM inventory_graph.documents WHERE project_id = '00000000-0000-0000-0000-000000000004' AND application_id = '00000000-0000-0000-0000-000000000040'",
     )
     .fetch_one(&pool)
     .await
@@ -263,10 +292,17 @@ async fn export_does_not_migrate_and_refuses_a_missing_or_old_schema() {
     let Some(pool) = common::database("transfer_schema").await else {
         return;
     };
+    let (project, toolkit) = (project_text(3), toolkit_text(1));
     let export = || {
         engine(
             "transfer_schema",
-            &["export-graph", "--project-id", "3", "--application-id", "1"],
+            &[
+                "export-graph",
+                "--project-id",
+                &project,
+                "--application-id",
+                &toolkit,
+            ],
             None,
         )
     };
@@ -325,9 +361,9 @@ async fn export_does_not_migrate_and_refuses_a_missing_or_old_schema() {
         &[
             "import-graph",
             "--project-id",
-            "3",
+            &project,
             "--application-id",
-            "1",
+            &toolkit,
             "-",
         ],
         Some(PYTHON_DOCUMENTS[0].1),

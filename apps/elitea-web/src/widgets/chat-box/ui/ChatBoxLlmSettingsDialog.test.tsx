@@ -29,7 +29,7 @@ const PARTICIPANT: Participant = {
 };
 
 function Harness({ participant }: { readonly participant: Participant | undefined }) {
-  const { onEdit, dialog } = useChatBoxLlmSettingsDialog({ projectId: 7, conversationId: 'conv-1', participant });
+  const { onEdit, dialog } = useChatBoxLlmSettingsDialog({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1', participant });
   return (
     <>
       <button onClick={onEdit}>open</button>
@@ -67,7 +67,7 @@ describe('useChatBoxLlmSettingsDialog', () => {
   it('Apply PATCHes the batch array with participant_id + merged entity_settings + the edited llm_settings, then closes', async () => {
     let capturedBody: unknown;
     server.use(
-      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/7/conv-1`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/entity_settings/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),

@@ -136,7 +136,7 @@ describe('HtmlPreviewModal and NormalAttachment wiring', () => {
   });
 
   it('fetches artifact-backed .html attachment and renders inside sandboxed null-origin iframe', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
@@ -197,7 +197,7 @@ describe('HtmlPreviewModal and NormalAttachment wiring', () => {
   });
 
   it('falls back safely to download-only when artifact response exceeds 2 MiB', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
@@ -226,7 +226,7 @@ describe('HtmlPreviewModal and NormalAttachment wiring', () => {
   });
 
   it('does not refetch HtmlPreviewModal when parent re-renders with a new wrapper source object', async () => {
-    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
 

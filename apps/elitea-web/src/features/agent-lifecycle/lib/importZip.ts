@@ -17,6 +17,7 @@ import { resolveNested } from './importNested';
 import { assemble } from './mergeVersionFiles';
 import { MAX_FILE_BYTES, parseMarkdownFull, tooLarge } from './parseAgentMarkdown';
 import { findTeamManifest, parseTeamManifest, resolveZipPath } from './teamManifest';
+import { resolveSetupBlock } from './teamSetupManifest';
 
 const MAX_ZIP_ENTRIES = 50;
 const MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
@@ -163,11 +164,18 @@ async function readTeamZip(zip: JSZip, manifestPath: string, zipName: string): P
   const applications = parsed.map((p) => p.entry);
   // A member that nests another member is linked to it (#3464); any other nested agent is named in the summary.
   const nested = resolveNested(applications, parsed.flatMap((p) => p.nested ?? []));
+  const toolkits = [...parsed.flatMap((p) => p.toolkits), ...nested.toolkits];
+  const setup = resolveSetupBlock(
+    manifest.setup,
+    new Map(manifest.members.map((member, index) => [member, uuids[index] ?? ''])),
+    toolkits.map((toolkit) => ({ name: textOf(toolkit['name']), importUuid: textOf(toolkit['import_uuid']) })),
+    manifestPath,
+  );
   return {
     document: {
       ok: true,
       applications,
-      toolkits: [...parsed.flatMap((p) => p.toolkits), ...nested.toolkits],
+      toolkits,
       skills: parsed.flatMap((p) => p.skills),
     },
     skipped: [...parsed.flatMap((p) => p.skipped), ...nested.skipped, ...skipped],
@@ -178,8 +186,13 @@ async function readTeamZip(zip: JSZip, manifestPath: string, zipName: string): P
       ...(manifest.floorPolicy === undefined ? {} : { floor_policy: manifest.floorPolicy }),
       ...(leadEntry === undefined ? {} : { lead: uuids[leadIndex], leadName: String(leadEntry['name']) }),
       members: uuids,
+      ...(setup === undefined ? {} : { setup }),
     },
   };
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 
 /** A zip with a team.yaml is a team (issue 3010); without one it is a set of agents (an `.agent.zip` among them). */

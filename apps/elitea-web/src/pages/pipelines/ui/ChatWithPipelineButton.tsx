@@ -132,7 +132,7 @@ export function ChatWithPipelineButton({ projectId, applicationId, name, activeV
         participants: [
           // FIRST, and as a NUMBER: the resolver's author join compares
           // `entity_meta->>'id'` to the acting user id.
-          { entity_name: 'user', entity_meta: { id: Number(input.userId) } },
+          { entity_name: 'user', entity_meta: { id: input.userId } },
           applicationParticipant({
             applicationId: input.applicationId,
             projectId: input.projectId,

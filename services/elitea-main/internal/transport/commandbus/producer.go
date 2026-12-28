@@ -82,8 +82,11 @@ type Producer struct {
 	// codePackages answers an agent execution command's Code package
 	// allowlist (#2969); nil leaves the field absent (open).
 	codePackages CodePackagesResolver
-	rootBudget   RootBudgetResolver
-	refusals     DispatchRefusalRecorder
+	// runOrigin answers an agent execution command's run origin (ADR-0069
+	// decision 14.3); nil leaves the field absent.
+	runOrigin  RunOriginResolver
+	rootBudget RootBudgetResolver
+	refusals   DispatchRefusalRecorder
 }
 
 // RootBudgetResolver answers the monotonic RootBudgetEnvelopeV1 for a root
@@ -144,6 +147,22 @@ type CodePackagesResolver interface {
 // prepares carry its Code package allowlist.
 func (p *Producer) WithCodePackages(resolver CodePackagesResolver) *Producer {
 	p.codePackages = resolver
+	return p
+}
+
+// RunOriginResolver answers the run origin an agent execution command carries
+// (ADR-0069 decision 14.3, #4558; workerrunorigin.Resolver): present only for a
+// run that an inbound webhook started, from Main's stored record of the run.
+// Nil leaves the field absent. An error refuses the command: it is never
+// signed without the origin it should carry, and the dispatch is retried.
+type RunOriginResolver interface {
+	WorkerRunOrigin(ctx context.Context, command *runtimev1.WorkerCommandV1) (*runtimev1.WorkerRunOriginV1, error)
+}
+
+// WithRunOrigin makes every agent execution command this producer prepares
+// carry its run origin.
+func (p *Producer) WithRunOrigin(resolver RunOriginResolver) *Producer {
+	p.runOrigin = resolver
 	return p
 }
 
@@ -326,6 +345,13 @@ func (p *Producer) prepareCommand(ctx context.Context, command *runtimev1.Worker
 			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker content controls: %w", err)
 		}
 		command.ContentControls = controls
+	}
+	if p.runOrigin != nil && command.GetAgentExecution() != nil {
+		origin, err := p.runOrigin.WorkerRunOrigin(ctx, command)
+		if err != nil {
+			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker run origin: %w", err)
+		}
+		command.RunOrigin = origin
 	}
 	if p.codePackages != nil && command.GetAgentExecution() != nil {
 		packages, err := p.codePackages.WorkerCodePackages(ctx, command)

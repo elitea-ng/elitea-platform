@@ -51,7 +51,7 @@ export const MarketplaceUpstreamReview = zod
     mode: zod
       .string()
       .describe("`three_way`, or `two_way` for a fork with no origin version."),
-    listing_id: zod.string(),
+    listing_id: zod.uuid(),
     listing_name: zod.string(),
     base: zod
       .union([MarketplacePlanVersion, zod.null()])

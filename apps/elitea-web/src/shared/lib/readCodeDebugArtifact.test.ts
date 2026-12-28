@@ -11,7 +11,7 @@ import { parseCodeDebugProof } from './codeDebugArtifact';
 import { readCodeDebugArtifact, verifyCodeDebugArtifact } from './readCodeDebugArtifact';
 
 const reference = parseCodeDebugProof(fixture.first_attempt_history.metadata.code_debug_v1)!.artifact!;
-const route = `/api/v2/artifacts/objects/7/code-debug/${reference.name}`;
+const route = `/api/v2/artifacts/objects/00000007-0000-4000-8001-000000000000/code-debug/${reference.name}`;
 
 beforeEach(() => {
   vi.stubGlobal('Blob', NodeBlob);
@@ -29,7 +29,7 @@ it('uses the existing authenticated route and verifies the frozen raw byte fixtu
     expect(request.headers.get('authorization')).toBeNull();
     return new HttpResponse(snapshot, { headers: { 'Content-Type': 'application/json' } });
   }));
-  const result = await readCodeDebugArtifact(reference, '7', new AbortController().signal);
+  const result = await readCodeDebugArtifact(reference, '00000007-0000-4000-8001-000000000000', new AbortController().signal);
   expect(calls).toBe(1);
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error('Expected the verified fixture');
@@ -39,7 +39,7 @@ it('uses the existing authenticated route and verifies the frozen raw byte fixtu
 
 it.each([401, 403])('returns safe authorization guidance for HTTP %s', async status => {
   server.use(http.get(route, () => HttpResponse.json({ error: 'private source and credential diagnostic' }, { status })));
-  expect(await readCodeDebugArtifact(reference, '7', new AbortController().signal)).toEqual({ ok: false, reason: 'authorization' });
+  expect(await readCodeDebugArtifact(reference, '00000007-0000-4000-8001-000000000000', new AbortController().signal)).toEqual({ ok: false, reason: 'authorization' });
 });
 
 it.each([snapshot.slice(1), `${snapshot} `, snapshot.replace('hello', 'HELLO')])('refuses truncated, longer or changed bytes', async content => {
@@ -76,7 +76,7 @@ it('does not deliver a digest result after cancellation', async () => {
 it('does not fetch after cancellation', async () => {
   const controller = new AbortController();
   controller.abort();
-  expect(await readCodeDebugArtifact(reference, '7', controller.signal)).toEqual({ ok: false, reason: 'aborted' });
+  expect(await readCodeDebugArtifact(reference, '00000007-0000-4000-8001-000000000000', controller.signal)).toEqual({ ok: false, reason: 'aborted' });
 });
 
 it('refuses a foreign project before an artifact request', async () => {
@@ -87,7 +87,7 @@ it('refuses a foreign project before an artifact request', async () => {
 
 it('refuses an invalid reference before an artifact request', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch');
-  expect(await readCodeDebugArtifact({ ...reference, byte_length: 3 * 1024 * 1024 + 1 }, '7', new AbortController().signal)).toEqual({ ok: false, reason: 'changed' });
+  expect(await readCodeDebugArtifact({ ...reference, byte_length: 3 * 1024 * 1024 + 1 }, '00000007-0000-4000-8001-000000000000', new AbortController().signal)).toEqual({ ok: false, reason: 'changed' });
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -98,7 +98,7 @@ it('cancels a larger response before hashing or download', async () => {
     cancel,
   })));
   const digest = vi.spyOn(webcrypto.subtle, 'digest');
-  expect(await readCodeDebugArtifact(reference, '7', new AbortController().signal)).toEqual({ ok: false, reason: 'unavailable' });
+  expect(await readCodeDebugArtifact(reference, '00000007-0000-4000-8001-000000000000', new AbortController().signal)).toEqual({ ok: false, reason: 'unavailable' });
   expect(cancel).toHaveBeenCalledTimes(1);
   expect(digest).not.toHaveBeenCalled();
 });

@@ -12,7 +12,7 @@ package admin
 // The permissions are the pair the old screen already used,
 // `configuration.scheduling.schedules.view` and `.edit`, so nobody needs a new
 // grant. Every write passes through the admin audit middleware (the whole
-// `/api/v2/admin/` prefix is audited) and the row records `updated_by`.
+// `/api/v2/console/` prefix is audited) and the row records `updated_by`.
 
 import (
 	"context"
@@ -74,7 +74,7 @@ func platformRoutineView(row routines.Row) platformRoutineJSON {
 	}
 }
 
-// PlatformRoutines serves GET /api/v2/admin/platform_routines/administration.
+// PlatformRoutines serves GET /api/v2/console/platform_routines/console.
 func (h *Handler) PlatformRoutines(w http.ResponseWriter, r *http.Request) {
 	if h.platformRoutines == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
@@ -102,7 +102,7 @@ type platformRoutineUpdate struct {
 	Schedule *string `json:"schedule"`
 }
 
-// UpdatePlatformRoutine serves PUT /api/v2/admin/platform_routines/administration/{id}.
+// UpdatePlatformRoutine serves PUT /api/v2/console/platform_routines/console/{id}.
 func (h *Handler) UpdatePlatformRoutine(w http.ResponseWriter, r *http.Request) {
 	if h.platformRoutines == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{

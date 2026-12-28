@@ -70,7 +70,7 @@ func TestWorkspaceEgressProxyModeCarriesATokenTheProxyVerifies(t *testing.T) {
 	require.NoError(t, err)
 	claims := verified.Claims
 	require.Equal(t, "execution-1", claims.ExecutionID)
-	require.Equal(t, objectids.ProjectID(42), claims.ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), claims.ProjectID)
 	// The allowlist is the normalised, de-duplicated, sorted policy list.
 	require.Equal(t, []string{"github.com", "pypi.org"}, claims.Allowlist)
 	// ttl = the turn's wall time plus the grace for hydration.

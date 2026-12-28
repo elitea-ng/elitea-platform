@@ -58,9 +58,9 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 	t.Run("projection allows second child thread when job already suspended", func(t *testing.T) {
 		t.Parallel()
 		frame := testNodeEventFrame()
-		frame.ResourceProjectID = "7"
-		frame.ProjectionProjectID = "7"
-		frame.TenantID = "7"
+		frame.ResourceProjectID = objectids.ProjectIDFromTestNumber(7).String()
+		frame.ProjectionProjectID = objectids.ProjectIDFromTestNumber(7).String()
+		frame.TenantID = objectids.ProjectIDFromTestNumber(7).String()
 		frame.BrowserData, _ = json.Marshal(map[string]any{
 			"type":                 "agent_node_recovery_required",
 			"stream_id":            "stream-1",
@@ -76,7 +76,7 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 					{values: []any{"claim-node-1"}},
 					{values: []any{int64(0), "", []byte{}, []byte{}, int64(0), int64(0), int64(0), int64(0)}},
 					{values: []any{int64(17), "claim-node-1", "SUSPENDED", executiondomain.AgentApplicationCapability, false, false}},
-					{values: []any{int64(41)}},
+					{values: []any{objectids.MessageIDFromTestNumber(41)}},
 				},
 				execTags: []pgconn.CommandTag{
 					pgconn.NewCommandTag("INSERT 0 1"),
@@ -186,7 +186,7 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 		rows := append(
 			recoveryClaimRows(),
 			scriptedRow{values: []any{receiptA.ActivationID, receiptA.JournalRevision}},
-			scriptedRow{values: []any{rawA, digestA, "AUTHORIZED", actionBytes, "11", "", uint64(0), []byte(nil)}},
+			scriptedRow{values: []any{rawA, digestA, "AUTHORIZED", actionBytes, "00000000-0000-0000-0000-000000000011", "", uint64(0), []byte(nil)}},
 		)
 		e := &scriptedExecutor{
 			rowResults: rows,
@@ -234,7 +234,7 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 			rows := append(
 				recoveryClaimRows(),
 				scriptedRow{values: []any{receiptA.ActivationID, receiptA.JournalRevision}},
-				scriptedRow{values: []any{rawA, digestA, "RESUMED", actionBytes, "11", "prior-claim", uint64(4), savedAck}},
+				scriptedRow{values: []any{rawA, digestA, "RESUMED", actionBytes, "00000000-0000-0000-0000-000000000011", "prior-claim", uint64(4), savedAck}},
 				scriptedRow{values: []any{siblingPending}},
 			)
 			e := &scriptedExecutor{rowResults: rows}
@@ -263,13 +263,13 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 
 	for _, tc := range []struct {
 		name      string
-		actorID   int64
+		actorID   objectids.UserID
 		projectID int64
 		permDeny  bool
 	}{
-		{name: "foreign actor in same project", actorID: 99, projectID: 7},
-		{name: "foreign project", actorID: 11, projectID: 88},
-		{name: "revoked permission", actorID: 11, projectID: 7, permDeny: true},
+		{name: "foreign actor in same project", actorID: objectids.UserIDFromTestNumber(99), projectID: 7},
+		{name: "foreign project", actorID: objectids.UserIDFromTestNumber(11), projectID: 88},
+		{name: "revoked permission", actorID: objectids.UserIDFromTestNumber(11), projectID: 7, permDeny: true},
 	} {
 		tc := tc
 		t.Run("read/"+tc.name, func(t *testing.T) {
@@ -287,7 +287,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 				},
 			}
 			sel := app.Selector{
-				ProjectID:         objectids.ProjectID(tc.projectID),
+				ProjectID:         objectids.ProjectIDFromTestNumber(uint64(tc.projectID)),
 				ActorUserID:       tc.actorID,
 				ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				GraphThread:       childThread,
@@ -328,7 +328,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 			}
 			sub := app.Submission{
 				Selector: app.Selector{
-					ProjectID:         objectids.ProjectID(tc.projectID),
+					ProjectID:         objectids.ProjectIDFromTestNumber(uint64(tc.projectID)),
 					ActorUserID:       tc.actorID,
 					ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				},
@@ -424,7 +424,7 @@ func TestNodeRecoveryConcurrentSiblingCodeVerifyResultAndDeterministicOrdering(t
 		rows := append(
 			recoveryClaimRows(),
 			scriptedRow{values: []any{r.ActivationID, r.JournalRevision}},
-			scriptedRow{values: []any{raw, digest[:], action, "11", "RESUMED"}},
+			scriptedRow{values: []any{raw, digest[:], action, "00000000-0000-0000-0000-000000000011", "RESUMED"}},
 			scriptedRow{values: []any{true}}, // sibling thread still SUSPENDED
 		)
 		e := &scriptedExecutor{rowResults: rows}
@@ -439,8 +439,8 @@ func TestNodeRecoveryConcurrentSiblingCodeVerifyResultAndDeterministicOrdering(t
 		lockSQL := e.rowCalls[2].sql
 		if !strings.Contains(lockSQL, "JOIN LATERAL") ||
 			!strings.Contains(lockSQL, "graph_thread=target.graph_thread") ||
-			!strings.Contains(lockSQL, "(action.action_json->'owner_proof'->'result_ref'->>'content_id'=$3 AND action.action_json->'owner_proof'->'result_ref'->>'immutable_version'=$4)") ||
-			!strings.Contains(lockSQL, "(action.action_json->'owner_proof'->'owner_receipt_ref'->>'content_id'=$3 AND action.action_json->'owner_proof'->'owner_receipt_ref'->>'immutable_version'=$4)") ||
+			!strings.Contains(lockSQL, "(convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'result_ref'->>'content_id'=$3 AND convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'result_ref'->>'immutable_version'=$4)") ||
+			!strings.Contains(lockSQL, "(convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'owner_receipt_ref'->>'content_id'=$3 AND convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'owner_receipt_ref'->>'immutable_version'=$4)") ||
 			!strings.Contains(lockSQL, "ORDER BY created_at DESC,journal_revision DESC,activation_id DESC LIMIT 1 FOR UPDATE") {
 			t.Fatalf("ReadNodeRecoveryResult did not lock per-thread by paired result proof: %s", lockSQL)
 		}

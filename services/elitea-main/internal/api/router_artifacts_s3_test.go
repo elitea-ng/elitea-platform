@@ -52,11 +52,11 @@ func TestS3ListingRefusesAnotherProjectsBucket(t *testing.T) {
 	// legacyrbac resolver does: its projectPermissions query keys on
 	// (project_id, user_id) in auth_core__project_user_role, so a user with
 	// no role assignment in the named project resolves to zero permissions.
-	resolver := fakePermissionResolver{granted: []string{artifactPermissionView}, forProject: "7"}
+	resolver := fakePermissionResolver{granted: []string{artifactPermissionView}, forProject: "00000000-0000-0000-0000-000000000007"}
 	router := newS3ListingRouter(resolver)
 
 	t.Run("own project is allowed", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=7&list-type=2", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000007&list-type=2", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -65,7 +65,7 @@ func TestS3ListingRefusesAnotherProjectsBucket(t *testing.T) {
 	})
 
 	t.Run("another project is refused", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=8&list-type=2", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000008&list-type=2", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden {
@@ -86,15 +86,15 @@ func TestS3ListingRejectsMalformedProjectID(t *testing.T) {
 	router := newS3ListingRouter(fakePermissionResolver{granted: []string{artifactPermissionView}})
 
 	for _, query := range []string{
-		"",                       // absent entirely
-		"?project_id=",           // present but empty
-		"?project_id=0",          // not positive
-		"?project_id=-1",         // negative
-		"?project_id=1.5",        // not an integer
-		"?project_id=+1",         // non-canonical
-		"?project_id=01",         // non-canonical leading zero
-		"?project_id=1%20OR%201", // injection-shaped
-		"?project_id=abc",        // not a number
+		"",             // absent entirely
+		"?project_id=", // present but empty
+		"?project_id=00000000-0000-0000-0000-000000000000", // not positive
+		"?project_id=-1",  // negative
+		"?project_id=1.5", // not an integer
+		"?project_id=+1",  // non-canonical
+		"?project_id=0000000A-0000-4000-8000-00000000000A", // upper-case GUID
+		"?project_id=1%20OR%201",                           // injection-shaped
+		"?project_id=abc",                                  // not a number
 	} {
 		t.Run("project_id="+query, func(t *testing.T) {
 			req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports"+query, nil))
@@ -116,11 +116,11 @@ func TestS3ListingRejectsMalformedProjectID(t *testing.T) {
 // (which finds no {projectID} param and gates nothing), this would be a 200
 // carrying the other tenant's object.
 func TestS3DownloadRefusesAnotherProjectsObject(t *testing.T) {
-	resolver := fakePermissionResolver{granted: []string{artifactPermissionView}, forProject: "7"}
+	resolver := fakePermissionResolver{granted: []string{artifactPermissionView}, forProject: "00000000-0000-0000-0000-000000000007"}
 	router := newS3ListingRouter(resolver)
 
 	t.Run("own project is allowed", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=7", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000007", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -129,7 +129,7 @@ func TestS3DownloadRefusesAnotherProjectsObject(t *testing.T) {
 	})
 
 	t.Run("another project is refused", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=8", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000008", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden {
@@ -147,11 +147,11 @@ func TestS3DownloadRejectsMalformedProjectID(t *testing.T) {
 	router := newS3ListingRouter(fakePermissionResolver{granted: []string{artifactPermissionView}})
 
 	for _, query := range []string{
-		"",              // absent entirely
-		"?project_id=",  // present but empty
-		"?project_id=0", // not positive
+		"",             // absent entirely
+		"?project_id=", // present but empty
+		"?project_id=00000000-0000-0000-0000-000000000000", // not positive
 		"?project_id=-1",
-		"?project_id=01",
+		"?project_id=0000000A-0000-4000-8000-00000000000A",
 		"?project_id=abc",
 	} {
 		t.Run("project_id="+query, func(t *testing.T) {
@@ -174,7 +174,7 @@ func TestS3DownloadIsMountedAtRootNotUnderAPIV2(t *testing.T) {
 	router := newS3ListingRouter(fakePermissionResolver{granted: []string{artifactPermissionView}})
 
 	t.Run("root path serves a nested key", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -183,7 +183,7 @@ func TestS3DownloadIsMountedAtRootNotUnderAPIV2(t *testing.T) {
 	})
 
 	t.Run("api/v2 path does not serve it", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/s3/reports/file.txt?project_id=1", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/s3/reports/file.txt?project_id=00000000-0000-0000-0000-000000000001", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code == http.StatusOK {
@@ -204,7 +204,7 @@ func TestS3ListingIsMountedAtRootNotUnderAPIV2(t *testing.T) {
 	router := newS3ListingRouter(fakePermissionResolver{granted: []string{artifactPermissionView}})
 
 	t.Run("root path serves the listing", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=1", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -222,7 +222,7 @@ func TestS3ListingIsMountedAtRootNotUnderAPIV2(t *testing.T) {
 	})
 
 	t.Run("api/v2 path does not serve it", func(t *testing.T) {
-		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/s3/reports?project_id=1", nil))
+		req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code == http.StatusOK {
@@ -284,12 +284,12 @@ func TestS3WriteVerbsRefuseAnotherProjectsBucket(t *testing.T) {
 		t.Run(verb.name, func(t *testing.T) {
 			router := newS3ListingRouter(fakePermissionResolver{
 				granted:    allArtifactPermissions,
-				forProject: "7",
+				forProject: "00000000-0000-0000-0000-000000000007",
 			})
 
 			t.Run("own project is allowed", func(t *testing.T) {
 				rec := httptest.NewRecorder()
-				router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=7", verb.body))
+				router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000007", verb.body))
 				if rec.Code != verb.wantStatus {
 					t.Fatalf("status = %d, want %d for the caller's own project; body=%s", rec.Code, verb.wantStatus, rec.Body.String())
 				}
@@ -297,7 +297,7 @@ func TestS3WriteVerbsRefuseAnotherProjectsBucket(t *testing.T) {
 
 			t.Run("another project is refused", func(t *testing.T) {
 				rec := httptest.NewRecorder()
-				router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=8", verb.body))
+				router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000008", verb.body))
 				if rec.Code != http.StatusForbidden {
 					t.Fatalf("status = %d, want 403 — the query parameter must not be trusted as an authorization claim; body=%s",
 						rec.Code, rec.Body.String())
@@ -317,11 +317,11 @@ func TestS3WriteVerbsRejectMalformedProjectID(t *testing.T) {
 
 	for _, verb := range s3WriteVerbs {
 		for _, query := range []string{
-			"",              // absent entirely
-			"?project_id=",  // present but empty
-			"?project_id=0", // not positive
+			"",             // absent entirely
+			"?project_id=", // present but empty
+			"?project_id=00000000-0000-0000-0000-000000000000", // not positive
 			"?project_id=-1",
-			"?project_id=01", // non-canonical leading zero
+			"?project_id=0000000A-0000-4000-8000-00000000000A", // upper-case GUID
 			"?project_id=abc",
 		} {
 			t.Run(verb.name+" project_id="+query, func(t *testing.T) {
@@ -346,7 +346,7 @@ func TestS3WriteVerbsRejectMalformedProjectID(t *testing.T) {
 // overwrite and delete them. The delete/create rows are the other half: they
 // forbid the two write tiers from standing in for each other.
 func TestS3WriteVerbsRequireTheirOwnPermissionTier(t *testing.T) {
-	const target = "/artifacts/s3/reports/folder/sub/file.txt?project_id=1"
+	const target = "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001"
 
 	for _, verb := range s3WriteVerbs {
 		for _, granted := range allArtifactPermissions {
@@ -379,14 +379,14 @@ func TestS3WriteVerbsAreMountedAtRootNotUnderAPIV2(t *testing.T) {
 	for _, verb := range s3WriteVerbs {
 		t.Run(verb.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", verb.body))
+			router.ServeHTTP(rec, newS3WriteRequest(verb.method, "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", verb.body))
 			if rec.Code != verb.wantStatus {
 				t.Fatalf("root path: status = %d, want %d at the path the SDK actually requests; body=%s",
 					rec.Code, verb.wantStatus, rec.Body.String())
 			}
 
 			underAPIV2 := httptest.NewRecorder()
-			router.ServeHTTP(underAPIV2, newS3WriteRequest(verb.method, "/api/v2/artifacts/s3/reports/file.txt?project_id=1", verb.body))
+			router.ServeHTTP(underAPIV2, newS3WriteRequest(verb.method, "/api/v2/artifacts/s3/reports/file.txt?project_id=00000000-0000-0000-0000-000000000001", verb.body))
 			if underAPIV2.Code == verb.wantStatus {
 				t.Fatalf("the verb answered under /api/v2, where the SDK never looks; body=%s", underAPIV2.Body.String())
 			}

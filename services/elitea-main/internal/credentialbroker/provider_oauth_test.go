@@ -55,7 +55,7 @@ func TestProviderOAuthUseRoutesToTheTokenSource(t *testing.T) {
 		t.Fatalf("envelope kind=%s not_after=%s keys=%d", result.Envelope.Kind, result.Envelope.NotAfter, len(result.Envelope.Material))
 	}
 	want := provideroauth.GrantKey{
-		TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Provider: "jira", TargetBindingID: tTargetA, SubjectUserID: tUser, AgentBindingID: tBinding,
+		TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), Provider: "jira", TargetBindingID: tTargetA, SubjectUserID: tUser, AgentBindingID: tBinding,
 	}
 	if len(tokens.keys) != 1 || tokens.keys[0] != want {
 		t.Fatalf("token source keys = %+v, want %+v", tokens.keys, want)

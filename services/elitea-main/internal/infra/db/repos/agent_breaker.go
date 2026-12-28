@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -142,7 +143,7 @@ WITH fresh AS MATERIALIZED (
       AND j.settled_at <= now() - make_interval(secs => $2::double precision)
       AND j.state IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
       AND a.application_id IS NOT NULL
-      AND j.resource_project_id > 0
+      AND j.resource_project_id <> '00000000-0000-0000-0000-000000000000'::uuid
       AND NOT EXISTS (
           SELECT 1 FROM elitea_runtime.agent_breaker_runs AS seen
           WHERE seen.execution_id = j.execution_id AND seen.generation = j.generation)
@@ -240,7 +241,7 @@ WITH calls AS (
     WHERE l.occurred_at > now() - interval '1 hour' AND l.execution_id IS NOT NULL
 ),
 runs AS (
-    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id::bigint AS project_id,
+    SELECT DISTINCT ON (c.execution_id) c.execution_id, j.resource_project_id AS project_id,
            a.application_id, last.resumed_at
     FROM (SELECT DISTINCT execution_id FROM calls) AS c
     JOIN elitea_runtime.agent_execution_jobs AS a ON a.execution_id = c.execution_id
@@ -336,7 +337,7 @@ func (b *AgentBreaker) ObserveWindow(ctx context.Context, key breaker.AgentKey, 
 
 func (b *AgentBreaker) observe(ctx context.Context, key breaker.AgentKey, window int, ignoreSuspension bool) (breaker.Observation, error) {
 	observation := breaker.Observation{Key: key, Tier: agentlifecycle.TierLow, Outcomes: []string{}}
-	agentRefText := strconv.FormatInt(key.ApplicationID.Int64(), 10)
+	agentRefText := key.ApplicationID.String()
 	var (
 		active    *bool
 		resumedAt *time.Time
@@ -454,18 +455,18 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	created, err := b.suspensions.CreateSuspensionTx(ctx, tx, safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: trip.Key.ProjectID, ApplicationID: trip.Key.ApplicationID},
-		Reason: trip.Reason(), ActorID: 0, Source: safety.SourceBreaker,
+		Reason: trip.Reason(), ActorID: objectids.UserID{}, Source: safety.SourceBreaker,
 		ResumeRequires: trip.ResumeRequires, Detail: trip.Detail(),
 	})
 	if err != nil {
 		return safety.Suspension{}, err
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentBreaker, TenantProjectID: trip.Key.ProjectID, Action: ActionBreakerTripped,
+		Type: securityaudit.TypeAgentBreaker, Action: ActionBreakerTripped,
 		Reasons: trip.AuditReasons(created.ID), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
+		ResourceType: "agent", ResourceID: trip.Key.ApplicationID.String(),
 		ExecutionID: trip.ExecutionID,
-	}
+	}.InProject(uuid.UUID(trip.Key.ProjectID))
 	if name, ok := trip.Detail()["tool_name"].(string); ok {
 		event.ToolName = name
 	}
@@ -486,15 +487,15 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 // project. The uuid names the suspension and the person, so a retried pass
 // never repeats one.
 func (b *AgentBreaker) NotifyTrip(ctx context.Context, trip breaker.Trip, suspension safety.Suspension) (int, error) {
-	recipients := map[int64]bool{}
-	var order []int64
-	add := func(id int64) {
-		if id > 0 && !recipients[id] {
+	recipients := map[objectids.UserID]bool{}
+	var order []objectids.UserID
+	add := func(id objectids.UserID) {
+		if id.Valid() && !recipients[id] {
 			recipients[id] = true
 			order = append(order, id)
 		}
 	}
-	var business, technical *int64
+	var business, technical *objectids.UserID
 	err := b.pool.QueryRow(ctx, `
 SELECT business_owner_id, technical_owner_id FROM elitea_lifecycle.agent_registry
 WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.Key.ApplicationID).Scan(&business, &technical)
@@ -508,10 +509,14 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		add(*technical)
 	}
 	name := ""
-	if schema, err := tenantSchema(strconv.FormatInt(trip.Key.ProjectID.Int64(), 10)); err == nil {
-		var owner *int64
+	if schema, err := tenantSchema(trip.Key.ProjectID.String()); err == nil {
+		var owner *objectids.UserID
 		var appName *string
-		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint, name FROM %s.applications WHERE id = $1`, schema),
+		// owner_id of an agent names its project, not a person: the author is the
+		// author of its first version.
+		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT (SELECT v.author_id FROM %[1]s.application_versions v WHERE v.application_id = a.id ORDER BY v.created_at, v.id LIMIT 1), a.name
+FROM %[1]s.applications a WHERE a.id = $1`, schema),
 			trip.Key.ApplicationID).Scan(&owner, &appName); err == nil {
 			if len(order) == 0 && owner != nil {
 				add(*owner)
@@ -527,7 +532,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		}
 	}
 	if name == "" {
-		name = "#" + strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10)
+		name = "#" + trip.Key.ApplicationID.String()
 	}
 	message := fmt.Sprintf("The circuit breaker stopped agent %q. %s Who can resume it: %s.",
 		name, trip.Reason(), resumeWords(trip.ResumeRequires))
@@ -538,7 +543,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 			"message": message, "project_id": trip.Key.ProjectID, "application_id": trip.Key.ApplicationID,
 			"suspension_id": suspension.ID, "rule": string(trip.Rule),
 		}
-		key := fmt.Sprintf("breaker-%d-%d", suspension.ID, recipient)
+		key := fmt.Sprintf("breaker-%s-%s", suspension.ID, recipient)
 		if err := insertReviewNotification(ctx, b.pool, key, trip.Key.ProjectID, recipient, BreakerNotificationEventType, meta); err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -563,20 +568,20 @@ func resumeWords(requires safety.ResumeRequirement) string {
 // projectAdminIDs reads the project's admins, by the role rule chat
 // authority applies (conversation_activity.go). An absent role projection
 // has no admins.
-func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]int64, error) {
+func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]objectids.UserID, error) {
 	var present bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil || !present {
 		return nil, err
 	}
-	rows, err := pool.Query(ctx, `SELECT DISTINCT assignment.user_id::bigint
+	rows, err := pool.Query(ctx, `SELECT DISTINCT assignment.user_id
 		FROM public.auth_core__project_user_role assignment
 		JOIN public.auth_core__project_role role ON role.id = assignment.role_id AND role.project_id = assignment.project_id
 		WHERE assignment.project_id = $1 AND lower(role.name) IN ('admin', 'super_admin')`, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 }
 
 // Prune implements breaker.Store.
@@ -661,7 +666,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, COALESCE(s.detail->>'rule', '') AS rule
+    SELECT s.id, s.seq, s.project_id, s.scope_key::uuid AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'
@@ -683,7 +688,7 @@ marked AS (
             AND e.event_type = 'execution.failed'
             AND ` + platformRefusalHeldSQL + `)
 )
-SELECT id, project_id, application_id, rule FROM held ORDER BY id`
+SELECT id, project_id, application_id, rule FROM held ORDER BY seq`
 
 // RecoverableTrips implements breaker.Store.
 func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgent, error) {
@@ -712,8 +717,8 @@ func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgen
 
 // Resume implements breaker.Store: the system (actor 0) lifts a breaker
 // suspension.
-func (b *AgentBreaker) Resume(ctx context.Context, suspensionID int64, reason string) error {
-	_, err := b.suspensions.ResumeSuspension(ctx, safety.ResumeRecord{ID: suspensionID, ResumedBy: 0, Reason: reason})
+func (b *AgentBreaker) Resume(ctx context.Context, suspensionID objectids.ObjectID, reason string) error {
+	_, err := b.suspensions.ResumeSuspension(ctx, safety.ResumeRecord{ID: suspensionID, ResumedBy: objectids.UserID{}, Reason: reason})
 	if errors.Is(err, safety.ErrNotActive) {
 		return nil // an administrator resumed it first
 	}

@@ -2,7 +2,7 @@ package eliteacore_test
 
 // The project_membership events of the central member routes (ADR-0059 R1.5
 // follow-up, issue 2994): an invite, a role change and a removal through
-// /admin/users/administration/{projectID} each append one chained event per
+// /console/users/console/{projectID} each append one chained event per
 // membership they change, in the write's transaction, with the facts R1.6
 // rates it by. The project-gated `{mode}` routes append none, and a failed
 // append fails the write.
@@ -14,14 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -81,9 +80,9 @@ WHERE event_type = $1 ORDER BY seq`, string(securityaudit.TypeAdminAccessChanged
 	return events
 }
 
-func accountID(t *testing.T, pool *pgxpool.Pool, email string) int {
+func accountID(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&id); err != nil {
 		t.Fatalf("read the id of %s: %v", email, err)
@@ -95,12 +94,12 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 	const invited = "e2e-central-invited@autotest.local"
 	const member = "e2e-member@autotest.local"
 
 	// The project-gated route is a member's own administration: no event.
-	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"emails": []string{"e2e-default-route@autotest.local"}, "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("default-mode invite = %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -118,8 +117,8 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("events after the invite = %+v, want one", events)
 	}
-	if e := events[0]; e.Action != "admin.access.project_membership" || e.Partition != strconv.Itoa(usersWriteProjectID) ||
-		e.Subject != fmt.Sprintf("user/%d", invitedID) || len(e.Before) != 0 || strings.Join(e.After, ",") != "editor" ||
+	if e := events[0]; e.Action != "admin.access.project_membership" || e.Partition != usersWriteProjectID.String() ||
+		e.Subject != fmt.Sprintf("user/%s", invitedID) || len(e.Before) != 0 || strings.Join(e.After, ",") != "editor" ||
 		!e.ActorIsMember || e.AdminRole || e.Bulk {
 		t.Fatalf("invite event = %+v", e)
 	}
@@ -127,19 +126,19 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	// Role change: one event, the old set before, the new after.
 	memberID := accountID(t, pool, member)
 	if recorder := usersWriteDo(t, router, http.MethodPut, central,
-		map[string]any{"userId": strconv.Itoa(memberID), "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
+		map[string]any{"userId": memberID.String(), "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("central role change = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	// The same roles again change nothing and append nothing.
 	if recorder := usersWriteDo(t, router, http.MethodPut, central,
-		map[string]any{"userId": strconv.Itoa(memberID), "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
+		map[string]any{"userId": memberID.String(), "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("central unchanged role change = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	events = membershipEvents(t, pool)
 	if len(events) != 2 {
 		t.Fatalf("events after the role change = %+v, want two", events)
 	}
-	if e := events[1]; e.Subject != fmt.Sprintf("user/%d", memberID) || strings.Join(e.Before, ",") != "editor" ||
+	if e := events[1]; e.Subject != fmt.Sprintf("user/%s", memberID) || strings.Join(e.Before, ",") != "editor" ||
 		strings.Join(e.After, ",") != "viewer" || e.Bulk {
 		t.Fatalf("role change event = %+v", e)
 	}
@@ -147,7 +146,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	// Removal of two members in one request: one event each, after empty,
 	// bulk.
 	if recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("%s?id[]=%d,%d", central, memberID, invitedID), nil); recorder.Code != http.StatusOK {
+		fmt.Sprintf("%s?id[]=%s,%s", central, memberID, invitedID), nil); recorder.Code != http.StatusOK {
 		t.Fatalf("central removal = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	events = membershipEvents(t, pool)
@@ -160,7 +159,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 		}
 	}
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromInt64(int64(usersWriteProjectID)), 1)
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, usersWriteProjectID.String(), 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 4 {
 		t.Fatalf("verify = %+v, %v", report, err)
 	}
@@ -172,7 +171,7 @@ func TestAFailedAppendFailsTheCentralMemberWrite(t *testing.T) {
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{}),
 		eliteacore.WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 	const member = "e2e-member@autotest.local"
 	memberID := accountID(t, pool, member)
 
@@ -181,11 +180,11 @@ func TestAFailedAppendFailsTheCentralMemberWrite(t *testing.T) {
 		t.Fatalf("an invite answered 200 with a failed append: %s", recorder.Body.String())
 	}
 	if recorder := usersWriteDo(t, router, http.MethodPut, central,
-		map[string]any{"userId": strconv.Itoa(memberID), "roles": []string{"viewer"}}); recorder.Code != http.StatusInternalServerError {
+		map[string]any{"userId": memberID.String(), "roles": []string{"viewer"}}); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("a role change with a failed append = %d, want 500", recorder.Code)
 	}
 	if recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("%s?id[]=%d", central, memberID), nil); recorder.Code != http.StatusInternalServerError {
+		fmt.Sprintf("%s?id[]=%s", central, memberID), nil); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("a removal with a failed append = %d, want 500", recorder.Code)
 	}
 	roles, found := memberRoles(readMembers(t, router), member)

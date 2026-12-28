@@ -99,7 +99,7 @@ delta_kernel = { version = "~0.32.0", optional = true, default-features = false,
 delta_kernel_default_engine = { version = "~0.32.0", optional = true, default-features = false, features = ["arrow", "rustls"] }
 # The Figma family applies a caller-supplied output `regexp` the way the SDK's
 # Python `re` does, lookaround included (its documented example uses one).
-fancy-regex = "0.21.0"
+fancy-regex = "0.22.0"
 futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 hmac = "0.13.0"
 # The confluence family renders Confluence's page HTML as Markdown, as the
@@ -143,7 +143,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 # `canonical`).
 serde_json = { version = "1.0.154", features = ["raw_value"] }
 serde_yaml_ng = "0.10.0"
-sqlx = { version = "0.9.0", optional = true, default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
+sqlx = { version = "0.9.1", optional = true, default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
@@ -168,6 +168,8 @@ zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 # cannot change the number. It replaces the allocator in this crate's test
 # binary only.
 allocation-counter = "0.8.1"
+# Readable GUIDs in the tests (`from_test_number`).
+elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 elitea-connectors = { path = "../connectors", default-features = false, features = ["providers", "reqwest-012", "test-support"] }
 # The fake internal tool service the internal MCP toolset is tested against.
 elitea-platform-rpc = { path = "../platform-rpc", features = ["testing"] }

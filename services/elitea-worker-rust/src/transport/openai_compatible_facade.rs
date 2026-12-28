@@ -51,6 +51,7 @@ use zeroize::Zeroizing;
 use super::runtime_context::ClaimScopedEliteaContext;
 use crate::agents::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 use crate::agents::session::{BoundOrdinaryAgentModel, DurableModelCompletion};
+use elitea_object_ids::ProjectId;
 
 const MODEL_ROUTE: &str = elitea_llm_wire::route::CHAT_COMPLETIONS_ROUTE;
 const MAX_ORIGIN_BYTES: usize = 2_048;
@@ -441,6 +442,13 @@ impl ModelGatewayClient {
         self.platform.clone()
     }
 
+    /// A test client that reaches a fake platform listener.
+    #[cfg(test)]
+    pub(crate) fn with_platform_channel_for_test(mut self, channel: Channel) -> Self {
+        self.platform = Some(channel);
+        self
+    }
+
     /// Consume one ephemeral claim credential into one single-use ADK model.
     ///
     /// `model_owner_project_id` proves the frozen selection names an admitted
@@ -450,7 +458,7 @@ impl ModelGatewayClient {
     pub(crate) fn bind_ordinary(
         &self,
         context: &ClaimScopedEliteaContext,
-        model_owner_project_id: u32,
+        model_owner_project_id: ProjectId,
         invocation: ModelFacadeInvocation,
     ) -> Result<BoundOpenAiCompatibleFacade, ModelFacadeError> {
         validate_invocation(&invocation)?;
@@ -460,8 +468,8 @@ impl ModelGatewayClient {
         // by DROPPING any other id (the call would lose its attribution):
         // refused here so a runtime that mints one is visible (#1156).
         let execution_id = context.execution_id().to_owned();
-        if model_owner_project_id == 0
-            || billing_project_id == 0
+        if !model_owner_project_id.is_valid()
+            || !billing_project_id.is_valid()
             || token.is_empty()
             || !valid_execution_id(&execution_id)
         {
@@ -637,7 +645,7 @@ struct EliteaOpenAiCompatibleModel {
     transport: Arc<dyn ModelGatewayTransport>,
     config: ModelGatewayConfig,
     invocation: ModelFacadeInvocation,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: Zeroizing<String>,
     /// The execution this claim was redeemed for (issue 875), sent to the
     /// gateway as `X-Elitea-Execution-Id` for per-execution cost attribution.
@@ -694,7 +702,7 @@ impl Llm for EliteaOpenAiCompatibleModel {
             "agent.model.request",
             model_adapter = "openai_compatible",
             model_name = %self.invocation.model_name,
-            billing_project_id = self.billing_project_id,
+            billing_project_id = %self.billing_project_id,
             turn,
             tool_count = request.tools.len(),
             streaming = stream,
@@ -1665,7 +1673,7 @@ fn invalid_llm_request() -> AdkError {
 fn build_http_request(
     route: &str,
     body: Bytes,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: &str,
     execution_id: &str,
 ) -> Result<Request<Body>, AdkError> {

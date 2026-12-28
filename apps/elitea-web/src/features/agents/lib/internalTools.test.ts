@@ -233,8 +233,8 @@ describe('useAvailableInternalTools', () => {
     vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
     const capabilities = vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
 
-    renderHookWithProviders(() => useAvailableInternalTools({ projectId: 42 }));
-    expect(capabilities).toHaveBeenLastCalledWith(42);
+    renderHookWithProviders(() => useAvailableInternalTools({ projectId: '00000042-0000-4000-8001-000000000000' }));
+    expect(capabilities).toHaveBeenLastCalledWith('00000042-0000-4000-8001-000000000000');
     renderHookWithProviders(() => useAvailableInternalTools());
     expect(capabilities).toHaveBeenLastCalledWith(undefined);
     vi.restoreAllMocks();

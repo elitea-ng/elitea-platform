@@ -43,11 +43,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -85,6 +86,19 @@ func WithToolkitCleanupJournal(journal ToolkitCleanupJournal) Option {
 // row that does not exist is not an error and journals nothing; any database
 // error (the delete's or the journal's) rolls both back.
 func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID string, journal ToolkitCleanupJournal) error {
+	return r.deleteToolkitRowFirst(ctx, projectID, toolkitID, journal, nil)
+}
+
+// DeleteToolkitPurging is DeleteToolkitRowFirst plus the purge of the hidden
+// vault secrets the row referenced (#4102): row first, then the journal, then
+// the vault, in the one transaction. A secret that anything else still
+// references stays (secret_purge.go); a failure of the purge rolls the delete
+// back. journal may be nil.
+func (r *pgRepo) DeleteToolkitPurging(ctx context.Context, projectID, toolkitID string, journal ToolkitCleanupJournal, purger configurationapp.HiddenSecretPurger) error {
+	return r.deleteToolkitRowFirst(ctx, projectID, toolkitID, journal, purger)
+}
+
+func (r *pgRepo) deleteToolkitRowFirst(ctx context.Context, projectID, toolkitID string, journal ToolkitCleanupJournal, purger configurationapp.HiddenSecretPurger) error {
 	schema, err := tenantschema.Quote(projectID)
 	if err != nil {
 		return err
@@ -96,9 +110,10 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
 	var toolkitType string
+	var settings []byte
 	switch err := tx.QueryRow(ctx,
-		fmt.Sprintf(`DELETE FROM %s.elitea_tools WHERE id = $1 RETURNING type`, schema), toolkitID,
-	).Scan(&toolkitType); {
+		fmt.Sprintf(`DELETE FROM %s.elitea_tools WHERE id = $1 RETURNING type, COALESCE(settings::text, '{}')`, schema), toolkitID,
+	).Scan(&toolkitType, &settings); {
 	case errors.Is(err, pgx.ErrNoRows):
 		// Nothing to delete and nothing to journal; the empty transaction ends
 		// with the rollback above.
@@ -106,19 +121,19 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 	case err != nil:
 		return err
 	}
-	project, projectErr := strconv.ParseInt(projectID, 10, 64)
-	toolkit, toolkitErr := strconv.ParseInt(toolkitID, 10, 64)
-	if projectErr != nil || toolkitErr != nil {
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	toolkit, toolkitOK := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !projectOK || !toolkitOK {
 		// The tenant schema name and the DELETE already accepted both as
-		// integers; this cannot happen, and a journal or a registry keyed by
+		// GUIDs; this cannot happen, and a journal or a registry keyed by
 		// them must not be guessed.
-		return fmt.Errorf("toolkit %q of project %q: ids are not integers", toolkitID, projectID)
+		return fmt.Errorf("toolkit %q of project %q: ids are not GUIDs", toolkitID, projectID)
 	}
-	if err := tombstoneToolkitIndexes(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
+	if err := tombstoneToolkitIndexes(ctx, tx, project, toolkit); err != nil {
 		return err
 	}
 	if journal != nil {
-		if _, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit), toolkitType); err != nil {
+		if _, err := journal.Enqueue(ctx, tx, project, toolkit, toolkitType); err != nil {
 			return err
 		}
 		// A memory toolkit's memories are in the vector store, stamped with
@@ -126,9 +141,14 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		// records them, so a rename or a changed namespace setting orphans
 		// nothing.
 		if memory, ok := journal.(MemoryCleanupJournal); ok && toolkitType == "memory" {
-			if _, err := memory.EnqueueMemory(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
+			if _, err := memory.EnqueueMemory(ctx, tx, project, toolkit); err != nil {
 				return err
 			}
+		}
+	}
+	if purger != nil {
+		if err := configurationapp.PurgeUnreferencedHiddenSecrets(ctx, tx, purger, schema, project, hiddenReferencesIn(settings)); err != nil {
+			return fmt.Errorf("purge the toolkit's hidden secrets: %w", err)
 		}
 	}
 	return tx.Commit(ctx)

@@ -53,8 +53,8 @@ export const agentTeamMembersMax = 16;
 
 export const AgentTeam = zod
   .object({
-    id: zod.int(),
-    project_id: zod.int(),
+    id: zod.uuid(),
+    project_id: zod.uuid(),
     name: zod.string().max(agentTeamNameMax),
     description: zod.string().max(agentTeamDescriptionMax),
     floor_policy: zod
@@ -64,7 +64,7 @@ export const AgentTeam = zod
       ),
     lead_position: zod.int().min(1).max(agentTeamLeadPositionMax).nullable(),
     members: zod.array(AgentTeamMember).max(agentTeamMembersMax),
-    created_by: zod.int(),
+    created_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
   })

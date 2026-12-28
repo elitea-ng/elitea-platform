@@ -72,12 +72,12 @@ const toolkitReferenceKey = "credential"
 func (h *Handler) CheckToolkitCredentialReference(
 	ctx context.Context,
 	project objectids.ProjectID,
-	userID *int32,
+	userID *objectids.UserID,
 	credentialType string,
 	reference map[string]any,
 ) ToolkitCredentialVerdict {
 	projectID := project
-	if h == nil || h.storedResolver == nil || h.toolkitChecker == nil || projectID <= 0 || reference == nil {
+	if h == nil || h.storedResolver == nil || h.toolkitChecker == nil || !projectID.Valid() || reference == nil {
 		return ToolkitCredentialVerdict{}
 	}
 	if !IsToolkitCheckableType(credentialType) {

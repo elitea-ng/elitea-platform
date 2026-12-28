@@ -26,6 +26,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -43,17 +44,17 @@ type platformGateRoute struct {
 // The bodies are the smallest a handler accepts as JSON; the gate never reads
 // them.
 var platformGateRoutes = []platformGateRoute{
-	{http.MethodGet, "/api/v2/admin/system_info/administration", "", adminaccess.PlatformOperationsView},
-	{http.MethodGet, "/api/v2/tracing/status/administration", "", adminaccess.PlatformOperationsView},
-	{http.MethodGet, "/api/v2/admin/background_jobs/administration", "", adminaccess.PlatformOperationsView},
-	{http.MethodPost, "/api/v2/admin/background_jobs/administration/agent/job-1:cancel", "", adminaccess.PlatformOperationsManage},
-	{http.MethodPost, "/api/v2/admin/background_jobs/administration/pat_expiry_notices:run", "", adminaccess.PlatformOperationsManage},
-	{http.MethodGet, "/api/v2/admin/email/administration", "", adminaccess.PlatformEmailManage},
-	{http.MethodPut, "/api/v2/admin/email/administration", "{}", adminaccess.PlatformEmailManage},
-	{http.MethodPost, "/api/v2/admin/email/test/administration", "{}", adminaccess.PlatformEmailManage},
-	{http.MethodGet, "/api/v2/admin/mcp_prebuilt_servers/administration", "", adminaccess.MCPCatalogueManage},
-	{http.MethodPut, "/api/v2/admin/mcp_prebuilt_servers/administration/fixture", "{}", adminaccess.MCPCatalogueManage},
-	{http.MethodDelete, "/api/v2/admin/mcp_prebuilt_servers/administration/fixture", "", adminaccess.MCPCatalogueManage},
+	{http.MethodGet, "/api/v2/console/system_info/console", "", adminaccess.PlatformOperationsView},
+	{http.MethodGet, "/api/v2/tracing/status/console", "", adminaccess.PlatformOperationsView},
+	{http.MethodGet, "/api/v2/console/background_jobs/console", "", adminaccess.PlatformOperationsView},
+	{http.MethodPost, "/api/v2/console/background_jobs/console/agent/job-1:cancel", "", adminaccess.PlatformOperationsManage},
+	{http.MethodPost, "/api/v2/console/background_jobs/console/pat_expiry_notices:run", "", adminaccess.PlatformOperationsManage},
+	{http.MethodGet, "/api/v2/console/email/console", "", adminaccess.PlatformEmailManage},
+	{http.MethodPut, "/api/v2/console/email/console", "{}", adminaccess.PlatformEmailManage},
+	{http.MethodPost, "/api/v2/console/email/test/console", "{}", adminaccess.PlatformEmailManage},
+	{http.MethodGet, "/api/v2/console/mcp_prebuilt_servers/console", "", adminaccess.MCPCatalogueManage},
+	{http.MethodPut, "/api/v2/console/mcp_prebuilt_servers/console/fixture", "{}", adminaccess.MCPCatalogueManage},
+	{http.MethodDelete, "/api/v2/console/mcp_prebuilt_servers/console/fixture", "", adminaccess.MCPCatalogueManage},
 }
 
 // newPlatformGateRouter is the production router with no database and a
@@ -75,7 +76,7 @@ type platformGateResolver struct{ granted []string }
 func (p platformGateResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), p.granted...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), p.granted...)}, nil
 }
 
 func (p platformGateResolver) ResolveMembershipPermissions(
@@ -122,8 +123,8 @@ var platformNarrowNames = []string{
 // sections now admit platform.email.manage and mcp.catalogue.manage, which
 // v2/admin/config_values_narrow_test.go proves.
 var platformNeighbourRoutes = []platformGateRoute{
-	{method: http.MethodPut, path: "/api/v2/admin/identity_providers/administration/fixture", body: "{}"},
-	{method: http.MethodGet, path: "/api/v2/admin/maintenance/administration"},
+	{method: http.MethodPut, path: "/api/v2/console/identity_providers/console/fixture", body: "{}"},
+	{method: http.MethodGet, path: "/api/v2/console/maintenance/console"},
 }
 
 // TestPlatformRoutesAdmitTheirNarrowNameOnly: a holder of one narrow name gets
@@ -160,12 +161,12 @@ func TestPlatformRoutesAdmitTheirNarrowNameOnly(t *testing.T) {
 func TestOperationsViewReadsTracingStatusAndCannotCancelAJob(t *testing.T) {
 	router := newPlatformGateRouter(t, adminaccess.PlatformOperationsView)
 
-	status := servePlatformGate(t, router, http.MethodGet, "/api/v2/tracing/status/administration", "")
+	status := servePlatformGate(t, router, http.MethodGet, "/api/v2/tracing/status/console", "")
 	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"enabled"`) {
 		t.Errorf("tracing status = %d %s, want 200 with the status document", status.Code, status.Body)
 	}
 	cancel := servePlatformGate(t, router, http.MethodPost,
-		"/api/v2/admin/background_jobs/administration/agent/job-1:cancel", "")
+		"/api/v2/console/background_jobs/console/agent/job-1:cancel", "")
 	if cancel.Code != http.StatusForbidden {
 		t.Errorf("job cancel = %d, want 403", cancel.Code)
 	}
@@ -193,13 +194,13 @@ func newPlatformGateDatabaseRouter(t *testing.T, granted string) chi.Router {
 func TestEmailManageSavesEmailSettingsAndCannotTouchIdentity(t *testing.T) {
 	router := newPlatformGateDatabaseRouter(t, adminaccess.PlatformEmailManage)
 
-	saved := servePlatformGate(t, router, http.MethodPut, "/api/v2/admin/email/administration",
+	saved := servePlatformGate(t, router, http.MethodPut, "/api/v2/console/email/console",
 		`{"host":"smtp.example.com","port":587,"tls":"starttls","from":"noreply@example.com"}`)
 	if saved.Code != http.StatusOK || !strings.Contains(saved.Body.String(), `"smtp.example.com"`) {
 		t.Fatalf("e-mail save = %d %s, want 200 with the stored host", saved.Code, saved.Body)
 	}
 	identity := servePlatformGate(t, router, http.MethodPut,
-		"/api/v2/admin/identity_providers/administration/fixture", "{}")
+		"/api/v2/console/identity_providers/console/fixture", "{}")
 	if identity.Code != http.StatusForbidden {
 		t.Errorf("identity provider save = %d, want 403", identity.Code)
 	}
@@ -211,13 +212,13 @@ func TestMCPCatalogueManageSavesAPrebuiltServerAndCannotTouchEmail(t *testing.T)
 	router := newPlatformGateDatabaseRouter(t, adminaccess.MCPCatalogueManage)
 
 	saved := servePlatformGate(t, router, http.MethodPut,
-		"/api/v2/admin/mcp_prebuilt_servers/administration/r04a-fixture",
+		"/api/v2/console/mcp_prebuilt_servers/console/r04a-fixture",
 		`{"display_name":"R0.4a fixture","url":"https://mcp.example.com/mcp"}`)
 	if saved.Code != http.StatusOK || !strings.Contains(saved.Body.String(), `"r04a-fixture"`) {
 		t.Fatalf("prebuilt MCP save = %d %s, want 200 with the saved key", saved.Code, saved.Body)
 	}
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		if got := servePlatformGate(t, router, method, "/api/v2/admin/email/administration", "{}").Code; got != http.StatusForbidden {
+		if got := servePlatformGate(t, router, method, "/api/v2/console/email/console", "{}").Code; got != http.StatusForbidden {
 			t.Errorf("%s e-mail settings = %d, want 403", method, got)
 		}
 	}

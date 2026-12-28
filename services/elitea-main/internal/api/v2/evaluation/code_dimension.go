@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 )
 
@@ -85,7 +86,7 @@ type CodeRequest struct {
 	CaseID      string
 	DimensionID string
 	// ActorUserID is the run's author: the identity the sandbox run signs.
-	ActorUserID int
+	ActorUserID objectids.UserID
 	// Code is the dimension's frozen validation script.
 	Code string
 	// Data is the case. It is sent as JSON.

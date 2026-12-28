@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -39,20 +40,20 @@ func (h *Handler) checkMediaSourceReadable(ctx context.Context, owner string) bo
 	if owner == publicProjectIDOrDefault() {
 		return true
 	}
-	projectID, err := strconv.Atoi(owner)
-	if err != nil || projectID <= 0 || h.pool == nil {
+	projectID, known := objectids.Param[objectids.ProjectID](owner)
+	if !known || h.pool == nil {
 		return false
 	}
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return false
 	}
-	userID, err := strconv.Atoi(user.ID)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.ID)
+	if !ok {
 		return false
 	}
 	var member bool
-	err = h.pool.QueryRow(ctx, "SELECT "+projectaccess.Membership(1, 2), projectID, userID).Scan(&member)
+	err := h.pool.QueryRow(ctx, "SELECT "+projectaccess.Membership(1, 2), projectID, userID).Scan(&member)
 	return err == nil && member
 }
 

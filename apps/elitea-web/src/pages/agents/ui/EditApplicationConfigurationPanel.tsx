@@ -11,7 +11,7 @@ import { useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 
-import type { Tag } from '@/entities/tag';
+import { newTag, type Tag } from '@/entities/tag';
 import {
   AgentIconEditor,
   AgentTagEditor,
@@ -34,7 +34,7 @@ import { EditApplicationToolsPanel } from './EditApplicationToolsPanel';
 import { EditApplicationTriggersPanel } from './EditApplicationTriggersPanel';
 import { MetaSectionSlot } from './meta/MetaSectionSlot';
 import { RunCapsSection } from './meta/RunCapsSection';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 const mcpTagName = 'mcp';
 
@@ -42,7 +42,7 @@ function withMcpExposure(tags: readonly Tag[], enabled: boolean): readonly Tag[]
   const withoutMcp = tags.filter((tag) => tag.name !== mcpTagName);
   if (!enabled) return withoutMcp;
   const existing = tags.find((tag) => tag.name === mcpTagName);
-  return [...withoutMcp, existing ?? { id: -1, name: mcpTagName, data: null }];
+  return [...withoutMcp, existing ?? newTag(mcpTagName)];
 }
 
 export interface EditApplicationConfigurationPanelProps {
@@ -88,9 +88,9 @@ function forkOrigin(activeVersion: ApplicationVersionDetail | undefined): {
   const parentProjectId = meta['parent_project_id'];
   const parentEntityId = meta['parent_entity_id'];
   const forkedProjectId =
-    typeof parentProjectId === 'string' || typeof parentProjectId === 'number' ? String(parentProjectId) : undefined;
+    parseObjectId(parentProjectId) ?? undefined;
   const forkedApplicationId =
-    typeof parentEntityId === 'string' || typeof parentEntityId === 'number' ? String(parentEntityId) : undefined;
+    parseObjectId(parentEntityId) ?? undefined;
   return {
     isForked: forkedProjectId !== undefined && forkedApplicationId !== undefined,
     forkedProjectId,
@@ -253,7 +253,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
        */}
       <EditApplicationTriggersPanel
         projectId={projectId}
-        versionId={activeVersion === undefined ? undefined : wireId(activeVersion.id)}
+        versionId={activeVersion === undefined ? undefined : activeVersion.id}
         isReadOnly={isReadOnly}
       />
       {/* Issue 3137 — `meta.run_caps`, bounded by the agent's tier cap. */}

@@ -249,7 +249,7 @@ func TestBudgetPending_EveryInferenceRouteIsRefused(t *testing.T) {
 	// router-wide 503 cannot pass this test. /llm/v1/models is served from the
 	// catalogue alone.
 	models := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	models.Header.Set(headerProjectID, "42")
+	models.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, signedRequest(models))
 	if rec.Code == http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "nats_unavailable") {
@@ -263,7 +263,7 @@ func TestBudgetPending_EveryInferenceRouteIsRefused(t *testing.T) {
 	// traffic, so the boot window refuses it too.
 	countTokens := jsonRequest(http.MethodPost, "/llm/v1/messages/count_tokens",
 		`{"model":"anthropic/claude-3-5-sonnet","messages":[{"role":"user","content":"hi"}]}`)
-	countTokens.Header.Set(headerProjectID, "42")
+	countTokens.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, signedRequest(countTokens))
 	assertNATSUnavailable(t, "POST /llm/v1/messages/count_tokens", rec.Code, rec.Body.Bytes())
@@ -285,7 +285,7 @@ func TestBudgetPending_RealtimeWebSocketHandshakeIsRefused(t *testing.T) {
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/llm/v1/realtime?model=gpt-4o-realtime-preview"
 	conn, resp, err := websocket.Dial(t.Context(), wsURL, &websocket.DialOptions{
-		HTTPHeader: http.Header{headerProjectID: []string{"42"}},
+		HTTPHeader: http.Header{headerProjectID: []string{"00000000-0000-0000-0000-000000000042"}},
 	})
 	if err == nil {
 		_ = conn.CloseNow()

@@ -9,15 +9,16 @@ import {
   mentionConversationRef,
 } from '@/features/notifications/notificationModel';
 import { signalRoute } from '@/linking/securitySignalLink';
+import { gid } from '@/test/ids';
 
 // meta exactly as the server writes it for client contract 1.1
 // (repos/chat_mention_notification.go, documented on the Notification schema).
 const typedMeta = {
   conversation_id: '6F1C2B9E-0A7D-4C3E-9B1A-2D4E6F8A0B1C',
   message_id: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
-  project_id: 7,
+  project_id: gid(7),
   sender_user_id: 9,
-  sender: { id: 9, name: 'Alice Smith' },
+  sender: { id: gid(9), name: 'Alice Smith' },
 };
 
 // What a pre-Go deployment wrote: numeric conversation id, initiator_name, no sender.
@@ -31,15 +32,15 @@ describe('describeNotification', () => {
     });
   });
 
-  it('reads a legacy mention row: initiator_name and a numeric conversation id', () => {
+  it('reads a legacy mention row: initiator_name, and an old numeric conversation id links nothing', () => {
     expect(describeNotification({ event_type: 'chat_user_mentioned', meta: legacyMeta })).toMatchObject({
       title: 'Bob mentioned you',
-      conversationRef: '1234',
+      conversationRef: null,
     });
   });
 
   it('copes with an unresolved sender and a missing or bad conversation id', () => {
-    expect(describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: 9, name: '' } } })).toMatchObject({
+    expect(describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: gid(9), name: '' } } })).toMatchObject({
       title: 'You were mentioned',
       conversationRef: null,
     });
@@ -49,7 +50,7 @@ describe('describeNotification', () => {
   });
 
   it('keeps a sender name to one bounded line', () => {
-    const view = describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: 1, name: `A\n${'b'.repeat(200)}` } } });
+    const view = describeNotification({ event_type: 'chat_user_mentioned', meta: { sender: { id: gid(1), name: `A\n${'b'.repeat(200)}` } } });
     expect(view.title).toBe(`A ${'b'.repeat(78)} mentioned you`);
   });
 
@@ -59,9 +60,9 @@ describe('describeNotification', () => {
       meta: {
         conversation_id: '6F1C2B9E-0A7D-4C3E-9B1A-2D4E6F8A0B1C',
         conversation_name: 'Release plan',
-        project_id: 7,
+        project_id: gid(7),
         project_name: 'QA TEAM',
-        actor: { id: 9, name: 'Alice Smith' },
+        actor: { id: gid(9), name: 'Alice Smith' },
         initiator_name: 'Alice Smith',
         message: 'Alice Smith added you to [Release plan]() in the QA TEAM project.',
       },
@@ -87,7 +88,7 @@ describe('describeNotification', () => {
     expect(
       describeNotification({
         event_type: 'user_was_added_to_some_project_as_teammate',
-        meta: { project_id: 21, project_name: 'QA TEAM', actor: { id: 9, name: 'Alice' }, message: 'You have been added to [QA TEAM]() project.' },
+        meta: { project_id: gid(21), project_name: 'QA TEAM', actor: { id: gid(9), name: 'Alice' }, message: 'You have been added to [QA TEAM]() project.' },
       }),
     ).toMatchObject({ title: 'You were added to a project', detail: 'You have been added to QA TEAM project.', icon: 'personAdd', target: null });
     expect(describeNotification({ event_type: 'user_was_added_to_some_project_as_teammate', meta: { project_name: 'Ops' } }).detail).toBe(
@@ -125,7 +126,7 @@ describe('the type filter (client contract 1.3 inbox)', () => {
   });
 
   it('filters by type; All keeps everything', () => {
-    expect(applyFilter(rows, 'chat_user_mentioned').map((r) => r.id)).toEqual([9]);
+    expect(applyFilter(rows, 'chat_user_mentioned').map((r) => r.id)).toEqual([gid(9)]);
     expect(applyFilter(rows, 'all')).toHaveLength(3);
   });
 });
@@ -201,7 +202,7 @@ describe('security_signal rows (ADR-0058 E5.6b, E5.16)', () => {
     severity: 'high',
     confidence: null,
     category: 'derived',
-    project_id: 7,
+    project_id: gid(7),
     channels: ['bell'],
     scope: 'central',
     link: `/security/signals/${ID}?scope=central`,
@@ -217,8 +218,10 @@ describe('security_signal rows (ADR-0058 E5.6b, E5.16)', () => {
   });
 
   it('keeps a project scope, and leaves a row with no link or the "more signals" notice as text', () => {
-    const project = describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'project', link: `/security/signals/${ID}?scope=project&project=7` }) });
-    expect(project.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'project', projectId: 7 } } });
+    const project = describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'project', link: `/security/signals/${ID}?scope=project&project=${gid(7)}` }) });
+    expect(project.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'project', projectId: gid(7) } } });
+    // A row written with an old project number names no project: it stays text.
+    expect(describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'project', link: `/security/signals/${ID}?scope=project&project=7` }) }).target).toBeNull();
     expect(describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'none', link: null }) }).target).toBeNull();
     const more = describeNotification({ event_type: 'security_signal', meta: { kind: 'more_signals', scope: 'central', link: '/security/signals?scope=central', message: 'More signals.' } });
     expect(more).toMatchObject({ title: 'More security signals', detail: 'More signals.', target: null });

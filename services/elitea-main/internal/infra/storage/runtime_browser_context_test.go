@@ -68,7 +68,7 @@ func TestRuntimeContextServesTheBrowserFieldToAWorkerThatAsks(t *testing.T) {
 		string(decoded.Browser["egress"]))
 	require.Equal(t, 1, resolver.calls)
 	require.False(t, resolver.claim.Governed)
-	require.Positive(t, resolver.claim.ProjectID)
+	require.True(t, resolver.claim.ProjectID.Valid())
 }
 
 func TestRuntimeContextServesNoBrowserFieldForADisabledProject(t *testing.T) {

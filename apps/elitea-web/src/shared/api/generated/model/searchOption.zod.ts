@@ -43,7 +43,9 @@
 import * as zod from "zod";
 
 export const SearchOption = zod.object({
-  id: zod.int(),
+  id: zod
+    .uuid()
+    .describe("The GUID of the agent, pipeline, skill, toolkit or credential."),
   name: zod.string().nullable(),
   type: zod.string().optional(),
 });

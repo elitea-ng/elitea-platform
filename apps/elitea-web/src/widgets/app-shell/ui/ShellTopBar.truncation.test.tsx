@@ -45,7 +45,7 @@ describe('ShellTopBar narrow-viewport truncation', () => {
     });
     const router = createRouter({
       routeTree: rootRoute,
-      history: createMemoryHistory({ initialEntries: ['/pipelines/latest/42'] }),
+      history: createMemoryHistory({ initialEntries: ['/pipelines/latest/00000042-0000-4000-8001-000000000000'] }),
     });
     render(<RouterProvider router={router} />);
 

@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,9 +19,9 @@ WHERE project_id = $1 AND conversation_id = $2 AND file_id = $3
 `
 
 type CountAttachmentChunksParams struct {
-	ProjectID      int64  `db:"project_id" json:"project_id"`
-	ConversationID string `db:"conversation_id" json:"conversation_id"`
-	FileID         string `db:"file_id" json:"file_id"`
+	ProjectID      objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConversationID string              `db:"conversation_id" json:"conversation_id"`
+	FileID         string              `db:"file_id" json:"file_id"`
 }
 
 func (q *Queries) CountAttachmentChunks(ctx context.Context, arg CountAttachmentChunksParams) (int64, error) {
@@ -36,9 +37,9 @@ WHERE project_id = $1 AND conversation_id = $2 AND file_id = $3
 `
 
 type DeleteAttachmentChunksParams struct {
-	ProjectID      int64  `db:"project_id" json:"project_id"`
-	ConversationID string `db:"conversation_id" json:"conversation_id"`
-	FileID         string `db:"file_id" json:"file_id"`
+	ProjectID      objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConversationID string              `db:"conversation_id" json:"conversation_id"`
+	FileID         string              `db:"file_id" json:"file_id"`
 }
 
 func (q *Queries) DeleteAttachmentChunks(ctx context.Context, arg DeleteAttachmentChunksParams) (int64, error) {
@@ -76,9 +77,9 @@ ORDER BY chunk_index
 `
 
 type ListAttachmentChunksOrderedParams struct {
-	ProjectID      int64  `db:"project_id" json:"project_id"`
-	ConversationID string `db:"conversation_id" json:"conversation_id"`
-	FileID         string `db:"file_id" json:"file_id"`
+	ProjectID      objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConversationID string              `db:"conversation_id" json:"conversation_id"`
+	FileID         string              `db:"file_id" json:"file_id"`
 }
 
 type ListAttachmentChunksOrderedRow struct {
@@ -123,14 +124,14 @@ ON CONFLICT (project_id, conversation_id, file_id, chunk_index) DO UPDATE SET
 `
 
 type UpsertAttachmentChunkParams struct {
-	ProjectID      int64  `db:"project_id" json:"project_id"`
-	ConversationID string `db:"conversation_id" json:"conversation_id"`
-	FileID         string `db:"file_id" json:"file_id"`
-	ChunkIndex     int32  `db:"chunk_index" json:"chunk_index"`
-	TotalChunks    int32  `db:"total_chunks" json:"total_chunks"`
-	FileName       string `db:"file_name" json:"file_name"`
-	ContentType    string `db:"content_type" json:"content_type"`
-	Bytes          []byte `db:"bytes" json:"bytes"`
+	ProjectID      objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConversationID string              `db:"conversation_id" json:"conversation_id"`
+	FileID         string              `db:"file_id" json:"file_id"`
+	ChunkIndex     int32               `db:"chunk_index" json:"chunk_index"`
+	TotalChunks    int32               `db:"total_chunks" json:"total_chunks"`
+	FileName       string              `db:"file_name" json:"file_name"`
+	ContentType    string              `db:"content_type" json:"content_type"`
+	Bytes          []byte              `db:"bytes" json:"bytes"`
 }
 
 // ON CONFLICT DO UPDATE, not DO NOTHING: a retried chunk_index (client

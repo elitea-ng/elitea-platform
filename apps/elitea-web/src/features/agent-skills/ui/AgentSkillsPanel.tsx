@@ -16,7 +16,7 @@ import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
 import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillList } from './AttachedSkillList';
 import { SkillPickerMenu } from './SkillPickerMenu';
-import { wireId, parseObjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section.
@@ -191,12 +191,12 @@ export function AgentSkillsPanel({
                     skills={skills.attached}
                     readOnly={disabled}
                     isDetaching={skills.isChanging}
-                    onDetach={(skillId) => skills.detach.mutate(wireId(skillId))}
+                    onDetach={(skillId) => skills.detach.mutate(skillId)}
                     onOpenSkill={onOpenSkill}
                     projectId={projectId}
                     onSwitchVersion={(skill, toVersionId) =>
                       skills.switchVersion.mutate({
-                        skillId: wireId(skill.id),
+                        skillId: skill.id,
                         fromVersionId: skill.version_id,
                         toVersionId,
                       })

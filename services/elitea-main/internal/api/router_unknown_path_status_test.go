@@ -45,8 +45,8 @@ func newUnknownPathRouter(t *testing.T) chi.Router {
 // production; the others cover a plausible typo and an unclaimed plugin
 // prefix, so the assertion is about the GROUP and not about one string.
 var unknownAPIPaths = []string{
-	"/api/v2/chat_config/prompt_lib/1",
-	"/api/v2/elitea_core/no_such_resource/prompt_lib/1",
+	"/api/v2/chat_config/prompt_lib/00000000-0000-0000-0000-000000000001",
+	"/api/v2/elitea_core/no_such_resource/prompt_lib/00000000-0000-0000-0000-000000000001",
 	"/api/v2/no_such_plugin/anything",
 }
 
@@ -95,7 +95,7 @@ func TestUnknownAPIPathAnswers401WithoutACredential(t *testing.T) {
 func TestUnknownPathAssertionsAreNotVacuous(t *testing.T) {
 	router := newUnknownPathRouter(t)
 
-	const registered = "/api/v2/admin/system_info/prompt_lib"
+	const registered = "/api/v2/console/system_info/prompt_lib"
 	if status := serveStatus(t, router, http.MethodGet, registered); status == http.StatusNotFound {
 		t.Fatalf("GET %s answered 404; the registered surface is gone, so the "+
 			"unknown-path assertions above prove nothing", registered)

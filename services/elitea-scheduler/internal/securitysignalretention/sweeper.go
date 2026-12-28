@@ -6,7 +6,7 @@
 // # What it deletes
 //
 // Each chain partition of the ledger (the platform partition '0' and one
-// per project) is cut into epochs: elitea-main opens a new epoch on the
+// per project, named by the canonical GUID text of the project) is cut into epochs: elitea-main opens a new epoch on the
 // first append after the open one is a week old (platform) or a month old
 // (project). This sweeper deletes an epoch only when it is
 //

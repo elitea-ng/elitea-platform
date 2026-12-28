@@ -67,14 +67,15 @@ import {
   createInboundTrigger,
   deletePipelineSchedule,
   readPipelineSchedule,
-  revokeInboundTrigger,
+  readInboundTrigger,
+  revokeAllInboundTriggers,
   savePipelineSchedule,
   sendWebhook,
   webhookSender,
 } from '../fixtures/pipelineTriggers';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** A per-run marker the offline mock echoes back, so an answer can be tied to the run that asked for it. */
 function marker(stem: string): string {
@@ -100,12 +101,12 @@ async function conversationsNamed(
   request: APIRequestContext,
   projectId: string,
   expected: string,
-): Promise<readonly { id: string; uuid: string; name: string }[]> {
+): Promise<readonly { id: string; name: string }[]> {
   // PAGED, not "the first hundred and hope": this lane's other specs leave
   // conversations in the same personal project, and a run that had scrolled off
   // page one would read as a run that never happened. The route offers no name
   // filter, so the pages are walked.
-  const found: { id: string; uuid: string; name: string }[] = [];
+  const found: { id: string; name: string }[] = [];
   for (let offset = 0; offset < 1_000; offset += 100) {
     const response = await request.get(
       `${API_BASE}/elitea_core/conversations/prompt_lib/${projectId}?limit=100&offset=${String(offset)}`,
@@ -114,13 +115,13 @@ async function conversationsNamed(
     const body = (await response.json()) as { rows?: readonly unknown[]; items?: readonly unknown[] };
     const rows = body.rows ?? body.items ?? [];
     for (const row of rows) {
-      const typed = row as { id?: unknown; uuid?: unknown; name?: unknown };
+      const typed = row as { id?: unknown; name?: unknown };
       const name = typeof typed.name === 'string' ? typed.name : '';
       // BOTH identifiers. The list is keyed by the SERIAL id; the inbound
       // trigger's admission answers the UUID. Comparing one against the other
       // is how "the run I started is the run that is listed" turned into
       // `expected "470380a0-…" received "7"`.
-      if (name === expected) found.push({ id: String(typed.id ?? ''), uuid: String(typed.uuid ?? ''), name });
+      if (name === expected) found.push({ id: String(typed.id ?? ''), name });
     }
     if (rows.length < 100) break;
   }
@@ -152,7 +153,7 @@ async function openEditorTestChat(page: Page, pipeline: CreatedPipeline): Promis
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );
@@ -164,7 +165,7 @@ async function openEditorTestChat(page: Page, pipeline: CreatedPipeline): Promis
     response.status(),
     `the pane must create its own conversation: ${(await response.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await response.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await response.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the pane must create a conversation before it can send').not.toBe('');
   return conversationId;
 }
@@ -226,8 +227,8 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     const admitted = (await posted.json()) as {
       execution_id?: string;
       conversation_id?: string;
-      project_id?: number;
-      version_id?: number;
+      project_id?: string;
+      version_id?: string;
       events_url?: string;
     };
     expect(admitted.execution_id, 'the admission names the execution').toBeTruthy();
@@ -244,11 +245,8 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     await expect
       .poll(
         async () => {
-          const response = await page.request.get(
-            `${API_BASE}/pipeline_triggers/prompt_lib/${projectId}/${pipeline?.versionId ?? ''}`,
-          );
-          const body = (await response.json()) as { last_used_at?: unknown };
-          return typeof body.last_used_at === 'string';
+          const stored = await readInboundTrigger(page.request, { ...scope, id: trigger.id });
+          return stored.lastUsedAt !== undefined;
         },
         { timeout: 30_000, message: 'an admitted webhook must stamp the trigger as used' },
       )
@@ -326,11 +324,7 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     expect(webhookRuns, 'the webhook run is listed under its own origin').toHaveLength(1);
     expect(scheduleRuns, 'the scheduled run is listed under its own origin').toHaveLength(1);
     // WHICH run is listed, tied to the run this test started — by its
-    // CONTENT, not by its id. MEASURED: the conversations list carries the
-    // serial id and no `uuid`, while the inbound admission answers the uuid,
-    // so the two identifiers cannot be compared at all (`expected
-    // "faf9ca5f-…" received ""`). The transcript can: only this run was fed
-    // this marker.
+    // CONTENT: only this run was fed this marker.
     const listedWebhookTranscript = await readStoredTranscript(page, projectId, webhookRuns[0]?.id ?? '');
     expect(
       listedWebhookTranscript.map((row) => row.content).join('\n'),
@@ -368,7 +362,7 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
       // The schedule first: a live one fires again every minute and would keep
       // creating transcripts after this test ends.
       await deletePipelineSchedule(page.request, scope);
-      await revokeInboundTrigger(page.request, scope);
+      await revokeAllInboundTriggers(page.request, scope);
       for (const origin of ['Webhook', 'Schedule']) {
         for (const row of await conversationsNamed(page.request, projectId, `${origin}: ${name}`)) {
           await deleteConversation(page.request, row.id, projectId);
@@ -446,7 +440,7 @@ test('a pipeline still runs in a project that has a Project Context in effect', 
     await page.request.put(contextUrl, { data: { content: '', enabled: true } });
     await sender.dispose();
     if (pipeline !== undefined) {
-      await revokeInboundTrigger(page.request, { projectId, versionId: pipeline.versionId });
+      await revokeAllInboundTriggers(page.request, { projectId, versionId: pipeline.versionId });
       await deletePipeline(page.request, { id: pipeline.id, projectId });
     }
   }

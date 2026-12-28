@@ -40,7 +40,7 @@ func TestExpectedRuntimeFailureUsesExactCapabilitySpecificDurableBindings(t *tes
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			store := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
-				"tenant-1", "42", "42", test.capability, "command-1",
+				"tenant-1", projectOneText, projectOneText, test.capability, "command-1",
 				"execution-1", int64(1), test.logical,
 			}}}}
 			repository := newOutputInboxRepository(store)
@@ -74,7 +74,7 @@ func TestExpectedRuntimeFailureUsesExactCapabilitySpecificDurableBindings(t *tes
 
 func TestExpectedRuntimeFailureRejectsUnsupportedDurableCapability(t *testing.T) {
 	store := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
-		"tenant-1", "42", "42", "provider.execute.v1", "command-1",
+		"tenant-1", projectOneText, projectOneText, "provider.execute.v1", "command-1",
 		"execution-1", int64(1), "provider:execution-1",
 	}}}}
 	repository := newOutputInboxRepository(store)

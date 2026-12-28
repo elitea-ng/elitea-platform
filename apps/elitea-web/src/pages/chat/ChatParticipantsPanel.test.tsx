@@ -14,7 +14,7 @@ import { ChatParticipantsPanel } from './ChatParticipantsPanel';
 import { withInvitedPeople } from './invitedPeople';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const INVITED = [{ id: 7, name: 'Ada Lovelace' }];
+const INVITED = [{ id: '00000007-0000-4000-8001-000000000000', name: 'Ada Lovelace' }];
 
 beforeEach(() => { configureGeneratedClient({ baseUrl: '/api/v2' }); });
 afterEach(() => { resetGeneratedClient(); });
@@ -24,7 +24,7 @@ it('lists an invited person in a new chat, with no way to remove a row the serve
   const Root = (): ReactElement => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <ChatParticipantsPanel activeConversation={{ isNew: true }} invitedPeople={INVITED} activeParticipant={undefined} projectId="5" isMcpVisible={false} handlers={handlers} />
+        <ChatParticipantsPanel activeConversation={{ isNew: true }} invitedPeople={INVITED} activeParticipant={undefined} projectId={'00000005-0000-4000-8001-000000000000'} isMcpVisible={false} handlers={handlers} />
       </ThemeProvider>
     </QueryClientProvider>
   );
@@ -35,6 +35,6 @@ it('lists an invited person in a new chat, with no way to remove a row the serve
 });
 
 it('leaves a saved conversation as the server has it', () => {
-  const saved = { id: '1', uuid: 'u', name: 'Saved', participants: [] };
+  const saved = { id: 'u', name: 'Saved', participants: [] };
   expect(withInvitedPeople(saved, INVITED)).toBe(saved);
 });

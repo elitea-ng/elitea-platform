@@ -7,14 +7,14 @@ import { useEditPipelineVersionFields } from './useEditPipelineVersionFields';
 
 const VERSION = {
   id: '1',
-  application_id: '42',
+  application_id: '00000042-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'pipeline',
   welcome_message: 'stored hello',
   variables: [{ name: 'x', value: '1' }],
-  tags: [{ id: 4, name: 'sales', data: null }],
-  llm_settings: { model_name: 'gpt-4o', model_project_id: 9 },
+  tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
+  llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
   meta: { step_limit: 40, internal_tools: ['attachments'], notes: 'stored note' },
 } as unknown as ApplicationVersionDetail;
 
@@ -30,8 +30,8 @@ describe('useEditPipelineVersionFields', () => {
       // `max_tokens: -1` is `toAgentLlmSettings`' own normalisation of "no
       // ceiling named" — the read is strict so a half-built profile can never
       // reach the worker.
-      llmSettings: { model_name: 'gpt-4o', model_project_id: 9, max_tokens: -1 },
-      tags: [{ id: 4, name: 'sales', data: null }],
+      llmSettings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 },
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
       notes: 'stored note',
     });
     expect(result.current.isDirty).toBe(false);
@@ -61,10 +61,10 @@ describe('useEditPipelineVersionFields', () => {
   });
 
   /** `tags.name` is NOT NULL, so a nameless entry cannot be stored and has no label to show. */
-  it('drops a nameless tag and fills a missing tag id with 0', () => {
+  it('drops a nameless tag and gives a tag without an id a client id', () => {
     const odd = { ...VERSION, tags: [{ name: null }, { name: 'ops' }] } as unknown as ApplicationVersionDetail;
     expect(renderHook(() => useEditPipelineVersionFields(odd)).result.current.fields.tags).toEqual([
-      { id: 0, name: 'ops', data: null },
+      { id: 'new:ops', name: 'ops', data: null },
     ]);
   });
 
@@ -98,10 +98,10 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.applyFieldChange('version_details.llm_settings', { model_name: 'qwen3.5', model_project_id: 9 });
+      result.current.applyFieldChange('version_details.llm_settings', { model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000' });
     });
 
-    expect(result.current.fields.llmSettings).toEqual({ model_name: 'qwen3.5', model_project_id: 9, max_tokens: -1 });
+    expect(result.current.fields.llmSettings).toEqual({ model_name: 'qwen3.5', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 });
   });
 
   /**
@@ -113,29 +113,29 @@ describe('useEditPipelineVersionFields', () => {
   it('clears reasoning_effort when a per-key temperature write lands, and the other way round', () => {
     const withEffort = {
       ...VERSION,
-      llm_settings: { model_name: 'gpt-4o', model_project_id: 9, reasoning_effort: 'high' },
+      llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', reasoning_effort: 'high' },
     } as unknown as ApplicationVersionDetail;
     const { result } = renderHook(() => useEditPipelineVersionFields(withEffort));
 
     act(() => {
       result.current.applyFieldChange('version_details.llm_settings.temperature', 0.6);
     });
-    expect(result.current.fields.llmSettings).toEqual({ model_name: 'gpt-4o', model_project_id: 9, max_tokens: -1, temperature: 0.6 });
+    expect(result.current.fields.llmSettings).toEqual({ model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 });
 
     act(() => {
       result.current.applyFieldChange('version_details.llm_settings.reasoning_effort', 'low');
     });
-    expect(result.current.fields.llmSettings).toEqual({ model_name: 'gpt-4o', model_project_id: 9, max_tokens: -1, reasoning_effort: 'low' });
+    expect(result.current.fields.llmSettings).toEqual({ model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1, reasoning_effort: 'low' });
   });
 
   it('replaces the whole tag list through setTags', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -1, name: 'new', data: null }]);
+      result.current.setTags([{ id: 'new-1', name: 'new', data: null }]);
     });
 
-    expect(result.current.fields.tags).toEqual([{ id: -1, name: 'new', data: null }]);
+    expect(result.current.fields.tags).toEqual([{ id: 'new-1', name: 'new', data: null }]);
     expect(result.current.isDirty).toBe(true);
   });
 
@@ -148,7 +148,7 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -999, name: 'sales', data: null }]);
+      result.current.setTags([{ id: 'new-999', name: 'sales', data: null }]);
     });
 
     expect(result.current.isDirty).toBe(false);
@@ -159,7 +159,7 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.applyFieldChange('version_details.llm_settings', { model_name: 'gpt-4o', model_project_id: 9 });
+      result.current.applyFieldChange('version_details.llm_settings', { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' });
     });
 
     expect(result.current.isDirty).toBe(false);

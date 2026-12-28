@@ -1,12 +1,12 @@
 /**
- * Data layer of Admin > Security signals > Export (ADR-0058 section 6 and
+ * Data layer of Console > Security signals > Export (ADR-0058 section 6 and
  * decision 9, E5.10, issue 2412). Every call goes through the GENERATED
  * fetchers; this module peels the transport envelope (`eliteaFetch`
  * resolves the envelope, not the body).
  *
- *   GET  /admin/audit_export/sinks                              the sinks (E4.3b)
- *   POST /admin/audit_export/sinks/{sink_id}/test               Send test event (E4.3b)
- *   POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive  the re-drive (E4.16)
+ *   GET  /console/audit_export/sinks                              the sinks (E4.3b)
+ *   POST /console/audit_export/sinks/{sink_id}/test               Send test event (E4.3b)
+ *   POST /console/audit_export/sinks/{sink_id}/dead_letters/redrive  the re-drive (E4.16)
  *
  * All three are gated on `security.export.manage` by the server. The list
  * also holds the projects' own sinks (E4.13a); this tab shows the operator
@@ -31,7 +31,7 @@ import { exportTabSinks } from '../securityExportModel';
 
 export type { AuditExportSink, AuditExportSinkRedriveResult, AuditExportSinkTestResult };
 
-/** `GET /admin/audit_export/sinks`: the operator and administrator sinks, in the server's order. */
+/** `GET /console/audit_export/sinks`: the operator and administrator sinks, in the server's order. */
 export function useExportSinks(): UseQueryResult<readonly AuditExportSink[], Error> {
   return useQuery({
     queryKey: getListAuditExportSinksQueryKey(),
@@ -44,7 +44,7 @@ export function useExportSinks(): UseQueryResult<readonly AuditExportSink[], Err
   });
 }
 
-/** `POST /admin/audit_export/sinks/{sink_id}/test`: the receiver's answer. */
+/** `POST /console/audit_export/sinks/{sink_id}/test`: the receiver's answer. */
 export function useTestExportSink(): UseMutationResult<AuditExportSinkTestResult, Error, string> {
   return useMutation({
     mutationFn: async (sinkId: string): Promise<AuditExportSinkTestResult> =>
@@ -52,7 +52,7 @@ export function useTestExportSink(): UseMutationResult<AuditExportSinkTestResult
   });
 }
 
-/** `POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive` over every dead letter; the list is read again. */
+/** `POST /console/audit_export/sinks/{sink_id}/dead_letters/redrive` over every dead letter; the list is read again. */
 export function useRedriveExportSink(): UseMutationResult<AuditExportSinkRedriveResult, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({

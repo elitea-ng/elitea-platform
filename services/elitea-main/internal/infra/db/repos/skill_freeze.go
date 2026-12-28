@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -47,7 +46,7 @@ type BrokenSkillAttachmentError struct {
 }
 
 func (e *BrokenSkillAttachmentError) Error() string {
-	return fmt.Sprintf("skills: freeze: the attachment of skill %d pins a version that is not one of its own", e.SkillID)
+	return fmt.Sprintf("skills: freeze: the attachment of skill %s pins a version that is not one of its own", e.SkillID)
 }
 
 // skillVersionsHaveStatus says whether the schema's skill_versions has the
@@ -93,20 +92,20 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 		WHERE mapping.entity_version_id = $1
 		ORDER BY mapping.id`, schema), sourceVersionID)
 	if err != nil {
-		return nil, fmt.Errorf("skills: freeze: read the attachments of version %d: %w", sourceVersionID, err)
+		return nil, fmt.Errorf("skills: freeze: read the attachments of version %s: %w", sourceVersionID, err)
 	}
 	var attachments []attachment
 	for rows.Next() {
 		var a attachment
 		if err := rows.Scan(&a.entityType, &a.skillID, &a.skillVersionID, &a.skillName); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("skills: freeze: scan an attachment of version %d: %w", sourceVersionID, err)
+			return nil, fmt.Errorf("skills: freeze: scan an attachment of version %s: %w", sourceVersionID, err)
 		}
 		attachments = append(attachments, a)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("skills: freeze: read the attachments of version %d: %w", sourceVersionID, err)
+		return nil, fmt.Errorf("skills: freeze: read the attachments of version %s: %w", sourceVersionID, err)
 	}
 
 	hasFiles, hasStatus := false, false
@@ -137,11 +136,11 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 					SELECT * FROM %[1]s.skill_versions WHERE id = $1 AND skill_id = $2 FOR SHARE
 				)
 				INSERT INTO %[1]s.skill_versions
-					(skill_id, name, instructions, author_id, status, parent_version_id, uuid, meta,
+					(skill_id, name, instructions, author_id, status, parent_version_id, meta,
 					 manifest_sha256, frontmatter_json, run_settings, created_at)
 				SELECT skill_id, 'frozen-' || gen_random_uuid()::text, instructions, author_id, $3::varchar,
 				       CASE WHEN status = $3::varchar THEN parent_version_id ELSE id END,
-				       gen_random_uuid(), meta, manifest_sha256, frontmatter_json, run_settings,
+				       meta, manifest_sha256, frontmatter_json, run_settings,
 				       now() AT TIME ZONE 'UTC'
 				FROM source
 				RETURNING id, COALESCE(instructions, '')`, schema),
@@ -150,11 +149,11 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 				if errors.Is(err, pgx.ErrNoRows) {
 					return nil, &BrokenSkillAttachmentError{SkillID: a.skillID, SkillName: a.skillName}
 				}
-				return nil, fmt.Errorf("skills: freeze: copy skill version %d: %w", *a.skillVersionID, err)
+				return nil, fmt.Errorf("skills: freeze: copy skill version %s: %w", *a.skillVersionID, err)
 			}
 			if hasFiles {
-				if err := copyVersionFilesInTx(ctx, tx, schema, projectID, strconv.Itoa(int(a.skillID.Int64())), *a.skillVersionID, objectids.SkillVersionIDFromInt64(int64(copyID))); err != nil {
-					return nil, fmt.Errorf("skills: freeze: copy the files of skill version %d: %w", *a.skillVersionID, err)
+				if err := copyVersionFilesInTx(ctx, tx, schema, projectID, a.skillID.String(), *a.skillVersionID, copyID); err != nil {
+					return nil, fmt.Errorf("skills: freeze: copy the files of skill version %s: %w", *a.skillVersionID, err)
 				}
 			}
 			pinned = &copyID
@@ -164,7 +163,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 			INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 			VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')`, schema),
 			targetVersionID, a.entityType, a.skillID, pinned); err != nil {
-			return nil, fmt.Errorf("skills: freeze: attach skill %d to version %d: %w", a.skillID, targetVersionID, err)
+			return nil, fmt.Errorf("skills: freeze: attach skill %s to version %s: %w", a.skillID, targetVersionID, err)
 		}
 	}
 	return frozen, nil
@@ -200,7 +199,7 @@ func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versi
 		WHERE mapping.entity_version_id = $1
 		  AND frozen.id = mapping.skill_version_id
 		  AND frozen.status = $2`, schema), versionID, FrozenSkillVersionStatus); err != nil {
-		return fmt.Errorf("skills: thaw the attachments of version %d: %w", versionID, err)
+		return fmt.Errorf("skills: thaw the attachments of version %s: %w", versionID, err)
 	}
 	return nil
 }
@@ -247,9 +246,9 @@ func PurgeUnreferencedFrozenSkillVersionsTx(ctx context.Context, tx pgx.Tx, sche
 	if err != nil {
 		return fmt.Errorf("skills: purge frozen versions: %w", err)
 	}
-	var ids []int
+	var ids []objectids.SkillVersionID
 	for rows.Next() {
-		var id int
+		var id objectids.SkillVersionID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return fmt.Errorf("skills: purge frozen versions: scan: %w", err)
@@ -272,7 +271,7 @@ func PurgeUnreferencedFrozenSkillVersionsTx(ctx context.Context, tx pgx.Tx, sche
 			return err
 		}
 		for _, id := range ids {
-			if err := releaseVersionFilesInTx(ctx, tx, schema, projectID, strconv.Itoa(id)); err != nil {
+			if err := releaseVersionFilesInTx(ctx, tx, schema, projectID, id.String()); err != nil {
 				return err
 			}
 		}

@@ -14,6 +14,7 @@ pub(in crate::toolkits) mod code_search;
 pub(in crate::toolkits) mod commits;
 pub(in crate::toolkits) mod config;
 pub(in crate::toolkits) mod external_wait;
+pub(in crate::toolkits) mod issue_comments;
 pub(in crate::toolkits) mod patch;
 pub(in crate::toolkits) mod project_writes;
 pub(in crate::toolkits) mod projects;

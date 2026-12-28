@@ -41,7 +41,7 @@ test('an address with the number opens the chat, becomes the full address, and k
 });
 
 test('an address of a project the person is not in says so, and one that names no chat is not found', async ({ page }) => {
-  await page.goto(`${BASE_URL}/app/999999/chat/3f2a0000-0000-4000-8000-000000000001`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/app/3f2a0000-0000-4000-8000-0000000000ff/chat/3f2a0000-0000-4000-8000-000000000001`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('chat-address-no-project')).toBeVisible({ timeout: 20_000 });
 
   await page.goto(`${BASE_URL}/app/${DEFAULT_PROJECT_ID}/chat/3f2a0000-0000-4000-8000-000000000001`, { waitUntil: 'domcontentloaded' });

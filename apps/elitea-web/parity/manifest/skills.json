@@ -841,8 +841,8 @@
       "id": "PERM-058",
       "domain": "skills",
       "kind": "permission",
-      "priority": "must",
-      "title": "Route guard SkillsGuard",
+      "priority": "waived",
+      "title": "Route guard SkillsGuard (waived — Skills access is governed by RBAC)",
       "source": [
         "apps/elitea-ui/src/[fsd]/app/routes/SkillsGuard.jsx:10"
       ],
@@ -858,12 +858,17 @@
         "testId": "guards > SkillsGuard"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "waived",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
       },
-      "waiver": null
+      "waiver": {
+        "reason": "Intentional divergence from the legacy unconditional public-project redirect: Skills visibility and access are governed by backend RBAC (`models.applications.skills.list` and the project-scoped skills route permissions) so authorized members of the Public project can manage skills while non-members are denied by the server. Kept as a waiver rather than editing immutable acceptance text.",
+        "decidedBy": "PR B — public project participants and skills RBAC alignment (2026-12-25)",
+        "date": "2026-12-25",
+        "replacesBehaviour": "The sidebar shows the Skills row when the caller holds `models.applications.skills.list` regardless of whether the selected project is Public, and `/skills/*` routes render without redirecting Public-project users to `/chat`; the project-scoped skills list query is skipped on `/skills/public` so non-members browsing the catalog do not trigger a spurious 403."
+      }
     },
     {
       "id": "ACT-088",

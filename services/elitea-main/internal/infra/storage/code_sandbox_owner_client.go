@@ -88,14 +88,14 @@ func (s *CodeOwnerGrantSigner) SignIntent(c code.IntentClaims) (code.SignedGrant
 		return code.SignedGrant{}, code.ErrRejected
 	}
 	b := code.Binding{Schema: "elitea.sandbox.whole-code-binding.v1", Purpose: c.Purpose, ExecutionID: c.ExecutionID, OriginalGeneration: c.OriginalGeneration, ActivationID: c.ActivationID, NodeID: c.NodeID, GraphThread: c.GraphThread, Step: c.Step, Attempt: c.Attempt, DispatchActivation: c.DispatchActivation, JobKey: c.JobKey, RequestDigest: c.RequestDigest, SupervisorAudience: c.SupervisorAudience, NodeDigest: c.NodeDigest, Language: c.Language, PreparedSHA256: c.PreparedSHA256, SourceSHA256: c.SourceSHA256, InputSHA256: c.InputSHA256}
-	if b.Validate() != nil || !validCodeVisit(c.ActivationID, c.NodeID, c.GraphThread, c.Step, c.Attempt) || !code.Identity(c.TenantID) || c.ProjectID <= 0 || c.ProjectID > math.MaxInt32 {
+	if b.Validate() != nil || !validCodeVisit(c.ActivationID, c.NodeID, c.GraphThread, c.Step, c.Attempt) || !code.Identity(c.TenantID) || !c.ProjectID.Valid() {
 		return code.SignedGrant{}, code.ErrRejected
 	}
 	return s.sign("elitea.sandbox.original-code-intent-signed.v1", code.IntentDomain, c)
 }
 
 func (s *CodeOwnerGrantSigner) SignRecovery(c code.GrantClaims) (code.SignedGrant, error) {
-	if s == nil || !s.audiences[c.SupervisorAudience] || !recovery.ValidExecutionID(c.ExecutionID) || c.OriginalGeneration == 0 || c.OriginalGeneration > math.MaxInt64 || !code.Identity(c.TenantID) || c.ProjectID <= 0 || c.ProjectID > math.MaxInt32 || !validCodeVisit(c.ActivationID, c.NodeID, c.GraphThread, c.Step, c.Attempt) || c.Schema != "elitea.sandbox.node-code-recovery-grant.v1" || c.RequesterWorkloadIdentity != s.requester || c.Operation != "read" && c.Operation != "seal_no_effect" || !validCodeClaim(c.ClaimID, c.ClaimAttempt, c.LeaseEpoch, c.FenceSHA256, c.IssuedAtMillis, c.ExpiresAtMillis) || !code.NonzeroDigest(c.ActivationID) || !code.NonzeroDigest(c.ReceiptSHA256) || !code.NonzeroDigest(c.BindingSHA256) || c.ExpectedRevision == 0 || c.ExpectedRevision > math.MaxInt64 || !code.NonzeroDigest(c.DispatchActivation) || c.JobKey != code.JobKey(c.ExecutionID, c.DispatchActivation) || !code.NonzeroDigest(c.RequestDigest) {
+	if s == nil || !s.audiences[c.SupervisorAudience] || !recovery.ValidExecutionID(c.ExecutionID) || c.OriginalGeneration == 0 || c.OriginalGeneration > math.MaxInt64 || !code.Identity(c.TenantID) || !c.ProjectID.Valid() || !validCodeVisit(c.ActivationID, c.NodeID, c.GraphThread, c.Step, c.Attempt) || c.Schema != "elitea.sandbox.node-code-recovery-grant.v1" || c.RequesterWorkloadIdentity != s.requester || c.Operation != "read" && c.Operation != "seal_no_effect" || !validCodeClaim(c.ClaimID, c.ClaimAttempt, c.LeaseEpoch, c.FenceSHA256, c.IssuedAtMillis, c.ExpiresAtMillis) || !code.NonzeroDigest(c.ActivationID) || !code.NonzeroDigest(c.ReceiptSHA256) || !code.NonzeroDigest(c.BindingSHA256) || c.ExpectedRevision == 0 || c.ExpectedRevision > math.MaxInt64 || !code.NonzeroDigest(c.DispatchActivation) || c.JobKey != code.JobKey(c.ExecutionID, c.DispatchActivation) || !code.NonzeroDigest(c.RequestDigest) {
 		return code.SignedGrant{}, code.ErrRejected
 	}
 	return s.sign("elitea.sandbox.node-code-recovery-signed-grant.v1", code.RecoveryDomain, c)

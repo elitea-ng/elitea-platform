@@ -2,8 +2,9 @@ package agentexecution
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // One person's pin must not make the conversation unusable for another: a
@@ -12,11 +13,11 @@ import (
 func TestAProjectPinTheCallerCannotReadIsSkippedNotRefused(t *testing.T) {
 	// Skill 4 is readable; skill 9 is pinned but the resolver does not find it
 	// for this caller (hidden by folder access).
-	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "Triage", "Triage steps")}}
+	stub := &projectSkillResolverStub{project: objectids.ProjectIDFromTestNumber(1), skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(4): projectSkill(4, "Triage", "Triage steps")}}
 	service, admissions := adhocSkillsService(t, stub)
 	request := adhocRequestWithPicks("go")
-	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{9, 4}}))
+	request.ProjectID = objectids.ProjectIDFromTestNumber(1)
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{objectids.SkillIDFromTestNumber(9), objectids.SkillIDFromTestNumber(4)}}))
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("a hidden pin must not refuse the turn: %v", err)

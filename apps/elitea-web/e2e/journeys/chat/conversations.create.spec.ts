@@ -126,7 +126,7 @@ test('the Create control leaves the open conversation for a blank one, and the n
         );
         if (!listing.ok()) return [];
         const grouped = (await listing.json()) as {
-          date_groups?: readonly { name: string; conversations?: readonly { id: string | number }[] }[];
+          date_groups?: readonly { name: string; conversations?: readonly { id: string }[] }[];
         };
         const today = grouped.date_groups?.find((group) => group.name === 'Today');
         return (today?.conversations ?? []).map((conversation) => String(conversation.id));
@@ -159,7 +159,7 @@ test('the Create control leaves the open conversation for a blank one, and the n
 // ─────────────────────────────────────────────────────────────────────────────
 test('a conversation opens with an empty transcript, default participants, no modules and the default model', async ({ page }) => {
   const caller = await readCallerIdentity(page.request);
-  expect(caller.id).toMatch(/^\d+$/);
+  expect(caller.id).toMatch(/^[0-9a-f-]{36}$/);
   const catalogue = await page.request.get(MODEL_CATALOGUE);
   expect(catalogue.status()).toBe(200);
   const items = ((await catalogue.json()) as { items?: readonly { name: string; display_name?: string; default?: boolean }[] }).items ?? [];
@@ -177,7 +177,7 @@ test('a conversation opens with an empty transcript, default participants, no mo
   const stored = (await detail.json()) as {
     participants?: readonly {
       entity_name: string;
-      entity_meta?: { id?: string | number };
+      entity_meta?: { id?: string };
     }[];
     meta?: { internal_tools?: readonly string[] };
   };

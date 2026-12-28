@@ -33,8 +33,8 @@ func TestSystemInfoRoutesStayRegistered(t *testing.T) {
 	got := walkRoutes(t, newSystemInfoTestRouter(t))
 
 	for _, required := range []string{
-		"GET /api/v2/admin/system_info/prompt_lib",
-		"GET /api/v2/admin/system_info/{mode}",
+		"GET /api/v2/console/system_info/prompt_lib",
+		"GET /api/v2/console/system_info/{mode}",
 	} {
 		if _, ok := got[required]; !ok {
 			t.Errorf("%s is not registered", required)
@@ -57,7 +57,7 @@ func TestSystemInfoRoutesStayRegistered(t *testing.T) {
 // different field name. `components` must carry no plugin, worker or gateway
 // name — only the two this service can honestly report about itself.
 func TestSystemInfoReportsNoFabricatedPluginsOverTheRouter(t *testing.T) {
-	recorder := serveResponse(t, newSystemInfoTestRouter(t), http.MethodGet, "/api/v2/admin/system_info/prompt_lib")
+	recorder := serveResponse(t, newSystemInfoTestRouter(t), http.MethodGet, "/api/v2/console/system_info/prompt_lib")
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d (body %q)", recorder.Code, http.StatusOK, recorder.Body.String())
@@ -98,17 +98,17 @@ func TestSystemInfoReportsNoFabricatedPluginsOverTheRouter(t *testing.T) {
 // an unprivileged caller has no business learning it from an
 // administration-mode route.
 func TestSystemInfoAdministrationModeKeepsItsGate(t *testing.T) {
-	status := serveStatus(t, newSystemInfoTestRouter(t), http.MethodGet, "/api/v2/admin/system_info/administration")
+	status := serveStatus(t, newSystemInfoTestRouter(t), http.MethodGet, "/api/v2/console/system_info/console")
 
 	switch status {
 	case http.StatusForbidden:
 		// The gate ran and refused, which is correct for a caller with no grants.
 	case http.StatusNotImplemented:
-		t.Error("GET /api/v2/admin/system_info/administration reached the handler for a caller with " +
+		t.Error("GET /api/v2/console/system_info/console reached the handler for a caller with " +
 			"no permissions; the route lost its runtime.plugins gate")
 	case http.StatusNotFound:
-		t.Error("GET /api/v2/admin/system_info/administration is not routed at all")
+		t.Error("GET /api/v2/console/system_info/console is not routed at all")
 	default:
-		t.Errorf("GET /api/v2/admin/system_info/administration status = %d, want 403", status)
+		t.Errorf("GET /api/v2/console/system_info/console status = %d, want 403", status)
 	}
 }

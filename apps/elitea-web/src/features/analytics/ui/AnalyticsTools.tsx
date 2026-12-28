@@ -53,7 +53,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -67,7 +67,7 @@ const subtitleSx = (theme: Theme) => ({
 
 const cellSx = (theme: Theme) => ({
   fontSize: theme.typography.bodyMedium.fontSize,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -257,18 +257,18 @@ function AnalyticsToolsImpl({ projectId, dateFrom, dateTo }: AnalyticsToolsProps
               >
                 <XAxis
                   dataKey="toolName"
-                  tick={{ fill: theme.vars.palette.text.primary, fontSize: theme.typography.labelSmall.fontSize }}
+                  tick={{ fill: theme.vars.palette.role.textMuted, fontSize: theme.typography.labelSmall.fontSize }}
                   angle={-45}
                   textAnchor="end"
                   interval={0}
                   height={50}
-                  axisLine={{ stroke: theme.vars.palette.text.primary }}
-                  tickLine={{ stroke: theme.vars.palette.text.primary }}
+                  axisLine={{ stroke: theme.vars.palette.role.textMuted }}
+                  tickLine={{ stroke: theme.vars.palette.role.textMuted }}
                 />
                 <YAxis
-                  tick={{ fill: theme.vars.palette.text.primary, fontSize: theme.typography.labelSmall.fontSize }}
-                  axisLine={{ stroke: theme.vars.palette.text.primary }}
-                  tickLine={{ stroke: theme.vars.palette.text.primary }}
+                  tick={{ fill: theme.vars.palette.role.textMuted, fontSize: theme.typography.labelSmall.fontSize }}
+                  axisLine={{ stroke: theme.vars.palette.role.textMuted }}
+                  tickLine={{ stroke: theme.vars.palette.role.textMuted }}
                 />
                 <RechartsTooltip content={<ChartTooltip />} />
                 <Bar

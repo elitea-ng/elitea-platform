@@ -22,12 +22,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, createConversation, deleteConversation } from '../../fixtures/api';
 import { chatIds, chatPath } from '../../fixtures/chatAddress';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 const USER_ID = '00000000-0000-4000-8000-000000002161';
 const ANSWER_ID = '00000000-0000-4000-8000-000000002162';
 const EXECUTION_ID = 'e2e0delegationnotice00000000001';
 
-const edge = { caller_id: 2, caller_name: 'Agent2', callee_id: 1, callee_name: 'Agent1', kind: 'agent_tool' };
+const edge = { caller_id: testGuid(990002), caller_name: 'Agent2', callee_id: testGuid(990001), callee_name: 'Agent1', kind: 'agent_tool' };
 
 const noGrant = (extra: Record<string, unknown>) => ({
   id: 'call-1',
@@ -43,7 +44,7 @@ const principal = {
   kind: 'refused',
   reason: 'principal',
   code: 'DELEGATION_GRANT_MISSING',
-  edge: { ...edge, callee_id: 3, callee_name: 'Agent3' },
+  edge: { ...edge, callee_id: testGuid(990003), callee_name: 'Agent3' },
   missing: [{ kind: 'toolkit', name: 'payroll' }],
   can_review: false,
 };
@@ -51,10 +52,9 @@ const principal = {
 function transcript(conversationId: string, notices: unknown[], streaming: boolean) {
   return {
     items: [
-      { id: '9101', uid: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
+      { id: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
       {
-        id: '9102',
-        uid: ANSWER_ID,
+        id: ANSWER_ID,
         role: 'assistant',
         content: streaming ? '' : 'I could not ask Agent1 to commit.',
         conversation_id: conversationId,
@@ -115,7 +115,7 @@ test.describe('delegation notice in the chat (fixture)', () => {
     await expect(card).toContainText('Agent1 could not use git from Agent2. This delegation is not approved.', { timeout: 20_000 });
     const review = card.getByRole('link', { name: 'Review delegation' });
     await expect(review).toBeVisible();
-    await expect(review).toHaveAttribute('href', /\/agents\/all\/2\?review_delegation=1$/);
+    await expect(review).toHaveAttribute('href', `/app/agents/all/${edge.caller_id}?review_delegation=${edge.callee_id}`);
   });
 
   test('a viewer who may not review is told who to ask, and a principal refusal offers no action', async ({ page }) => {
@@ -134,7 +134,7 @@ test.describe('delegation notice in the chat (fixture)', () => {
       kind: 'narrowed',
       reason: 'stale',
       edge,
-      grant_id: 5,
+      grant_id: testGuid(5),
       missing: [{ kind: 'toolkit', name: 'Database' }],
       can_review: true,
     };

@@ -98,6 +98,18 @@ jobs:
           ELITEA_VECTOR_REQUIRE_QDRANT: "1"
         run: cargo test --locked --all-targets --all-features
 
+      # The graph search test tool (libs/rust/graph-search-test, ADR-0055
+      # Amendment 2, Q0.4) runs against the same Qdrant. It is left out of
+      # ci-rust-shared.yml on purpose: without a Qdrant its integration tests
+      # skip and would pass unseen. Here a missing Qdrant is a failure. The
+      # million-relation latency run is graph-search-latency.yml, by hand.
+      - name: Run the graph search test tool on Qdrant
+        working-directory: libs/rust
+        env:
+          GRAPH_SEARCH_TEST_QDRANT_URL: http://127.0.0.1:6334
+          GRAPH_SEARCH_TEST_REQUIRE_QDRANT: "1"
+        run: cargo test --locked -p elitea-graph-search-test --all-targets -- --nocapture
+
       # No release build: nothing here ran it. The release build (no
       # features, cargo-auditable) is the image's, in ci-build-once.yml, which
       # runs on every pull request that touches Rust.

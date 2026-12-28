@@ -18,9 +18,9 @@ func TestGetAuthorWithoutAPoolNamesThePrincipalBeforeTheEmail(t *testing.T) {
 		user auth.User
 		want string
 	}{
-		{"named principal", auth.User{ID: "42", Email: "ada@example.com", Name: "Ada Lovelace"}, "Ada Lovelace"},
-		{"blank name", auth.User{ID: "42", Email: "ada@example.com", Name: "   "}, "ada@example.com"},
-		{"no name", auth.User{ID: "42", Email: "ada@example.com"}, "ada@example.com"},
+		{"named principal", auth.User{ID: "00000000-0000-0000-0000-000000000042", Email: "ada@example.com", Name: "Ada Lovelace"}, "Ada Lovelace"},
+		{"blank name", auth.User{ID: "00000000-0000-0000-0000-000000000042", Email: "ada@example.com", Name: "   "}, "ada@example.com"},
+		{"no name", auth.User{ID: "00000000-0000-0000-0000-000000000042", Email: "ada@example.com"}, "ada@example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/author", nil)

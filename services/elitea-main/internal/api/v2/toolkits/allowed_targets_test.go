@@ -113,7 +113,7 @@ func TestADefaultOutsideTheListIsNotSavedOnCreateOrUpdate(t *testing.T) {
 			created := postToolkit(t, router, `{"name": "kit", "type": "`+family.toolkitType+`", "settings": `+settings+`}`)
 			assertTargetsRefused(t, created, faults.ToolkitDefaultTargetOutsideAllowedTargets, "create")
 
-			request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11",
+			request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011",
 				bytes.NewBufferString(`{"settings": `+settings+`}`))
 			request.Header.Set("Content-Type", "application/json")
 			updated := httptest.NewRecorder()

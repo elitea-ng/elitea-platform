@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const Role = zod
   .object({
-    id: zod.string().describe("Numeric id serialized as string."),
+    id: zod.uuid().describe("The role's id. Address a role by its `name`."),
     name: zod.string(),
   })
   .describe(

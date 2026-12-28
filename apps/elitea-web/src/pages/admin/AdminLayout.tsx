@@ -3,7 +3,7 @@
  *
  * The root route used to render a bare `<Outlet/>`. Every one of unit A14's ten
  * pages worked by URL and none of them was linked from anywhere, so an operator
- * who opened `/admin/app/` saw Users and had no way to reach the other nine.
+ * who opened `/console/` saw Users and had no way to reach the other nine.
  * This is the component that makes the route tree navigable.
  *
  * `<main>` is a real landmark wrapping the `<Outlet/>`, which the pages'
@@ -23,8 +23,14 @@
  * read fails, its error with a retry, never an empty navigation. The page
  * itself renders meanwhile: the server answers for its routes either way.
  *
+ * A break-glass (sealed) session that its person ended with End now is
+ * signed out: the layout then shows `SealedSessionEnded` and nothing else.
+ *
  * Above the page, the break-glass banner (R3.10b, issue 2617) shows on every
  * page of an elevated session, from the same document.
+ *
+ * The console assistant's button and panel sit beside the page
+ * (`./assistant/AdminAssistantLauncher`), loaded when first opened.
  *
  * It also mounts the round trip of a critical action (ADR-0059 R4.1): a
  * write refused for want of a recent sign-in goes through the sign-in and is
@@ -36,18 +42,26 @@ import { Outlet } from '@tanstack/react-router';
 
 import Box from '@mui/material/Box';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AdminConsoleOutlet } from './AdminConsoleOutlet';
 import { BreakGlassBanner } from './BreakGlassBanner';
 import { AdminConsoleStatus } from './AdminConsoleStatus';
 import { AdminNav } from './AdminNav';
 import { AdminPalette } from './AdminPalette';
 import { visibleConsoleNavAreas } from './adminConsoleAreas';
+import { useSealedSessionEnded } from './api/adminBreakGlassApi';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
+import { SealedSessionEnded } from './SealedSessionEnded';
+import { useSectionAwareLevel } from './useSectionAwareLevel';
 import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
+import { AdminAssistantLauncher } from './assistant/AdminAssistantLauncher';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, itemLevel, holdsAction } = useAdminConsole();
+  const { status, retry, itemLevel: consoleLevel, holdsAction, assistantAvailable } = useAdminConsole();
+  // The page of a setting opens, with the part the caller may see, when only the setting is open (issue 4788).
+  const holdsSettings = useHoldsSettings();
+  const itemLevel = useSectionAwareLevel(consoleLevel, status === 'success' && holdsSettings);
   useAdminConsoleRefresh();
   const criticalReplay = useCriticalActionSignIn();
   const areas = status === 'success' ? visibleConsoleNavAreas(itemLevel) : undefined;
@@ -57,6 +71,9 @@ export function AdminLayout(): ReactNode {
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const hasPalette = areas !== undefined && areas.length > 0;
   useAdminPaletteShortcuts(openPalette, hasPalette);
+  // "End now" in a break-glass session signed it out: no page is drawn.
+  const signedOut = useSealedSessionEnded();
+  if (signedOut) return <SealedSessionEnded />;
   let navigation: ReactNode;
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
   // A document that opens no area: the no-access page, with nothing to navigate to (issue 2533).
@@ -73,6 +90,8 @@ export function AdminLayout(): ReactNode {
           {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
         </Box>
       </Box>
+      {/* The console assistant (ADR-0064 section 4): offered when the document says it is available. An open panel stays until the server ends it. */}
+      {status === 'success' ? <AdminAssistantLauncher available={assistantAvailable} /> : null}
       {hasPalette ? (
         <AdminPalette open={paletteOpen} onClose={closePalette} areas={areas} itemLevel={itemLevel} holds={holdsAction} />
       ) : null}

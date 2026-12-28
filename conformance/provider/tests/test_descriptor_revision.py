@@ -1,9 +1,8 @@
 """The legacy-v1 descriptor is generated, so the generator is the gate.
 
 Without this, `tools/build_descriptor_v1.py` would be a helper someone
-remembered to run — and the served copy under services/elitea-subapp-host
-could drift from the fixture the host's own byte pin compares against, with
-both files looking plausible.
+remembered to run. The host serves legacy-v2, which is built from this one
+(test_descriptor_v2_revision.py).
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ V1 = (
 )
 
 
-def test_the_generator_agrees_with_both_committed_copies() -> None:
+def test_the_generator_agrees_with_the_committed_fixture() -> None:
     result = subprocess.run(
         [sys.executable, str(TOOL), "--check"], capture_output=True, text=True
     )

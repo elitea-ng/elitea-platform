@@ -10,11 +10,12 @@ package gateway
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // scanning returns a scan func that copies the given values into the targets,
@@ -31,7 +32,9 @@ func scanning(values ...any) func(...any) error {
 			case *int64:
 				*destination = values[index].(int64)
 			case *objectids.ProjectID:
-				*destination = objectids.ProjectIDFromInt64(values[index].(int64))
+				*destination = values[index].(objectids.ProjectID)
+			case *objectids.UserID:
+				*destination = values[index].(objectids.UserID)
 			case *float64:
 				*destination = values[index].(float64)
 			default:
@@ -41,6 +44,8 @@ func scanning(values ...any) func(...any) error {
 		return nil
 	}
 }
+
+var usageProject42 = objectids.ProjectIDFromTestNumber(42)
 
 // TestAProjectWithNoNameRendersAsItsID.
 //
@@ -52,24 +57,24 @@ func scanning(values ...any) func(...any) error {
 // totals beside it, with no explanation on the screen.
 func TestAProjectWithNoNameRendersAsItsID(t *testing.T) {
 	slice, err := scanUsageProject(scanning(
-		int64(42), "", int64(3), int64(10), int64(5), int64(15), 1.25, int64(0),
+		usageProject42, "", int64(3), int64(10), int64(5), int64(15), 1.25, int64(0),
 	))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if slice.Label != "Project 42" || slice.Detail != "42" {
+	if slice.Label != "Project "+usageProject42.String() || slice.Detail != usageProject42.String() {
 		t.Errorf("slice = %+v, want the id as the label and the detail", slice)
 	}
 
 	named, err := scanUsageProject(scanning(
-		int64(42), "Acme", int64(3), int64(10), int64(5), int64(15), 1.25, int64(0),
+		usageProject42, "Acme", int64(3), int64(10), int64(5), int64(15), 1.25, int64(0),
 	))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
 	// The id stays in `detail` even when a name resolved: two projects can carry
 	// the same display name, and an operator acting on the row needs the id.
-	if named.Label != "Acme" || named.Detail != "42" {
+	if named.Label != "Acme" || named.Detail != usageProject42.String() {
 		t.Errorf("slice = %+v, want the name as the label and the id as the detail", named)
 	}
 }
@@ -79,12 +84,12 @@ func TestAProjectWithNoNameRendersAsItsID(t *testing.T) {
 // where neither resolved.
 func TestAMemberWithNoNameRendersAsItsID(t *testing.T) {
 	slice, err := scanUsageMember(scanning(
-		int64(7), "", int64(1), int64(2), int64(3), int64(5), 0.5, int64(0),
+		objectids.UserIDFromTestNumber(7), "", int64(1), int64(2), int64(3), int64(5), 0.5, int64(0),
 	))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if slice.Label != "User 7" || slice.Detail != "7" {
+	if slice.Label != "User 00000000-0000-0000-0000-000000000007" || slice.Detail != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("slice = %+v, want the id as the label and the detail", slice)
 	}
 }
@@ -139,13 +144,13 @@ func TestUsageSlicesCarryReasoningTokensApart(t *testing.T) {
 		t.Fatalf("scan model: %v", err)
 	}
 	project, err := scanUsageProject(scanning(
-		int64(42), "Acme", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
+		usageProject42, "Acme", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
 	))
 	if err != nil {
 		t.Fatalf("scan project: %v", err)
 	}
 	member, err := scanUsageMember(scanning(
-		int64(7), "Ann", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
+		objectids.UserIDFromTestNumber(7), "Ann", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
 	))
 	if err != nil {
 		t.Fatalf("scan member: %v", err)

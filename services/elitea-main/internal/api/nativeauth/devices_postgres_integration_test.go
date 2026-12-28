@@ -9,6 +9,8 @@ import (
 
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type deviceList struct {
@@ -99,31 +101,31 @@ func TestNativeDeviceRegistryForUsersAndAdministrators(t *testing.T) {
 
 	// Administrators: filters, totals and revoked_by.
 	admin := s.exchange(s.signIn(bob, "bob.devices@example.test"))
-	status, body = s.bearer(http.MethodGet, "/api/v2/admin/native_devices/administration?state=all&user_id="+itoa(alice), admin.AccessToken)
+	status, body = s.bearer(http.MethodGet, "/api/v2/console/native_devices/console?state=all&user_id="+itoa(alice), admin.AccessToken)
 	var all adminDeviceList
 	if status != http.StatusOK || json.Unmarshal(body, &all) != nil || all.Total != 2 || len(all.Rows) != 2 ||
 		all.Rows[0].Email != "alice.devices@example.test" {
 		t.Fatalf("admin list (alice, all) = %d %s", status, body)
 	}
-	_, body = s.bearer(http.MethodGet, "/api/v2/admin/native_devices/administration?client_id="+testClientID, admin.AccessToken)
+	_, body = s.bearer(http.MethodGet, "/api/v2/console/native_devices/console?client_id="+testClientID, admin.AccessToken)
 	var active adminDeviceList
 	_ = json.Unmarshal(body, &active)
 	if active.Total != 2 { // bob's two live devices
 		t.Fatalf("admin list (active) total = %d, want 2: %s", active.Total, body)
 	}
-	if status, _ := s.bearer(http.MethodGet, "/api/v2/admin/native_devices/administration?state=bogus", admin.AccessToken); status != http.StatusBadRequest {
+	if status, _ := s.bearer(http.MethodGet, "/api/v2/console/native_devices/console?state=bogus", admin.AccessToken); status != http.StatusBadRequest {
 		t.Fatalf("bogus state = %d", status)
 	}
-	if status, _ := s.bearer(http.MethodDelete, "/api/v2/admin/native_devices/administration/"+bobs.DeviceID, admin.AccessToken); status != http.StatusNoContent {
+	if status, _ := s.bearer(http.MethodDelete, "/api/v2/console/native_devices/console/"+bobs.DeviceID, admin.AccessToken); status != http.StatusNoContent {
 		t.Fatalf("admin revoke = %d", status)
 	}
-	var revokedBy *int64
+	var revokedBy *objectids.UserID
 	_ = s.pool.QueryRow(context.Background(),
 		`SELECT revoked_by FROM elitea_auth.native_sessions WHERE id = $1`, bobs.DeviceID).Scan(&revokedBy)
 	if reason(s.family(bobs.DeviceID)) != domain.ReasonAdmin || revokedBy == nil || *revokedBy != bob {
 		t.Fatalf("admin-revoked device = %+v revoked_by=%v", s.family(bobs.DeviceID), revokedBy)
 	}
-	if status, _ := s.bearer(http.MethodDelete, "/api/v2/admin/native_devices/administration/not-a-uuid", admin.AccessToken); status != http.StatusNotFound {
+	if status, _ := s.bearer(http.MethodDelete, "/api/v2/console/native_devices/console/not-a-uuid", admin.AccessToken); status != http.StatusNotFound {
 		t.Fatalf("admin revoke of a malformed id = %d", status)
 	}
 }

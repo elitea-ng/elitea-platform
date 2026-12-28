@@ -82,7 +82,7 @@ type Handoff interface {
 	Begin(context.Context, handoffapp.BeginRequest) (handoffapp.BeginOutcome, error)
 	Complete(context.Context, handoffapp.CompleteRequest) (handoffapp.Handoff, error)
 	Reclaim(context.Context, handoffapp.ReclaimRequest) (handoffapp.Handoff, error)
-	RequestReclaim(context.Context, handoffapp.Thread, int64) error
+	RequestReclaim(context.Context, handoffapp.Thread, objectids.UserID) error
 	Release(context.Context, handoffapp.ReleaseRequest) (handoffapp.Handoff, error)
 	State(context.Context, handoffapp.Thread) (handoffapp.View, error)
 	Erase(context.Context, handoffapp.EraseRequest) (handoffapp.Handoff, error)
@@ -132,7 +132,7 @@ func NewRoute(handoff Handoff, store Store, conversations ConversationReader, au
 			permissions, Mode,
 			func(request *http.Request) (string, bool) {
 				projectID := chi.URLParam(request, "projectID")
-				_, valid := desktopwire.PositiveID(projectID)
+				_, valid := objectids.Param[objectids.ProjectID](projectID)
 				return projectID, valid
 			},
 			required...,
@@ -177,33 +177,33 @@ type handler struct {
 
 // caller answers the authenticated owning user. nativeOnly refuses every
 // credential but a native app access token (contract §2: the desktop routes).
-func caller(writer http.ResponseWriter, request *http.Request, nativeOnly bool) (auth.User, int64, bool) {
+func caller(writer http.ResponseWriter, request *http.Request, nativeOnly bool) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if nativeOnly && (user.TokenID == "" || user.NativeClientID == "" || !strings.EqualFold(user.AuthType, "token")) {
 		desktopwire.WriteError(writer, http.StatusForbidden, "handoff_requires_token",
 			"This operation needs the Elitea desktop app's sign-in.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }
 
 func thread(writer http.ResponseWriter, request *http.Request) (workspacestore.Thread, bool) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	conversation := chi.URLParam(request, "conversationUUID")
 	if !ok || !workspacestore.ValidUUID(conversation) {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_handoff", "Invalid handoff request")
 		return workspacestore.Thread{}, false
 	}
-	return workspacestore.Thread{ProjectID: objectids.ProjectIDFromInt64(projectID), ConversationUUID: conversation}, true
+	return workspacestore.Thread{ProjectID: projectID, ConversationUUID: conversation}, true
 }
 
 func decodeBody(writer http.ResponseWriter, request *http.Request, into any) bool {
@@ -311,7 +311,7 @@ func (h *handler) state(writer http.ResponseWriter, request *http.Request) {
 	}
 	// The banner is for whoever may read the conversation.
 	if err := h.conversations.AuthorizeChatResource(request.Context(),
-		strconv.FormatInt(target.ProjectID.Int64(), 10), "conversation", target.ConversationUUID); err != nil {
+		target.ProjectID.String(), "conversation", target.ConversationUUID); err != nil {
 		desktopwire.WriteError(writer, http.StatusNotFound, "handoff_not_found", "The conversation was not found.")
 		return
 	}
@@ -397,7 +397,7 @@ func (h *handler) erase(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
-	permissions, _ := apimw.ResolvedProjectPermissions(request.Context(), Mode, strconv.FormatInt(target.ProjectID.Int64(), 10))
+	permissions, _ := apimw.ResolvedProjectPermissions(request.Context(), Mode, target.ProjectID.String())
 	handoff, err := h.handoff.Erase(request.Context(), handoffapp.EraseRequest{
 		Thread: target, ActorUserID: actor, Manager: slices.Contains(permissions, ManagePermission),
 		AuditRoute: HandoffPath,
@@ -451,7 +451,7 @@ func (b *continueBody) request() *handoffapp.Continue {
 }
 
 func (h *handler) complete(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_handoff", "Invalid handoff request")
 		return
@@ -465,7 +465,7 @@ func (h *handler) complete(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	handoff, err := h.handoff.Complete(request.Context(), handoffapp.CompleteRequest{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), HandoffID: chi.URLParam(request, "handoffID"), ActorUserID: actor,
+		ProjectID: projectID, HandoffID: chi.URLParam(request, "handoffID"), ActorUserID: actor,
 		Epoch: body.Epoch, HandoffRef: body.HandoffRef, SHA: body.SHA, AuditRoute: CompletePath,
 		TakeBackWhenDone: body.TakeBackWhenDone, Continue: body.Continue.request(),
 		StoppedChainRootExecutionID: body.StoppedChainRootExecutionID,
@@ -612,7 +612,7 @@ func (h *handler) release(writer http.ResponseWriter, request *http.Request) {
 	})
 }
 
-func desktopCaller(actor int64) workspacestore.Caller {
+func desktopCaller(actor objectids.UserID) workspacestore.Caller {
 	return workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: actor}
 }
 
@@ -664,7 +664,7 @@ type uploadCompleteBody struct {
 }
 
 func (h *handler) uploadComplete(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_handoff", "Invalid handoff request")
 		return
@@ -681,7 +681,7 @@ func (h *handler) uploadComplete(writer http.ResponseWriter, request *http.Reque
 	for _, part := range body.Parts {
 		parts = append(parts, workspacestore.CompletedPart{Number: part.PartNumber, ETag: part.ETag})
 	}
-	if err := h.store.CompleteUpload(request.Context(), objectids.ProjectIDFromInt64(projectID), desktopCaller(actor),
+	if err := h.store.CompleteUpload(request.Context(), projectID, desktopCaller(actor),
 		chi.URLParam(request, "grantID"), body.UploadID, parts); err != nil {
 		writeError(request.Context(), writer, "upload_complete", err)
 		return
@@ -819,7 +819,7 @@ func (h *handler) getObject(writer http.ResponseWriter, request *http.Request) {
 // policy answers the caller's effective handoff policy before a send
 // (contract 6.1). The begin answer's limits stay authoritative.
 func (h *handler) policy(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_handoff", "Invalid handoff request")
 		return
@@ -827,12 +827,12 @@ func (h *handler) policy(writer http.ResponseWriter, request *http.Request) {
 	if _, _, ok := caller(writer, request, false); !ok {
 		return
 	}
-	policy, err := h.handoff.EffectivePolicy(request.Context(), objectids.ProjectIDFromInt64(projectID))
+	policy, err := h.handoff.EffectivePolicy(request.Context(), projectID)
 	if err != nil {
 		writeError(request.Context(), writer, "policy", err)
 		return
 	}
-	used, err := h.store.ProjectBytes(request.Context(), objectids.ProjectIDFromInt64(projectID))
+	used, err := h.store.ProjectBytes(request.Context(), projectID)
 	if err != nil {
 		writeError(request.Context(), writer, "policy", err)
 		return

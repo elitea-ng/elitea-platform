@@ -181,7 +181,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		if err != nil {
 			return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 		}
-		if publicProjectID > 0 && publicProjectID != w.request.ProjectID {
+		if publicProjectID.Valid() && publicProjectID != w.request.ProjectID {
 			configuration, found, err = source.FindConfigurationByType(ctx, publicProjectID, provider.ConfigurationType, true)
 			if err != nil {
 				return nil, false, currentToolkitSettingsDependencyError(ctx, err)
@@ -191,7 +191,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 	if !found || IsRetiredConfigurationType(configuration.Type) {
 		return nil, false, nil
 	}
-	if configuration.Type != provider.ConfigurationType || configuration.ProjectID <= 0 || configuration.UUID == "" {
+	if configuration.Type != provider.ConfigurationType || !configuration.ProjectID.Valid() || configuration.UUID == "" {
 		return nil, false, ErrCurrentToolkitSettingsDependency
 	}
 	data, err := w.cloneObject(ctx, configuration.Data, depth+2)
@@ -212,7 +212,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data = unsecreted
 	}
 	data["configuration_uuid"] = configuration.UUID
-	data["configuration_project_id"] = int32(configuration.ProjectID.Int64())
+	data["configuration_project_id"] = configuration.ProjectID.String()
 	data["configuration_type"] = configuration.Type
 	if w.request.Mode == CurrentToolkitSettingsReferenceMode {
 		data[CurrentFrozenConfigurationMarker] = true

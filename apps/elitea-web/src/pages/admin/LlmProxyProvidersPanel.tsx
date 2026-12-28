@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — **Providers**.
+ * Console › Configuration › LLM Proxy — **Providers**.
  *
  * ## What this screen makes possible
  *
@@ -37,17 +37,14 @@ import { t } from '@/shared/i18n';
 
 import { LlmProviderAdoptModelsDialog } from './LlmProviderAdoptModelsDialog';
 import { LlmProviderDialog } from './LlmProviderDialog';
-import {
-  ProviderAlerts,
-  ProviderResults,
-  type ProviderRowActions,
-} from './LlmProviderTableParts';
+import { ProviderAlerts, ProviderTable, type ProviderRowActions } from './LlmProviderTableParts';
 import { PlatformModelsPanel } from './PlatformModelsPanel';
 import { providerDeleteRequest, providerSaveRequest } from './llmProviderDangerous';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { configFailureField, configFailureReason } from './api/adminConfigurationApi';
+import { ProjectRef } from './ProjectRef';
 import { SharedScopeWarning } from './LlmProviderScopeWarning';
 import {
   useAdminLlmProviders,
@@ -71,7 +68,7 @@ function unsealedProviders(items: readonly LlmProvider[]): readonly LlmProvider[
 }
 
 type CheckResultsUpdater = (
-  updater: (prev: Record<number, LlmProviderCheckResult>) => Record<number, LlmProviderCheckResult>,
+  updater: (prev: Record<string, LlmProviderCheckResult>) => Record<string, LlmProviderCheckResult>,
 ) => void;
 
 /**
@@ -88,7 +85,12 @@ type CheckResultsUpdater = (
  * in the one place an operator is already looking: this row.
  */
 function runProviderCheck(
-  check: { mutate: (id: number, options: { onSuccess: (result: LlmProviderCheckResult) => void; onError: (error: unknown) => void }) => void },
+  check: {
+    mutate: (
+      id: string,
+      options: { onSuccess: (result: LlmProviderCheckResult) => void; onError: (error: unknown) => void },
+    ) => void;
+  },
   setCheckResults: CheckResultsUpdater,
   row: LlmProvider,
 ): void {
@@ -115,8 +117,18 @@ function runProviderCheck(
 }
 
 /** The row a mutation is currently running against, or `undefined` when it is idle — the `pendingIds` pattern `useAdminAppRequestsPage.ts` uses, narrowed to one id since only one row can be mid-flight per action here. */
-function pendingRowId(mutation: { readonly isPending: boolean; readonly variables: number | undefined }): number | undefined {
+function pendingRowId(mutation: {
+  readonly isPending: boolean;
+  readonly variables: string | undefined;
+}): string | undefined {
   return mutation.isPending ? mutation.variables : undefined;
+}
+
+function loadFailure(error: unknown): string | undefined {
+  if (error == null) return undefined;
+  return (
+    configFailureReason(error) ?? t('pages.admin.llmProviders.loadError', 'Failed to load the platform providers.')
+  );
 }
 
 export function LlmProxyProvidersPanel(): ReactNode {
@@ -130,7 +142,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
   // the server refuses a link naming anything else.
   const [adoptFrom, setAdoptFrom] = useState<LlmProvider | undefined>(undefined);
 
-  const { data, isPending, error } = useAdminLlmProviders();
+  const { data, isPending, isFetching, error, refetch } = useAdminLlmProviders();
   const access = useAdminWritable(ADMIN_ITEM.providersModels);
   const createProvider = access.guard(useCreateAdminLlmProvider());
   const updateProvider = access.guard(useUpdateAdminLlmProvider());
@@ -144,7 +156,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
   // header), so there is no row to invalidate or refetch, and a react-query
   // mutation only ever remembers its LAST call — one entry per row is what
   // lets a Test on row B leave row A's result on screen.
-  const [checkResults, setCheckResults] = useState<Record<number, LlmProviderCheckResult>>({});
+  const [checkResults, setCheckResults] = useState<Record<string, LlmProviderCheckResult>>({});
 
   const onCheck = (row: LlmProvider) => runProviderCheck(checkProvider, setCheckResults, row);
   const onRevalidate = (row: LlmProvider) => revalidateProvider.mutate(row.id);
@@ -170,8 +182,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
   const saveFailure = createProvider.error ?? updateProvider.error;
   const saveError =
     saveFailure != null
-      ? (configFailureReason(saveFailure) ??
-        t('pages.admin.llmProviders.saveError', 'Failed to save the provider.'))
+      ? (configFailureReason(saveFailure) ?? t('pages.admin.llmProviders.saveError', 'Failed to save the provider.'))
       : undefined;
 
   const onSubmit = (draft: LlmProviderDraft) => {
@@ -213,10 +224,9 @@ export function LlmProxyProvidersPanel(): ReactNode {
         )}
       </Typography>
 
-      <SharedScopeWarning publicProjectID={data?.public_project_id ?? 0} />
+      <SharedScopeWarning publicProjectID={data?.public_project_id ?? ''} />
 
       <ProviderAlerts
-        loadError={error}
         saveError={saveError}
         deleteError={deleteProvider.error}
         revalidateError={revalidateProvider.error}
@@ -225,7 +235,8 @@ export function LlmProxyProvidersPanel(): ReactNode {
 
       <Box sx={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <Button
-          variant="elitea" color="primary"
+          variant="elitea"
+          color="primary"
           size="small"
           data-testid="llm-providers-add"
           disabled={!access.writable}
@@ -238,17 +249,20 @@ export function LlmProxyProvidersPanel(): ReactNode {
           // credential is published correctly into a schema the gateway never
           // reads, and every other signal on this screen still looks right.
           <Typography variant="bodySmall" color="text.secondary">
-            {t('pages.admin.llmProviders.publicProject', 'Shared project: {{id}}', {
-              id: data.public_project_id,
-            })}
+            {t('pages.admin.llmProviders.publicProjectLabel', 'Shared project:')}{' '}
+            <ProjectRef projectId={String(data.public_project_id)} />
           </Typography>
         ) : null}
       </Box>
 
-      <ProviderResults
-        isPending={isPending}
-        failed={error != null}
+      <ProviderTable
         items={items}
+        state={{
+          isLoading: isPending,
+          isFetching,
+          failure: loadFailure(error),
+          onRetry: () => void refetch(),
+        }}
         onEdit={(row) => setEditor({ open: true, row })}
         onDelete={onDelete}
         rowActions={rowActions}
@@ -266,10 +280,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
       {/* The successor to legacy's `import_llm_models`: the provider's own
           catalogue, read on demand with the stored credential, adopted one
           model at a time by an operator rather than by a cron job. */}
-      <LlmProviderAdoptModelsDialog
-        provider={adoptFrom}
-        onClose={() => setAdoptFrom(undefined)}
-      />
+      <LlmProviderAdoptModelsDialog provider={adoptFrom} onClose={() => setAdoptFrom(undefined)} />
 
       <LlmProviderDialog
         open={editor.open}

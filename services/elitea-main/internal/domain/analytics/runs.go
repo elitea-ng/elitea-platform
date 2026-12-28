@@ -183,7 +183,7 @@ type EvaluationRunAnalytics struct {
 	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
 	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
 	Status               string                          `json:"status"`
-	CreatedBy            *int                            `json:"created_by"`
+	CreatedBy            *objectids.UserID               `json:"created_by"`
 	CreatedAt            time.Time                       `json:"created_at"`
 	FinishedAt           *time.Time                      `json:"finished_at,omitempty"`
 

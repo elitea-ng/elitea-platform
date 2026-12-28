@@ -259,13 +259,16 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
   and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
   the diff.
-- **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
-  teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
-  `scripts/ci/check-numeric-ids.mjs` on every pull request. Six kinds fail the pull request, and the others print a
-  warning. It fails when the pull request adds:
+- **Numeric ids only shrink.** Every object of the platform is named by a GUID (ADR-0068): projects, chats, agents,
+  users, tokens, messages, runs, releases, configurations and all the others. The step `Numeric ids only shrink` of
+  `No Binaries` runs `scripts/ci/check-numeric-ids.mjs` on every pull request. `OBJECT` in the script holds the words
+  that name an object. The step fails when the pull request adds:
   - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
-    that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
-    id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
+    that the message prints. A new table needs none: give its object a `uuid` id. A number that is not an object (a counter, a
+    row of a journal) has the decision `stays` and says why in `internal`;
+  - a jsonb column that is in neither `id_columns.json` (one line for each path that holds an id) nor
+    `services/elitea-main/migrations/id_statements.json` (a reason why it holds no id). The Go test
+    `TestEveryJSONColumnSaysWhetherItHoldsIDs` fails; read what the code writes into the column first;
   - a tenant schema name built or parsed outside `libs/go/tenantschema`. In elitea-main, use
     `internal/infra/db/tenantschema`;
   - a number type for an id of these objects in TypeScript (`projectId: number`). Use `ProjectId`, `ChatId`,
@@ -277,22 +280,11 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   - in the web app, the mobile app, the CLI, Pi and `libs/ts`: `Number()`, `parseInt()`, `parseFloat()`,
     `Number.isInteger()` and the like, arithmetic (`+ 1`, `++`) or an order check against a number (`> 0`) on an id
     of these objects. A GUID is text, so these turn it into `NaN` or give a wrong answer. Read an id from a link, a
-    route, a saved file or a payload with `parseObjectId` (digit text becomes the number, a GUID stays) or
-    `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and hand an id to a generated API
-    function with `wireId`. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
-    variable, so an id in a variable called `id` is not seen; the review has to catch it.
-
-  It warns when the pull request adds an integer-typed id of these objects in a `.proto` file or `v2.yaml`. Do not
-  turn the id into text only to remove the warning: that makes the conversion harder.
-
-  A warning becomes a failure when the typed ids of its kind are on `main`. The story that brings them sets the line
-  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`. `go` (#4464, #4465, #4466) and `rust`
-  (#4468) are set; these are still warnings:
-
-  | Kind | Story |
-  |---|---|
-  | `proto` | #4467 |
-  | `openapi` | #4464 |
+    route, a saved file or a payload with `parseObjectId` (a GUID in lower case, or nothing: digit text is dropped) or
+    `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and pass an id to a generated API
+    function as it is. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
+    variable, so an id in a variable called `id` is not seen; the review has to catch it;
+  - an integer-typed id of these objects in a `.proto` file or in `v2.yaml`.
 
   **Closed Go packages (#4464, #4465, #4466).** `CLOSED` in the script lists the Go packages whose ids are typed
   with `libs/go/objectids`. The baseline of such a package is empty: any integer-typed id of these objects in one of
@@ -306,14 +298,11 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   No Go package under `services/elitea-main` (the `cmd` and `internal` directories) holds a plain id any more,
   except the ids listed in `EXCEPTIONS`. A package that only gets its first id of these objects is added to
   `CLOSED` in the pull request that adds it, and a pull request that renames or removes a closed package changes
-  the list too. `go` is blocking, so a plain id in another Go area still may not grow (per area,
-  over the changed files). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses.
+  the list too. A plain id in another Go area may not grow either (per area, over the changed files). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses.
 
   The configuration family (`application/configurations`, `application/indexregistry`, `application/indexing`)
   and the packages that implement or call its ports (`infra/db/repos`, `infra/storage`, `api/v2/deepwiki`,
-  `api/adminsurface`) are closed. They hold the project and toolkit ids as types. The id of a configuration stays
-  an `int32`, because configurations do not move to GUIDs (ADR-0068), and its name is not an object name of the
-  check.
+  `api/adminsurface`) are closed. They hold every id as a type.
 
   An id that names an object by the type or kind beside it (the audit row, a folder item, the MCP builder
   changeset) has no single type. It is listed in `EXCEPTIONS` with the file, the name and the reason. A plain id
@@ -323,7 +312,7 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   (`ProjectId`, `ConversationId`, `ApplicationId`, `ApplicationVersionId`, `ToolkitId`, `SkillId`,
   `SkillVersionId`, `AgentTeamId`). The rule is the one for `CLOSED`, over the whole tree of the crate: any
   integer-typed id of these objects fails the pull request, wherever the line is, and test modules and
-  `*_tests.rs` files are not read. `rust` is blocking: a pull request that adds a plain id to a crate that is not
+  `*_tests.rs` files are not read. A pull request that adds a plain id to a crate that is not
   closed yet fails when the sum of that area grows. A crate that still holds plain ids (their number is in the
   wire format or the database) leaves them to shrink by the base-commit rule below, and joins `CLOSED_RUST` in the
   pull request that removes the last one. `node --test scripts/ci/check-numeric-ids.test.mjs` holds the scenarios.
@@ -394,12 +383,53 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   The gateway (`ci-gateway.yml`, Go 1.27 and golangci-lint 2.15) and the `conformance`-tagged vet in
   `ci-governed-conformance.yml` keep their own `go vet`.
 - **Go shards.** `scripts/go/test-shards.json` has a shard `infra-suites` for the slow packages. The fault
-  registry test no longer compiles a regexp per code over the whole tree (21 minutes to 4 seconds).
+  registry test no longer compiles a regexp per code over the whole tree (21 minutes to 4 seconds). One package
+  can be split by test name over several shards: a pattern `path#1/2` gives half of it to a shard, and `check`
+  fails unless every part of the package is claimed once. `internal/infra/db/repos` (610 to 825 s, which reached
+  go test's 1200 s limit on a hosted runner) is in `db-storage` (1/2) and `db-repos` (2/2). At run time the
+  top-level tests come from `go test -list`, name number i of the sorted list goes to part (i mod 2) + 1, and the
+  part runs with one anchored `-run` expression that the script checks by listing again. Both shards start the
+  storage emulators, because one repos test reads them. The coverage merge writes a block that both halves hold once.
 - **Go tests once.** `no-binaries` (no path filter) runs the elitea-main gates `./internal/api/` and
   `./tests/deployedge/...`, and `ci-contract` runs `./tests/contract/`, only when `ci-go` does not run: ci-go's
-  shards (api-core, infra-suites, db-storage) run the same packages with `-race`. ci.yml passes `no-binaries`
+  shards (api-core, infra-suites, db-storage, db-repos) run the same packages with `-race`. ci.yml passes `no-binaries`
   ci-go's filter as `go_runs`; `ci-contract` carries `"unless": "ci-go"` in `tier-paths.json`, so the changes
   output itself says it does not run and the gates read its skip as correct. `check-tiering.mjs` holds both.
+- **GUID switch rehearsal.** `ci-guid-switch-rehearsal.yml` (ADR-0068, story 27) is the upgrade job of the
+  switch to GUIDs. It runs only for a change of the switch code (the path list is in `tier-paths.json`: the
+  command, `internal/guidswitch`, `internal/guids`, the id list, `tenantschema` and the two scripts) and only in
+  the heavy tier. `scripts/ci/guid-switch-rehearsal.mjs` makes a database with the schema of this tree (every id
+  is still a number) and an agent-state database of the release before the GUIDs, fills them with `scripts/ci/guid-switch-seed.mjs` (several projects with the same object
+  numbers, agents and versions, toolkits, skills, chats, triggers, schedules, webhooks, Marketplace listings,
+  open and paused runs, legal holds, audit rows, the budget ledger), takes a snapshot (a template copy), runs
+  `elitea-migrate switch -check` and `-confirm-switch`, checks the result, compares the catalog with a fresh
+  install, runs the command again (it must do nothing), and restores the snapshot. It prints the time of each
+  step and of each step of the switch itself, into the job summary and the `guid-switch-rehearsal` artifact. It
+  fails when a step or a check fails. `KNOWN_DIFFERENCES` in the script lists the differences from a fresh
+  install that are tracked (each has its reason); a difference that is not in the list fails the job, so the list
+  only shrinks. Make the data larger with the `size` input of a manual run, for example
+  `{"projects":200,"chats":50}`. The job proves the steps and the checks, not the time of a large deployment: that
+  is the rehearsal on a copy of its data (`deployment/guid-upgrade`).
+- **GUID upgrade on real stacks.** `ci-guid-upgrade.yml` (ADR-0068 Amendment 2, story 27) runs the upgrade as an
+  operator does, from a released version, once per leg. It is in the heavy tier and starts for a change of the
+  upgrade code, the chart, the kind and compose stacks or its own scripts (`tier-paths.json`). Its `plan` job
+  runs the unit tests of `scripts/ci/guid-upgrade-lib.mjs` and writes the legs (`scripts/ci/guid-upgrade-matrix.mjs`).
+  On a pull request the legs are: kind from 8.1.0 with the cases `upgrade`, `failing-check` and `killed-job`, kind
+  from 8.0.0 with `upgrade`, and compose from 8.1.0. The weekly run (Monday) and a dispatch add the nightly of 8.2
+  on kind and compose from 8.0.0. Each kind leg installs the old release with the old tree's own
+  `deploy/kind/kind-stack.sh up` and the old release's published images (`ghcr.io/elitea-ng/<image>:<version>`),
+  makes a DeepWiki fixture generation (files in the bucket), side-loads this commit's five images as `:kind-guid`,
+  and runs ONE `helm upgrade` with `--timeout`. `scripts/ci/guid-upgrade-kind.mjs` then reads the job logs, the
+  databases, the mapping table, the schemas, the bucket and the pods. The case `failing-check` plants a stored
+  secret that does not open: the upgrade must fail inside the window, go back by itself, leave the original
+  database as it was, start the old release image on it, and finish after the row is removed. The case
+  `killed-job` deletes the upgrade pod in two phases and the next pod must resume and finish. The compose leg
+  (`scripts/ci/guid-upgrade-compose.mjs`) brings up the old stack with the old tree, then `up` of this tree, and
+  checks both one-shot jobs, the databases and that every service runs. Checks that need a server story that may
+  not be in the build (a GUID in a path, the 401 of the old webhook address) run only with
+  `GUID_UPGRADE_CONTRACT=1`; otherwise they are listed as "not run" in the job summary and counted, so a skipped
+  check does not read as a passed one. The legs are hosted: kind and compose need the Docker daemon. They pull
+  this commit's images by digest from `ci-build-once.yml` and bake them only when nothing was built for the run.
 - **Handoff load gate.** `ci-handoff-loadgate.yml` gates the workspace publish path at a p99 under 50 ms
   (ADR-0034 decision 15), measured on the shared pool, whose pods have no guaranteed CPU. A stall of the pod
   must not read as a regression (#2940), so every measured window runs a stall canary: a goroutine that ticks
@@ -701,6 +731,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-vector.yml` | `vector` |
 | `ci-inventory-engine.yml` | `engine` (with the Go host against the binary) |
 | `ci-handoff-loadgate.yml` | `loadgate` |
+| `ci-guid-switch-rehearsal.yml` | `rehearsal` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
 | `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
@@ -739,7 +770,7 @@ job definitions, down from 59; every other job is routed):
   `nightly-image-scan.yml`, `image-matrix.yml` (`docker buildx bake --print`), the code sandbox's
   supervisor image in `ci-web-e2e.yml`, and its runner images (`code-runner-images` in `ci-build-once.yml`).
 - **Docker, compose, kind or gVisor**: the E2E suites (`ci-web-e2e.yml`, `deepwiki-real-engine.yml`,
-  `nightly-real-llm.yml`), `ci-governed-conformance.yml` `stack`, `helm-install-smoke`, `ci-browser-session.yml`
+  `nightly-real-llm.yml`), `ci-governed-conformance.yml` `stack`, `helm-install-smoke`, `ci-guid-upgrade.yml` (`kind`, `compose`), `ci-browser-session.yml`
   and `browser-bakeoff.yml` (gVisor). helm-lint's `lint` job too: a step it runs calls `docker compose config`.
 - **System packages through apt**: the Tauri host on Linux (`ci-desktop.yml` `pane-drivers`, webkit2gtk).
 - **The pool's own janitor**: `cancel-merged-pr-runs.yml` (`cancel`, `delete-caches`) cancels the runs of

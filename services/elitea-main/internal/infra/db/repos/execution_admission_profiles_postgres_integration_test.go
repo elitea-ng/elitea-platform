@@ -36,6 +36,7 @@ func pinInTx(t *testing.T, ctx context.Context, pool *pgxpool.Pool, admission pr
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	if err := pinExecutionAdmission(ctx, tx, admission, pin); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal(err)

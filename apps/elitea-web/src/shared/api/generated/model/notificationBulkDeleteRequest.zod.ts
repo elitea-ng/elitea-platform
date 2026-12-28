@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const NotificationBulkDeleteRequest = zod
   .object({
-    ids: zod.array(zod.int()),
+    ids: zod.array(zod.uuid()),
   })
   .describe(
     "NOTE(W2): internal/api/v2/notifications/api.go:405 (`decodeCurrentNotificationBulkDelete`).",

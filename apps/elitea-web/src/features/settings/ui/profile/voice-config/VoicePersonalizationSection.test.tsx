@@ -44,7 +44,7 @@ function renderPanel(): void {
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={socket}>
-          <VoicePersonalizationSection projectId="1" />
+          <VoicePersonalizationSection projectId={'00000001-0000-4000-8001-000000000000'} />
         </SocketClientContext.Provider>
       </QueryClientProvider>
     </ThemeProvider>,
@@ -55,14 +55,14 @@ function renderPanel(): void {
 function captureModelRequests(): string[] {
   const requested: string[] = [];
   server.use(
-    http.get(`${BASE}/configurations/models/1`, ({ request }) => {
+    http.get(`${BASE}/configurations/models/00000001-0000-4000-8001-000000000000`, ({ request }) => {
       requested.push(request.url);
       const section = new URL(request.url).searchParams.get('section');
       // The backend answers the section it was asked for. With no `section`
       // the caller gets the mixed catalogue, LLM row first — the defect.
       const items = section === 'tts'
-        ? [{ name: 'azure-tts', project_id: '1', default: true }]
-        : [{ name: 'gpt-4o', project_id: '1', default: true }];
+        ? [{ name: 'azure-tts', project_id: '00000001-0000-4000-8001-000000000000', default: true }]
+        : [{ name: 'gpt-4o', project_id: '00000001-0000-4000-8001-000000000000', default: true }];
       return HttpResponse.json({ items, total: items.length });
     }),
   );
@@ -73,7 +73,7 @@ function captureModelRequests(): string[] {
 function serveVoices(modelName: string, voices: readonly { id: string; name: string }[]): string[] {
   const requested: string[] = [];
   server.use(
-    http.get(`${BASE}/configurations/tts_voices/1`, ({ request }) => {
+    http.get(`${BASE}/configurations/tts_voices/00000001-0000-4000-8001-000000000000`, ({ request }) => {
       requested.push(request.url);
       const asked = new URL(request.url).searchParams.get('model_name');
       return HttpResponse.json({ voices: asked === modelName ? voices : [] });
@@ -245,7 +245,7 @@ describe('VoicePersonalizationSection', () => {
 
       await waitFor(() => expect(played.started).toBe(1));
       expect(speech).toHaveLength(1);
-      expect(speech[0]?.project).toBe('1');
+      expect(speech[0]?.project).toBe('00000001-0000-4000-8001-000000000000');
       const body = speech[0]?.body as { model?: unknown; input?: unknown } | undefined;
       expect(body?.model).toBe('azure-tts');
       expect(typeof body?.input).toBe('string');

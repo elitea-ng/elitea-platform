@@ -6,7 +6,7 @@
 //	POST /api/v2/auth/native/token                code and refresh grants
 //	POST /api/v2/auth/native/revoke               RFC 7009 revocation (whole family)
 //
-// and the admin registry editor under /api/v2/admin/native_clients.
+// and the admin registry editor under /api/v2/console/native_clients.
 //
 // The routes are root-mounted siblings of /api/v2 (like the branding
 // bootstrap), so the /api/v2 group's JSON 401 never applies to the browser
@@ -29,6 +29,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -305,6 +306,12 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func int64Ptr(v int64) *int64 { return &v }
+// userPtr is the person of an audit row: nil for the zero id, which names nobody.
+func userPtr(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
 
 func int32Ptr(v int32) *int32 { return &v }

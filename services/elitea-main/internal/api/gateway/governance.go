@@ -78,7 +78,7 @@ type GovernanceHandler struct {
 	// change (WithGovernanceCredentialChanges). Nil announces nothing.
 	credentialChanges credentialchange.Notifier
 	// announceOwner is the project id the announcement names.
-	announceOwner int64
+	announceOwner objectids.ProjectID
 }
 
 // GovernanceOption configures a GovernanceHandler.
@@ -99,19 +99,21 @@ func WithGovernanceAudit(audit securityaudit.Appender) GovernanceOption {
 // drops the entries it cached for a model scope. Every governance write is
 // announced: the kind of a deleted row is not read before the delete, and an
 // announcement costs one cache drop. ownerProjectID is the project the event
-// names (the public project); a value that is not positive names project 1.
+// names (the public project). A deployment with no public project has no owner
+// to name: nothing is announced, and the gateway reads a changed row when its
+// cache entry ends.
 func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID objectids.ProjectID) GovernanceOption {
-	if ownerProjectID <= 0 {
-		ownerProjectID = 1
-	}
-	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID.Int64() }
+	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID }
 }
 
 // announceModels announces one committed governance write. It never fails
 // the write.
 func (h *GovernanceHandler) announceModels(ctx context.Context) {
+	if !h.announceOwner.Valid() {
+		return
+	}
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.ModelsChanged(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(h.announceOwner))
+		n.ModelsChanged(context.WithoutCancel(ctx), h.announceOwner)
 	})
 }
 
@@ -208,8 +210,15 @@ func refuseTokenForType(w http.ResponseWriter, r *http.Request, pattern, rowType
 // read (it was a guardrail then): that is a 409 to retry, not a missing
 // permission.
 func (h *GovernanceHandler) refuseMissedWrite(ctx context.Context, w http.ResponseWriter, r *http.Request, id string) {
+	// The id is compared as a uuid, the same as the write compares it, so every
+	// spelling of an id is found here too. An id that is no uuid names no row.
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "governance entry not found")
+		return
+	}
 	var stored string
-	err := h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id::text = $1`, id).Scan(&stored)
+	err = h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1`, parsed).Scan(&stored)
 	writer := h.writer(r)
 	switch {
 	case err == nil && stored == guardrailType && writer.tokenNoGuardrail:
@@ -723,7 +732,7 @@ func validateGovernanceScope(data map[string]any) error {
 // The gateway's budget snapshot casts both keys of this row on EVERY /llm call.
 // The cast is guarded, so a bad value degrades to the shipped default rather
 // than failing the request — but a value that silently does nothing is the
-// defect #322 is about. The dedicated PUT /admin/gateway/budget-alerts surface
+// defect #322 is about. The dedicated PUT /console/gateway/budget-alerts surface
 // validates the range already; this generic path writes the same row and must
 // hold the same rule, or the two disagree about what a valid config is.
 func validateBudgetAlertData(data map[string]any) error {

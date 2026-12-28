@@ -35,7 +35,7 @@ func TestLedgerReasoningTakesATrailerRecoveredByTheDrain(t *testing.T) {
 		WithOpsEventPublisher(newRecordingEvents()),
 		WithStreamGrace(2*time.Second))
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 
@@ -58,7 +58,7 @@ func TestLedgerReasoningTakesTheAccumulatedCount(t *testing.T) {
 		WithOpsEventPublisher(newRecordingEvents()),
 		WithStreamGrace(50*time.Millisecond))
 
-	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "30", true))
+	h.Chat(&nonFlusherWriter{}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	gate.waitForUpdate(t)
 	h.DrainBilling()
 

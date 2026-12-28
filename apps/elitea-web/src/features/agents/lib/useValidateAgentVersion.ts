@@ -1,6 +1,6 @@
 import { useValidateApplicationVersion } from '@/shared/api/generated/applications/applications';
 import type { UseValidateVersion } from '@/entities/application-form';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * `entities/application-form`'s own `ValidateVersionArgs`/
@@ -30,7 +30,7 @@ type ValidateVersionResult = ReturnType<UseValidateVersion>;
  */
 export const useValidateAgentVersion: UseValidateVersion = ({ projectId, applicationId, versionId }: ValidateVersionArgs): ValidateVersionResult => {
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
-  const query = useValidateApplicationVersion(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
+  const query = useValidateApplicationVersion(projectId ?? '', applicationId ?? '', versionId ?? '', {
     query: { enabled },
   });
   return { isError: enabled && query.isError, error: query.error };

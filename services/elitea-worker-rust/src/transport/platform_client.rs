@@ -5,6 +5,7 @@
 //! claim; future artifact read/write grants belong here as additional typed
 //! capabilities rather than being hidden inside toolkits or model clients.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +20,7 @@ use super::runtime_context::{
     ProjectContextWriteOutcome, ProjectContextWriteRequest, ProposeAgentRequest,
     ProposeDismissalRequest, RuntimeApplicationVersion, RuntimeAttachmentObject,
     RuntimeContextClient, RuntimeContextError, SkillWriteOutcome, SkillWriteRequest,
+    WebhookGrantUseAnswer, WebhookGrantUseRequest,
 };
 
 /// Shared platform transport facade. Invocation authority is always supplied
@@ -94,8 +96,8 @@ impl PlatformClient {
     pub(crate) async fn resolve_application_version(
         &self,
         authority: &ClaimBoundRuntimeContextAuthority,
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<RuntimeApplicationVersion, RuntimeContextError> {
         self.runtime_context
             .load_application_version(authority, application_id, version_id)
@@ -187,6 +189,18 @@ impl PlatformClient {
     ) -> Result<AgentMemoryForgotten, RuntimeContextError> {
         self.runtime_context
             .forget_agent_memory(authority, request)
+            .await
+    }
+
+    /// The check of one call that a webhook grant names (ADR-0069 decision
+    /// 14.2a). An error is the caller's "ask", never a yes.
+    pub(crate) async fn use_webhook_grant(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &WebhookGrantUseRequest,
+    ) -> Result<WebhookGrantUseAnswer, RuntimeContextError> {
+        self.runtime_context
+            .use_webhook_grant(authority, request)
             .await
     }
 

@@ -20,6 +20,8 @@
  * module's top level — see `widgets/sidebar/lib/collapsedPersistence.ts`'s
  * header for why that specific pattern matters under vitest 4 + Node 24.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { createStorage } from '@/shared/lib/storage';
 
 const ID_KEY = 'project.id';
@@ -35,7 +37,9 @@ function readFrom(area: 'session' | 'local'): PersistedProject | null {
   const id = storage.get(ID_KEY);
   const name = storage.get(NAME_KEY);
   if (id === null || name === null) return null;
-  return { id, name };
+  // A number saved by an older version names no project now: it is dropped, never sent.
+  const project = parseObjectId(id);
+  return project === null ? null : { id: project, name };
 }
 
 export function readPersistedProject(): PersistedProject | null {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -103,8 +102,8 @@ func audioPrincipal(ctx context.Context) string {
 			return "user:" + u.ID
 		}
 	}
-	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID > 0 {
-		return "project:" + strconv.Itoa(int(pc.ProjectID.Int64()))
+	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID.Valid() {
+		return "project:" + pc.ProjectID.String()
 	}
 	return ""
 }

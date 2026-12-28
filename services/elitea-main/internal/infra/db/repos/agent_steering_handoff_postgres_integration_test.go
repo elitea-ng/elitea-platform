@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -20,8 +21,8 @@ SET state = 'SUCCEEDED', settled_at = clock_timestamp() - make_interval(secs => 
 WHERE execution_id = $1`, executionID, ago.Seconds()); err != nil {
 		t.Fatal(err)
 	}
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, response)
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, response)
 		return err
 	})
 	if err != nil {
@@ -68,7 +69,7 @@ func TestPostgresSteeringClientHandOffReplaysAndWaitsForTheEnd(t *testing.T) {
 	}
 	// Another participant's hand-off does not take the author's rows.
 	stranger := target
-	stranger.ActorUserID = 12
+	stranger.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if taken, err := repository.HandOffSteering(t.Context(), agentexecutionapp.SteeringHandOffRequest{SteeringTarget: stranger, IdempotencyKey: "h-3", QuestionID: uuid.NewString()}); err != nil || len(taken) != 0 {
 		t.Fatalf("stranger took %+v", taken)
 	}
@@ -100,8 +101,8 @@ func TestPostgresSteeringServerHandOffStartsRetriesAndDrops(t *testing.T) {
 		t.Fatalf("taken=%+v err=%v", taken, err)
 	}
 	handOff := taken[0]
-	if handOff.ProjectID != 1 || handOff.AuthorUserID != 11 || handOff.ResponseMessageID != response ||
-		handOff.ConversationUUID == "" || handOff.ParticipantID <= 0 || handOff.Adhoc || handOff.QuestionID == "" ||
+	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != objectids.UserIDFromTestNumber(11) || handOff.ResponseMessageID != response ||
+		handOff.ConversationUUID == "" || handOff.ParticipantID.IsZero() || handOff.Adhoc || handOff.QuestionID == "" ||
 		len(handOff.Texts) != 2 || handOff.Texts[0] != "use the staging branch" || len(handOff.SteeringIDs) != 2 {
 		t.Fatalf("handOff=%+v", handOff)
 	}
@@ -294,7 +295,7 @@ func TestPostgresSteeringServerHandOffCarriesToAnEndedNewerTurn(t *testing.T) {
 	}
 	next, _, err := repository.TakeServerHandOffs(t.Context(), agentexecutionapp.ServerHandOffDelay, time.Hour, 10)
 	if err != nil || len(next) != 1 || next[0].ResponseMessageID != newer ||
-		len(next[0].Texts) != 2 || next[0].Texts[0] != "first" || next[0].Texts[1] != "second" || next[0].ParticipantID <= 0 {
+		len(next[0].Texts) != 2 || next[0].Texts[0] != "first" || next[0].Texts[1] != "second" || next[0].ParticipantID.IsZero() {
 		t.Fatalf("next=%+v err=%v", next, err)
 	}
 }
@@ -588,7 +589,7 @@ func TestPostgresSteeringListNeverHidesAWaitingMessage(t *testing.T) {
 INSERT INTO elitea_runtime.execution_steering_messages (
     steering_id, execution_id, generation, project_id, response_message_id, author_user_id, idempotency_key, content, state
 )
-SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, 1, $1::uuid, 11, 'old-' || n, 'old', 'removed'
+SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, '00000000-0000-0000-0000-000000000001', $1::uuid, '00000000-0000-0000-0000-000000000011', 'old-' || n, 'old', 'removed'
 FROM generate_series(1, 80) AS n`, response); err != nil {
 		t.Fatal(err)
 	}
@@ -614,9 +615,9 @@ func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
 	old := seedSteeringTurn(t, pool, "82", oldExec, "RUNNING")
 
 	// Seed a running child lane on the old turn and queue both root and child steering.
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		var groupID int64
-		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, old).Scan(&groupID); err != nil {
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		var groupID objectids.MessageID
+		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid`, old).Scan(&groupID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), `

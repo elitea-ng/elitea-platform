@@ -151,7 +151,7 @@ export default function UsageChip({ turns, projectId, contextPercent, onOpenCont
   const catalogue = useListConfigurationModels(String(projectId), { section: 'llm', include_shared: true }, { query: { staleTime: 60_000 } });
   const author = useGetCurrentAuthor({ query: { enabled: open } });
   const userId = (unwrapBody(author.data) as SocialAuthorProfile | undefined)?.id;
-  const member = useGetMemberBudget(String(projectId), Number(userId), { query: { enabled: open && userId !== undefined, staleTime: 60_000 } });
+  const member = useGetMemberBudget(String(projectId), userId ?? '', { query: { enabled: open && userId !== undefined, staleTime: 60_000 } });
   const usage = turns[turns.length - 1];
   if (usage === undefined) return null;
   const priceOf = (model: string | undefined) => modelPrice(catalogue.data, model);

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
 
@@ -27,7 +28,7 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				asked = input.V2
 				return tokenRecord{
-					ID: 11, UUID: stringAddress(tokenUUID), UserID: input.OwnerID, Name: input.Name,
+					ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: input.OwnerID, Name: input.Name,
 					Hashed: true, Bearer: secret.Bearer(11),
 				}, nil
 			},
@@ -41,15 +42,16 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 	if !asked {
 		t.Fatal("the route created a token without asking for the v2 format")
 	}
+	raw := rec.Body.String()
 	var response Token
-	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+	if err := json.Unmarshal([]byte(raw), &response); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(response.Token, "elitea_pat_") || response.Token != secret.Bearer(11) {
 		t.Fatalf("token = %q, want the v2 bearer", response.Token)
 	}
-	if response.UUID == nil || *response.UUID != tokenUUID {
-		t.Fatalf("uuid = %v, want the row key", response.UUID)
+	if strings.Contains(raw, `"uuid"`) {
+		t.Fatalf("the token has one id, got %s", raw)
 	}
 }
 
@@ -58,10 +60,10 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 func TestTokenListShowsAV2TokenWithoutItsSecret(t *testing.T) {
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID, Hashed: true},
-					{ID: 12, UUID: stringAddress("9ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID},
+					{ID: objectids.TokenIDFromTestNumber(11), LookupNo: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID, Hashed: true},
+					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress("9ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID},
 				}, nil
 			},
 		},
@@ -92,7 +94,7 @@ func TestTokenListShowsAV2TokenWithoutItsSecret(t *testing.T) {
 // asked for it would otherwise answer an empty or a rebuilt value.
 func TestAV2TokenIsRevealedOnlyFromItsCreateResult(t *testing.T) {
 	handler := &Handler{}
-	if _, err := handler.presentToken(tokenRecord{ID: 11, UserID: 7, Hashed: true}, true); err == nil {
+	if _, err := handler.presentToken(tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UserID: objectids.UserIDFromTestNumber(7), Hashed: true}, true); err == nil {
 		t.Fatal("a stored v2 token was revealed")
 	}
 }
@@ -100,7 +102,7 @@ func TestAV2TokenIsRevealedOnlyFromItsCreateResult(t *testing.T) {
 // A stored legacy token is never revealed: nothing signs its row again.
 func TestALegacyTokenIsNeverRevealed(t *testing.T) {
 	handler := &Handler{}
-	if _, err := handler.presentToken(tokenRecord{ID: 12, UserID: 7}, true); err == nil {
+	if _, err := handler.presentToken(tokenRecord{ID: objectids.TokenIDFromTestNumber(12), UserID: objectids.UserIDFromTestNumber(7)}, true); err == nil {
 		t.Fatal("a stored legacy token was revealed")
 	}
 }
@@ -109,11 +111,11 @@ func TestALegacyTokenIsNeverRevealed(t *testing.T) {
 // 2961): its bearer is never a re-signed JWT.
 func TestTheCallbackMinterAsksForTheV2Format(t *testing.T) {
 	repository := &fakeTokenRepository{record: tokenRecord{
-		ID: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: 7,
+		ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: objectids.UserIDFromTestNumber(7),
 		Hashed: true, Bearer: "elitea_pat_11_secret",
 	}}
 	minter := minterOver(repository)
-	if _, err := minter.Mint(context.Background(), 7, 5, "callback", 5*time.Minute); err != nil {
+	if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(5), "callback", 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if len(repository.created) != 1 || !repository.created[0].V2 ||

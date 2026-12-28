@@ -46,7 +46,6 @@ import { RemoteToolkitCallConfirmation } from "./remoteToolkitCallConfirmation.z
 export const remoteToolkitCallRequestExecutionIdRegExp = new RegExp(
   "^[0-9a-f]{32}$",
 );
-
 export const remoteToolkitCallRequestToolkitRefRegExp = new RegExp(
   "^tkr1_[0-9a-f]{32}$",
 );
@@ -62,14 +61,12 @@ export const RemoteToolkitCallRequest = zod
         "The live local turn (startLocalTurn's `execution_id`) this call belongs to.",
       ),
     application_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "The agent the desktop is running in that turn (the turn's agent, or a nested agent it reaches).",
       ),
     version_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "That agent's version, as resolveApplicationVersion resolved it.",
       ),

@@ -1,6 +1,9 @@
 package repos
 
-import "testing"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"testing"
+)
 
 // #946: the stored document's shapes, held against the SAME meanings the
 // settings screen's own read route gives them
@@ -40,7 +43,7 @@ func TestDecodeProjectContextData(t *testing.T) {
 
 func TestProjectContextRepoRefusesAnInvalidProject(t *testing.T) {
 	repo := NewProjectContextRepo(nil)
-	if _, err := repo.ResolveCurrentProjectContext(t.Context(), 1); err == nil {
+	if _, err := repo.ResolveCurrentProjectContext(t.Context(), objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Error("a repo with no pool must answer an error, so the caller's fail-open path is the one that runs")
 	}
 }

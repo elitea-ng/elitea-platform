@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -208,7 +209,7 @@ func TestTheForwardIsRefusedWithoutAClientCertificate(t *testing.T) {
 	anonymous := newExporter(t, address, pki.AnonymousTLS())
 	t.Cleanup(func() { _ = anonymous.Shutdown(context.Background()) })
 
-	entry := telemetry.LogEntryOf(telemetry.Received{Report: telemetry.Report{ErrorClass: "TypeError", Message: "m", Level: "errors"}, Kind: "web", UserID: 7})
+	entry := telemetry.LogEntryOf(telemetry.Received{Report: telemetry.Report{ErrorClass: "TypeError", Message: "m", Level: "errors"}, Kind: "web", UserID: objectids.UserIDFromTestNumber(7)})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := anonymous.Export(ctx, []observability.LogEntry{entry}); err == nil {
@@ -217,7 +218,7 @@ func TestTheForwardIsRefusedWithoutAClientCertificate(t *testing.T) {
 
 	// Through the forwarder the refusal is a counted drop.
 	forwarder, _ := newForwarder(t, newExporter(t, address, pki.AnonymousTLS()), 0)
-	forwarder.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E", Level: "errors"}, Kind: "web", UserID: 7})
+	forwarder.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E", Level: "errors"}, Kind: "web", UserID: objectids.UserIDFromTestNumber(7)})
 	waitFor(t, "the counted refusal", func() bool { return forwarder.Stats().Dropped[telemetry.SinkDropForwardFailed] == 1 })
 	if records, _ := receiver.all(); len(records) != 0 {
 		t.Fatalf("the collector got %d records from a caller with no certificate", len(records))
@@ -318,7 +319,7 @@ func TestAForwardFailureDoesNotFailTheRouteAndIsCounted(t *testing.T) {
 	if len(entries) != 3 {
 		t.Fatalf("the window got %d reports, want 3", len(entries))
 	}
-	if entries[0].UserID != 7 || entries[0].ClientKind != "web" || entries[0].ErrorClass != "TypeError" {
+	if entries[0].UserID != objectids.UserIDFromTestNumber(7) || entries[0].ClientKind != "web" || entries[0].ErrorClass != "TypeError" {
 		t.Fatalf("window entry = %+v", entries[0])
 	}
 }
@@ -370,7 +371,7 @@ func TestTheWindowWriteIsOffTheRequestAndDrainsAtStop(t *testing.T) {
 	if got := len(window.all()); got != 3 {
 		t.Fatalf("the window holds %d entries after the stop, want the 3 queued", got)
 	}
-	windowSink.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E"}, Kind: "web", UserID: 7})
+	windowSink.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E"}, Kind: "web", UserID: objectids.UserIDFromTestNumber(7)})
 	if got := windowSink.Stats().Dropped[telemetry.SinkDropWindowStopped]; got != 1 {
 		t.Fatalf("stopped drops = %d, want 1", got)
 	}
@@ -383,7 +384,7 @@ func TestWindowEntryFitsTheColumns(t *testing.T) {
 	long := strings.Repeat("é", 600) // 1 200 bytes
 	entry := telemetry.WindowEntryOf(telemetry.Received{Report: telemetry.Report{
 		Message: long, ErrorClass: "Type\x00Error" + strings.Repeat("x", 200), AppVersion: strings.Repeat("9", 80),
-	}, Kind: "web", UserID: 7})
+	}, Kind: "web", UserID: objectids.UserIDFromTestNumber(7)})
 	if len(entry.Message) > 1024 || !utf8.ValidString(entry.Message) {
 		t.Fatalf("message is %d bytes, valid UTF-8 %v", len(entry.Message), utf8.ValidString(entry.Message))
 	}
@@ -420,7 +421,7 @@ func TestAStoppedForwarderDropsAndCounts(t *testing.T) {
 	forwarder, cancel := newForwarder(t, failingExporter{}, 0)
 	cancel()
 	<-forwarder.Done()
-	forwarder.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E"}, Kind: "web", UserID: 7})
+	forwarder.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E"}, Kind: "web", UserID: objectids.UserIDFromTestNumber(7)})
 	if got := forwarder.Stats().Dropped[telemetry.SinkDropForwardStopped]; got != 1 {
 		t.Fatalf("stopped drops = %d, want 1", got)
 	}

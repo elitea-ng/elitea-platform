@@ -89,7 +89,7 @@ func serveTrust(t *testing.T, d trustDialect, c trustCase) ([]guardrail.Part, []
 	var parts []guardrail.Part
 	h.observeInputParts = func(p []guardrail.Part) { parts = p }
 	req := guardPost(d.path, d.body)
-	SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "7", "", "exec-1", c.assembler)
+	SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "00000000-0000-0000-0000-000000000007", "", "exec-1", c.assembler)
 	if c.rider != "" {
 		req.Header.Set(headerAssembler, c.rider)
 	}

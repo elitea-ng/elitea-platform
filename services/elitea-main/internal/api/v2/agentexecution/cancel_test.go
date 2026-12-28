@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,19 +46,19 @@ func TestCurrentAgentCancelRoutePreservesContractAndSecurityBeforeUseCase(t *tes
 		projectID string,
 	) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentAgentCancelPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentAgentCancelPermission}}, nil
 	})
 	route := newCurrentAgentCancelRoute(t, canceller, permissions)
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "7", "10000000-0000-4000-8000-000000000041"))
+	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000041"))
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || permissionCalls != 1 || canceller.calls != 1 {
 		t.Fatalf("status=%d body=%q permissions=%d calls=%d", response.Code, response.Body.String(), permissionCalls, canceller.calls)
 	}
 	want := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: 7, ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000041",
 	}
 	if canceller.request != want {
@@ -76,9 +77,9 @@ func TestCurrentAgentCancelRouteRejectsInvalidForbiddenAndNonOwner(t *testing.T)
 		wantBody    string
 	}{
 		{name: "invalid project", projectID: "no", responseID: "10000000-0000-4000-8000-000000000042", permissions: []string{CurrentAgentCancelPermission}, wantStatus: http.StatusForbidden},
-		{name: "invalid response", projectID: "7", responseID: "not-a-uuid", permissions: []string{CurrentAgentCancelPermission}, wantStatus: http.StatusBadRequest},
-		{name: "permission denied", projectID: "7", responseID: "10000000-0000-4000-8000-000000000042", wantStatus: http.StatusForbidden},
-		{name: "inactive stale or not author", projectID: "7", responseID: "10000000-0000-4000-8000-000000000042", permissions: []string{CurrentAgentCancelPermission}, cancelErr: agentexecutionapp.ErrCurrentAgentCancelNotAllowed, wantStatus: http.StatusConflict, wantBody: "Message is not active or cannot be stopped by this user"},
+		{name: "invalid response", projectID: "00000000-0000-0000-0000-000000000007", responseID: "not-a-uuid", permissions: []string{CurrentAgentCancelPermission}, wantStatus: http.StatusBadRequest},
+		{name: "permission denied", projectID: "00000000-0000-0000-0000-000000000007", responseID: "10000000-0000-4000-8000-000000000042", wantStatus: http.StatusForbidden},
+		{name: "inactive stale or not author", projectID: "00000000-0000-0000-0000-000000000007", responseID: "10000000-0000-4000-8000-000000000042", permissions: []string{CurrentAgentCancelPermission}, cancelErr: agentexecutionapp.ErrCurrentAgentCancelNotAllowed, wantStatus: http.StatusConflict, wantBody: "Message is not active or cannot be stopped by this user"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			canceller := &currentAgentCancellerStub{err: test.cancelErr}
@@ -88,7 +89,7 @@ func TestCurrentAgentCancelRouteRejectsInvalidForbiddenAndNonOwner(t *testing.T)
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 			})
 			route := newCurrentAgentCancelRoute(t, canceller, permissions)
 			response := httptest.NewRecorder()
@@ -114,15 +115,15 @@ func TestCurrentAgentCancelRouteReturns204ForReplayAndRejectsOtherMethods(t *tes
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentAgentCancelPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentAgentCancelPermission}}, nil
 	}))
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "7", "10000000-0000-4000-8000-000000000043"))
+	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000043"))
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatalf("replay status=%d body=%q", response.Code, response.Body.String())
 	}
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodGet, "7", "10000000-0000-4000-8000-000000000043"))
+	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodGet, "00000000-0000-0000-0000-000000000007", "10000000-0000-4000-8000-000000000043"))
 	if response.Code != http.StatusMethodNotAllowed || canceller.calls != 1 {
 		t.Fatalf("GET status=%d calls=%d", response.Code, canceller.calls)
 	}
@@ -173,7 +174,7 @@ func newCurrentAgentCancelRoute(
 
 func currentAgentCancelRequest(method, projectID, responseID string) *http.Request {
 	request := httptest.NewRequest(method, "/api/v2/elitea_core/task/prompt_lib/"+projectID+"/"+responseID, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -190,10 +191,10 @@ func TestCurrentAgentCancelRouteCanonicalisesAnUpperCaseResponseID(t *testing.T)
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentAgentCancelPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentAgentCancelPermission}}, nil
 	}))
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "7", "1000000A-0000-4000-8000-00000000004B"))
+	route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "00000000-0000-0000-0000-000000000007", "1000000A-0000-4000-8000-00000000004B"))
 	if response.Code != http.StatusNoContent || canceller.calls != 1 {
 		t.Fatalf("status=%d body=%q calls=%d", response.Code, response.Body.String(), canceller.calls)
 	}
@@ -202,7 +203,7 @@ func TestCurrentAgentCancelRouteCanonicalisesAnUpperCaseResponseID(t *testing.T)
 	}
 	for _, malformed := range []string{"{1000000a-0000-4000-8000-00000000004b}", "1000000a00004000800000000000004b"} {
 		response = httptest.NewRecorder()
-		route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "7", malformed))
+		route.ServeHTTP(response, currentAgentCancelRequest(http.MethodDelete, "00000000-0000-0000-0000-000000000007", malformed))
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("%q status=%d, want 400", malformed, response.Code)
 		}

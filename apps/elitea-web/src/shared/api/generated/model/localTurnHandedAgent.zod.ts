@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const LocalTurnHandedAgent = zod
   .object({
-    participant_id: zod.int(),
+    participant_id: zod.uuid(),
     name: zod.string(),
     hand_id: zod
       .uuid()

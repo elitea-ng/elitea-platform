@@ -15,7 +15,8 @@ import { pipelineDetailDisplayName } from './lib/editPipelineMappers';
 import { useEditPipelineData } from './lib/useEditPipelineData';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { EditPipelineNotFound } from './ui/EditPipelineNotFound';
-import { wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
+
 
 const bodySx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', padding: 3 };
 
@@ -35,7 +36,7 @@ export function PipelineRunHistory(): ReactNode {
   const params = useParams({ strict: false }) as PipelineRunHistoryParams;
   const search = useSearch({ strict: false }) as { readonly version?: string };
   const navigate = useNavigate();
-  const applicationId = params.agentId !== undefined && /^\d+$/.test(params.agentId) ? wireId(params.agentId) : undefined;
+  const applicationId = parseObjectId(params.agentId) ?? undefined;
   const { detail, versions, isDetailNotFound } = useEditPipelineData(projectId, applicationId, undefined);
   const tab = params.tab ?? 'latest';
 

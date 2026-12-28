@@ -31,6 +31,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ReferenceBytes is the size of a notice reference: 128 random bits.
@@ -167,20 +169,23 @@ SELECT reference FROM elitea_runtime.security_signal_references
 // a summary). It does no access check: the caller scopes by the signal's
 // partition (E5.2, E6.1b).
 func ReferenceOfSignal(ctx context.Context, q Querier, signalID int64) (string, bool, error) {
+	if signalID <= 0 {
+		return "", false, nil
+	}
 	return readReference(ctx, q, referenceOfSignalSQL, signalID)
 }
 
 // ReferenceOfWindow is the oldest notice reference stored for the
 // coalescing window windowID (one is stored per folded signal), and false
 // when it has none. It does no access check.
-func ReferenceOfWindow(ctx context.Context, q Querier, windowID int64) (string, bool, error) {
+func ReferenceOfWindow(ctx context.Context, q Querier, windowID objectids.ObjectID) (string, bool, error) {
+	if !windowID.Valid() {
+		return "", false, nil
+	}
 	return readReference(ctx, q, referenceOfWindowSQL, windowID)
 }
 
-func readReference(ctx context.Context, q Querier, sql string, id int64) (string, bool, error) {
-	if id <= 0 {
-		return "", false, nil
-	}
+func readReference(ctx context.Context, q Querier, sql string, id any) (string, bool, error) {
 	var ref uuid.UUID
 	err := q.QueryRow(ctx, sql, id).Scan(&ref)
 	if errors.Is(err, pgx.ErrNoRows) {

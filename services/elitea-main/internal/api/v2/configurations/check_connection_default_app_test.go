@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 )
 
@@ -63,7 +64,7 @@ func TestADefaultAppSignsInWithTheAppsAuthorityAndItsCeiling(t *testing.T) {
 	if strings.Contains(recorder.Body.String(), plantedSecret) || strings.Contains(recorder.Body.String(), "someone-elses") {
 		t.Errorf("the credential's own client reached the answer: %s", recorder.Body.String())
 	}
-	want := microsoftapps.Request{AppID: testAppID, CredentialType: "outlook", ProjectID: 7}
+	want := microsoftapps.Request{AppID: testAppID, CredentialType: "outlook", ProjectID: objectids.ProjectIDFromTestNumber(7)}
 	if len(describer.asked) != 1 || describer.asked[0] != want {
 		t.Errorf("the registry was asked %+v, want %+v", describer.asked, want)
 	}

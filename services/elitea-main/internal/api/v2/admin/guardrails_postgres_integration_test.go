@@ -26,7 +26,7 @@ import (
 func saveGuardrails(t *testing.T, router chi.Router, values map[string]any) {
 	t.Helper()
 	recorder := configDo(t, router, http.MethodPut,
-		"/admin/plugin_config_values/administration/guardrails",
+		"/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": values})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT guardrails status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -110,7 +110,7 @@ func TestGuardrailsMapsSurviveTheRoundTripUnmangled(t *testing.T) {
 
 	// And the page reads its own write back in the same shape.
 	recorder := configDo(t, router, http.MethodGet,
-		"/admin/plugin_config_values/administration/guardrails", nil)
+		"/console/plugin_config_values/console/guardrails", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET guardrails status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -131,7 +131,7 @@ func TestGuardrailsRefusesAValueNoConsumerCouldRead(t *testing.T) {
 	pool, router := newConfigEnvironment(t)
 
 	recorder := configDo(t, router, http.MethodPut,
-		"/admin/plugin_config_values/administration/guardrails",
+		"/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": map[string]any{
 			"blocked_tools": map[string]any{"github": "create_issue"},
 		}})

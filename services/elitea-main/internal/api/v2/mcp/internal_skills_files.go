@@ -134,7 +134,7 @@ func (executor *repositoryInternalSkillExecutor) resolveSkillVersion(
 	projectID string,
 	arguments map[string]any,
 ) (skillID string, versionID string, skill skillsapi.Skill, errExec *internalApplicationExecution, err error) {
-	skillID, idErr := requiredPositiveID(arguments, "skill_id")
+	skillID, idErr := requiredIDArgument(arguments, "skill_id")
 	if idErr != nil {
 		res, _ := internalSkillBadRequest(idErr.Error())
 		return "", "", skillsapi.Skill{}, &res, nil
@@ -949,17 +949,6 @@ func summarizeSkillFileDiff(diff []map[string]any, existing []skillsapi.SkillFil
 		diff[i]["after"] = summary
 	}
 	return diff
-}
-
-func parsePositiveIDArg(raw any) (int64, bool) {
-	if raw == nil {
-		return 0, false
-	}
-	parsed, err := strconv.ParseInt(strings.TrimSpace(scalarArgument(raw)), 10, 64)
-	if err != nil || parsed <= 0 {
-		return 0, false
-	}
-	return parsed, true
 }
 
 func sortSkillFileEntries(entries []skillsapi.SkillFileEntry) {

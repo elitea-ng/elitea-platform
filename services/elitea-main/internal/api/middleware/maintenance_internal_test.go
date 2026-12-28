@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -73,7 +74,7 @@ func serve(gate *maintenanceGate, path string, user *auth.User) (int, bool) {
 // than an overloaded gateway.
 func TestMaintenanceRefusesANonAdministrator(t *testing.T) {
 	gate := onWindow(stubResolver{permissions: []string{"projects.projects.projects.view"}})
-	user := auth.User{ID: "7"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(7).String()}
 
 	recorder := httptest.NewRecorder()
 	handler := gate.middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -101,7 +102,7 @@ func TestMaintenanceRefusesANonAdministrator(t *testing.T) {
 // inside the window it created.
 func TestMaintenanceAdmitsAnAdministrator(t *testing.T) {
 	gate := onWindow(stubResolver{permissions: []string{adminaccess.PlatformMaintenanceManage}})
-	user := auth.User{ID: "1"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(1).String()}
 
 	status, reached := serve(gate, "/api/v2/elitea_core/agents", &user)
 	if status != http.StatusOK || !reached {
@@ -121,7 +122,7 @@ func TestMaintenanceRefusesAnonymousAndUnresolvableCallers(t *testing.T) {
 	}
 
 	broken := onWindow(stubResolver{err: errors.New("pool exhausted")})
-	user := auth.User{ID: "1"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(1).String()}
 	if status, _ := serve(broken, "/api/v2/elitea_core/agents", &user); status != http.StatusServiceUnavailable {
 		t.Errorf("unresolvable status = %d, want 503", status)
 	}
@@ -135,7 +136,7 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 	for _, path := range []string{
 		"/api/v2/auth/login",
 		"/api/v2/scim/v2/Users",
-		"/api/v2/admin/plugin_config_values/administration/maintenance",
+		"/api/v2/console/plugin_config_values/console/maintenance",
 		"/api/v2/elitea_core/platform_settings/prompt_lib",
 	} {
 		status, reached := serve(gate, path, nil)
@@ -151,12 +152,12 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 // prefix must not escape the window.
 func TestMaintenanceAllowlistMatchesOnSegmentBoundaries(t *testing.T) {
 	if maintenanceExempt("/api/v2/administration_of_secrets") {
-		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/admin" prefix`)
+		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/console" prefix`)
 	}
 	if maintenanceExempt("/api/v2/authors") {
 		t.Error(`"/api/v2/authors" escaped the window on a "/api/v2/auth" prefix`)
 	}
-	if !maintenanceExempt("/api/v2/admin") {
+	if !maintenanceExempt("/api/v2/console") {
 		t.Error("the bare allowlist prefix itself was not exempt")
 	}
 }
@@ -261,7 +262,7 @@ func TestMaintenanceIsAPassThroughWithoutItsDependencies(t *testing.T) {
 // any other administration permission opens only a route the router marks,
 // and the mark alone admits nobody.
 func TestMaintenanceAdmitsANarrowHolderOnlyWhereAnAdministrationGateDecides(t *testing.T) {
-	user := auth.User{ID: "7"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(7).String()}
 	for _, tc := range []struct {
 		name        string
 		permissions []string

@@ -290,7 +290,7 @@ func (s *Store) Apply(ctx context.Context, group []BudgetDelta) (applyOutcome, e
 			continue
 		}
 		statement, args := usageEventSQL, []any{
-			d.EventID, d.ProjectID.Int64(), d.Usage.UserID,
+			d.EventID, d.ProjectID, d.Usage.UserID,
 			truncateUTF8(d.Usage.Provider, usageProviderBytes),
 			truncateUTF8(d.Usage.Model, usageModelBytes),
 			d.Usage.PromptTokens, d.Usage.CompletionTokens,
@@ -327,7 +327,7 @@ func (s *Store) Apply(ctx context.Context, group []BudgetDelta) (applyOutcome, e
 
 	head := group[0]
 	affected, err := tx.ExecAffected(ctx, upsertSQL,
-		head.ProjectID.Int64(), head.OrgID, head.Scope, head.ScopeID,
+		head.ProjectID, head.OrgID, head.Scope, head.ScopeID,
 		head.PeriodStart, head.PeriodEnd, sumNano,
 	)
 	if err != nil {

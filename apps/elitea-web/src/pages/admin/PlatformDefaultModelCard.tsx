@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — the platform default model (#6826).
+ * Console › Configuration › LLM Proxy — the platform default model (#6826).
  *
  * New projects start with this model. A project with no usable default of its
  * own falls back to it. The choices are the platform models offered to every
@@ -50,7 +50,7 @@ function saveDisabled(view: PlatformDefaultModel | undefined, selected: string):
  * model as a default, read before the operator confirms, because after the
  * delete each of them falls back.
  */
-export function PlatformModelDeleteImpact({ modelId }: { readonly modelId: number }): ReactNode {
+export function PlatformModelDeleteImpact({ modelId }: { readonly modelId: string }): ReactNode {
   const usage = usePlatformModelDefaultUsage(modelId);
   // A failed count is said, not hidden: silence would read as "nobody uses it".
   const impact = usage.isError ? platformDefaultImpactUnknown() : platformDefaultImpact(usage.data);

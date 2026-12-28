@@ -63,7 +63,7 @@ import { NotFoundPage } from './__404';
  *
  * NOT reproduced: the old app read the segment with `parseInt`, so `12abc`,
  * and a GUID such as `3f2a…`, opened project 12 or 3. Here the segment is a
- * whole number or a whole GUID (`isAddressId`); any other is "not found".
+ * whole GUID (`isAddressId`); any other, an old number too, is "not found".
  *
  * PROJECT STATE — zustand per the spec's state decision (replacing
  * `slices/settings.js`'s `setProject`). R2's app-wide bootstrap
@@ -79,8 +79,8 @@ import { NotFoundPage } from './__404';
  * PROJECT LIST — S4's generated client (`src/shared/api/generated`, 84
  * operations) has not landed. `fetchProjectList` below is a minimal,
  * hand-written stand-in against the DOCUMENTED endpoint shape (old
- * `apps/elitea-ui/src/api/project.js`: `GET /projects/project/default/
- * {PUBLIC_PROJECT_ID}?check_public_role=true`, response an array of
+ * `apps/elitea-ui/src/api/project.js`: `GET /projects/project/default
+ * ?check_public_role=true`, response an array of
  * `{id, name, ...}`), built on F4's `createHttpClient` (never raw `fetch` —
  * R-A1). Consolidation: replace with S4's generated `useProjectListQuery`
  * hook once it lands; the query key and response shape are the integration
@@ -106,7 +106,7 @@ import { NotFoundPage } from './__404';
  * ---------------------------------------------------------------------- */
 
 interface SelectedProject {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -149,7 +149,7 @@ export function resetProjectStoreForTests(): void {
  * ---------------------------------------------------------------------- */
 
 export interface ProjectListItem {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -160,8 +160,8 @@ async function fetchProjectList(publicProjectId: string): Promise<readonly Proje
   if (configResult.status !== 'ok') return [];
   const http = createHttpClient({ baseUrl: configResult.config.vite_server_url, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<ProjectListItem[]>(
-    `/projects/project/default/${publicProjectId}`,
-    { query: { check_public_role: true } },
+    '/projects/project/default',
+    { query: { check_public_role: true, public_project_id: publicProjectId } },
   );
   return result.ok ? result.data : [];
 }

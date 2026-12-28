@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -37,8 +38,8 @@ func writeWithSink(t *testing.T, refusal *adminaccess.Refusal) (*sinkRecorder, *
 	t.Helper()
 	sink := &sinkRecorder{}
 	ctx := accesssignal.WithSink(context.Background(), sink)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil).WithContext(ctx)
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/console/permissions/console/console", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 	adminaccess.Write(rec, req, refusal)
 	return sink, rec
@@ -62,7 +63,7 @@ func TestEachRolePolicyRefusalIsOneEscalationSignal(t *testing.T) {
 			}
 			r := sink.got[0]
 			if r.Kind != accesssignal.KindEscalationRefused || r.Code != code || r.Role != "editor" ||
-				r.ProjectID != 0 || r.UserID != 5 || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
+				!r.ProjectID.IsZero() || r.UserGUID != objectids.UserIDFromTestNumber(5) || !slices.Equal(r.Permissions, []string{"admin.auth.users"}) {
 				t.Fatalf("refusal = %+v", r)
 			}
 		})
@@ -81,9 +82,9 @@ func TestOtherRefusalCodesRaiseNoEscalationSignal(t *testing.T) {
 
 func TestProjectPlaneRefusalIsInTheProjectsPartition(t *testing.T) {
 	sink, rec := writeWithSink(t, &adminaccess.Refusal{
-		Code: adminaccess.CodePermissionNotHeld, Message: "refused", Role: "admin", PlaneProjectID: 31,
+		Code: adminaccess.CodePermissionNotHeld, Message: "refused", Role: "admin", PlaneProjectID: objectids.ProjectIDFromTestNumber(31),
 	})
-	if len(sink.got) != 1 || sink.got[0].ProjectID != 31 {
+	if len(sink.got) != 1 || sink.got[0].ProjectID != objectids.ProjectIDFromTestNumber(31) {
 		t.Fatalf("signals = %+v, want one in project 31", sink.got)
 	}
 	// PlaneProjectID is not part of the answer.

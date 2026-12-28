@@ -4,7 +4,7 @@ import { useGetApplication } from '@/shared/api/generated/applications/applicati
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import { useSelectedProjectId } from './useSelectedProjectId';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * Converts the route's `:appId` string param into the id `useGetApplication`
@@ -12,11 +12,11 @@ import { wireId } from '@elitea/client-core/ids';
  * rejected bad strings to `undefined`, which fed `enabled: false` below and
  * silently disabled the query): a bad or stale app-detail link must still
  * reach the backend and come back as a real query error, so every rejection
- * is the backend's to make. `wireId` turns digit text into the number the
- * server takes today and passes any other text on unchanged.
+ * is the backend's to make.
+ * An old numeric link is such a bad link: the server answers 404 and the page shows the normal not-found state.
  */
-function toApplicationId(appId: string | undefined): number | undefined {
-  return appId === undefined ? undefined : wireId(appId);
+function toApplicationId(appId: string | undefined): string | undefined {
+  return appId === undefined ? undefined : appId;
 }
 
 /**
@@ -72,7 +72,7 @@ export function useAppDetail(appId: string | undefined, options: UseAppDetailOpt
   const projectId = useSelectedProjectId();
   const applicationId = toApplicationId(appId);
 
-  const query = useGetApplication(projectId ?? '', applicationId ?? 0, {
+  const query = useGetApplication(projectId ?? '', applicationId ?? '', {
     query: { enabled: projectId !== undefined && applicationId !== undefined },
   });
   // `.data.data`'s declared type includes the error-envelope variant —

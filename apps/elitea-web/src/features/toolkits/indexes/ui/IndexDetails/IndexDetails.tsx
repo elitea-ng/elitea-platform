@@ -93,7 +93,7 @@ export interface IndexDetailsProps {
   readonly ClearChatButton: ComponentType<{ onClear: () => void }>;
   readonly onMcpAuthRequired?: ((message: unknown) => void) | undefined;
   readonly mcpAuthModal?: ReactNode;
-  readonly currentUserId?: string | number | undefined;
+  readonly currentUserId?: string | undefined;
   readonly userPermissions?: readonly string[] | undefined;
   readonly currentProjectName?: string | undefined;
   readonly isPrivateProject?: boolean | undefined;

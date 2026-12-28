@@ -31,7 +31,7 @@ func NewCurrentProviderAdmission(
 	configurations *CurrentConfigurationsRuntime,
 	allowProjectOwnLLMs bool,
 ) (*configurationapp.CurrentProviderAdmission, error) {
-	if configurations == nil || configurations.publicProjectID <= 0 ||
+	if configurations == nil || !configurations.publicProjectID.Valid() ||
 		configurations.expander == nil || configurations.unsecreter == nil {
 		return nil, errors.New("current configuration provider admission composition is incomplete")
 	}
@@ -56,7 +56,7 @@ func NewCurrentConfigurationLifecycleReconciler(
 	configurations *CurrentConfigurationsRuntime,
 	allowProjectOwnLLMs bool,
 ) (*configurationapp.CurrentConfigurationLifecycleEffectsReconciler, error) {
-	if pool == nil || configurations == nil || configurations.publicProjectID <= 0 ||
+	if pool == nil || configurations == nil || !configurations.publicProjectID.Valid() ||
 		configurations.models == nil || configurations.expander == nil || configurations.unsecreter == nil {
 		return nil, errors.New("current configuration lifecycle composition is incomplete")
 	}

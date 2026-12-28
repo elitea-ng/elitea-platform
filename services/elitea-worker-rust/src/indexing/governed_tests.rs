@@ -1,6 +1,7 @@
 //! A governed index run redeems its toolkit credential once and reads the
 //! source with that credential only (#1473); a legacy run is unchanged.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -61,7 +62,7 @@ fn redeemed_token() -> RedeemOutcome {
 
 fn confluence_entry() -> Vec<u8> {
     serde_json::to_vec(&json!({
-        "id": 21,
+        "id": "00000000-0000-0000-0000-000000000021",
         "type": "confluence",
         "toolkit_name": "wiki",
         "settings": {"confluence_configuration": {
@@ -103,7 +104,7 @@ async fn a_governed_run_reads_the_source_with_the_redeemed_credential_only() {
     );
     let calls = recording.calls.lock().expect("calls").clone();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].toolkit_id, 21);
+    assert_eq!(calls[0].toolkit_id, ToolkitId::from_test_number(21));
     assert_eq!(calls[0].operation_id, "confluence.page.search");
 }
 
@@ -138,7 +139,7 @@ async fn a_refused_or_unavailable_redemption_fails_the_run_closed() {
 async fn a_source_without_a_governed_adapter_is_refused_before_any_redemption() {
     let (client, recording) = client(Box::new(|| Ok(redeemed_token())));
     let entry = serde_json::to_vec(&json!({
-        "id": 3, "type": "github", "toolkit_name": "code",
+        "id": "00000000-0000-0000-0000-000000000003", "type": "github", "toolkit_name": "code",
         "settings": {"github_configuration": {"access_token": "claim-time-secret"}},
     }))
     .expect("entry");
@@ -153,7 +154,7 @@ async fn a_source_without_a_governed_adapter_is_refused_before_any_redemption() 
 async fn a_credential_free_toolkit_is_unchanged_and_redeems_nothing() {
     let (client, recording) = client(Box::new(|| Ok(redeemed_token())));
     let entry = serde_json::to_vec(
-        &json!({"id": 4, "type": "artifact", "toolkit_name": "files", "settings": {"bucket": "b"}}),
+        &json!({"id": "00000000-0000-0000-0000-000000000004", "type": "artifact", "toolkit_name": "files", "settings": {"bucket": "b"}}),
     )
     .expect("entry");
     let configuration = governed_toolkit_configuration(Some(&client), &entry, PARAMETERS)

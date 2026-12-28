@@ -52,7 +52,7 @@ export const AgentMemoryEntryVersion = zod
     status: AgentMemoryStatus,
     pinned: zod.boolean(),
     written_by_kind: zod.enum(["agent", "person"]),
-    written_by_user_id: zod.int().nullable(),
+    written_by_user_id: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
   })
   .describe(

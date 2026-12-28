@@ -43,8 +43,8 @@ func agentTool(name string, applicationID, versionID int64) Tool {
 		Name:                 name,
 		Description:          "seeded",
 		InputSchema:          agentTaskSchema(),
-		applicationID:        objectids.ApplicationIDFromInt64(applicationID),
-		applicationVersionID: objectids.ApplicationVersionIDFromInt64(versionID),
+		applicationID:        objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
+		applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)),
 	}
 }
 
@@ -86,7 +86,7 @@ func (s *recordingStart) StartCurrentApplication(
 // fakePermissions answers with a fixed permission set, or with an error.
 type fakePermissions struct {
 	granted []string
-	userID  int64
+	userID  objectids.UserID
 	err     error
 	calls   int
 }
@@ -103,7 +103,7 @@ func (p *fakePermissions) ResolvePermissions(
 
 // allowRuns is the resolver a member who may start a chat turn gets.
 func allowRuns() *fakePermissions {
-	return &fakePermissions{granted: []string{runPermission}, userID: 7}
+	return &fakePermissions{granted: []string{runPermission}, userID: objectids.UserIDFromTestNumber(7)}
 }
 
 // newRunnableRouter builds a handler with a catalog, a start use case and a
@@ -117,7 +117,7 @@ func newRunnableRouter(t *testing.T, source toolSource, start AgentStartUseCase,
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -168,9 +168,9 @@ func TestToolWireShapeExcludesTargetDiscriminator(t *testing.T) {
 		Name:                 "my_agent",
 		Description:          "writes release notes",
 		InputSchema:          map[string]any{"type": "object"},
-		applicationID:        41,
-		applicationVersionID: 99,
-		toolkitID:            73,
+		applicationID:        objectids.ApplicationIDFromTestNumber(41),
+		applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(99),
+		toolkitID:            objectids.ToolkitIDFromTestNumber(73),
 		toolkitToolName:      "get_issue",
 	}
 	bare := Tool{
@@ -200,7 +200,7 @@ func TestToolWireShapeExcludesTargetDiscriminator(t *testing.T) {
 // guarantee holds through the handler and not only through json.Marshal.
 func TestToolsListStillServesExactlyThreeKeys(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(agentTool("my_agent", 41, 99))))
-	result := resultOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
 	tools, ok := result["tools"].([]any)
 	if !ok || len(tools) != 1 {
@@ -226,7 +226,7 @@ func TestToolsListStillServesExactlyThreeKeys(t *testing.T) {
 // regression would break first.
 func TestCallWithoutRuntimeReturnsTheOriginalRefusalVerbatim(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(agentTool("my_agent", 41, 99))))
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"hi"}}}`))
 
 	if result["isError"] != true {
@@ -242,7 +242,7 @@ func TestCallWithoutRuntimeReturnsTheOriginalRefusalVerbatim(t *testing.T) {
 // run there.
 func TestCallOfAToolkitToolWithoutRuntimeReturnsTheOriginalRefusal(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(Tool{Name: "github_get_issue"})))
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue","arguments":{}}}`))
 
 	if got := textOf(t, result); got != ToolExecutionUnavailableReason {
@@ -258,7 +258,7 @@ func TestCallOfAToolkitToolWithoutRuntimeReturnsTheOriginalRefusal(t *testing.T)
 func TestCallOfAToolkitToolWithRuntimeRefusesOnlyTheToolkitHalf(t *testing.T) {
 	start := &recordingStart{}
 	router := newRunnableRouter(t, staticSource(Tool{Name: "github_get_issue"}), start)
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_get_issue","arguments":{}}}`))
 
 	if result["isError"] != true {
@@ -281,23 +281,23 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 		},
 	}}
 	tool := Tool{
-		Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue",
+		Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue",
 	}
 	router := newRunnableRouter(
 		t, staticSource(tool), nil, WithToolkitExecuteRead(executor),
 	)
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{"issue":"EL-42"}}}`))
 
 	if result["isError"] == true || textOf(t, result) != `{"issue":"EL-42"}` {
 		t.Fatalf("result = %#v", result)
 	}
 	request := executor.request
-	if executor.calls != 1 || request.ProjectID != 17 || request.ActorID != 7 ||
-		request.ToolkitID != 73 || request.ToolName != "get_issue" ||
-		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != "17" ||
-		request.Identity.ResourceProjectID != "17" || request.Identity.ProjectionProjectID != "17" ||
-		request.Identity.ActorID != "7" || request.IdempotencyKey == "" {
+	if executor.calls != 1 || request.ProjectID != objectids.ProjectIDFromTestNumber(17) || request.ActorID != objectids.UserIDFromTestNumber(7) ||
+		request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || request.ToolName != "get_issue" ||
+		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != guidText(17) ||
+		request.Identity.ResourceProjectID != guidText(17) || request.Identity.ProjectionProjectID != guidText(17) ||
+		request.Identity.ActorID != "00000000-0000-0000-0000-000000000007" || request.IdempotencyKey == "" {
 		t.Fatalf("request = %#v calls = %d", request, executor.calls)
 	}
 }
@@ -347,9 +347,9 @@ func TestCallOfAToolkitToolPreservesStringResultAndSafeAdmissionFailure(t *testi
 			ToolkitType: "github", ToolkitName: "repo", ToolName: "get_issue",
 		},
 	}}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if textOf(t, result) != "plain text" {
 		t.Fatalf("result = %#v", result)
@@ -357,7 +357,7 @@ func TestCallOfAToolkitToolPreservesStringResultAndSafeAdmissionFailure(t *testi
 
 	executor.err = toolkitexecutionapp.ErrCurrentReadToolNotSelected
 	executor.outcome = toolkitexecutionapp.CurrentReadToolExecutionOutcome{}
-	result = resultOf(t, post(t, router, "/app/17/mcp",
+	result = resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if result["isError"] != true || !strings.Contains(textOf(t, result), "no longer exposed") {
 		t.Fatalf("stale selection result = %#v", result)
@@ -372,9 +372,9 @@ func TestCallOfAToolkitToolNeverReturnsAnEmptySuccess(t *testing.T) {
 			ToolkitType: "github", ToolkitName: "repo", ToolName: "get_issue",
 		},
 	}}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 
 	if result["isError"] != true || !strings.Contains(textOf(t, result), "without producing any content") {
@@ -387,9 +387,9 @@ func TestCallOfAToolkitToolReportsClientCancellationWithoutClaimingTimeout(t *te
 		outcome: toolkitexecutionapp.CurrentReadToolExecutionOutcome{ExecutionID: "execution-73"},
 		err:     context.Canceled,
 	}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	text := textOf(t, result)
 
@@ -402,19 +402,19 @@ func TestCallOfAToolkitToolReportsClientCancellationWithoutClaimingTimeout(t *te
 func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testing.T) {
 	executor := &recordingToolkitExecute{}
 	handler := NewHandler(
-		nil, nil, nil, &fakePermissions{userID: 7}, WithToolkitExecuteRead(executor),
+		nil, nil, nil, &fakePermissions{userID: objectids.UserIDFromTestNumber(7)}, WithToolkitExecuteRead(executor),
 	)
 	handler.source = staticSource(Tool{
-		Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue",
+		Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue",
 	})
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "7", UserID: "7"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp", handler.Endpoint)
-	result := resultOf(t, post(t, router, "/app/17/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000017/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
 	if result["isError"] != true || !strings.Contains(textOf(t, result), runPermission) || executor.calls != 0 {
 		t.Fatalf("result=%#v calls=%d", result, executor.calls)
@@ -426,7 +426,7 @@ func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testin
 func TestCallOfAnAgentWithoutATaskIsInvalidParams(t *testing.T) {
 	start := &recordingStart{}
 	router := newRunnableRouter(t, staticSource(agentTool("my_agent", 41, 99)), start)
-	rpcError := errorOf(t, post(t, router, "/app/7/mcp",
+	rpcError := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"   "}}}`))
 
 	if rpcError["code"] != float64(codeInvalidParams) {
@@ -448,7 +448,7 @@ func routerWithPermissions(t *testing.T, start AgentStartUseCase, permissions au
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -458,7 +458,7 @@ func routerWithPermissions(t *testing.T, start AgentStartUseCase, permissions au
 
 func callMyAgent(t *testing.T, router chi.Router) map[string]any {
 	t.Helper()
-	return resultOf(t, post(t, router, "/app/7/mcp",
+	return resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"hi"}}}`))
 }
 
@@ -467,7 +467,7 @@ func callMyAgent(t *testing.T, router chi.Router) map[string]any {
 // even though membership is all the route itself requires.
 func TestCallOfAnAgentWithoutTheChatPermissionRefuses(t *testing.T) {
 	start := &recordingStart{}
-	permissions := &fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: 7}
+	permissions := &fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: objectids.UserIDFromTestNumber(7)}
 	result := callMyAgent(t, routerWithPermissions(t, start, permissions))
 
 	if result["isError"] != true {
@@ -527,7 +527,7 @@ func TestCallOfAnAgentWhenThePermissionLookupFailsRefuses(t *testing.T) {
 // held to.
 func TestCallOfAnAgentWithNoResolvedUserRefuses(t *testing.T) {
 	start := &recordingStart{}
-	permissions := &fakePermissions{granted: []string{runPermission}, userID: 0}
+	permissions := &fakePermissions{granted: []string{runPermission}, userID: objectids.UserID{}}
 	result := callMyAgent(t, routerWithPermissions(t, start, permissions))
 
 	if result["isError"] != true {
@@ -542,9 +542,9 @@ func TestCallOfAnAgentWithNoResolvedUserRefuses(t *testing.T) {
 // list — the permission gate is on execution only, which is why it lives in
 // callTool and not on the route.
 func TestToolsListIsNotGatedByTheRunPermission(t *testing.T) {
-	permissions := &fakePermissions{granted: nil, userID: 7}
+	permissions := &fakePermissions{granted: nil, userID: objectids.UserIDFromTestNumber(7)}
 	router := routerWithPermissions(t, &recordingStart{}, permissions)
-	result := resultOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
 	tools, ok := result["tools"].([]any)
 	if !ok || len(tools) != 1 {
@@ -638,7 +638,7 @@ func TestAwaitRunResultIsBoundedAndNamesTheExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	result := handler.awaitRunResult(ctx, `"p_1"`,
+	result := handler.awaitRunResult(ctx, `"p_00000000000000000000000000000001"`,
 		agentexecutionapp.CurrentApplicationStartOutcome{
 			ExecutionID:       "exec-42",
 			ResponseMessageID: "11111111-1111-4111-8111-111111111111",
@@ -681,7 +681,7 @@ func TestRunConversationNameIsBounded(t *testing.T) {
 func TestPrepareRunConversationWithoutAPoolRefuses(t *testing.T) {
 	handler := NewHandler(nil, nil, &recordingStart{}, allowRuns())
 	if _, _, err := handler.prepareRunConversation(
-		context.Background(), `"p_1"`, 1, 7, agentTool("my_agent", 1, 2),
+		context.Background(), `"p_00000000000000000000000000000001"`, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), agentTool("my_agent", 1, 2),
 	); !errors.Is(err, errNoPool) {
 		t.Fatalf("err = %v, want errNoPool", err)
 	}

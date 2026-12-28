@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Refusal is the error of a read that did not happen, or that found too little.
@@ -38,7 +39,7 @@ type Consent struct {
 	// PlatformEnabledSince is when the switch was last turned on.
 	PlatformEnabledSince time.Time
 	// ID is the id of the newest consent row; zero for none.
-	ID int64
+	ID objectids.ObjectID
 	// Granted is true when the newest row's state is granted.
 	Granted bool
 	// GrantedAt is when the newest row was written.
@@ -52,7 +53,7 @@ func (c Consent) check() error {
 	if !c.PlatformEnabled {
 		return &Refusal{Code: faults.MonitoringPlatformDisabled}
 	}
-	if c.ID <= 0 || !c.Granted || c.GrantedAt.IsZero() ||
+	if !c.ID.Valid() || !c.Granted || c.GrantedAt.IsZero() ||
 		c.PlatformEnabledSince.IsZero() || !c.GrantedAt.After(c.PlatformEnabledSince) {
 		return &Refusal{Code: faults.MonitoringConsentMissing}
 	}

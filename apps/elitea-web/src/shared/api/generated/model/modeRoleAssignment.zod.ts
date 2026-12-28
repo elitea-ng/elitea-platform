@@ -49,7 +49,7 @@ export const ModeRoleAssignment = zod
       .describe(
         "Composite `<user_id>:<mode>:<role>`. There is no single row id behind an assignment, so this triple IS the identifier, and it is what the DELETE takes back apart.\n",
       ),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     user_email: zod.string(),
     user_name: zod.string(),
     mode: zod

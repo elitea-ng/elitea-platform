@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ConversationRun = zod.object({
   run_id: zod.string(),
-  message_id: zod.string().nullable(),
+  message_id: zod.uuid().nullable(),
   steps: zod.int(),
   anchored: zod.boolean(),
   started_at: zod.iso.datetime({ offset: true }),

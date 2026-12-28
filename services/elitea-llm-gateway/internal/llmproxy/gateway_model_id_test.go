@@ -42,11 +42,11 @@ func TestTheListedIDsAreTheOnesTheCatalogueStates(t *testing.T) {
 		}
 		return out
 	}
-	resolver := NewModelResolver(ModelResolverConfig{PublicProjectID: "1", DB: &fakeModelDB{
+	resolver := NewModelResolver(ModelResolverConfig{PublicProjectID: "00000000-0000-0000-0000-000000000001", DB: &fakeModelDB{
 		bySchema: map[string][]fakeModelRow{"7": stored(corpus.Own, false), "1": stored(corpus.Public, true)},
 	}})
 	h := newTestHandler(nil, nil, nil, WithModelResolver(resolver))
-	rec := getModels(t, h.route(), "/llm/v1/models", "7")
+	rec := getModels(t, h.route(), "/llm/v1/models", "00000000-0000-0000-0000-000000000007")
 	var list modelsList
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
 		t.Fatalf("%v; body=%s", err, rec.Body)

@@ -17,9 +17,9 @@ package middleware
 // gate) and in the project's partition for a project route.
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/trace"
@@ -55,7 +55,7 @@ func SignalAuthzDenied(r *http.Request, mode, permission string) {
 	if r == nil {
 		return
 	}
-	var userID int64
+	var userID objectids.UserID
 	if user, ok := auth.UserFromContext(r.Context()); ok {
 		userID, _ = user.OwningUserID()
 	}
@@ -63,16 +63,16 @@ func SignalAuthzDenied(r *http.Request, mode, permission string) {
 }
 
 // emitAuthzDenied hands one refusal of the gate to the request's sink.
-// projectID is the gate's project ("" or not a positive id: the platform).
-func emitAuthzDenied(r *http.Request, mode, projectID string, userID int64, required []string, reason string) {
+// projectID is the gate's project ("" or not a project GUID: the platform).
+func emitAuthzDenied(r *http.Request, mode, projectID string, userID objectids.UserID, required []string, reason string) {
 	sink := accesssignal.SinkFrom(r.Context())
 	if sink == nil {
 		return
 	}
 	refusal := accesssignal.Refusal{
 		Kind:        accesssignal.KindAuthzDenied,
-		ProjectID:   objectids.ProjectIDFromInt64(partitionOf(projectID)),
-		UserID:      max(userID, 0),
+		ProjectID:   partitionOf(projectID),
+		UserGUID:    userID,
 		Route:       signalRoute(r),
 		Mode:        mode,
 		Permissions: boundedPermissions(required),
@@ -86,18 +86,15 @@ func emitAuthzDenied(r *http.Request, mode, projectID string, userID int64, requ
 
 // callerUserID is the caller's own user id, from the principal (the
 // resolver's id is preferred where the gate has one).
-func callerUserID(user auth.User) int64 {
+func callerUserID(user auth.User) objectids.UserID {
 	id, _ := user.OwningUserID()
 	return id
 }
 
-// partitionOf is the project partition of a gate's project id: 0 (the
-// platform partition) unless it is a positive decimal id.
-func partitionOf(projectID string) int64 {
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != projectID {
-		return 0
-	}
+// partitionOf is the project partition of a gate's project id: the zero id (the
+// platform partition) unless it is the canonical text of a project GUID.
+func partitionOf(projectID string) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](projectID)
 	return id
 }
 

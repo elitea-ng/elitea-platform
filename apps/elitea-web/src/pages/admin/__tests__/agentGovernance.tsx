@@ -4,6 +4,7 @@
  * operator, and a recorder of every write the page sends.
  */
 import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, http, type JsonBodyType } from 'msw';
 
 import type { AgentIdentityBinding, CredentialUseGrant, Mandate } from '@/shared/api/generated/model';
@@ -21,9 +22,9 @@ const DATES = { created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-02T09:0
 
 export const BINDING: AgentIdentityBinding = {
   id: BINDING_ID,
-  tenant_project_id: 7,
-  application_id: 31,
-  application_version_id: 4,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
+  application_id: '00000031-0000-4000-8001-000000000000',
+  application_version_id: '00000004-0000-4000-8001-000000000000',
   definition_digest: DIGEST,
   computed_definition_digest: DIGEST,
   mode: 'dedicated_agent',
@@ -39,9 +40,9 @@ export const BINDING: AgentIdentityBinding = {
 
 export const GRANT: CredentialUseGrant = {
   id: GRANT_ID,
-  tenant_project_id: 7,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
   agent_binding_id: BINDING_ID,
-  toolkit_id: 55,
+  toolkit_id: '00000055-0000-4000-8001-000000000000',
   credential_reference_id: REFERENCE_ID,
   target_binding_id: TARGET_ID,
   capabilities: ['use'],
@@ -58,7 +59,7 @@ export const GRANT: CredentialUseGrant = {
 
 export const MANDATE: Mandate = {
   id: MANDATE_ID,
-  tenant_project_id: 7,
+  tenant_project_id: '00000007-0000-4000-8001-000000000000',
   kind: 'autonomous',
   agent_binding_id: BINDING_ID,
   subject_user_id: null,
@@ -91,7 +92,7 @@ export interface Write {
   readonly body: unknown;
 }
 
-/** Records every POST under `/admin/<pattern>` and answers `answer` with `status`. */
+/** Records every POST under `/console/<pattern>` and answers `answer` with `status`. */
 export function recordWrites(pattern: string, answer: JsonBodyType = {}, status = 200): Write[] {
   const writes: Write[] = [];
   server.use(
@@ -133,4 +134,37 @@ export function tomorrow(): string {
   const at = new Date(Date.now() + 86_400_000);
   const pad = (part: number): string => String(part).padStart(2, '0');
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+export interface ChoiceRow {
+  readonly id: string;
+  readonly name: string;
+  readonly detail?: string;
+}
+
+/**
+ * Serves a picker read the way the server does: the rows whose name holds `q`,
+ * `limit` of them from `offset`, and `has_more` when others follow. Returns
+ * the query string of every read.
+ */
+export function serveChoices(pattern: string, rows: readonly ChoiceRow[] | ((params: URLSearchParams) => readonly ChoiceRow[])): URLSearchParams[] {
+  const reads: URLSearchParams[] = [];
+  server.use(
+    http.get(pattern, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      reads.push(params);
+      const q = (params.get('q') ?? '').toLowerCase();
+      const limit = Number(params.get('limit') ?? 25);
+      const offset = Number(params.get('offset') ?? 0);
+      const found = (typeof rows === 'function' ? rows(params) : rows).filter((row) => row.name.toLowerCase().includes(q));
+      return HttpResponse.json({ rows: found.slice(offset, offset + limit), has_more: offset + limit < found.length });
+    }),
+  );
+  return reads;
+}
+
+/** Opens the picker with this test id and chooses the option with this name. */
+export async function pick(testId: string, name: RegExp | string): Promise<void> {
+  await userEvent.click(screen.getByTestId(testId));
+  await userEvent.click(await screen.findByRole('option', { name }));
 }

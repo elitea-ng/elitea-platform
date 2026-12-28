@@ -41,7 +41,7 @@ function harness(polls: ChatInvocationPoll[]): WikiChatOptions {
     storage: { loadCapability: () => null, saveCapability: () => undefined },
     newId: () => `id-${(sequence += 1)}`,
     intervalMs: 20,
-    streamProjectId: '7',
+    streamProjectId: '00000007-0000-4000-8001-000000000000',
   };
 }
 
@@ -55,7 +55,7 @@ describe('useWikiChat: the token stream (issue 3975)', () => {
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
 
     act(() => {
       registry.emit('provider_token', frame(0, 'The router is '));

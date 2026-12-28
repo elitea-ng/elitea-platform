@@ -45,7 +45,7 @@ import { MonitoringTurnFigure } from "./monitoringTurnFigure.zod";
 
 export const MonitoringRunFigures = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     mode: zod.enum(["live", "history", "hybrid"]),
     trigger: zod.enum(["on_demand", "scheduled"]),
     status: zod.enum(["running", "finished", "errored", "cancelled"]),

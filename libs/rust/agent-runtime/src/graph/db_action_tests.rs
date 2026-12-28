@@ -389,41 +389,41 @@ fn typed_param_binding_enforces_exact_types_bounds_and_injection_safety() {
 )]
 fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     let policy_digest = compute_rule_policy_digest(
-        7,
-        ProjectId::from_i64(42),
+        ActionRuleId::from_test_number(7),
+        ProjectId::from_test_number(42),
         3,
         "warehouse.load",
-        11,
+        ConfigurationId::from_test_number(11),
         DbActionDialect::Postgres,
         "warehouse",
         DbActionMode::Write,
         "etl.elitea_effects",
     );
     let binding_digest = compute_frozen_rule_binding_digest(
-        "100",
-        "200",
-        ProjectId::from_i64(42),
+        ApplicationId::from_test_number(100),
+        ApplicationVersionId::from_test_number(200),
+        ProjectId::from_test_number(42),
         "warehouse.load",
-        7,
+        ActionRuleId::from_test_number(7),
         3,
         &policy_digest,
-        11,
+        ConfigurationId::from_test_number(11),
     );
     let sentinel_pw = "SENTINEL_DB_SECRET_991122";
     let snapshot_json = json!({
         "schema_version": DB_ACTION_SNAPSHOT_SCHEMA,
-        "project_id": 42,
-        "application_id": "100",
-        "version_id": "200",
+        "project_id": ProjectId::from_test_number(42).to_string(),
+        "application_id": ApplicationId::from_test_number(100).to_string(),
+        "version_id": ApplicationVersionId::from_test_number(200).to_string(),
         "rules": [{
             "name": "warehouse.load",
-            "rule_id": 7,
+            "rule_id": ActionRuleId::from_test_number(7).to_string(),
             "revision": 3,
             "dialect": "postgres",
             "database_name": "warehouse",
             "mode": "write",
             "marker_table": "etl.elitea_effects",
-            "configuration_id": 11,
+            "configuration_id": ConfigurationId::from_test_number(11).to_string(),
             "sql_configuration": {
                 "host": "db.example.com",
                 "port": 5432,
@@ -487,19 +487,35 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
 
     // Scope verification matches exact (project_id, application_id, version_id) and refuses mismatches.
     assert_eq!(
-        snap.verify_scope(ProjectId::from_i64(42), "100", "200"),
+        snap.verify_scope(
+            ProjectId::from_test_number(42),
+            ApplicationId::from_test_number(100),
+            ApplicationVersionId::from_test_number(200)
+        ),
         Ok(())
     );
     assert_eq!(
-        snap.verify_scope(ProjectId::from_i64(43), "100", "200"),
+        snap.verify_scope(
+            ProjectId::from_test_number(43),
+            ApplicationId::from_test_number(100),
+            ApplicationVersionId::from_test_number(200)
+        ),
         Err(DbActionError::PolicyDenied)
     );
     assert_eq!(
-        snap.verify_scope(ProjectId::from_i64(42), "101", "200"),
+        snap.verify_scope(
+            ProjectId::from_test_number(42),
+            ApplicationId::from_test_number(101),
+            ApplicationVersionId::from_test_number(200)
+        ),
         Err(DbActionError::PolicyDenied)
     );
     assert_eq!(
-        snap.verify_scope(ProjectId::from_i64(42), "100", "201"),
+        snap.verify_scope(
+            ProjectId::from_test_number(42),
+            ApplicationId::from_test_number(100),
+            ApplicationVersionId::from_test_number(201)
+        ),
         Err(DbActionError::PolicyDenied)
     );
 }

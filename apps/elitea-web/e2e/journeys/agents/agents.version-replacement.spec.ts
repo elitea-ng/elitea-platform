@@ -53,9 +53,9 @@ async function createSecondVersion(page: Page, agentId: string, versionName: str
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   await dialog.getByRole('textbox').fill(versionName);
   await dialog.getByRole('button', { name: /^save$/i }).click();
-  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/\d+/, { timeout: 15_000 });
+  await page.waitForURL(/\/agents\/[^/]+\/[^/]+\/[^/]+/, { timeout: 15_000 });
 
-  const match = /\/agents\/[^/]+\/[^/]+\/(\d+)/.exec(page.url());
+  const match = /\/agents\/[^/]+\/[^/]+\/([^/]+)/.exec(page.url());
   if (!match?.[1]) throw new Error(`createSecondVersion: could not read a version id off ${page.url()}`);
   return match[1];
 }

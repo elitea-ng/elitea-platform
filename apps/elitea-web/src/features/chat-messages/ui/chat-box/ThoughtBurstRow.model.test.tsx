@@ -15,7 +15,7 @@ import { ModelDisplayNameProvider } from '../../model/modelDisplayName';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
 const BASE = '/api/v2';
-const PROJECT = '7';
+const PROJECT = '00000007-0000-4000-8001-000000000000';
 const at = '2026-12-16T10:00:00Z';
 const thought = (model: string | undefined) => ({
   id: 'r1', type: 'thinking_step', status: 'complete', thinking: 'Considering the question.', created_at: at, ended_at: '2026-12-16T10:00:03Z',

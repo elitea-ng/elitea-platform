@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
@@ -32,7 +33,7 @@ func TestEgressRefusalsLandInTheirPartition(t *testing.T) {
 	}
 	projectGuard := egress.NewForSurface(egress.SurfaceWebhook, nil, egress.WithRefusalObserver(observe))
 	configGuard := egress.NewForSurface(egress.SurfaceAuditExport, nil, egress.WithRefusalObserver(observe))
-	_ = projectGuard.Validate(egress.WithProject(context.Background(), 77), "http://169.254.169.254/latest/meta-data/?token=planted-secret")
+	_ = projectGuard.Validate(egress.WithProject(context.Background(), objectids.ProjectIDFromTestNumber(uint64(77))), "http://169.254.169.254/latest/meta-data/?token=planted-secret")
 	_ = configGuard.Validate(context.Background(), "http://127.0.0.1:9/planted-path")
 	if len(got) != 2 {
 		t.Fatalf("observed %d refusals, want 2", len(got))
@@ -44,12 +45,12 @@ func TestEgressRefusalsLandInTheirPartition(t *testing.T) {
 		labels    string
 		host      string
 	}{
-		{got[0], "77", "reason:address-not-public,surface:webhook", "169.254.169.254:80"},
+		{got[0], part("77"), "reason:address-not-public,surface:webhook", "169.254.169.254:80"},
 		{got[1], PlatformPartition, "reason:address-not-public,surface:audit_export", "127.0.0.1:9"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.partition, func(t *testing.T) {
-			in, ok := EgressRefusalInput(tc.refusal, 0, time.Now())
+			in, ok := EgressRefusalInput(tc.refusal, objectids.UserID{}, time.Now())
 			if !ok {
 				t.Fatal("not derived")
 			}

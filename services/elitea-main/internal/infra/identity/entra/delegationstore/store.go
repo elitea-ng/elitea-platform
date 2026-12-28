@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
@@ -95,7 +95,7 @@ type SignIn struct {
 	// SessionID is the browser session id the sign-in created. Only its
 	// digest is stored.
 	SessionID string
-	UserID    int64
+	UserID    objectids.UserID
 	Issuer    string
 	TenantID  string
 	ObjectID  string
@@ -106,7 +106,7 @@ type SignIn struct {
 }
 
 func (s SignIn) valid(now time.Time) bool {
-	return s.SessionID != "" && len(s.SessionID) <= maxTextBytes && s.UserID > 0 &&
+	return s.SessionID != "" && len(s.SessionID) <= maxTextBytes && s.UserID.Valid() &&
 		validText(s.Issuer) && obo.ValidTenantID(s.TenantID) && obo.ValidTenantID(s.ObjectID) &&
 		validText(s.Audience) && validScopes(s.Scopes) && s.Token != "" && len(s.Token) <= maxAssertionBytes &&
 		!strings.ContainsFunc(s.Token, unicode.IsControl) &&
@@ -154,7 +154,7 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 // DelegateRequest names the run that needs interactive delegation.
 type DelegateRequest struct {
 	SessionID       string
-	UserID          int64
+	UserID          objectids.UserID
 	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	// Audience selects the sign-in assertion: the middle tier for classic
@@ -182,7 +182,7 @@ type Delegation struct {
 
 // Delegate creates a delegation from the session's sign-in assertion.
 func (s *Store) Delegate(ctx context.Context, r DelegateRequest) (Delegation, error) {
-	if r.SessionID == "" || r.UserID <= 0 || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) ||
+	if r.SessionID == "" || !r.UserID.Valid() || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) ||
 		!validText(r.Audience) || !validScopes(r.Scopes) {
 		return Delegation{}, ErrInvalid
 	}
@@ -278,7 +278,7 @@ type LoadRequest struct {
 
 // Load opens the assertion of an active delegation.
 func (s *Store) Load(ctx context.Context, r LoadRequest) (obo.Assertion, Delegation, error) {
-	if !isUUID(r.DelegationID) || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) {
+	if !isUUID(r.DelegationID) || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) {
 		return obo.Assertion{}, Delegation{}, ErrInvalid
 	}
 	var (
@@ -358,7 +358,7 @@ RETURNING id::text, user_id`, digest[:])
 		}
 		type retained struct {
 			id   string
-			user int64
+			user objectids.UserID
 		}
 		var assertions []retained
 		for rows.Next() {
@@ -450,18 +450,18 @@ func (d Delegation) aad() DelegationAAD {
 
 func (d Delegation) event(now time.Time, action, state, principal string, extra ...string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeDelegationChanged, Time: now, TenantProjectID: d.TenantProjectID,
+		Type: securityaudit.TypeDelegationChanged, Time: now,
 		Action: action, Reasons: append([]string{state}, extra...), PrincipalRef: principal,
 		AgentBindingID: d.AgentBindingID, DelegationRef: d.ID, ResourceType: "delegation", ResourceID: d.ID,
 		RevocationEpoch: d.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(d.TenantProjectID))
 }
 
-func userRef(userID int64) string { return "user:" + strconv.FormatInt(userID, 10) }
+func userRef(userID objectids.UserID) string { return userref.Ref(userID) }
 
 func actorRef(actor string) string {
-	if _, err := strconv.ParseInt(actor, 10, 64); err == nil {
-		return "user:" + actor
+	if id, ok := objectids.Param[objectids.UserID](actor); ok {
+		return userref.Ref(id)
 	}
 	return actor
 }
@@ -484,8 +484,8 @@ func validScopes(scopes []string) bool {
 }
 
 func isUUID(value string) bool {
-	parsed, err := uuid.Parse(value)
-	return err == nil && parsed.String() == value
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // Delegation reads the metadata of one delegation for the operation

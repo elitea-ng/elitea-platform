@@ -52,7 +52,7 @@ func TestListBucketsHidesTheDatabaseCauseFromTheCaller(t *testing.T) {
 	h := artifacts.NewHandler(repo, newFakeStore()).
 		WithLogger(slog.New(slog.NewTextHandler(&logs, nil)))
 
-	req := httptest.NewRequest(http.MethodGet, "/buckets/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil)
 	rr := httptest.NewRecorder()
 	newTestRouter(h).ServeHTTP(rr, req)
 

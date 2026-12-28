@@ -9,7 +9,7 @@
  * one journey each, named by their use case. They are API-only by nature: every
  * one is a statement about a request body and the row it produces, and half of
  * them are refusals no screen can author — the agent editor cannot send a
- * version whose `application_id` belongs to a different agent.
+ * version that belongs to a different agent.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * WHY THE ASSERTIONS READ THE ROW BACK
@@ -58,6 +58,7 @@ import {
   type AgentVersionInput,
 } from '../../fixtures/api';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -80,7 +81,7 @@ const versionURL = (applicationId: string, versionId: string): string =>
  * guard is written against.
  *
  * The stub is passed through `agentVersionBody`, so a key the caller does not
- * name is ABSENT from the request rather than sent as null. Two of the guards
+ * name is ABSENT from the request rather than sent as null. Some cases
  * below are specifically about an absent key, and a builder that always emitted
  * every field could not express them.
  */
@@ -102,6 +103,9 @@ async function putApplicationVersion(
 }
 
 /* ── the id guards on the agent endpoint ──────────────────────────────────── */
+
+/** A well-formed id that names none of the objects the tests make. */
+const OTHER_ID = '00000000-0000-4000-8001-000000000000';
 
 test('a version whose id belongs to a different agent is refused', async ({ request }) => {
   const first = await createAgentWithVersion(request, autotestName('idguard_a'), {});
@@ -125,7 +129,7 @@ test('a version whose id belongs to a different agent is refused', async ({ requ
   }
 });
 
-test('a version carrying another agent id AND another version id is refused', async ({ request }) => {
+test("another agent's version is refused, whatever agent the body names", async ({ request }) => {
   const first = await createAgentWithVersion(request, autotestName('bothguard_a'), {});
   const second = await createAgentWithVersion(request, autotestName('bothguard_b'), {});
   try {
@@ -135,56 +139,53 @@ test('a version carrying another agent id AND another version id is refused', as
       name: autotestName('stolen'),
     });
     expect(refused.status).toBe(400);
-    // The agent id is checked FIRST, and says so: a caller that sent both
-    // wrong needs to know which one the server looked at.
-    expect(refused.error).toContain('application_id mismatch');
+    // The agent is the one in the path: naming the version's real agent in the
+    // body opens nothing.
+    expect(refused.error).toContain('version id mismatch');
+
+    const untouched = await readVersion(request, second.id, second.versionId);
+    expect(untouched.name).toBe('base');
   } finally {
     await deleteAgent(request, first.id);
     await deleteAgent(request, second.id);
   }
 });
 
-test('a version carrying agent id zero is refused', async ({ request }) => {
-  const agent = await createAgentWithVersion(request, autotestName('zeroapp'), {});
+test('the path names the agent: the body may leave the agent id out, and another one is ignored', async ({
+  request,
+}) => {
+  const agent = await createAgentWithVersion(request, autotestName('pathagent'), {});
   try {
-    const refused = await putApplicationVersion(request, agent.id, {
-      id: agent.versionId,
-      applicationId: '0',
-      name: autotestName('renamed'),
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.error).toContain('application_id mismatch');
+    for (const [instructions, named] of [
+      ['Saved with no agent id.', {}],
+      ['Saved with another agent id.', { applicationId: OTHER_ID }],
+    ] as const) {
+      const saved = await putApplicationVersion(request, agent.id, {
+        id: agent.versionId,
+        name: 'base',
+        instructions,
+        ...named,
+      });
+      expect(saved.status, `the save answered ${JSON.stringify(saved.body)}`).toBe(201);
+
+      const stored = await readVersion(request, agent.id, agent.versionId);
+      expect(stored.instructions).toBe(instructions);
+    }
   } finally {
     await deleteAgent(request, agent.id);
   }
 });
 
-test('a version carrying version id zero is refused as not found', async ({ request }) => {
+test('a version carrying another version id than the route is refused', async ({ request }) => {
   const agent = await createAgentWithVersion(request, autotestName('zeroversion'), {});
   try {
     const refused = await putApplicationVersion(request, agent.id, {
-      id: '0',
+      id: OTHER_ID,
       applicationId: agent.id,
       name: autotestName('renamed'),
     });
     expect(refused.status).toBe(400);
     expect(refused.error).toContain('version id mismatch');
-  } finally {
-    await deleteAgent(request, agent.id);
-  }
-});
-
-test('a version with no agent id is refused', async ({ request }) => {
-  const agent = await createAgentWithVersion(request, autotestName('noappid'), {});
-  try {
-    // No `applicationId` — so the key is absent from the body, which is a
-    // different request from one that sends it empty.
-    const refused = await putApplicationVersion(request, agent.id, {
-      id: agent.versionId,
-      name: autotestName('renamed'),
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.error).toContain('application_id is required');
   } finally {
     await deleteAgent(request, agent.id);
   }
@@ -387,8 +388,8 @@ async function setAgentRelation(
       `/${child.id}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parentApplicationId),
-        version_id: Number(parentVersionId),
+        application_id: parentApplicationId,
+        version_id: parentVersionId,
         has_relation: hasRelation,
       },
     },
@@ -500,9 +501,9 @@ test("saving a version's variables keeps the rest of its meta", async ({ request
       step_limit: 7,
       icon_meta: { icon: 'bolt' },
       internal_tools: ['canvas'],
-      parent_entity_id: 41,
-      parent_project_id: 2,
-      parent_author_id: 3,
+      parent_entity_id: testGuid(41),
+      parent_project_id: testGuid(2),
+      parent_author_id: testGuid(3),
     },
   });
   try {

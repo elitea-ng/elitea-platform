@@ -22,11 +22,11 @@ package platformconfig
 //
 // # Absence is not zero
 //
-// `ProjectID`, `AgentProjectID` and `AgentID` are 0 when the operator has not
-// chosen one, and `Values.Int` is a two-value read precisely so that 0 cannot
-// arrive from a stored `0`. The distinction is load-bearing: `Ready` refuses to
+// `ProjectID`, `AgentProjectID` and `AgentID` are the zero id when the operator has not
+// chosen one, and `ObjectID` is a two-value read precisely so that the zero id cannot
+// arrive from a stored nil GUID. The distinction is load-bearing: `Ready` refuses to
 // serve the assistant at all while the agent is unchosen, and a zero that looked
-// like a choice would send every support conversation at whatever row id 0
+// like a choice would send every support conversation at whatever the nil GUID
 // resolves to.
 
 import (
@@ -74,11 +74,11 @@ type SupportAssistant struct {
 
 // AgentProject resolves which project the agent is read from, applying the
 // reference's fallback (`agent_project_id or support_project_id`).
-func (s SupportAssistant) AgentProject() int64 {
-	if s.AgentProjectID > 0 {
-		return s.AgentProjectID.Int64()
+func (s SupportAssistant) AgentProject() objectids.ProjectID {
+	if s.AgentProjectID.Valid() {
+		return s.AgentProjectID
 	}
-	return s.ProjectID.Int64()
+	return s.ProjectID
 }
 
 // Ready reports whether the assistant can actually serve a conversation.
@@ -88,7 +88,7 @@ func (s SupportAssistant) AgentProject() int64 {
 // with, and the honest response to that is the reference's 503 — not a widget
 // that opens, accepts a question and fails on send.
 func (s SupportAssistant) Ready() bool {
-	return s.Enabled && s.ProjectID > 0 && s.AgentID > 0
+	return s.Enabled && s.ProjectID.Valid() && s.AgentID.Valid()
 }
 
 // LoadSupportAssistant resolves the section.
@@ -115,11 +115,8 @@ func (v Values) SupportAssistant() SupportAssistant {
 		WelcomeMessage: v.String(KeySupportWelcomeMessage, DefaultSupportWelcome),
 		Placeholder:    v.String(KeySupportPlaceholder, DefaultSupportPlaceholder),
 	}
-	project, _ := v.Int(KeySupportProjectID)
-	agentProject, _ := v.Int(KeySupportAgentProjectID)
-	agent, _ := v.Int(KeySupportAgentID)
-	resolved.ProjectID = objectids.ProjectIDFromInt64(project)
-	resolved.AgentProjectID = objectids.ProjectIDFromInt64(agentProject)
-	resolved.AgentID = objectids.ApplicationIDFromInt64(agent)
+	resolved.ProjectID, _ = ObjectID[objectids.ProjectID](v, KeySupportProjectID)
+	resolved.AgentProjectID, _ = ObjectID[objectids.ProjectID](v, KeySupportAgentProjectID)
+	resolved.AgentID, _ = ObjectID[objectids.ApplicationID](v, KeySupportAgentID)
 	return resolved
 }

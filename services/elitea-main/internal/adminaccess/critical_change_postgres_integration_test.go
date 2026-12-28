@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -26,7 +27,7 @@ func (failingAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEve
 	return errors.New("the security audit outbox is unavailable")
 }
 
-const globalProviderRoute = "PUT /api/v2/admin/gateway/providers/{configID} route"
+const globalProviderRoute = "PUT /api/v2/console/gateway/providers/{configID} route"
 
 // changeEndpoint writes the provider's endpoint as the configuration store
 // does, with the announcement armed as the restriction arms it.
@@ -44,7 +45,7 @@ func changeEndpoint(t *testing.T, pool *pgxpool.Pool, caller adminaccess.Elevati
 	})
 }
 
-func criticalFixture(t *testing.T) (*pgxpool.Pool, adminaccess.ElevationRecord, int64) {
+func criticalFixture(t *testing.T) (*pgxpool.Pool, adminaccess.ElevationRecord, objectids.UserID) {
 	t.Helper()
 	pool := newNoticeDatabase(t)
 	seedRecipient(t, pool, adminaccess.RoleSuperAdmin)

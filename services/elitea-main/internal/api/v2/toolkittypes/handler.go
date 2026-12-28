@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -24,7 +24,7 @@ var ErrInvalidCurrentToolkitTypesRoute = errors.New("invalid current toolkit typ
 type CurrentToolkitTypesReader interface {
 	ListCurrentToolkitTypes(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		bool,
 		bool,
 	) ([]string, error)
@@ -111,20 +111,11 @@ func currentToolkitTypesProjectID(request *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(int64(projectID), 10), true
+	return projectID.String(), true
 }
 
-func currentToolkitTypesID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0
+func currentToolkitTypesID(value string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func writeCurrentToolkitTypesFailure(writer http.ResponseWriter) {

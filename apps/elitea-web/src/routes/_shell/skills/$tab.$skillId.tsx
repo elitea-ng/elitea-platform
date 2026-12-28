@@ -1,4 +1,4 @@
-/** ROUTE-016 `/skills/:tab/:skillId` -> `EditSkill` (SkillsGuard cascades from `$tab.tsx`). */
+/** ROUTE-016 `/skills/:tab/:skillId` -> `EditSkill`. */
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 
 import { EditSkill } from '@/pages/skills/EditSkill';

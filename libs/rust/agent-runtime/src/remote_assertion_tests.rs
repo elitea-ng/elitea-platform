@@ -9,7 +9,7 @@ use super::{
     MintedAssertion, REFRESH_MARGIN,
 };
 
-const ENDPOINT: &str = "https://Partner.example/app/9/mcp/";
+const ENDPOINT: &str = "https://Partner.example/app/00000000-0000-0000-0000-000000000009/mcp/";
 const TOKEN: &str = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJ4In0.c2ln";
 
 thread_local! {

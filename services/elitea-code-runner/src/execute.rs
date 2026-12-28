@@ -18,11 +18,96 @@ const LIMIT: u64 = 1024 * 1024;
 const PYTHON_NATIVE_POLICY: &str = "python-native-v1";
 const NATIVE_PYTHON_BIN: &str = "/usr/local/bin/python3";
 const NATIVE_PYTHON_ADAPTER: &str = "/opt/elitea-code/python_native.py";
+const NODE_NATIVE_POLICY: &str = "node-native-v1";
+const NATIVE_NODE_BIN: &str = "/usr/local/bin/node";
+const NATIVE_NODE_ADAPTER: &str = "/opt/elitea-code/node_native.mjs";
+const NATIVE_NODE_ADAPTER_DIR: &str = "/opt/elitea-code";
+const NATIVE_BUNDLE_DIR: &str = "/workspace/native-bundle";
+const RESULT_PATH: &str = "/workspace/.elitea-code-result";
 const WORKSPACE_WHEELS_DIR: &str = "/workspace/wheels";
 const WORKSPACE_TMP_DIR: &str = "/workspace/tmp";
 
 fn is_native_python_policy(policy_revision: &str) -> bool {
     policy_revision == PYTHON_NATIVE_POLICY
+}
+
+fn is_native_node_policy(policy_revision: &str) -> bool {
+    policy_revision == NODE_NATIVE_POLICY
+}
+
+/// Private descriptors the native Node.js adapter reads and writes the
+/// platform frames and the direct result on. Descriptor 0 is /dev/null and
+/// descriptor 1 is the log stream (stderr) for user code.
+const NODE_PROTOCOL_IN_FD: i32 = 3;
+const NODE_PROTOCOL_OUT_FD: i32 = 4;
+const NODE_LAUNCH_ARG: &str = "--node-launch";
+const EXECUTE_BIN: &str = "/usr/local/bin/elitea-code-execute";
+
+/// The command the runner (or the platform bridge) starts: this binary in its
+/// Node.js launch mode, which moves the protocol pipes to private descriptors
+/// and then replaces itself with Node.js (`node_runtime_command`).
+fn native_node_command() -> Command {
+    let mut command = Command::new(EXECUTE_BIN);
+    command
+        .env_clear()
+        .env("HOME", WORKSPACE_TMP_DIR)
+        .env("TMPDIR", WORKSPACE_TMP_DIR)
+        .env("NODE_NO_WARNINGS", "1")
+        .arg(NODE_LAUNCH_ARG);
+    command
+}
+
+/// Node.js under its permission model: read access to the adapter files, the
+/// request and the prepared bundle, write access to the scratch directory and
+/// the result file only. Child processes, workers, native addons, WASI, FFI,
+/// the inspector and the network stay denied (the Deno profile denies the
+/// network too; egress is the pod's policy).
+fn node_runtime_command() -> Command {
+    let mut command = Command::new(NATIVE_NODE_BIN);
+    command.args([
+        "--permission".to_owned(),
+        "--no-addons".to_owned(),
+        "--disable-proto=throw".to_owned(),
+        format!("--allow-fs-read={NATIVE_NODE_ADAPTER_DIR}"),
+        format!("--allow-fs-read={REQUEST}"),
+        format!("--allow-fs-read={NATIVE_BUNDLE_DIR}"),
+        format!("--allow-fs-read={WORKSPACE_TMP_DIR}"),
+        format!("--allow-fs-write={WORKSPACE_TMP_DIR}"),
+        format!("--allow-fs-write={RESULT_PATH}"),
+        NATIVE_NODE_ADAPTER.to_owned(),
+        REQUEST.to_owned(),
+        WORKSPACE_TMP_DIR.to_owned(),
+    ]);
+    command
+}
+
+/// Runs in the launch mode: keeps the inherited stdin and stdout as
+/// descriptors 3 and 4, points descriptor 0 at /dev/null and descriptor 1 at
+/// stderr, then replaces the process with Node.js. Returns only on failure.
+fn node_launch() -> std::io::Error {
+    use std::os::{fd::AsRawFd as _, fd::IntoRawFd as _, unix::process::CommandExt as _};
+    let setup = || -> std::io::Result<()> {
+        let protocol_in = rustix::io::dup(rustix::stdio::stdin())?;
+        let protocol_out = rustix::io::dup(rustix::stdio::stdout())?;
+        if protocol_in.as_raw_fd() != NODE_PROTOCOL_IN_FD
+            || protocol_out.as_raw_fd() != NODE_PROTOCOL_OUT_FD
+        {
+            return Err(std::io::Error::other(
+                "Node.js launch found unexpected open descriptors",
+            ));
+        }
+        // Both stay open across the exec below.
+        let _ = protocol_in.into_raw_fd();
+        let _ = protocol_out.into_raw_fd();
+        let null = std::fs::File::open("/dev/null")?;
+        rustix::stdio::dup2_stdin(&null)?;
+        rustix::stdio::dup2_stdout(rustix::stdio::stderr())?;
+        Ok(())
+    };
+    if let Err(error) = setup() {
+        return error;
+    }
+    node_runtime_command().exec()
 }
 
 fn native_python_command(wheels_dir: Option<&std::path::Path>) -> Command {
@@ -39,6 +124,31 @@ fn native_python_command(wheels_dir: Option<&std::path::Path>) -> Command {
         command.env("PYTHONPATH", wheels);
     }
     command
+}
+
+fn verify_native_python_wheels(
+    wheels_dir: &std::path::Path,
+    prepared_dependencies: bool,
+) -> Result<Option<&std::path::Path>, Box<dyn std::error::Error>> {
+    if prepared_dependencies {
+        // The supervisor already verified `request["dependency_bundle_sha256"]`
+        // (the outer transport bundle over `elitea-python-lock.json` and
+        // `skill-wheels.tar`) and cross-checked `skill-wheels.tar` against
+        // `elitea-python-lock.json` before mounting `/workspace/wheels`
+        // read-only. Inside the container, `/workspace/wheels/bundle.json`
+        // carries the inner unpacked-wheels manifest self-digest (distinct
+        // from the outer transport bundle digest), so verify the unpacked
+        // tree's self-digest, bounds, and per-file SHA-256s here (matching
+        // `skill_script_exec::execute_in_dirs`).
+        skill_script_exec::verify_wheels_bundle_dir(wheels_dir, None)?;
+        Ok(Some(wheels_dir))
+    } else {
+        match std::fs::symlink_metadata(wheels_dir) {
+            Ok(_) => Err("unexpected wheels directory without dependency_bundle_sha256".into()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
 }
 
 fn adapter(language: &str) -> Result<&'static str, &'static str> {
@@ -103,7 +213,7 @@ fn uses_dependency_bundle(request: &serde_json::Value) -> Result<bool, &'static 
                 && request.get("native_dependencies").is_some_and(|n| {
                     matches!(
                         (request["language"].as_str(), n["kind"].as_str()),
-                        (Some("javascript" | "typescript"), Some("deno"))
+                        (Some("javascript" | "typescript"), Some("deno" | "node"))
                             | (Some("rust"), Some("cargo"))
                     )
                 }) =>
@@ -233,19 +343,52 @@ fn prepare()
             .is_some_and(is_native_python_policy);
     if native_python {
         std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
-        let wheels_dir = if prepared_dependencies {
-            let dir = std::path::Path::new(WORKSPACE_WHEELS_DIR);
-            // The bundle on disk must be the one this request names.
-            let expected = request
-                .get("dependency_bundle_sha256")
-                .and_then(serde_json::Value::as_str)
-                .ok_or("Code request has no dependency bundle digest")?;
-            skill_script_exec::verify_wheels_bundle_dir(dir, Some(expected))?;
-            Some(dir)
+        let wheels_path = std::path::Path::new(WORKSPACE_WHEELS_DIR);
+        if prepared_dependencies {
+            skill_script_exec::assert_wheels_dir_readonly(wheels_path)?;
+        }
+        let wheels_dir = verify_native_python_wheels(wheels_path, prepared_dependencies)?;
+        let command = native_python_command(wheels_dir);
+        let binding = if request["revision"] == 5 {
+            Some(code_platform_launch::capture(
+                &bytes,
+                &request,
+                std::time::Duration::from_secs(
+                    request["timeout_seconds"]
+                        .as_u64()
+                        .ok_or("Code timeout is invalid")?,
+                ),
+                None,
+            )?)
         } else {
             None
         };
-        let command = native_python_command(wheels_dir);
+        return Ok((command, binding));
+    }
+    let native_node = matches!(language, "javascript" | "typescript")
+        && request
+            .get("policy_revision")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(is_native_node_policy);
+    if native_node {
+        std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
+        if prepared_dependencies {
+            if request
+                .get("native_dependencies")
+                .and_then(|n| n.get("kind"))
+                .and_then(serde_json::Value::as_str)
+                != Some("node")
+            {
+                return Err("Native Node.js policy requires kind node dependencies".into());
+            }
+            let ready =
+                std::path::Path::new("/workspace/native-bundle/elitea-native-ready-v2.json");
+            let stat = std::fs::symlink_metadata(ready)?;
+            if !stat.is_file() || stat.len() > 128 * 1024 {
+                return Err("Native ready proof is missing".into());
+            }
+        }
+        let command = native_node_command();
         let binding = if request["revision"] == 5 {
             Some(code_platform_launch::capture(
                 &bytes,
@@ -266,6 +409,14 @@ fn prepare()
     if request.get("native_dependencies").is_some()
         && matches!(language, "javascript" | "typescript")
     {
+        if request
+            .get("native_dependencies")
+            .and_then(|n| n.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            != Some("deno")
+        {
+            return Err("Deno runtime requires kind deno dependencies".into());
+        }
         let base = std::path::Path::new("/workspace/native-bundle");
         let ready = base.join("elitea-native-ready-v2.json");
         let stat = std::fs::symlink_metadata(&ready)?;
@@ -342,6 +493,10 @@ fn prepare()
 }
 
 fn main() {
+    if std::env::args().skip(1).collect::<Vec<_>>() == [NODE_LAUNCH_ARG] {
+        eprintln!("Code runtime could not start: {}", node_launch());
+        std::process::exit(2);
+    }
     if let Some(command) = std::env::args().nth(1)
         && matches!(
             command.as_str(),
@@ -571,5 +726,228 @@ mod tests {
             envs2.get("PYTHONPATH").map(String::as_str),
             Some(WORKSPACE_WHEELS_DIR)
         );
+    }
+
+    #[test]
+    fn native_node_policy_clears_env_uses_hardened_flags_and_accepts_node_kind() {
+        assert!(is_native_node_policy("node-native-v1"));
+        assert!(!is_native_node_policy("deno-native-v2"));
+        assert!(!is_native_node_policy("node-native-v2"));
+        assert!(!is_native_node_policy(""));
+
+        let cmd = native_node_command();
+        assert_eq!(cmd.get_program(), EXECUTE_BIN);
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, [NODE_LAUNCH_ARG]);
+
+        let node = node_runtime_command();
+        assert_eq!(node.get_program(), NATIVE_NODE_BIN);
+        let args: Vec<_> = node.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            args,
+            [
+                "--permission",
+                "--no-addons",
+                "--disable-proto=throw",
+                "--allow-fs-read=/opt/elitea-code",
+                "--allow-fs-read=/workspace/.elitea-code.json",
+                "--allow-fs-read=/workspace/native-bundle",
+                "--allow-fs-read=/workspace/tmp",
+                "--allow-fs-write=/workspace/tmp",
+                "--allow-fs-write=/workspace/.elitea-code-result",
+                NATIVE_NODE_ADAPTER,
+                REQUEST,
+                WORKSPACE_TMP_DIR,
+            ]
+        );
+        for denied in [
+            "--allow-child-process",
+            "--allow-worker",
+            "--allow-addons",
+            "--allow-wasi",
+            "--allow-net",
+            "--allow-inspector",
+        ] {
+            assert!(!args.contains(&denied));
+        }
+        let envs: std::collections::BTreeMap<_, _> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_owned(),
+                    v.and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(envs.len(), 3);
+        assert_eq!(
+            envs.get("HOME").map(String::as_str),
+            Some(WORKSPACE_TMP_DIR)
+        );
+        assert_eq!(
+            envs.get("TMPDIR").map(String::as_str),
+            Some(WORKSPACE_TMP_DIR)
+        );
+        assert_eq!(envs.get("NODE_NO_WARNINGS").map(String::as_str), Some("1"));
+
+        let root = "a".repeat(64);
+        for lang in ["javascript", "typescript"] {
+            assert!(
+                uses_dependency_bundle(&serde_json::json!({
+                    "revision": 3,
+                    "language": lang,
+                    "dependency_bundle_sha256": root,
+                    "native_dependencies": {"kind": "node"}
+                }))
+                .unwrap()
+            );
+            assert!(
+                uses_dependency_bundle(&serde_json::json!({
+                    "revision": 3,
+                    "language": lang,
+                    "dependency_bundle_sha256": root,
+                    "native_dependencies": {"kind": "deno"}
+                }))
+                .unwrap()
+            );
+        }
+        assert!(
+            uses_dependency_bundle(&serde_json::json!({
+                "revision": 3,
+                "language": "python",
+                "dependency_bundle_sha256": root,
+                "native_dependencies": {"kind": "node"}
+            }))
+            .is_err()
+        );
+        assert!(
+            uses_dependency_bundle(&serde_json::json!({
+                "revision": 3,
+                "language": "rust",
+                "dependency_bundle_sha256": root,
+                "native_dependencies": {"kind": "node"}
+            }))
+            .is_err()
+        );
+    }
+
+    fn sha256_lower_hex(bytes: &[u8]) -> String {
+        use sha2::{Digest as _, Sha256};
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    #[test]
+    fn native_python_wheels_verify_inner_self_digest_and_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let wheels_dir = dir.path().join("wheels");
+        std::fs::create_dir_all(wheels_dir.join("yaml")).unwrap();
+
+        let pkg_bytes = b"SAFE = True\n";
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+        let pkg_sha = sha256_lower_hex(pkg_bytes);
+        let files = serde_json::json!([{
+            "bytes": pkg_bytes.len(),
+            "path": "yaml/__init__.py",
+            "sha256": pkg_sha,
+        }]);
+        let requirements = serde_json::json!(["PyYAML"]);
+        let canonical = serde_json::to_vec(&serde_json::json!({
+            "files": files,
+            "requirements": requirements,
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+        }))
+        .unwrap();
+        let inner_digest = sha256_lower_hex(&canonical);
+        // Outer transport bundle digest (`request["dependency_bundle_sha256"]`)
+        // differs from inner `bundle.json` self-digest.
+        let outer_digest = "d".repeat(64);
+        assert_ne!(inner_digest, outer_digest);
+
+        let manifest = serde_json::json!({
+            "dependency_bundle_sha256": inner_digest,
+            "files": files,
+            "platform": {"os": "linux", "arch": "arm64", "abi": "gnu"},
+            "resolved_packages": [{
+                "name": "pyyaml",
+                "version": "6.0.2",
+                "wheel_sha256": "e".repeat(64),
+            }],
+            "requirements": requirements,
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+        });
+        let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+        std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+
+        // 1. Valid prepared bundle passes even though inner digest != outer digest.
+        assert_eq!(
+            verify_native_python_wheels(&wheels_dir, true).unwrap(),
+            Some(wheels_dir.as_path())
+        );
+
+        // 2. Tampered wheel file content fails closed.
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), b"SAFE = False\n").unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+
+        // 3. Tampered bundle.json self-digest fails closed.
+        let mut bad_manifest = manifest.clone();
+        bad_manifest["dependency_bundle_sha256"] = serde_json::json!(outer_digest);
+        std::fs::write(
+            wheels_dir.join("bundle.json"),
+            serde_json::to_vec(&bad_manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+
+        // 4. Unexpected extra file fails closed.
+        std::fs::write(wheels_dir.join("extra.py"), b"x = 1\n").unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::remove_file(wheels_dir.join("extra.py")).unwrap();
+
+        // 5. Missing wheels dir when prepared_dependencies == true fails closed.
+        let missing = dir.path().join("missing-wheels");
+        assert!(verify_native_python_wheels(&missing, true).is_err());
+
+        // 6. Absent wheels dir when prepared_dependencies == false returns Ok(None).
+        assert_eq!(verify_native_python_wheels(&missing, false).unwrap(), None);
+
+        // 7. Unexpected wheels dir (and symlink) when prepared_dependencies == false fails closed.
+        assert!(verify_native_python_wheels(&wheels_dir, false).is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("symlink-wheels");
+            std::os::unix::fs::symlink(&wheels_dir, &link).unwrap();
+            assert!(verify_native_python_wheels(&link, false).is_err());
+
+            // 8. Symlinked wheels_dir, wheel file, and bundle.json when prepared_dependencies == true fail closed.
+            assert!(verify_native_python_wheels(&link, true).is_err());
+
+            let outside_wheel = dir.path().join("outside.py");
+            std::fs::write(&outside_wheel, pkg_bytes).unwrap();
+            std::fs::remove_file(wheels_dir.join("yaml/__init__.py")).unwrap();
+            std::os::unix::fs::symlink(&outside_wheel, wheels_dir.join("yaml/__init__.py"))
+                .unwrap();
+            assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+            std::fs::remove_file(wheels_dir.join("yaml/__init__.py")).unwrap();
+            std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+
+            let outside_bundle = dir.path().join("outside-bundle.json");
+            std::fs::write(&outside_bundle, &manifest_bytes).unwrap();
+            std::fs::remove_file(wheels_dir.join("bundle.json")).unwrap();
+            std::os::unix::fs::symlink(&outside_bundle, wheels_dir.join("bundle.json")).unwrap();
+            assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+            std::fs::remove_file(wheels_dir.join("bundle.json")).unwrap();
+            std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+            assert_eq!(
+                verify_native_python_wheels(&wheels_dir, true).unwrap(),
+                Some(wheels_dir.as_path())
+            );
+        }
     }
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -101,12 +100,12 @@ func serveRunToken(next http.Handler, w http.ResponseWriter, r *http.Request, cf
 // than the token, wherever it names one: the route's project, a project
 // selector header, a project_id query parameter or the execution header.
 func admitRunScope(w http.ResponseWriter, r *http.Request, source string, scope *RunTokenScope, user auth.User, binding runtoken.Binding) bool {
-	project := strconv.FormatInt(binding.ProjectID.Int64(), 10)
+	project := binding.ProjectID.String()
 	refuse := func() bool {
 		// The token and its principal were validated: an authenticated
 		// caller's refusal, with the run's actor (authn_signals.go).
 		userID, _ := positiveSessionUserID(user.UserID)
-		logCredentialRefusalAs(r, source, reasonRunTokenScope, authnRefusal{userID: userID, authenticated: userID > 0})
+		logCredentialRefusalAs(r, source, reasonRunTokenScope, authnRefusal{userID: userID, authenticated: userID.Valid()})
 		writeJSONError(w, http.StatusForbidden, errTypePermission, reasonRunTokenScope,
 			"the request names a project or execution this run token is not for")
 		return false

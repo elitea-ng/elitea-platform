@@ -47,7 +47,7 @@ export const AdministrationCentralOverrideEntry = zod
     kind: zod.enum(["central_override"]),
     id: zod.int().describe("The id of the admin audit row."),
     occurred_at: zod.iso.datetime({ offset: true }),
-    actor_user_id: zod.int().nullable(),
+    actor_user_id: zod.uuid().nullable(),
     actor_name: zod.string().nullable(),
     actor_email: zod.string().nullable(),
     source: zod
@@ -64,7 +64,7 @@ export const AdministrationCentralOverrideEntry = zod
     http_method: zod.string().nullable(),
     http_route: zod.string().nullable(),
     status_code: zod.int().nullable(),
-    project_id: zod.int().nullable().describe("The project written into."),
+    project_id: zod.uuid().nullable().describe("The project written into."),
     elevation_id: zod.uuid().nullable(),
     reason_code: zod.string().nullable(),
   })

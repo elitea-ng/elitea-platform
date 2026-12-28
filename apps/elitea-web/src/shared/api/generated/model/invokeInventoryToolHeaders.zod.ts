@@ -44,18 +44,12 @@ import * as zod from "zod";
 
 export const invokeInventoryToolHeadersXEliteaInventoryChatMax = 64;
 
-export const invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp =
-  new RegExp("^[0-9]+$");
-
 export const InvokeInventoryToolHeaders = zod.object({
   "X-Elitea-Inventory-Chat": zod
     .string()
     .max(invokeInventoryToolHeadersXEliteaInventoryChatMax)
     .optional(),
-  "X-Elitea-Inventory-Toolkit": zod
-    .string()
-    .regex(invokeInventoryToolHeadersXEliteaInventoryToolkitRegExp)
-    .optional(),
+  "X-Elitea-Inventory-Toolkit": zod.uuid().optional(),
 });
 
 export type InvokeInventoryToolHeaders = zod.input<

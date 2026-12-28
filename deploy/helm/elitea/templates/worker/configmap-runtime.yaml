@@ -95,6 +95,10 @@ data:
     worker's default is 4, the shipped supervisor concurrency). A whole number
     from 1 to 1024; the worker refuses entries on one supervisor that
     disagree. */}}
+    {{- $jsRuntime := toString ((($.Values.sandboxKubernetes | default dict).code | default dict).jsRuntime | default "deno") }}
+    {{- if not (has $jsRuntime (list "deno" "node")) }}
+    {{- fail (printf "sandboxKubernetes.code.jsRuntime must be deno or node, not %q" $jsRuntime) }}
+    {{- end }}
     {{- $runtimes := list }}
     {{- range $index, $profile := $r.sandboxRuntimes }}
     {{- $entry := omit $profile "codeSlots" }}
@@ -115,6 +119,34 @@ data:
     {{- fail (printf "worker.runtime.sandboxRuntimes[%d].preparation.policy_revision is %q, but sandboxKubernetes.code.pythonRuntime=cpython renders the preparation supervisor with python-native-preparation-v1. Set it to python-native-preparation-v1 (or leave it out), or set pythonRuntime to pyodide." $index $prepCurrent) }}
     {{- end }}
     {{- $_ := set $entry "preparation" (merge (dict "policy_revision" "python-native-preparation-v1") (omit $prepIn "policy_revision")) }}
+    {{- end }}
+    {{- end }}
+    {{- /* sandboxKubernetes.code.jsRuntime owns the JavaScript/TypeScript policy
+    revision: with node the supervisor is rendered with node-native-v1 and
+    node-preparation-v1, so these entries must send the same. An empty or
+    default revision follows the setting; any other value is refused. */}}
+    {{- if has (toString (get $profile "language")) (list "javascript" "typescript") }}
+    {{- $current := toString (get $profile "policy_revision") }}
+    {{- $prepIn := get $profile "preparation" }}
+    {{- if eq $jsRuntime "node" }}
+    {{- if not (has $current (list "" "deno-native-v2" "js-offline-v2" "node-native-v1")) }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].policy_revision is %q, but sandboxKubernetes.code.jsRuntime=node renders the supervisor with node-native-v1. Set the entry to node-native-v1 (or leave it out), or set jsRuntime to deno." $index $current) }}
+    {{- end }}
+    {{- $_ := set $entry "policy_revision" "node-native-v1" }}
+    {{- if kindIs "map" $prepIn }}
+    {{- $prepCurrent := toString (get $prepIn "policy_revision") }}
+    {{- if not (has $prepCurrent (list "" "javascript-preparation-v1" "typescript-preparation-v1" "node-preparation-v1")) }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].preparation.policy_revision is %q, but sandboxKubernetes.code.jsRuntime=node renders the preparation supervisor with node-preparation-v1. Set it to node-preparation-v1 (or leave it out), or set jsRuntime to deno." $index $prepCurrent) }}
+    {{- end }}
+    {{- $_ := set $entry "preparation" (merge (dict "policy_revision" "node-preparation-v1") (omit $prepIn "policy_revision")) }}
+    {{- end }}
+    {{- else }}
+    {{- if eq $current "node-native-v1" }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].policy_revision is %q, but sandboxKubernetes.code.jsRuntime=deno does not run native Node.js 26. Set jsRuntime to node, or set the entry to deno-native-v2 (or leave it out)." $index $current) }}
+    {{- end }}
+    {{- if and (kindIs "map" $prepIn) (eq (toString (get $prepIn "policy_revision")) "node-preparation-v1") }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].preparation.policy_revision is \"node-preparation-v1\", but sandboxKubernetes.code.jsRuntime=deno does not run native Node.js 26 preparation. Set jsRuntime to node, or set it to %s-preparation-v1 (or leave it out)." $index (toString (get $profile "language"))) }}
+    {{- end }}
     {{- end }}
     {{- end }}
     {{- if hasKey $profile "codeSlots" }}

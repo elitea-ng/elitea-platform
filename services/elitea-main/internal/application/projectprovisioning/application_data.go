@@ -99,11 +99,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -329,7 +330,7 @@ func applicationSteps(apps []string) []cleanupStep {
 // take (applicationCallContext).
 func runApplicationStep(app string, following []string) func(context.Context, *Provisioner, objectids.ProjectID, *deletionCleanup) (string, error) {
 	return func(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, cleanup *deletionCleanup) (string, error) {
-		attrs := []slog.Attr{slog.String("app", app), slog.Int64("project_id", projectID.Int64())}
+		attrs := []slog.Attr{slog.String("app", app), slog.String("project_id", projectID.String())}
 		remover := p.applicationRemover(app)
 		if remover == nil {
 			if app == AppVector {

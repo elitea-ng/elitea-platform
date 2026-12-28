@@ -20,7 +20,7 @@ import (
 func TestPostgresWorkspaceChangesRecordsReadsAndErasure(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5501
+	var owner = objectids.UserIDFromTestNumber(5501)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	seedHandoffRow(t, pool, thread, owner, workspacestore.StateCloudIdle, 2, false, "")
 	var handoffID string
@@ -110,7 +110,7 @@ func (allowAllPolicy) EffectivePolicy(context.Context, objectids.ProjectID) (wor
 func TestPostgresWorkspaceChangesViewSurvivesAMissingTipRecord(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5502
+	var owner = objectids.UserIDFromTestNumber(5502)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	seedHandoffRow(t, pool, thread, owner, workspacestore.StateCloudIdle, 2, false, "")
 	base := sha1Of("base")

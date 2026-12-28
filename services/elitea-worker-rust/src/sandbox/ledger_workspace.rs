@@ -1,5 +1,6 @@
 //! Immutable repository runtime provenance in the original job receipt.
 use super::{JobLease, JobLedger, JobScope, LedgerError, Phase, Row, changed, hex};
+use elitea_object_ids::ProjectId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Eq, PartialEq, Deserialize, Serialize)]
@@ -15,7 +16,7 @@ pub enum WorkspaceBackend {
 pub struct WorkspaceRuntimeReceipt {
     pub revision: u8,
     pub backend: WorkspaceBackend,
-    pub project_id: i32,
+    pub project_id: ProjectId,
     pub job_key: String,
     pub request_digest: String,
     pub activation_id: String,
@@ -101,7 +102,7 @@ impl JobLedger {
         receipt.validate_scope(&lease.scope, &receipt.original_runtime_id)?;
         let bytes = receipt.to_transport()?;
         let count=sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET workspace_runtime_receipt=$8,updated_at=clock_timestamp() WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase='reserved' AND runtime_id=$7 AND (workspace_runtime_receipt IS NULL OR workspace_runtime_receipt=$8)")
-            .bind(&lease.scope.tenant).bind(lease.scope.project).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&receipt.original_runtime_id).bind(bytes).execute(&self.pool).await?.rows_affected();
+            .bind(&lease.scope.tenant).bind(lease.scope.project.as_uuid()).bind(lease.scope.key.as_slice()).bind(lease.scope.digest.as_slice()).bind(&lease.owner).bind(lease.epoch).bind(&receipt.original_runtime_id).bind(bytes).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
     /// Terminal cleanup reads only the original row's immutable receipt.
@@ -116,7 +117,7 @@ impl JobLedger {
         // Rolling deployments and legacy component schemas omit the optional column.
         // JSON lookup returns NULL there; it never manufactures a cleanup proof.
         let row=sqlx::query("SELECT request_digest,runtime_id,decode(substring(to_jsonb(sandbox_jobs)->>'workspace_runtime_receipt' from 3),'hex') AS workspace_runtime_receipt FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-            .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).fetch_optional(&self.pool).await?.ok_or(LedgerError::Missing)?;
         if row.try_get::<Vec<u8>, _>("request_digest")? != scope.digest {
             return Err(LedgerError::Conflict);
         }
@@ -152,12 +153,18 @@ mod tests {
     use super::*;
     #[test]
     fn provenance_cannot_cross_scope_or_accept_forged_runtime_and_volume() {
-        let scope = JobScope::new("tenant".into(), 7, [1; 32], [2; 32]).unwrap();
+        let scope = JobScope::new(
+            "tenant".into(),
+            ProjectId::from_test_number(7),
+            [1; 32],
+            [2; 32],
+        )
+        .unwrap();
         let job = scope.runtime_identity().unwrap();
         let base = WorkspaceRuntimeReceipt {
             revision: 1,
             backend: WorkspaceBackend::Docker,
-            project_id: 7,
+            project_id: ProjectId::from_test_number(7),
             job_key: job.job_key().into(),
             request_digest: job.request_digest().into(),
             activation_id: "a".repeat(64),
@@ -172,7 +179,7 @@ mod tests {
         for field in 0..6 {
             let mut changed = base.clone();
             match field {
-                0 => changed.project_id = 8,
+                0 => changed.project_id = ProjectId::from_test_number(8),
                 1 => changed.job_key = "e".repeat(64),
                 2 => changed.request_digest = "f".repeat(64),
                 3 => changed.volume_name = "foreign-volume".into(),

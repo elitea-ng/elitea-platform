@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -16,14 +17,14 @@ import (
 )
 
 type fakeSkillBlobSweeper struct {
-	projects []int64
+	projects []objectids.ProjectID
 	listErr  error
 	calls    []string
 	results  map[string][]v2skills.SweepResult
 	errs     map[string]error
 }
 
-func (f *fakeSkillBlobSweeper) SkillFileTenantProjects(_ context.Context) ([]int64, error) {
+func (f *fakeSkillBlobSweeper) SkillFileTenantProjects(_ context.Context) ([]objectids.ProjectID, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
@@ -47,7 +48,7 @@ func (f *fakeSkillBlobSweeper) SweepOrphanSkillFiles(_ context.Context, projectI
 func TestRunSkillBlobGCPassMaintenanceAndBoundedSweeps(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	sweeper := &fakeSkillBlobSweeper{projects: []int64{1, 2}}
+	sweeper := &fakeSkillBlobSweeper{projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)}}
 	outcome, err := runSkillBlobGCPass(context.Background(), sweeper, func(context.Context) (bool, error) {
 		return true, nil
 	}, skillBlobGCGracePeriod, logger)
@@ -69,14 +70,14 @@ func TestRunSkillBlobGCPassMaintenanceAndBoundedSweeps(t *testing.T) {
 		fullBatch[i] = "a"
 	}
 	sweeper = &fakeSkillBlobSweeper{
-		projects: []int64{1, 2},
+		projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2)},
 		errs: map[string]error{
-			"1": apierr.Conflict("busy"),
+			objectids.ProjectIDFromTestNumber(1).String(): apierr.Conflict("busy"),
 		},
 		results: map[string][]v2skills.SweepResult{
-			"2": {
-				{ProjectID: "2", Deleted: fullBatch},
-				{ProjectID: "2", Deleted: []string{"b"}},
+			objectids.ProjectIDFromTestNumber(2).String(): {
+				{ProjectID: objectids.ProjectIDFromTestNumber(2).String(), Deleted: fullBatch},
+				{ProjectID: objectids.ProjectIDFromTestNumber(2).String(), Deleted: []string{"b"}},
 			},
 		},
 	}
@@ -86,7 +87,7 @@ func TestRunSkillBlobGCPassMaintenanceAndBoundedSweeps(t *testing.T) {
 	if err != nil || outcome != routines.OutcomeOK {
 		t.Fatalf("expected OutcomeOK despite project 1 conflict, got outcome=%q err=%v", outcome, err)
 	}
-	wantCalls := []string{"1", "2", "2"}
+	wantCalls := []string{objectids.ProjectIDFromTestNumber(1).String(), objectids.ProjectIDFromTestNumber(2).String(), objectids.ProjectIDFromTestNumber(2).String()}
 	if len(sweeper.calls) != len(wantCalls) {
 		t.Fatalf("calls = %v, want %v", sweeper.calls, wantCalls)
 	}

@@ -51,7 +51,7 @@ func NewCurrentConfigurationsRuntime(
 	publicProjectID objectids.ProjectID,
 	ring *vaultkey.Ring,
 ) (*CurrentConfigurationsRuntime, error) {
-	if pool == nil || publicProjectID <= 0 {
+	if pool == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current Configurations database and public project are required")
 	}
 	available, err := configurationapp.LoadPinnedCurrentAvailableCatalog()
@@ -292,7 +292,7 @@ func (runtime *CurrentConfigurationsRuntime) Destroy() {
 	runtime.vaultLoaderOwner = nil
 	runtime.vaultWriter = nil
 	runtime.mutationRows = nil
-	runtime.publicProjectID = 0
+	runtime.publicProjectID = objectids.ProjectID{}
 }
 
 // NewPlatformModelDefaults composes the platform default model service

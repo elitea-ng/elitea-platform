@@ -26,7 +26,7 @@ import { useAskSessions } from './useAskSessions';
 import { useInventoryAsk } from './useInventoryAsk';
 
 const BASE = 'http://elitea.test/api/v2';
-const TARGET: InventoryTarget = { projectId: '7', toolkitId: '42', settings: { bucket: 'graphs' } };
+const TARGET: InventoryTarget = { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { bucket: 'graphs' } };
 
 const STORED_ROW = getListConversationsResponseMock().rows[0];
 const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
@@ -65,7 +65,7 @@ function serveList(chatKeys: readonly string[]): URLSearchParams[] {
         total: chatKeys.length,
         rows: chatKeys.map((chatKey, index) => ({
           ...STORED_ROW!,
-          id: 100 + index,
+          id: `${String(100 + index).padStart(8, '0')}-0000-4000-8001-000000000000`,
           name: `Question ${String(index)}`,
           meta: { is_hidden: true, chat_key: chatKey },
         })),
@@ -83,15 +83,15 @@ function serveTranscript(): void {
       // answer's question fell outside the page and must be dropped.
       message_groups: [
         {
-          id: 4,
-          reply_to_id: 3,
+          id: '00000004-0000-4000-8001-000000000000',
+          reply_to_id: '00000003-0000-4000-8001-000000000000',
           meta: { source: 'inventory', is_error: true },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The model refused.' } }],
         },
-        { id: 3, message_items: [{ item_type: 'text_message', item_details: { content: 'And approvals?' } }] },
+        { id: '00000003-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', item_details: { content: 'And approvals?' } }] },
         {
-          id: 2,
-          reply_to_id: 1,
+          id: '00000002-0000-4000-8001-000000000000',
+          reply_to_id: '00000001-0000-4000-8001-000000000000',
           meta: {
             source: 'inventory',
             result: {
@@ -107,7 +107,7 @@ function serveTranscript(): void {
           },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The refund service.' } }],
         },
-        { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
+        { id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
         {
           id: 0,
           reply_to_id: -1,
@@ -145,7 +145,7 @@ describe('useAskSessions', () => {
     const query = queries[0]!;
     expect(query.get('source')).toBe('inventory');
     expect(query.get('entity_name')).toBe('toolkit');
-    expect(query.get('entity_meta_id')).toBe('42');
+    expect(query.get('entity_meta_id')).toBe('00000042-0000-4000-8001-000000000000');
     expect(query.get('hidden')).toBe('only');
     expect(query.get('mine')).toBe('true');
     expect(result.current.sessions.conversations[0]).toMatchObject({ chatKey: 'key-a', resumable: true });
@@ -189,7 +189,7 @@ describe('useAskSessions', () => {
       { question: 'And approvals?', answer: 'The model refused.', citations: [], failed: true },
     ]);
     expect(result.current.ask.chatKey).toBe('key-a');
-    expect(result.current.sessions.currentId).toBe('100');
+    expect(result.current.sessions.currentId).toBe('00000100-0000-4000-8001-000000000000');
 
     act(() => {
       result.current.ask.ask('And who approves them?');
@@ -198,7 +198,7 @@ describe('useAskSessions', () => {
       expect(headers).toHaveLength(1);
     });
     expect(headers[0]!.get('X-Elitea-Inventory-Chat')).toBe('key-a');
-    expect(headers[0]!.get('X-Elitea-Inventory-Toolkit')).toBe('42');
+    expect(headers[0]!.get('X-Elitea-Inventory-Toolkit')).toBe('00000042-0000-4000-8001-000000000000');
 
     // Busy while it runs, so the menu refuses a switch; then let it settle.
     await waitFor(() => {
@@ -234,7 +234,7 @@ describe('useAskSessions', () => {
       result.current.sessions.remove(result.current.sessions.conversations[0]!);
     });
     await waitFor(() => {
-      expect(deleted).toEqual(['100']);
+      expect(deleted).toEqual(['00000100-0000-4000-8001-000000000000']);
     });
     await waitFor(() => {
       expect(result.current.ask.chatKey).not.toBe('key-a');
@@ -280,7 +280,7 @@ describe('useAskSessions', () => {
 
   it('does not adopt a stored conversation that has no key to continue it under', async () => {
     server.use(
-      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: 100, meta: {} }] })),
+      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: '00000100-0000-4000-8001-000000000000', meta: {} }] })),
     );
     serveTranscript();
     const { result } = render();
@@ -332,7 +332,7 @@ describe('useAskSessions', () => {
       result.current.sessions.remove(result.current.sessions.conversations[1]!);
     });
     await waitFor(() => {
-      expect(deleted).toEqual(['101']);
+      expect(deleted).toEqual(['00000101-0000-4000-8001-000000000000']);
     });
     expect(result.current.ask.chatKey).toBe('key-a');
     expect(result.current.ask.turns).toBe(turns);

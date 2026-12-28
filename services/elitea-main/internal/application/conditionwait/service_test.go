@@ -7,6 +7,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,32 @@ type fakeGitHub struct {
 	required  []string
 	err       error
 	openErr   error
+	// tokenOpens counts governed sessions and records what each was opened
+	// with: the broker's token and the repository it was released for.
+	tokenOpens []tokenOpen
+	// revoked are the tokens revoked without a session.
+	revoked []string
+}
+
+type tokenOpen struct {
+	token, repository string
+	revoke            bool
+}
+
+func (f *fakeGitHub) OpenWithToken(_ context.Context, _ objectids.ProjectID, _ *url.URL, repository, token string, _ time.Time, revoke bool) (Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tokenOpens = append(f.tokenOpens, tokenOpen{token: token, repository: repository, revoke: revoke})
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
+	return &fakeSession{f}, nil
+}
+
+func (f *fakeGitHub) RevokeToken(_ context.Context, _ *url.URL, token string, _ time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revoked = append(f.revoked, token)
 }
 
 func (f *fakeGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (Session, error) {
@@ -95,6 +122,7 @@ type memoryStore struct {
 	refuse    string
 	budget    externalwait.Budget
 	sweepErr  error
+	limitAsks int
 }
 
 func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error) {
@@ -105,6 +133,15 @@ func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error
 	}
 	m.inserted = append(m.inserted, wait)
 	return "", nil
+}
+
+// WaitLimitRefusal answers the configured refusal without writing, and counts
+// the asks.
+func (m *memoryStore) WaitLimitRefusal(context.Context, RunContext, int) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAsks++
+	return m.refuse, nil
 }
 
 func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ objectids.ToolkitID, _ string, _ string, reason string) error {
@@ -174,12 +211,12 @@ type fixedToolkits struct {
 
 type failingToolkits struct{ err error }
 
-func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
+func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (Toolkit, error) {
 	return Toolkit{}, t.err
 }
 
-func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
-	return Toolkit{ID: 7, Type: "github", Source: t.source}, t.err
+func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (Toolkit, error) {
+	return Toolkit{ID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Source: t.source}, t.err
 }
 
 type fixedSettings struct{ settings externalwait.Settings }
@@ -242,13 +279,13 @@ func (s *suspendAll) Check(context.Context, safety.Subject) error {
 }
 
 func run() RunContext {
-	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: 3, ActorUserID: 9,
+	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(9),
 		ConversationUUID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
 }
 
 func admit(t *testing.T, h *harness, spec string) AdmitResult {
 	t.Helper()
-	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: 7, ToolCallID: "call-1",
+	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "call-1",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(spec)})
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +311,7 @@ func TestAdmitParksAPendingCIAndLowersTheTimeout(t *testing.T) {
 	}
 	wait := h.store.inserted[0]
 	if !wait.TimeoutLowered || !wait.WaitUntil.Equal(h.now.Add(360*time.Minute)) || wait.Target.SHA != shaA ||
-		wait.Target.CredentialKey != "toolkit:3:7" || !wait.Target.NextPollAt.Equal(h.now.Add(time.Minute)) {
+		wait.Target.CredentialKey != "toolkit:"+objectids.ProjectIDFromTestNumber(3).String()+":"+objectids.ToolkitIDFromTestNumber(7).String() || !wait.Target.NextPollAt.Equal(h.now.Add(time.Minute)) {
 		t.Fatalf("wait = %+v", wait)
 	}
 }
@@ -308,25 +345,14 @@ func TestAdmitRefusals(t *testing.T) {
 	}
 }
 
-func TestGovernedRunCannotWaitOnAnotherRepository(t *testing.T) {
-	h := newHarness(t)
-	governed := run()
-	governed.Governed = true
-	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: governed, ToolkitID: 7, ToolCallID: "c",
-		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":1,"repository":"other/repo"}`)})
-	if err != nil || result.Reason != externalwait.RefusalRepositoryNotAllowed || h.github.opens != 0 {
-		t.Fatalf("governed = %+v %v", result, err)
-	}
-}
-
 func armedTarget(waits ...TargetWait) Target {
 	return Target{ID: "t1", Repository: "owner/name", SHA: shaA, Host: "api.github.com", CredentialKey: "toolkit:3:7",
-		ProjectID: 3, ToolkitID: 7, PollCount: 1, Waits: waits}
+		ProjectID: objectids.ProjectIDFromTestNumber(3), ToolkitID: objectids.ToolkitIDFromTestNumber(7), PollCount: 1, Waits: waits}
 }
 
 func targetWait(id string, spec externalwait.Spec, created time.Time) TargetWait {
-	return TargetWait{WaitID: id, ProjectID: 3, ActorUserID: 9, Spec: spec, CreatedAt: created,
-		WaitUntil: created.Add(3 * time.Hour), ToolkitID: 7}
+	return TargetWait{WaitID: id, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(9), Spec: spec, CreatedAt: created,
+		WaitUntil: created.Add(3 * time.Hour), ToolkitID: objectids.ToolkitIDFromTestNumber(7)}
 }
 
 // TestPendingThenCompletedDecidesOnce: the first poll sees CI running, the
@@ -529,7 +555,7 @@ func TestNoPollerRefusesEveryWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: 7, ToolCallID: "c",
+	result, err := service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "c",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":5}`)})
 	if err != nil || result.Reason != externalwait.RefusalPollerUnavailable || len(h.store.inserted) != 0 ||
 		!strings.Contains(string(result.Result), "run.external_wait.poller_unavailable") {

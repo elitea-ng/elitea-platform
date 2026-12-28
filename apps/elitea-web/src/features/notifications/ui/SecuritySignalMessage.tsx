@@ -4,7 +4,7 @@
  * server's plain sentence (it names nobody), the person's name when the
  * server sent one (only a holder of the central view gets it), and — for
  * that holder, once the console page is routed — a link to the signals
- * page of the admin console. See `../lib/securitySignal.ts`.
+ * page of the console. See `../lib/securitySignal.ts`.
  */
 import type { ReactElement } from 'react';
 

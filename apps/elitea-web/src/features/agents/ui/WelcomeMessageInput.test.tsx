@@ -14,7 +14,7 @@ describe('WelcomeMessageInput', () => {
       <WelcomeMessageInput
         welcomeMessage="Hello there"
         onWelcomeMessageChange={vi.fn()}
-        versionId={1}
+        versionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     expect(screen.getByDisplayValue('Hello there')).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe('WelcomeMessageInput', () => {
       <WelcomeMessageInput
         welcomeMessage=""
         onWelcomeMessageChange={onWelcomeMessageChange}
-        versionId={1}
+        versionId={'00000001-0000-4000-8001-000000000000'}
       />,
     );
     fireEvent.change(screen.getByTestId('agent-welcome-message-input'), { target: { value: 'Hi!' } });
@@ -46,7 +46,7 @@ describe('WelcomeMessageInput', () => {
           <WelcomeMessageInput
             welcomeMessage={message}
             onWelcomeMessageChange={vi.fn()}
-            versionId={1}
+            versionId={'00000001-0000-4000-8001-000000000000'}
           />
         </div>
       );
@@ -64,10 +64,10 @@ describe('WelcomeMessageInput', () => {
     // MUI theme/query-client wrapper survives the update) — clicking
     // "switch version" mimics the caller supplying a new `versionId` + `welcomeMessage`.
     function Host(): ReactNode {
-      const [version, setVersion] = useState<{ id: number; message: string }>({ id: 1, message: 'First version' });
+      const [version, setVersion] = useState<{ id: string; message: string }>({ id: '00000001-0000-4000-8001-000000000000', message: 'First version' });
       return (
         <div>
-          <button onClick={() => setVersion({ id: 2, message: 'Second version' })}>switch version</button>
+          <button onClick={() => setVersion({ id: '00000002-0000-4000-8001-000000000000', message: 'Second version' })}>switch version</button>
           <WelcomeMessageInput
             welcomeMessage={version.message}
             onWelcomeMessageChange={vi.fn()}
@@ -98,7 +98,7 @@ describe('WelcomeMessageInput', () => {
         <WelcomeMessageInput
           welcomeMessage=""
           onWelcomeMessageChange={vi.fn()}
-          versionId={1}
+          versionId={'00000001-0000-4000-8001-000000000000'}
         />
         <button type="button">+ Starter</button>
       </div>,

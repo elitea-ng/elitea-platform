@@ -12,7 +12,7 @@ interface Listing {
 
 /** Both lists, newest first by start time (`created_at` is one fixed-width UTC string, so it sorts as text), each run once. */
 function mergeRuns(visible: readonly ConversationSummary[] | undefined, tests: readonly ConversationSummary[] | undefined): readonly ConversationSummary[] {
-  const byId = new Map<number, ConversationSummary>();
+  const byId = new Map<string, ConversationSummary>();
   for (const row of [...(visible ?? []), ...(tests ?? [])]) byId.set(row.id, row);
   return [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
 }

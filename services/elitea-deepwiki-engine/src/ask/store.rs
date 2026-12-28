@@ -254,7 +254,7 @@ impl PgIndex {
         self.key().wiki_id()
     }
 
-    fn project(&self) -> i32 {
+    fn project(&self) -> sqlx::types::Uuid {
         self.key().project_id()
     }
 

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ToolkitExport = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     type: zod.string(),
     import_uuid: zod.string(),

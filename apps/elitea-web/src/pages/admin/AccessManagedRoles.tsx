@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography';
 
 import type { AdministrationRoleHolder, AdministrationRoleHolderRole } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { bindingNames, managedRolesOf } from './accessManaged';
 import { adminRoleLabel } from './adminRoleCopy';
@@ -40,10 +41,10 @@ export function AccessManagedRoles({ holder, disabled, onGrantDirectly }: Access
           data-testid={`admin-access-managed-${String(holder.user_id)}-${role.name}`}
         >
           <Typography variant="bodySmall" color="role.text">
-            {t('pages.admin.access.managed.line', '{{role}}: managed by the group {{groups}}.', {
+            <ShortIds text={t('pages.admin.access.managed.line', '{{role}}: managed by the group {{groups}}.', {
               role: adminRoleLabel(role.name),
               groups: bindingNames(role),
-            })}
+            })} />
             {role.also_direct
               ? ` ${t('pages.admin.access.managed.alsoDirect', 'Also granted directly: it stays when the person leaves the group.')}`
               : ''}

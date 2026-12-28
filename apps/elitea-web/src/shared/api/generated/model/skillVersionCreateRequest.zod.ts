@@ -60,7 +60,7 @@ export const SkillVersionCreateRequest = zod
       ),
     tags: zod.array(zod.string()).optional(),
     source_version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "The version to clone instructions/tags from when `instructions` is empty. Defaults to `base`.",

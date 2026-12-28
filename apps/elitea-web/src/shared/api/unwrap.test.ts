@@ -158,7 +158,7 @@ describe('an unrecognised shape', () => {
 
 /**
  * `unwrapBody` (unit A14) — the transport peel on its own, for bodies carrying
- * a sibling the rows do not describe (`/admin/auth_users`'s `counts`). Without
+ * a sibling the rows do not describe (`/console/auth_users`'s `counts`). Without
  * it such a call site re-derives `resp.data` by hand, which is the envelope
  * knowledge R-A6 keeps out of call sites.
  */

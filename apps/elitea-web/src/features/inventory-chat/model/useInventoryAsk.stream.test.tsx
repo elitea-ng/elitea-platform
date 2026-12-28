@@ -26,7 +26,7 @@ import { useInventoryAsk } from './useInventoryAsk';
 const BASE = 'http://elitea.test/api/v2';
 const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
-const TARGET: InventoryTarget = { projectId: '7', toolkitId: '42', settings: { bucket: 'graphs' } };
+const TARGET: InventoryTarget = { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { bucket: 'graphs' } };
 const ANSWER = 'CheckoutService places orders.';
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -83,7 +83,7 @@ describe('useInventoryAsk: the answer as it is written', () => {
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
     await waitFor(() => {
       expect(result.current.pendingQuestion).toBe('What places orders?');
     });
@@ -115,7 +115,7 @@ describe('useInventoryAsk: the answer as it is written', () => {
     // The sidebar's chat list opens the tab's one project-stream connection
     // at page load, long before a question is asked.
     const { result } = renderHookWithProviders(() => {
-      useSharedEventSource('/api/v2/events/prompt_lib/7', 'sidebar', { conversation_activity: () => undefined });
+      useSharedEventSource('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000', 'sidebar', { conversation_activity: () => undefined });
       return useInventoryAsk(TARGET);
     });
     await waitFor(() => {

@@ -118,7 +118,7 @@ func route(t *testing.T, cfg facade.Config, granted ...string) *inventory.Route 
 func request(t *testing.T, handler http.Handler, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(method, path, nil)
-	authtest.SignIn(r, "11")
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
 	return response
@@ -135,15 +135,15 @@ func TestEachFacadePathMapsToItsProviderPath(t *testing.T) {
 	handler := route(t, cfg, inventory.ReadPermission, inventory.InvokePermission)
 
 	cases := []struct{ method, facadePath, providerPath string }{
-		{http.MethodGet, "/api/v2/inventory/slots/7", "/slots"},
+		{http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", "/slots"},
 		{
 			http.MethodGet,
-			"/api/v2/inventory/invocations/7/inventory/get_stats/abc",
+			"/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc",
 			"/tools/inventory/get_stats/invocations/abc",
 		},
 		{
 			http.MethodDelete,
-			"/api/v2/inventory/invocations/7/inventory/get_stats/abc",
+			"/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc",
 			"/tools/inventory/get_stats/invocations/abc",
 		},
 	}
@@ -188,7 +188,7 @@ func TestWithHopForwardsOverTheGivenHop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response := request(t, built, http.MethodGet, "/api/v2/inventory/slots/7"); response.Code != http.StatusOK || len(*seen) != 1 {
+	if response := request(t, built, http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007"); response.Code != http.StatusOK || len(*seen) != 1 {
 		t.Fatalf("slots over the given hop: %d %s, provider saw %d", response.Code, response.Body.String(), len(*seen))
 	}
 }
@@ -200,27 +200,27 @@ func TestReadingIsNotInvoking(t *testing.T) {
 
 	reader := route(t, cfg, inventory.ReadPermission)
 	if response := request(t, reader, http.MethodGet,
-		"/api/v2/inventory/slots/7"); response.Code != http.StatusOK {
+		"/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007"); response.Code != http.StatusOK {
 		t.Fatalf("a reader could not see capacity: %d %s", response.Code, response.Body.String())
 	}
 	if response := request(t, reader, http.MethodGet,
-		"/api/v2/inventory/invocations/7/inventory/get_stats/abc"); response.Code != http.StatusOK {
+		"/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc"); response.Code != http.StatusOK {
 		t.Fatalf("a reader could not poll: %d", response.Code)
 	}
 	// The cancel is on the SAME path as the poll and takes the other grant.
 	if response := request(t, reader, http.MethodDelete,
-		"/api/v2/inventory/invocations/7/inventory/get_stats/abc"); response.Code != http.StatusForbidden {
+		"/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc"); response.Code != http.StatusForbidden {
 		t.Fatalf("a reader cancelled an invocation: %d", response.Code)
 	}
 	before := len(*seen)
 
 	invoker := route(t, cfg, inventory.InvokePermission)
 	if response := request(t, invoker, http.MethodGet,
-		"/api/v2/inventory/slots/7"); response.Code != http.StatusForbidden {
+		"/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007"); response.Code != http.StatusForbidden {
 		t.Fatalf("the invoke grant alone read capacity: %d", response.Code)
 	}
 	if response := request(t, invoker, http.MethodDelete,
-		"/api/v2/inventory/invocations/7/inventory/get_stats/abc"); response.Code != http.StatusNoContent {
+		"/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc"); response.Code != http.StatusNoContent {
 		t.Fatalf("the invoke grant could not cancel: %d", response.Code)
 	}
 	if len(*seen) != before+1 {
@@ -230,7 +230,7 @@ func TestReadingIsNotInvoking(t *testing.T) {
 	// No grant at all reaches nothing.
 	none := route(t, cfg)
 	for _, path := range []string{
-		"/api/v2/inventory/slots/7", "/api/v2/inventory/invocations/7/inventory/get_stats/abc",
+		"/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", "/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc",
 	} {
 		if response := request(t, none, http.MethodGet, path); response.Code != http.StatusForbidden {
 			t.Errorf("an ungranted caller reached %s: %d", path, response.Code)
@@ -298,10 +298,10 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	seen, cfg := recordingProvider(t)
 	handler := route(t, cfg, inventory.ReadPermission)
 
-	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/7", nil)
-	authtest.SignIn(r, "11")
+	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil)
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	r.Header.Set(llmproxy.HeaderProjectID, "999")
-	r.Header.Set(llmproxy.HeaderUserID, "1")
+	r.Header.Set(llmproxy.HeaderUserID, "00000000-0000-0000-0000-000000000001")
 	r.Header.Set(llmproxy.HeaderSignature, "sha256=deadbeef")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
@@ -310,10 +310,10 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	}
 
 	arrived := (*seen)[0].header
-	if got := arrived.Get(llmproxy.HeaderProjectID); got != "7" {
+	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
-	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
+	if got := arrived.Get(llmproxy.HeaderUserID); got != "00000000-0000-0000-0000-000000000011" {
 		t.Errorf("user id %q — the client's spoofed 1 survived", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderSignature); got == "sha256=deadbeef" || got == "" {
@@ -327,9 +327,9 @@ func TestTheCallersCredentialsDoNotReachTheProvider(t *testing.T) {
 	seen, cfg := recordingProvider(t)
 	handler := route(t, cfg, inventory.ReadPermission)
 
-	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/7", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil)
 	// The caller's bearer authenticates it; the cookie rides along.
-	authtest.BearerToken(r, "11", "11")
+	authtest.BearerToken(r, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 	r.Header.Set("Cookie", "elitea_session=secret")
 	r.Header.Set("X-Secret", "legacy-shared-secret")
 	response := httptest.NewRecorder()
@@ -440,7 +440,7 @@ func TestAnUnmountedFacadeAnswers503RatherThanPanicking(t *testing.T) {
 	// A Route value with no handler is the same case: composed, and carrying
 	// nothing to serve.
 	response := httptest.NewRecorder()
-	(&inventory.Route{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/7", nil))
+	(&inventory.Route{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil))
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("an empty Route answered %d", response.Code)
 	}
@@ -496,9 +496,9 @@ func TestAdmissionGatesTheInvokeAndNotTheReads(t *testing.T) {
 	handler := route(t, cfg, inventory.ReadPermission, inventory.InvokePermission)
 
 	for _, testCase := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/inventory/slots/7"},
-		{http.MethodGet, "/api/v2/inventory/invocations/7/inventory/get_stats/abc"},
-		{http.MethodDelete, "/api/v2/inventory/invocations/7/inventory/get_stats/abc"},
+		{http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007"},
+		{http.MethodGet, "/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc"},
+		{http.MethodDelete, "/api/v2/inventory/invocations/00000000-0000-0000-0000-000000000007/inventory/get_stats/abc"},
 	} {
 		if response := request(t, handler, testCase.method, testCase.path); response.Code != successFor(testCase.method) {
 			t.Errorf("%s %s was refused by the admission gate: %d",
@@ -508,9 +508,9 @@ func TestAdmissionGatesTheInvokeAndNotTheReads(t *testing.T) {
 	reached := len(*seen)
 
 	body := strings.NewReader(`{"parameters":{}}`)
-	r := httptest.NewRequest(http.MethodPost, "/api/v2/inventory/tools/7/inventory/get_stats/invoke", body)
+	r := httptest.NewRequest(http.MethodPost, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000007/inventory/get_stats/invoke", body)
 	r.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(r, "11")
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
 	if response.Code != http.StatusServiceUnavailable {

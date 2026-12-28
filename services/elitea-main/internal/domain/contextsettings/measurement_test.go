@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const validMeasurement = `{"version":1,"phase":"compacting","budget_mode":"balanced","total_tokens":272000,"usable_input_tokens":205280,"reserved_output_tokens":64000,"safety_margin_tokens":2720,"estimated_input_tokens":190000,"compaction_trigger_tokens":184752,"compaction_target_tokens":143696}`
@@ -128,21 +130,21 @@ func TestAgentContextsAreEachAgentsOwnMeter(t *testing.T) {
 		return raw
 	}
 	status := WithAgentContexts(BuildStatus(DefaultStrategy(), nil, 3), []AgentContextRecord{
-		{ParticipantID: 7, RuntimeContext: record(true)},
-		{ParticipantID: 9, RuntimeContext: record(true), Idle: true},
-		{ParticipantID: 11, RuntimeContext: []byte(`{"measurement":{}}`)},
-		{ParticipantID: 0, RuntimeContext: record(false)},
+		{ParticipantID: objectids.ParticipantIDFromTestNumber(7), RuntimeContext: record(true)},
+		{ParticipantID: objectids.ParticipantIDFromTestNumber(9), RuntimeContext: record(true), Idle: true},
+		{ParticipantID: objectids.ParticipantIDFromTestNumber(11), RuntimeContext: []byte(`{"measurement":{}}`)},
+		{ParticipantID: objectids.ParticipantID{}, RuntimeContext: record(false)},
 	})
 	if len(status.AgentContexts) != 2 {
 		t.Fatalf("want two meters, got %+v", status.AgentContexts)
 	}
 	answer, idle := status.AgentContexts[0], status.AgentContexts[1]
-	if answer.ParticipantID != 7 || answer.IdleCompacted || !answer.Active || answer.CurrentTokens != 190000 ||
+	if answer.ParticipantID != objectids.ParticipantIDFromTestNumber(7) || answer.IdleCompacted || !answer.Active || answer.CurrentTokens != 190000 ||
 		answer.MaxTokens != 205280 || answer.Utilization <= 0 {
 		t.Fatalf("answer meter: %+v", answer)
 	}
 	// An idle compaction is never a running answer.
-	if idle.ParticipantID != 9 || !idle.IdleCompacted || idle.Active {
+	if idle.ParticipantID != objectids.ParticipantIDFromTestNumber(9) || !idle.IdleCompacted || idle.Active {
 		t.Fatalf("idle meter: %+v", idle)
 	}
 	if got := BuildStatus(DefaultStrategy(), nil, 0).AgentContexts; got == nil || len(got) != 0 {

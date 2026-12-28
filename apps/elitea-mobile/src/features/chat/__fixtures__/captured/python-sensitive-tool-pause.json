@@ -98,7 +98,7 @@
       "thinking": null,
       "response_metadata": {
         "thread_id": "e9322c94-054b-49f9-bb1b-c22195969e93",
-        "chat_project_id": 90107,
+        "chat_project_id": "00090107-0000-4000-8001-000000000000",
         "message": "Your organization requires approval before running the sensitive action 'MockTools.mock_tool_status'.",
         "hitl_interrupt": {
           "type": "hitl",

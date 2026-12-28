@@ -15,7 +15,7 @@ import { addressedTo, type AddressableAgent } from '@elitea/client-core/conversa
 import type { ChatInputHandle } from '@/features/chat-input';
 
 import { triggerQueryEnd } from './triggerQueryRange';
-import { positiveParticipantId } from './useChatBoxSend.floor';
+import { participantIdOf } from './useChatBoxSend.floor';
 
 /** The prefix that marks an agent row in the "@" list, which is keyed by participant id. */
 const AGENT_CANDIDATE_PREFIX = 'agent:';
@@ -41,10 +41,6 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function participantId(value: unknown): number {
-  return positiveParticipantId(value) ?? 0;
-}
-
 /** The name an agent participant shows and a mention spells: its persona's name, else the agent's. */
 export function agentDisplayName(participant: unknown): string {
   const row = (participant ?? {}) as AgentWire;
@@ -57,9 +53,9 @@ export function conversationAgents(participants: readonly unknown[] | undefined)
   for (const participant of participants ?? []) {
     const row = (participant ?? {}) as AgentWire;
     if ((row.entity_name ?? row.entityName) !== 'application') continue;
-    const id = participantId(row.id);
+    const id = participantIdOf(row.id);
     const name = agentDisplayName(row);
-    if (id > 0 && name !== '' && !out.some((agent) => agent.participantId === id)) out.push({ participantId: id, name });
+    if (id !== undefined && name !== '' && !out.some((agent) => agent.participantId === id)) out.push({ participantId: id, name });
   }
   return out;
 }
@@ -124,7 +120,7 @@ export interface UseChatBoxAgentMentionsResult {
    */
   readonly insert: (agent: AddressableAgent, sigil: '@' | '#', anchor: number | null, countedQuery: string) => void;
   /** The `addressed_to` of `question`: the conversation's agents its text mentions. */
-  readonly takeAddressedTo: (question: string) => number[];
+  readonly takeAddressedTo: (question: string) => string[];
 }
 
 export function useChatBoxAgentMentions(participants: readonly unknown[] | undefined, chatInput: RefObject<ChatInputHandle | null>): UseChatBoxAgentMentionsResult {

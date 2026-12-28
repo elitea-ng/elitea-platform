@@ -104,7 +104,7 @@ func TestBrandingBootstrap_AuthContrast(t *testing.T) {
 
 	r := api.NewRouter(buildMinimalRouterConfig(t, nil, nil, nil))
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/agent_categories/prompt_lib/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/agent_categories/prompt_lib/00000000-0000-0000-0000-000000000001", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 

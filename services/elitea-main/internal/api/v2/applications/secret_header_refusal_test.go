@@ -74,7 +74,7 @@ func TestSecretHeaderRefusalTable(t *testing.T) {
 		{
 			// The defect this issue closes: the old runtime answered 200 here.
 			name:        "the legacy secret literal is refused when the project has no value",
-			err:         fmt.Errorf("look up p_1 secret: %w: %q", secrets.ErrSecretNotFound, "secrets_header_value"),
+			err:         fmt.Errorf("look up p_00000000000000000000000000000001 secret: %w: %q", secrets.ErrSecretNotFound, "secrets_header_value"),
 			received:    "secret",
 			wantStatus:  http.StatusForbidden,
 			wantMessage: "This project has no secrets_header_value secret. The version details route cannot authenticate a caller until the project has one.",
@@ -82,7 +82,7 @@ func TestSecretHeaderRefusalTable(t *testing.T) {
 		{
 			// The same fault reached through the other typed error.
 			name:        "the legacy secret literal is refused when the project has no vault",
-			err:         fmt.Errorf("look up p_1 secret: %w", secrets.ErrVaultAbsent),
+			err:         fmt.Errorf("look up p_00000000000000000000000000000001 secret: %w", secrets.ErrVaultAbsent),
 			received:    "secret",
 			wantStatus:  http.StatusForbidden,
 			wantMessage: "This project has no secrets_header_value secret. The version details route cannot authenticate a caller until the project has one.",
@@ -92,7 +92,7 @@ func TestSecretHeaderRefusalTable(t *testing.T) {
 			// that guessed the literal. Without this case, a fallback that
 			// moved to a different constant would still pass the case above.
 			name:        "any value is refused when the project has no value",
-			err:         fmt.Errorf("look up p_1 secret: %w", secrets.ErrSecretNotFound),
+			err:         fmt.Errorf("look up p_00000000000000000000000000000001 secret: %w", secrets.ErrSecretNotFound),
 			received:    stored,
 			wantStatus:  http.StatusForbidden,
 			wantMessage: "This project has no secrets_header_value secret. The version details route cannot authenticate a caller until the project has one.",
@@ -111,7 +111,7 @@ func TestSecretHeaderRefusalTable(t *testing.T) {
 			// Pre-#408 behaviour, kept: a vault that will not open is not an
 			// open door.
 			name:        "an unreadable vault is refused",
-			err:         errors.New("decrypt the p_1 vault: cipher: message authentication failed"),
+			err:         errors.New("decrypt the p_00000000000000000000000000000001 vault: cipher: message authentication failed"),
 			received:    stored,
 			wantStatus:  http.StatusForbidden,
 			wantMessage: "This project vault cannot be read.",

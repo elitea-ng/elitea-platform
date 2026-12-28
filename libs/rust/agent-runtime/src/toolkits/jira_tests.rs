@@ -1457,12 +1457,12 @@ async fn a_refused_setting_is_named_to_the_user_not_silently_skipped() {
     let mut plain_http = server_settings();
     plain_http["jira_configuration"]["base_url"] = json!("http://jira.example.test");
     let version = json!({"tools": [
-        {"id": 1, "type": "jira", "toolkit_name": "tracker",
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "tracker",
          "settings": with(server_settings(), "verify_ssl", json!(false))},
-        {"id": 2, "type": "jira", "toolkit_name": "legacy", "settings": plain_http},
-        {"id": 3, "type": "jira", "toolkit_name": "headers",
+        {"id": "00000000-0000-0000-0000-000000000002", "type": "jira", "toolkit_name": "legacy", "settings": plain_http},
+        {"id": "00000000-0000-0000-0000-000000000003", "type": "jira", "toolkit_name": "headers",
          "settings": with(server_settings(), "custom_headers", json!({"Cookie": "a=b"}))},
-        {"id": 4, "type": "jira", "toolkit_name": "served", "settings": server_settings()}
+        {"id": "00000000-0000-0000-0000-000000000004", "type": "jira", "toolkit_name": "served", "settings": server_settings()}
     ]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("Jira snapshot")

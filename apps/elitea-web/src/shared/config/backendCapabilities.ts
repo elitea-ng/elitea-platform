@@ -63,8 +63,8 @@ export type BackendCapability =
  * this module exists to prevent.
  *
  * `pipelineTriggers` covers the pipeline editor's Schedule and Webhook
- * entry points, and is ON as of #899 — `/pipeline_schedules/...` and
- * `/pipeline_triggers/...` are served by
+ * entry points, and is ON as of #899 — `/pipeline_schedules/...` and the
+ * webhook routes are served by
  * `internal/api/v2/pipelinetriggers` and declared in v2.yaml. The flag
  * was pinned off against a DIFFERENT, deleted route
  * (`/elitea_core/pipeline_trigger/.../trigger`, the legacy single-resource

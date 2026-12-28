@@ -22,7 +22,7 @@ import { resetGuardrailNoticeCache, mayHaveGuardrailNotice } from '../../model/u
 import { AnswerGuardrails } from './AnswerGuardrails';
 import { testTimeout } from '@/test/timeouts';
 
-const URL = '/api/v2/elitea_core/guardrail_notices/prompt_lib/3/run-1';
+const URL = '/api/v2/elitea_core/guardrail_notices/prompt_lib/00000003-0000-4000-8001-000000000000/run-1';
 /** The turn's verdicts are read this long after it settles, so a test waits past it. */
 const SETTLE = { timeout: 5000 };
 
@@ -61,7 +61,7 @@ describe('AnswerGuardrails', () => {
 
   it('says a message was redacted, naming the guardrail and never a value', async () => {
     serve([notice({})]);
-    renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     const el = await screen.findByTestId('guardrail-notice-redacted', {}, SETTLE);
     expect(el).toHaveTextContent('Parts of your message were redacted by the guardrail "pii" before they reached the model.');
     expect(asked).toBe(1);
@@ -69,7 +69,7 @@ describe('AnswerGuardrails', () => {
 
   it('warns without hiding the answer error trace', async () => {
     serve([notice({ kind: 'warned', action: 'warn', guardrail: 'heads-up', labels: ['email', 'iban'] })]);
-    renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled><p>kept</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>kept</p></AnswerGuardrails>);
     expect(await screen.findByTestId('guardrail-notice-warned', {}, SETTLE)).toHaveTextContent(
       'The guardrail "heads-up" warns that your message holds sensitive content (email, iban). It was sent unchanged.');
     expect(screen.getByText('kept')).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('AnswerGuardrails', () => {
 
   it('says nothing of what was found when it has no labels, and prints no empty parentheses', async () => {
     serve([notice({ kind: 'warned', action: 'warn', guardrail: 'heads-up', labels: [] })]);
-    renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     const el = await screen.findByTestId('guardrail-notice-warned', {}, SETTLE);
     expect(el).toHaveTextContent('The guardrail "heads-up" warns that your message holds sensitive content. It was sent unchanged.');
     expect(el.textContent).not.toContain('()');
@@ -88,7 +88,7 @@ describe('AnswerGuardrails', () => {
       asked += 1;
       return HttpResponse.json({ run_id: 'run-1', notices: asked === 1 ? [] : [notice({ kind: 'warned', action: 'warn' })] });
     }));
-    renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     expect(await screen.findByTestId('guardrail-notice-warned', {}, { timeout: 8000 })).toBeInTheDocument();
     expect(asked).toBe(2);
   }, testTimeout(12000));
@@ -100,18 +100,18 @@ describe('AnswerGuardrails', () => {
         ? HttpResponse.json({ error: 'boom' }, { status: 500 })
         : HttpResponse.json({ run_id: 'run-1', notices: [notice({})] });
     }));
-    const first = renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled />);
+    const first = renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     expect(await screen.findByTestId('guardrail-notice-redacted', {}, { timeout: 8000 })).toBeInTheDocument();
     first.unmount();
     // Found notices are remembered: a remount does not ask a third time.
-    renderWithTheme(<AnswerGuardrails answer={live} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={live} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     expect(screen.getByTestId('guardrail-notice-redacted')).toBeInTheDocument();
     expect(asked).toBe(2);
   }, testTimeout(12000));
 
   it('replaces the generic runtime error of a blocked message, naming no entry, detector or label', async () => {
     serve([marked({ kind: 'blocked', action: 'block' })]);
-    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>generic runtime error</p></AnswerGuardrails>);
     expect(screen.getByText('generic runtime error')).toBeInTheDocument();
     const card = await screen.findByTestId('blocked-notice', {}, SETTLE);
     expect(card).toHaveTextContent('Your message was blocked by a content guardrail.');
@@ -121,14 +121,14 @@ describe('AnswerGuardrails', () => {
 
   it('words a blocked answer by its stage', async () => {
     serve([marked({ kind: 'blocked', stage: 'output', action: 'block' })]);
-    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     expect(await screen.findByTestId('blocked-notice', {}, SETTLE)).toHaveTextContent('The answer was blocked by a content guardrail.');
     expectNoMarker();
   });
 
   it('shows a closed guardrail that could not run as a guardrail refusal', async () => {
     serve([marked({ kind: 'unavailable', action: 'block', labels: [] })]);
-    renderWithTheme(<AnswerGuardrails answer={{ ...failedBlock, failureCode: 'MODEL_UNAVAILABLE' }} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={{ ...failedBlock, failureCode: 'MODEL_UNAVAILABLE' }} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>generic runtime error</p></AnswerGuardrails>);
     expect(await screen.findByTestId('blocked-notice', {}, SETTLE)).toHaveTextContent('Your message was blocked by a content guardrail.');
     expect(screen.queryByText('generic runtime error')).not.toBeInTheDocument();
     expectNoMarker();
@@ -136,7 +136,7 @@ describe('AnswerGuardrails', () => {
 
   it('shows the route notice with its reference, and never the old notice beside it', async () => {
     serve([marked({ kind: 'blocked', action: 'block' })], [examples.BlockedNoticeGuardrailInput]);
-    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled />);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId={'00000003-0000-4000-8001-000000000000'} settled />);
     const card = await screen.findByTestId('blocked-notice', {}, SETTLE);
     expect(card).toHaveTextContent(`Reference for your administrator: ${String(examples.BlockedNoticeGuardrailInput?.reference)}`);
     expect(screen.getAllByTestId('blocked-notice')).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('AnswerGuardrails', () => {
     serve([], [examples.BlockedNoticeRateLimited]);
     const frameNotice = parseBlockedNotice(withoutReference);
     const answer = { ...failedBlock, failureCode: 'MODEL_RATE_LIMITED', blockedNotice: frameNotice };
-    renderWithTheme(<AnswerGuardrails answer={answer} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={answer} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>generic runtime error</p></AnswerGuardrails>);
     // At once: the frame's notice, with the wait and no reference yet; the generic error is gone.
     const first = screen.getByTestId('blocked-notice');
     expect(first).toHaveTextContent('Too many requests right now.');
@@ -167,7 +167,7 @@ describe('AnswerGuardrails', () => {
   it("shows a refused start's 409 notice in place of its error text", () => {
     const blockedNotice = parseBlockedNotice({ kind: 'suspended', reported: true, scope: 'agent', scope_key: '31' });
     const answer = { exception: 'An administrator stopped this agent.', blockedNotice };
-    renderWithTheme(<AnswerGuardrails answer={answer} projectId="3" settled><p>An administrator stopped this agent.</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={answer} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>An administrator stopped this agent.</p></AnswerGuardrails>);
     const shown = screen.getByTestId('blocked-notice');
     expect(shown).toHaveTextContent('This agent is suspended.');
     expect(shown).toHaveTextContent('Refusals are reported to your administrators.');
@@ -178,14 +178,14 @@ describe('AnswerGuardrails', () => {
 
   it('keeps the generic error when the failure was not a guardrail', async () => {
     serve([]);
-    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>generic runtime error</p></AnswerGuardrails>);
     await waitFor(() => { expect(asked).toBe(1); }, SETTLE);
     expect(screen.getByText('generic runtime error')).toBeInTheDocument();
     expect(screen.queryByTestId('guardrail-notices')).not.toBeInTheDocument();
   });
 
   it('does not ask while streaming, for a stored answer, or for another failure', () => {
-    const base = { projectId: '3', runId: 'run-1', settled: true, failed: false, failureCode: undefined, live: true };
+    const base = { projectId: '00000003-0000-4000-8001-000000000000', runId: 'run-1', settled: true, failed: false, failureCode: undefined, live: true };
     expect(mayHaveGuardrailNotice(base)).toBe(true);
     expect(mayHaveGuardrailNotice({ ...base, settled: false })).toBe(false);
     expect(mayHaveGuardrailNotice({ ...base, live: false })).toBe(false);
@@ -196,7 +196,7 @@ describe('AnswerGuardrails', () => {
 
   it('never breaks the answer when the read fails', async () => {
     server.use(http.get(URL, () => { asked += 1; return HttpResponse.json({ error: 'boom' }, { status: 500 }); }));
-    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId={'00000003-0000-4000-8001-000000000000'} settled><p>generic runtime error</p></AnswerGuardrails>);
     await waitFor(() => { expect(asked).toBe(1); }, SETTLE);
     expect(screen.getByText('generic runtime error')).toBeInTheDocument();
   });

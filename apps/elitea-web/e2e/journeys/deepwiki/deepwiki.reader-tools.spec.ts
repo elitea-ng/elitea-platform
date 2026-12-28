@@ -27,8 +27,9 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SEEDED, clearWiki, openDeepWiki, openAdvancedJson, pickHeaderMenu, treePage } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
-const TOOLKIT_ID = '9003';
+const TOOLKIT_ID = testGuid(9003);
 const WIKI_ID = 'acme--e2e-compare--main';
 const WIKI_PATH = `/app/deepwiki/${TOOLKIT_ID}`;
 const COMMIT = 'fedcba9876543210fedcba9876543210fedcba98';

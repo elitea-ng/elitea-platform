@@ -47,7 +47,7 @@ export const generateEvalDimensionsRequestUserDescriptionMax = 4000;
 
 export const GenerateEvalDimensionsRequest = zod.object({
   application_version_id: zod
-    .int()
+    .uuid()
     .describe("The saved agent version whose instructions are read."),
   user_description: zod
     .string()

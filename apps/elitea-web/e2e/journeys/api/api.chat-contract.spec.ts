@@ -57,6 +57,7 @@ import {
   readCallerIdentity,
 } from '../../fixtures/api';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -76,7 +77,7 @@ async function createFolder(request: APIRequestContext, name: string): Promise<s
   const response = await request.post(FOLDERS_PATH, { data: { name } });
   expect(response.status(), `the folder was not created: ${(await response.text()).slice(0, 200)}`).toBe(201);
   const id = ((await response.json()) as { id?: unknown }).id;
-  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^\d+$/);
+  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^[0-9a-f-]{36}$/);
   return String(id);
 }
 
@@ -172,9 +173,7 @@ test('a partial update answers the whole conversation, not just the keys it was 
     expect(body['name']).toBe(renamed);
     expect(body['is_private'], 'the conversation stays private').toBe(true);
     expect(String(body['id'] ?? '')).toBe(conversationId);
-    expect(String(body['uuid'] ?? ''), 'the update answers the uuid the details route answers').toBe(
-      String(before['uuid'] ?? ''),
-    );
+    expect(body, 'a conversation has one id').not.toHaveProperty('uuid');
     expect(
       String(body['created_by'] ?? ''),
       'the update must name the owner; a client that refreshes its cache from this response loses it otherwise',
@@ -198,15 +197,15 @@ test('a partial update answers the whole conversation, not just the keys it was 
   }
 });
 
-/* ── a conversation create answers both identifiers ───────────────────────── */
+/* ── a conversation create answers its GUID ───────────────────────────────── */
 
 /**
- * Both keys, because the product addresses one conversation by two of them: the
- * serial `id` is what every conversation route takes in its path, and the
- * `uuid` is what the message route takes. A create that answered only one would
- * leave a client unable to start a turn in the conversation it just made.
+ * `id` and `uuid` both hold the conversation's one GUID (ADR-0068): clients
+ * read either of them, so a create that answered only one, or two different
+ * values, would leave a client unable to start a turn in the conversation it
+ * just made.
  */
-test('a conversation create answers a serial id and a uuid, and starts empty', async ({ request }) => {
+test('a conversation create answers its GUID as its only id, and starts empty', async ({ request }) => {
   const caller = await readCallerIdentity(request);
   const name = autotestName('identity');
   const response = await request.post(CONVERSATIONS_PATH, { data: { name } });
@@ -214,22 +213,19 @@ test('a conversation create answers a serial id and a uuid, and starts empty', a
   const created = (await response.json()) as Record<string, unknown>;
   const conversationId = String(created['id'] ?? '');
   try {
-    expect(conversationId).toMatch(/^\d+$/);
-    expect(String(created['uuid'] ?? '')).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-    );
+    expect(conversationId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(created).not.toHaveProperty('uuid');
     expect(created['name']).toBe(name);
     expect(created['message_count'], 'a new conversation holds no messages').toBe(0);
 
-    // The details route must resolve the SAME conversation from either
-    // identifier — the uuid path used to be a 500.
-    const byUuid = await readConversation(request, String(created['uuid']));
-    expect(String(byUuid['id'] ?? '')).toBe(conversationId);
-    const participants = (byUuid['participants'] as readonly Record<string, unknown>[]) ?? [];
+    // The details route resolves the same conversation.
+    const detail = await readConversation(request, String(created['id']));
+    expect(String(detail['id'] ?? '')).toBe(conversationId);
+    const participants = (detail['participants'] as readonly Record<string, unknown>[]) ?? [];
     expect(participants.map((participant) => participant['entity_name']).sort(), 'a new conversation starts with its author and dummy').toEqual(['dummy', 'user']);
     const author = participants.find((participant) => participant['entity_name'] === 'user');
     expect(String((author?.['entity_meta'] as Record<string, unknown>)?.['id'])).toBe(caller.id);
-    expect(String(byUuid['created_by'])).toBe(caller.id);
+    expect(String(detail['created_by'])).toBe(caller.id);
   } finally {
     await deleteConversation(request, conversationId);
   }
@@ -330,27 +326,21 @@ test('a message request is refused, answers no task handle, and stores nothing',
 }) => {
   const conversationId = await createConversation(request, autotestName('send'));
   try {
-    const conversation = await readConversation(request, conversationId);
-    const conversationUuid = String(conversation['uuid'] ?? '');
-    expect(conversationUuid, 'the message route addresses a conversation by uuid').not.toBe('');
-
-    const sends: readonly { readonly what: string; readonly uuid: string; readonly participantId: number }[] = [
-      { what: 'a wait timeout outside its bounds', uuid: conversationUuid, participantId: 1 },
+    const sends: readonly { readonly what: string; readonly id: string; readonly participantId: string }[] = [
+      { what: 'a wait timeout outside its bounds', id: conversationId, participantId: testGuid(1) },
       {
         what: 'a conversation uuid that names nothing',
-        uuid: '00000000-0000-4000-8000-000000000000',
-        participantId: 1,
+        id: '00000000-0000-4000-8001-000000000000',
+        participantId: testGuid(1),
       },
-      { what: 'a participant that is in no conversation', uuid: conversationUuid, participantId: 99999 },
+      { what: 'a participant that is in no conversation', id: conversationId, participantId: testGuid(99999) },
     ];
 
     for (const send of sends) {
       const response = await request.post(
-        `${MESSAGES_PATH}/${send.uuid}?execution_contract=agent.execute.application.v1`,
+        `${MESSAGES_PATH}/${send.id}?execution_contract=agent.execute.application.v1`,
         {
           data: {
-            project_id: Number(DEFAULT_PROJECT_ID),
-            conversation_uuid: send.uuid,
             participant_id: send.participantId,
             // A start body is well formed only with a question id, and it must
             // be a uuid. The bodies here are the ones the streaming sibling

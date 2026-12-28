@@ -26,6 +26,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The actions a history row records.
@@ -70,9 +72,10 @@ type Querier interface {
 
 // Origin says who made a change and through what.
 type Origin struct {
-	// ActorUserID is the user who made the change, 0 for none (bootstrap,
-	// migration, and a scim or operator change with no person behind it).
-	ActorUserID int64
+	// ActorUserID is the user who made the change, the zero id for none
+	// (bootstrap, migration, and a scim or operator change with no person
+	// behind it).
+	ActorUserID objectids.UserID
 	Source      string
 	// SourceRef is a reference within the source, such as a SCIM binding id.
 	SourceRef string
@@ -81,7 +84,7 @@ type Origin struct {
 
 // Change is one row of the history.
 type Change struct {
-	UserID   int64
+	UserID   objectids.UserID
 	RoleName string
 	RoleMode string
 	Action   string
@@ -97,7 +100,7 @@ func Record(ctx context.Context, q Querier, change Change, origin Origin) error 
 	if _, err := q.Exec(ctx, `
 INSERT INTO elitea_auth.admin_role_grants
     (user_id, role_name, role_mode, action, actor_user_id, reason, source, source_ref)
-VALUES ($1, $2, $3, $4, NULLIF($5::bigint, 0)::integer, NULLIF($6, ''), $7, NULLIF($8, ''))`,
+VALUES ($1, $2, $3, $4, NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($6, ''), $7, NULLIF($8, ''))`,
 		change.UserID, change.RoleName, change.RoleMode, change.Action,
 		origin.ActorUserID, origin.Reason, origin.Source, origin.SourceRef,
 	); err != nil {
@@ -121,7 +124,7 @@ VALUES ($1, $2, $3, $4, NULLIF($5::bigint, 0)::integer, NULLIF($6, ''), $7, NULL
 // It refuses the reserved break-glass account with ErrReservedAccount, in
 // every mode and from every source: this is the one INSERT into
 // auth_core__user_role, so no assignment path can give that account a role.
-func Grant(ctx context.Context, q Querier, userID int64, mode, role string, origin Origin) (bool, error) {
+func Grant(ctx context.Context, q Querier, userID objectids.UserID, mode, role string, origin Origin) (bool, error) {
 	var reserved bool
 	if err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND lower(email) = $2)`,
@@ -131,7 +134,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND lower(emai
 	if reserved {
 		return false, ErrReservedAccount
 	}
-	var roleID int
+	var roleID objectids.RoleID
 	if err := q.QueryRow(ctx, `
 SELECT id FROM public.auth_core__role WHERE name = $1 AND mode = $2`, role, mode).Scan(&roleID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -154,7 +157,7 @@ ON CONFLICT (user_id, role_id) DO NOTHING`, userID, roleID)
 
 // recordSecondSource writes the `granted` row of a grant of a role already
 // held, when the latest grant of it came from SCIM and this one does not.
-func recordSecondSource(ctx context.Context, q Querier, userID int64, mode, role string, origin Origin) error {
+func recordSecondSource(ctx context.Context, q Querier, userID objectids.UserID, mode, role string, origin Origin) error {
 	if origin.Source == SourceSCIM {
 		return nil
 	}
@@ -162,7 +165,7 @@ func recordSecondSource(ctx context.Context, q Querier, userID int64, mode, role
 	err := q.QueryRow(ctx, `
 SELECT source FROM elitea_auth.admin_role_grants
 WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4
-ORDER BY id DESC LIMIT 1`, userID, mode, role, ActionGranted).Scan(&source)
+ORDER BY occurred_at DESC, seq DESC LIMIT 1`, userID, mode, role, ActionGranted).Scan(&source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -177,7 +180,7 @@ ORDER BY id DESC LIMIT 1`, userID, mode, role, ActionGranted).Scan(&source)
 
 // Revoke takes one role from the user. It reports whether the user held it;
 // false writes nothing.
-func Revoke(ctx context.Context, q Querier, userID int64, mode, role string, origin Origin) (bool, error) {
+func Revoke(ctx context.Context, q Querier, userID objectids.UserID, mode, role string, origin Origin) (bool, error) {
 	tag, err := q.Exec(ctx, `
 DELETE FROM public.auth_core__user_role assignment
 USING public.auth_core__role role
@@ -201,7 +204,7 @@ WHERE role.id = assignment.role_id
 // its assignment row keeps its id. It returns the changes it wrote,
 // revocations first, each in name order; none when the user already holds
 // exactly `roles`. ErrRoleNotFound leaves the caller to roll back.
-func Replace(ctx context.Context, q Querier, userID int64, mode string, roles []string, origin Origin) ([]Change, error) {
+func Replace(ctx context.Context, q Querier, userID objectids.UserID, mode string, roles []string, origin Origin) ([]Change, error) {
 	held, err := heldRoles(ctx, q, userID, mode)
 	if err != nil {
 		return nil, err
@@ -257,7 +260,7 @@ func Replace(ctx context.Context, q Querier, userID int64, mode string, roles []
 // row of auth_core__user_role, so every removal is recorded. A role granted
 // before the history existed (or by a migration) gets a revoked row with no
 // granted one, as any revocation of such a role does.
-func RevokeAll(ctx context.Context, q Querier, userID int64, origin Origin) ([]Change, error) {
+func RevokeAll(ctx context.Context, q Querier, userID objectids.UserID, origin Origin) ([]Change, error) {
 	rows, err := q.Query(ctx, `
 SELECT role.mode, role.name
 FROM public.auth_core__user_role assignment
@@ -291,7 +294,7 @@ FOR UPDATE OF assignment`, userID)
 
 // heldRoles returns the names of the roles the user holds in the mode,
 // locking their assignment rows for the rest of the transaction.
-func heldRoles(ctx context.Context, q Querier, userID int64, mode string) ([]string, error) {
+func heldRoles(ctx context.Context, q Querier, userID objectids.UserID, mode string) ([]string, error) {
 	rows, err := q.Query(ctx, `
 SELECT role.name
 FROM public.auth_core__user_role assignment

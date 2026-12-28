@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"sort"
 	"strings"
 
@@ -127,7 +126,7 @@ func workspacePath(value string, p CodeWorkspacePolicy) error {
 }
 
 func (s CodeWorkspaceSelection) Validate(p CodeWorkspacePolicy) error {
-	if p.Validate() != nil || s.ToolkitID <= 0 || s.ToolkitID.Int64() > math.MaxInt32 || !workspaceHex(s.ToolkitReferenceSHA256, 64) ||
+	if p.Validate() != nil || !s.ToolkitID.Valid() || !workspaceHex(s.ToolkitReferenceSHA256, 64) ||
 		!workspaceHex(s.Commit, 40, 64) || s.Mode != CodeWorkspaceRead && s.Mode != CodeWorkspaceReadwrite ||
 		s.RepositoryID == "" || len(s.RepositoryID) > 128 || !sandboxASCII(s.RepositoryID) ||
 		strings.ContainsAny(s.RepositoryID, "/\\\x00\r\n ") || s.Include == nil || len(s.Include) == 0 {

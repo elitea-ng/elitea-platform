@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 
 import { useConversationSkillMutations, useConversationSkills } from '@/entities/conversation-skill';
 import type { ConversationSkillPin } from '@/entities/conversation-skill';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** The part of a picker row pin and unpin read: the project skill's id. */
 interface PinnableSkill {
@@ -35,7 +35,7 @@ export function useSkillPins(projectId: string | undefined, conversationId: stri
   const pinAsync = mutations.pin.mutateAsync;
   const unpinAsync = mutations.unpin.mutateAsync;
   const pin = useMemo(
-    () => (conversationId === undefined ? undefined : async (item: PinnableSkill): Promise<void> => { await pinAsync({ skill_id: wireId(item.skillId) }); }),
+    () => (conversationId === undefined ? undefined : async (item: PinnableSkill): Promise<void> => { await pinAsync({ skill_id: item.skillId }); }),
     [conversationId, pinAsync],
   );
   const unpin = useMemo(() => {

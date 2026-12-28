@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -188,22 +189,27 @@ type Options struct {
 	// the default body.
 	Variants map[string][]Variant
 	// Params overrides a path placeholder by name. The defaults: {mode} is
-	// "administration", every other placeholder is "1", a trailing * is "x".
+	// "administration", a placeholder whose name ends in id is a fixed GUID, every other
+	// placeholder is "1", a trailing * is "x".
 	Params map[string]string
 	// Authenticate adds the synthetic principal's credential to a request.
 	Authenticate func(*http.Request)
-	// Timeout bounds one request. Zero means ten seconds, far above the
-	// milliseconds a request of the composed router takes, so that only a
-	// handler that waits on something never comes back reaches it. A request
-	// that does is reported, never compared.
+	// Timeout bounds one request. Zero means defaultTimeout. A request
+	// that reaches it is reported, never compared.
 	Timeout time.Duration
 }
+
+// defaultTimeout is reached only by a handler that waits on something that never
+// comes back. Most requests of the composed router take milliseconds, but the
+// first one for /api/openapi.json converts the whole API contract (3 MB), which
+// took more than ten seconds with the race detector on a busy CI machine.
+const defaultTimeout = time.Minute
 
 // Drive sends every route to handler and returns the administration surface.
 // handler must answer its resolutions through resolver.
 func Drive(handler http.Handler, resolver *Resolver, routes []Route, opts Options) Result {
 	if opts.Timeout == 0 {
-		opts.Timeout = 10 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	d := driver{handler: handler, opts: opts}
 
@@ -303,7 +309,7 @@ func (a Answer) Maintenance() bool {
 // opts.Timeout answers status -1.
 func Send(handler http.Handler, route Route, variant Variant, opts Options, grant []string) Answer {
 	if opts.Timeout == 0 {
-		opts.Timeout = 10 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	if variant.Body == "" {
 		variant.Body = defaultBody(route.Method)
@@ -555,10 +561,20 @@ func (d driver) run(route Route, variant Variant, grant func(int) []string) outc
 }
 
 // RequestPath answers the path Drive and Send request for pattern: params
-// first, then {mode} as "administration", every other placeholder "1" and a
-// trailing * "x".
+// first, then {mode} as "administration", the placeholders of objects as a
+// fixed GUID, every other placeholder "1" and a trailing * "x".
 func RequestPath(pattern string, params map[string]string) string {
 	return driver{}.path(pattern, params)
+}
+
+// placeholderGUID stands for every placeholder that names an object: a number
+// would be answered as an unknown object, before the route does its own work.
+const placeholderGUID = "00000000-0000-4000-8000-000000000001"
+
+// isGUIDPlaceholder says that a placeholder names an object. Every object has a
+// GUID (ADR-0068), and the name of its placeholder ends in id.
+func isGUIDPlaceholder(name string) bool {
+	return name == "project" || strings.HasSuffix(strings.ToLower(name), "id")
 }
 
 var placeholder = regexp.MustCompile(`\{([^}:]+)(:[^}]*)?\}`)
@@ -573,7 +589,10 @@ func (d driver) path(pattern string, params map[string]string) string {
 			return v
 		}
 		if name == "mode" {
-			return auth.PermissionModeAdministration
+			return consolemode.URLModeAdministration
+		}
+		if isGUIDPlaceholder(name) {
+			return placeholderGUID
 		}
 		return "1"
 	})

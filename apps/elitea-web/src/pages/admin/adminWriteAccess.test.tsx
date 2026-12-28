@@ -18,7 +18,7 @@ import { useAdminWritable } from './adminWriteAccess';
 
 function serveDocument(level: 'read' | 'write'): void {
   server.use(
-    http.get('*/admin/console', () =>
+    http.get('*/console/capabilities', () =>
       HttpResponse.json({
         areas: [
           {
@@ -73,8 +73,8 @@ describe('useAdminWritable', () => {
     const onError = vi.fn();
     const onSettled = vi.fn();
     const onSuccess = vi.fn();
-    (guarded.mutate as (variables: unknown, options: unknown) => void)({ id: 1 }, { onError, onSettled, onSuccess });
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'AdminViewOnlyError' }), { id: 1 }, undefined, undefined);
+    (guarded.mutate as (variables: unknown, options: unknown) => void)({ id: '00000001-0000-4000-8001-000000000000' }, { onError, onSettled, onSuccess });
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'AdminViewOnlyError' }), { id: '00000001-0000-4000-8001-000000000000' }, undefined, undefined);
     expect(onSettled).toHaveBeenCalledTimes(1);
     expect(onSuccess).not.toHaveBeenCalled();
     await expect(guarded.mutateAsync()).rejects.toThrow(/view only/);
@@ -93,7 +93,7 @@ describe('useAdminWritable', () => {
   it('keeps writes on while the document cannot be read', async () => {
     let answered = false;
     server.use(
-      http.get('*/admin/console', () => {
+      http.get('*/console/capabilities', () => {
         answered = true;
         return new HttpResponse(null, { status: 503 });
       }),

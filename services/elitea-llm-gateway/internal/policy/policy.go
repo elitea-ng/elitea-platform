@@ -71,7 +71,7 @@ const (
 	TypeEgressAllowlist = "egress_allowlist"
 
 	// TypeBudgetAlert is the platform soft-alert row written by
-	// PUT /admin/gateway/budget-alerts (issue #322). This package does NOT
+	// PUT /console/gateway/budget-alerts (issue #322). This package does NOT
 	// enforce it and must not treat it as unknown: it is read directly in SQL,
 	// by the budget snapshot query in internal/failmode, on every /llm call.
 	//
@@ -113,8 +113,9 @@ func ValidRatePolicy(s string) bool {
 // evaluated, so such a row is marked INERT rather than being silently treated
 // as matching or as not matching. elitea-main rejects new ones on write.
 type Subject struct {
-	// ProjectID is the numeric Elitea project from X-Elitea-Project-Id. It is
-	// negative when the request carries no resolvable project.
+	// ProjectID is the Elitea project GUID from X-Elitea-Project-Id. It is
+	// the zero id, which no scope names, when the request carries no
+	// resolvable project.
 	ProjectID objectids.ProjectID
 	// TenantID is the forwarded X-Elitea-Tenant-Id. It is the CEL
 	// `customer_id`. Empty when the edge resolved no tenant.
@@ -123,9 +124,10 @@ type Subject struct {
 	// request will actually dispatch to and the name that provider accepts.
 	Provider string
 	Model    string
-	// UserID is the numeric caller from the signed X-Elitea-User-Id header. It
-	// is 0 when the request carries no user, or a user id that is not a number.
-	UserID int64
+	// UserID is the caller from the signed X-Elitea-User-Id header. It is the
+	// zero value when the request carries no user. A request whose user id is
+	// not a GUID never gets here: the identity check refuses it first.
+	UserID objectids.UserID
 	// Agent is the agent the request was made from, resolved from the signed
 	// X-Elitea-Execution-Id through elitea_runtime.agent_execution_jobs. It is
 	// the zero value when the request was not made from an agent run, or when
@@ -145,7 +147,7 @@ type AgentRef struct {
 }
 
 // Known reports whether the ref names an agent.
-func (a AgentRef) Known() bool { return a.ApplicationID > 0 && a.ProjectID > 0 }
+func (a AgentRef) Known() bool { return a.ApplicationID.Valid() && a.ProjectID.Valid() }
 
 // Scope is a definition's selector. Every dimension is "empty means all".
 //
@@ -160,7 +162,7 @@ type Scope struct {
 	ProjectIDs []objectids.ProjectID
 	TeamIDs    []objectids.AgentTeamID
 	AgentIDs   []objectids.ApplicationID
-	UserIDs    []int64
+	UserIDs    []objectids.UserID
 }
 
 // throttles reports whether the scope selects by agent or by user.
@@ -227,7 +229,7 @@ func (s Scope) selects(sub Subject) bool {
 	} else if !s.selectsProject(sub) {
 		return false
 	}
-	if len(s.UserIDs) > 0 && (sub.UserID <= 0 || !containsID(s.UserIDs, sub.UserID)) {
+	if len(s.UserIDs) > 0 && (!sub.UserID.Valid() || !containsID(s.UserIDs, sub.UserID)) {
 		return false
 	}
 	if len(s.Providers) > 0 && !containsFold(s.Providers, sub.Provider) {

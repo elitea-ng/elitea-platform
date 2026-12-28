@@ -152,7 +152,7 @@ impl SharePointToolkitConfig {
         &self.site_url
     }
 
-    pub(crate) fn with_toolkit_id(mut self, id: Option<u64>) -> Self {
+    pub(crate) fn with_toolkit_id(mut self, id: Option<elitea_object_ids::ToolkitId>) -> Self {
         self.authorization = self.authorization.with_toolkit_id(id);
         self
     }

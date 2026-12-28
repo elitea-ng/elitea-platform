@@ -10,6 +10,7 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 
 import { t } from "@/shared/i18n";
+import { shortId } from "@/shared/ui/IdText";
 
 import type { AdminProjectRow } from "./api/adminProjectsApi";
 
@@ -67,7 +68,7 @@ export function ProjectField({
       options={projects}
       value={selected ?? null}
       loading={loading}
-      getOptionLabel={(project) => `${project.name} (#${String(project.id)})`}
+      getOptionLabel={(project) => `${project.name} (#${shortId(project.id)})`}
       isOptionEqualToValue={(option, value) => option.id === value.id}
       onChange={(_event, project) => {
         onSelect(project === null ? "" : String(project.id));

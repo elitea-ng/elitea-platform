@@ -24,7 +24,7 @@ import (
 
 // grantedEmbeddingConfiguration is one public-project embedding row carrying a
 // grant.
-func grantedEmbeddingConfiguration(scope string, sharedWith []int32) CurrentEmbeddingConfiguration {
+func grantedEmbeddingConfiguration(scope string, sharedWith []objectids.ProjectID) CurrentEmbeddingConfiguration {
 	document := map[string]any{
 		"name": "embed",
 		"ai_credentials": map[string]any{
@@ -42,7 +42,7 @@ func grantedEmbeddingConfiguration(scope string, sharedWith []int32) CurrentEmbe
 	}
 	return CurrentEmbeddingConfiguration{
 		UUID:      "00000000-0000-0000-0000-000000000101",
-		ProjectID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1),
 		Type:      "embedding_model",
 		Section:   "embedding",
 		Data:      data,
@@ -55,17 +55,17 @@ func grantedEmbeddingConfiguration(scope string, sharedWith []int32) CurrentEmbe
 // The two grant fields are declared on the strict document precisely so this
 // passes; before that, `share_scope` made the whole row an invalid binding.
 func TestAGrantedEmbeddingModelStillResolves(t *testing.T) {
-	for _, sharedWith := range [][]int32{{7}, {7, 9}} {
+	for _, sharedWith := range [][]objectids.ProjectID{{objectids.ProjectIDFromTestNumber(7)}, {objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(9)}} {
 		configurations := &embeddingConfigurationReaderStub{
-			configurations: map[int32]CurrentEmbeddingConfiguration{
-				1: grantedEmbeddingConfiguration("projects", sharedWith),
+			configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+				objectids.ProjectIDFromTestNumber(1): grantedEmbeddingConfiguration("projects", sharedWith),
 			},
 		}
-		resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+		resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
-		binding, err := resolver.Resolve(context.Background(), 7, "embed", nil)
+		binding, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil)
 		if err != nil {
 			t.Fatalf("a granted embedding model did not resolve: %v", err)
 		}
@@ -81,18 +81,18 @@ func TestAGrantedEmbeddingModelStillResolves(t *testing.T) {
 // which is the answer every caller already handles.
 func TestAnUngrantedEmbeddingModelIsNotFound(t *testing.T) {
 	for name, configuration := range map[string]CurrentEmbeddingConfiguration{
-		"granted to another project": grantedEmbeddingConfiguration("projects", []int32{9}),
+		"granted to another project": grantedEmbeddingConfiguration("projects", []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}),
 		"granted to no project":      grantedEmbeddingConfiguration("none", nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			configurations := &embeddingConfigurationReaderStub{
-				configurations: map[int32]CurrentEmbeddingConfiguration{1: configuration},
+				configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{objectids.ProjectIDFromTestNumber(1): configuration},
 			}
-			resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+			resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := resolver.Resolve(context.Background(), 7, "embed", nil); err == nil {
+			if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil); err == nil {
 				t.Fatal("an ungranted embedding model was bound")
 			} else if !strings.Contains(err.Error(), "embedding") {
 				t.Errorf("refusal = %v, want the not-found refusal this package raises", err)
@@ -106,15 +106,15 @@ func TestAnUngrantedEmbeddingModelIsNotFound(t *testing.T) {
 // is what keeps it recoverable.
 func TestTheCatalogueProjectBindsItsOwnUngrantedEmbeddingModel(t *testing.T) {
 	configurations := &embeddingConfigurationReaderStub{
-		configurations: map[int32]CurrentEmbeddingConfiguration{
-			1: grantedEmbeddingConfiguration("none", nil),
+		configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+			objectids.ProjectIDFromTestNumber(1): grantedEmbeddingConfiguration("none", nil),
 		},
 	}
-	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolver.Resolve(context.Background(), 1, "embed", nil); err != nil {
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(1), "embed", nil); err != nil {
 		t.Fatalf("the catalogue project cannot bind its own model: %v", err)
 	}
 }
@@ -126,16 +126,16 @@ func TestTheCatalogueProjectBindsItsOwnUngrantedEmbeddingModel(t *testing.T) {
 // rather than going on resolving for ever.
 func TestAPinnedPublicEmbeddingModelIsStillSubjectToTheGrant(t *testing.T) {
 	configurations := &embeddingConfigurationReaderStub{
-		configurations: map[int32]CurrentEmbeddingConfiguration{
-			1: grantedEmbeddingConfiguration("projects", []int32{9}),
+		configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+			objectids.ProjectIDFromTestNumber(1): grantedEmbeddingConfiguration("projects", []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}),
 		},
 	}
-	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	public := objectids.ProjectID(1)
-	if _, err := resolver.Resolve(context.Background(), 7, "embed", &public); err == nil {
+	public := objectids.ProjectIDFromTestNumber(1)
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", &public); err == nil {
 		t.Fatal("a pinned public model was bound for a project holding no grant")
 	}
 }

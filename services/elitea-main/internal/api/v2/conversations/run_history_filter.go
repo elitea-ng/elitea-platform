@@ -3,8 +3,8 @@ package conversations
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -40,10 +40,6 @@ const (
 	originWebhook         = "Webhook"
 )
 
-// maxRunVersionDigits bounds a version id: a positive whole number that fits
-// an int64.
-const maxRunVersionDigits = 18
-
 type runHistoryFilter struct {
 	trigger   string
 	versionID string
@@ -63,11 +59,11 @@ func parseRunHistoryFilter(values url.Values) (runHistoryFilter, error) {
 		}
 	}
 	if values.Has("version_id") {
-		version := values.Get("version_id")
-		parsed, err := strconv.ParseInt(version, 10, 64)
-		if err != nil || parsed < 1 || len(version) > maxRunVersionDigits || strconv.FormatInt(parsed, 10) != version {
-			return runHistoryFilter{}, apierr.BadRequest("invalid version_id: expected a positive whole number")
+		parsed, ok := objectids.Param[objectids.ApplicationVersionID](values.Get("version_id"))
+		if !ok {
+			return runHistoryFilter{}, apierr.BadRequest("invalid version_id: expected a version GUID")
 		}
+		version := parsed.String()
 		filter.versionID = version
 	}
 	return filter, nil

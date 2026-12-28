@@ -698,6 +698,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "auth.fresh_sign_in_unavailable",
+      "sentence": "A fresh sign-in is not available on this deployment.",
+      "action": "Ask an administrator to check that single sign-on or the Form sign-in is set up on this deployment and that the Form sign-in is not refused for administration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "auth.saml_missing_cookie",
       "sentence": "The assertion request has a missing or invalid login request cookie.",
       "action": "Restart single sign-on from the login page.",
@@ -757,6 +765,14 @@
       "code": "toolkit.default_target_outside_allowed_targets",
       "sentence": "The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved.",
       "action": "Add the default to the list of allowed targets, or change the default, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.allowed_targets_required",
+      "sentence": "The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved.",
+      "action": "Add the repositories or projects the toolkit may reach to its list of allowed targets, then save again.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
@@ -924,7 +940,7 @@
     {
       "code": "run.external_wait.external_waits_disabled",
       "sentence": "Waiting for CI is turned off for this platform, so the run did not wait.",
-      "action": "Ask an administrator to turn on Waits for CI in the approvals settings, or check CI again later yourself.",
+      "action": "Ask an administrator to turn on Allow waiting for CI (Agent rules, Approvals), or check CI again later yourself.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
@@ -956,7 +972,7 @@
     {
       "code": "run.external_wait.too_many_waits",
       "sentence": "This project already has as many runs waiting for CI as the administrator allows, so this run did not wait.",
-      "action": "Let a waiting run finish or stop one, or ask an administrator to raise Waits for CI: Open Waits per Project.",
+      "action": "Let a waiting run finish or stop one, or ask an administrator to raise Waits per project (Agent rules, Approvals, Waiting for CI).",
       "audience": "user",
       "retryable": "yes",
       "owner": "elitea-main"
@@ -1043,8 +1059,8 @@
     },
     {
       "code": "run.external_wait.credential_use_refused",
-      "sentence": "A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.",
-      "action": "Check CI from the run itself, or run the agent outside the governed profile.",
+      "sentence": "A governed run's wait needs a credential-use decision for each poll, and the credential broker refused it (or this deployment has none), so the run did not wait or stopped waiting.",
+      "action": "Ask an administrator to check the credential grant of the agent for the toolkit's repository, or check CI from the run itself.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
@@ -1250,6 +1266,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.path_rows_mixed",
+      "sentence": "The evaluation run selects the combined Expected path dimension together with one of its three groups.",
+      "action": "Select either Expected path, or Required tool calls, Forbidden tools and Tool call budget, then start the run again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.code_data_too_large",
       "sentence": "The case's input, output and expected output are too large to hand to validation code.",
       "action": "Shorten the case, or score the dimension with the AI or human engine.",
@@ -1431,6 +1455,102 @@
       "action": "No action is needed; the scheduler tries again after one day.",
       "audience": "operator",
       "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.elevation_active",
+      "sentence": "The console assistant does not work while a break-glass elevation of this person is running.",
+      "action": "End the elevation in the console, then ask the assistant again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.grant_invalid",
+      "sentence": "The console assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused.",
+      "action": "Ask the assistant again; it asks for a new grant.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.grant_not_accepted",
+      "sentence": "The grant of the console assistant is accepted by its own tool calls and by no other request, so this request was refused.",
+      "action": "Send the request with the credential of the signed-in person or the token it needs.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.not_ready",
+      "sentence": "The console assistant is not ready on this deployment yet, so it could not be opened.",
+      "action": "Try again in a minute. If it stays so, ask an operator to check the start-up log.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.panel_closed",
+      "sentence": "This assistant panel was closed or ran out of its fifteen minutes, so no turn can start in it.",
+      "action": "Open the assistant again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.person_unavailable",
+      "sentence": "The person this assistant turn acts for is suspended or was removed, so the call was refused.",
+      "action": "Ask a user administrator to restore the account.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.sealed_session",
+      "sentence": "The console assistant does not open in a sealed session.",
+      "action": "Repair the sign-in as the sealed session asks, then sign in again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.session_ended",
+      "sentence": "The browser sign-in this assistant turn was started from has ended, so the call was refused.",
+      "action": "Sign in again and open the assistant.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.switched_off",
+      "sentence": "The console assistant is switched off on this deployment, so the call was refused.",
+      "action": "Ask a global administrator to switch it on in Configuration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.tool_not_offered",
+      "sentence": "This administration tool is not offered to the assistant, so nothing was run.",
+      "action": "Make the change in the console. The assistant reads and makes plans; a person applies them.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.turn_pending",
+      "sentence": "The assistant is still starting the last turn of this panel, so a new turn was not started.",
+      "action": "Wait a moment, then send the question again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.wrong_person",
+      "sentence": "The grant of this assistant turn belongs to another person, so the call was refused.",
+      "action": "Ask the assistant again from your own session.",
+      "audience": "both",
+      "retryable": "no",
       "owner": "elitea-main"
     },
     {
@@ -1818,6 +1938,94 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.plan_approval_required",
+      "sentence": "This critical plan needs your approval, given on its page in the console after a new sign-in.",
+      "action": "Open the plan page in the console, sign in again and approve the plan, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_expired",
+      "sentence": "The approval of this plan is older than five minutes.",
+      "action": "Open the plan page in the console, sign in again and approve the plan again, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_used",
+      "sentence": "The approval of this plan was used already; an approval counts once.",
+      "action": "Open the plan page in the console and approve the plan again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_changed",
+      "sentence": "The plan changed after it was approved, so the approval does not count.",
+      "action": "Open the plan page in the console, read it again and approve it again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_other_grant",
+      "sentence": "This approval was given for another client, another sign-in of the client or another person.",
+      "action": "Apply the plan from the client that made it, or apply it in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_off",
+      "sentence": "Applying critical plans from a client is switched off on this platform.",
+      "action": "Apply the plan in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_console_only",
+      "sentence": "This plan has a step that only the console applies.",
+      "action": "Apply the plan in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_sign_in_reused",
+      "sentence": "This sign-in already approved another plan.",
+      "action": "Sign in again and approve this plan.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_sign_in_refused",
+      "sentence": "The new sign-in did not prove that you are here now.",
+      "action": "Sign in again from the plan page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_other_person",
+      "sentence": "This plan belongs to another person.",
+      "action": "Ask the person who made the plan to approve it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_unavailable",
+      "sentence": "The approval of critical plans cannot be given now.",
+      "action": "Try again later, or apply the plan in the console.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",
@@ -2055,6 +2263,78 @@
       "action": "No action is needed.",
       "audience": "operator",
       "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_no_run",
+      "sentence": "The agent has no recent run on chat history with judged turns to analyse.",
+      "action": "Run the monitoring of the agent in History or Hybrid mode, then analyse it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_cap_reached",
+      "sentence": "The project has reached the number of analyses of chat history it may ask for today.",
+      "action": "Try again tomorrow, or ask a platform administrator to raise the limit.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_budget_exhausted",
+      "sentence": "The budget of the project is used up, so the model was not called.",
+      "action": "Ask the project owner to raise the budget, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_failed",
+      "sentence": "The model gave no answer that the platform can use, so there is no analysis.",
+      "action": "Try again in a moment.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_run_not_latest",
+      "sentence": "Only the latest run on chat history of the agent can be analysed, and this is not it.",
+      "action": "Open the latest run of the agent and analyse that one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_changed",
+      "sentence": "The instructions of the agent version changed after this run, so the run no longer says anything about them.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_gone",
+      "sentence": "The agent version that this run judged no longer exists.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_attempts_exhausted",
+      "sentence": "Too many analyses failed today, so no more are tried until tomorrow.",
+      "action": "Try again tomorrow, or ask a platform administrator to check the project's model.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_forbidden",
+      "sentence": "You may not read this agent version, so you cannot analyse it.",
+      "action": "Ask a project admin who may read the version.",
+      "audience": "user",
+      "retryable": "no",
       "owner": "elitea-main"
     },
     {
@@ -2310,6 +2590,190 @@
       "sentence": "The sender is not a participant of the chat, so the message was refused.",
       "action": "Add the person to the chat if access is intended.",
       "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.name_taken",
+      "sentence": "A webhook of this version already has this name.",
+      "action": "Choose another name, or revoke the webhook that has it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.connections_refused",
+      "sentence": "The owner's connections for this version are not ready for a run without a person.",
+      "action": "Fix the connections named in the answer, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.run_permission_required",
+      "sentence": "You may not make or change a webhook for this version because you cannot run it.",
+      "action": "Ask for the permission to run the agent or pipeline in this project.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.not_owner",
+      "sentence": "Only the owner of a webhook may change it.",
+      "action": "Ask the owner, or make a new webhook of your own.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.revoked",
+      "sentence": "The webhook is revoked and cannot be changed.",
+      "action": "Make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.state_conflict",
+      "sentence": "The webhook is not in a state that allows this change.",
+      "action": "Read the webhook to see its state, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.version_other_application",
+      "sentence": "A webhook can only move to another version of the same agent or pipeline.",
+      "action": "Choose a version of the same agent or pipeline, or make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.kind_differs",
+      "sentence": "The chosen version is not the same kind as the webhook was made for.",
+      "action": "Choose a version of the same kind, or make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.rotation_in_progress",
+      "sentence": "A rotation of the secret of this webhook is still running.",
+      "action": "Wait until the old secret has ended, or regenerate the secret to end it at once.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.secret_required",
+      "sentence": "This webhook needs the new secret from the sender to be sent in the request.",
+      "action": "Copy the new signing secret from the sender and send it in the request.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.secret_unreadable",
+      "sentence": "The stored secret of this webhook could not be read.",
+      "action": "Regenerate the secret.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.manage_required",
+      "sentence": "Only a project administrator may do this to a webhook.",
+      "action": "Ask a project administrator.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.owner_change_pending",
+      "sentence": "The webhook already waits for a new owner to accept.",
+      "action": "Cancel the request, or wait for the answer of the new owner.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.no_owner_change_pending",
+      "sentence": "The webhook has no request to change its owner.",
+      "action": "Read the webhook to see its state.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.owner_unchanged",
+      "sentence": "The member is already the owner of the webhook.",
+      "action": "Choose another member.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.new_owner_cannot_run",
+      "sentence": "The chosen member cannot run this agent or pipeline in this project.",
+      "action": "Choose a member who may run it, or give the member the permission.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.sample_event_ignored",
+      "sentence": "The event of the sample is not one the webhook admits.",
+      "action": "Use an event from the filter of the webhook, or change the filter.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_forbidden",
+      "sentence": "This platform does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the platform to allow it, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_project_off",
+      "sentence": "This project does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the project to turn it on, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_exists",
+      "sentence": "This webhook already has a grant to run tools without asking.",
+      "action": "Withdraw the grant first, then make a new one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_not_found",
+      "sentence": "This webhook has no grant to run tools without asking.",
+      "action": "Read the webhook to see its state.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_refused",
+      "sentence": "The grant cannot be made for this webhook or these tools.",
+      "action": "Read the reason in the answer, and change the webhook or the list of tools.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_invalid",
+      "sentence": "The grant is outside the allowed limits.",
+      "action": "Use a shorter end date or lower limits.",
+      "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
     }

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -58,7 +59,7 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			// endpoint made itself, in this process: it has been through
 			// Admit with this token rule, and the route's own gates run next.
 			if _, inProcess := auth.InProcessPrincipal(r.Context()); inProcess {
-				next.ServeHTTP(w, r)
+				g.serveInProcessMCP(w, r, next)
 				return
 			}
 			refuseMCPSession(w, r)
@@ -92,6 +93,62 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+// serveInProcessMCP is the route's own gate for a step of the endpoint: the rule
+// of an admin MCP session (adminaccess.MCPRefusal) runs here too, so the route does
+// not rest on the step runner alone. A critical entry is opened only by the
+// approval that the step's apply consumed (auth.ContextWithInProcessApproval),
+// and only for the method and the pattern it was admitted for; an entry marked
+// console only is never opened. Where the entry depends on what the request
+// changes and the handler applies the rule itself (adminaccess.TokenRuleInHandler),
+// the handler decides with the same rule, on the entry it classified from the
+// stored row: a change of a provider's name is served, a change of trust is
+// refused. A route that is in no entry of the table is served as before: the
+// route caller reaches only declared routes.
+func (g *tokenCriticalActions) serveInProcessMCP(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	candidates, rctx := g.candidates(r)
+	if len(candidates) == 0 {
+		next.ServeHTTP(w, r)
+		return
+	}
+	candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
+	caller := adminaccess.TokenCaller{MCP: true, ApprovalConsumed: approvalOpens(r, candidates)}
+	verdict := adminaccess.TokenGate(candidates, caller)
+	switch {
+	case verdict.InHandler:
+		next.ServeHTTP(w, r.WithContext(adminaccess.ContextWithTokenCaller(r.Context(), caller)))
+	case verdict.Refusal != nil:
+		refuseToken(w, r, candidates, verdict.Refusal)
+	default:
+		next.ServeHTTP(w, r)
+	}
+}
+
+// approvalOpens reports whether the approval on the request is for every entry
+// the request may be: the same method and pattern, no other. The approval must
+// also be for one of those entries by name (auth.InProcessApproval.Actions): a
+// route that carries many entries, as the Configuration sections do, is never
+// opened for another section by the approval of one, whether the selector told
+// the request is one entry or it may still be several (the handler then
+// classifies and applies the rule on the entry it found).
+func approvalOpens(r *http.Request, entries []adminaccess.Action) bool {
+	approval, ok := auth.InProcessApprovalOf(r.Context())
+	if !ok {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Method != approval.Method || entry.Pattern != approval.Pattern {
+			return false
+		}
+	}
+	// The approval is of the entries its step was admitted for: a request whose
+	// candidates (one, or the several of a route that has more) share none of those
+	// names is not the step's.
+	if !slices.ContainsFunc(entries, func(entry adminaccess.Action) bool { return slices.Contains(approval.Actions, entry.Name) }) {
+		return false
+	}
+	return len(entries) > 0
 }
 
 // refuseMCPSession answers 403 to an admin MCP session on a route of this

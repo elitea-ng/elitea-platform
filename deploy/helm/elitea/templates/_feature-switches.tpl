@@ -150,7 +150,7 @@ only one at a time.
 {{- end -}}
 {{- /* elitea-main.validateCapabilities: index ingest composes through the Configurations plane. */ -}}
 {{- if and (include "elitea.indexingEnabled" .) (ne (include "elitea-main.configurationsEnabled" .) "true") (not (get ($v.main.env | default dict) "ELITEA_CONFIGURATIONS_ENABLED")) -}}
-{{- $out = append $out "platform.aiProjectId: the platform's public project id (e.g. \"1\"). Indexing composes through the Configurations plane, which comes on with authentication plus this id" -}}
+{{- $out = append $out "platform.aiProjectId: the GUID of the platform's public project. Indexing composes through the Configurations plane, which comes on with authentication plus this id" -}}
 {{- end -}}
 {{- /* elitea-main.validateCapabilities: the self-referential-credential guard of the Configurations plane. */ -}}
 {{- $mainEnv := $v.main.env | default dict -}}

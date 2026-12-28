@@ -37,8 +37,8 @@ describe('ResourceSuggestions', () => {
       <ResourceSuggestions
         title="Suggested Toolkits:"
         items={[
-          { id: 1, name: 'GitHub' },
-          { id: 2, name: 'Jira' },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'GitHub' },
+          { id: '00000002-0000-4000-8001-000000000000', name: 'Jira' },
         ]}
         selectedIds={new Set()}
         onToggle={vi.fn()}
@@ -55,10 +55,10 @@ describe('ResourceSuggestions', () => {
       <ResourceSuggestions
         title="Suggested Toolkits:"
         items={[
-          { id: 1, name: 'GitHub' },
-          { id: 2, name: 'Jira' },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'GitHub' },
+          { id: '00000002-0000-4000-8001-000000000000', name: 'Jira' },
         ]}
-        selectedIds={new Set([2])}
+        selectedIds={new Set(['00000002-0000-4000-8001-000000000000'])}
         onToggle={vi.fn()}
         entityType="toolkit"
       />,

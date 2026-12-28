@@ -10,13 +10,13 @@ describe('publishTargetOf', () => {
     expect(publishTargetOf(undefined, '5', GUID).versionId).toBe(GUID);
   });
 
-  it('keeps today\'s number version from the route as it is', () => {
+  it('keeps a version from the route as it is', () => {
     expect(publishTargetOf(undefined, '5', '9').versionId).toBe('9');
   });
 
   it('falls back to the version on screen, and has none when there is no version', () => {
-    const skill = { version_details: { id: 12 } } as unknown as SkillRecord;
-    expect(publishTargetOf(skill, '5', undefined).versionId).toBe(12);
+    const skill = { version_details: { id: GUID } } as unknown as SkillRecord;
+    expect(publishTargetOf(skill, '5', undefined).versionId).toBe(GUID);
     expect(publishTargetOf(undefined, '5', undefined).versionId).toBeUndefined();
   });
 });

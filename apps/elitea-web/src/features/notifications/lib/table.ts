@@ -12,6 +12,8 @@
  * `handleSort`).
  */
 
+import { parseObjectId, type NotificationId } from '@elitea/client-core/ids';
+
 type SortOrder = 'asc' | 'desc';
 
 /** The two sortable columns of the reference's table. */
@@ -84,14 +86,9 @@ export function apiSearchTerm(search: string): string {
 }
 
 /**
- * The `notification` search param of a pushed link, as a row id. Only a
- * positive integer counts: anything else (absent, empty, `abc`, `0`, `-3`,
- * `1.5`, `7x`) is no highlight, with no error. The router's search parser
- * may hand a number or a string, so both are read.
+ * The `notification` search param of a pushed link, as a notification id. Only a GUID counts: anything else (absent,
+ * empty, `abc`, a number) is no highlight, with no error.
  */
-export function parseHighlightedNotificationId(raw: unknown): string | undefined {
-  // A number past 2^53 has already lost digits in the parser: it names no row.
-  const text = typeof raw === 'number' ? (Number.isSafeInteger(raw) ? String(raw) : undefined) : raw;
-  if (typeof text !== 'string' || !/^[1-9]\d*$/.test(text)) return undefined;
-  return text;
+export function parseHighlightedNotificationId(raw: unknown): NotificationId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }

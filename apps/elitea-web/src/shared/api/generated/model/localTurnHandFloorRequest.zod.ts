@@ -50,7 +50,7 @@ export const localTurnHandFloorRequestConsultsMax = 8;
 export const LocalTurnHandFloorRequest = zod
   .object({
     participant_ids: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .min(1)
       .max(localTurnHandFloorRequestParticipantIdsMax)
       .describe("The agents of the thread to hand the floor to, in order."),

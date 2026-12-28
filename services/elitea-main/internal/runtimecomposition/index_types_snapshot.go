@@ -144,7 +144,7 @@ func (snapshot *CurrentIndexTypesSnapshot) GetCurrentIndexTypes(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (indextypesapi.CurrentIndexTypes, error) {
-	if snapshot == nil || ctx == nil || projectID <= 0 {
+	if snapshot == nil || ctx == nil || !projectID.Valid() {
 		return indextypesapi.CurrentIndexTypes{}, ErrCurrentIndexTypesSnapshotInvalid
 	}
 	if err := ctx.Err(); err != nil {

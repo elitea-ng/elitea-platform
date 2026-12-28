@@ -31,7 +31,7 @@ export interface PipelineToolsSectionProps {
   readonly tools?: readonly PickerToolEntry[] | undefined;
   readonly yamlJsonObject?: PipelineYamlDocument;
   readonly versionStatus?: string | undefined;
-  readonly attachmentToolkitId?: ToolkitId | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | undefined;
   readonly disabled?: boolean | undefined;
   readonly onSelectNode?: ((nodeId: string) => void) | undefined;
   readonly onRemoveTool?: ((tool: PickerToolEntry) => void) | undefined;

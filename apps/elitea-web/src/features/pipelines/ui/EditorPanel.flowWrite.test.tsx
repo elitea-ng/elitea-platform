@@ -27,8 +27,8 @@ function seed(options: { readonly refusable: boolean }): void {
   renderHookWithProviders(() =>
     usePipelineVersionSync({
       isCreateMode: false,
-      versionDetails: { id: '7', application_id: '3', name: 'v1', status: 'draft', instructions: PIPELINE_165_YAML },
-      versionId: 7,
+      versionDetails: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000003-0000-4000-8001-000000000000', name: 'v1', status: 'draft', instructions: PIPELINE_165_YAML },
+      versionId: '00000007-0000-4000-8001-000000000000',
     }),
   );
   if (!options.refusable) return;

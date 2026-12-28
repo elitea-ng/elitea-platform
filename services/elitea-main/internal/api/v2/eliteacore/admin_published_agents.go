@@ -1,7 +1,7 @@
 package eliteacore
 
 // The admin dashboard's PUBLISHED AGENTS listing —
-// `GET /elitea_core/admin_published_agents/administration`.
+// `GET /elitea_core/published_agents/console`.
 //
 // Legacy: legacy/plugins/elitea_core/api/v2/admin_published_agents.py. It reads
 // the PUBLIC project's schema, keeps only applications that have at least one

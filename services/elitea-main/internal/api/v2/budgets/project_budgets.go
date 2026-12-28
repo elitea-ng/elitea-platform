@@ -3,8 +3,8 @@ package budgets
 // Project budgets.
 //
 //	GET  /elitea_core/project_budget/{mode}/{project_id}/budget   ← project_budget.py
-//	PUT  /elitea_core/project_budget/administration/{project_id}/budget
-//	GET  /elitea_core/project_budgets/administration              ← project_budgets.py
+//	PUT  /elitea_core/project_budget/console/{project_id}/budget
+//	GET  /elitea_core/project_budgets/console              ← project_budgets.py
 //
 // The PUT is the only write in this package that reaches enforcement: it sets
 // gateway.project_budget.is_unlimited and hard_limit_usd, which the gateway's
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"io"
 	"net/http"
 	"sort"
@@ -201,7 +202,7 @@ LEFT JOIN gateway.llm_budget_accumulators AS accrued
 // and as the literal in the gateway's own snapshot query
 // (failmode/store.go defaultSoftAlertPctSQL). It is a FALLBACK now rather than
 // a default: since #322 the platform threshold an operator sets through
-// PUT /admin/gateway/budget-alerts is consulted first, and migration 0084 made
+// PUT /console/gateway/budget-alerts is consulted first, and migration 0084 made
 // gateway.project_budget.soft_alert_pct nullable so "this project authored no
 // threshold" is representable and that platform value has something to apply
 // to. Before that the column was NOT NULL DEFAULT 80 and the global default
@@ -237,14 +238,14 @@ const globalWarningPctSQL = `(SELECT CASE
 const projectLimitJoin = `LEFT JOIN (
     SELECT project_id, hard_limit_usd, enabled, soft_alert_pct, is_unlimited
     FROM gateway.project_budget
-) AS limits ON limits.project_id = $5::integer`
+) AS limits ON limits.project_id = $5::uuid`
 
 // userBudgetScopeID is the accumulator scope_id a per-member figure would be
 // keyed by. Nothing publishes it today (see budgetScopeUser); the shape is
 // project-qualified because a user id alone would collide across projects, and
 // the accumulator's unique key is (scope, scope_id, period_start).
-func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + ":" + strconv.FormatInt(userID, 10)
+func userBudgetScopeID(projectID objectids.ProjectID, userID objectids.UserID) string {
+	return projectID.String() + ":" + userID.String()
 }
 
 /* ── GET the project's own budget ──────────────────────────────────────── */
@@ -258,9 +259,9 @@ func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
 // other. The reference redacts on /usage only, which makes the control
 // decorative the moment both endpoints exist; the divergence is deliberate.
 func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	caller, authenticated := callerID(r)
@@ -270,7 +271,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -280,7 +281,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
 	}
-	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
+	visible, err := h.canSeeAmounts(ctx, projectID, caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -294,12 +295,12 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 // the cost figures by definition, so it does not redact and carries no
 // can_see_amounts field.
 func (h *Handler) GetProjectBudgetAdmin(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	state, err := h.projectBudget(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(r.Context(), projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -326,7 +327,7 @@ WHERE project_id = $1`
 func (h *Handler) projectBudget(ctx context.Context, projectID objectids.ProjectID) (projectBudgetState, error) {
 	period := periodFor(h.clock())
 	state, err := h.readBudgetState(
-		ctx, projectLimitJoin, budgetScopeProject, strconv.FormatInt(projectID.Int64(), 10), period, projectID,
+		ctx, projectLimitJoin, budgetScopeProject, projectID.String(), period, projectID,
 	)
 	if err != nil {
 		return projectBudgetState{}, err
@@ -603,9 +604,9 @@ const projectBudgetDelete = `DELETE FROM gateway.project_budget WHERE project_id
 // unlimited, so `effective_limit` and `limit_source` are the fields worth
 // reading back.
 func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 	parsed, ok := decodeBudgetWrite(w, r)
@@ -614,12 +615,12 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.saveProject(ctx, objectids.ProjectIDFromInt64(projectID), parsed); err != nil {
+	if err := h.saveProject(ctx, projectID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save project budget")
 		return
 	}
 
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -645,9 +646,9 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 // already true; answering 404 would make a retry after a lost response look
 // like a failure.
 func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := projectPath(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
+		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -657,7 +658,7 @@ func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
+	state, err := h.projectBudget(ctx, projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -875,7 +876,7 @@ func (h *Handler) projectCounts(ctx context.Context) (map[string]int, error) {
 	var all, personal int
 	if err := h.pool.QueryRow(ctx, `
 SELECT COUNT(*), COUNT(*) FILTER (WHERE `+personalProjectPredicate+`)
-FROM centry.project p`).Scan(&all, &personal); err != nil {
+FROM centry.project p WHERE `+assistantproject.NotHidden("p.id")).Scan(&all, &personal); err != nil {
 		return nil, fmt.Errorf("budgets: count projects: %w", err)
 	}
 	return map[string]int{"team": all - personal, "personal": personal}, nil
@@ -890,7 +891,8 @@ FROM centry.project p`).Scan(&all, &personal); err != nil {
 // RPC and ORs the ids in, but only for personal projects; asking it in SQL
 // costs nothing and makes a team project findable by its owner too.
 func projectBudgetFilters(params projectBudgetListParams, firstPlaceholder int) (string, []any) {
-	conditions := make([]string, 0, 2)
+	// The admin assistant's hidden project is in no listing (ADR-0064 section 4).
+	conditions := []string{assistantproject.NotHidden("p.id")}
 	args := make([]any, 0, 1)
 	switch params.projectType {
 	case "personal":

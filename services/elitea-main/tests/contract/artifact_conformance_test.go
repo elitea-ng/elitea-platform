@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // --- request/response helpers -----------------------------------------
@@ -159,9 +161,9 @@ type artifactBucket struct {
 	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
-func mustCreateArtifactBucket(t *testing.T, srv string, projectID int64, name string) artifactBucket {
+func mustCreateArtifactBucket(t *testing.T, srv string, projectID objectids.ProjectID, name string) artifactBucket {
 	t.Helper()
-	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID),
+	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID),
 		map[string]any{"name": name})
 	var b artifactBucket
 	requireArtifactJSON(t, resp, http.StatusOK, &b)
@@ -175,7 +177,7 @@ func mustCreateArtifactBucket(t *testing.T, srv string, projectID int64, name st
 // itself would reject (a raw ".." segment, a leading slash, a control
 // character) without any URL-encoding ambiguity a request-path-based
 // attempt would introduce.
-func uploadArtifactObject(t *testing.T, srv string, projectID int64, bucket, filename string, content []byte, overwrite bool) *http.Response {
+func uploadArtifactObject(t *testing.T, srv string, projectID objectids.ProjectID, bucket, filename string, content []byte, overwrite bool) *http.Response {
 	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -189,7 +191,7 @@ func uploadArtifactObject(t *testing.T, srv string, projectID int64, bucket, fil
 	if err := mw.Close(); err != nil {
 		t.Fatalf("close multipart writer: %v", err)
 	}
-	path := fmt.Sprintf("/api/v2/artifacts/objects/%d/%s", projectID, bucket)
+	path := fmt.Sprintf("/api/v2/artifacts/objects/%s/%s", projectID, bucket)
 	if overwrite {
 		path += "?overwrite=true"
 	}
@@ -207,14 +209,14 @@ func TestArtifactBucketLifecycle(t *testing.T) {
 		t.Fatalf("created bucket = %+v, want a fresh unpinned empty bucket named reports", created)
 	}
 
-	getResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%d/reports", projectID), nil, "")
+	getResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%s/reports", projectID), nil, "")
 	var got artifactBucket
 	requireArtifactJSON(t, getResp, http.StatusOK, &got)
 	if got.Name != "reports" {
 		t.Fatalf("GetBucket name = %q, want reports", got.Name)
 	}
 
-	listResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID), nil, "")
+	listResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID), nil, "")
 	var listed struct {
 		Buckets []artifactBucket `json:"buckets"`
 	}
@@ -229,7 +231,7 @@ func TestArtifactBucketLifecycle(t *testing.T) {
 		t.Fatalf("ListBuckets = %+v, want it to contain reports", listed.Buckets)
 	}
 
-	patchResp := doArtifactJSON(t, srv, http.MethodPatch, fmt.Sprintf("/api/v2/artifacts/buckets/%d/reports", projectID),
+	patchResp := doArtifactJSON(t, srv, http.MethodPatch, fmt.Sprintf("/api/v2/artifacts/buckets/%s/reports", projectID),
 		map[string]any{"is_pinned": true, "tags": map[string]string{"env": "prod"}})
 	var patched artifactBucket
 	requireArtifactJSON(t, patchResp, http.StatusOK, &patched)
@@ -240,7 +242,7 @@ func TestArtifactBucketLifecycle(t *testing.T) {
 		t.Fatalf("UpdateBucket tags = %s, want to contain env=prod", patched.Tags)
 	}
 
-	retentionResp := doArtifactJSON(t, srv, http.MethodPatch, fmt.Sprintf("/api/v2/artifacts/buckets/%d/reports", projectID),
+	retentionResp := doArtifactJSON(t, srv, http.MethodPatch, fmt.Sprintf("/api/v2/artifacts/buckets/%s/reports", projectID),
 		map[string]any{"retention_days": 30})
 	var withRetention artifactBucket
 	requireArtifactJSON(t, retentionResp, http.StatusOK, &withRetention)
@@ -248,10 +250,10 @@ func TestArtifactBucketLifecycle(t *testing.T) {
 		t.Fatalf("UpdateBucket retention = %+v, want retention_days=30 with a computed expires_at", withRetention)
 	}
 
-	delResp := doArtifact(t, srv, http.MethodDelete, fmt.Sprintf("/api/v2/artifacts/buckets/%d/reports", projectID), nil, "")
+	delResp := doArtifact(t, srv, http.MethodDelete, fmt.Sprintf("/api/v2/artifacts/buckets/%s/reports", projectID), nil, "")
 	requireArtifactStatus(t, delResp, http.StatusNoContent)
 
-	goneResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%d/reports", projectID), nil, "")
+	goneResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/buckets/%s/reports", projectID), nil, "")
 	requireArtifactErrorCode(t, goneResp, http.StatusNotFound, "NotFound")
 }
 
@@ -270,7 +272,7 @@ func TestArtifactBucketNameRejection(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.desc, func(t *testing.T) {
-			resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID),
+			resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID),
 				map[string]any{"name": c.name})
 			requireArtifactErrorCode(t, resp, http.StatusBadRequest, "InvalidArgument")
 		})
@@ -287,7 +289,7 @@ func TestArtifactBucketRetentionAboveProjectLimitReturns403(t *testing.T) {
 		t.Fatalf("seed project_storage_policy: %v", err)
 	}
 
-	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID),
+	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID),
 		map[string]any{"name": "overretained", "retention_days": 20})
 	requireArtifactErrorCode(t, resp, http.StatusForbidden, "QuotaExceeded")
 }
@@ -312,19 +314,19 @@ func TestArtifactObjectUploadDownloadHeadDeleteRangeRead(t *testing.T) {
 		t.Fatalf("UploadObject = %+v, want key=bigfile.bin size_bytes=%d", uploaded, len(content))
 	}
 
-	downloadResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%d/objects1/bigfile.bin", projectID), nil, "")
+	downloadResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%s/objects1/bigfile.bin", projectID), nil, "")
 	got := requireArtifactBody(t, downloadResp, http.StatusOK)
 	if gotDigest := sha256.Sum256(got); gotDigest != wantDigest {
 		t.Fatalf("downloaded object digest mismatch: got %x, want %x", gotDigest, wantDigest)
 	}
 
-	headResp := doArtifact(t, srv, http.MethodHead, fmt.Sprintf("/api/v2/artifacts/objects/%d/objects1/bigfile.bin", projectID), nil, "")
+	headResp := doArtifact(t, srv, http.MethodHead, fmt.Sprintf("/api/v2/artifacts/objects/%s/objects1/bigfile.bin", projectID), nil, "")
 	requireArtifactStatus(t, headResp, http.StatusOK)
 	if cl := headResp.Header.Get("Content-Length"); cl != fmt.Sprint(len(content)) {
 		t.Fatalf("HEAD Content-Length = %q, want %d", cl, len(content))
 	}
 
-	rangeReq, _ := http.NewRequest(http.MethodGet, srv+fmt.Sprintf("/api/v2/artifacts/objects/%d/objects1/bigfile.bin", projectID), nil)
+	rangeReq, _ := http.NewRequest(http.MethodGet, srv+fmt.Sprintf("/api/v2/artifacts/objects/%s/objects1/bigfile.bin", projectID), nil)
 	rangeReq.Header.Set("Authorization", "Bearer "+artifactAuthToken)
 	rangeReq.Header.Set("Range", "bytes=0-99")
 	rangeResp, err := http.DefaultClient.Do(rangeReq)
@@ -336,10 +338,10 @@ func TestArtifactObjectUploadDownloadHeadDeleteRangeRead(t *testing.T) {
 		t.Fatalf("range GET returned %d bytes, want the first 100 bytes unmodified", len(rangeBody))
 	}
 
-	delResp := doArtifact(t, srv, http.MethodDelete, fmt.Sprintf("/api/v2/artifacts/objects/%d/objects1/bigfile.bin", projectID), nil, "")
+	delResp := doArtifact(t, srv, http.MethodDelete, fmt.Sprintf("/api/v2/artifacts/objects/%s/objects1/bigfile.bin", projectID), nil, "")
 	requireArtifactStatus(t, delResp, http.StatusNoContent)
 
-	goneResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%d/objects1/bigfile.bin", projectID), nil, "")
+	goneResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%s/objects1/bigfile.bin", projectID), nil, "")
 	requireArtifactErrorCode(t, goneResp, http.StatusNotFound, "NotFound")
 }
 
@@ -369,7 +371,7 @@ func TestArtifactObjectListWithPrefixAndDelimiterPaginates(t *testing.T) {
 		requireArtifactStatus(t, resp, http.StatusCreated)
 	}
 
-	delimResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%d/listing1?delimiter=/", projectID), nil, "")
+	delimResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%s/listing1?delimiter=/", projectID), nil, "")
 	var delimListed struct {
 		Objects        []struct{ Key string } `json:"objects"`
 		CommonPrefixes []string               `json:"common_prefixes"`
@@ -392,7 +394,7 @@ func TestArtifactObjectListWithPrefixAndDelimiterPaginates(t *testing.T) {
 	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < 10; page++ {
-		path := fmt.Sprintf("/api/v2/artifacts/objects/%d/listing1?prefix=a/&limit=%d", projectID, pageLimit)
+		path := fmt.Sprintf("/api/v2/artifacts/objects/%s/listing1?prefix=a/&limit=%d", projectID, pageLimit)
 		if cursor != "" {
 			// url.QueryEscape, not raw concatenation: an adversarial-review
 			// finding confirmed next_cursor is a backend-opaque,
@@ -451,7 +453,7 @@ func TestArtifactObjectBatchDeleteMixedPresentAbsent(t *testing.T) {
 		requireArtifactStatus(t, resp, http.StatusCreated)
 	}
 
-	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/objects/%d/batchdel1:batchDelete", projectID),
+	resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/objects/%s/batchdel1:batchDelete", projectID),
 		map[string]any{"keys": []string{"present1.txt", "present2.txt", "missing.txt"}})
 	var result struct {
 		Deleted []string `json:"deleted"`
@@ -479,7 +481,7 @@ func TestArtifactObjectBatchDeleteMixedPresentAbsent(t *testing.T) {
 		t.Fatalf("batch delete result = %+v, want present1.txt and present2.txt in deleted", result)
 	}
 
-	emptyResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/objects/%d/batchdel1:batchDelete", projectID),
+	emptyResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/objects/%s/batchdel1:batchDelete", projectID),
 		map[string]any{"keys": []string{}})
 	requireArtifactErrorCode(t, emptyResp, http.StatusBadRequest, "InvalidArgument")
 }
@@ -514,7 +516,7 @@ func TestArtifactGrantPresignedUploadAndCommitRoundTrip(t *testing.T) {
 	digest := sha256.Sum256(content)
 	contentType := "application/octet-stream"
 
-	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/grants1", projectID),
+	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/grants1", projectID),
 		map[string]any{
 			"method":       "PUT",
 			"content_type": contentType,
@@ -543,7 +545,7 @@ func TestArtifactGrantPresignedUploadAndCommitRoundTrip(t *testing.T) {
 		t.Fatalf("presigned PUT status = %d, want 2xx", putResp.StatusCode)
 	}
 
-	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:commit", projectID, grant.GrantID), nil)
+	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:commit", projectID, grant.GrantID), nil)
 	var committed struct {
 		Key       string `json:"key"`
 		SizeBytes int64  `json:"size_bytes"`
@@ -554,7 +556,7 @@ func TestArtifactGrantPresignedUploadAndCommitRoundTrip(t *testing.T) {
 		t.Fatalf("CommitTransferGrant = %+v, want key=%s size_bytes=%d", committed, grant.GrantID, len(content))
 	}
 
-	downloadResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%d/grants1/%s", projectID, grant.GrantID), nil, "")
+	downloadResp := doArtifact(t, srv, http.MethodGet, fmt.Sprintf("/api/v2/artifacts/objects/%s/grants1/%s", projectID, grant.GrantID), nil, "")
 	got := requireArtifactBody(t, downloadResp, http.StatusOK)
 	if !bytes.Equal(got, content) {
 		t.Fatalf("downloaded committed object = %q, want %q", got, content)
@@ -569,7 +571,7 @@ func TestArtifactGrantCommitDigestMismatchReturns409(t *testing.T) {
 	wrongDigest := sha256.Sum256([]byte("this is not what gets uploaded"))
 	contentType := "application/octet-stream"
 
-	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/grants2", projectID),
+	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/grants2", projectID),
 		map[string]any{
 			"method":       "PUT",
 			"content_type": contentType,
@@ -588,7 +590,7 @@ func TestArtifactGrantCommitDigestMismatchReturns409(t *testing.T) {
 	}
 	_ = putResp.Body.Close()
 
-	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:commit", projectID, grant.GrantID), nil)
+	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:commit", projectID, grant.GrantID), nil)
 	requireArtifactErrorCode(t, commitResp, http.StatusConflict, "DigestMismatch")
 }
 
@@ -605,7 +607,7 @@ func TestArtifactGrantCommitMediaTypeMismatchReturns409(t *testing.T) {
 	projectID := nextArtifactProjectID()
 	mustCreateArtifactBucket(t, srv, projectID, "grants3")
 
-	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/grants3", projectID),
+	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/grants3", projectID),
 		map[string]any{"method": "PUT", "content_type": "application/json", "max_bytes": 4096})
 	var grant transferGrantResponse
 	requireArtifactJSON(t, grantResp, http.StatusOK, &grant)
@@ -621,7 +623,7 @@ func TestArtifactGrantCommitMediaTypeMismatchReturns409(t *testing.T) {
 		t.Skipf("presigned PUT without Content-Type rejected with status %d — RustFS enforces the grant's signed Content-Type header, so this backend cannot reproduce a stored media-type mismatch through the presigned-URL path", putResp.StatusCode)
 	}
 
-	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:commit", projectID, grant.GrantID), nil)
+	commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:commit", projectID, grant.GrantID), nil)
 	requireArtifactErrorCode(t, commitResp, http.StatusConflict, "MediaTypeMismatch")
 }
 
@@ -654,7 +656,7 @@ func TestArtifactKeyRejection(t *testing.T) {
 	// with no MIME header in between, reaching validateKey directly.
 	t.Run("control character", func(t *testing.T) {
 		resp := doArtifact(t, srv, http.MethodGet,
-			fmt.Sprintf("/api/v2/artifacts/objects/%d/keyreject1/bad%%01name.txt", projectID), nil, "")
+			fmt.Sprintf("/api/v2/artifacts/objects/%s/keyreject1/bad%%01name.txt", projectID), nil, "")
 		requireArtifactErrorCode(t, resp, http.StatusBadRequest, "InvalidKey")
 	})
 
@@ -663,7 +665,7 @@ func TestArtifactKeyRejection(t *testing.T) {
 	// storage.NewObjectRef's validateKey, not two independently-maintained
 	// checks.
 	rawTraversalResp := doArtifact(t, srv, http.MethodGet,
-		fmt.Sprintf("/api/v2/artifacts/objects/%d/keyreject1/../escape.txt", projectID), nil, "")
+		fmt.Sprintf("/api/v2/artifacts/objects/%s/keyreject1/../escape.txt", projectID), nil, "")
 	requireArtifactErrorCode(t, rawTraversalResp, http.StatusBadRequest, "InvalidKey")
 }
 
@@ -673,7 +675,7 @@ func TestArtifactCrossProjectMultipartAccessReturns403(t *testing.T) {
 	projectB := nextArtifactProjectID()
 	mustCreateArtifactBucket(t, srv, projectA, "multipart1")
 
-	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/multipart1", projectA),
+	grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/multipart1", projectA),
 		map[string]any{
 			"method":       "PUT",
 			"content_type": "application/octet-stream",
@@ -685,22 +687,22 @@ func TestArtifactCrossProjectMultipartAccessReturns403(t *testing.T) {
 		t.Fatalf("CreateTransferGrant = %+v, want a native multipart upload_id above the 64 MiB threshold", grant)
 	}
 
-	presignPath := fmt.Sprintf("/api/v2/artifacts/grants/%d/%s/parts/1", projectB, grant.GrantID)
+	presignPath := fmt.Sprintf("/api/v2/artifacts/grants/%s/%s/parts/1", projectB, grant.GrantID)
 	requireArtifactErrorCode(t, doArtifactJSON(t, srv, http.MethodPost, presignPath, nil), http.StatusForbidden, "AccessDenied")
 
-	completePath := fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:completeMultipart", projectB, grant.GrantID)
+	completePath := fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:completeMultipart", projectB, grant.GrantID)
 	requireArtifactErrorCode(t, doArtifactJSON(t, srv, http.MethodPost, completePath, map[string]any{
 		"parts": []map[string]any{{"part_number": 1, "etag": "\"deadbeef\""}},
 	}), http.StatusForbidden, "AccessDenied")
 
-	abortPath := fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:abortMultipart", projectB, grant.GrantID)
+	abortPath := fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:abortMultipart", projectB, grant.GrantID)
 	requireArtifactErrorCode(t, doArtifactJSON(t, srv, http.MethodPost, abortPath, nil), http.StatusForbidden, "AccessDenied")
 
 	// Clean up the live RustFS multipart session under the grant's real
 	// project so this test does not leak a backend-side upload session —
 	// S14's own lifecycle rule would eventually reclaim it, but there is no
 	// reason to rely on that here.
-	realAbortPath := fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:abortMultipart", projectA, grant.GrantID)
+	realAbortPath := fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:abortMultipart", projectA, grant.GrantID)
 	requireArtifactStatus(t, doArtifactJSON(t, srv, http.MethodPost, realAbortPath, nil), http.StatusNoContent)
 }
 
@@ -722,7 +724,7 @@ func TestArtifactErrorEnvelopeCoversRemainingCodes(t *testing.T) {
 	t.Run("PreconditionFailed", func(t *testing.T) {
 		projectID := nextArtifactProjectID()
 		mustCreateArtifactBucket(t, srv, projectID, "expired1")
-		grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/expired1", projectID),
+		grantResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/expired1", projectID),
 			map[string]any{"method": "PUT", "content_type": "text/plain", "max_bytes": 1024})
 		var grant transferGrantResponse
 		requireArtifactJSON(t, grantResp, http.StatusOK, &grant)
@@ -733,21 +735,21 @@ func TestArtifactErrorEnvelopeCoversRemainingCodes(t *testing.T) {
 			t.Fatalf("force grant expiry: %v", err)
 		}
 
-		commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%d/%s:commit", projectID, grant.GrantID), nil)
+		commitResp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/grants/%s/%s:commit", projectID, grant.GrantID), nil)
 		requireArtifactErrorCode(t, commitResp, http.StatusPreconditionFailed, "PreconditionFailed")
 	})
 
 	t.Run("AlreadyExists on duplicate bucket", func(t *testing.T) {
 		projectID := nextArtifactProjectID()
 		mustCreateArtifactBucket(t, srv, projectID, "dupbucket")
-		resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID),
+		resp := doArtifactJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID),
 			map[string]any{"name": "dupbucket"})
 		requireArtifactErrorCode(t, resp, http.StatusConflict, "AlreadyExists")
 	})
 
 	t.Run("InvalidArgument on malformed body", func(t *testing.T) {
 		projectID := nextArtifactProjectID()
-		resp := doArtifact(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%d", projectID),
+		resp := doArtifact(t, srv, http.MethodPost, fmt.Sprintf("/api/v2/artifacts/buckets/%s", projectID),
 			strings.NewReader("not json"), "application/json")
 		requireArtifactErrorCode(t, resp, http.StatusBadRequest, "InvalidArgument")
 	})

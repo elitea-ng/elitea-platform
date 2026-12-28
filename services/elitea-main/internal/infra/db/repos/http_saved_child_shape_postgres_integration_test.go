@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strings"
 	"sync"
@@ -106,28 +107,28 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
-		"version_id":        41,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,
@@ -166,7 +167,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 	childThread := "m1:item-0"
 	reg := scope.Registration{
 		SchemaVersion: scope.Schema,
@@ -186,8 +187,8 @@ nodes:
 			AdmittedThreads: []string{childThread},
 		},
 		Selected: scope.SavedSelector{
-			ApplicationID:          31,
-			VersionID:              41,
+			ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+			VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 			FrozenDefinitionSHA256: frozenDigest,
 		},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -301,28 +302,28 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
-		"version_id":        41,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,
@@ -361,7 +362,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const concurrency = 8
 	start := make(chan struct{})
@@ -391,8 +392,8 @@ nodes:
 					AdmittedThreads: []string{childThread},
 				},
 				Selected: scope.SavedSelector{
-					ApplicationID:          31,
-					VersionID:              41,
+					ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+					VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 					FrozenDefinitionSHA256: frozenDigest,
 				},
 				Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -503,28 +504,28 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	frozenVersion, err := storage.FreezeHTTPChildVersion(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), rawVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+	frozenDigest := scope.FrozenDefinitionDigest(objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)
 	}
 
-	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	snap, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), fanoutHTTPYAML)
 	if err != nil || snap == nil || len(snap.Nodes) != 1 {
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
-		"version_id":        41,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,
@@ -567,7 +568,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const iterations = 50
 	var wg sync.WaitGroup
@@ -599,8 +600,8 @@ nodes:
 					AdmittedThreads: []string{childThread},
 				},
 				Selected: scope.SavedSelector{
-					ApplicationID:          31,
-					VersionID:              41,
+					ApplicationID:          objectids.ApplicationIDFromTestNumber(31),
+					VersionID:              objectids.ApplicationVersionIDFromTestNumber(41),
 					FrozenDefinitionSHA256: frozenDigest,
 				},
 				Purposes: []scope.Purpose{scope.NestedHTTP},
@@ -659,7 +660,7 @@ nodes:
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), claim, 31, 41, frozenDigest, frozenVersion, frozenVersion); err != nil {
+			if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), claim, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenDigest, frozenVersion, frozenVersion); err != nil {
 				errCh <- fmt.Errorf("iter %d CaptureFrozenSavedChildVersion: %w", i, err)
 				return
 			}

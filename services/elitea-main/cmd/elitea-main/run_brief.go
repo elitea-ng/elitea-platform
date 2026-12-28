@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"strconv"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,8 +50,8 @@ func (d *deferredRunBriefCompleter) Complete(ctx context.Context, request runbri
 	temperature := 0.0
 	maxTokens := request.MaxTokens
 	return (*next).Complete(ctx, predictapi.CompletionRequest{
-		ProjectID: strconv.FormatInt(request.ProjectID.Int64(), 10),
-		UserID:    strconv.FormatInt(request.UserID, 10),
+		ProjectID: request.ProjectID.String(),
+		UserID:    request.UserID.String(),
 		Model:     request.Model,
 		Messages: []predictapi.Message{
 			{Role: "system", Content: request.System},
@@ -74,11 +73,11 @@ type lowTierModels struct {
 }
 
 func (m lowTierModels) LowTierModel(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	if m.catalog == nil || m.publicProjectID <= 0 || projectID <= 0 || projectID.Int64() > int64(^uint32(0)>>1) {
+	if m.catalog == nil || !m.publicProjectID.Valid() || !projectID.Valid() {
 		return "", nil
 	}
 	catalog, err := m.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
 		PublicProjectID: m.publicProjectID, IncludeShared: true,
 	})
 	if err != nil {

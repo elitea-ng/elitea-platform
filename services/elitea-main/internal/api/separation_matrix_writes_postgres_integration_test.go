@@ -38,21 +38,24 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 // writesProject is the project of the project plane: newCredentialJourneyPool
 // creates it, and no actor is a member of it unless a case makes it one.
-const writesProject = 2
+var writesProject = objectids.ProjectIDFromTestNumber(2)
 
 // writeActor is one column of the file: an account holding exactly one
 // administration role.
 type writeActor struct {
 	name string // the column name
 	role string // the administration role it holds
-	id   int
+	id   objectids.UserID
 }
 
 func (a writeActor) email() string { return "sm-" + a.name + "@autotest.local" }
@@ -60,23 +63,26 @@ func (a writeActor) email() string { return "sm-" + a.name + "@autotest.local" }
 // writeActors are the six built-in roles and the synthetic column of the
 // issue: a custom role holding identity.sso.settings.manage and nothing else.
 var writeActors = []writeActor{
-	{name: adminaccess.RoleSuperAdmin, role: adminaccess.RoleSuperAdmin, id: 9301},
-	{name: adminaccess.RoleAdmin, role: adminaccess.RoleAdmin, id: 9302},
-	{name: adminaccess.RoleLLMManager, role: adminaccess.RoleLLMManager, id: 9303},
-	{name: adminaccess.RoleProjectAdministrator, role: adminaccess.RoleProjectAdministrator, id: 9304},
-	{name: adminaccess.RoleSecurityAuditor, role: adminaccess.RoleSecurityAuditor, id: 9305},
-	{name: adminaccess.RoleEmergencyAccess, role: adminaccess.RoleEmergencyAccess, id: 9306},
-	{name: writesSSOSettingsOnly, role: writesSSOSettingsOnly, id: 9307},
+	{name: adminaccess.RoleSuperAdmin, role: adminaccess.RoleSuperAdmin, id: objectids.UserIDFromTestNumber(9301)},
+	{name: adminaccess.RoleAdmin, role: adminaccess.RoleAdmin, id: objectids.UserIDFromTestNumber(9302)},
+	{name: adminaccess.RoleLLMManager, role: adminaccess.RoleLLMManager, id: objectids.UserIDFromTestNumber(9303)},
+	{name: adminaccess.RoleProjectAdministrator, role: adminaccess.RoleProjectAdministrator, id: objectids.UserIDFromTestNumber(9304)},
+	{name: adminaccess.RoleSecurityAuditor, role: adminaccess.RoleSecurityAuditor, id: objectids.UserIDFromTestNumber(9305)},
+	{name: adminaccess.RoleEmergencyAccess, role: adminaccess.RoleEmergencyAccess, id: objectids.UserIDFromTestNumber(9306)},
+	{name: writesSSOSettingsOnly, role: writesSSOSettingsOnly, id: objectids.UserIDFromTestNumber(9307)},
 }
 
 const (
 	writesSSOSettingsOnly = "sso_settings_only"
 	// The second user of a row whose target is not the actor: no role
 	// anywhere until a case gives it one.
-	writesTargetID    = 9310
 	writesTargetEmail = "sm-target@autotest.local"
+)
+
+var (
+	writesTargetID = objectids.UserIDFromTestNumber(9310)
 	// A viewer member of writesProject, for the update and the removal.
-	writesMemberID = 9311
+	writesMemberID = objectids.UserIDFromTestNumber(9311)
 )
 
 type writesEnv struct {
@@ -92,9 +98,9 @@ func (e writesEnv) exec(sql string, args ...any) {
 	}
 }
 
-func (e writesEnv) id(sql string, args ...any) int64 {
+func (e writesEnv) id(sql string, args ...any) string {
 	e.t.Helper()
-	var id int64
+	var id string
 	if err := e.pool.QueryRow(context.Background(), sql, args...).Scan(&id); err != nil {
 		e.t.Fatalf("query %q: %v", sql, err)
 	}
@@ -163,8 +169,8 @@ func matrixCell(path, permission string, role func(writeActor) string) func(writ
 }
 
 const (
-	centralMatrixPath  = adminAPI + "/permissions/administration/administration"
-	templateMatrixPath = adminAPI + "/permissions/administration/default"
+	centralMatrixPath  = adminAPI + "/permissions/console/console"
+	templateMatrixPath = adminAPI + "/permissions/console/default"
 )
 
 func fixedRole(name string) func(writeActor) string { return func(writeActor) string { return name } }
@@ -180,7 +186,7 @@ func staticBody(body string) func(writeActor) string {
 }
 
 const (
-	adminAPI  = "/api/v2/admin"
+	adminAPI  = "/api/v2/console"
 	configAPI = "/api/v2/configurations"
 )
 
@@ -211,16 +217,16 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 
 func resetBindings(e writesEnv, _ writeActor, state map[string]string) {
 	e.exec(`DELETE FROM elitea_auth.scim_group_bindings WHERE display_name LIKE 'sm-%'`)
-	state["binding"] = fmt.Sprint(e.id(`
+	state["binding"] = (e.id(`
 INSERT INTO elitea_auth.scim_group_bindings (display_name, project_id, role_name)
-VALUES ('sm-existing', $1, 'viewer') RETURNING id`, writesProject))
+VALUES ('sm-existing', $1, 'viewer') RETURNING id::text`, writesProject))
 }
 
 func resetSCIMClients(e writesEnv, _ writeActor, state map[string]string) {
 	e.exec(`DELETE FROM elitea_auth.scim_clients WHERE name LIKE 'sm-%'`)
-	state["client"] = fmt.Sprint(e.id(`
+	state["client"] = (e.id(`
 INSERT INTO elitea_auth.scim_clients (name, auth_method, secret_hash, secret_hint)
-VALUES ('sm-existing', 'bearer', repeat('a', 64), 'aaaa') RETURNING id`))
+VALUES ('sm-existing', 'bearer', repeat('a', 64), 'aaaa') RETURNING id::text`))
 }
 
 func identityProviderBody(displayName, issuer, extra string) string {
@@ -228,7 +234,7 @@ func identityProviderBody(displayName, issuer, extra string) string {
 		`"redirect_uri":"https://elitea.example.com/auth/oidc/callback"}}`, displayName, extra, issuer)
 }
 
-const writesProviderPath = adminAPI + "/identity_providers/administration/sm_oidc"
+const writesProviderPath = adminAPI + "/identity_providers/console/sm_oidc"
 
 // resetIdentityProviders leaves one enabled OIDC provider, sm_oidc, written
 // through the API as super_admin, and no sm_new.
@@ -243,19 +249,19 @@ var writesProviderBody = identityProviderBody("SM SSO", "https://idp.example.com
 // resetConfigurations leaves one cloud_executor row and one github row in
 // writesProject, written by SQL, and no row a create left.
 func resetConfigurations(e writesEnv, _ writeActor, state map[string]string) {
-	e.exec(fmt.Sprintf(`DELETE FROM p_%d.configuration`, writesProject))
+	e.exec(fmt.Sprintf(`DELETE FROM %s.configuration`, dbtest.On(e.pool).Schema(writesProject)))
 	for _, row := range []struct{ key, typeName, section, data string }{
 		{"guarded", "cloud_executor", "cloud_executor", `{"enabled": false}`},
 		{"credential", "github", "credentials", `{"base_url": "https://api.github.com"}`},
 	} {
-		state[row.key] = fmt.Sprint(e.id(fmt.Sprintf(`
-INSERT INTO p_%d.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
-VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id`, writesProject),
+		state[row.key] = (e.id(fmt.Sprintf(`
+INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
+VALUES ($1, $2, $2, $3, $4, $5::jsonb, false, now() AT TIME ZONE 'UTC') RETURNING id::text`, dbtest.On(e.pool).Schema(writesProject)),
 			writesProject, "sm-"+row.key, row.typeName, row.section, row.data))
 	}
 }
 
-func selfOr(a writeActor, self bool) int {
+func selfOr(a writeActor, self bool) objectids.UserID {
 	if self {
 		return a.id
 	}
@@ -293,13 +299,13 @@ func memberUpdate(self bool) func(writeActor) string {
 		if self {
 			id = a.id
 		}
-		return fmt.Sprintf(`{"userId":"%d","roles":["admin"]}`, id)
+		return fmt.Sprintf(`{"userId":"%s","roles":["admin"]}`, id)
 	}
 }
 
 func bulkInvite(self bool) func(writeActor) string {
 	return func(a writeActor) string {
-		return fmt.Sprintf(`{"users":[%d],"projects":[%d],"role":"admin"}`, selfOr(a, self), writesProject)
+		return fmt.Sprintf(`{"users":[%q],"projects":["%s"],"role":"admin"}`, selfOr(a, self), writesProject)
 	}
 }
 
@@ -312,47 +318,47 @@ func configurationCreate(typeName, section string) func(writeActor) string {
 
 func storedConfigurationPath(mode, key string) func(writesEnv, writeActor, map[string]string) string {
 	return func(_ writesEnv, _ writeActor, state map[string]string) string {
-		return fmt.Sprintf("%s/configuration/%s%d/%s", configAPI, mode, writesProject, state[key])
+		return fmt.Sprintf("%s/configuration/%s%s/%s", configAPI, mode, writesProject, state[key])
 	}
 }
 
 func writeCases() []writeCase {
-	project := fmt.Sprint(writesProject)
-	membersCentral := adminAPI + "/users/administration/" + project
+	project := writesProject.String()
+	membersCentral := adminAPI + "/users/console/" + project
 	membersMode := adminAPI + "/users/default/" + project
 	cases := []writeCase{
 		// The central assignment routes: the set form (R0.8b) and the mode role writes.
 		{http.MethodPost, adminAPI + "/auth_users/{mode}", "set_admin_role:target:editor",
-			staticPath(adminAPI + "/auth_users/administration"), setAdminRole(false, "editor"), resetTargetAdministration},
+			staticPath(adminAPI + "/auth_users/console"), setAdminRole(false, "editor"), resetTargetAdministration},
 		{http.MethodPost, adminAPI + "/auth_users/{mode}", "set_admin_role:target:super_admin",
-			staticPath(adminAPI + "/auth_users/administration"), setAdminRole(false, "super_admin"), resetTargetAdministration},
+			staticPath(adminAPI + "/auth_users/console"), setAdminRole(false, "super_admin"), resetTargetAdministration},
 		{http.MethodPost, adminAPI + "/auth_users/{mode}", "set_admin_role:self:+super_admin",
-			staticPath(adminAPI + "/auth_users/administration"), setAdminRole(true, "super_admin"), nil},
+			staticPath(adminAPI + "/auth_users/console"), setAdminRole(true, "super_admin"), nil},
 		{http.MethodPost, adminAPI + "/auth_users/{mode}", "set_admin_role:self:none",
-			staticPath(adminAPI + "/auth_users/administration"),
+			staticPath(adminAPI + "/auth_users/console"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"action":"set_admin_role","user_id":%d,"role_names":[]}`, a.id)
+				return fmt.Sprintf(`{"action":"set_admin_role","user_id":%q,"role_names":[]}`, a.id)
 			}, nil},
-		{http.MethodPost, adminAPI + "/modes/administration", "assign:target:editor",
-			staticPath(adminAPI + "/modes/administration"),
-			staticBody(fmt.Sprintf(`{"user_id":%d,"mode":"administration","role":"editor"}`, writesTargetID)),
+		{http.MethodPost, adminAPI + "/modes/console", "assign:target:editor",
+			staticPath(adminAPI + "/modes/console"),
+			staticBody(fmt.Sprintf(`{"user_id":%q,"mode":"administration","role":"editor"}`, writesTargetID)),
 			resetTargetAdministration},
-		{http.MethodPost, adminAPI + "/modes/administration", "assign:self:super_admin",
-			staticPath(adminAPI + "/modes/administration"),
+		{http.MethodPost, adminAPI + "/modes/console", "assign:self:super_admin",
+			staticPath(adminAPI + "/modes/console"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"user_id":%d,"mode":"administration","role":"super_admin"}`, a.id)
+				return fmt.Sprintf(`{"user_id":%q,"mode":"administration","role":"super_admin"}`, a.id)
 			}, nil},
-		{http.MethodDelete, adminAPI + "/modes/administration", "remove:target:editor",
-			staticPath(fmt.Sprintf("%s/modes/administration?id=%d:administration:editor", adminAPI, writesTargetID)),
+		{http.MethodDelete, adminAPI + "/modes/console", "remove:target:editor",
+			staticPath(fmt.Sprintf("%s/modes/console?id=%s:administration:editor", adminAPI, writesTargetID)),
 			staticBody(""),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetTargetAdministration(e, a, state)
 				e.exec(`INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'editor'`, writesTargetID)
 			}},
-		{http.MethodDelete, adminAPI + "/modes/administration", "remove:self:own_role",
+		{http.MethodDelete, adminAPI + "/modes/console", "remove:self:own_role",
 			func(_ writesEnv, a writeActor, _ map[string]string) string {
-				return fmt.Sprintf("%s/modes/administration?id=%d:administration:%s", adminAPI, a.id, a.role)
+				return fmt.Sprintf("%s/modes/console?id=%s:administration:%s", adminAPI, a.id, a.role)
 			}, staticBody(""), nil},
 
 		// The Roles matrix: the central plane (the administration roles) and
@@ -375,20 +381,20 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 		// Role create, rename and delete.
 		{http.MethodPost, adminAPI + "/roles/{scope}/{mode}", "create:administration",
-			staticPath(adminAPI + "/roles/administration/administration"),
+			staticPath(adminAPI + "/roles/console/console"),
 			func(a writeActor) string { return fmt.Sprintf(`{"name":"sm_new_%s"}`, a.id2()) }, nil},
 		{http.MethodPost, adminAPI + "/roles/{scope}/{mode}", "create:template",
-			staticPath(adminAPI + "/roles/administration/default"),
+			staticPath(adminAPI + "/roles/console/default"),
 			func(a writeActor) string { return fmt.Sprintf(`{"name":"sm_new_%s"}`, a.id2()) }, nil},
 		{http.MethodPut, adminAPI + "/roles/{scope}/{mode}", "rename:administration:sm_from",
-			staticPath(adminAPI + "/roles/administration/administration"),
+			staticPath(adminAPI + "/roles/console/console"),
 			staticBody(`{"name":"sm_from","new_name":"sm_to"}`),
 			func(e writesEnv, _ writeActor, _ map[string]string) {
 				e.exec(`DELETE FROM public.auth_core__role WHERE mode = 'administration' AND name IN ('sm_from', 'sm_to')`)
 				e.exec(`INSERT INTO public.auth_core__role (name, mode) VALUES ('sm_from', 'administration')`)
 			}},
 		{http.MethodDelete, adminAPI + "/roles/{scope}/{mode}", "delete:administration:sm_gone",
-			staticPath(adminAPI + "/roles/administration/administration"),
+			staticPath(adminAPI + "/roles/console/console"),
 			staticBody(`{"name":"sm_gone"}`),
 			func(e writesEnv, _ writeActor, _ map[string]string) {
 				e.exec(`DELETE FROM public.auth_core__role WHERE mode = 'administration' AND name = 'sm_gone'`)
@@ -397,31 +403,31 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 		// The project plane: the members (the central routes, the {mode}
 		// routes and the central removal), the bulk invite, the project matrix.
-		{http.MethodPost, adminAPI + "/users/administration/{projectID}", "add:target:admin",
+		{http.MethodPost, adminAPI + "/users/console/{projectID}", "add:target:admin",
 			staticPath(membersCentral), memberCreate(false), resetProjectPlane},
-		{http.MethodPost, adminAPI + "/users/administration/{projectID}", "add:self:admin",
+		{http.MethodPost, adminAPI + "/users/console/{projectID}", "add:self:admin",
 			staticPath(membersCentral), memberCreate(true), resetProjectPlane},
-		{http.MethodPut, adminAPI + "/users/administration/{projectID}", "update:member:admin",
+		{http.MethodPut, adminAPI + "/users/console/{projectID}", "update:member:admin",
 			staticPath(membersCentral), memberUpdate(false), resetProjectPlane},
-		{http.MethodPut, adminAPI + "/users/administration/{projectID}", "update:self:admin",
+		{http.MethodPut, adminAPI + "/users/console/{projectID}", "update:self:admin",
 			staticPath(membersCentral), memberUpdate(true), resetProjectPlane},
-		{http.MethodDelete, adminAPI + "/users/administration/{projectID}", "remove:member",
-			staticPath(fmt.Sprintf("%s?id=%d", membersCentral, writesMemberID)), staticBody(""), resetProjectPlane},
+		{http.MethodDelete, adminAPI + "/users/console/{projectID}", "remove:member",
+			staticPath(fmt.Sprintf("%s?id=%s", membersCentral, writesMemberID)), staticBody(""), resetProjectPlane},
 		{http.MethodPost, adminAPI + "/users/{mode}/{projectID}", "add:target:admin",
 			staticPath(membersMode), memberCreate(false), resetProjectPlane},
 		{http.MethodPut, adminAPI + "/users/{mode}/{projectID}", "update:member:admin",
 			staticPath(membersMode), memberUpdate(false), resetProjectPlane},
 		{http.MethodDelete, adminAPI + "/users/{mode}/{projectID}", "remove:member",
-			staticPath(fmt.Sprintf("%s?id=%d", membersMode, writesMemberID)), staticBody(""), resetProjectPlane},
-		{http.MethodPost, adminAPI + "/invites_bulk/administration", "invite:target:admin",
-			staticPath(adminAPI + "/invites_bulk/administration"), bulkInvite(false), resetProjectPlane},
-		{http.MethodPost, adminAPI + "/invites_bulk/administration", "invite:self:admin",
-			staticPath(adminAPI + "/invites_bulk/administration"), bulkInvite(true), resetProjectPlane},
-		{http.MethodPut, adminAPI + "/user_project_permissions/administration", "project_matrix:team:viewer",
-			staticPath(adminAPI + "/user_project_permissions/administration?team_projects=true"),
+			staticPath(fmt.Sprintf("%s?id=%s", membersMode, writesMemberID)), staticBody(""), resetProjectPlane},
+		{http.MethodPost, adminAPI + "/invites_bulk/console", "invite:target:admin",
+			staticPath(adminAPI + "/invites_bulk/console"), bulkInvite(false), resetProjectPlane},
+		{http.MethodPost, adminAPI + "/invites_bulk/console", "invite:self:admin",
+			staticPath(adminAPI + "/invites_bulk/console"), bulkInvite(true), resetProjectPlane},
+		{http.MethodPut, adminAPI + "/user_project_permissions/console", "project_matrix:team:viewer",
+			staticPath(adminAPI + "/user_project_permissions/console?team_projects=true"),
 			staticBody(`{"viewer":["models.prompts.view","models.secrets.view"]}`), resetProjectPlane},
-		{http.MethodPut, adminAPI + "/user_project_permissions/administration", "project_matrix:self_viewer:viewer",
-			staticPath(adminAPI + "/user_project_permissions/administration?team_projects=true"),
+		{http.MethodPut, adminAPI + "/user_project_permissions/console", "project_matrix:self_viewer:viewer",
+			staticPath(adminAPI + "/user_project_permissions/console?team_projects=true"),
 			staticBody(`{"viewer":["models.prompts.view","models.secrets.view"]}`),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
@@ -432,60 +438,60 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 			}},
 
 		// The SCIM group bindings and the SCIM clients.
-		{http.MethodPost, adminAPI + "/scim_group_bindings/administration", "bind:project:admin",
-			staticPath(adminAPI + "/scim_group_bindings/administration"),
+		{http.MethodPost, adminAPI + "/scim_group_bindings/console", "bind:project:admin",
+			staticPath(adminAPI + "/scim_group_bindings/console"),
 			func(a writeActor) string {
-				return fmt.Sprintf(`{"display_name":"sm-%s","project_id":%d,"role_name":"admin"}`, a.name, writesProject)
+				return fmt.Sprintf(`{"display_name":"sm-%s","project_id":"%s","role_name":"admin"}`, a.name, writesProject)
 			},
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
 				resetBindings(e, a, state)
 			}},
-		{http.MethodPut, adminAPI + "/scim_group_bindings/administration/{id}", "rebind:project:viewer->admin",
+		{http.MethodPut, adminAPI + "/scim_group_bindings/console/{id}", "rebind:project:viewer->admin",
 			func(_ writesEnv, _ writeActor, state map[string]string) string {
-				return adminAPI + "/scim_group_bindings/administration/" + state["binding"]
+				return adminAPI + "/scim_group_bindings/console/" + state["binding"]
 			},
-			staticBody(fmt.Sprintf(`{"display_name":"sm-existing","project_id":%d,"role_name":"admin"}`, writesProject)),
+			staticBody(fmt.Sprintf(`{"display_name":"sm-existing","project_id":"%s","role_name":"admin"}`, writesProject)),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
 				resetBindings(e, a, state)
 			}},
-		{http.MethodDelete, adminAPI + "/scim_group_bindings/administration/{id}", "unbind:project:viewer",
+		{http.MethodDelete, adminAPI + "/scim_group_bindings/console/{id}", "unbind:project:viewer",
 			func(_ writesEnv, _ writeActor, state map[string]string) string {
-				return adminAPI + "/scim_group_bindings/administration/" + state["binding"]
+				return adminAPI + "/scim_group_bindings/console/" + state["binding"]
 			}, staticBody(""),
 			func(e writesEnv, a writeActor, state map[string]string) {
 				resetProjectPlane(e, a, state)
 				resetBindings(e, a, state)
 			}},
-		{http.MethodPost, adminAPI + "/scim_clients/administration", "trust:create",
-			staticPath(adminAPI + "/scim_clients/administration"),
+		{http.MethodPost, adminAPI + "/scim_clients/console", "trust:create",
+			staticPath(adminAPI + "/scim_clients/console"),
 			func(a writeActor) string { return fmt.Sprintf(`{"name":"sm-%s","auth_method":"bearer"}`, a.name) },
 			resetSCIMClients},
-		{http.MethodPost, adminAPI + "/scim_clients/administration/{id}/rotate", "trust:rotate",
+		{http.MethodPost, adminAPI + "/scim_clients/console/{id}/rotate", "trust:rotate",
 			func(_ writesEnv, _ writeActor, state map[string]string) string {
-				return adminAPI + "/scim_clients/administration/" + state["client"] + "/rotate"
+				return adminAPI + "/scim_clients/console/" + state["client"] + "/rotate"
 			}, staticBody(""), resetSCIMClients},
 
 		// The identity provider routes, one row per action (R0.4c).
-		{http.MethodPut, adminAPI + "/identity_providers/administration/{key}", "trust:create",
-			staticPath(adminAPI + "/identity_providers/administration/sm_new"),
+		{http.MethodPut, adminAPI + "/identity_providers/console/{key}", "trust:create",
+			staticPath(adminAPI + "/identity_providers/console/sm_new"),
 			staticBody(identityProviderBody("SM new", "https://new.example.com", "")), resetIdentityProviders},
-		{http.MethodPut, adminAPI + "/identity_providers/administration/{key}", "settings:rename",
+		{http.MethodPut, adminAPI + "/identity_providers/console/{key}", "settings:rename",
 			staticPath(writesProviderPath),
 			staticBody(identityProviderBody("SM SSO renamed", "https://idp.example.com", "")), resetIdentityProviders},
-		{http.MethodPut, adminAPI + "/identity_providers/administration/{key}", "trust:disable",
+		{http.MethodPut, adminAPI + "/identity_providers/console/{key}", "trust:disable",
 			staticPath(writesProviderPath),
 			staticBody(identityProviderBody("SM SSO", "https://idp.example.com", `,"enabled":false`)), resetIdentityProviders},
-		{http.MethodPut, adminAPI + "/identity_providers/administration/{key}", "trust:issuer",
+		{http.MethodPut, adminAPI + "/identity_providers/console/{key}", "trust:issuer",
 			staticPath(writesProviderPath),
 			staticBody(identityProviderBody("SM SSO", "https://other.example.com", "")), resetIdentityProviders},
-		{http.MethodPut, adminAPI + "/identity_providers/administration/{key}", "trust:secret",
+		{http.MethodPut, adminAPI + "/identity_providers/console/{key}", "trust:secret",
 			staticPath(writesProviderPath),
 			staticBody(identityProviderBody("SM SSO", "https://idp.example.com", `,"secret":"sm-secret"`)), resetIdentityProviders},
-		{http.MethodDelete, adminAPI + "/identity_providers/administration/{key}", "trust:delete",
+		{http.MethodDelete, adminAPI + "/identity_providers/console/{key}", "trust:delete",
 			staticPath(writesProviderPath), staticBody(""), resetIdentityProviders},
-		{http.MethodPost, adminAPI + "/identity_providers/administration/{key}/rebind", "trust:rebind",
+		{http.MethodPost, adminAPI + "/identity_providers/console/{key}/rebind", "trust:rebind",
 			staticPath(writesProviderPath + "/rebind"), staticBody(`{"from_unbound":true}`), resetIdentityProviders},
 	}
 
@@ -499,7 +505,7 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 			}
 			return configAPI + strings.Replace(path, "{projectID}", "{mode}/{projectID}", 1)
 		}
-		list := fmt.Sprintf("%s/configurations/%s%d", configAPI, mode, writesProject)
+		list := fmt.Sprintf("%s/configurations/%s%s", configAPI, mode, writesProject)
 		for _, typeName := range []string{"cloud_executor", "github"} {
 			cases = append(cases, writeCase{http.MethodGet, pattern("/configurations/{projectID}"), "list:type=" + typeName,
 				staticPath(list + "?type=" + typeName), staticBody(""), resetConfigurations})
@@ -527,11 +533,11 @@ SELECT project_id, $2, id FROM public.auth_core__project_role WHERE project_id =
 	// Apply to Projects rewrites every project's grants from the template,
 	// so it runs last.
 	return append(cases, writeCase{http.MethodPost, adminAPI + "/permissions/{scope}/{mode}", "template:apply_to_projects",
-		staticPath(adminAPI + "/permissions/administration/default"), staticBody(""), resetProjectPlane})
+		staticPath(adminAPI + "/permissions/console/default"), staticBody(""), resetProjectPlane})
 }
 
 // id2 is a name-safe suffix for a role an actor creates.
-func (a writeActor) id2() string { return fmt.Sprint(a.id) }
+func (a writeActor) id2() string { return a.id.String() }
 
 // seedWritesFixture writes the actors, the target and the member, the custom
 // administration roles and writesProject's roles.
@@ -572,12 +578,12 @@ WHERE role.mode = 'administration' AND role.name = $1 AND grant_row.permission =
 // restoreActors gives every actor exactly its one administration role, and
 // takes away any project role a case gave it.
 func restoreActors(e writesEnv) {
-	ids := make([]int, 0, len(writeActors))
+	ids := make([]objectids.UserID, 0, len(writeActors))
 	for _, a := range writeActors {
 		ids = append(ids, a.id)
 	}
-	e.exec(`DELETE FROM public.auth_core__user_role WHERE user_id = ANY($1)`, ids)
-	e.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id = ANY($1)`, ids)
+	e.exec(`DELETE FROM public.auth_core__user_role WHERE user_id = ANY($1::uuid[])`, objectids.PGs(ids))
+	e.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id = ANY($1::uuid[])`, objectids.PGs(ids))
 	for _, a := range writeActors {
 		e.exec(`INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = $2`, a.id, a.role)
@@ -626,11 +632,13 @@ func writeAnswer(recorder *httptest.ResponseRecorder) string {
 }
 
 func TestSeparationMatrixWritesMatchTheDatabase(t *testing.T) {
+	// The public project is project 1, so writesProject is a team project.
+	t.Setenv(publicproject.Canonical, projectOf(1).String())
 	pool := newCredentialJourneyPool(t)
 	env := writesEnv{t: t, pool: pool, routers: map[string]http.Handler{}}
 	seedWritesFixture(env)
 	for _, a := range writeActors {
-		user := auth.User{ID: fmt.Sprint(a.id), UserID: fmt.Sprint(a.id), Email: a.email()}
+		user := auth.User{ID: a.id.String(), UserID: a.id.String(), Email: a.email()}
 		env.routers[a.name] = asConsoleSession(NewRouter(RouterConfig{
 			Pool:               pool,
 			SkillsRepo:         struct{ v2skills.Repository }{},

@@ -22,11 +22,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -268,10 +270,10 @@ func (s *AgentIdentityBindings) ListBindings(ctx context.Context, filter agentid
 	rows, err := s.pool.Query(ctx, `
 SELECT `+agentIdentityBindingSelectColumnList+`
 FROM elitea_identity.agent_identity_bindings
-WHERE ($1::bigint = 0 OR tenant_project_id = $1)
+WHERE ($1::uuid IS NULL OR tenant_project_id = $1)
   AND ($2::text = '' OR state = $2)
 ORDER BY created_at DESC, id DESC
-LIMIT $3 OFFSET $4`, filter.TenantProjectID, string(filter.State), limit, offset)
+LIMIT $3 OFFSET $4`, nullableID(filter.TenantProjectID), string(filter.State), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list agent identity bindings: %w", err)
 	}
@@ -445,7 +447,6 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 	return securityaudit.SecurityEvent{
 		Type:             securityaudit.TypeBindingChanged,
 		Time:             b.UpdatedAt,
-		TenantProjectID:  b.TenantProjectID,
 		Action:           action,
 		Reasons:          reasons,
 		PrincipalRef:     auditUserRef(b.LastTransitionBy),
@@ -454,7 +455,7 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 		ResourceID:       b.ID,
 		PolicyRevisionID: b.PolicyRevisionID,
 		RevocationEpoch:  b.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(b.TenantProjectID))
 }
 
 func bindingVerb(state agentidentity.BindingState) string {
@@ -469,25 +470,12 @@ func bindingVerb(state agentidentity.BindingState) string {
 	return "change"
 }
 
-func auditUserRef(userID string) string { return "user:" + userID }
+func auditUserRef(userID string) string { return userref.RefPrefix + userID }
 
 // agentIdentityIsUUID keeps a malformed path id from reaching the uuid cast, which
-// would be a 22P02 error rather than "not found".
+// would be a 22P02 error rather than "not found". Only the canonical lower-case
+// GUID is an id (objectids.Param); upper case names nothing.
 func agentIdentityIsUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for i, c := range value {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
-				return false
-			}
-		}
-	}
-	return true
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }

@@ -87,9 +87,9 @@ const patStateValid = "VALID"
 // internalMCPEndpoint is the legacy `_INTERNAL_MCP_ENDPOINT_RE`
 // (`legacy/plugins/elitea_core/utils/internal_tools.py:502`): the internal MCP
 // endpoint shape with the project id either left as the `{project_id}` marker
-// or already resolved to an integer. See this file's header for why the
+// or already resolved to a project GUID. See this file's header for why the
 // narrower template-only pattern is not the one to use here.
-var internalMCPEndpoint = regexp.MustCompile(`/app/(?:\{project_id\}|\d+)/mcp/`)
+var internalMCPEndpoint = regexp.MustCompile(`/app/(?:\{project_id\}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/mcp/`)
 
 // InternalMCPPATStatus serves the endpoint described in this file's header.
 func (h *Handler) InternalMCPPATStatus(w http.ResponseWriter, r *http.Request) {

@@ -55,6 +55,7 @@ import type {
   AdminAuthUsersPage,
   AdminConsoleDocument,
   AdminConsoleItem,
+  AdminEmailSettings,
   AdministrationAccessTokens,
   AdministrationRoleHistory,
   AdministrationRoleHolders,
@@ -63,6 +64,7 @@ import type {
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
   AgentPlan,
+  AgentPlanApprovalStart,
   AgentPlanSlotPage,
   AgentRegistryList,
   AgentToolkitPin,
@@ -91,6 +93,8 @@ import type {
   ConnectorInventoryOutcome,
   ConnectorRequest,
   ConnectorRequestList,
+  ConsoleAssistantPanel,
+  ConsoleAssistantTurn,
   CredentialConsentResult,
   CredentialConsentStart,
   CredentialGovernanceChange,
@@ -123,6 +127,7 @@ import type {
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
   GlobalUserInviteResult,
+  GovernanceChoicePage,
   LegacyPermissionReplaced,
   LegacyPermissionRoles,
   LegalHold,
@@ -174,6 +179,7 @@ import type {
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
   SystemInfo,
+  ToolkitTargetReport,
   UserActivitySummary,
   UserInviteResult,
   UserListResponse,
@@ -182,6 +188,49 @@ import type {
   UserRolesUpdateResult,
   WorkerEgressHostsResponse,
 } from "../model";
+
+export const getGetToolkitTargetReportResponseMock = (
+  overrideResponse: Partial<Extract<ToolkitTargetReport, object>> = {},
+): ToolkitTargetReport => ({
+  stored_scope: faker.helpers.arrayElement(["open", "required"] as const),
+  effective_scope: faker.helpers.arrayElement(["open", "required"] as const),
+  governed_profile: faker.datatype.boolean(),
+  generated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  since: faker.date.past().toISOString().slice(0, 19) + "Z",
+  window_days: faker.number.int(),
+  toolkits: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    project_id: faker.string.uuid(),
+    toolkit_id: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    calls: faker.number.int({ min: 0 }),
+    last_call: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    targets: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      branch: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      last_seen: faker.date.past().toISOString().slice(0, 19) + "Z",
+    })),
+    calls_without_recorded_target: faker.number.int({ min: 0 }),
+  })),
+  notes: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  ...overrideResponse,
+});
 
 export const getListNativeDevicesAdministrationResponseMock = (
   overrideResponse: Partial<Extract<NativeAdminDeviceList, object>> = {},
@@ -218,7 +267,7 @@ export const getListNativeDevicesAdministrationResponseMock = (
         null,
       ]),
       default_project_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         null,
       ]),
       default_project_name: faker.helpers.arrayElement([
@@ -227,7 +276,7 @@ export const getListNativeDevicesAdministrationResponseMock = (
       ]),
     },
     ...{
-      user_id: faker.number.int(),
+      user_id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     },
   })),
@@ -278,7 +327,7 @@ export const getDeleteNativeClientResponseMock = (
 export const getGetAdminProjectCloudExecutorResponseMock = (
   overrideResponse: Partial<Extract<ProjectCloudExecutorSwitch, object>> = {},
 ): ProjectCloudExecutorSwitch => ({
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   platform_enabled: faker.datatype.boolean(),
   project_default_enabled: faker.datatype.boolean(),
   explicit: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
@@ -290,7 +339,7 @@ export const getGetAdminProjectCloudExecutorResponseMock = (
 export const getSetAdminProjectCloudExecutorResponseMock = (
   overrideResponse: Partial<Extract<ProjectCloudExecutorSwitch, object>> = {},
 ): ProjectCloudExecutorSwitch => ({
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   platform_enabled: faker.datatype.boolean(),
   project_default_enabled: faker.datatype.boolean(),
   explicit: faker.helpers.arrayElement([faker.datatype.boolean(), null]),
@@ -306,7 +355,7 @@ export const getUserListResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     roles: Array.from(
@@ -320,7 +369,7 @@ export const getUserListResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       roles: Array.from(
@@ -328,7 +377,7 @@ export const getUserListResponseMock = (
         (_, i) => i + 1,
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
       elevation_id: faker.string.uuid(),
-      granted_by: faker.number.int(),
+      granted_by: faker.string.uuid(),
       provisional: faker.datatype.boolean(),
     })),
     undefined,
@@ -344,10 +393,7 @@ export const getUserCreateResponseMock = (): UserInviteResult[] =>
     msg: faker.string.alpha({ length: { min: 10, max: 20 } }),
     status: faker.helpers.arrayElement(["ok", "error"] as const),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
+    id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     invitation_delivered: faker.helpers.arrayElement([
       faker.datatype.boolean(),
       undefined,
@@ -386,7 +432,7 @@ export const getAdministrationUserDeleteResponseMock = (): MessageResponse => ({
 export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
   rows: [
     {
-      id: 11,
+      id: "00000000-0000-4000-8000-001000000011",
       name: "Ada Admin",
       email: "ada@example.com",
       last_login: "2026-08-01T10:00:00",
@@ -396,7 +442,7 @@ export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
       admin_roles: ["admin", "llm_manager"],
     },
     {
-      id: 12,
+      id: "00000000-0000-4000-8000-001000000012",
       name: "Bo Blocked",
       email: "bo@example.com",
       last_login: null,
@@ -413,10 +459,49 @@ export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
 export const getAdminAuthUsersActionResponseMock =
   (): AdminAuthUsersActionResult => ({
     ok: true,
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     role_name: null,
     role_names: ["admin", "llm_manager"],
   });
+
+export const getGetAdminEmailSettingsResponseMock = (
+  overrideResponse: Partial<Extract<AdminEmailSettings, object>> = {},
+): AdminEmailSettings => ({
+  settings: {
+    host: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    port: faker.number.int(),
+    username: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tls: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reply_to: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    public_base_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  effective: {
+    host: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    port: faker.number.int(),
+    username: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tls: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reply_to: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    public_base_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  sources: {
+    [faker.string.alphanumeric(5)]: faker.string.alpha({
+      length: { min: 10, max: 20 },
+    }),
+  },
+  password_set: faker.datatype.boolean(),
+  password_source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  relay_login_set: faker.datatype.boolean(),
+  relay_login_source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  configured: faker.datatype.boolean(),
+  reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  saved: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  ...overrideResponse,
+});
 
 export const getGetAdminConsoleDocumentResponseMock =
   (): AdminConsoleDocument => ({
@@ -675,6 +760,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       },
     ],
     elevation: null,
+    assistant_available: false,
   });
 
 export const getGetAdminConsoleItemResponseMock = (): AdminConsoleItem => ({
@@ -717,7 +803,7 @@ export const getListAdministrationRoleHoldersResponseMock =
     total: 2,
     rows: [
       {
-        user_id: 11,
+        user_id: "00000000-0000-4000-8000-001000000011",
         name: "Ada Admin",
         email: "ada@example.com",
         suspended: false,
@@ -733,13 +819,18 @@ export const getListAdministrationRoleHoldersResponseMock =
             name: "llm_manager",
             built_in: true,
             marker: "declared",
-            managed_by: [{ id: 7, display_name: "LLM Managers" }],
+            managed_by: [
+              {
+                id: "00000000-0000-4000-8000-010000000007",
+                display_name: "LLM Managers",
+              },
+            ],
             also_direct: false,
           },
         ],
       },
       {
-        user_id: 14,
+        user_id: "00000000-0000-4000-8000-001000000014",
         name: "Sam Auditor",
         email: "sam@example.com",
         suspended: false,
@@ -765,7 +856,7 @@ export const getListAdministrationRoleHoldersResponseMock =
 
 export const getGetAdministratorRoleSuggestionResponseMock =
   (): AdministratorRoleSuggestion => ({
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     period_days: 90,
     since: "2026-09-02T10:00:00Z",
     row_cap: 5000,
@@ -789,7 +880,7 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "central_override",
         id: 9051,
         occurred_at: "2026-11-24T14:05:00Z",
-        actor_user_id: 11,
+        actor_user_id: "00000000-0000-4000-8000-001000000011",
         actor_name: "Ada Admin",
         actor_email: "ada@example.com",
         source: "console",
@@ -800,7 +891,7 @@ export const getListAdministrationRoleHistoryResponseMock =
         http_route:
           "/api/v2/configurations/configuration/{projectID}/{configID}",
         status_code: 200,
-        project_id: 42,
+        project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
         elevation_id: null,
         reason_code: "recovery",
       },
@@ -808,13 +899,13 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "elevation",
         id: "6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c",
         occurred_at: "2026-11-23T22:00:00Z",
-        user_id: 17,
+        user_id: "00000000-0000-4000-8000-001000000017",
         user_name: "Eli Operator",
         user_email: "eli@example.com",
-        actor_user_id: 17,
+        actor_user_id: "00000000-0000-4000-8000-001000000017",
         actor_name: "Eli Operator",
         actor_email: "eli@example.com",
-        approver_user_id: 1,
+        approver_user_id: "00000000-0000-4000-8000-001000000001",
         approver_name: "Root",
         approver_email: "root@example.com",
         level: "admin",
@@ -830,14 +921,14 @@ export const getListAdministrationRoleHistoryResponseMock =
       },
       {
         kind: "role_grant",
-        id: 42,
-        user_id: 11,
+        id: "00000000-0000-4000-8000-010000000042",
+        user_id: "00000000-0000-4000-8000-001000000011",
         user_name: "Ada Admin",
         user_email: "ada@example.com",
         role_name: "llm_manager",
         role_mode: "administration",
         action: "granted",
-        actor_user_id: 1,
+        actor_user_id: "00000000-0000-4000-8000-001000000001",
         actor_name: "Root",
         actor_email: "root@example.com",
         occurred_at: "2026-11-23T09:30:00Z",
@@ -849,7 +940,7 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "access_review_export",
         id: 9012,
         occurred_at: "2026-11-22T16:00:00Z",
-        actor_user_id: 31,
+        actor_user_id: "00000000-0000-4000-8000-001000000031",
         actor_name: "Sam Auditor",
         actor_email: "sam@example.com",
         source: "console",
@@ -871,24 +962,24 @@ export const getListAdministrationAccessTokensResponseMock =
     total: 2,
     rows: [
       {
-        id: 31,
+        id: "00000000-0000-4000-8000-010000000031",
         name: "nightly-sync",
         expires: "2027-02-01T00:00:00Z",
         admin_access: "scoped",
         admin_scopes: ["llm.usage.view"],
-        owner_id: 11,
+        owner_id: "00000000-0000-4000-8000-001000000011",
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
         owner_suspended: false,
         last_used_at: "2026-11-30T10:00:00Z",
       },
       {
-        id: 42,
+        id: "00000000-0000-4000-8000-010000000042",
         name: "usage-report",
         expires: null,
         admin_access: "scoped",
         admin_scopes: ["access.roles.view", "llm.usage.view"],
-        owner_id: 14,
+        owner_id: "00000000-0000-4000-8000-001000000014",
         owner_name: "Sam Auditor",
         owner_email: "sam@example.com",
         owner_suspended: false,
@@ -1025,8 +1116,16 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
         count: 2,
         roles: [],
         people: [
-          { id: 11, name: "Ada Admin", email: "ada@example.com" },
-          { id: 12, name: "Ben Admin", email: "ben@example.com" },
+          {
+            id: "00000000-0000-4000-8000-001000000011",
+            name: "Ada Admin",
+            email: "ada@example.com",
+          },
+          {
+            id: "00000000-0000-4000-8000-001000000012",
+            name: "Ben Admin",
+            email: "ben@example.com",
+          },
         ],
         credentials: [],
         elevations: [],
@@ -1041,7 +1140,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       facts: {
         count: 1,
         roles: [],
-        people: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+        people: [
+          {
+            id: "00000000-0000-4000-8000-001000000014",
+            name: "Sam Auditor",
+            email: "sam@example.com",
+          },
+        ],
         credentials: [],
         elevations: [],
       },
@@ -1185,7 +1290,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       facts: {
         count: 1,
         roles: [],
-        people: [{ id: 11, name: "Ada Admin", email: "ada@example.com" }],
+        people: [
+          {
+            id: "00000000-0000-4000-8000-001000000011",
+            name: "Ada Admin",
+            email: "ada@example.com",
+          },
+        ],
         credentials: [],
         elevations: [],
       },
@@ -1340,7 +1451,7 @@ export const getListSealedCredentialsResponseMock =
         split: true,
         unbound: true,
         bound_user: {
-          id: 77,
+          id: "00000000-0000-4000-8000-001000000077",
           name: "Break-glass account",
           email: "break-glass@centry.user",
         },
@@ -1356,7 +1467,11 @@ export const getListSealedCredentialsResponseMock =
         state: "revoked",
         split: false,
         unbound: false,
-        bound_user: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+        bound_user: {
+          id: "00000000-0000-4000-8000-001000000011",
+          name: "Ada Admin",
+          email: "ada@example.com",
+        },
         issued_at: "2026-06-02T08:30:00Z",
         expires_at: "2027-06-02T08:30:00Z",
         used_at: null,
@@ -1374,7 +1489,11 @@ export const getCreateElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
   approver: null,
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
@@ -1400,8 +1519,16 @@ export const getListElevationsResponseMock = (): ElevationList => ({
       reason: null,
       ticket: "INC-4711",
       duration_minutes: 60,
-      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-      approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
+      approver: {
+        id: "00000000-0000-4000-8000-001000000011",
+        name: "Ada Admin",
+        email: "ada@example.com",
+      },
       denial_reason_code: "standing_access_suffices",
       requested_at: "2026-11-25T10:00:00Z",
       request_expires_at: null,
@@ -1427,7 +1554,11 @@ export const getGetOwnElevationRequestResponseMock =
       reason: "The model provider is down and the routing must be changed now.",
       ticket: "INC-4711",
       duration_minutes: 60,
-      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       approver: null,
       denial_reason_code: null,
       requested_at: "2026-11-25T10:00:00Z",
@@ -1459,7 +1590,11 @@ export const getListPendingElevationRequestsResponseMock =
           "The model provider is down and the routing must be changed now.",
         ticket: "INC-4711",
         duration_minutes: 60,
-        person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+        person: {
+          id: "00000000-0000-4000-8000-001000000012",
+          name: "Rui Responder",
+          email: "rui@example.com",
+        },
         approver: null,
         denial_reason_code: null,
         requested_at: "2026-11-25T10:00:00Z",
@@ -1485,8 +1620,16 @@ export const getApproveElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1508,8 +1651,16 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: "standing_access_suffices",
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1594,6 +1745,143 @@ export const getConfirmAgentPlanResponseMock = (): AgentPlan => ({
   closed_at: null,
 });
 
+export const getStartAgentPlanApprovalResponseMock =
+  (): AgentPlanApprovalStart => ({
+    url: "/auth/oidc/fresh?flow=0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11",
+    flow: "0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11",
+    expires_at: "2026-12-22T10:15:00Z",
+  });
+
+export const getCompleteAgentPlanApprovalResponseMock = (
+  overrideResponse: Partial<Extract<AgentPlan, object>> = {},
+): AgentPlan => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  state: faker.helpers.arrayElement([
+    "pending_slots",
+    "ready",
+    "applying",
+    "applied",
+    "partially_applied",
+    "failed",
+    "expired",
+    "discarded",
+  ] as const),
+  decision: faker.helpers.arrayElement([
+    "none",
+    "fill",
+    "confirm",
+    "apply",
+  ] as const),
+  tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  client: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  via: faker.helpers.arrayElement(["mcp", "assistant"] as const),
+  level: faker.helpers.arrayElement([
+    "none",
+    "access",
+    "dangerous",
+    "critical",
+  ] as const),
+  console_only: faker.datatype.boolean(),
+  summary: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  people: faker.helpers.arrayElement([faker.number.int(), null]),
+  projects: faker.helpers.arrayElement([faker.number.int(), null]),
+  steps: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    index: faker.number.int(),
+    kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    danger: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    console_only: faker.datatype.boolean(),
+    grants_access: faker.datatype.boolean(),
+    status: faker.helpers.arrayElement([
+      "not_run",
+      "committed",
+      "failed",
+      "outcome_unknown",
+    ] as const),
+    error_code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    created_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
+  slots: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    step: faker.number.int(),
+    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    filled: faker.datatype.boolean(),
+    reference: faker.datatype.boolean(),
+    takes_reference: faker.datatype.boolean(),
+    fingerprint: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    changed_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      null,
+    ]),
+  })),
+  diff: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    step: faker.number.int(),
+    field: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    before: faker.helpers.arrayElement([{}, undefined]),
+    after: faker.helpers.arrayElement([{}, undefined]),
+    redacted: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    fingerprint: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  confirmation: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        method: faker.helpers.arrayElement(["page", "form"] as const),
+        at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      },
+      null,
+    ]),
+    null,
+  ]),
+  approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        available: faker.datatype.boolean(),
+        status: faker.helpers.arrayElement([
+          "none",
+          "requested",
+          "approved",
+        ] as const),
+        flow: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        expires_at: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          null,
+        ]),
+        client_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        granted_at: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          null,
+        ]),
+      },
+      null,
+    ]),
+    undefined,
+  ]),
+  outcome_code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  closed_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  ...overrideResponse,
+});
+
 export const getApplyAgentPlanResponseMock = (): AgentPlan => ({
   id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
   state: "applied",
@@ -1666,6 +1954,21 @@ export const getDiscardAgentPlanResponseMock = (): AgentPlan => ({
   closed_at: "2026-12-22T10:06:00Z",
 });
 
+export const getOpenConsoleAssistantPanelResponseMock =
+  (): ConsoleAssistantPanel => ({
+    panel_id: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
+    expires_at: "2026-12-22T10:15:00Z",
+    personal_data: "hidden",
+  });
+
+export const getStartConsoleAssistantTurnResponseMock =
+  (): ConsoleAssistantTurn => ({
+    turn_id: "0b7d4c1e-3f52-4a86-9d10-5e6f7a8b9c0d",
+    execution_id: "5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b",
+    events_url:
+      "/api/v2/console/assistant/turns/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b/events",
+  });
+
 export const getGetAgentPlanSlotResponseMock = (): AgentPlanSlotPage => ({
   plan_id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
   state: "pending_slots",
@@ -1732,8 +2035,16 @@ export const getStartElevationResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1755,8 +2066,16 @@ export const getEndElevationResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1779,8 +2098,16 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     reason: "The model provider is down and the routing must be changed now.",
     ticket: "INC-4711",
     duration_minutes: 60,
-    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    person: {
+      id: "00000000-0000-4000-8000-001000000012",
+      name: "Rui Responder",
+      email: "rui@example.com",
+    },
+    approver: {
+      id: "00000000-0000-4000-8000-001000000011",
+      name: "Ada Admin",
+      email: "ada@example.com",
+    },
     denial_reason_code: null,
     requested_at: "2026-11-25T10:00:00Z",
     request_expires_at: null,
@@ -1792,7 +2119,13 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     review_state: "review_pending",
     time_left_seconds: 0,
   },
-  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  reviewers: [
+    {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
+  ],
   can_review: true,
   review: null,
   reviewer_changes: [],
@@ -1802,23 +2135,23 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
       {
         id: 90211,
         at: "2026-11-25T10:12:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
-        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        route: "/api/v2/console/gateway/providers/{configID}",
         status: 200,
         entity_type: "provider",
-        entity_id: 7,
+        entity_id: "00000000-0000-4000-8000-010000000007",
         entity_name: "primary",
         flagged: true,
       },
       {
         id: 90207,
         at: "2026-11-25T10:08:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "platform.setting.update",
         method: "PUT",
-        route: "/api/v2/admin/plugin_config_values/administration/{plugin}",
+        route: "/api/v2/console/plugin_config_values/console/{plugin}",
         status: 200,
         entity_type: null,
         entity_id: null,
@@ -1832,8 +2165,16 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     {
       id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
       kind: "role",
-      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
-      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000015",
+        name: "Pat Partner",
+        email: "pat@example.com",
+      },
+      granted_by: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       role: "admin",
       project_id: null,
       project_role: null,
@@ -1854,8 +2195,16 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     reason: "The model provider is down and the routing must be changed now.",
     ticket: "INC-4711",
     duration_minutes: 60,
-    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    person: {
+      id: "00000000-0000-4000-8000-001000000012",
+      name: "Rui Responder",
+      email: "rui@example.com",
+    },
+    approver: {
+      id: "00000000-0000-4000-8000-001000000011",
+      name: "Ada Admin",
+      email: "ada@example.com",
+    },
     denial_reason_code: null,
     requested_at: "2026-11-25T10:00:00Z",
     request_expires_at: null,
@@ -1867,13 +2216,23 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     review_state: "reviewed",
     time_left_seconds: 0,
   },
-  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  reviewers: [
+    {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
+  ],
   can_review: false,
   review: {
     outcome: "justified",
     note: "The routing change matches the incident ticket.",
     replacement_issued: null,
-    reviewer: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+    reviewer: {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
     reviewed_at: "2026-11-25T12:00:00Z",
   },
   reviewer_changes: [],
@@ -1883,14 +2242,26 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     {
       id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
       kind: "role",
-      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
-      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000015",
+        name: "Pat Partner",
+        email: "pat@example.com",
+      },
+      granted_by: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       role: "admin",
       project_id: null,
       project_role: null,
       granted_at: "2026-11-25T10:20:00Z",
       confirmed_at: "2026-11-25T12:00:00Z",
-      confirmed_by: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+      confirmed_by: {
+        id: "00000000-0000-4000-8000-001000000014",
+        name: "Sam Auditor",
+        email: "sam@example.com",
+      },
     },
   ],
 });
@@ -1909,17 +2280,21 @@ export const getListElevationRevertsResponseMock = (): ElevationRevertList => ({
     {
       id: "5f0c2a7e-2f7b-4a8e-9a1d-6d3e2b9c1f00",
       elevation_id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
-      holder: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      holder: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       change: {
         id: 90211,
         at: "2026-11-25T10:12:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
-        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        route: "/api/v2/console/gateway/providers/{configID}",
         status: 200,
         entity_type: "provider",
-        entity_id: 7,
+        entity_id: "00000000-0000-4000-8000-010000000007",
         entity_name: "primary",
         flagged: true,
       },
@@ -2000,7 +2375,7 @@ export const getListUserModeRolesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    user_id: faker.number.int(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     user_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2027,7 +2402,7 @@ export const getInviteUserGloballyResponseMock = (
   overrideResponse: Partial<Extract<GlobalUserInviteResult, object>> = {},
 ): GlobalUserInviteResult => ({
   ok: faker.datatype.boolean(),
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   created: faker.datatype.boolean(),
@@ -2049,9 +2424,9 @@ export const getBulkInviteMembersResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    user_id: faker.number.int(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     project_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     status: faker.helpers.arrayElement(["ok", "error"] as const),
     outcome: faker.helpers.arrayElement([
@@ -2107,7 +2482,7 @@ export const getListBackgroundJobsResponseMock = (
       undefined,
     ]),
     project_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     user: faker.helpers.arrayElement([
@@ -2134,17 +2509,17 @@ export const getListAdminAgentRegistryResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        project_id: 12,
-        application_id: 31,
+        project_id: "850fe5f8-922f-41ae-9a89-10ad6999b6ab",
+        application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         application_name: "Refund assistant",
-        business_owner_id: 4,
-        technical_owner_id: 7,
+        business_owner_id: "00000000-0000-4000-8000-001000000004",
+        technical_owner_id: "00000000-0000-4000-8000-001000000007",
         risk_tier: "high",
         intended_use: "Answers refund policy questions for support staff.",
         out_of_scope_use: "Decides refunds.",
         data_classes: ["customer_pii"],
         certification_state: "certified",
-        certified_release_id: 9,
+        certified_release_id: "00000000-0000-4000-8000-006000000009",
         certified_at: "2026-10-29T09:00:00Z",
         recertify_by: "2027-04-27T09:00:00Z",
         state_reason: "",
@@ -2172,7 +2547,7 @@ export const getGetDelegationReviewResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     project_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     pending: faker.number.int(),
     legacy: faker.number.int(),
@@ -2181,7 +2556,7 @@ export const getGetDelegationReviewResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      application_id: faker.number.int(),
+      application_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       pending: faker.number.int(),
       stale: faker.number.int(),
@@ -2241,7 +2616,7 @@ export const getListMicrosoftAppsResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
     managed_by: faker.helpers.arrayElement([
@@ -2342,7 +2717,7 @@ export const getCreateMicrosoftAppResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   managed_by: faker.helpers.arrayElement([
@@ -2422,7 +2797,7 @@ export const getUpdateMicrosoftAppResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   managed_by: faker.helpers.arrayElement([
@@ -2495,7 +2870,7 @@ export const getDisableMicrosoftAppResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   managed_by: faker.helpers.arrayElement([
@@ -2568,7 +2943,7 @@ export const getEnableMicrosoftAppResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   managed_by: faker.helpers.arrayElement([
@@ -2637,14 +3012,14 @@ export const getExportEntitlementsResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        user_id: faker.number.int(),
+        user_id: faker.string.uuid(),
         user_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         user_active: faker.datatype.boolean(),
         scope_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
         scope_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
         scope_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+        project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
         scope_active: faker.datatype.boolean(),
         role: faker.string.alpha({ length: { min: 10, max: 20 } }),
         capability: faker.helpers.arrayElement([
@@ -2672,28 +3047,28 @@ export const getExportAccessReviewResponseMock = ():
       counts: { role_holders: 1, role_history: 1, tokens: 1, elevations: 1 },
       role_holders: [
         {
-          user_id: 14,
+          user_id: "00000000-0000-4000-8000-001000000014",
           user_name: "Sam Auditor",
           user_email: "sam@example.com",
           user_active: true,
           role_name: "security_auditor",
           since: "2026-01-10T09:00:00Z",
-          granted_by_user_id: 11,
+          granted_by_user_id: "00000000-0000-4000-8000-001000000011",
           granted_by_email: "ada@example.com",
           source: "console",
         },
       ],
       role_history: [
         {
-          id: 501,
+          id: "00000000-0000-4000-8000-010000000501",
           occurred_at: "2026-01-10T09:00:00Z",
-          user_id: 14,
+          user_id: "00000000-0000-4000-8000-001000000014",
           user_name: "Sam Auditor",
           user_email: "sam@example.com",
           role_name: "security_auditor",
           role_mode: "administration",
           action: "granted",
-          actor_user_id: 11,
+          actor_user_id: "00000000-0000-4000-8000-001000000011",
           actor_email: "ada@example.com",
           source: "console",
           source_ref: null,
@@ -2701,9 +3076,9 @@ export const getExportAccessReviewResponseMock = ():
       ],
       tokens: [
         {
-          id: 42,
+          id: "00000000-0000-4000-8000-010000000042",
           name: "usage-report",
-          owner_id: 14,
+          owner_id: "00000000-0000-4000-8000-001000000014",
           owner_name: "Sam Auditor",
           owner_email: "sam@example.com",
           owner_suspended: false,
@@ -2715,10 +3090,10 @@ export const getExportAccessReviewResponseMock = ():
       elevations: [
         {
           id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
-          user_id: 11,
+          user_id: "00000000-0000-4000-8000-001000000011",
           user_email: "ada@example.com",
-          requester_user_id: 11,
-          approver_user_id: 12,
+          requester_user_id: "00000000-0000-4000-8000-001000000011",
+          approver_user_id: "00000000-0000-4000-8000-001000000012",
           approver_email: "lee@example.com",
           path: "approved",
           level: "admin",
@@ -2734,7 +3109,7 @@ export const getExportAccessReviewResponseMock = ():
           end_reason: "holder",
           review_state: "reviewed",
           review_outcome: "justified",
-          reviewed_by_user_id: 14,
+          reviewed_by_user_id: "00000000-0000-4000-8000-001000000014",
           reviewed_by_email: "sam@example.com",
           reviewed_at: "2026-01-16T09:00:00Z",
           acknowledged: false,
@@ -2756,11 +3131,11 @@ export const getListCredentialInventoryResponseMock = (
     credential_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     owner_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     project_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2804,8 +3179,8 @@ export const getListCredentialInventoryResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      project_id: faker.number.int(),
-      application_id: faker.number.int(),
+      project_id: faker.string.uuid(),
+      application_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     })),
     stale: faker.datatype.boolean(),
@@ -2822,11 +3197,11 @@ export const getRevokeInventoryCredentialResponseMock = (
   kind: faker.helpers.arrayElement(Object.values(CredentialKind)),
   credential_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   project_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   owner_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   revoked_at: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -2844,14 +3219,14 @@ export const getListAdminPermissionTrimmingResponseMock = (
   ).map(() => ({
     kind: faker.helpers.arrayElement(Object.values(PermissionTrimmingItemKind)),
     key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.number.int(),
-    application_id: faker.number.int(),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     application_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
     version_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     version_name: faker.helpers.arrayElement([
@@ -2859,7 +3234,7 @@ export const getListAdminPermissionTrimmingResponseMock = (
       undefined,
     ]),
     toolkit_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     toolkit_name: faker.helpers.arrayElement([
@@ -2959,13 +3334,13 @@ export const getListExecutionSuspensionsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
-    project_id: 7,
-    application_id: 31,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -2983,13 +3358,13 @@ export const getListExecutionSuspensionsResponseMock = (
 
 export const getCreateExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
-    project_id: 7,
-    application_id: 31,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -3007,13 +3382,13 @@ export const getResumeExecutionSuspensionResponseMock =
   (): ExecutionSuspension =>
     faker.helpers.arrayElement([
       {
-        id: 12,
+        id: "00000000-0000-4000-8000-010000000012",
         scope: "agent",
-        project_id: 7,
-        application_id: 31,
+        project_id: "254d24d7-d582-43db-8eba-218657890e39",
+        application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         toolkit_type: null,
         reason: "The agent sends repeated messages to customers",
-        actor_id: 4,
+        actor_id: "00000000-0000-4000-8000-001000000004",
         source: "manual",
         resume_requires: "any_admin",
         created_at: "2026-10-28T09:15:02Z",
@@ -3027,13 +3402,13 @@ export const getResumeExecutionSuspensionResponseMock =
         resume_approved_at: null,
       },
       {
-        id: 12,
+        id: "00000000-0000-4000-8000-010000000012",
         scope: "agent",
-        project_id: 7,
-        application_id: 31,
+        project_id: "254d24d7-d582-43db-8eba-218657890e39",
+        application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         toolkit_type: null,
         reason: "The agent sends repeated messages to customers",
-        actor_id: 4,
+        actor_id: "00000000-0000-4000-8000-001000000004",
         source: "manual",
         resume_requires: "any_admin",
         created_at: "2026-10-28T09:15:02Z",
@@ -3052,7 +3427,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
   signals: [
     {
       signal_id: "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
-      project_id: 7,
+      project_id: "254d24d7-d582-43db-8eba-218657890e39",
       time: "2026-12-07T09:41:12.204518Z",
       recorded_at: "2026-12-07T09:41:12.310204Z",
       type: "prompt.injection",
@@ -3066,7 +3441,11 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
         id: "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
         role: "affected",
       },
-      target: { type: "application", id: "31", release_id: "12" },
+      target: {
+        type: "application",
+        id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
+        release_id: "00000000-0000-4000-8000-006000000012",
+      },
       count: 1,
       floor: false,
       derived: false,
@@ -3079,7 +3458,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
     },
     {
       signal_id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
-      project_id: 0,
+      project_id: null,
       time: "2026-12-07T08:02:44.118300Z",
       recorded_at: "2026-12-07T08:02:44.120911Z",
       type: "platform.control_disabled",
@@ -3106,7 +3485,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
 
 export const getGetSecuritySignalResponseMock = (): SecuritySignalDetail => ({
   signal_id: "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
-  project_id: 7,
+  project_id: "254d24d7-d582-43db-8eba-218657890e39",
   time: "2026-12-07T09:45:00.000000Z",
   recorded_at: "2026-12-07T09:45:00.081342Z",
   type: "derived.prompt_attack_burst",
@@ -3155,7 +3534,7 @@ export const getReviewSecuritySignalResponseMock =
     reason_code: "confirmed_abuse",
     note: "Repeated attempts to read files outside the project.",
     action: "suspend_agent",
-    suspension_id: 118,
+    suspension_id: "00000000-0000-4000-8000-010000000118",
     response_id: null,
     created_at: "2026-12-09T10:12:41.512304Z",
   });
@@ -3166,7 +3545,7 @@ export const getActOnSecuritySignalResponseMock = (): SecuritySignalReview => ({
   reason_code: "confirmed_abuse",
   note: "Repeated attempts to read files outside the project.",
   action: "suspend_agent",
-  suspension_id: 118,
+  suspension_id: "00000000-0000-4000-8000-010000000118",
   response_id: null,
   created_at: "2026-12-09T10:12:41.512304Z",
 });
@@ -3175,7 +3554,7 @@ export const getListSecuritySignalResponsesResponseMock =
   (): SecuritySignalResponseList => ({
     responses: [
       {
-        id: 41,
+        id: "00000000-0000-4000-8000-010000000041",
         kind: "throttle_user",
         state: "active",
         cause: "rule",
@@ -3194,7 +3573,7 @@ export const getListSecuritySignalResponsesResponseMock =
 
 export const getEndSecuritySignalResponseResponseMock =
   (): SecuritySignalResponse => ({
-    id: 41,
+    id: "00000000-0000-4000-8000-010000000041",
     kind: "throttle_user",
     state: "active",
     cause: "rule",
@@ -3229,10 +3608,12 @@ export const getGetSecuritySignalAggregatesResponseMock =
       },
     ],
     top_projects: [
-      { project_id: 7, count: 5 },
-      { project_id: 0, count: 1 },
+      { project_id: "254d24d7-d582-43db-8eba-218657890e39", count: 5 },
+      { project_id: null, count: 1 },
     ],
-    top_agents: [{ agent_id: 31, count: 4 }],
+    top_agents: [
+      { agent_id: "66c32f2a-cf41-4b52-9e60-419965a1015e", count: 4 },
+    ],
     top_sources: [
       { source: "elitea-llm-gateway", count: 4 },
       { source: "server", count: 2 },
@@ -3360,7 +3741,7 @@ export const getResolveSecuritySignalReferenceResponseMock =
     resolved_to: "window_summary",
     signal: {
       signal_id: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
-      project_id: 7,
+      project_id: "254d24d7-d582-43db-8eba-218657890e39",
       time: "2026-12-07T09:41:12.204518Z",
       recorded_at: "2026-12-07T09:42:10.118020Z",
       type: "prompt.injection",
@@ -3374,7 +3755,11 @@ export const getResolveSecuritySignalReferenceResponseMock =
         id: "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
         role: "affected",
       },
-      target: { type: "application", id: "31", release_id: "12" },
+      target: {
+        type: "application",
+        id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
+        release_id: "00000000-0000-4000-8000-006000000012",
+      },
       count: 49,
       floor: false,
       derived: false,
@@ -3399,7 +3784,7 @@ export const getResolveSecuritySignalReferenceResponseMock =
       contributing_signal_ids: [],
     },
     window: {
-      project_id: 7,
+      project_id: "254d24d7-d582-43db-8eba-218657890e39",
       type: "prompt.injection",
       window_start: "2026-12-07T09:41:00Z",
       window_end: "2026-12-07T09:42:00Z",
@@ -3433,7 +3818,7 @@ export const getReidentifySecuritySignalSubjectResponseMock =
     role: "actor",
     outcome: "resolved",
     person: {
-      user_id: 42,
+      user_id: "00000000-0000-4000-8000-001000000042",
       display_name: "Ada Lovelace",
       email: "ada@example.com",
     },
@@ -3500,8 +3885,8 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       secrets_set: ["hmac_keys"],
       delivery: "active",
       version: 1,
-      created_by: 1,
-      updated_by: 1,
+      created_by: "00000000-0000-4000-8000-001000000001",
+      updated_by: "00000000-0000-4000-8000-001000000001",
       created_at: "2026-12-11T09:00:00Z",
       updated_at: "2026-12-11T09:00:00Z",
       health: "ok",
@@ -3551,8 +3936,8 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3602,8 +3987,8 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3653,8 +4038,8 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3879,7 +4264,7 @@ export const getListSecuritySignalRoutesResponseMock =
   (): SecuritySignalRouteList => ({
     routes: [
       {
-        id: 1,
+        id: "00000000-0000-4000-8000-010000000001",
         name: "Default security route",
         enabled: true,
         is_default: true,
@@ -3887,6 +4272,7 @@ export const getListSecuritySignalRoutesResponseMock =
         min_confidence: "medium",
         categories: [],
         project_ids: [],
+        include_platform: false,
         include_floor_types: true,
         include_derived: true,
         recipients: {
@@ -3908,7 +4294,7 @@ export const getListSecuritySignalRoutesResponseMock =
 
 export const getCreateSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -3916,6 +4302,7 @@ export const getCreateSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {
@@ -3934,7 +4321,7 @@ export const getCreateSecuritySignalRouteResponseMock =
 
 export const getGetSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -3942,6 +4329,7 @@ export const getGetSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {
@@ -3960,7 +4348,7 @@ export const getGetSecuritySignalRouteResponseMock =
 
 export const getUpdateSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -3968,6 +4356,7 @@ export const getUpdateSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {
@@ -3991,8 +4380,8 @@ export const getListAdminConnectorRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    project_id: faker.number.int(),
+    id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
     toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4000,7 +4389,7 @@ export const getListAdminConnectorRequestsResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     tools: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
@@ -4028,8 +4417,8 @@ export const getListAdminConnectorRequestsResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4038,9 +4427,9 @@ export const getListAdminConnectorRequestsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4061,8 +4450,8 @@ export const getListAdminConnectorRequestsResponseMock = (
 export const getGetAdminConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4070,7 +4459,7 @@ export const getGetAdminConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -4098,8 +4487,8 @@ export const getGetAdminConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -4108,9 +4497,9 @@ export const getGetAdminConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -4128,8 +4517,8 @@ export const getApproveConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorApprovalOutcome, object>> = {},
 ): ConnectorApprovalOutcome => ({
   request: {
-    id: faker.number.int(),
-    project_id: faker.number.int(),
+    id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
     toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4137,7 +4526,7 @@ export const getApproveConnectorRequestResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     tools: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
@@ -4165,8 +4554,8 @@ export const getApproveConnectorRequestResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4175,9 +4564,9 @@ export const getApproveConnectorRequestResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4192,7 +4581,7 @@ export const getApproveConnectorRequestResponseMock = (
   granted_projects: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   egress_hosts: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -4203,8 +4592,8 @@ export const getApproveConnectorRequestResponseMock = (
 export const getRejectConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4212,7 +4601,7 @@ export const getRejectConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -4240,8 +4629,8 @@ export const getRejectConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -4250,9 +4639,9 @@ export const getRejectConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -4281,7 +4670,7 @@ export const getGetConnectorInventoryResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
   })),
   ...overrideResponse,
 });
@@ -4295,8 +4684,8 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    project_id: faker.number.int(),
+    id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
     toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4304,7 +4693,7 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     tools: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
@@ -4332,8 +4721,8 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4342,9 +4731,9 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4487,14 +4876,14 @@ export const getListRetentionPoliciesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     data_class: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     min_age_days: faker.number.int(),
     max_age_days: faker.helpers.arrayElement([faker.number.int(), null]),
     allow_project_override: faker.datatype.boolean(),
     overrides_supported: faker.datatype.boolean(),
     floor_days: faker.number.int(),
     enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   })),
   ...overrideResponse,
@@ -4504,14 +4893,14 @@ export const getSetPlatformRetentionPolicyResponseMock = (
   overrideResponse: Partial<Extract<RetentionPolicy, object>> = {},
 ): RetentionPolicy => ({
   data_class: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   min_age_days: faker.number.int(),
   max_age_days: faker.helpers.arrayElement([faker.number.int(), null]),
   allow_project_override: faker.datatype.boolean(),
   overrides_supported: faker.datatype.boolean(),
   floor_days: faker.number.int(),
   enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   ...overrideResponse,
 });
@@ -4520,14 +4909,14 @@ export const getSetProjectRetentionOverrideResponseMock = (
   overrideResponse: Partial<Extract<RetentionPolicy, object>> = {},
 ): RetentionPolicy => ({
   data_class: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   min_age_days: faker.number.int(),
   max_age_days: faker.helpers.arrayElement([faker.number.int(), null]),
   allow_project_override: faker.datatype.boolean(),
   overrides_supported: faker.datatype.boolean(),
   floor_days: faker.number.int(),
   enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   ...overrideResponse,
 });
@@ -4538,13 +4927,13 @@ export const getListWorkerEgressHostsResponseMock = (
   days: faker.number.int(),
   since: faker.date.past().toISOString().slice(0, 19) + "Z",
   source: faker.helpers.arrayElement(["worker", "proxy", "all"] as const),
-  project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   reached: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    project_id: faker.number.int(),
-    agent_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.string.uuid(),
+    agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     host: faker.string.alpha({ length: { min: 10, max: 20 } }),
     port: faker.number.int(),
     connections: faker.number.int(),
@@ -4555,8 +4944,8 @@ export const getListWorkerEgressHostsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    project_id: faker.number.int(),
-    agent_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.string.uuid(),
+    agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     host: faker.string.alpha({ length: { min: 10, max: 20 } }),
     port: faker.number.int(),
     reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4576,16 +4965,16 @@ export const getListLegalHoldsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.helpers.arrayElement([faker.number.int(), null]),
-    agent_id: faker.helpers.arrayElement([faker.number.int(), null]),
-    user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
     active: faker.datatype.boolean(),
-    created_by: faker.number.int(),
+    created_by: faker.string.uuid(),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-    released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     released_at: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + "Z",
       null,
@@ -4601,16 +4990,16 @@ export const getListLegalHoldsResponseMock = (
 export const getCreateLegalHoldResponseMock = (
   overrideResponse: Partial<Extract<LegalHold, object>> = {},
 ): LegalHold => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  agent_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   active: faker.datatype.boolean(),
-  created_by: faker.number.int(),
+  created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   released_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
@@ -4625,16 +5014,16 @@ export const getCreateLegalHoldResponseMock = (
 export const getReleaseLegalHoldResponseMock = (
   overrideResponse: Partial<Extract<LegalHold, object>> = {},
 ): LegalHold => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  agent_id: faker.helpers.arrayElement([faker.number.int(), null]),
-  user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   active: faker.datatype.boolean(),
-  created_by: faker.number.int(),
+  created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   released_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
@@ -4656,9 +5045,9 @@ export const getListAgentIdentityBindingsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    tenant_project_id: faker.number.int(),
-    application_id: faker.number.int(),
-    application_version_id: faker.number.int(),
+    tenant_project_id: faker.string.uuid(),
+    application_id: faker.string.uuid(),
+    application_version_id: faker.string.uuid(),
     definition_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
     computed_definition_digest: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4688,9 +5077,9 @@ export const getCreateAgentIdentityBindingResponseMock = (
   overrideResponse: Partial<Extract<AgentIdentityBinding, object>> = {},
 ): AgentIdentityBinding => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
-  application_version_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
+  application_version_id: faker.string.uuid(),
   definition_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   computed_definition_digest: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4719,9 +5108,9 @@ export const getApproveAgentIdentityBindingResponseMock = (
   overrideResponse: Partial<Extract<AgentIdentityBinding, object>> = {},
 ): AgentIdentityBinding => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
-  application_version_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
+  application_version_id: faker.string.uuid(),
   definition_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   computed_definition_digest: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4750,9 +5139,9 @@ export const getSuspendAgentIdentityBindingResponseMock = (
   overrideResponse: Partial<Extract<AgentIdentityBinding, object>> = {},
 ): AgentIdentityBinding => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
-  application_version_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
+  application_version_id: faker.string.uuid(),
   definition_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   computed_definition_digest: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4781,9 +5170,9 @@ export const getRevokeAgentIdentityBindingResponseMock = (
   overrideResponse: Partial<Extract<AgentIdentityBinding, object>> = {},
 ): AgentIdentityBinding => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
-  application_version_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
+  application_version_id: faker.string.uuid(),
   definition_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   computed_definition_digest: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4811,9 +5200,9 @@ export const getRevokeAgentIdentityBindingResponseMock = (
 export const getRepinAgentIdentityBindingResponseMock =
   (): AgentIdentityBinding => ({
     id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11",
-    tenant_project_id: 7,
-    application_id: 3,
-    application_version_id: 4,
+    tenant_project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    application_id: "80efd01d-0cf8-4615-ac6c-48a246c59c2a",
+    application_version_id: "61dfdfaa-c526-47e1-a0a9-5f7cab7de1ca",
     definition_digest:
       "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a1c3e5b7d9f0a2c4e6b8d0f",
     computed_definition_digest:
@@ -4824,7 +5213,7 @@ export const getRepinAgentIdentityBindingResponseMock =
     state: "proposed",
     revocation_epoch: 3,
     policy_revision_id: "rev-2026-10",
-    proposed_by: "200",
+    proposed_by: "user:00000000-0000-4000-8000-001000000200",
     approved_by: null,
     created_at: "2026-10-26T12:00:00Z",
     updated_at: "2026-10-28T09:30:00Z",
@@ -5210,9 +5599,9 @@ export const getListCredentialGovernanceWouldDenyResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    project_id: faker.number.int(),
-    application_version_id: faker.number.int(),
-    toolkit_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    project_id: faker.string.uuid(),
+    application_version_id: faker.string.uuid(),
+    toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     reasons: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
@@ -5241,6 +5630,14 @@ export const getGetAgentDefinitionDigestResponseMock = (
   ...overrideResponse,
 });
 
+export const getListGovernanceChoicesResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
+
 export const getListMandatesResponseMock = (
   overrideResponse: Partial<Extract<MandateListResponse, object>> = {},
 ): MandateListResponse => ({
@@ -5249,10 +5646,10 @@ export const getListMandatesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    tenant_project_id: faker.number.int(),
+    tenant_project_id: faker.string.uuid(),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     agent_binding_id: faker.string.uuid(),
-    subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     delegation_id: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -5285,10 +5682,10 @@ export const getCreateMandateResponseMock = (
   overrideResponse: Partial<Extract<Mandate, object>> = {},
 ): Mandate => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5320,10 +5717,10 @@ export const getApproveMandateResponseMock = (
   overrideResponse: Partial<Extract<Mandate, object>> = {},
 ): Mandate => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5355,10 +5752,10 @@ export const getSuspendMandateResponseMock = (
   overrideResponse: Partial<Extract<Mandate, object>> = {},
 ): Mandate => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5390,10 +5787,10 @@ export const getRevokeMandateResponseMock = (
   overrideResponse: Partial<Extract<Mandate, object>> = {},
 ): Mandate => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5424,37 +5821,22 @@ export const getRevokeMandateResponseMock = (
 export const getAttachPipelineScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_schedule",
-    project_id: 7,
-    resource_id: "3",
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    resource_id: "00000000-0000-4000-8000-010000000003",
     mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
   });
 
 export const getDetachPipelineScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_schedule",
-    project_id: 7,
-    resource_id: "3",
-  });
-
-export const getAttachPipelineTriggerMandateResponseMock =
-  (): MandateAttachment => ({
-    origin: "pipeline_trigger",
-    project_id: 7,
-    resource_id: "5",
-    mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
-  });
-
-export const getDetachPipelineTriggerMandateResponseMock =
-  (): MandateAttachment => ({
-    origin: "pipeline_trigger",
-    project_id: 7,
-    resource_id: "5",
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
+    resource_id: "00000000-0000-4000-8000-010000000003",
   });
 
 export const getAttachIndexScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "index_schedule",
-    project_id: 7,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
     resource_id: "12:docs",
     mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
   });
@@ -5462,7 +5844,7 @@ export const getAttachIndexScheduleMandateResponseMock =
 export const getDetachIndexScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "index_schedule",
-    project_id: 7,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
     resource_id: "12:docs",
   });
 
@@ -5476,7 +5858,7 @@ export const getListCredentialReferencesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    tenant_project_id: faker.number.int(),
+    tenant_project_id: faker.string.uuid(),
     class: faker.string.alpha({ length: { min: 10, max: 20 } }),
     backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
     locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5519,18 +5901,19 @@ export const getListCredentialReferencesResponseMock = (
 export const getCreateCredentialReferenceResponseMock =
   (): CredentialReference => ({
     id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f21",
-    tenant_project_id: 7,
+    tenant_project_id: "254d24d7-d582-43db-8eba-218657890e39",
     class: "static_secret",
     backend: "vault",
-    locator: "elitea/projects/7/credentials/jira-prod",
+    locator:
+      "elitea/projects/254d24d7-d582-43db-8eba-218657890e39/credentials/jira-prod",
     provider_type: "jira",
     target_binding_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22",
     target_identity: "https://acme.atlassian.net",
     generation: 3,
     state: "staged",
-    staged_by: "100",
+    staged_by: "user:00000000-0000-4000-8000-001000000100",
     activated_by: null,
-    last_transition_by: "100",
+    last_transition_by: "user:00000000-0000-4000-8000-001000000100",
     migrated_from: null,
     created_at: "2026-10-28T12:00:00Z",
     updated_at: "2026-10-28T12:00:00Z",
@@ -5540,7 +5923,7 @@ export const getGetCredentialReferenceResponseMock = (
   overrideResponse: Partial<Extract<CredentialReference, object>> = {},
 ): CredentialReference => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   class: faker.string.alpha({ length: { min: 10, max: 20 } }),
   backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
   locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5583,7 +5966,7 @@ export const getActivateCredentialReferenceResponseMock = (
   overrideResponse: Partial<Extract<CredentialReference, object>> = {},
 ): CredentialReference => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   class: faker.string.alpha({ length: { min: 10, max: 20 } }),
   backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
   locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5626,7 +6009,7 @@ export const getRotateCredentialReferenceResponseMock = (
   overrideResponse: Partial<Extract<CredentialReference, object>> = {},
 ): CredentialReference => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   class: faker.string.alpha({ length: { min: 10, max: 20 } }),
   backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
   locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5669,7 +6052,7 @@ export const getCancelCredentialReferenceRotationResponseMock = (
   overrideResponse: Partial<Extract<CredentialReference, object>> = {},
 ): CredentialReference => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   class: faker.string.alpha({ length: { min: 10, max: 20 } }),
   backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
   locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5712,7 +6095,7 @@ export const getRetireCredentialReferenceResponseMock = (
   overrideResponse: Partial<Extract<CredentialReference, object>> = {},
 ): CredentialReference => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   class: faker.string.alpha({ length: { min: 10, max: 20 } }),
   backend: faker.string.alpha({ length: { min: 10, max: 20 } }),
   locator: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5756,8 +6139,8 @@ export const getAttachCredentialReferenceResponseMock = (
     Extract<CredentialReferenceAttachment, object>
   > = {},
 ): CredentialReferenceAttachment => ({
-  project_id: faker.number.int(),
-  toolkit_id: faker.number.int(),
+  project_id: faker.string.uuid(),
+  toolkit_id: faker.string.uuid(),
   field: faker.string.alpha({ length: { min: 10, max: 20 } }),
   credential_reference_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5772,8 +6155,8 @@ export const getDetachCredentialReferenceResponseMock = (
     Extract<CredentialReferenceAttachment, object>
   > = {},
 ): CredentialReferenceAttachment => ({
-  project_id: faker.number.int(),
-  toolkit_id: faker.number.int(),
+  project_id: faker.string.uuid(),
+  toolkit_id: faker.string.uuid(),
   field: faker.string.alpha({ length: { min: 10, max: 20 } }),
   credential_reference_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5787,8 +6170,8 @@ export const getPinAgentToolkitResponseMock = (
   overrideResponse: Partial<Extract<AgentToolkitPin, object>> = {},
 ): AgentToolkitPin => ({
   agent_binding_id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  toolkit_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  toolkit_id: faker.string.uuid(),
   toolkit_digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
@@ -5803,8 +6186,8 @@ export const getListExternalAgentIdentitiesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    tenant_project_id: faker.number.int(),
-    application_id: faker.number.int(),
+    tenant_project_id: faker.string.uuid(),
+    application_id: faker.string.uuid(),
     mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
     provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
     provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5836,8 +6219,8 @@ export const getCreateExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5874,8 +6257,8 @@ export const getListExternalAgentIdentityDriftFindingsResponseMock =
         provider_tenant: "72f988bf-86f1-41af-91ab-2d7cd011db47",
         external_id: "3f1c9a52-6b8e-4d2a-9c71-5e0b8f4a2d16",
         external_agent_identity_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0e01",
-        tenant_project_id: 7,
-        application_id: 11,
+        tenant_project_id: "254d24d7-d582-43db-8eba-218657890e39",
+        application_id: "6765ee8d-bad0-4296-84f8-584c1807780c",
         revocation_epoch: 4,
         detected_at: "2026-10-27T09:00:00Z",
         last_seen_at: "2026-10-27T09:10:00Z",
@@ -5909,8 +6292,8 @@ export const getProvisionExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5941,8 +6324,8 @@ export const getActivateExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5973,8 +6356,8 @@ export const getSuspendExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6005,8 +6388,8 @@ export const getResumeExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6037,8 +6420,8 @@ export const getRetireExternalAgentIdentityResponseMock = (
   overrideResponse: Partial<Extract<ExternalAgentIdentity, object>> = {},
 ): ExternalAgentIdentity => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
-  application_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
+  application_id: faker.string.uuid(),
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
   provider_tenant: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6647,7 +7030,7 @@ export const getRoleListResponseMock = (): Role[] =>
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }));
 
@@ -6659,10 +7042,10 @@ export const getModerationStatusResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    user_id: faker.number.int(),
+    id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6678,7 +7061,7 @@ export const getModerationStatusResponseMock = (
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     created_project_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
   })),
@@ -6688,10 +7071,10 @@ export const getModerationStatusResponseMock = (
 export const getCreateModerationRequestResponseMock = (
   overrideResponse: Partial<Extract<ModerationRequestRow, object>> = {},
 ): ModerationRequestRow => ({
-  id: faker.number.int(),
-  user_id: faker.number.int(),
+  id: faker.string.uuid(),
+  user_id: faker.string.uuid(),
   user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6707,7 +7090,7 @@ export const getCreateModerationRequestResponseMock = (
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   created_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,
@@ -6716,10 +7099,10 @@ export const getCreateModerationRequestResponseMock = (
 export const getCreateProjectRequestResponseMock = (
   overrideResponse: Partial<Extract<ModerationRequestRow, object>> = {},
 ): ModerationRequestRow => ({
-  id: faker.number.int(),
-  user_id: faker.number.int(),
+  id: faker.string.uuid(),
+  user_id: faker.string.uuid(),
   user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6735,7 +7118,7 @@ export const getCreateProjectRequestResponseMock = (
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   created_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,
@@ -6749,10 +7132,10 @@ export const getListMyProjectRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    user_id: faker.number.int(),
+    id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6768,7 +7151,7 @@ export const getListMyProjectRequestsResponseMock = (
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     created_project_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
   })),
@@ -6825,7 +7208,7 @@ export const getGetPlatformSettingsResponseMock = (
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     undefined,
   ]),
   is_skill_publish_blocked: faker.helpers.arrayElement([
@@ -6836,7 +7219,7 @@ export const getGetPlatformSettingsResponseMock = (
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     undefined,
   ]),
   blocked_toolkits: faker.helpers.arrayElement([
@@ -6868,15 +7251,15 @@ export const getListAdminPublishedAgentsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    public_agent_id: faker.number.int(),
+    public_agent_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    author_project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    author_project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     published_versions: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      version_id: faker.number.int(),
+      version_id: faker.string.uuid(),
       version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       published_at: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6913,7 +7296,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 48213,
       timestamp: "2026-12-04T09:04:12.418Z",
-      user_id: 12,
+      user_id: "00000000-0000-4000-8000-001000000012",
       user_email: "ana.lopez@example.com",
       project_id: null,
       event_type: "session",
@@ -6924,6 +7307,8 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       duration_ms: 0,
       is_error: false,
       entity_name: "provider=oidc idp=corporate_sso",
+      entity_type: "browser_session",
+      entity_id: "00000000-0000-4000-8000-010000005120",
       tool_name: null,
       model_name: null,
       trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
@@ -6939,17 +7324,19 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 48207,
       timestamp: "2026-12-04T09:02:55.031Z",
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
-      project_id: 42,
+      project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
       event_type: "legal_hold",
       action: "legal_hold.create",
       http_method: "POST",
-      http_route: "/api/v2/admin/legal_holds",
+      http_route: "/api/v2/console/legal_holds",
       status_code: 201,
       duration_ms: 18.4,
       is_error: false,
-      entity_name: "project 42",
+      entity_name: "project a5d409dc-e3ff-4e37-a40d-b39455c0483f",
+      entity_type: "legal_hold",
+      entity_id: "00000000-0000-4000-8000-010000000017",
       tool_name: null,
       model_name: null,
       trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -6965,7 +7352,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 1204,
       timestamp: "2026-11-28T16:20:03.000Z",
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: null,
       event_type: "session",
@@ -6976,6 +7363,8 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       duration_ms: 5412000,
       is_error: false,
       entity_name: "provider=saml idp=partner_saml",
+      entity_type: "browser_session",
+      entity_id: "00000000-0000-4000-8000-010000001177",
       tool_name: null,
       model_name: null,
       trace_id: null,
@@ -6991,17 +7380,19 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 980,
       timestamp: "2026-11-20T11:00:41.772Z",
-      user_id: 31,
+      user_id: "00000000-0000-4000-8000-001000000031",
       user_email: null,
       project_id: null,
       event_type: "legal_hold",
       action: "legal_hold.release",
       http_method: "POST",
-      http_route: "/api/v2/admin/legal_holds/{id}/release",
+      http_route: "/api/v2/console/legal_holds/{id}/release",
       status_code: 404,
       duration_ms: 4.2,
       is_error: true,
       entity_name: null,
+      entity_type: "legal_hold",
+      entity_id: "00000000-0000-4000-8000-010000000021",
       tool_name: null,
       model_name: null,
       trace_id: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
@@ -7029,7 +7420,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 12,
+      user_id: "00000000-0000-4000-8000-001000000012",
       user_email: "ana.lopez@example.com",
       project_id: null,
       event_types: ["session"],
@@ -7045,9 +7436,9 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
-      project_id: 42,
+      project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
       event_types: ["legal_hold"],
       root_action: "legal_hold.create",
       root_event_type: "legal_hold",
@@ -7061,7 +7452,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: null,
       event_types: ["session"],
@@ -7077,7 +7468,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 1,
       has_error: true,
-      user_id: 31,
+      user_id: "00000000-0000-4000-8000-001000000031",
       user_email: null,
       project_id: null,
       event_types: ["legal_hold"],
@@ -7305,9 +7696,21 @@ export const getListProjectUserActivityResponseMock =
     date_from: "2026-11-04T09:10:00.000Z",
     date_to: "2026-12-04T09:10:00.000Z",
     rows: [
-      { user_id: 12, user_email: "ana.lopez@example.com", event_count: 41 },
-      { user_id: 3, user_email: "compliance@example.com", event_count: 9 },
-      { user_id: 31, user_email: null, event_count: 2 },
+      {
+        user_id: "00000000-0000-4000-8000-001000000012",
+        user_email: "ana.lopez@example.com",
+        event_count: 41,
+      },
+      {
+        user_id: "00000000-0000-4000-8000-001000000003",
+        user_email: "compliance@example.com",
+        event_count: 9,
+      },
+      {
+        user_id: "00000000-0000-4000-8000-001000000031",
+        user_email: null,
+        event_count: 2,
+      },
     ],
   });
 
@@ -7335,22 +7738,24 @@ export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
 
 export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
   faker.helpers.arrayElement([
-    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,\n",
+    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/console/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,\n",
     [
       {
         id: 48207,
         timestamp: "2026-12-04T09:02:55.031Z",
-        user_id: 3,
+        user_id: "00000000-0000-4000-8000-001000000003",
         user_email: "compliance@example.com",
-        project_id: 42,
+        project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
         event_type: "legal_hold",
         action: "legal_hold.create",
         http_method: "POST",
-        http_route: "/api/v2/admin/legal_holds",
+        http_route: "/api/v2/console/legal_holds",
         status_code: 201,
         duration_ms: 18.4,
         is_error: false,
-        entity_name: "project 42",
+        entity_name: "project a5d409dc-e3ff-4e37-a40d-b39455c0483f",
+        entity_type: "legal_hold",
+        entity_id: "00000000-0000-4000-8000-010000000017",
         tool_name: null,
         model_name: null,
         trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -7366,6 +7771,14 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
     ],
   ]);
 
+export const getListCredentialGrantToolkitsResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
+
 export const getListCredentialUseGrantsResponseMock = (
   overrideResponse: Partial<
     Extract<CredentialUseGrantListResponse, object>
@@ -7376,9 +7789,9 @@ export const getListCredentialUseGrantsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    tenant_project_id: faker.number.int(),
+    tenant_project_id: faker.string.uuid(),
     agent_binding_id: faker.string.uuid(),
-    toolkit_id: faker.number.int(),
+    toolkit_id: faker.string.uuid(),
     credential_reference_id: faker.string.uuid(),
     target_binding_id: faker.string.uuid(),
     capabilities: Array.from(
@@ -7418,9 +7831,9 @@ export const getProposeCredentialUseGrantResponseMock = (
   overrideResponse: Partial<Extract<CredentialUseGrant, object>> = {},
 ): CredentialUseGrant => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   agent_binding_id: faker.string.uuid(),
-  toolkit_id: faker.number.int(),
+  toolkit_id: faker.string.uuid(),
   credential_reference_id: faker.string.uuid(),
   target_binding_id: faker.string.uuid(),
   capabilities: Array.from(
@@ -7459,9 +7872,9 @@ export const getApproveCredentialUseGrantResponseMock = (
   overrideResponse: Partial<Extract<CredentialUseGrant, object>> = {},
 ): CredentialUseGrant => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   agent_binding_id: faker.string.uuid(),
-  toolkit_id: faker.number.int(),
+  toolkit_id: faker.string.uuid(),
   credential_reference_id: faker.string.uuid(),
   target_binding_id: faker.string.uuid(),
   capabilities: Array.from(
@@ -7500,9 +7913,9 @@ export const getSuspendCredentialUseGrantResponseMock = (
   overrideResponse: Partial<Extract<CredentialUseGrant, object>> = {},
 ): CredentialUseGrant => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   agent_binding_id: faker.string.uuid(),
-  toolkit_id: faker.number.int(),
+  toolkit_id: faker.string.uuid(),
   credential_reference_id: faker.string.uuid(),
   target_binding_id: faker.string.uuid(),
   capabilities: Array.from(
@@ -7541,9 +7954,9 @@ export const getRevokeCredentialUseGrantResponseMock = (
   overrideResponse: Partial<Extract<CredentialUseGrant, object>> = {},
 ): CredentialUseGrant => ({
   id: faker.string.uuid(),
-  tenant_project_id: faker.number.int(),
+  tenant_project_id: faker.string.uuid(),
   agent_binding_id: faker.string.uuid(),
-  toolkit_id: faker.number.int(),
+  toolkit_id: faker.string.uuid(),
   credential_reference_id: faker.string.uuid(),
   target_binding_id: faker.string.uuid(),
   capabilities: Array.from(
@@ -7600,7 +8013,7 @@ export const getCompleteCredentialConsentResponseMock =
   (): CredentialConsentResult => ({
     status: "connected",
     provider: "jira",
-    project_id: 7,
+    project_id: "254d24d7-d582-43db-8eba-218657890e39",
     agent_binding_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11",
     target_binding_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22",
   });
@@ -7618,6 +8031,32 @@ export const getGetSystemInfoResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetToolkitTargetReportMockHandler = (
+  overrideResponse?:
+    | ToolkitTargetReport
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ToolkitTargetReport> | ToolkitTargetReport),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/console/toolkit_target_report",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetToolkitTargetReportResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListNativeDevicesAdministrationMockHandler = (
   overrideResponse?:
     | NativeAdminDeviceList
@@ -7627,7 +8066,7 @@ export const getListNativeDevicesAdministrationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/native_devices/administration",
+    "*/console/native_devices/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -7653,7 +8092,7 @@ export const getRevokeNativeDeviceAdministrationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/native_devices/administration/:deviceId",
+    "*/console/native_devices/console/:deviceId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -7675,7 +8114,7 @@ export const getListNativeClientsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/native_clients/administration",
+    "*/console/native_clients/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -7701,7 +8140,7 @@ export const getSaveNativeClientMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/native_clients/administration/:clientId",
+    "*/console/native_clients/console/:clientId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -7727,7 +8166,7 @@ export const getDeleteNativeClientMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/native_clients/administration/:clientId",
+    "*/console/native_clients/console/:clientId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -7753,7 +8192,7 @@ export const getGetAdminProjectCloudExecutorMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/project_cloud_executor/administration/:projectId",
+    "*/console/project_cloud_executor/console/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -7779,7 +8218,7 @@ export const getSetAdminProjectCloudExecutorMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/project_cloud_executor/administration/:projectId",
+    "*/console/project_cloud_executor/console/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -7805,7 +8244,7 @@ export const getUserListMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -7831,7 +8270,7 @@ export const getUserCreateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -7857,7 +8296,7 @@ export const getUserUpdateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -7883,7 +8322,7 @@ export const getUserDeleteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -7909,7 +8348,7 @@ export const getAdministrationUserDeleteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/users/administration/:projectId",
+    "*/console/users/console/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -7935,7 +8374,7 @@ export const getListAdminAuthUsersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/auth_users/:mode",
+    "*/console/auth_users/:mode",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -7961,7 +8400,7 @@ export const getAdminAuthUsersActionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/auth_users/:mode",
+    "*/console/auth_users/:mode",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -7978,6 +8417,32 @@ export const getAdminAuthUsersActionMockHandler = (
   );
 };
 
+export const getGetAdminEmailSettingsMockHandler = (
+  overrideResponse?:
+    | AdminEmailSettings
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AdminEmailSettings> | AdminEmailSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/console/email/console",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAdminEmailSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAdminConsoleDocumentMockHandler = (
   overrideResponse?:
     | AdminConsoleDocument
@@ -7987,7 +8452,7 @@ export const getGetAdminConsoleDocumentMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/console",
+    "*/console/capabilities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8013,7 +8478,7 @@ export const getGetAdminConsoleItemMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/console/items/:itemId",
+    "*/console/capabilities/items/:itemId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8039,7 +8504,7 @@ export const getListAdministrationRoleHoldersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/roles",
+    "*/console/access/roles",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8065,7 +8530,7 @@ export const getGetAdministratorRoleSuggestionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/roles/:userId/suggestion",
+    "*/console/access/roles/:userId/suggestion",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8091,7 +8556,7 @@ export const getListAdministrationRoleHistoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/history",
+    "*/console/access/history",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8117,7 +8582,7 @@ export const getListAdministrationAccessTokensMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/tokens",
+    "*/console/access/tokens",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8143,7 +8608,7 @@ export const getGetAccessPostureMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/posture",
+    "*/console/access/posture",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8169,7 +8634,7 @@ export const getGetAccessRoleDefinitionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/role-definitions",
+    "*/console/access/role-definitions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8195,7 +8660,7 @@ export const getCompareAccessRoleDefinitionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/role-definitions/compare",
+    "*/console/access/role-definitions/compare",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8221,7 +8686,7 @@ export const getListSealedCredentialsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/sealed_credentials",
+    "*/console/access/sealed_credentials",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8247,7 +8712,7 @@ export const getCreateElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations",
+    "*/console/access/elevations",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8273,7 +8738,7 @@ export const getListElevationsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations",
+    "*/console/access/elevations",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8299,7 +8764,7 @@ export const getGetOwnElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/mine",
+    "*/console/access/elevations/mine",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8325,7 +8790,7 @@ export const getListPendingElevationRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/pending",
+    "*/console/access/elevations/pending",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8351,7 +8816,7 @@ export const getApproveElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/approve",
+    "*/console/access/elevations/:elevationID/approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8377,7 +8842,7 @@ export const getDenyElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/deny",
+    "*/console/access/elevations/:elevationID/deny",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8403,7 +8868,7 @@ export const getGetAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/plans/:planID",
+    "*/console/plans/:planID",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8429,7 +8894,7 @@ export const getConfirmAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/confirm",
+    "*/console/plans/:planID/confirm",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8446,6 +8911,58 @@ export const getConfirmAgentPlanMockHandler = (
   );
 };
 
+export const getStartAgentPlanApprovalMockHandler = (
+  overrideResponse?:
+    | AgentPlanApprovalStart
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlanApprovalStart> | AgentPlanApprovalStart),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/plans/:planID/approval",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartAgentPlanApprovalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCompleteAgentPlanApprovalMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/plans/:planID/approval/complete",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCompleteAgentPlanApprovalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getApplyAgentPlanMockHandler = (
   overrideResponse?:
     | AgentPlan
@@ -8455,7 +8972,7 @@ export const getApplyAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/apply",
+    "*/console/plans/:planID/apply",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8481,7 +8998,7 @@ export const getDiscardAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/discard",
+    "*/console/plans/:planID/discard",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8498,6 +9015,80 @@ export const getDiscardAgentPlanMockHandler = (
   );
 };
 
+export const getOpenConsoleAssistantPanelMockHandler = (
+  overrideResponse?:
+    | ConsoleAssistantPanel
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConsoleAssistantPanel> | ConsoleAssistantPanel),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/assistant/panels",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getOpenConsoleAssistantPanelResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCloseConsoleAssistantPanelMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/console/assistant/panels/:panelID",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getStartConsoleAssistantTurnMockHandler = (
+  overrideResponse?:
+    | ConsoleAssistantTurn
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConsoleAssistantTurn> | ConsoleAssistantTurn),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/assistant/panels/:panelID/turns",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartConsoleAssistantTurnResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAgentPlanSlotMockHandler = (
   overrideResponse?:
     | AgentPlanSlotPage
@@ -8507,7 +9098,7 @@ export const getGetAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8533,7 +9124,7 @@ export const getFillAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -8559,7 +9150,7 @@ export const getEmptyAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -8585,7 +9176,7 @@ export const getStartElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/start",
+    "*/console/access/elevations/:elevationID/start",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8611,7 +9202,7 @@ export const getEndElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/end",
+    "*/console/access/elevations/:elevationID/end",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8637,7 +9228,7 @@ export const getGetElevationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/:elevationID/review",
+    "*/console/access/elevations/:elevationID/review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8663,7 +9254,7 @@ export const getReviewElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/review",
+    "*/console/access/elevations/:elevationID/review",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8689,7 +9280,7 @@ export const getAcknowledgeElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/acknowledge",
+    "*/console/access/elevations/:elevationID/acknowledge",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8715,7 +9306,7 @@ export const getListElevationRevertsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/reverts",
+    "*/console/access/reverts",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8741,7 +9332,7 @@ export const getMarkElevationRevertHandledMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/reverts/:itemID/handled",
+    "*/console/access/reverts/:itemID/handled",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8767,7 +9358,7 @@ export const getListLegacyPermissionRolesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/legacy_permissions",
+    "*/console/access/legacy_permissions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8793,7 +9384,7 @@ export const getReplaceLegacyPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/legacy_permissions/:role/replace",
+    "*/console/access/legacy_permissions/:role/replace",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8819,7 +9410,7 @@ export const getListUserModeRolesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8845,7 +9436,7 @@ export const getAssignUserModeRoleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8871,7 +9462,7 @@ export const getRemoveUserModeRoleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -8897,7 +9488,7 @@ export const getInviteUserGloballyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/user_invite/administration",
+    "*/console/user_invite/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8923,7 +9514,7 @@ export const getBulkInviteMembersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/invites_bulk/administration",
+    "*/console/invites_bulk/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8949,7 +9540,7 @@ export const getListBackgroundJobsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/background_jobs/administration",
+    "*/console/background_jobs/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8975,7 +9566,7 @@ export const getCancelBackgroundJobMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/background_jobs/administration/:kind/:jobID\\:cancel",
+    "*/console/background_jobs/console/:kind/:jobID\\:cancel",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9002,7 +9593,7 @@ export const getListAdminAgentRegistryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_registry",
+    "*/console/agent_registry",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9032,7 +9623,7 @@ export const getGetDelegationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/delegation_review",
+    "*/console/delegation_review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9058,7 +9649,7 @@ export const getScanDelegationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/delegation_review/scan",
+    "*/console/delegation_review/scan",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9084,7 +9675,7 @@ export const getListMicrosoftAppsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/microsoft_oauth_apps",
+    "*/console/microsoft_oauth_apps",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9110,7 +9701,7 @@ export const getCreateMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps",
+    "*/console/microsoft_oauth_apps",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9136,7 +9727,7 @@ export const getSaveMicrosoftAppSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/microsoft_oauth_apps/settings",
+    "*/console/microsoft_oauth_apps/settings",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -9162,7 +9753,7 @@ export const getUpdateMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/microsoft_oauth_apps/:appId",
+    "*/console/microsoft_oauth_apps/:appId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -9188,7 +9779,7 @@ export const getDisableMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/disable",
+    "*/console/microsoft_oauth_apps/:appId/disable",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9214,7 +9805,7 @@ export const getEnableMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/enable",
+    "*/console/microsoft_oauth_apps/:appId/enable",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9240,7 +9831,7 @@ export const getTestMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/test",
+    "*/console/microsoft_oauth_apps/:appId/test",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9268,7 +9859,7 @@ export const getExportEntitlementsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/entitlements",
+    "*/console/entitlements",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9299,7 +9890,7 @@ export const getExportAccessReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/entitlements/access_review",
+    "*/console/entitlements/access_review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9329,7 +9920,7 @@ export const getListCredentialInventoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_inventory",
+    "*/console/credential_inventory",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9355,7 +9946,7 @@ export const getRevokeInventoryCredentialMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_inventory/revoke",
+    "*/console/credential_inventory/revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9381,7 +9972,7 @@ export const getListAdminPermissionTrimmingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/permission_trimming",
+    "*/console/permission_trimming",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9409,7 +10000,7 @@ export const getRemoveAdminPermissionTrimmingItemMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/permission_trimming/remove",
+    "*/console/permission_trimming/remove",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9435,7 +10026,7 @@ export const getListExecutionSuspensionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/execution_suspensions",
+    "*/console/execution_suspensions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9461,7 +10052,7 @@ export const getCreateExecutionSuspensionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/execution_suspensions",
+    "*/console/execution_suspensions",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9487,7 +10078,7 @@ export const getResumeExecutionSuspensionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/execution_suspensions/:suspensionId\\:resume",
+    "*/console/execution_suspensions/:suspensionId\\:resume",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9513,7 +10104,7 @@ export const getListSecuritySignalsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals",
+    "*/console/security_signals",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9539,7 +10130,7 @@ export const getGetSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/:signalId",
+    "*/console/security_signals/:signalId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9565,7 +10156,7 @@ export const getReviewSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signals/:signalId/review",
+    "*/console/security_signals/:signalId/review",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -9591,7 +10182,7 @@ export const getActOnSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signals/:signalId/actions/:action",
+    "*/console/security_signals/:signalId/actions/:action",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9617,7 +10208,7 @@ export const getListSecuritySignalResponsesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_responses",
+    "*/console/security_signal_responses",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9643,7 +10234,7 @@ export const getEndSecuritySignalResponseMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_responses/:responseId\\:end",
+    "*/console/security_signal_responses/:responseId\\:end",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9669,7 +10260,7 @@ export const getGetSecuritySignalAggregatesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/aggregates",
+    "*/console/security_signals/aggregates",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9695,7 +10286,7 @@ export const getGetSecuritySignalPostureMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/posture",
+    "*/console/security_signals/posture",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9721,7 +10312,7 @@ export const getStreamSecuritySignalsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/stream",
+    "*/console/security_signals/stream",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9753,7 +10344,7 @@ export const getGetClientHealthMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/client_health",
+    "*/console/security_signals/client_health",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9781,7 +10372,7 @@ export const getResolveSecuritySignalReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/references/:reference",
+    "*/console/security_signals/references/:reference",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9807,7 +10398,7 @@ export const getResolveCentralEvidenceReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/evidence_references/administration/resolve",
+    "*/console/evidence_references/console/resolve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9835,7 +10426,7 @@ export const getReidentifySecuritySignalSubjectMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signals/administration/reidentify",
+    "*/console/security_signals/console/reidentify",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9861,7 +10452,7 @@ export const getListAuditChainStateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/chain_state",
+    "*/console/audit_export/chain_state",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9887,7 +10478,7 @@ export const getReanchorAuditChainMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/chain_reanchor",
+    "*/console/audit_export/chain_reanchor",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9913,7 +10504,7 @@ export const getListAuditExportSinksMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/sinks",
+    "*/console/audit_export/sinks",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9939,7 +10530,7 @@ export const getCreateAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks",
+    "*/console/audit_export/sinks",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9965,7 +10556,7 @@ export const getGetAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9991,7 +10582,7 @@ export const getUpdateAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10017,7 +10608,7 @@ export const getDeleteAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -10039,7 +10630,7 @@ export const getTestAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/test",
+    "*/console/audit_export/sinks/:sinkId/test",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10066,7 +10657,7 @@ export const getBackfillAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/backfill",
+    "*/console/audit_export/sinks/:sinkId/backfill",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10093,7 +10684,7 @@ export const getRedriveAuditExportSinkDeadLettersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/dead_letters/redrive",
+    "*/console/audit_export/sinks/:sinkId/dead_letters/redrive",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10119,7 +10710,7 @@ export const getGetAuditExportSinkSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/settings",
+    "*/console/audit_export/settings",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10145,7 +10736,7 @@ export const getListSecuritySignalRulesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_rules",
+    "*/console/security_signal_rules",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10171,7 +10762,7 @@ export const getUpdateSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signal_rules/:ruleId",
+    "*/console/security_signal_rules/:ruleId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10197,7 +10788,7 @@ export const getResetSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_rules/:ruleId/reset",
+    "*/console/security_signal_rules/:ruleId/reset",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10223,7 +10814,7 @@ export const getDryRunSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_rules/:ruleId\\:dry_run",
+    "*/console/security_signal_rules/:ruleId\\:dry_run",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10249,7 +10840,7 @@ export const getListSecuritySignalRoutesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_routes",
+    "*/console/security_signal_routes",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10275,7 +10866,7 @@ export const getCreateSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_routes",
+    "*/console/security_signal_routes",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10301,7 +10892,7 @@ export const getGetSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10327,7 +10918,7 @@ export const getUpdateSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10353,7 +10944,7 @@ export const getDeleteSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -10375,7 +10966,7 @@ export const getListAdminConnectorRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_requests",
+    "*/console/connector_requests",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10401,7 +10992,7 @@ export const getGetAdminConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_requests/:requestId",
+    "*/console/connector_requests/:requestId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10427,7 +11018,7 @@ export const getApproveConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_requests/:requestId/approve",
+    "*/console/connector_requests/:requestId/approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10453,7 +11044,7 @@ export const getRejectConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_requests/:requestId/reject",
+    "*/console/connector_requests/:requestId/reject",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10479,7 +11070,7 @@ export const getGetConnectorInventoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_inventory",
+    "*/console/connector_inventory",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10505,7 +11096,7 @@ export const getCreateConnectorInventoryRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_inventory/requests",
+    "*/console/connector_inventory/requests",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10531,7 +11122,7 @@ export const getListPlatformRoutinesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/platform_routines/administration",
+    "*/console/platform_routines/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10557,7 +11148,7 @@ export const getUpdatePlatformRoutineMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/platform_routines/administration/:id",
+    "*/console/platform_routines/console/:id",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10583,7 +11174,7 @@ export const getListRetentionPoliciesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/retention/policies",
+    "*/console/retention/policies",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10609,7 +11200,7 @@ export const getSetPlatformRetentionPolicyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/retention/policies/:dataClass",
+    "*/console/retention/policies/:dataClass",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10635,7 +11226,7 @@ export const getSetProjectRetentionOverrideMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/retention/policies/:dataClass/projects/:projectId",
+    "*/console/retention/policies/:dataClass/projects/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10661,7 +11252,7 @@ export const getDeleteProjectRetentionOverrideMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/retention/policies/:dataClass/projects/:projectId",
+    "*/console/retention/policies/:dataClass/projects/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -10683,7 +11274,7 @@ export const getListWorkerEgressHostsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/worker_egress/hosts",
+    "*/console/worker_egress/hosts",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10709,7 +11300,7 @@ export const getListLegalHoldsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/legal_holds",
+    "*/console/legal_holds",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10735,7 +11326,7 @@ export const getCreateLegalHoldMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/legal_holds",
+    "*/console/legal_holds",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10761,7 +11352,7 @@ export const getReleaseLegalHoldMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/legal_holds/:id/release",
+    "*/console/legal_holds/:id/release",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10789,7 +11380,7 @@ export const getListAgentIdentityBindingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_identities",
+    "*/console/agent_identities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10815,7 +11406,7 @@ export const getCreateAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities",
+    "*/console/agent_identities",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10841,7 +11432,7 @@ export const getApproveAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:approve",
+    "*/console/agent_identities/:id\\:approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10867,7 +11458,7 @@ export const getSuspendAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:suspend",
+    "*/console/agent_identities/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10893,7 +11484,7 @@ export const getRevokeAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:revoke",
+    "*/console/agent_identities/:id\\:revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10919,7 +11510,7 @@ export const getRepinAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:repin",
+    "*/console/agent_identities/:id\\:repin",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10945,7 +11536,7 @@ export const getGetCredentialGovernanceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance",
+    "*/console/credential_governance",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10972,7 +11563,7 @@ export const getGetCredentialGovernancePreflightMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/preflight",
+    "*/console/credential_governance/preflight",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11000,7 +11591,7 @@ export const getListCredentialGovernanceChangesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/changes",
+    "*/console/credential_governance/changes",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11027,7 +11618,7 @@ export const getProposeCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes",
+    "*/console/credential_governance/changes",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11053,7 +11644,7 @@ export const getConfirmCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:confirm",
+    "*/console/credential_governance/changes/:id\\:confirm",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11079,7 +11670,7 @@ export const getDeclineCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:decline",
+    "*/console/credential_governance/changes/:id\\:decline",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11105,7 +11696,7 @@ export const getCancelCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:cancel",
+    "*/console/credential_governance/changes/:id\\:cancel",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11133,7 +11724,7 @@ export const getListCredentialGovernanceWouldDenyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/would_deny",
+    "*/console/credential_governance/would_deny",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11159,7 +11750,7 @@ export const getGetAgentDefinitionDigestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_identities/definition_digest",
+    "*/console/agent_identities/definition_digest",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11176,6 +11767,32 @@ export const getGetAgentDefinitionDigestMockHandler = (
   );
 };
 
+export const getListGovernanceChoicesMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/console/agent_identities/choices",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListGovernanceChoicesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListMandatesMockHandler = (
   overrideResponse?:
     | MandateListResponse
@@ -11185,7 +11802,7 @@ export const getListMandatesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/mandates",
+    "*/console/mandates",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11211,7 +11828,7 @@ export const getCreateMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates",
+    "*/console/mandates",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11237,7 +11854,7 @@ export const getApproveMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:approve",
+    "*/console/mandates/:id\\:approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11263,7 +11880,7 @@ export const getSuspendMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:suspend",
+    "*/console/mandates/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11289,7 +11906,7 @@ export const getRevokeMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:revoke",
+    "*/console/mandates/:id\\:revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11315,7 +11932,7 @@ export const getAttachPipelineScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/mandate_attachments/pipeline_schedules/:projectId/:versionId",
+    "*/console/mandate_attachments/pipeline_schedules/:projectId/:versionId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11341,7 +11958,7 @@ export const getDetachPipelineScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/mandate_attachments/pipeline_schedules/:projectId/:versionId",
+    "*/console/mandate_attachments/pipeline_schedules/:projectId/:versionId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -11358,58 +11975,6 @@ export const getDetachPipelineScheduleMandateMockHandler = (
   );
 };
 
-export const getAttachPipelineTriggerMandateMockHandler = (
-  overrideResponse?:
-    | MandateAttachment
-    | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
-      ) => Promise<MandateAttachment> | MandateAttachment),
-  options?: RequestHandlerOptions,
-) => {
-  return http.put(
-    "*/admin/mandate_attachments/pipeline_triggers/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getAttachPipelineTriggerMandateResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getDetachPipelineTriggerMandateMockHandler = (
-  overrideResponse?:
-    | MandateAttachment
-    | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
-      ) => Promise<MandateAttachment> | MandateAttachment),
-  options?: RequestHandlerOptions,
-) => {
-  return http.delete(
-    "*/admin/mandate_attachments/pipeline_triggers/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getDetachPipelineTriggerMandateResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
 export const getAttachIndexScheduleMandateMockHandler = (
   overrideResponse?:
     | MandateAttachment
@@ -11419,7 +11984,7 @@ export const getAttachIndexScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
+    "*/console/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11445,7 +12010,7 @@ export const getDetachIndexScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
+    "*/console/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -11473,7 +12038,7 @@ export const getListCredentialReferencesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_references",
+    "*/console/credential_references",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11499,7 +12064,7 @@ export const getCreateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references",
+    "*/console/credential_references",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11525,7 +12090,7 @@ export const getGetCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_references/:id",
+    "*/console/credential_references/:id",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11551,7 +12116,7 @@ export const getActivateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:activate",
+    "*/console/credential_references/:id\\:activate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11577,7 +12142,7 @@ export const getRotateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:rotate",
+    "*/console/credential_references/:id\\:rotate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11603,7 +12168,7 @@ export const getCancelCredentialReferenceRotationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:cancel_rotation",
+    "*/console/credential_references/:id\\:cancel_rotation",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11629,7 +12194,7 @@ export const getRetireCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:retire",
+    "*/console/credential_references/:id\\:retire",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11656,7 +12221,7 @@ export const getAttachCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:attach",
+    "*/console/credential_references/:id\\:attach",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11683,7 +12248,7 @@ export const getDetachCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:detach",
+    "*/console/credential_references/:id\\:detach",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11709,7 +12274,7 @@ export const getPinAgentToolkitMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/agent_identities/:id/toolkits/:toolkitId",
+    "*/console/agent_identities/:id/toolkits/:toolkitId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11735,7 +12300,7 @@ export const getUnpinAgentToolkitMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/agent_identities/:id/toolkits/:toolkitId",
+    "*/console/agent_identities/:id/toolkits/:toolkitId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -11759,7 +12324,7 @@ export const getListExternalAgentIdentitiesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/external_agent_identities",
+    "*/console/external_agent_identities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11785,7 +12350,7 @@ export const getCreateExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities",
+    "*/console/external_agent_identities",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11813,7 +12378,7 @@ export const getListExternalAgentIdentityDriftFindingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/external_agent_identities/drift",
+    "*/console/external_agent_identities/drift",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11839,7 +12404,7 @@ export const getProvisionExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:provision",
+    "*/console/external_agent_identities/:id\\:provision",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11865,7 +12430,7 @@ export const getActivateExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:activate",
+    "*/console/external_agent_identities/:id\\:activate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11891,7 +12456,7 @@ export const getSuspendExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:suspend",
+    "*/console/external_agent_identities/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11917,7 +12482,7 @@ export const getResumeExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:resume",
+    "*/console/external_agent_identities/:id\\:resume",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11943,7 +12508,7 @@ export const getRetireExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:retire",
+    "*/console/external_agent_identities/:id\\:retire",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11969,7 +12534,7 @@ export const getGetBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11995,7 +12560,7 @@ export const getSaveBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -12021,7 +12586,7 @@ export const getResetBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -12047,7 +12612,7 @@ export const getUploadBrandingAssetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/assets/:kind",
+    "*/console/branding/assets/:kind",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12073,7 +12638,7 @@ export const getSendBrandingTestEmailMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/test_email/administration",
+    "*/console/branding/test_email/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12099,7 +12664,7 @@ export const getExportBrandingPackageMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/package/administration",
+    "*/console/branding/package/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12130,7 +12695,7 @@ export const getImportBrandingPackageMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/package/administration",
+    "*/console/branding/package/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12158,7 +12723,7 @@ export const getListBrandingPackageVersionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/package/administration/versions",
+    "*/console/branding/package/console/versions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12184,7 +12749,7 @@ export const getRestoreBrandingPackageVersionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/package/administration/versions/:digest/restore",
+    "*/console/branding/package/console/versions/:digest/restore",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12210,7 +12775,7 @@ export const getGetUserProjectPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/user_project_permissions/administration",
+    "*/console/user_project_permissions/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12237,7 +12802,7 @@ export const getUpdateUserProjectPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/user_project_permissions/administration",
+    "*/console/user_project_permissions/console",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -12263,7 +12828,7 @@ export const getRoleListMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/roles/default/:projectId",
+    "*/console/roles/default/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12289,7 +12854,7 @@ export const getModerationStatusMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/moderation_status/default/:projectId/:entityId",
+    "*/console/moderation_status/default/:projectId/:entityId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12315,7 +12880,7 @@ export const getCreateModerationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/moderation_status/default/:projectId/:entityId",
+    "*/console/moderation_status/default/:projectId/:entityId",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12341,7 +12906,7 @@ export const getCreateProjectRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/moderation_status/project_request",
+    "*/console/moderation_status/project_request",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12367,7 +12932,7 @@ export const getListMyProjectRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/moderation_status/project_requests/mine",
+    "*/console/moderation_status/project_requests/mine",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12447,7 +13012,7 @@ export const getListAdminPublishedAgentsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/admin_published_agents/administration",
+    "*/elitea_core/published_agents/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12473,7 +13038,7 @@ export const getListAuditSpansMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit/administration",
+    "*/elitea_core/audit/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12499,7 +13064,7 @@ export const getListAuditTracesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_traces/administration",
+    "*/elitea_core/audit_traces/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12525,7 +13090,7 @@ export const getGetAuditSpanHeatmapMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_heatmap/administration",
+    "*/elitea_core/audit_heatmap/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12551,7 +13116,7 @@ export const getGetAuditTraceHeatmapMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_trace_heatmap/administration",
+    "*/elitea_core/audit_trace_heatmap/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12577,7 +13142,7 @@ export const getListAuditEventTypesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit/event_types",
+    "*/console/audit/event_types",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12603,7 +13168,7 @@ export const getListProjectUserActivityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_user_activity/administration",
+    "*/elitea_core/project_user_activity/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12629,7 +13194,7 @@ export const getGetUserActivitySummaryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_activity_summary/administration",
+    "*/elitea_core/user_activity_summary/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12655,7 +13220,7 @@ export const getVerifyAuditChainMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_chain_verify/administration",
+    "*/elitea_core/audit_chain_verify/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12682,7 +13247,7 @@ export const getExportAuditTrailMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_export/administration",
+    "*/elitea_core/audit_export/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12698,6 +13263,32 @@ export const getExportAuditTrailMockHandler = (
             headers: { "Content-Type": "text/csv" },
           })
         : HttpResponse.json(resolvedBody, { status: 200 });
+    },
+    options,
+  );
+};
+
+export const getListCredentialGrantToolkitsMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/credential_grants/toolkits",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListCredentialGrantToolkitsResponseMock(),
+        { status: 200 },
+      );
     },
     options,
   );
@@ -12922,7 +13513,7 @@ export const getGetSystemInfoMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/system_info/prompt_lib",
+    "*/console/system_info/prompt_lib",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12939,6 +13530,7 @@ export const getGetSystemInfoMockHandler = (
   );
 };
 export const getAdminMock = () => [
+  getGetToolkitTargetReportMockHandler(),
   getListNativeDevicesAdministrationMockHandler(),
   getRevokeNativeDeviceAdministrationMockHandler(),
   getListNativeClientsMockHandler(),
@@ -12953,6 +13545,7 @@ export const getAdminMock = () => [
   getAdministrationUserDeleteMockHandler(),
   getListAdminAuthUsersMockHandler(),
   getAdminAuthUsersActionMockHandler(),
+  getGetAdminEmailSettingsMockHandler(),
   getGetAdminConsoleDocumentMockHandler(),
   getGetAdminConsoleItemMockHandler(),
   getListAdministrationRoleHoldersMockHandler(),
@@ -12971,8 +13564,13 @@ export const getAdminMock = () => [
   getDenyElevationRequestMockHandler(),
   getGetAgentPlanMockHandler(),
   getConfirmAgentPlanMockHandler(),
+  getStartAgentPlanApprovalMockHandler(),
+  getCompleteAgentPlanApprovalMockHandler(),
   getApplyAgentPlanMockHandler(),
   getDiscardAgentPlanMockHandler(),
+  getOpenConsoleAssistantPanelMockHandler(),
+  getCloseConsoleAssistantPanelMockHandler(),
+  getStartConsoleAssistantTurnMockHandler(),
   getGetAgentPlanSlotMockHandler(),
   getFillAgentPlanSlotMockHandler(),
   getEmptyAgentPlanSlotMockHandler(),
@@ -13075,6 +13673,7 @@ export const getAdminMock = () => [
   getCancelCredentialGovernanceChangeMockHandler(),
   getListCredentialGovernanceWouldDenyMockHandler(),
   getGetAgentDefinitionDigestMockHandler(),
+  getListGovernanceChoicesMockHandler(),
   getListMandatesMockHandler(),
   getCreateMandateMockHandler(),
   getApproveMandateMockHandler(),
@@ -13082,8 +13681,6 @@ export const getAdminMock = () => [
   getRevokeMandateMockHandler(),
   getAttachPipelineScheduleMandateMockHandler(),
   getDetachPipelineScheduleMandateMockHandler(),
-  getAttachPipelineTriggerMandateMockHandler(),
-  getDetachPipelineTriggerMandateMockHandler(),
   getAttachIndexScheduleMandateMockHandler(),
   getDetachIndexScheduleMandateMockHandler(),
   getListCredentialReferencesMockHandler(),
@@ -13133,6 +13730,7 @@ export const getAdminMock = () => [
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),
   getExportAuditTrailMockHandler(),
+  getListCredentialGrantToolkitsMockHandler(),
   getListCredentialUseGrantsMockHandler(),
   getProposeCredentialUseGrantMockHandler(),
   getApproveCredentialUseGrantMockHandler(),

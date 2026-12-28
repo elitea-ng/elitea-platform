@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { capText, displayValue, providerFields, toolkitFields, waitOf, type ToolStep } from '@/features/chat/toolActivity';
-import { type ObjectId, wireId } from '@/api/ids';
+import { parseObjectId, isObjectId, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Tool history of a reloaded conversation (client contract 1.1):
@@ -36,12 +36,14 @@ const time = (v: unknown): number | null => {
 /** A persisted step as the chip and the detail sheet read it. */
 export interface PersistedToolStep extends ToolStep {
   /** The trace step id, for getMessageTrace. */
-  traceId: number;
-  messageGroupId: number;
+  traceId: ObjectId;
+  messageGroupId: ObjectId;
 }
 
 export function traceToStep(row: TraceStep): PersistedToolStep | null {
-  if (!Number.isSafeInteger(row?.id) || !Number.isSafeInteger(row?.message_group_id)) return null;
+  const traceId = parseObjectId(row?.id);
+  const messageGroupId = parseObjectId(row?.message_group_id);
+  if (traceId === null || messageGroupId === null) return null;
   const attrs = asRecord(row.attrs) ?? {};
   const meta = asRecord(attrs.metadata) ?? {};
   const toolMeta = asRecord(attrs.tool_meta) ?? {};
@@ -52,9 +54,9 @@ export function traceToStep(row: TraceStep): PersistedToolStep | null {
   const pause = asRecord(attrs.pause);
   const paused = !row.is_error && ((typeof row.finish_reason === 'string' && PAUSE_FINISH_REASONS.has(row.finish_reason)) || pause !== null);
   return {
-    id: `trace-${row.id}`,
-    traceId: row.id,
-    messageGroupId: row.message_group_id,
+    id: `trace-${traceId}`,
+    traceId,
+    messageGroupId,
     name: asName(row.tool_name) ?? asName(toolMeta.name) ?? 'tool',
     displayName: asName(meta.display_name) ?? asName(toolMeta.display_name),
     toolkit: asName(meta.toolkit_name),
@@ -93,19 +95,19 @@ function unavailable(status: number): boolean {
 export async function fetchMessageTraces(
   projectId: ObjectId,
   conversationId: ObjectId,
-  groupIds: readonly number[],
+  groupIds: readonly ObjectId[],
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
-): Promise<Map<number, PersistedToolStep[]> | null> {
-  const ids = [...new Set(groupIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(-MAX_TRACE_GROUPS);
-  const out = new Map<number, PersistedToolStep[]>();
+): Promise<Map<ObjectId, PersistedToolStep[]> | null> {
+  const ids = [...new Set(groupIds.filter(isObjectId))].slice(-MAX_TRACE_GROUPS);
+  const out = new Map<ObjectId, PersistedToolStep[]>();
   if (ids.length === 0) return out;
   // Rows come oldest first, so a single page would drop the NEWEST answers'
   // calls: read pages until a short one.
   for (let page = 0; page < MAX_TRACE_PAGES; page++) {
     const { data, response } = await client.GET('/elitea_core/message_traces/prompt_lib/{project_id}/{conversation_id}', {
       params: {
-        path: { project_id: String(projectId), conversation_id: wireId(conversationId) },
+        path: { project_id: projectId, conversation_id: conversationId },
         query: { kind: 'tool_call', message_group_ids: ids.join(','), limit: TRACE_PAGE, offset: page * TRACE_PAGE },
       },
       signal,
@@ -125,7 +127,8 @@ export async function fetchMessageTraces(
     }
     if (rows.length < TRACE_PAGE) break;
   }
-  for (const list of out.values()) list.sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.traceId - b.traceId);
+  // The sort is stable: steps that started together keep the order the server sent.
+  for (const list of out.values()) list.sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
   return out;
 }
 
@@ -139,13 +142,13 @@ export interface TraceDetail {
 /** One step's inputs and output, capped like a live step's. */
 export async function fetchMessageTraceDetail(
   projectId: ObjectId,
-  stepId: number,
-  messageGroupId: number,
+  stepId: ObjectId,
+  messageGroupId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<TraceDetail | null> {
   const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-    params: { path: { project_id: String(projectId), step_id: stepId }, query: { message_group_id: messageGroupId } },
+    params: { path: { project_id: projectId, step_id: stepId }, query: { message_group_id: messageGroupId } },
     signal,
   });
   if (!response.ok) {
@@ -167,28 +170,28 @@ export async function fetchMessageTraceDetail(
 export function useMessageTraces(
   projectId: ObjectId | null,
   conversationId: ObjectId | null,
-  groupIds: readonly number[],
+  groupIds: readonly ObjectId[],
   enabled: boolean,
 ) {
   const key = groupIds.join(',');
   return useQuery({
-    queryKey: [...queryKeys.traces(projectId ?? 0), conversationId ?? 0, key],
+    queryKey: [...queryKeys.traces(projectId), conversationId, key],
     enabled: enabled && projectId !== null && conversationId !== null && groupIds.length > 0,
     staleTime: 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchMessageTraces(projectId as number, conversationId as number, groupIds, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchMessageTraces(requireId(projectId), requireId(conversationId), groupIds, sessionApiClient(), signal),
   });
 }
 
 export function useMessageTraceDetail(projectId: ObjectId | null, step: Pick<PersistedToolStep, 'traceId' | 'messageGroupId'> | null) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'trace', step?.traceId ?? 0],
+    queryKey: [...queryKeys.projectRoot(projectId), 'trace', step?.traceId ?? null],
     enabled: projectId !== null && step !== null,
     // Tool I/O is kept no longer than it is looked at.
     gcTime: 30_000,
     retry: false,
     queryFn: ({ signal }) =>
-      fetchMessageTraceDetail(projectId as number, step!.traceId, step!.messageGroupId, sessionApiClient(), signal),
+      fetchMessageTraceDetail(requireId(projectId), step!.traceId, step!.messageGroupId, sessionApiClient(), signal),
   });
 }
 
@@ -209,7 +212,7 @@ export async function fetchCitedEntities(
   const out: { toolkitId: string; name: string }[] = [];
   for (const step of steps.filter((s) => s.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE).slice(0, MAX_CITATION_STEPS)) {
     const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-      params: { path: { project_id: String(projectId), step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
+      params: { path: { project_id: projectId, step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
       signal,
     });
     if (!response.ok) continue;
@@ -224,10 +227,10 @@ export async function fetchCitedEntities(
 export function useCitedEntities(projectId: ObjectId | null, steps: readonly PersistedToolStep[], enabled: boolean) {
   const inventory = steps.filter((step) => step.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE);
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'cited-entities', inventory.map((step) => step.traceId).join(',')],
+    queryKey: [...queryKeys.projectRoot(projectId), 'cited-entities', inventory.map((step) => step.traceId).join(',')],
     enabled: enabled && projectId !== null && inventory.length > 0,
     staleTime: Infinity,
     retry: false,
-    queryFn: ({ signal }) => fetchCitedEntities(projectId as number, inventory, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchCitedEntities(requireId(projectId), inventory, sessionApiClient(), signal),
   });
 }

@@ -51,7 +51,7 @@ export const listCredentialInventoryParamsOffsetMin = 0;
 
 export const ListCredentialInventoryParams = zod.object({
   kind: CredentialKind.optional(),
-  project_id: zod.int().min(1).optional(),
+  project_id: zod.uuid().optional(),
   stale: zod.boolean().optional(),
   limit: zod
     .int()

@@ -31,7 +31,7 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { LOCAL_WORK_SOURCE, localWorkMeta } from '@/shared/lib/localWork';
-import { parseObjectId, wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { idOrNone, parseObjectId, sameId, type AgentId, type ParticipantId, type ProjectId, type UserId, type VersionId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -55,31 +55,29 @@ export interface CompanionAgent {
 
 /** An agent participant of the thread, as the add answered it. */
 export interface ThreadAgent {
-  participantId: number;
+  participantId: string;
   applicationId: AgentId;
   name: string;
-  /** The version the participant is pinned to; 0 for an unpinned one (it runs its agent's default version, #1926). */
-  versionId: VersionId;
+  /** The version the participant is pinned to; `null` for an unpinned one (it runs its agent's default version, #1926). */
+  versionId: VersionId | null;
   cloud: boolean;
 }
 
 /** A conversation participant as its detail lists it. */
 interface DetailParticipant {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: string | number; readonly name?: unknown; readonly [key: string]: unknown };
+  readonly entity_meta?: { readonly id?: string; readonly name?: unknown; readonly [key: string]: unknown };
   readonly entity_settings?: { readonly [key: string]: unknown };
   readonly meta?: { readonly [key: string]: unknown };
 }
 
-/** A participant's pinned version: 0 when unpinned (no `version_id`, or null, #1926); `undefined` when unreadable. */
-function pinnedVersionOf(participant: DetailParticipant): VersionId | undefined {
+/** A participant's pinned version: `null` when unpinned (no `version_id`, #1926); `undefined` when unreadable. */
+function pinnedVersionOf(participant: DetailParticipant): VersionId | null | undefined {
   const pin = participant.entity_settings?.['version_id'];
-  if (pin === undefined || pin === null || pin === 0 || pin === '0') return 0;
+  if (pin === undefined || pin === null) return null;
   return parseObjectId(pin) ?? undefined;
 }
-
-const positiveId = (n: number): boolean => Number.isSafeInteger(n) && n > 0;
 
 /** The name a participant shows: its own, else its agent's; `''` for none. */
 function participantNameOf(participant: DetailParticipant): string {
@@ -90,11 +88,11 @@ function participantNameOf(participant: DetailParticipant): string {
 /** The agent participants of a conversation's detail (a thread reopened later: its agents are not in the composer's state). */
 export function threadAgentsOf(participants: readonly DetailParticipant[] | undefined): ThreadAgent[] {
   return (participants ?? []).flatMap((participant): ThreadAgent[] => {
-    const participantId = Number(participant.id);
+    const participantId = idOrNone(participant.id);
     const applicationId = parseObjectId(participant.entity_meta?.id);
-    // An unpinned participant is an agent of the thread too: version 0.
+    // An unpinned participant is an agent of the thread too: it has no version.
     const versionId = pinnedVersionOf(participant);
-    if (participant.entity_name !== 'application' || !positiveId(participantId) || applicationId === null || versionId === undefined) return [];
+    if (participant.entity_name !== 'application' || participantId === undefined || applicationId === null || versionId === undefined) return [];
     return [{ participantId, applicationId, name: participantNameOf(participant), versionId, cloud: participant.entity_settings?.['executor'] === 'cloud' }];
   });
 }
@@ -107,9 +105,9 @@ export function threadAgentsOf(participants: readonly DetailParticipant[] | unde
 export function executorFixes(
   participants: readonly DetailParticipant[] | undefined,
   agents: readonly ThreadAgent[],
-): { participantId: number; settings: Record<string, unknown> }[] {
+): { participantId: string; settings: Record<string, unknown> }[] {
   return agents.flatMap((agent) => {
-    const participant = (participants ?? []).find((p) => Number(p.id) === agent.participantId);
+    const participant = (participants ?? []).find((p) => sameId(p.id, agent.participantId));
     if (participant === undefined) return [];
     const { executor, ...rest } = participant.entity_settings ?? {};
     if ((executor === 'cloud') === agent.cloud) return [];
@@ -161,9 +159,9 @@ export interface EnsureConversationInput extends ConversationAgent {
 export function companionParticipant(projectId: ProjectId, companion: CompanionAgent) {
   return {
     entity_name: 'application',
-    entity_meta: { id: wireId(companion.applicationId), name: companion.applicationName, project_id: wireId(projectId) },
+    entity_meta: { id: companion.applicationId, name: companion.applicationName, project_id: projectId },
     entity_settings: {
-      version_id: wireId(companion.versionId),
+      version_id: companion.versionId,
       // A team's member is added as Teams → Start adds it: its type is the version's own, not written here.
       ...(companion.agentType === '' ? {} : { agent_type: companion.agentType }),
       variables: [],
@@ -174,19 +172,19 @@ export function companionParticipant(projectId: ProjectId, companion: CompanionA
 }
 
 /** The USER and APPLICATION participants a new conversation needs (the "Chat with agent" shape; a pipeline is an application with `agent_type: pipeline`). */
-export function agentParticipants(userId: string | number, agent: ConversationAgent) {
+export function agentParticipants(userId: string, agent: ConversationAgent) {
   return [
-    { entity_name: 'user', entity_meta: { id: Number(userId) } },
+    { entity_name: 'user', entity_meta: { id: userId } },
     {
       entity_name: 'application',
-      entity_meta: { id: wireId(agent.applicationId), name: agent.applicationName, project_id: wireId(agent.projectId) },
-      entity_settings: { version_id: wireId(agent.versionId), agent_type: agent.agentType, variables: [], icon_meta: {} },
+      entity_meta: { id: agent.applicationId, name: agent.applicationName, project_id: agent.projectId },
+      entity_settings: { version_id: agent.versionId, agent_type: agent.agentType, variables: [], icon_meta: {} },
     },
   ];
 }
 
 /** The signed-in user's author id (`undefined` until it is read). */
-export function useSignedInUserId(): string | number | undefined {
+export function useSignedInUserId(): UserId | undefined {
   const author = useGetCurrentAuthor();
   return (unwrapBody(author.data) as SocialAuthorProfile | undefined)?.id;
 }
@@ -229,8 +227,8 @@ export function useEnsureConversation(): (input: EnsureConversationInput) => Pro
       // The answer lists this request's participants in its order: the user, the composer's agent, the companions.
       const wanted = [{ applicationId: input.applicationId, applicationName: input.applicationName, versionId: input.versionId, cloud: false }, ...companions];
       const agents = wanted.flatMap((agent, index): ThreadAgent[] => {
-        const participantId = Number(added[index + 1]?.id);
-        return Number.isSafeInteger(participantId) && participantId > 0
+        const participantId = idOrNone(added[index + 1]?.id);
+        return participantId !== undefined
           ? [{ participantId, applicationId: agent.applicationId, name: agent.applicationName, versionId: agent.versionId, cloud: agent.cloud }]
           : [];
       });
@@ -252,7 +250,7 @@ export function useEnsureConversation(): (input: EnsureConversationInput) => Pro
  * thread this call creates or completes (a later send never moves the lead the person may have changed since), and
  * only with another agent beside it (one agent answers anyway). `undefined`: no lead to write.
  */
-export function teamLeadOf(input: Pick<EnsureConversationInput, 'lead' | 'conversationId' | 'completeSetup' | 'applicationId'>, agents: readonly ThreadAgent[]): number | undefined {
+export function teamLeadOf(input: Pick<EnsureConversationInput, 'lead' | 'conversationId' | 'completeSetup' | 'applicationId'>, agents: readonly ThreadAgent[]): ParticipantId | undefined {
   if (input.lead !== true || (input.conversationId !== '' && input.completeSetup !== true) || agents.length < 2) return undefined;
   const first = agents[0];
   return first !== undefined && first.applicationId === input.applicationId ? first.participantId : undefined;
@@ -275,7 +273,7 @@ async function withTeamLead(input: EnsureConversationInput, ensured: EnsuredConv
 export async function writeThreadLead(
   projectId: ProjectId,
   conversationId: string,
-  leadParticipantId: number,
+  leadParticipantId: string,
   edit: EditMeta,
 ): Promise<Record<string, unknown>> {
   const detail = await conversationApi.details({ projectId, id: conversationId });

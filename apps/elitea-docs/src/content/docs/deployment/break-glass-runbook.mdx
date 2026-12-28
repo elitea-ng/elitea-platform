@@ -3,7 +3,7 @@ title: "Break-glass runbook"
 description: "How to issue, keep, use and review the sealed break-glass credentials that work when single sign-on is down, the alerts and the notice webhook, the quarterly drill, how to end an elevation from the workload, and how to add a note to an elevation."
 ---
 
-This runbook is the operator procedure for the sealed break-glass credentials (issue, custody, use and review), for the alerts and the quarterly drill, and for ending a break-glass elevation without the console. [Break-glass access](/admin/break-glass) explains what an elevation is and how it runs out by itself. This page says how to prepare the way in for when the identity provider is down, and what to do when an elevation is misused and the console is the thing that was taken, or cannot be reached.
+This runbook is the operator procedure for the sealed break-glass credentials (issue, custody, use and review), for the alerts and the quarterly drill, and for ending a break-glass elevation without the console. [Break-glass access](/console/break-glass) explains what an elevation is and how it runs out by itself. This page says how to prepare the way in for when the identity provider is down, and what to do when an elevation is misused and the console is the thing that was taken, or cannot be reached.
 
 ## Who can run it
 
@@ -69,7 +69,7 @@ kubectl -n <ns> exec deploy/elitea-main -- \
 
 # At the super_admin level, for 90 days, as two halves for two custodians
 kubectl -n <ns> exec deploy/elitea-main -- \
-  /elitea-main break-glass issue --user 42 --level super_admin --expires 90d --split --label "split pair 1"
+  /elitea-main break-glass issue --user 2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d --level super_admin --expires 90d --split --label "split pair 1"
 
 # Unbound, for an envelope: the reserved account, a ticket and a custodian label
 kubectl -n <ns> exec deploy/elitea-main -- \
@@ -113,7 +113,7 @@ Each event is written in the same transaction as the change: if it cannot be wri
 
 ## Sign in with a sealed credential
 
-The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the admin console (`/admin/app/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
+The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the console (`/console/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
 
 <Steps>
 <Step title="Open the page">
@@ -126,7 +126,7 @@ Paste the whole credential (`bg_<selector>.<verifier>`) into **Credential**. For
 For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. At most 2000 characters. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
 </Step>
 <Step title="Sign in">
-A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends. It cannot be extended: a longer repair needs a second credential.
+A success opens the console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends, and **End now** in the banner of the console ends both at once: the person is signed out and the console says so. It cannot be extended: a longer repair needs a second credential.
 </Step>
 </Steps>
 
@@ -172,7 +172,7 @@ The page is mounted when the deployment has a single sign-on plane (OIDC or SAML
 
 If the audit event cannot be written, the sign-in fails and the credential stays unused. A mail server that is down never blocks the sign-in: the notices wait in the outbox.
 
-Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
+Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie. So does **End now** in the console banner, which ends the elevation that the sealed session runs on (end reason `holder`, with the usual `ended` event) and no other.
 
 ## What the sealed path does not cover
 
@@ -197,7 +197,7 @@ With credential governance on, a repaired stored provider marked for Entra is re
 
 ## Review after use
 
-Every elevation is reviewed after it ends by a holder of `access.breakglass.review` who was not involved. A sealed sign-in is due for review within 24 hours of its end (the **Review time after a sealed sign-in** setting); the review also records whether a replacement credential was issued. Issue the replacement before the review, so the reviewer can confirm it. See [The review after use](/admin/break-glass#the-review-after-use) for the outcomes and the deadline. An overdue review fires `EliteaBreakGlassReviewOverdue` (see [Alerts](#alerts)).
+Every elevation is reviewed after it ends by a holder of `access.breakglass.review` who was not involved. A sealed sign-in is due for review within 24 hours of its end (the **Review time after a sealed sign-in** setting); the review also records whether a replacement credential was issued. Issue the replacement before the review, so the reviewer can confirm it. See [The review after use](/console/break-glass#the-review-after-use) for the outcomes and the deadline. An overdue review fires `EliteaBreakGlassReviewOverdue` (see [Alerts](#alerts)).
 
 ## Alerts
 
@@ -364,7 +364,7 @@ The command prints the note's id and the elevation's state, unchanged.
 
 The note is stored with the source `operator` and names no platform account. One chained `admin.elevation` event with the action `note_added` is written in the same transaction; it carries the note's id and length, never its text. If it cannot be written, the note is not stored.
 
-The command does not acknowledge the elevation: it cannot name the person acting. A global administrator acknowledges an `unreviewed_no_reviewer` elevation from the console (`POST /api/v2/admin/access/elevations/{elevationID}/acknowledge`, see [Notes and the acknowledgement](/admin/break-glass#notes-and-the-acknowledgement)).
+The command does not acknowledge the elevation: it cannot name the person acting. A global administrator acknowledges an `unreviewed_no_reviewer` elevation from the console (`POST /api/v2/console/access/elevations/{elevationID}/acknowledge`, see [Notes and the acknowledgement](/console/break-glass#notes-and-the-acknowledgement)).
 
 ## Exit codes
 
@@ -375,4 +375,4 @@ The command does not acknowledge the elevation: it cannot name the person acting
 | `2` | Invalid invocation: no sub-command, an id that is not a UUID, both ids and `--all`, an `issue` without `--user`, an unknown `--level`, an `--expires` beyond 365 days, or a `note` with no single id or an empty or too long text. Nothing was read. |
 | `3` | Refused: an id is unknown; an elevation is a request that never started, already ended or already ran out; a credential is already revoked or used; or the person of an `issue` is suspended. Nothing changed, the other ids included. |
 
-An elevation that already ran out needs no command: access stopped at its expiry, and the `main.elevation_reconciler` routine records it as `expired` within a minute (see [When an elevation or a request runs out](/admin/break-glass#when-an-elevation-or-a-request-runs-out)).
+An elevation that already ran out needs no command: access stopped at its expiry, and the `main.elevation_reconciler` routine records it as `expired` within a minute (see [When an elevation or a request runs out](/console/break-glass#when-an-elevation-or-a-request-runs-out)).

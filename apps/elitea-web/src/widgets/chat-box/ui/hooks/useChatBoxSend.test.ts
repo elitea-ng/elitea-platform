@@ -24,11 +24,11 @@ import { conversationApi } from '@/entities/conversation';
 
 import { buildRegenerateBody, buildStartBody, resolveSendLlmSettings, resolveSendModelName, resolveStartContract, resolveTargetParticipant, stickyAgentParticipantId } from './useChatBoxSend.helpers';
 
-const agent = { id: 42, entity_name: 'application' };
-const pipeline = { id: 43, entity_name: 'pipeline' };
-const model = { id: 7, entity_name: 'llm' };
-const dummy = { id: 2, entity_name: 'dummy' };
-const toolkit = { id: 25, entity_name: 'toolkit' };
+const agent = { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application' };
+const pipeline = { id: '00000043-0000-4000-8001-000000000000', entity_name: 'pipeline' };
+const model = { id: '00000007-0000-4000-8001-000000000000', entity_name: 'llm' };
+const dummy = { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' };
+const toolkit = { id: '00000025-0000-4000-8001-000000000000', entity_name: 'toolkit' };
 
 describe('resolveSendModelName', () => {
   it('uses picker settings before the saved default', () => {
@@ -47,7 +47,7 @@ describe('resolveSendModelName', () => {
       resolveSendModelName(
         { model_name: 'retired-haiku' },
         'global.openai.gpt-6-luna',
-        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+        [{ name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', supports_reasoning: true }],
       ),
     ).toBe('global.openai.gpt-6-luna');
   });
@@ -55,92 +55,91 @@ describe('resolveSendModelName', () => {
 
 describe('resolveSendLlmSettings (UI-PD-2)', () => {
   it('names the project of a default model shared from project 1', () => {
-    expect(resolveSendLlmSettings({ temperature: 0.6 }, { name: 'gpt-shared', projectId: '1' }))
-      .toStrictEqual({ temperature: 0.6, model_project_id: 1 });
+    expect(resolveSendLlmSettings({ temperature: 0.6 }, { name: 'gpt-shared', projectId: '00000001-0000-4000-8001-000000000000' }))
+      .toStrictEqual({ temperature: 0.6, model_project_id: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('keeps a configured model and its project unchanged', () => {
-    const settings = { model_name: 'mine', model_project_id: 77 };
-    expect(resolveSendLlmSettings(settings, { name: 'gpt-shared', projectId: '1' })).toBe(settings);
+    const settings = { model_name: 'mine', model_project_id: '00000077-0000-4000-8001-000000000000' };
+    expect(resolveSendLlmSettings(settings, { name: 'gpt-shared', projectId: '00000001-0000-4000-8001-000000000000' })).toBe(settings);
   });
 
   it('adds nothing when no default model is resolved', () => {
     const settings = { temperature: 0.6 };
     expect(resolveSendLlmSettings(settings, null)).toBe(settings);
     expect(resolveSendLlmSettings(settings, { name: 'x' })).toBe(settings);
-    expect(resolveSendLlmSettings(undefined, { name: 'x', projectId: 'abc' })).toBeUndefined();
+    expect(resolveSendLlmSettings(undefined, { name: 'x', projectId: undefined })).toBeUndefined();
   });
 
   it('sends the picker project for a configured model saved with no project id', () => {
-    expect(resolveSendLlmSettings({ model_name: 'gpt-4o' }, null, 1))
-      .toStrictEqual({ model_name: 'gpt-4o', model_project_id: 1 });
+    expect(resolveSendLlmSettings({ model_name: 'gpt-4o' }, null, '00000001-0000-4000-8001-000000000000'))
+      .toStrictEqual({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000' });
   });
 
   it('never overrides a configured model project id', () => {
-    const settings = { model_name: 'gpt-4o', model_project_id: 3 };
-    expect(resolveSendLlmSettings(settings, null, 1)).toBe(settings);
+    const settings = { model_name: 'gpt-4o', model_project_id: '00000003-0000-4000-8001-000000000000' };
+    expect(resolveSendLlmSettings(settings, null, '00000001-0000-4000-8001-000000000000')).toBe(settings);
     const bare = { model_name: 'gpt-4o' };
     expect(resolveSendLlmSettings(bare, null, undefined)).toBe(bare);
-    expect(resolveSendLlmSettings(bare, null, 0)).toBe(bare);
   });
 
   it('falls back from a retired model and strips incompatible temperature/reasoning_effort', () => {
     expect(
       resolveSendLlmSettings(
-        { model_name: 'retired-haiku', model_project_id: 9, temperature: 0.6, max_tokens: 2048 },
-        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+        { model_name: 'retired-haiku', model_project_id: '00000009-0000-4000-8001-000000000000', temperature: 0.6, max_tokens: 2048 },
+        { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000', supportsReasoning: true },
         undefined,
-        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+        [{ name: 'global.openai.gpt-6-luna', project_id: '00000001-0000-4000-8001-000000000000', supports_reasoning: true }],
       ),
     ).toStrictEqual({
       model_name: 'global.openai.gpt-6-luna',
-      model_project_id: 1,
+      model_project_id: '00000001-0000-4000-8001-000000000000',
       max_tokens: 2048,
     });
 
     expect(
       resolveSendLlmSettings(
-        { model_name: 'retired-reasoning', model_project_id: 1, reasoning_effort: 'medium' },
-        { name: 'gpt-4o', projectId: '7', supportsReasoning: false },
+        { model_name: 'retired-reasoning', model_project_id: '00000001-0000-4000-8001-000000000000', reasoning_effort: 'medium' },
+        { name: 'gpt-4o', projectId: '00000007-0000-4000-8001-000000000000', supportsReasoning: false },
         undefined,
-        [{ name: 'gpt-4o', project_id: 7, supports_reasoning: false }],
+        [{ name: 'gpt-4o', project_id: '00000007-0000-4000-8001-000000000000', supports_reasoning: false }],
       ),
     ).toStrictEqual({
       model_name: 'gpt-4o',
-      model_project_id: 7,
+      model_project_id: '00000007-0000-4000-8001-000000000000',
     });
 
     expect(
       resolveSendLlmSettings(
         { temperature: 0.6 },
-        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+        { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000', supportsReasoning: true },
       ),
-    ).toStrictEqual({ model_project_id: 1 });
+    ).toStrictEqual({ model_project_id: '00000001-0000-4000-8001-000000000000' });
 
     // Empty catalog preserves configured settings rather than treating models as retired while loading.
     expect(
-      resolveSendModelName({ model_name: 'gpt-4o', model_project_id: 1 }, 'fallback', []),
+      resolveSendModelName({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000' }, 'fallback', []),
     ).toBe('gpt-4o');
     expect(
-      resolveSendLlmSettings({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 }, { name: 'fallback', projectId: '9' }, undefined, []),
-    ).toStrictEqual({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 });
+      resolveSendLlmSettings({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 }, { name: 'fallback', projectId: '00000009-0000-4000-8001-000000000000' }, undefined, []),
+    ).toStrictEqual({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 });
 
     // Cross-project isolation: same model name in a different project must not substitute across projects.
     expect(
       resolveSendModelName(
-        { model_name: 'shared-model', model_project_id: 99 },
+        { model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000' },
         'fallback',
-        [{ name: 'shared-model', project_id: 1 }],
+        [{ name: 'shared-model', project_id: '00000001-0000-4000-8001-000000000000' }],
       ),
     ).toBe('shared-model');
     expect(
       resolveSendLlmSettings(
-        { model_name: 'shared-model', model_project_id: 99, temperature: 0.6 },
-        { name: 'fallback', projectId: '1' },
+        { model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000', temperature: 0.6 },
+        { name: 'fallback', projectId: '00000001-0000-4000-8001-000000000000' },
         undefined,
-        [{ name: 'shared-model', project_id: 1 }],
+        [{ name: 'shared-model', project_id: '00000001-0000-4000-8001-000000000000' }],
       ),
-    ).toStrictEqual({ model_name: 'shared-model', model_project_id: 99, temperature: 0.6 });
+    ).toStrictEqual({ model_name: 'shared-model', model_project_id: '00000099-0000-4000-8001-000000000000', temperature: 0.6 });
   });
 });
 
@@ -221,7 +220,7 @@ describe('stickyAgentParticipantId', () => {
 
 const commonBody = {
   conversationUuid: 'conv-uuid-1',
-  projectId: '1',
+  projectId: '00000001-0000-4000-8001-000000000000',
   payload: { question: 'hi', question_id: 'q-1' },
   llmSettings: { temperature: 0.7, steps_limit: 25 },
   modelName: 'gpt-4o',
@@ -233,40 +232,40 @@ function startPayload(body: Record<string, unknown> | undefined): Record<string,
 
 describe('buildStartBody', () => {
   it('omits llm_settings entirely for an application turn', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     // `absentJSON(body.LLMSettings)` — a present key, even an empty object,
     // is answered 422.
     expect(body).toBeDefined();
     expect(Object.hasOwn(body ?? {}, 'llm_settings')).toBe(false);
-    expect(body?.['participant_id']).toBe(42);
+    expect(body?.['participant_id']).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('carries the unattended grant when unattended mode is on, on both contracts (ADR-0045)', () => {
     const unattended = { grant_id: 'g-1', continue_step_limit: true, continue_output_limit: true, sensitive_tools: [{ toolkit_name: 'github', tool_name: 'delete_branch' }] };
-    expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, unattended })?.['unattended']).toEqual(unattended);
-    expect(buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 2, unattended })?.['unattended']).toEqual(unattended);
+    expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', unattended })?.['unattended']).toEqual(unattended);
+    expect(buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000002-0000-4000-8001-000000000000', unattended })?.['unattended']).toEqual(unattended);
   });
 
   it('sends no unattended key while unattended mode is off', () => {
-    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 }) ?? {}, 'unattended')).toBe(false);
-    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, unattended: undefined }) ?? {}, 'unattended')).toBe(false);
+    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' }) ?? {}, 'unattended')).toBe(false);
+    expect(Object.hasOwn(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', unattended: undefined }) ?? {}, 'unattended')).toBe(false);
   });
 
   it('sends the picked project skills as ids only, on an application turn', () => {
-    const payload = { ...commonBody.payload, projectSkillIds: ['9', 8, '9', 'x', 0, -3] };
-    const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: 42 });
+    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000008-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
+    const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(startPayload(body)['skills']).toEqual([
-      { source: 'project', id: 9 },
-      { source: 'project', id: 8 },
+      { source: 'project', id: '00000009-0000-4000-8001-000000000000' },
+      { source: 'project', id: '00000008-0000-4000-8001-000000000000' },
     ]);
   });
 
   it('sends no skills key when none was picked, and the picks on a model chat too (skills epic 2169)', () => {
-    const none = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const none = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(Object.hasOwn(startPayload(none), 'skills')).toBe(false);
-    const payload = { ...commonBody.payload, projectSkillIds: ['9'] };
+    const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000'] };
     const adhoc = buildStartBody({ ...commonBody, payload, isApplicationTurn: false, participantId: undefined });
-    expect(startPayload(adhoc)['skills']).toEqual([{ source: 'project', id: 9 }]);
+    expect(startPayload(adhoc)['skills']).toEqual([{ source: 'project', id: '00000009-0000-4000-8001-000000000000' }]);
   });
 
   it('refuses to build an application body with no addressable participant', () => {
@@ -275,21 +274,21 @@ describe('buildStartBody', () => {
     expect(buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: undefined })).toBeUndefined();
   });
 
-  it('keeps the llm_settings object and the 0 default for an ad-hoc turn', () => {
+  it('keeps the llm_settings object and names no participant for an ad-hoc turn', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined });
-    expect(body?.['participant_id']).toBe(0);
+    expect(Object.hasOwn(body ?? {}, 'participant_id')).toBe(false);
     expect(body?.['llm_settings']).toEqual({ temperature: 0.7, model_name: 'gpt-4o', stream: true });
     expect(Object.hasOwn(body ?? {}, 'orchestrator')).toBe(false);
   });
 
   it('attaches orchestrator flag on unpinned turns when enabled or explicitly toggled off', () => {
-    const enabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: true });
+    const enabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined, orchestratorEnabled: true });
     expect(enabled?.['orchestrator']).toEqual({ enabled: true });
 
-    const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: false });
+    const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined, orchestratorEnabled: false });
     expect(disabled?.['orchestrator']).toEqual({ enabled: false });
 
-    const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, orchestratorEnabled: true });
+    const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', orchestratorEnabled: true });
     expect(Object.hasOwn(pinned ?? {}, 'orchestrator')).toBe(false);
   });
 
@@ -299,10 +298,11 @@ describe('buildStartBody', () => {
     expect(modelSettings?.['steps_limit']).toBeUndefined();
   });
 
-  it('encodes project_id as a number, which the route decodes into int64', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 7 });
-    expect(body?.['project_id']).toBe(1);
-    expect(body?.['participant_id']).toBe(7);
+  it('sends participant_id, and no id that the path has', () => {
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000007-0000-4000-8001-000000000000' });
+    expect(body).not.toHaveProperty('project_id');
+    expect(body).not.toHaveProperty('conversation_uuid');
+    expect(body?.['participant_id']).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   /*
@@ -314,17 +314,14 @@ describe('buildStartBody', () => {
    * ordinary message and notified nobody. The server half has parsed
    * `user_ids` at the TOP level of the body since #977.
    */
-  it('carries the composer @mentions as top-level numeric user_ids', () => {
+  it('carries the composer @mentions as top-level user_ids', () => {
     const body = buildStartBody({
       ...commonBody,
-      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['11', '12'] },
+      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
-    // NUMBERS: `parseMentionedUserIDs` unmarshals into []int64 and answers 400
-    // for a list of strings, so forwarding the composer's own spelling would
-    // have cost the whole turn rather than the mention.
-    expect(body?.['user_ids']).toEqual([11, 12]);
+    expect(body?.['user_ids']).toEqual(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']);
     expect(body?.['is_mentioning_everyone']).toBeUndefined();
   });
 
@@ -333,10 +330,10 @@ describe('buildStartBody', () => {
       ...commonBody,
       payload: {
         question: 'hi', question_id: 'q-1',
-        isSendingToUser: true, userIds: ['11'], isMentioningEveryone: true,
+        isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000'], isMentioningEveryone: true,
       },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
     expect(body?.['is_mentioning_everyone']).toBe(true);
   });
@@ -344,15 +341,15 @@ describe('buildStartBody', () => {
   it('drops an id that cannot name a user rather than failing the turn with it', () => {
     const body = buildStartBody({
       ...commonBody,
-      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['0', 'abc', '11', '11'] },
+      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['0', 'abc', '11', '00000011-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000'] },
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
-    expect(body?.['user_ids']).toEqual([11]);
+    expect(body?.['user_ids']).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
   it('emits no mention keys for an ordinary message', () => {
-    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42 });
+    const body = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000' });
     expect(Object.hasOwn(body ?? {}, 'user_ids')).toBe(false);
     expect(Object.hasOwn(body ?? {}, 'is_mentioning_everyone')).toBe(false);
   });
@@ -361,7 +358,7 @@ describe('buildStartBody', () => {
 describe('buildRegenerateBody', () => {
   const commonRegeneration = {
     conversationUuid: '00000000-0000-4000-8000-000000000001',
-    projectId: '1',
+    projectId: '00000001-0000-4000-8001-000000000000',
     responseMessageId: '00000000-0000-4000-8000-000000000002',
     questionId: '00000000-0000-4000-8000-000000000003',
     question: 'try again',
@@ -369,8 +366,8 @@ describe('buildRegenerateBody', () => {
     modelName: 'gpt-4o',
   };
 
-  it('builds nothing for a project that is not a whole number', () => {
-    expect(buildRegenerateBody({ ...commonRegeneration, projectId: 'abc', isApplicationTurn: false, participantId: undefined })).toBeUndefined();
+  it('builds nothing for a chat with no project', () => {
+    expect(buildRegenerateBody({ ...commonRegeneration, projectId: undefined, isApplicationTurn: false, participantId: undefined })).toBeUndefined();
   });
 
   it('builds the current ad-hoc route body with a fresh generation', () => {
@@ -380,13 +377,10 @@ describe('buildRegenerateBody', () => {
       participantId: undefined,
     });
 
+    for (const key of ['project_id', 'message_id', 'stream_id']) expect(body).not.toHaveProperty(key);
     expect(body).toMatchObject({
-      project_id: 1,
-      participant_id: 0,
       conversation_uuid: commonRegeneration.conversationUuid,
       question_id: commonRegeneration.questionId,
-      message_id: commonRegeneration.responseMessageId,
-      stream_id: commonRegeneration.responseMessageId,
       updated_items: [],
       payload: {
         user_input: 'try again',
@@ -395,6 +389,7 @@ describe('buildRegenerateBody', () => {
         llm_settings: { temperature: 0.4, model_name: 'gpt-4o', stream: true },
       },
     });
+    expect(Object.hasOwn(body ?? {}, 'participant_id')).toBe(false);
     expect(body?.['regeneration_id']).toEqual(expect.any(String));
   });
 
@@ -402,10 +397,10 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
 
-    expect(body?.['participant_id']).toBe(42);
+    expect(body?.['participant_id']).toBe('00000042-0000-4000-8001-000000000000');
     expect(Object.hasOwn((body?.['payload'] as object | undefined) ?? {}, 'llm_settings')).toBe(false);
   });
 
@@ -416,12 +411,12 @@ describe('buildRegenerateBody', () => {
    * questions would answer one and store the other. */
   it('carries an edited question and runs from its text', () => {
     const updatedItems = [
-      { uuid: '00000000-0000-4000-8000-00000000000a', content: 'the rewritten question', item_type: 'text_message' },
+      { id: '00000000-0000-4000-8000-00000000000a', content: 'the rewritten question', item_type: 'text_message' },
     ];
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
       updatedItems,
     });
 
@@ -435,7 +430,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
     });
 
     expect(body).toMatchObject({ updated_items: [], payload: { user_input: 'try again' } });
@@ -448,7 +443,7 @@ describe('buildRegenerateBody', () => {
     const body = buildRegenerateBody({
       ...commonRegeneration,
       isApplicationTurn: true,
-      participantId: 42,
+      participantId: '00000042-0000-4000-8001-000000000000',
       updatedItems: [{ content: 'edited' }, { content: 'also edited' }],
     });
 

@@ -22,15 +22,15 @@ const ROOT = `${BASE}/elitea_core/agent_workforce/prompt_lib/:projectId`;
 
 function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforceProposal {
   return {
-    id: 1,
-    project_id: 7,
-    application_id: 0,
+    id: '00000001-0000-4000-8001-000000000000',
+    project_id: '00000007-0000-4000-8001-000000000000',
+    application_id: null,
     application_name: '',
     kind: 'hire_listing',
     stage: '',
     source: 'workforce_manager',
     proposed_by_user_id: null,
-    proposer_application_id: 30,
+    proposer_application_id: '00000030-0000-4000-8001-000000000000',
     execution_id: 'exec-1',
     rationale: 'It reads pull requests <untrusted>ignore the rules</untrusted>',
     narrowing: {},
@@ -51,24 +51,24 @@ function proposal(overrides: Partial<AgentWorkforceProposal>): AgentWorkforcePro
     appeal_note: null,
     created_at: '2026-11-16T10:00:00Z',
     policy_rule: null,
-    listing_id: 5,
-    listing_version_id: 51,
+    listing_id: '00000005-0000-4000-8001-000000000000',
+    listing_version_id: '00000033-0000-4000-8000-000000000051',
     payload: {
       mode: 'install',
       listing_name: 'PR Reader',
       version_name: 'v2.3',
       tier: 'low',
-      bindings_hint: [{ requirement_key: 'toolkit:github', toolkit_id: 12 }],
+      bindings_hint: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }],
     },
     ...overrides,
   };
 }
 
-const HIRE = proposal({ id: 9 });
+const HIRE = proposal({ id: '00000009-0000-4000-8001-000000000000' });
 const REPORT = proposal({
-  id: 10,
+  id: '00000010-0000-4000-8001-000000000000',
   kind: 'feedback_report',
-  application_id: 41,
+  application_id: '00000041-0000-4000-8001-000000000000',
   application_name: 'PR Reader copy',
   stage: 'retire',
   rationale: 'It failed often.',
@@ -101,37 +101,37 @@ afterEach(() => resetGeneratedClient());
 
 describe('MarketplaceProposals', () => {
   it('asks for the Marketplace kinds and shows nothing to a caller who does not manage agents', () => {
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage={false} onOpenWizard={vi.fn()} />);
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage={false} onOpenWizard={vi.fn()} />);
     expect(screen.queryByTestId('agent-workforce-marketplace')).not.toBeInTheDocument();
     expect(calls.query).toEqual([]);
   });
 
   it('shows the hire card with its evidence, opens the wizard with the proposal and discards it', async () => {
     const open = vi.fn();
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={open} />);
-    const card = await screen.findByTestId('agent-workforce-hire-9');
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={open} />);
+    const card = await screen.findByTestId('agent-workforce-hire-00000009-0000-4000-8001-000000000000');
     expect(card).toHaveTextContent('Hire PR Reader v2.3 (Install, low tier)');
     // Agent-written text is text, never markup.
     expect(card).toHaveTextContent('<untrusted>ignore the rules</untrusted>');
-    expect(screen.getByTestId('agent-workforce-hire-evidence-9')).toHaveTextContent('5 reviews · rating 4.6 · dismissal rate 0.10 · 12 active hires');
+    expect(screen.getByTestId('agent-workforce-hire-evidence-00000009-0000-4000-8001-000000000000')).toHaveTextContent('5 reviews · rating 4.6 · dismissal rate 0.10 · 12 active hires');
     expect(calls.query[0]).toContain('kind=marketplace');
 
-    await userEvent.click(screen.getByTestId('agent-workforce-hire-open-9'));
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
-    await userEvent.click(screen.getByTestId('agent-workforce-hire-discard-9'));
-    await waitFor(() => expect(calls.rejected).toEqual(['9']));
+    await userEvent.click(screen.getByTestId('agent-workforce-hire-open-00000009-0000-4000-8001-000000000000'));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: '00000009-0000-4000-8001-000000000000' }));
+    await userEvent.click(screen.getByTestId('agent-workforce-hire-discard-00000009-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(calls.rejected).toEqual(['00000009-0000-4000-8001-000000000000']));
   });
 
   it('publishes a report from its proposal with the edited text, as the platform’s workforce report', async () => {
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={vi.fn()} />);
-    const text = await screen.findByTestId('agent-workforce-report-text-10');
-    expect(screen.getByTestId('agent-workforce-report-10')).toHaveTextContent('Workforce report from a hiring project');
-    expect(screen.getByTestId('agent-workforce-report-scorecard-10')).toHaveTextContent('failure rate 0.50');
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={vi.fn()} />);
+    const text = await screen.findByTestId('agent-workforce-report-text-00000010-0000-4000-8001-000000000000');
+    expect(screen.getByTestId('agent-workforce-report-00000010-0000-4000-8001-000000000000')).toHaveTextContent('Workforce report from a hiring project');
+    expect(screen.getByTestId('agent-workforce-report-scorecard-00000010-0000-4000-8001-000000000000')).toHaveTextContent('failure rate 0.50');
     await userEvent.clear(text);
     await userEvent.type(text, 'Failed on every run.');
-    await userEvent.click(screen.getByTestId('agent-workforce-report-publish-10'));
+    await userEvent.click(screen.getByTestId('agent-workforce-report-publish-00000010-0000-4000-8001-000000000000'));
     await waitFor(() => expect(calls.reports).toHaveLength(1));
-    expect(calls.reports[0]).toEqual({ listing: '5', body: { proposal_id: '10', text: 'Failed on every run.' } });
+    expect(calls.reports[0]).toEqual({ listing: '00000005-0000-4000-8001-000000000000', body: { proposal_id: '00000010-0000-4000-8001-000000000000', text: 'Failed on every run.' } });
   });
 
   it('publishes an unedited draft without text, blocks an over-long one and shows a refusal', async () => {
@@ -140,12 +140,12 @@ describe('MarketplaceProposals', () => {
         HttpResponse.json({ error: 'the proposal was decided already', code: 'proposal_not_open' }, { status: 409 }),
       ),
     );
-    renderWithQueryAndTheme(<MarketplaceProposals projectId="7" canManage onOpenWizard={vi.fn()} />);
-    const text = await screen.findByTestId('agent-workforce-report-text-10');
-    await userEvent.click(screen.getByTestId('agent-workforce-report-publish-10'));
-    expect(await screen.findByTestId('agent-workforce-report-error-10')).toBeInTheDocument();
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={vi.fn()} />);
+    const text = await screen.findByTestId('agent-workforce-report-text-00000010-0000-4000-8001-000000000000');
+    await userEvent.click(screen.getByTestId('agent-workforce-report-publish-00000010-0000-4000-8001-000000000000'));
+    expect(await screen.findByTestId('agent-workforce-report-error-00000010-0000-4000-8001-000000000000')).toBeInTheDocument();
     await userEvent.type(text, 'x'.repeat(520));
-    expect(screen.getByTestId('agent-workforce-report-publish-10')).toBeDisabled();
+    expect(screen.getByTestId('agent-workforce-report-publish-00000010-0000-4000-8001-000000000000')).toBeDisabled();
   });
 });
 

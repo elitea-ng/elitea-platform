@@ -7,18 +7,19 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
@@ -27,9 +28,9 @@ import (
 // `configuration.native_clients` in the administration mode (coordinator
 // decision 6, granted by shared 0141).
 //
-//	GET    /api/v2/admin/native_clients/administration
-//	PUT    /api/v2/admin/native_clients/administration/{client_id}
-//	DELETE /api/v2/admin/native_clients/administration/{client_id}
+//	GET    /api/v2/console/native_clients/console
+//	PUT    /api/v2/console/native_clients/console/{client_id}
+//	DELETE /api/v2/console/native_clients/console/{client_id}
 
 // AdminClientRow is one row of the admin list.
 type AdminClientRow struct {
@@ -152,7 +153,7 @@ func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		record = append(record, func(ctx context.Context, tx pgx.Tx, created bool) error {
-			return h.cfg.RecordAgentClientSaved(ctx, tx, clientID, created, "user:"+strconv.FormatInt(callerID(r), 10))
+			return h.cfg.RecordAgentClientSaved(ctx, tx, clientID, created, userref.Ref(callerID(r)))
 		})
 	}
 	if url := client.MetadataDocumentURL; url != "" && slices.ContainsFunc(clients, func(c domain.Client) bool {
@@ -263,14 +264,14 @@ func (h *Handler) adminUnavailable(w http.ResponseWriter, r *http.Request, err e
 	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "store_unavailable"})
 }
 
-func callerID(r *http.Request) int64 {
+func callerID(r *http.Request) objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	id, resolved := user.OwningUserID()
 	if !resolved {
-		return 0
+		return objectids.UserID{}
 	}
 	return id
 }

@@ -27,7 +27,7 @@ import (
 // signedTypedMsg builds a message of signalType on subject, signed as the
 // gateway signs it, with its event time at.
 func signedTypedMsg(ev *events, id, signalType, subject string, at time.Time) *fakeMsg {
-	body := `{"v":1,"event_id":"` + id + `","type":"` + signalType + `","disposition":"throttled","project_id":42,"time":"` +
+	body := `{"v":1,"event_id":"` + id + `","type":"` + signalType + `","disposition":"throttled","project_id":"00000000-0000-0000-0000-000000000042","time":"` +
 		at.Format(time.RFC3339Nano) + `","origin":"server"}`
 	sig := ed25519.Sign(drainSigningKey, FrameSignedBytes("gw-1", subject, id, []byte(body)))
 	h := nats.Header{}

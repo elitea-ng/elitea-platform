@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -26,13 +27,13 @@ func TestCreateSkillSQLBindsTheProjectToOwnerID(t *testing.T) {
 
 	// createSkillSQL takes an ALREADY-QUOTED identifier, so the test builds it
 	// the way the repository does rather than restating the quoting.
-	schema, err := tenantschema.Quote("7")
+	schema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(7).String())
 	if err != nil {
-		t.Fatalf("Quote(7) failed: %v", err)
+		t.Fatalf("Quote of project 7 failed: %v", err)
 	}
 	statement := createSkillSQL(schema)
 
-	columns := regexp.MustCompile(`INSERT INTO "p_7"\.skills \(([^)]*)\)`).FindStringSubmatch(statement)
+	columns := regexp.MustCompile(`INSERT INTO "p_00000000000000000000000000000007"\.skills \(([^)]*)\)`).FindStringSubmatch(statement)
 	if columns == nil {
 		t.Fatalf("createSkillSQL produced an unrecognisable INSERT:\n%s", statement)
 	}
@@ -73,7 +74,7 @@ func TestCreateSkillRefusesAProjectIDThatNamesNoSchema(t *testing.T) {
 	t.Parallel()
 
 	repo := &SkillsRepo{}
-	for _, projectID := range []string{"", "0", "prompt_lib", "1; DROP SCHEMA p_1"} {
+	for _, projectID := range []string{"", "0", "prompt_lib", "1; DROP SCHEMA p_00000000000000000000000000000001"} {
 		if _, err := repo.Create(context.Background(), projectID, skills.Skill{Name: "n"}); err == nil {
 			t.Errorf("Create(%q) succeeded, want a refusal", projectID)
 		}
@@ -104,10 +105,10 @@ func splitTopLevel(list string) []string {
 
 func TestCreateSkillRefusesMissingAuthorBeforeDatabaseAccess(t *testing.T) {
 	repo := &SkillsRepo{}
-	if _, err := repo.Create(context.Background(), "1", skills.Skill{Name: "missing-author"}); err == nil {
+	if _, err := repo.Create(context.Background(), skillsProject, skills.Skill{Name: "missing-author"}); err == nil {
 		t.Fatal("skill creation accepted a missing author")
 	}
-	if _, err := repo.CreateVersion(context.Background(), "1", "7", skills.VersionCreateInput{Name: "missing-author"}); err == nil {
+	if _, err := repo.CreateVersion(context.Background(), skillsProject, "7", skills.VersionCreateInput{Name: "missing-author"}); err == nil {
 		t.Fatal("version creation accepted a missing author")
 	}
 }
@@ -115,9 +116,9 @@ func TestCreateSkillRefusesMissingAuthorBeforeDatabaseAccess(t *testing.T) {
 func TestListProjectSkillsSQLFiltersBothDisableModelInvocationKeysBeforeLimit(t *testing.T) {
 	t.Parallel()
 
-	schema, err := tenantschema.Quote("7")
+	schema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(7).String())
 	if err != nil {
-		t.Fatalf("Quote(7) failed: %v", err)
+		t.Fatalf("Quote of project 7 failed: %v", err)
 	}
 	statement := listProjectSkillsSQL(schema, "")
 	for _, expr := range []string{

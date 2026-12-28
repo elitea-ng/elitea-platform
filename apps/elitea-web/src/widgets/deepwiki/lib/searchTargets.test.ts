@@ -25,26 +25,26 @@ afterEach(() => {
 
 describe('remoteSearchSource', () => {
   it('names the toolkit, its models and the open version', () => {
-    expect(remoteSearchSource('7', '42', { toolkit_configuration_llm_model: 'm', embedding_model: 'e' }, OPEN, LATEST)).toEqual({
-      target: { projectId: '7', toolkitId: '42', llmModel: 'm', embeddingModel: 'e', repoIdentifierOverride: 'acme/svc:main:01234567' },
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', { toolkit_configuration_llm_model: 'm', embedding_model: 'e' }, OPEN, LATEST)).toEqual({
+      target: { projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: 'm', embeddingModel: 'e', repoIdentifierOverride: 'acme/svc:main:01234567' },
       versionKey: 'v2',
       symbols: true,
     });
   });
 
   it('is absent without a toolkit, settings or an open version', () => {
-    expect(remoteSearchSource('7', undefined, {}, OPEN, LATEST)).toBeUndefined();
-    expect(remoteSearchSource('7', '42', undefined, OPEN, LATEST)).toBeUndefined();
-    expect(remoteSearchSource('7', '42', {}, undefined, LATEST)).toBeUndefined();
-    expect(remoteSearchSource('7', '42', { llm_model: 3 }, OPEN, LATEST)?.target.llmModel).toBe('');
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', undefined, {}, OPEN, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', undefined, OPEN, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', {}, undefined, LATEST)).toBeUndefined();
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', { llm_model: 3 }, OPEN, LATEST)?.target.llmModel).toBe('');
   });
 
   it('is absent over an older version: the index, its slugs and its line ranges are the newest generation\'s', () => {
-    expect(remoteSearchSource('7', '42', {}, OPEN, { key: 'v1', latest: false })).toBeUndefined();
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', {}, OPEN, { key: 'v1', latest: false })).toBeUndefined();
   });
 
   it('offers no symbols where no code link can be built', () => {
-    expect(remoteSearchSource('7', '42', {}, { ...OPEN, commit_hash: null }, LATEST)?.symbols).toBe(false);
+    expect(remoteSearchSource('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000', {}, { ...OPEN, commit_hash: null }, LATEST)?.symbols).toBe(false);
   });
 });
 

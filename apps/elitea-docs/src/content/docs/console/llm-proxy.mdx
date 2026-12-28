@@ -1,0 +1,335 @@
+---
+title: "LLM proxy"
+description: "Publish platform-wide model providers, grant models to specific projects, and read gateway status, usage, and logs."
+---
+
+The LLM gateway sits in front of every model call. Its platform-wide controls are the pages of the **Models and spend** area of the console, beside **Model limits and rules** and **Budgets and alerts**.
+
+<CardGroup cols={2}>
+  <Card title="Providers and models" icon="plug">Publish a provider credential once for the whole platform, grant platform models to projects, and pick the platform default model. Address: `/console/models/providers`.</Card>
+  <Card title="Search and web providers" icon="search">The second tab of **Providers and models**: the platform keys of the web search providers (Tavily, Firecrawl, Brave Search) and which providers agents may use. It needs the same permissions as the provider pages. Address: `/console/models/web-providers`. See [Web search toolkit](/integrations/toolkits/web_search_toolkit).</Card>
+  <Card title="Models and pricing" icon="cpu">The gateway model catalogue and its prices. Address: `/console/models/pricing`.</Card>
+  <Card title="Tool prices" icon="coins">The prices of metered tool calls. Address: `/console/models/tool-prices`.</Card>
+  <Card title="Usage" icon="chart-bar">Deployment-wide spend by model, project and member. Its **Status** tab shows whether the gateway is reachable, and whether rate limits and budgets are enforceable right now. Addresses: `/console/models/usage`, `/console/models/status`.</Card>
+  <Card title="Logs" icon="list">A per-request log of every call the gateway served. Address: `/console/models/logs`.</Card>
+  <Card title="Budget alerts" icon="bell">The default soft-alert threshold for budget warnings, a tab of **Budgets and alerts**. Address: `/console/budgets/alerts`.</Card>
+</CardGroup>
+
+### Where the pages were
+
+Until this release these were the seven tabs of **Configuration › LLM gateway**. Each page shows only to a person whose administration roles open it, and the **LLM gateway** row of Configuration now opens **Providers and models**. A bookmark of the old section still works: `/console/configuration#llm_proxy` opens Providers and models, and `#llm_proxy/<tab>` opens that tab's page (`status`, `providers`, `models`, `tools`, `usage`, `logs`, `alerts`).
+
+Configuration no longer shows the seven tabs on any deployment.
+
+## Permissions per page
+
+Each page accepts the narrow administration permission of its tab (`llm.catalogue.*`, `llm.policy.*`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`). A read permission never shows a credential value.
+
+| Page | Read | Change |
+|---|---|---|
+| Status, Usage, Logs | `llm.usage.view` | — |
+| Alerts | `llm.usage.view` | `llm.alerts.manage` |
+| Models (prices and metered prices) | `llm.catalogue.view` | `llm.catalogue.manage` |
+| Providers and models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
+
+**Check connection**, **Revalidate** and **List provider models** on a platform provider need `llm.catalogue.manage`, not `llm.catalogue.view`. Each one calls the provider with the stored credential.
+
+**Status** shows the rules the gateway loaded: the id, name and type of each governance rule, and why the gateway refused a rule. So a holder of `llm.usage.view` sees the names and types of the rules, guardrails and allowlists included, even without `llm.policy.view`. It never shows the content of a rule, a credential, or a prompt.
+
+The navigation follows the same permissions: an LLM manager, whose role holds only the narrow ones, sees every page of Models and spend and never needs Configuration.
+
+## Publish a provider platform-wide
+
+Normally an AI provider credential belongs to one project. **Providers and models** lets you publish one from the public project instead, so every project can use it without configuring its own copy.
+
+<Steps>
+  <Step title="Open Providers and models">
+    Existing platform providers are listed with a `status_ok` indicator — the gateway only ever dispatches to a provider whose endpoint and key resolve, so a row reporting `status_ok = false` is stored and listed but silently never used.
+  </Step>
+  <Step title="Add or edit a provider">
+    Same provider types as a project credential (OpenAI, Azure OpenAI, EPAM DIAL, Anthropic, Ollama, Amazon Bedrock, Vertex AI, vLLM).
+  </Step>
+</Steps>
+
+<Warning>
+A row imported from an older deployment can still hold its key as plain text rather than sealed in the vault. The panel flags this as `sealed: false` without ever displaying the value; re-saving the credential through this screen seals it.
+</Warning>
+
+A saved key belongs to the address you entered it for. When you change the endpoint, region or location of a provider, enter its key again in the same save; the form shows the message on the key field. A new key for the same address, and a provider with workload identity, need nothing more.
+
+### When the egress allowlist refuses a provider
+
+The gateway calls a provider host only when the egress allowlist permits it. **Test connection** then fails with a message that names the refused host, for example:
+
+```text
+The LLM gateway refused the host europe-west4-aiplatform.googleapis.com because it is not on the egress allowlist. An administrator can add it in the console: open Model limits and rules, select New entry and the type "Egress allowlist". The deployment-wide floor is the GATEWAY_EGRESS_ALLOWLIST setting of the LLM gateway.
+```
+
+The model test in the model form shows the same text after `Connection failed:`. A refused listing of the credential's models names the host too. The host is the host of the credential's `api_base`, or the regional endpoint that the region or location selects. The message has no scheme, path, user info or query.
+
+To permit the host:
+
+1. **Add a governance entry.** In the console, open **Model limits and rules**, select **New entry**, and set the type to **Egress allowlist**. Put the host in **Permitted destinations**. The gateway reads the entry within its refresh interval (30 seconds by default). You do not need a deployment change or a restart.
+2. **Or extend the floor.** `GATEWAY_EGRESS_ALLOWLIST` on the LLM gateway is the deployment-wide floor that the chart sets. Change it only for hosts that every deployment of this configuration needs. A change needs a new rollout of the gateway.
+
+The gateway enforces the union of the two lists. A governance entry can only add a host; it cannot remove a host that `GATEWAY_EGRESS_ALLOWLIST` names.
+
+Cloud providers whose endpoint follows from a region need the regional host:
+
+- **Vertex AI**: `<location>-aiplatform.googleapis.com` (for example `europe-west4-aiplatform.googleapis.com`), or `aiplatform.googleapis.com` for the `global` location, and the token endpoint `oauth2.googleapis.com` (or the `token_uri` host of the service-account key). A `*.googleapis.com` entry covers all of them.
+- **Amazon Bedrock**: `bedrock.<region>.amazonaws.com` for the credential's **Test connection**, and `bedrock-runtime.<region>.amazonaws.com` for the model test and for model calls.
+
+A private address (RFC 1918 or loopback) is reachable only when an entry names that address or its block, for example `10.0.5.20:8000` or `10.0.5.0/24`. A host name alone does not open a private address. See [Egress allowlists](/deployment/configuration#egress-allowlists).
+
+A model call at run time that the allowlist refuses also fails, but its error does not name the host, because the caller is not always the author of the credential. The gateway log records the refusal with the reason `EGRESS_HOST_NOT_ALLOWED` and the credential's `config_id`. Use **Test connection** to see the host.
+
+**A refused provider host raises a security signal.** A credential that points outside the egress allowlist can be a mistake or an attempt to send the platform's model traffic, and the provider key, to a host the operator never approved. Each refusal of a model call at run time therefore also raises an [`egress.host_refused`](/reference/security-signal-types) (severity `medium`, disposition `blocked`) when security signals are on (see [Gateway security signals](#gateway-security-signals)). The signal carries:
+
+- the refused host and port, as `signal.provenance.url_host` with the provenance kind `egress`. **The host is in the signal only**: the error and the gateway log line still omit it;
+- the label `reason:host-not-allowed` and the label `credential_project:<id>`, the project the credential belongs to;
+- the project of the request and, for a request made from an agent run, its run id.
+
+One credential that is refused on a busy route does not flood the signal stream: the gateway sends one signal per request project, credential and host per 60 seconds, with `signal.count` set to the number of refused requests it stands for (a retry or a fallback of one request counts once), when the 60 seconds end. The signal therefore reaches the ledger up to about a minute after the first refusal. At most 1 024 such windows are open per replica; past that, refusals fold into one signal per request project (label `aggregation:overflow`, no credential and no host), and past 64 projects into one signal for all of them, so the totals stay exact. A host that cannot be written as `url_host` (for example a name with an underscore) is labelled `destination:unrepresentable` instead of being left out. A gateway stopping normally sends its open windows first. The signal has no request-log row to rebuild it from: a lost one is counted and reported as `platform.signal_dropped` ([Signals the gateway could not publish](#signals-the-gateway-could-not-publish)). **Test connection** raises no signal: the person testing sees the host in the message.
+
+### Provider credentials in plain text
+
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. By default (`ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` in `llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. Setting `accept` uses the value as it is; it is an explicit opt-out for one release. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+
+### Keyless credentials (workload identity)
+
+A platform provider can hold no key. The gateway then signs in with the identity of its own pod. The identity source is set by `llmGateway.workloadIdentity.source`. It can be GKE Workload Identity (the default), EKS IRSA or Pod Identity, AKS workload identity or managed identity, or a projected Kubernetes token. It serves **Amazon Bedrock**, **Azure OpenAI**, **Vertex AI** and **EPAM DIAL**, in the pairs listed in [Keyless LLM providers](/deployment/keyless-providers). The rest of this section describes the default `gcp` source.
+
+- **Vertex AI** gets an OAuth access token. Set `vertex_project` and `vertex_location`. Leave `vertex_credentials` empty.
+- **EPAM DIAL** gets a Google ID token, sent as a bearer token. Set `api_base`. Leave `api_key` empty. The token audience is the `api_base` origin; set `token_audience` to use a different one.
+
+To enable the mode:
+
+<Steps>
+  <Step title="Bind the gateway's service account">
+    Set `llmGateway.serviceAccount.annotations` to your GKE binding, for example `iam.gke.io/gcp-service-account: elitea-llm-gateway@PROJECT.iam.gserviceaccount.com`. Give that Google service account access to Vertex AI, or to your DIAL deployment.
+  </Step>
+  <Step title="Turn the mode on">
+    Set `llmGateway.workloadIdentity.enabled: true`. The chart then sets `GATEWAY_WORKLOAD_IDENTITY_ENABLED=true`. If `llmGateway.networkPolicy.enabled` is true, it also opens egress to the GKE metadata server, and only to it. The **Status** tab reports `workload_identity_enabled`.
+  </Step>
+  <Step title="Save the provider with auth mode workload identity">
+    Set `auth_mode` to `workload_identity` on this screen. A switch from a key removes the stored key from the row. Use **Test connection** after you save.
+  </Step>
+</Steps>
+
+<Warning>
+The pod's identity belongs to the platform, so only a platform provider can use it. A project credential with `auth_mode: workload_identity` is refused when it is saved. The gateway also refuses every row that is not a shared row of the public project (`WORKLOAD_IDENTITY_NOT_ALLOWED`). If the gateway cannot get a token, the request fails with `WORKLOAD_IDENTITY_TOKEN_UNAVAILABLE`. It never falls back to another credential.
+</Warning>
+
+## Add a provider from an AI client
+
+The `plan_add_llm_provider` tool prepares a provider, the models it serves with their prices, an optional default model and an optional connection test. It makes no call to the provider while it plans: it neither tests the endpoint nor lists its models, and the test runs only when the plan is applied. Creating a provider sets an endpoint and a credential for every project, so the plan is critical and a client never applies it. `apply_plan` answers the link to the plan page, and you apply it there.
+
+The key is never an argument and never part of the plan. The provider step has a key slot: you enter the key on a page of the deployment, where the step's own permission (`llm.catalogue.manage`) is asked for and the permission of the vault is not. The plan keeps only a fingerprint of the key, and the route seals the key into the vault as it does for the console. An endpoint that takes no key has no slot.
+
+## Grant a platform model to specific projects
+
+Under **Models**, each platform model carries a share scope:
+
+- **All projects** — every project on the deployment can use it (the default for any model saved before this control existed).
+- **No project** — stored and listed, but offered nowhere.
+- **Selected projects** — offered only to the team projects you pick. Personal projects are not offered here individually — granting to one would be a grant to a single person, which this screen does not do.
+
+<Screenshot id="admin-llm-proxy-models" alt="Providers and models page with the platform providers, the default model and the platform models" />
+
+<Steps>
+  <Step title="Open a model's grant">
+    Choose the share scope, and for **Selected projects**, search and pick which team projects.
+  </Step>
+  <Step title="Save">
+    The model becomes available (or unavailable) to the chosen projects' model pickers.
+  </Step>
+</Steps>
+
+<Note>
+`credential_resolves = false` on a model means it names a provider this platform does not currently publish (or none). That, like `status_ok = false`, means the model is stored and listed but never actually served — this screen is where you see why.
+</Note>
+
+## Content guardrails
+
+The gateway also checks model content. **Content guardrail** entries under **Console › Model limits and rules** run detectors on each request before the provider call, and on each answer, streamed or not. A detector blocks, masks, flags or warns about what it finds. A blocked request gets HTTP 400 with `error.type` `guardrail_error` and `error.code` `guardrail_blocked`. A detector that fails under a closed fail mode gives HTTP 503 with `error.code` `guardrail_unavailable`. A blocked stream ends with an error event of the same shape. The message names the kind, the stage and a support reference (also in `error.stage` and `error.reference`), never the entry, the detector or the labels: see [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline). A mask entry delays a streamed answer by its look-behind window (256 bytes by default).
+
+Each check is a verdict without content in `gateway.guardrail_verdicts`. The verdicts have the same retention as the request log. See [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline).
+
+### Retention of the request log and the verdicts
+
+The request log and the verdicts share one retention class, `gateway_request_log` (Console › **Data retention**; at least 1 day, never forever). Elitea rebuilds a security signal the stream did not deliver from these rows, for as long as a message can wait in the stream `GATEWAY_SECURITY_SIGNALS` (its `max_age`, the reconcile window: the shorter of 7 days and `natsBootstrap.securitySignals.retentionDays`). So Elitea refuses a `gateway_request_log` maximum shorter than that window, with a 400 that names the stream and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. To keep the request log for fewer than 7 days, set the chart value to the same number of days, upgrade, then save the shorter maximum. See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window).
+
+### Event ids and the verdict write
+
+Each request-log row and each verdict row has an `event_id`, a random UUID the gateway sets when it decides. A request gets its id when it arrives. Each detector outcome gets its own id, and its `request_event_id` names the request-log row of the same request. The security signal for the same fact has the same id, so a signal that arrives late and a signal rebuilt from these rows count as one. Rows written before the upgrade have no id (`NULL`). Rows written by a gateway that started before the database migration also have none.
+
+Verdicts are written with the request log in batches. When a write fails because the database refused it for a reason that can pass (for example a lost lock or too many connections), or because the connection failed before anything was sent, the gateway tries it again twice (after 100 ms and after 400 ms). Rows that still fail stay in memory and are written first with the next batch. While that hold lasts, each later batch makes one attempt and does not wait, so a database that keeps failing does not slow the request log. The queue holds at most 12,000 verdicts. When it is full, the oldest verdicts are dropped and counted in `gateway_guardrail_verdict_write_failures_total`, with one log line when dropping starts and one when the queue drains. A database without the verdict table (shared migration 0214 not applied) drops the overflow without counting it, as before. Verdicts still in the queue when the gateway shuts down cleanly are counted the same way. A gateway that is killed without a shutdown loses its queue without counting it. The 12,000-row limit is a setting in the gateway code and can be changed (#2342).
+
+When the database refuses a verdict row for a reason that will not pass (bad data, a violated constraint), the gateway writes the rows around it and drops only that row, counted in `gateway_guardrail_verdict_write_failures_total`. One bad row does not block the verdicts behind it. When the request-log rows of a batch are refused, their verdicts are kept and written with the next batch, so a verdict can exist without its request-log row.
+
+**Possible duplicates (a reversible decision).** When the connection fails after a verdict INSERT was sent, the gateway cannot know whether it was saved. It writes the rows again and counts the retry in `gateway_guardrail_verdict_unknown_outcome_retries_total`. If the first write was saved, the verdict now has two rows with the same `event_id`. A duplicate was chosen over a lost verdict. The run evidence, the chat notices and the agent scorecard count one verdict per `event_id`, and the security-signal reconcile matches on `event_id`, so they see one fact. Anything else that reads `gateway.guardrail_verdicts` directly should do the same.
+
+When the request-log buffer is full, the gateway drops new records. `gateway_request_log_dropped_total` on the gateway's `/metrics` counts them.
+
+### Signed security signal messages
+
+The gateway reports security signals to Elitea as NATS messages on `gateway.security.signal.v1.*`. It signs each message with its Ed25519 signing key, and Elitea checks the signature before it reads the message. The signature covers the key id, the subject, the event id (the message's `Nats-Msg-Id`) and the message body exactly as sent. A body therefore cannot be moved to another subject or another event id. The signature and the key id travel in the headers `Elitea-Signature` and `Elitea-Signature-Key-Id`. See [Gateway security signals](#gateway-security-signals) for what the gateway publishes and how Elitea reads it.
+
+**What the signature is for.** It protects against a party that can publish on the NATS subject but is not the gateway, for example another workload with a stolen NATS credential. Elitea refuses a message that has no signature, names a key id it does not hold, or does not verify. It never decodes or stores such a message. The refusal is counted by reason in `elitea_security_signal_signature_refused_total` (`unsigned`, `malformed`, `unknown_key`, `bad_signature`, `key_missing`), and a warning with the counts is logged at most once a minute. No key, signature or message content is ever logged or exported.
+
+**What it is not for.** It does not protect against anyone who can write to the database. The reconcile routine builds signals from the gateway's verdict and request-log rows, and by default the chart connects Elitea, the scheduler and the gateway with one database credential. Anyone who holds that credential can add rows that become signals. A signal rebuilt from rows is marked `reconciled`, because it never carried a signature.
+
+**Keys and rotation.** The gateway signs with the newest key in `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE`. Elitea accepts the one or two public keys in `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE`, and the key id of a message picks the key. During a rotation, put both public keys in Elitea's file first, then the new private key in the gateway's. A message signed by a key that is not in Elitea's file is refused. See [Security signal keys](/console/enterprise-controls/audit-evidence-and-retention#security-signal-keys) for the formats.
+
+**Without a key.** Model calls are always served. If the gateway has no signing key, it signs nothing and reports itself off: `gateway_security_signal_sign_total{result="key_missing"}` counts the messages it could not sign. If Elitea has no gateway public key, every gateway message is refused with the reason `key_missing`. In both cases, a signal that has a verdict or request-log row can still be rebuilt from that row by the reconcile routine.
+
+### Gateway security signals
+
+When `GATEWAY_NATS_URL` is set, the gateway can publish a security signal for a decision it made, as one message on the NATS stream `GATEWAY_SECURITY_SIGNALS`. Elitea reads the stream and stores each signal once in its signal ledger. Each guardrail verdict that is not a pass becomes one signal: see [Security signal of a verdict](/console/enterprise-controls/content-controls#security-signal-of-a-verdict) for its type, its declared confidence and its locator. Each rate-limit, throttle and budget refusal the gateway delivers becomes one signal (see [Rate, throttle and budget refusals](#rate-throttle-and-budget-refusals)), and so does a provider's own safety filter result (see [Provider refusals](/console/enterprise-controls/content-controls#provider-refusals); the routes and request parts the guardrails do not inspect are listed in [What the gateway does not inspect](/console/enterprise-controls/content-controls#what-the-gateway-does-not-inspect)). A refused edge identity becomes an `access.authn_failed` (see [Gateway edge identity refusals raise signals](/console/enterprise-controls/audit-evidence-and-retention#gateway-edge-identity-refusals-raise-signals)), and a provider host the egress allowlist refuses becomes an `egress.host_refused` (see [When the egress allowlist refuses a provider](#when-the-egress-allowlist-refuses-a-provider)).
+
+**What a signal holds.** Identifiers, closed sets of values, counts and short labels from a detector's label set: the event id, the signal type, the disposition, the detector, the project, user, execution and agent ids, the stage, the route pattern, the time, and a part index and byte range into the content. A signal never holds the prompt, the answer, the matched text or a credential. The gateway checks each field against its format before it publishes, and a test fails if a field that could hold text is added.
+
+**Never in the way of a call.** Publishing is asynchronous, also for a block. The request hands the signal to a buffer of 4,096 signals and goes on; it never waits for NATS. Two workers publish from the buffer: they look up the agent of the execution (from the gateway's agent cache), sign the message, and publish it once with the event id as `Nats-Msg-Id`. There is no retry. The type decides the stream: `resource.*` and `access.authn_*`, which a client can drive in floods, go to `gateway.security.volume.v1.<category>_<name>` on the stream `GATEWAY_SECURITY_SIGNALS_VOLUME`; every other type, every `content.*` type included, goes to `gateway.security.signal.v1.<category>_<name>` on `GATEWAY_SECURITY_SIGNALS`. Each stream has its own byte limit, so a flood of refusals fills only the volume stream and never makes the gateway's content signals refused (see [The volume signal stream](/deployment/operations#the-volume-signal-stream)).
+
+**What is counted** on the gateway's `/metrics`:
+
+- `gateway_security_signal_dropped_total`: signals dropped before publishing. The buffer was full (the newest signal is dropped and the queued ones are kept), the signal did not match its format, or the gateway was shutting down.
+- `gateway_security_signal_publish_failed_total{type,stream}`: signals not published, by signal type and by the stream the type goes to, `signal` or `volume` (see [Gateway metrics](#gateway-metrics)). The stream refused the message (it is full, or the gateway may not publish there), the publish failed (no NATS connection, a timeout), or the gateway has no signing key. Without a signing key nothing is published, because Elitea refuses unsigned messages.
+
+A signal that has a guardrail verdict or request-log row is not lost when it is dropped or not published: the reconcile routine rebuilds it from that row, within the stream's `max_age`, marked `reconciled` (see [Reconciled security signals](/deployment/operations#reconciled-security-signals)). Three kinds have no row: `content.provider_refusal`, sign-in refusals at the edge (`access.authn_failed`), and egress refusals at the gateway (`egress.host_refused`). For them the loss is reported as [`platform.signal_dropped`](#signals-the-gateway-could-not-publish). At shutdown the gateway publishes what is still in the buffer, for up to 3 seconds, before it closes NATS.
+
+**How Elitea reads the stream.** Elitea pulls the stream through its durable consumer `security-signal-ingest`. For each message it checks the signature, reads the body, refuses an event time older than the stream's `max_age` plus 5 minutes (or more than 5 minutes in the future), stores the batch in one transaction, and confirms the message only after the transaction committed. A message that cannot be stored (bad signature, unreadable body, event time outside the window, refused by the signal registry, or a row the database refuses for its data) is removed from the stream and counted. It never blocks the messages behind it. A database failure leaves the message in the stream, and it is delivered again after 5 seconds, then 10, 20, 40 and 60 seconds. If Elitea has no gateway public key or no deployment HMAC key, or could not read the severity overrides, it stops reading until the problem is fixed. The signals wait in the stream meanwhile. See [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive).
+
+Elitea's signal registry declares the gateway's detector classes (taxonomy 1.5.0) and its refusal detectors (taxonomy 1.6.0), and the built-in prompt-attack heuristic's class `injection-heuristic` (taxonomy 1.8.0), so a verdict or refusal signal is stored, not refused. A prompt-attack verdict signal (taxonomy 1.7.0) also carries `origin` (`client` for a jailbreak on a request a client assembled), `actor_role` (`affected` for the reader of an injection) and, for `content.prompt_injection`, a `provenance` with the kind, toolkit, document and record ids and the keyed content digest (see [Prompt attacks: type follows origin](/console/enterprise-controls/content-controls#prompt-attacks-type-follows-origin)). **Upgrade Elitea before the gateway**: an older Elitea ignores `actor_role` and `provenance`, so it stores an injection as the reading user's own act, with no source and no rejection count, and it refuses and removes a client-origin jailbreak and a `warned` or `masked` prompt attack. The gateway computes the content digest with the newest key of `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` (see [Security signal keys](/console/enterprise-controls/audit-evidence-and-retention#security-signal-keys)); without that key an injection signal has no digest. From taxonomy 1.9.0 a jailbreak in content the caller supplied themselves carries a provenance with `self_supplied` and its record, which may be a message group UUID (see [Author marks](/console/enterprise-controls/content-controls#author-marks)); upgrade Elitea before the gateway here too: an older Elitea refuses a jailbreak that carries a provenance. An older gateway sends no such claim and keeps sending decimal records, which Elitea still resolves. A steady `rejected:detector` or `rejected:disposition` count now means that the gateway is newer than Elitea and uses a class or a disposition Elitea does not know: upgrade Elitea.
+
+#### Rate, throttle and budget refusals
+
+Each refusal the gateway delivers to a caller for a rate limit, a throttle or a budget is one signal, published where the refusal is written:
+
+| Refusal | Signal | Labels |
+| --- | --- | --- |
+| The loop breaker (`rate_limit_exceeded`, too many calls for one project and model) | `resource.rate_limited`, disposition `throttled` | `code:rate_limit_exceeded`, `limit:loop_breaker` |
+| An authored rate limit, or a throttle on an agent or a user | `resource.rate_limited`, disposition `throttled` | `code:rate_limit_exceeded`, `limit:rate_limit`, `class:project`, `class:agent` or `class:user`, `bucket:requests` or `bucket:tokens` |
+| The realtime session pool is full | `resource.rate_limited`, disposition `throttled` | `code:rate_limit_exceeded`, `limit:realtime_capacity` |
+| The project ceiling (`insufficient_quota`), also an image request whose estimate does not fit | `resource.budget_exceeded`, disposition `blocked` | `code:insufficient_quota`, `scope:project` |
+| The member ceiling (`member_budget_exceeded`) | `resource.budget_exceeded`, disposition `blocked` | `code:member_budget_exceeded`, `scope:member` |
+
+- **One fact with the request log.** The signal's event id is the `event_id` of the refused request's request-log row, so a signal and its row count once. The row records the refusal (its status, and the error type `rate_limit_error` or `budget_exceeded` as its error code), so the reconcile routine rebuilds a lost signal from it; a provider's own 429 or quota answer is logged with its code (`rate_limit_exceeded`, `insufficient_quota`) and is never rebuilt as a gateway refusal. A refusal signal that is dropped or not published is counted on the gateway's metrics above and is not raised as `platform.signal_dropped`. A realtime refusal after the session opened is not rebuilt: the session's row records the opened session, not the refusal. A realtime session that is refused after it opened (at a budget re-check, at a turn start, or for a model change) gives one signal per refusal; the first carries the session's request-log event id and each later one an id derived from it. A gateway without a request log publishes none.
+- **Not signals.** An admitted request, the budget outage answer (503, `nats_unavailable`), a model with no price, and a guardrail block give no `resource.*` signal. A refusal that was computed but never written (a re-check that admitted, a test) publishes nothing.
+- **What it holds.** The detector (component `gateway-admission`, name `rate_limit` or `budget`, confidence `high`: a deterministic refusal), the labels above, the project, user and execution ids, the stage `admission` and the route pattern, which Elitea stores as `signal.api`. Never the refusal message or the name of the authored rule. The OCSF export maps these types to API Activity only with a `src_endpoint`; Elitea is the gateway's only caller, so the gateway cannot name the source of a refused call yet, and these signals are exported as Detection Findings until the signed identity names the calling workload and the gateway can name the caller's address.
+- **The reference in the refusal.** A refusal that gives one of these signals also carries the signal's support reference as `error.reference` in its body, so the person can give it to an administrator, who resolves it to the signal ([The support reference of a refusal](/console/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). The message, the status and the code do not change. A refusal that gives no signal (the budget outage answer, an unpriced model) has no reference, and a gateway without a request log gives none. A refusal of a realtime session after it opened carries none in its frame.
+- **Volume.** A rate limit costs the caller nothing and a client can trigger many. Every delivered refusal is published, through the same bounded buffer as every other signal (a full buffer drops the newest signal and counts it), to the volume stream `GATEWAY_SECURITY_SIGNALS_VOLUME`, so a flood cannot push a content signal out. Aggregating a flood per caller comes in a later release.
+
+#### Signals the gateway could not publish
+
+For the three kinds of signal with no row to rebuild them from, the gateway also writes how many it could not publish. Each gateway replica keeps a count per signal type of every signal it never published, for any reason: a full or unreachable stream, a refusal, a missing signing key, a full buffer, a shutdown or a signal that did not match its format. Every 15 seconds, when a count changed, it writes the counts to the table `gateway.security_signal_publish_failures`, one row per replica and type, and it writes them at least once an hour while it has a row. A replica is one process: its id is the pod name and a random suffix, so a restarted gateway writes new rows. A database error never delays a model call; the next write retries.
+
+Every 30 seconds one Elitea replica (the others wait on an advisory lock) reads the table. For `content.provider_refusal`, `access.authn_failed` and `egress.host_refused` it raises one [`platform.signal_dropped`](/reference/security-signal-types) for each row whose count grew, with the number of signals lost since its last look as the signal's count and the dropped type as its label, and records what it saw in the same transaction. The signal never names the gateway replica. A second Elitea replica or a restart cannot raise the same increase twice. A row whose count went down (a replica id reused) starts a new episode. Rows a replica has not written for a day are deleted once Elitea has seen their whole count; a replica that comes back after that writes its row again starting from the count Elitea already saw, so no loss is raised twice. Lost signals of the other types raise nothing: they have a row and the reconcile routine rebuilds them later.
+
+During a long outage of the stream, each read that sees a count grow raises its own `platform.signal_dropped` per type and gateway replica, about two a minute, each with its own count. Such a raise is a summary, which the ledger never folds into a coalescing window. The [operations runbook](/deployment/operations#security-signals-do-not-arrive) explains what to check.
+
+## Trusted assemblers
+
+Elitea signs who built each model request into the identity it sends the gateway: the **assembler**. Only an assembler that the gateway trusts can have the untrusted-content envelopes in its request honoured (see [Untrusted envelope grammar](/reference/untrusted-envelope-grammar)). Without this, a caller could wrap its own text in an envelope and pose as the victim of an injection.
+
+| Request | Assembler | Trusted by the gateway |
+| --- | --- | --- |
+| The agent worker, over the model service | `worker` | Always |
+| A DeepWiki or Inventory engine, over the model service | `engine:<sub-application>`, for example `engine:deepwiki` | When the sub-application is in `GATEWAY_FIRST_PARTY_ENGINES` (default `deepwiki,inventory`; an empty value trusts no engine) |
+| Any other engine admitted to the model service | `engine:<sub-application>` | No: the request is served as before, and its envelopes are not honoured |
+| The public `/llm` route, a Local work request of the desktop app signed by the device's registered [assembler key](/console/enterprise-controls/content-controls#desktop-assembler-key) | `desktop:<device id>` | No: attested only. Its tool results and envelopes are read as untrusted content, and a finding in them carries the origin `client_attested`, never `server` |
+| The public `/llm` route (browser, SDK, personal access token, an unsigned desktop request) | none | Not applicable |
+| Any other client admitted to the model service | none | Not applicable |
+
+**How the assembler is decided.** Elitea decides it, never the caller:
+
+- Elitea reads it from the identity of the client certificate that its platform listener verified: the worker's identity (`ELITEA_MODEL_SERVICE_WORKER_IDENTITY`) or the sub-application callback identity (`ELITEA_MODEL_SERVICE_ENGINE_IDENTITY`). See [Signed assembler of model calls](/deployment/configuration#signed-assembler-of-model-calls).
+- For an engine, the sub-application comes from the grant of the callback token that authenticated the call. Elitea reads it only after the call's callback execution id verified against that same token.
+- An `X-Elitea-Assembler` header that a caller sends is removed at the edge and again before signing. It never reaches the signature.
+- The gateway reads the assembler only from an identity signed under scheme `v3`, which covers it. It ignores an assembler header beside a `v1` or `v2` signature, refuses a `v3` signature without an assembler, and refuses a changed assembler (the signature no longer matches).
+- `desktop:<device id>` is set only for a chat completion of that device's own native session that carries a run id and a signature that verifies with the device's registered key, never from a header. Elitea drops any desktop key, device, signature or part kinds a caller sent, and sends its own beside the signed tuple; the gateway reads them only there.
+- A value longer than 64 bytes or outside `a-z`, `0-9`, `:`, `_` and `-` is not signed: the request is signed as before, with no assembler.
+
+**Signing is on by default.** Elitea signs the assembler unless `ELITEA_GATEWAY_SIGN_ASSEMBLER` is `false` (chart value `main.runtime.modelService.signAssembler`). A gateway older than the release that added the assembler refuses the `v3` scheme with 403, so every LLM gateway replica must run that release or later before this Elitea starts. With signing off, every call is signed as before and has no assembler, and the gateway treats every request as caller text: no envelope or tool result is honoured as untrusted (see [Content controls](/console/enterprise-controls/content-controls#untrusted-content)). The upgrade note *Trusted assemblers and the untrusted content scope* has the steps.
+
+## Gateway metrics
+
+Besides its plain counters, the gateway's `/metrics` (the listener and route it always had, scraped by the chart's PodMonitor) serves labelled counters for requests, latency, refusals and guardrail outcomes, and per-provider and per-model requests, latency, tokens, time to first token and guardrail latency. **No identity is ever a label.** No gateway series has a `user`, `project`, `agent`, `application`, `tenant`, `execution`, key or prompt label, and none ever will: an identity label would turn a metrics scrape into a list of who called what, and would make the series count grow with your users. Every label value comes from a closed list in the gateway code. A value outside its list is counted as `other`, never as the raw text, so no route path, error message or identifier reaches a series. A test fails if a family gains a label outside its list.
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `gateway_requests_total` | counter | `route_class` (`inference`, `metered`, `other`), `status_class` (`2xx`, `3xx`, `4xx`, `5xx`, `other`) |
+| `gateway_request_duration_seconds` | histogram | `route_class` |
+| `gateway_refusals_total` | counter | `reason` (below) |
+| `gateway_guardrail_outcomes_total` | counter | `stage` (`input`, `output`), `outcome` (`pass`, `flagged`, `warned`, `masked`, `blocked`, `error_open`, `error_closed`) |
+| `gateway_security_signal_publish_failed_total` | counter | `type`: the signal type, from the types the gateway publishes; `stream`: `signal` or `volume`, the stream the type goes to (each type is served at `0` on its own stream only) |
+| `gateway_guardrail_verdict_cache_hits_total` | counter | none: a detector result on an untrusted part served from the per-run cache |
+| `gateway_guardrail_verdict_cache_misses_total` | counter | none: an untrusted part that could be cached and was scanned |
+| `gateway_guardrail_verdict_cache_evictions_total` | counter | none: cached results dropped for the bounds or the idle time |
+| `gateway_assembler_signature_total` | counter | `result` (`ok`, `missing`, `invalid`, `no_key`): the check of a desktop request's assembler signature, see [Desktop assembler key](/console/enterprise-controls/content-controls#desktop-assembler-key) |
+| `gateway_provider_requests_total` | counter | `provider` (below), `outcome` (`success` below 400, `client_error` 4xx, `server_error` 5xx or no status) |
+| `gateway_provider_request_duration_seconds` | histogram | `provider` |
+| `gateway_model_requests_total` | counter | `provider`, `model` (below), `status_class` |
+| `gateway_model_request_duration_seconds` | histogram | `provider`, `model` |
+| `gateway_tokens_total` | counter | `provider`, `model`, `kind` (`prompt`, `completion`) |
+| `gateway_first_token_seconds` | histogram | `provider` |
+| `gateway_guardrail_duration_seconds` | histogram | `stage` (`input`, `output`) |
+
+- **Route class, not route.** A route's class comes from the gateway's one pinned route list (the same list that classes routes for the analytics pages). A request that matched no route is `other`. A realtime upgrade (status 101) is status class `other`.
+- **Latency.** The time from admission to the end of the response, streams included. The buckets are fixed: 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120 and 300 seconds.
+- **Refusals.** Every request answered with a 4xx or 5xx status is counted once, by the reason mapped from the gateway's refusal code: `guardrail_blocked`, `guardrail_unavailable` (a detector failed on a fail-closed entry), `rate_limited` (an authored rate limit or a throttle), `budget_exceeded` (a project or member ceiling, or a provider quota refusal), `model_not_allowed`, `loop_breaker` (the loop breaker or a detected routing loop), `identity_refused` (an identity signature the gateway refused), and `other` for everything else, provider errors included. The reason is taken where the request-log row is sealed, so the counter and the log cannot disagree.
+- **Provider and model.** `provider` is one of the gateway's built-in providers (`openai`, `anthropic`, `azure`, `bedrock`, `vertex` and the others the gateway ships); a custom provider name or a metered tool's vendor is `other`. `model` is a model name of the model catalogue (`gateway.gateway_models`, read again every five minutes); any other model is `other`, never its raw name. The catalogue is global: the scheduler's price sync and platform administrators write it, no project does, so a project's own model names never become labels. Each replica admits at most 500 distinct model names as labels over its life, in the order requests name them; later models are `other`. A name stays a label after the catalogue drops it (its series already exist), so a changing catalogue cannot grow the series past that bound; a restart starts again. A model name longer than 128 bytes, or with a quote, a backslash or a character outside printable ASCII, is `other` too. A request refused before the gateway resolved a provider (an identity refusal, a malformed body) counts in none of the provider families. The provider latency has the request buckets. The latency by model (`gateway_model_request_duration_seconds`, the same time as the provider latency) has coarser buckets, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60 and 300 seconds, because the model label multiplies its series: one provider and model pair is 12 samples, and a pair exists only once that model was served.
+- **Tokens.** The prompt and completion counts the request log records for the request, taken where its row is sealed. A request with no reported usage adds nothing. The provider, model and token families need the request log (a gateway with a database).
+- **Time to first token.** Only a streamed response is measured: from the request's admission to the first content chunk written to the caller (the first delta the SSE loop relays, in every dialect). A buffered response, and a stream that ends before any content, record nothing. The buckets are 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30 and 60 seconds.
+- **Guardrail latency.** One observation per guardrail check: the request's input check, or one output check (a buffered answer, or one window of a streamed answer), from the first entry to the last one that ran or to the refusal. A check that ran no detector records nothing. The buckets are 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5 and 10 seconds.
+- **Verdict cache.** The three cache counters have no label at all: a run, a project or a digest is never a series. A high hit rate on long agent runs is expected; a high eviction rate means the replica's cache bounds are reached and parts are scanned again. See [Scanning once per run](/console/enterprise-controls/content-controls#scanning-once-per-run).
+- **Fail-open.** `outcome="error_open"` counts a detector that failed on an entry with fail mode open: the request was served without that detector's inspection. The chart's `EliteaGuardrailFailOpen` alert fires on the first one (see [LLM gateway security alerts](/deployment/operations#llm-gateway-security-alerts)). A failure on a request that holds a finding the per-run cache already knew is still counted as `error_open`, unless the entry's `block` action refused the request.
+- **Zero series.** Every series of the closed lists, `other` included, is served at `0` from the first scrape (the histogram for each route class), so `increase()` sees the first event. The provider families are the exception: only their `other` provider is served at `0`, and a provider's series appears with its first request, so a deployment does not scrape hundreds of zero series for providers it never configured. A handler that fails before it answers is counted as a `5xx`.
+- Counts live in each replica's memory and start at zero when it starts; sum them over the replicas. A gateway without a database (no request log) still counts requests, latency and refusals; it has no guardrail verdicts to count.
+
+## Find a model on Models and pricing
+
+The catalogue holds every model the price sync knows, about 1800 on a default install, so the page shows it one page at a time. The pager under the table reads "51–100 of 1801": **Previous**, **Next** and a **Rows per page** choice (25, 50, 100 or 200; 50 by default). The list is ordered by provider, then model name, and the total counts the models that match the search and the filters, not the whole catalogue. The pager is hidden when everything fits on one page.
+
+Narrow the list with the search box and these filters; each one is applied by the server, so the pager counts the filtered list, and changing one returns to the first page:
+
+- **Provider**: one provider, chosen from the providers the catalogue holds.
+- **Used in this window**: only models that had requests in the chosen usage window.
+- **Price overridden**: only models whose price an administrator set by hand.
+- **No price**: only catalogue rows that carry no price at all. This is not the **called but not in the catalogue** warning above the table, which lists models that were used and have no row.
+
+The usage window, the search, the filters, the page and the page size are in the address (`?window=7d&provider=openai&used=true&offset=50&size=100`), so a reload or a shared link opens the same page. The page no longer says "Showing the first 200 models": every model is reachable by paging.
+
+For API clients: `GET /api/v2/console/gateway/models` takes `limit` (default 50, at most 200; a larger value is clamped), `offset`, `provider`, `used_only`, `overridden_only` and `unpriced_only`, and answers `total` (the filtered count), `limit`, `offset` and `providers`. `truncated` stays for older clients: it is false for a request that names a `limit` or an `offset`, and true for one that names neither when the default page left models out. The Usage breakdowns and the request log page the same way. See the upgrade note of 2026-12-21 (issue 4198).
+
+## Read status, usage, logs, and alerts
+
+<Accordion title="Status">
+Reports what the gateway currently holds, not what was last saved — a governance rule can be rejected at load, or load but match nothing, and neither looks different from the authoring side. If the gateway is unreachable, the panel says so rather than showing stale numbers as if they were live.
+</Accordion>
+
+<Accordion title="Usage">
+Reads the per-request billing ledger, deployment-wide, broken down by provider and model. This is a report, not a control — nothing here enforces a budget; that happens on [Budgets and governance](/console/budgets-and-governance).
+
+The breakdowns by model, by project and by member show the highest spending first, 25 rows at a time. Each has its own pager, so every row can be reached. A new window returns all three to their first page.
+</Accordion>
+
+<Accordion title="Logs">
+Reads every request the gateway served, including ones a billing-based Usage report would miss entirely — refused by a budget, rejected by policy, sent to an unresolvable model, or failed upstream. The log has no column for a prompt, completion, or upstream error text; the panel states that rather than showing an expandable row with nothing in it.
+
+The list shows the newest requests first, 100 at a time (25, 50, 100 or 200 by the **Rows per page** choice). The window, the filters and the page are in the address. The first page refreshes every 15 seconds; a later page does not, so the rows stay in place while you read. New requests move older ones down, so a request can show again on the next page. If the server cannot count the requests of the window, the pager shows the range without a total, and **Next** still works.
+
+A streamed request whose caller disconnected shows status 200 and error code `client_disconnected_usage_estimated`. Its token counts are an estimate. See [Billing when a caller stops a stream](/console/budgets-and-governance#billing-when-a-caller-stops-a-stream).
+
+A client can name the session its calls belong to, so you can see which session caused a spike. It sends the request header `X-Elitea-Client-Session` on its `/llm` calls, and the row shows the value as **Client session**. The value has 1 to 128 characters: letters, digits, `.`, `_`, `:` and `-`, with a letter or a digit first. The gateway ignores any other value, and the call continues. The client chooses the value, so it groups calls and does not prove who made them; the user and the project of the row do. The gateway does not use it for access, budgets or routing, and does not send it to the model provider. Do not put personal data in it.
+
+The gateway keeps each row for 92 days and then deletes it. The period covers the widest Analytics preset (Last 90d). A row identifies the user and the project that made the request, the model, the route, the status and the time. So the log is a 92-day record of each user's LLM activity. Anyone with read access to the database, or to a project's Analytics Users tab, can see that record. The period is fixed in the gateway and no setting changes it.
+</Accordion>
+
+<Accordion title="Alerts">
+One deployment-wide default soft-alert percentage for budget warnings. A project with its own alert threshold keeps using that value — changing the default here does not override it. Turning alerting off stops the warning only; the gateway still bills and still refuses a call that exceeds a budget.
+</Accordion>
+
+<Note>
+Retries, timeouts, fallback chains, key weighting, and semantic caching are not configurable from here or anywhere else in the product — the gateway runs its defaults for all of them.
+</Note>

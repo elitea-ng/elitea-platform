@@ -5,9 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -160,7 +160,7 @@ func HoldsMembershipPermission(
 //
 // RequireResolvedPermissions cannot express this: its extractor demands a
 // non-empty `{projectID}` URL param, and the admin-panel routes
-// (`/admin/auth_users/{mode}`, `/admin/user_suspend/{mode}/{userID}`, …) have
+// (`/console/auth_users/{mode}`, `/console/user_suspend/{mode}/{userID}`, …) have
 // no project in their path. Before unit A14 that meant admin-panel writes had
 // no route-level gate available at all.
 func RequireCentralPermissions(
@@ -232,7 +232,7 @@ func RequireResolvedMembershipPermissions(
 				return
 			}
 
-			user.UserID = strconv.FormatInt(resolution.UserID, 10)
+			user.UserID = resolution.UserID.String()
 			ctx := auth.ContextWithUser(r.Context(), user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		}))
@@ -244,8 +244,8 @@ type ProjectIDExtractor func(*http.Request) (string, bool)
 func ProjectIDFromQuery(parameter string) ProjectIDExtractor {
 	return func(r *http.Request) (string, bool) {
 		projectID := r.URL.Query().Get(parameter)
-		value, err := strconv.ParseInt(projectID, 10, 64)
-		return projectID, err == nil && value > 0 && strconv.FormatInt(value, 10) == projectID
+		_, ok := objectids.Param[objectids.ProjectID](projectID)
+		return projectID, ok
 	}
 }
 
@@ -299,7 +299,7 @@ func RequireResolvedPermissionsForProject(
 				return
 			}
 
-			user.UserID = strconv.FormatInt(resolution.UserID, 10)
+			user.UserID = resolution.UserID.String()
 			ctx := auth.ContextWithUser(r.Context(), user)
 			ctx = context.WithValue(ctx, resolvedProjectPermissionsKey{}, resolvedProjectPermissions{
 				mode: mode, projectID: resolvedProjectID, permissions: append([]string(nil), resolution.Permissions...),
@@ -345,15 +345,6 @@ func IsAdministrationGated(h http.Handler) bool {
 // the handler during a window. A caller with none is refused by the window
 // on every route, marked or not.
 func MarkAdministrationRoute(next http.Handler) http.Handler { return administrationGate{next} }
-
-// ModeGatedEndpoint is an endpoint whose {mode} path segment selects its gate
-// at request time, so no route-level middleware shows it (the secrets routes
-// serve the project vault and the global vault on one route). The router asks
-// it, with the {mode} of the request, whether an administration-mode route
-// gate decides that request.
-type ModeGatedEndpoint interface {
-	AdministrationGated(mode string) bool
-}
 
 // IsAdministrationGate reports whether mw is an administration-mode route gate
 // of this package: RequireCentralPermissions, RequireResolvedPermissions,

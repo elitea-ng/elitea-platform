@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-const schemaPath = "../../../../libs/jsonschema/audit/v1/event.schema.json"
+const schemaPath = "../../../../libs/jsonschema/audit/v2/event.schema.json"
 
 func compileSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
@@ -36,10 +36,10 @@ func compileSchema(t *testing.T) *jsonschema.Schema {
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v1/event.schema.json", doc); err != nil {
+	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v2/event.schema.json", doc); err != nil {
 		t.Fatal(err)
 	}
-	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v1/event.schema.json")
+	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,9 +86,9 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 	if err != nil {
 		t.Fatal(err)
 	}
-	project := objectids.ProjectID(7)
+	project := objectids.ProjectIDFromTestNumber(7)
 	if typ.Category() == "platform" {
-		project = 0
+		project = objectids.ProjectID{}
 	}
 	signal := securitysignal.Signal{
 		Type: typ.Name, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: typ.Category(),
@@ -105,7 +105,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 		Source:    auditexport.SourceSecuritySignal,
 		EventType: "security_signal." + typ.Name,
 		Signal:    toEnvelopeSignal(t, signal),
-		Tenant:    auditexport.Tenant{ProjectID: &project},
+		Tenant:    testTenant(project),
 		Actor:     auditexport.Actor{Type: "user", ID: "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d", Role: "affected"},
 		Action:    typ.Name,
 		Outcome:   auditexport.OutcomeDeny,
@@ -165,15 +165,15 @@ func TestEveryLedgerSignalFieldIsAnEnvelopeField(t *testing.T) {
 		DedupKey: "k1:abcd", Origin: "server",
 		Evidence: &securitysignal.SignalEvidence{Digest: "abcd", Ref: "ref"},
 	}
-	project := objectids.ProjectID(3)
+	project := objectids.ProjectIDFromTestNumber(3)
 	event := auditexport.Event{
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-000000000010",
 		Time: "2026-12-02T09:30:00Z", Source: auditexport.SourceSecuritySignal,
 		EventType: "security_signal.content.prompt_injection", Signal: toEnvelopeSignal(t, full),
-		Tenant: auditexport.Tenant{ProjectID: &project},
+		Tenant: testTenant(project),
 		Actor:  auditexport.Actor{Type: "user", ID: "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d", Role: "affected"},
 		Action: "content.prompt_injection", Outcome: auditexport.OutcomeDeny,
-		Chain: &auditexport.Chain{Partition: "3", Sequence: 1,
+		Chain: &auditexport.Chain{Partition: securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(3)), Sequence: 1,
 			PrevHash: "0000000000000000000000000000000000000000000000000000000000000000",
 			Hash:     "2222222222222222222222222222222222222222222222222222222222222222"},
 		Details: map[string]any{},

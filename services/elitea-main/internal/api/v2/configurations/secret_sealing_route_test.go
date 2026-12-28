@@ -23,7 +23,7 @@ func TestCreateRefusesAPlaintextCredentialWithoutAVault(t *testing.T) {
 	body := `{"elitea_title":"prod","label":"prod","type":"open_ai",` +
 		`"data":{"api_key":"sk-live-secret-value","api_base":"https://api.openai.com/v1"}}`
 	request := httptest.NewRequest(
-		http.MethodPost, "/api/v2/configurations/configurations/7", strings.NewReader(body))
+		http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -46,7 +46,7 @@ func TestCreateWithoutASecretStillReachesTheStore(t *testing.T) {
 	body := `{"elitea_title":"prod","label":"prod","type":"open_ai",` +
 		`"data":{"api_base":"https://api.openai.com/v1"}}`
 	request := httptest.NewRequest(
-		http.MethodPost, "/api/v2/configurations/configurations/7", strings.NewReader(body))
+		http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

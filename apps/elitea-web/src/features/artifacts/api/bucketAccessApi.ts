@@ -14,24 +14,18 @@ import {
 } from '@/shared/api/generated/artifacts/artifacts';
 import type { BucketPermissionMap } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
-import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 /** One member's exceptions, as the route serves them. */
 export interface BucketPermissionRow {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly name?: string;
   readonly email?: string;
   readonly bucket_permissions: Readonly<Record<string, readonly string[]>>;
 }
 
-function toProjectID(projectId: string): number {
-  const id = parseObjectId(projectId);
-  if (id === null) throw new Error(`Project id "${projectId}" is not numeric.`);
-  return wireId(id);
-}
 
 export async function fetchBucketPermissions(projectId: string): Promise<readonly BucketPermissionRow[]> {
-  const response = await listBucketPermissions(toProjectID(projectId));
+  const response = await listBucketPermissions(projectId);
   const { rows } = unwrapListPage<BucketPermissionRow>(response, 'listBucketPermissions');
   // A row whose map is missing is a row with no exceptions. Normalising it
   // here keeps `{}` out of every consumer's optional chaining, where the
@@ -45,14 +39,14 @@ export async function fetchBucketPermissions(projectId: string): Promise<readonl
  */
 export async function saveBucketPermissions(
   projectId: string,
-  userId: number,
+  userId: string,
   bucketPermissions: Readonly<Record<string, readonly string[]>>,
 ): Promise<void> {
   // No status check: `eliteaFetch` REJECTS on a non-2xx answer, so a refusal
   // reaches the caller as a thrown error and a returned value always means the
   // write landed. A `result.status !== 200` guard here would be a branch no
   // response can take — the dead-code shape this repository keeps finding.
-  await setBucketPermissions(toProjectID(projectId), {
+  await setBucketPermissions(projectId, {
     user_id: userId,
     // The generated body narrows the verbs to the read/write union. The map
     // this module carries is `string[]` because it is assembled from what the
@@ -64,9 +58,9 @@ export async function saveBucketPermissions(
 /** Remove ONE exception. Used by the row's delete control. */
 export async function removeBucketPermission(
   projectId: string,
-  userId: number,
+  userId: string,
   bucket: string,
 ): Promise<void> {
   // Rejects on 404 (no such exception) and on 403, for the reason above.
-  await deleteBucketPermission(toProjectID(projectId), { user_id: userId, bucket });
+  await deleteBucketPermission(projectId, { user_id: userId, bucket });
 }

@@ -1,5 +1,5 @@
 /**
- * REST client for LLM governance — `/api/v2/admin/gateway/governance` (#218).
+ * REST client for LLM governance — `/api/v2/console/gateway/governance` (#218).
  *
  * ## What this surface is for
  *
@@ -47,7 +47,7 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
 
-const GOVERNANCE_URL = '/admin/gateway/governance';
+const GOVERNANCE_URL = '/console/gateway/governance';
 
 function governanceUrl(id: string): string {
   return `${GOVERNANCE_URL}/${encodeURIComponent(id)}`;
@@ -57,7 +57,7 @@ function governanceUrl(id: string): string {
  * The row `type` values the gateway understands.
  *
  * `budget_alert` is deliberately ABSENT. That row exists in the same table and
- * is written by the separate `PUT /admin/gateway/budget-alerts` surface, which
+ * is written by the separate `PUT /console/gateway/budget-alerts` surface, which
  * validates the two keys it carries. Offering it here as a free-form JSON row
  * would give an operator a second, unvalidated way to write the platform's
  * soft-alert config, and the two would disagree about what a valid value is.
@@ -99,7 +99,7 @@ export function isGlobalGovernanceType(type: GovernanceType): boolean {
 /**
  * The row type this page LISTS but must never edit.
  *
- * `PUT /admin/gateway/budget-alerts` owns it and validates its two keys. It is
+ * `PUT /console/gateway/budget-alerts` owns it and validates its two keys. It is
  * not in GOVERNANCE_TYPES, so this page's editor has no field for either key —
  * and `draftToData` writes only the groups the chosen type names, so saving one
  * of these rows here would drop `enabled` and `threshold_pct` and leave a row
@@ -205,7 +205,7 @@ export function governanceFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /admin/gateway/governance` — every authored definition. */
+/** `GET /console/gateway/governance` — every authored definition. */
 export function useGovernanceRows(): UseQueryResult<GovernanceRow[], Error> {
   return useQuery({
     queryKey: governanceKeys.list(),
@@ -214,7 +214,7 @@ export function useGovernanceRows(): UseQueryResult<GovernanceRow[], Error> {
   });
 }
 
-/** `POST /admin/gateway/governance`. */
+/** `POST /console/gateway/governance`. */
 export function useCreateGovernanceRow(): UseMutationResult<void, Error, GovernanceMarkedWrite> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -227,7 +227,7 @@ export function useCreateGovernanceRow(): UseMutationResult<void, Error, Governa
           name: row.name,
           data: row.data,
           enabled: row.enabled,
-          ...reasonFields('POST /api/v2/admin/gateway/governance guardrail', reason),
+          ...reasonFields('POST /api/v2/console/gateway/governance guardrail', reason),
         }),
       });
     },
@@ -235,7 +235,7 @@ export function useCreateGovernanceRow(): UseMutationResult<void, Error, Governa
   });
 }
 
-/** `PUT /admin/gateway/governance/{id}`. */
+/** `PUT /console/gateway/governance/{id}`. */
 export function useUpdateGovernanceRow(): UseMutationResult<void, Error, GovernanceMarkedWrite> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -249,7 +249,7 @@ export function useUpdateGovernanceRow(): UseMutationResult<void, Error, Governa
           name: row.name,
           data: row.data,
           enabled: row.enabled,
-          ...reasonFields('PUT /api/v2/admin/gateway/governance/{id} guardrail', reason),
+          ...reasonFields('PUT /api/v2/console/gateway/governance/{id} guardrail', reason),
         }),
       });
     },
@@ -257,7 +257,7 @@ export function useUpdateGovernanceRow(): UseMutationResult<void, Error, Governa
   });
 }
 
-/** `DELETE /admin/gateway/governance/{id}`. */
+/** `DELETE /console/gateway/governance/{id}`. */
 export function useDeleteGovernanceRow(): UseMutationResult<
   void,
   Error,
@@ -268,7 +268,7 @@ export function useDeleteGovernanceRow(): UseMutationResult<
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(governanceUrl(id), {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/gateway/governance/{id} guardrail', reason),
+        ...reasonHeaders('DELETE /api/v2/console/gateway/governance/{id} guardrail', reason),
       });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: governanceKeys.all }),
@@ -283,7 +283,7 @@ export interface CelValidation {
 }
 
 /**
- * `POST /admin/gateway/governance/validate-cel` — compile an expression without
+ * `POST /console/gateway/governance/validate-cel` — compile an expression without
  * saving anything.
  *
  * It answers 200 with `{valid:false, error}` for a bad expression rather than a

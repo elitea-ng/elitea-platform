@@ -3,13 +3,13 @@ package admin
 // The admin surface of the Microsoft Default app registry (ADR-0057 decisions 5
 // and 11; epic 2254 story S1b).
 //
-//	GET    /admin/microsoft_oauth_apps               the apps, the settings and the deployment's Entra checklist
-//	POST   /admin/microsoft_oauth_apps               create
-//	PUT    /admin/microsoft_oauth_apps/{id}          update
-//	POST   /admin/microsoft_oauth_apps/{id}/disable  switch off
-//	POST   /admin/microsoft_oauth_apps/{id}/enable   switch back on
-//	POST   /admin/microsoft_oauth_apps/{id}/test     check what can be checked without a person
-//	PUT    /admin/microsoft_oauth_apps/settings      the `microsoft.custom_apps` switch
+//	GET    /console/microsoft_oauth_apps               the apps, the settings and the deployment's Entra checklist
+//	POST   /console/microsoft_oauth_apps               create
+//	PUT    /console/microsoft_oauth_apps/{id}          update
+//	POST   /console/microsoft_oauth_apps/{id}/disable  switch off
+//	POST   /console/microsoft_oauth_apps/{id}/enable   switch back on
+//	POST   /console/microsoft_oauth_apps/{id}/test     check what can be checked without a person
+//	PUT    /console/microsoft_oauth_apps/settings      the `microsoft.custom_apps` switch
 //
 // # The permission
 //
@@ -35,10 +35,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -177,14 +178,14 @@ func nonNilStrings(in []string) []string {
 
 func microsoftActor(r *http.Request) microsoftapps.Actor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 && id <= int64(^uint32(0)>>1) {
-			return microsoftapps.Actor{UserID: int(id)}
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
+			return microsoftapps.Actor{UserID: id}
 		}
 	}
 	return microsoftapps.Actor{}
 }
 
-// MicrosoftAppsList answers `GET /admin/microsoft_oauth_apps`.
+// MicrosoftAppsList answers `GET /console/microsoft_oauth_apps`.
 func (h *Handler) MicrosoftAppsList(w http.ResponseWriter, r *http.Request) {
 	if !h.microsoftAppsReady(w) {
 		return
@@ -246,7 +247,7 @@ func decodeMicrosoftApp(w http.ResponseWriter, r *http.Request) (microsoftapps.I
 	return in, true
 }
 
-// MicrosoftAppsCreate answers `POST /admin/microsoft_oauth_apps`.
+// MicrosoftAppsCreate answers `POST /console/microsoft_oauth_apps`.
 func (h *Handler) MicrosoftAppsCreate(w http.ResponseWriter, r *http.Request) {
 	if !h.microsoftAppsReady(w) {
 		return
@@ -263,7 +264,7 @@ func (h *Handler) MicrosoftAppsCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, h.microsoftAppToView(app, h.microsoftOriginFor(r)))
 }
 
-// MicrosoftAppsUpdate answers `PUT /admin/microsoft_oauth_apps/{id}`.
+// MicrosoftAppsUpdate answers `PUT /console/microsoft_oauth_apps/{id}`.
 func (h *Handler) MicrosoftAppsUpdate(w http.ResponseWriter, r *http.Request) {
 	if !h.microsoftAppsReady(w) {
 		return
@@ -280,12 +281,12 @@ func (h *Handler) MicrosoftAppsUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.microsoftAppToView(app, h.microsoftOriginFor(r)))
 }
 
-// MicrosoftAppsDisable answers `POST /admin/microsoft_oauth_apps/{id}/disable`.
+// MicrosoftAppsDisable answers `POST /console/microsoft_oauth_apps/{id}/disable`.
 func (h *Handler) MicrosoftAppsDisable(w http.ResponseWriter, r *http.Request) {
 	h.microsoftAppsSetDisabled(w, r, true)
 }
 
-// MicrosoftAppsEnable answers `POST /admin/microsoft_oauth_apps/{id}/enable`.
+// MicrosoftAppsEnable answers `POST /console/microsoft_oauth_apps/{id}/enable`.
 func (h *Handler) MicrosoftAppsEnable(w http.ResponseWriter, r *http.Request) {
 	h.microsoftAppsSetDisabled(w, r, false)
 }
@@ -302,7 +303,7 @@ func (h *Handler) microsoftAppsSetDisabled(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, h.microsoftAppToView(app, h.microsoftOriginFor(r)))
 }
 
-// MicrosoftAppsTest answers `POST /admin/microsoft_oauth_apps/{id}/test`. It
+// MicrosoftAppsTest answers `POST /console/microsoft_oauth_apps/{id}/test`. It
 // checks what can be checked without a person; the first sign-in proves consent.
 func (h *Handler) MicrosoftAppsTest(w http.ResponseWriter, r *http.Request) {
 	if !h.microsoftAppsReady(w) {
@@ -318,7 +319,7 @@ func (h *Handler) MicrosoftAppsTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// MicrosoftAppsSettings answers `PUT /admin/microsoft_oauth_apps/settings`.
+// MicrosoftAppsSettings answers `PUT /console/microsoft_oauth_apps/settings`.
 func (h *Handler) MicrosoftAppsSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.microsoftAppsReady(w) {
 		return
@@ -357,9 +358,9 @@ func writeMicrosoftAppError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func nonNilInts(in []int64) []int64 {
+func nonNilProjects(in []objectids.ProjectID) []objectids.ProjectID {
 	if in == nil {
-		return []int64{}
+		return []objectids.ProjectID{}
 	}
 	return in
 }

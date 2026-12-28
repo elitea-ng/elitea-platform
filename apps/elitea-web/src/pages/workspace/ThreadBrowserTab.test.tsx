@@ -13,7 +13,7 @@ const SESSION = 'elitea-br-0123456789abcdef01234567';
 
 afterEach(() => {
   setNativeTransport(undefined);
-  useBrowserPanes.getState().update('42', { open: false });
+  useBrowserPanes.getState().update('00000042-0000-4000-8001-000000000000', { open: false });
   vi.restoreAllMocks();
 });
 
@@ -24,7 +24,7 @@ describe("a Local work thread's Browser tab", () => {
     setNativeTransport(native);
     renderWithTheme(
       <SidePanelHarness>
-        <ThreadBrowserTab conversationId="42" cloudSession={SESSION} subject="Thread" />
+        <ThreadBrowserTab conversationId={'00000042-0000-4000-8001-000000000000'} cloudSession={SESSION} subject="Thread" />
       </SidePanelHarness>,
     );
     await waitFor(() => expect(screen.getByTestId('cloud-browser')).toBeInTheDocument());
@@ -35,7 +35,7 @@ describe("a Local work thread's Browser tab", () => {
   it('offers no tab for a cloud thread whose run has not used the browser', () => {
     renderWithTheme(
       <SidePanelHarness>
-        <ThreadBrowserTab conversationId="42" cloudSession={null} subject="Thread" />
+        <ThreadBrowserTab conversationId={'00000042-0000-4000-8001-000000000000'} cloudSession={null} subject="Thread" />
       </SidePanelHarness>,
     );
     expect(screen.queryByTestId('side-panel-tab-browser')).toBeNull();
@@ -48,10 +48,10 @@ describe("a Local work thread's Browser tab", () => {
       </SidePanelHarness>,
     );
     expect(screen.queryByTestId('side-panel-tab-browser')).toBeNull();
-    useBrowserPanes.getState().update('42', { open: true });
+    useBrowserPanes.getState().update('00000042-0000-4000-8001-000000000000', { open: true });
     rerender(
       <SidePanelHarness>
-        <ThreadBrowserTab conversationId="42" cloudSession={undefined} subject="Thread" />
+        <ThreadBrowserTab conversationId={'00000042-0000-4000-8001-000000000000'} cloudSession={undefined} subject="Thread" />
       </SidePanelHarness>,
     );
     expect(screen.getByTestId('side-panel-tab-browser')).toBeInTheDocument();

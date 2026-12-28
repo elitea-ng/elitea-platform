@@ -79,13 +79,13 @@ export function nativeResourceLabel(resource: string | null | undefined): string
     // A relative address is read as sent.
   }
   path = path.replace(/\/+$/, '');
-  if (path === '/mcp/admin') {
+  if (path === '/mcp/console') {
     return t('shared.nativeDevices.endpoint.admin', 'Administration');
   }
   if (path === '/llm') {
     return t('shared.nativeDevices.endpoint.model', 'Model endpoint');
   }
-  if (/^\/app\/[1-9][0-9]*\/mcp$/.test(path)) {
+  if (/^\/app\/[0-9a-f-]{36}\/mcp$/i.test(path)) {
     return t('shared.nativeDevices.endpoint.project', 'Project MCP server');
   }
   return t('shared.nativeDevices.endpoint.other', 'Other endpoint');

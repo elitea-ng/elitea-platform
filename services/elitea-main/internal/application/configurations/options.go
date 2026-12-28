@@ -261,7 +261,7 @@ func validateCurrentConfigurationOptionsRequest(
 	ctx context.Context,
 	request CurrentConfigurationOptionsRequest,
 ) error {
-	if ctx == nil || request.ProjectID <= 0 || request.PublicProjectID <= 0 ||
+	if ctx == nil || !request.ProjectID.Valid() || !request.PublicProjectID.Valid() ||
 		len(request.Configurations) > MaxCurrentConfigurationListLimit {
 		return ErrInvalidCurrentConfigurationOptionsRequest
 	}

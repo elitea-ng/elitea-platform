@@ -5,7 +5,7 @@
  *  1. The emergency persona signs in fresh against the OIDC mock and asks
  *     for an elevation on the Break-glass page.
  *  2. The platform-admin persona opens the request at the link of the request
- *     e-mail (`/admin/app/break-glass/requests/<id>`) on a phone, 390 pixels
+ *     e-mail (`/console/break-glass/requests/<id>`) on a phone, 390 pixels
  *     wide, checks that the page fits, and approves it.
  *  3. The emergency persona starts the elevation. Its sign-in is new, so the
  *     start needs no second sign-in. The banner shows the level and the time
@@ -32,7 +32,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 const OIDC_HOST = new RegExp(`oidc\\.localhost:${process.env['E2E_OIDC_PORT'] ?? '9400'}`);
 const EMERGENCY = ADMIN_PERSONAS.find((persona) => persona.role === 'emergency_access')!;
-const PAGE = `${BASE_URL}/admin/app/security/break-glass`;
+const PAGE = `${BASE_URL}/console/security/break-glass`;
 
 /**
  * The platform change: a write of the `analytics` Configuration section with
@@ -41,7 +41,7 @@ const PAGE = `${BASE_URL}/admin/app/security/break-glass`;
  * (`internal/adminaccess/action_rows.go`). Writing the same values back
  * leaves the deployment as it was.
  */
-const CHANGE_URL = `${API_BASE}/admin/plugin_config_values/administration/analytics`;
+const CHANGE_URL = `${API_BASE}/console/plugin_config_values/console/analytics`;
 
 interface OwnRequest {
   request: { id: string; state: string } | null;
@@ -49,7 +49,7 @@ interface OwnRequest {
 
 /** One OIDC round trip against the mock, as the emergency persona. */
 async function signIn(page: Page): Promise<void> {
-  await page.goto(`${BASE_URL}/auth/oidc/login?target_to=${encodeURIComponent('/admin/app/security/break-glass')}`, {
+  await page.goto(`${BASE_URL}/auth/oidc/login?target_to=${encodeURIComponent('/console/security/break-glass')}`, {
     waitUntil: 'domcontentloaded',
   });
   await page.waitForURL(OIDC_HOST, { timeout: 15_000 });
@@ -64,11 +64,11 @@ async function signIn(page: Page): Promise<void> {
  */
 async function settle(approver: APIRequestContext, request: OwnRequest['request']): Promise<void> {
   if (request?.state === 'requested') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/deny`, {
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/deny`, {
       data: { reason_code: 'standing_access_suffices' },
     });
   } else if (request?.state === 'active') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/end`);
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/end`);
   }
 }
 
@@ -106,7 +106,7 @@ test('one person asks, a second approves on a phone, the first starts, changes a
     await signIn(requester);
 
     // A request an earlier failed run left open is settled first.
-    const mine = await requester.request.get(`${API_BASE}/admin/access/elevations/mine`);
+    const mine = await requester.request.get(`${API_BASE}/console/access/elevations/mine`);
     expect(mine.status(), await mine.text()).toBe(200);
     await settle(approverContext.request, ((await mine.json()) as OwnRequest).request);
 
@@ -123,14 +123,14 @@ test('one person asks, a second approves on a phone, the first starts, changes a
     await requester.getByTestId('break-glass-duration').fill('15');
     await requester.getByTestId('break-glass-request-submit').click();
     await expect(requester.getByTestId('break-glass-own-waiting')).toBeVisible({ timeout: 20_000 });
-    const asked = (await (await requester.request.get(`${API_BASE}/admin/access/elevations/mine`)).json()) as OwnRequest;
+    const asked = (await (await requester.request.get(`${API_BASE}/console/access/elevations/mine`)).json()) as OwnRequest;
     expect(asked.request?.state).toBe('requested');
     const id = asked.request!.id;
     open = { id, state: 'requested' };
 
     // 2. The approval, at the link of the request e-mail, on a phone.
     const approver = await approverContext.newPage();
-    await approver.goto(`${BASE_URL}/admin/app/break-glass/requests/${id}`, { waitUntil: 'domcontentloaded' });
+    await approver.goto(`${BASE_URL}/console/break-glass/requests/${id}`, { waitUntil: 'domcontentloaded' });
     const card = approver.getByTestId(`break-glass-request-${id}`);
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card.getByTestId('break-glass-approval-level')).toContainText('Platform administrator');

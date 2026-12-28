@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/agentid"
@@ -28,7 +29,7 @@ func TestAdoptionTagsTheObjectManaged(t *testing.T) {
 	pre := h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "admin made", AccountEnabled: true,
 		Tags: []string{"elitea:record:" + record, "team:x"}})
 
-	result, err := h.provider.Provision(ctx, provisionSpec(record, 1))
+	result, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	require.Equal(t, pre.ID, result.Ref.ID)
 	object, _ := h.mock.Agent(pre.ID)
@@ -53,7 +54,7 @@ func TestAdoptionTagsTheObjectManaged(t *testing.T) {
 	other := uuid.NewString()
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "foreign2", BlueprintID: uuid.NewString(),
 		Tags: []string{"elitea:managed", "elitea:record:" + other}})
-	created, err := h.provider.Provision(ctx, provisionSpec(other, 2))
+	created, err := h.provider.Provision(ctx, provisionSpec(other, objectids.ApplicationIDFromTestNumber(2)))
 	require.NoError(t, err)
 	mine, _ := h.mock.Agent(created.Ref.ID)
 	require.Equal(t, h.mock.BlueprintAppID, mine.BlueprintID)
@@ -68,7 +69,7 @@ func tokenRequestCount(mock *entratest.Server) int {
 func TestDisabledIdentitiesAreRefusedBeforeAnyTokenRequest(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	provisioned, err := h.provider.Provision(ctx, provisionSpec(uuid.NewString(), 1))
+	provisioned, err := h.provider.Provision(ctx, provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	before := tokenRequestCount(h.mock)
 	_, err = h.provider.AssumeApp(ctx, h.appSpec(provisioned.Ref))
@@ -81,7 +82,7 @@ func TestDisabledIdentitiesAreRefusedBeforeAnyTokenRequest(t *testing.T) {
 	require.Equal(t, before, tokenRequestCount(h.mock), "no token request for a provisioned, disabled identity")
 
 	// Cached while enabled, then read disabled by Resolve: evicted.
-	ref := h.activeAgent(t, 2)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(2))
 	_, err = h.provider.AssumeApp(ctx, h.appSpec(ref))
 	require.NoError(t, err)
 	require.True(t, h.mock.SetAccountEnabled(ref.ID, false))
@@ -95,7 +96,7 @@ func TestDisabledIdentitiesAreRefusedBeforeAnyTokenRequest(t *testing.T) {
 
 	// Cached while enabled, then its tags removed out of band: Resolve
 	// reports replaced and evicts, and the token path refuses it locally.
-	owned := h.activeAgent(t, 3)
+	owned := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(3))
 	_, err = h.provider.AssumeApp(ctx, h.appSpec(owned))
 	require.NoError(t, err)
 	require.True(t, h.mock.DeleteAgent(owned.ID))
@@ -116,17 +117,17 @@ func TestProvisionSurvivesTheIndexLag(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	record := uuid.NewString()
-	first, err := h.provider.Provision(ctx, provisionSpec(record, 1))
+	first, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	h.mock.SetIndexed(first.Ref.ID, false)
-	again, err := h.provider.Provision(ctx, provisionSpec(record, 1))
+	again, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	require.Equal(t, first.Ref, again.Ref)
 	require.Len(t, h.mock.Agents(), 1, "the retry created no copy")
 
 	// Another replica, inside the lag, creates a second copy.
 	other := h.replica(t)
-	second, err := other.Provision(ctx, provisionSpec(record, 1))
+	second, err := other.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	require.NotEqual(t, first.Ref.ID, second.Ref.ID)
 	require.Len(t, h.mock.Agents(), 2)
@@ -134,7 +135,7 @@ func TestProvisionSurvivesTheIndexLag(t *testing.T) {
 	h.mock.SetIndexed(first.Ref.ID, true)
 	winner := min(first.Ref.ID, second.Ref.ID)
 	for _, p := range []*agentid.Provider{h.replica(t), other, h.provider} {
-		healed, err := p.Provision(ctx, provisionSpec(record, 1))
+		healed, err := p.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 		require.NoError(t, err)
 		require.Equal(t, winner, healed.Ref.ID)
 	}
@@ -146,7 +147,7 @@ func TestProvisionSurvivesTheIndexLag(t *testing.T) {
 func TestProvisionRefusesOtherModes(t *testing.T) {
 	h := newHarness(t)
 	for _, mode := range []identity.IdentityMode{identity.IdentityModeEliteaNative, identity.IdentityModeRuntimeDomainBinding, ""} {
-		spec := provisionSpec(uuid.NewString(), 1)
+		spec := provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(1))
 		spec.Mode = mode
 		_, err := h.provider.Provision(context.Background(), spec)
 		require.ErrorIs(t, err, agentid.ErrModeNotSupported)
@@ -158,7 +159,7 @@ func TestProvisionRefusesOtherModes(t *testing.T) {
 // OBO only.
 func TestAppOnlyTakesOneDefaultScope(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	before := h.mock.Calls()
 	for name, scopes := range map[string][]string{
 		"delegated scope": {graphSites},

@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import MaintenancePage from './MaintenancePage';
 import theme from '../theme';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { testTimeout } from '@/test/timeouts';
 
 configure({ asyncUtilTimeout: testTimeout(5_000) });
@@ -97,5 +99,57 @@ describe('MaintenancePage (standalone entry)', () => {
     );
     // No HTML body means the page keeps its own headline.
     expect(screen.getByText('Elitea is under maintenance!')).toBeVisible();
+  });
+
+  // ---- theme ------------------------------------------------------------
+
+  const parentOf = (element: Element) => element.parentElement as HTMLElement;
+  const TEXT = 'color: var(--el-palette-role-text)';
+
+  /** The boxes of the page, from the headline outwards. */
+  async function findBoxes() {
+    const headline = await screen.findByText('Elitea is under maintenance!');
+    const texts = parentOf(headline);
+    const card = parentOf(texts);
+    const column = parentOf(parentOf(card));
+    return { headline, texts, card, column, page: parentOf(column) };
+  }
+
+  it('spaces the page, the card and its texts on the spacing scale', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    renderPage();
+
+    const { texts, card, column } = await findBoxes();
+    expect(getComputedStyle(column).gap).toBe(spacingStep(4));
+    expect(getComputedStyle(card).gap).toBe(spacingStep(4));
+    // jsdom gives `0px` for the sides of this `padding`: read the emitted rule.
+    expect(rulesOf(card)).toContain(`padding: ${spacingStep(4)};`);
+    expect(getComputedStyle(texts).gap).toBe(spacingStep(1));
+  });
+
+  it('paints the page, the logo, the headline and the tips in the colour roles', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    renderPage();
+
+    const { headline, column, page } = await findBoxes();
+    expect(rulesOf(page)).toContain('background: var(--el-palette-role-bg)');
+    expect(rulesOf(column.firstElementChild as Element)).toContain(TEXT);
+    expect(rulesOf(headline)).toContain(TEXT);
+    expect(rulesOf(screen.getByText(/^While we get things ready/))).toContain(TEXT);
+    for (const name of ['Tips & Features', 'Documentation.']) {
+      const link = screen.getByRole('link', { name });
+      expect(rulesOf(link)).toContain('color: var(--el-palette-role-signal)');
+      expect(rulesOf(parentOf(link))).toContain(TEXT);
+    }
+  });
+
+  it.each([
+    ['maintenance-published-html', { html: '<p>Back soon.</p>' }],
+    ['maintenance-published-message', { message: 'Back at 14:00 UTC.' }],
+  ])('paints %s in the text role', async (testId, maintenance) => {
+    stubSettings({ maintenance });
+    renderPage();
+
+    expect(rulesOf(await screen.findByTestId(testId))).toContain(TEXT);
   });
 });

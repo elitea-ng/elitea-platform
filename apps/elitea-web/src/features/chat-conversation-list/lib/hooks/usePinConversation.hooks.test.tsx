@@ -33,17 +33,17 @@ afterEach(() => {
 
 describe('usePinConversation', () => {
   it('happy path (ungrouped): pinning POSTs to /social/pin, prepends to pinned, and removes from its date group', async () => {
-    server.use(http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ ok: true }, { status: 200 })));
+    server.use(http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true }, { status: 200 })));
 
     const setPinnedConversations = vi.fn();
     const setDateGroups = vi.fn();
     const setFolders = vi.fn();
-    const conv = mkConv({ id: '1' });
+    const conv = mkConv({ id: '00000001-0000-4000-8001-000000000000' });
 
     const { result } = renderHook(
       () =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation: undefined,
           setActiveConversation: vi.fn(),
           setPinnedConversations,
@@ -66,15 +66,15 @@ describe('usePinConversation', () => {
   });
 
   it('happy path (in a folder): pinning removes the conversation from its folder instead of any date group', async () => {
-    server.use(http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ ok: true }, { status: 200 })));
+    server.use(http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true }, { status: 200 })));
 
     const setFolders = vi.fn();
-    const conv = mkConv({ id: '1', folderId: 'fA' });
+    const conv = mkConv({ id: '00000001-0000-4000-8001-000000000000', folderId: 'fA' });
 
     const { result } = renderHook(
       () =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation: undefined,
           setActiveConversation: vi.fn(),
           setPinnedConversations: vi.fn(),
@@ -92,17 +92,17 @@ describe('usePinConversation', () => {
   });
 
   it('rollback path (pin fails): reverts the optimistic pin, restores to date groups, and toasts', async () => {
-    server.use(http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setPinnedConversations = vi.fn();
     const setDateGroups = vi.fn();
     const toastError = vi.fn();
-    const conv = mkConv({ id: '1' });
+    const conv = mkConv({ id: '00000001-0000-4000-8001-000000000000' });
 
     const { result } = renderHook(
       () =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation: undefined,
           setActiveConversation: vi.fn(),
           setPinnedConversations,
@@ -126,16 +126,16 @@ describe('usePinConversation', () => {
   });
 
   it('rollback path (unpin fails): re-adds to pinned and toasts the unpin-specific message', async () => {
-    server.use(http.delete(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.delete(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setPinnedConversations = vi.fn();
     const toastError = vi.fn();
-    const conv = mkConv({ id: '1', isPinned: true });
+    const conv = mkConv({ id: '00000001-0000-4000-8001-000000000000', isPinned: true });
 
     const { result } = renderHook(
       () =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation: undefined,
           setActiveConversation: vi.fn(),
           setPinnedConversations,
@@ -153,15 +153,15 @@ describe('usePinConversation', () => {
   });
 
   it('distinctive rule: the active conversation is kept in sync (and reverted on rollback)', async () => {
-    server.use(http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setActiveConversation = vi.fn();
-    const active = mkConv({ id: '1' });
+    const active = mkConv({ id: '00000001-0000-4000-8001-000000000000' });
 
     const { result } = renderHook(
       () =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation: active,
           setActiveConversation,
           setPinnedConversations: vi.fn(),
@@ -195,15 +195,15 @@ describe('usePinConversation', () => {
    * invoke that exact reference.
    */
   it('syncs the conversation open at CALL time from a handler captured BEFORE it was selected (stale-closure repro)', async () => {
-    server.use(http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, () => HttpResponse.json({ ok: true }, { status: 200 })));
+    server.use(http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ ok: true }, { status: 200 })));
 
     const setActiveConversation = vi.fn();
-    const conv = mkConv({ id: '1' });
+    const conv = mkConv({ id: '00000001-0000-4000-8001-000000000000' });
 
     const { result, rerender } = renderHook(
       ({ activeConversation }: { activeConversation: Conversation | undefined }) =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation,
           setActiveConversation,
           setPinnedConversations: vi.fn(),
@@ -239,20 +239,20 @@ describe('usePinConversation', () => {
       release = resolve;
     });
     server.use(
-      http.post(`${BASE}/social/pin/prompt_lib/7/conversation/1`, async () => {
+      http.post(`${BASE}/social/pin/prompt_lib/00000007-0000-4000-8001-000000000000/conversation/00000001-0000-4000-8001-000000000000`, async () => {
         await inFlight;
         return HttpResponse.json({ message: 'boom' }, { status: 500 });
       }),
     );
 
     const setActiveConversation = vi.fn();
-    const opened = mkConv({ id: '1' });
+    const opened = mkConv({ id: '00000001-0000-4000-8001-000000000000' });
     const switchedTo = mkConv({ id: '2' });
 
     const { result, rerender } = renderHook(
       ({ activeConversation }: { activeConversation: Conversation | undefined }) =>
         usePinConversation({
-          projectId: '7',
+          projectId: '00000007-0000-4000-8001-000000000000',
           activeConversation,
           setActiveConversation,
           setPinnedConversations: vi.fn(),
@@ -269,8 +269,8 @@ describe('usePinConversation', () => {
     release();
     await pending;
 
-    // Exactly one write — the optimistic one, while '1' really was open. A
-    // pre-fix build writes a second time, patching '2' with '1' rollback.
+    // Exactly one write — the optimistic one, while '00000001-0000-4000-8001-000000000000' really was open. A
+    // pre-fix build writes a second time, patching '2' with '00000001-0000-4000-8001-000000000000' rollback.
     expect(setActiveConversation).toHaveBeenCalledTimes(1);
   });
 });

@@ -328,7 +328,7 @@ describe('SimpleLLMInputItem', () => {
   it('renders via AIAssistantInput when enableAIAssistant is set for an eligible variable', () => {
     server.use(
       http.get('/api/v2/configurations/available/', () => HttpResponse.json([])),
-      http.get('/api/v2/configurations/configurations/7', () => HttpResponse.json({ items: [], total: 0 })),
+      http.get('/api/v2/configurations/configurations/00000007-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [], total: 0 })),
     );
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
@@ -355,7 +355,7 @@ describe('SimpleLLMInputItem', () => {
   it('reports edits typed directly into an AI-Assistant-enabled field, not just through the modal', async () => {
     server.use(
       http.get('/api/v2/configurations/available/', () => HttpResponse.json([])),
-      http.get('/api/v2/configurations/configurations/7', () => HttpResponse.json({ items: [], total: 0 })),
+      http.get('/api/v2/configurations/configurations/00000007-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [], total: 0 })),
     );
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
@@ -393,7 +393,7 @@ describe('SimpleLLMInputItem', () => {
     function stubForModal(): void {
       server.use(
         http.get('/api/v2/configurations/available/', () => HttpResponse.json([])),
-        http.get('/api/v2/configurations/configurations/7', () => HttpResponse.json({ items: [], total: 0 })),
+        http.get('/api/v2/configurations/configurations/00000007-0000-4000-8001-000000000000', () => HttpResponse.json({ items: [], total: 0 })),
       );
       configureGeneratedClient({ baseUrl: '/api/v2' });
     }

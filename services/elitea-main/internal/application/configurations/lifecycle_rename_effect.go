@@ -216,7 +216,7 @@ func validCurrentConfigurationRenameEffect(
 	return ctx != nil && service != nil && service.repository != nil &&
 		validCurrentConfigurationLifecycleIdentity(effect.EffectID) &&
 		validCurrentConfigurationLifecycleIdentity(effect.EventID) && effect.Revision > 0 &&
-		effect.ProjectID > 0 && validCurrentConfigurationLifecycleIdentity(effect.ConfigurationUUID) &&
+		effect.ProjectID.Valid() && validCurrentConfigurationLifecycleIdentity(effect.ConfigurationUUID) &&
 		validCurrentConfigurationRenameIdentity(effect.Type) &&
 		validCurrentConfigurationRenameIdentity(effect.BeforeTitle) &&
 		validCurrentConfigurationRenameIdentity(effect.AfterTitle) &&
@@ -233,7 +233,7 @@ func rewriteCurrentConfigurationReferences(
 	beforeTitle string,
 	afterTitle string,
 ) (json.RawMessage, bool, error) {
-	if toolkit.ToolkitID <= 0 || !validCurrentConfigurationLifecycleIdentity(toolkit.Version) ||
+	if !toolkit.ToolkitID.Valid() || !validCurrentConfigurationLifecycleIdentity(toolkit.Version) ||
 		len(toolkit.Settings) == 0 {
 		return nil, false, ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}

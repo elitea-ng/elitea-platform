@@ -60,7 +60,7 @@ func approvalsSection() map[string]any {
 				"minimum": platformconfig.MinApprovalsUnattendedWaitHours,
 				"maximum": platformconfig.MaxApprovalsUnattendedWaitHours,
 			},
-		}, unattendedGrantFields(section)...),
+		}, append(append(unattendedGrantFields(section), webhookLimitFields(section)...), webhookGrantFields(section)...)...),
 	}
 }
 
@@ -82,5 +82,11 @@ func validateApprovalsValues(section string, values map[string]any) string {
 		return fmt.Sprintf("%q must be a whole number from %d to %d", platformconfig.KeyApprovalsUnattendedWaitHours,
 			platformconfig.MinApprovalsUnattendedWaitHours, platformconfig.MaxApprovalsUnattendedWaitHours)
 	}
-	return validateUnattendedGrantValues(values)
+	if message := validateUnattendedGrantValues(values); message != "" {
+		return message
+	}
+	if message := validateWebhookLimitValues(values); message != "" {
+		return message
+	}
+	return validateWebhookGrantValues(values)
 }

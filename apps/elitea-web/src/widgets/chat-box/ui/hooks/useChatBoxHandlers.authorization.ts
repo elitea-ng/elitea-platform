@@ -36,7 +36,7 @@ import { notQueuedText } from './useChatBoxHandlers.hitl';
 import { undeliveredText } from './useChatBoxHandlers.turns';
 
 import type { McpAuthorizationAction } from './useChatBoxHandlers.authorization.types';
-import { wireIdOrNone } from '@elitea/client-core/ids';
+import { idOrNone } from '@elitea/client-core/ids';
 
 function exactRequestId(action: ToolActionLike | undefined): string | undefined {
   const meta = action?.toolMeta ?? {};
@@ -142,16 +142,13 @@ function continuationBody(
   cards: readonly ToolActionLike[],
   decisions: readonly QueuedHitlDecision[],
 ): Record<string, unknown> | undefined {
-  const projectId = wireIdOrNone(deps.projectId);
-  if (projectId === undefined || !deps.conversationUuid) return undefined;
+  if (idOrNone(deps.projectId) === undefined || !deps.conversationUuid) return undefined;
   const { tokenKeys, declinedUrls } = decidedCredentialKeys(cards, decisions);
   // A continuation carries only the credentials for its exact decided cards.
   // Unrelated browser tokens and prior declines are not authority for this run.
   const tokens = Object.fromEntries(Object.entries(deps.getMcpTokens?.() ?? {})
     .filter(([key]) => tokenKeys.has(key)));
   const common = {
-    project_id: projectId,
-    conversation_uuid: deps.conversationUuid,
     message_id: message.id,
     thread_id: message.threadId ?? '',
     mcp_tokens: tokens,

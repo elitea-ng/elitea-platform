@@ -25,6 +25,7 @@ elitea-repo-ingest = { path = "../../libs/rust/repo-ingest" }
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar" }
 elitea-graph-algos = { path = "../../libs/rust/graph-algos" }
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 elitea-pg-migrate = { path = "../../libs/rust/pg-migrate" }
 # The untrusted-content envelope writer (ADR-0058 E1.7b #2648): repository
 # and wiki text in the prompts is wrapped as the worker wraps it, without
@@ -43,7 +44,7 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "jso
 # several with look-around, which `regex` lacks. A backtracking engine
 # with `sre`'s match preference. Already in the tree (tiktoken-rs uses it);
 # this pins the same version as a direct dependency.
-fancy-regex = "=0.21.0"
+fancy-regex = "=0.22.0"
 globset = "=0.4.22"
 indexmap = "=2.15.0"
 rayon = "=1.12.0"
@@ -62,7 +63,7 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls",
 # signal when the parent goes away. Safe wrappers, so the crate keeps
 # `unsafe_code = "forbid"`. Already in the tree (gix, tempfile); the exact
 # pin the worker crate uses.
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "process"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "process"] }
 # The migration ledger checksum (`migrate.py`: SHA-256 hex). Already in
 # the tree through sqlx-postgres.
 sha2 = "=0.11.3"
@@ -72,8 +73,8 @@ serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundt
 # compile-time database), no migrate feature (the ledger is `migrate.py`'s,
 # ported in `storage::migrate`). TLS through rustls with aws-lc-rs, the
 # provider the tree already carries for gix/reqwest.
-sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
-thiserror = "=2.0.21"
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
+thiserror = "=2.0.24"
 tokio = { version = "=1.55.0", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["sync"] }
 tracing = "=0.1.45"
@@ -91,8 +92,9 @@ tokio = { version = "=1.55.0", features = ["test-util"] }
 elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] }
 # The artifact store served beside it (tests/native_generate.rs).
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["testing"] }
-# The project id the fake store is keyed by (ADR-0068).
-elitea-object-ids = { path = "../../libs/rust/object-ids" }
+# The project id the fake store is keyed by (ADR-0068), and test ids such as
+# `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # elitea-vector's in-process fake (`testing::FakeVector`): the remote dense
 # backend is exercised over real gRPC without Qdrant.
 elitea-vector-index = { path = "../../libs/rust/vector-index", default-features = false, features = ["tls-aws-lc", "test-server"] }

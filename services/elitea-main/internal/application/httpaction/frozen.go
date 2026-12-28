@@ -11,7 +11,6 @@ import (
 	"io"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -49,7 +48,7 @@ const maxHTTPInstructionsBytes = 64 * 1024
 // Pipelines without a top-level `type: http` node return nil without passing
 // through the HTTP snapshot grammar; the Worker owns their validation.
 func FreezeSnapshot(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) (*FrozenSnapshot, error) {
-	if applicationID <= 0 || versionID <= 0 {
+	if !applicationID.Valid() || !versionID.Valid() {
 		return nil, ErrInvalid
 	}
 	declared, err := declaresHTTPNode(instructions)
@@ -75,7 +74,7 @@ func FreezeSnapshot(applicationID objectids.ApplicationID, versionID objectids.A
 	if nodes == nil || nodes.Kind != yaml.SequenceNode || len(nodes.Content) > pipelinelimits.MaxNodes {
 		return nil, ErrInvalid
 	}
-	snapshot := &FrozenSnapshot{SchemaVersion: SnapshotSchema, ApplicationID: strconv.FormatInt(applicationID.Int64(), 10), VersionID: strconv.FormatInt(versionID.Int64(), 10), InstructionsDigest: Digest([]byte(instructions))}
+	snapshot := &FrozenSnapshot{SchemaVersion: SnapshotSchema, ApplicationID: applicationID.String(), VersionID: versionID.String(), InstructionsDigest: Digest([]byte(instructions))}
 	seen := make(map[string]bool)
 	for _, node := range nodes.Content {
 		fields, err := yamlFields(node)
@@ -184,7 +183,7 @@ func FrozenBindingDigest(snapshot FrozenSnapshot, node FrozenNode) string {
 // returns the frozen template of the invoked node. The invocation must carry
 // that node's binding digest.
 func (s FrozenSnapshot) Verify(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string, inv Invocation) (NodeTemplate, error) {
-	if s.SchemaVersion != SnapshotSchema || s.ApplicationID != strconv.FormatInt(applicationID.Int64(), 10) || s.VersionID != strconv.FormatInt(versionID.Int64(), 10) || s.InstructionsDigest != Digest([]byte(instructions)) || len(s.Nodes) == 0 || len(s.Nodes) > pipelinelimits.MaxNodes {
+	if s.SchemaVersion != SnapshotSchema || s.ApplicationID != applicationID.String() || s.VersionID != versionID.String() || s.InstructionsDigest != Digest([]byte(instructions)) || len(s.Nodes) == 0 || len(s.Nodes) > pipelinelimits.MaxNodes {
 		return NodeTemplate{}, ErrUnauthorized
 	}
 	seen := make(map[string]bool)
@@ -320,11 +319,12 @@ func yamlJSON(node *yaml.Node, depth int, count *int) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// RootGraphThread preserves the current worker session scope byte framing.
-func RootGraphThread(tenant string, project, projection int64, thread string) string {
+// RootGraphThread preserves the current worker session scope byte framing; the
+// two projects are framed as their GUID text, as the worker frames them.
+func RootGraphThread(tenant string, project, projection objectids.ProjectID, thread string) string {
 	h := sha256.New()
 	h.Write([]byte("elitea.adk.session.v1\x00"))
-	for _, part := range []string{tenant, strconv.FormatInt(project, 10), strconv.FormatInt(projection, 10), thread} {
+	for _, part := range []string{tenant, project.String(), projection.String(), thread} {
 		var size [8]byte
 		binary.BigEndian.PutUint64(size[:], uint64(len(part)))
 		h.Write(size[:])

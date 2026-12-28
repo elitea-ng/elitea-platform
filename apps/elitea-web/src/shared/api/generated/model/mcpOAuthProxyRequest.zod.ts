@@ -44,8 +44,6 @@ import * as zod from "zod";
 
 export const mcpOAuthProxyRequestGrantTypeDefault = `authorization_code`;
 export const mcpOAuthProxyRequestUsedDcrDefault = false;
-export const mcpOAuthProxyRequestToolkitIdTwoMax = 2147483647;
-
 export const mcpOAuthProxyRequestAuthorizationReferenceOnlyDefault = false;
 
 export const McpOAuthProxyRequest = zod
@@ -79,12 +77,7 @@ export const McpOAuthProxyRequest = zod
         "Opaque Main-owned DCR client reference. Requires used_dcr and the original client, endpoint, and resource.",
       ),
     used_dcr: zod.boolean().default(mcpOAuthProxyRequestUsedDcrDefault),
-    toolkit_id: zod
-      .union([
-        zod.string(),
-        zod.int().min(1).max(mcpOAuthProxyRequestToolkitIdTwoMax),
-      ])
-      .optional(),
+    toolkit_id: zod.uuid().optional(),
     toolkit_type: zod.string().optional(),
     configuration_uuid: zod.string().optional(),
     authorization_reference_only: zod

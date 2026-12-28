@@ -24,7 +24,7 @@ beforeEach(() => {
   );
   toolkitValidation.useToolkitValidationStore
     .getState()
-    .setToolkitValidationInfo(toolkitValidation.buildToolkitValidationKey(PROJECT_ID, '1'), []);
+    .setToolkitValidationInfo(toolkitValidation.buildToolkitValidationKey(PROJECT_ID, '00000001-0000-4000-8001-000000000000'), []);
 });
 
 afterEach(() => {
@@ -39,7 +39,7 @@ describe('PipelineToolCard & PipelineToolsSection', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
     const tool: PickerToolEntry = {
-      id: 1,
+      id: '00000001-0000-4000-8001-000000000000',
       type: 'github',
       name: 'GitHub',
       toolkit_name: 'gh',
@@ -68,19 +68,19 @@ describe('PipelineToolCard & PipelineToolsSection', () => {
 
     await user.click(await findByTestId('pipeline-tool-card-open'));
     expect(openSpy).toHaveBeenCalledWith(
-      `${window.location.origin}/toolkits/all/1`,
+      `${window.location.origin}/toolkits/all/00000001-0000-4000-8001-000000000000`,
       '_blank',
       'noopener,noreferrer',
     );
   });
 
   it('displays EL-7516 misconfigured-toolkit warning indicator from validation store and override', async () => {
-    const key = toolkitValidation.buildToolkitValidationKey(PROJECT_ID, '1');
+    const key = toolkitValidation.buildToolkitValidationKey(PROJECT_ID, '00000001-0000-4000-8001-000000000000');
     toolkitValidation.useToolkitValidationStore
       .getState()
       .setToolkitValidationInfo(key, [{ msg: 'Invalid API token for GitHub toolkit' }]);
 
-    const tool: PickerToolEntry = { id: 1, type: 'github', name: 'GitHub', toolkit_name: 'gh' };
+    const tool: PickerToolEntry = { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', toolkit_name: 'gh' };
     const { findByTestId } = renderWithRouterAndProject(
       <PipelineToolCard tool={tool} kind="toolkit" projectId={PROJECT_ID} />,
       PROJECT_ID,
@@ -118,15 +118,15 @@ describe('PipelineToolCard & PipelineToolsSection', () => {
       'Tools you select in nodes will appear here.',
     );
 
-    const usedTool: PickerToolEntry = { id: 1, type: 'github', name: 'GitHub', toolkit_name: 'gh' };
-    const unusedTool: PickerToolEntry = { id: 2, type: 'jira', name: 'Jira', toolkit_name: 'jira' };
-    const hiddenAttachmentTool: PickerToolEntry = { id: 99, type: 'artifact', name: 'Attachments' };
+    const usedTool: PickerToolEntry = { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'GitHub', toolkit_name: 'gh' };
+    const unusedTool: PickerToolEntry = { id: '00000002-0000-4000-8001-000000000000', type: 'jira', name: 'Jira', toolkit_name: 'jira' };
+    const hiddenAttachmentTool: PickerToolEntry = { id: '00000099-0000-4000-8001-000000000000', type: 'artifact', name: 'Attachments' };
 
     const populatedView = renderWithRouterAndProject(
       <PipelineToolsSection
         tools={[usedTool, unusedTool, hiddenAttachmentTool]}
         yamlJsonObject={{ nodes: [{ id: 'n1', type: 'toolkit', toolkit_name: 'gh' }] }}
-        attachmentToolkitId={99}
+        attachmentToolkitId={'00000099-0000-4000-8001-000000000000'}
         onRemoveTool={onRemoveTool}
         entityProjectId={PROJECT_ID}
       />,

@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const ProposeDelegationGrantRequest = zod
   .object({
-    callee_application_id: zod.int(),
-    callee_version_id: zod.int(),
+    callee_application_id: zod.uuid(),
+    callee_version_id: zod.uuid(),
     edge_kind: zod
       .string()
       .describe(

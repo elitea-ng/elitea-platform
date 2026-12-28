@@ -45,8 +45,7 @@ import * as zod from "zod";
 export const LocalTurnConsult = zod
   .object({
     participant_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "The consulted agent, a local agent of the thread other than the turn's own; any other is left out.",
       ),

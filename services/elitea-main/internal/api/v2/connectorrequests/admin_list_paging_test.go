@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -23,7 +24,7 @@ func (s *pagingStore) List(_ context.Context, filter repos.ConnectorRequestFilte
 	s.filter = filter
 	var out []connectorapproval.Request
 	for id := s.held - filter.Offset; id >= 1 && len(out) < filter.Limit; id-- {
-		out = append(out, connectorapproval.Request{ID: int64(id)})
+		out = append(out, connectorapproval.Request{ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(id))})
 	}
 	return out, nil
 }
@@ -32,7 +33,7 @@ func (s *pagingStore) Count(context.Context, repos.ConnectorRequestFilter) (int,
 	return s.held, nil
 }
 
-func (s *pagingStore) UserNames(context.Context, []int64) (map[int64]repos.ConnectorRequestUser, error) {
+func (s *pagingStore) UserNames(context.Context, []objectids.UserID) (map[objectids.UserID]repos.ConnectorRequestUser, error) {
 	return nil, nil
 }
 

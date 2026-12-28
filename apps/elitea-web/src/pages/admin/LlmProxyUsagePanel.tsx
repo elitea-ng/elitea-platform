@@ -1,9 +1,9 @@
 /**
- * Admin › Configuration › LLM Proxy — the Usage report.
+ * Console › Configuration › LLM Proxy — the Usage report.
  *
  * ## The screen this restores
  *
- * LiteLLM's admin UI had a Usage page — spend over time, a per-model table,
+ * LiteLLM's console had a Usage page — spend over time, a per-model table,
  * per-key and per-team breakdowns, token and request counts — and ADR-0015
  * removed LiteLLM without replacing it. Migration 0084's own header records what
  * that cost: the budget accumulator holds money per (scope, scope_id, period)
@@ -20,7 +20,7 @@
  *
  * No budget decision reads this ledger and nothing on this screen writes. The
  * counters that ENFORCE budgets are `gateway.llm_budget_accumulators`, authored
- * on `/admin/app/governance`; summing the two together would double-count, and
+ * on `/console/governance`; summing the two together would double-count, and
  * this panel never presents one as the other.
  *
  * ## Why each section carries its own failure
@@ -38,15 +38,10 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { UsageWindowSelect } from './LlmProxyModelsPanel';
 import { UsageBreakdown, costLabel, countLabel } from './LlmProxyUsageBreakdown';
@@ -57,19 +52,21 @@ import {
   type LlmUsageSection,
   type LlmUsageTotals,
 } from './api/adminLlmUsageApi';
+import { AdminToolbar } from './AdminToolbar';
 import type { UsageWindow } from './api/usageWindow';
 
 /** One headline figure. */
-function StatTile({ label, value, hint }: {
+function StatTile({
+  label,
+  value,
+  hint,
+}: {
   readonly label: string;
   readonly value: string;
   readonly hint?: string;
 }): ReactNode {
   return (
-    <Paper
-      variant="outlined"
-      sx={{ padding: '0.75rem 1rem', minWidth: '10rem', flex: '1 1 10rem' }}
-    >
+    <Paper variant="outlined" sx={{ padding: '0.75rem 1rem', minWidth: '10rem', flex: '1 1 10rem' }}>
       <Typography variant="bodySmall" color="text.secondary">
         {label}
       </Typography>
@@ -88,14 +85,8 @@ function StatTile({ label, value, hint }: {
 function UsageTotalsRow({ totals }: { readonly totals: LlmUsageTotals }): ReactNode {
   return (
     <Box sx={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }} data-testid="llm-proxy-usage-totals">
-      <StatTile
-        label={t('pages.admin.llmProxy.usage.spend', 'Spend')}
-        value={costLabel(totals.cost_usd)}
-      />
-      <StatTile
-        label={t('pages.admin.llmProxy.usage.requests', 'Requests')}
-        value={countLabel(totals.requests)}
-      />
+      <StatTile label={t('pages.admin.llmProxy.usage.spend', 'Spend')} value={costLabel(totals.cost_usd)} />
+      <StatTile label={t('pages.admin.llmProxy.usage.requests', 'Requests')} value={countLabel(totals.requests)} />
       <StatTile
         label={t('pages.admin.llmProxy.usage.tokens', 'Tokens')}
         value={countLabel(totals.total_tokens)}
@@ -107,14 +98,8 @@ function UsageTotalsRow({ totals }: { readonly totals: LlmUsageTotals }): ReactN
           completion: countLabel(totals.completion_tokens),
         })}
       />
-      <StatTile
-        label={t('pages.admin.llmProxy.usage.models', 'Models called')}
-        value={countLabel(totals.models)}
-      />
-      <StatTile
-        label={t('pages.admin.llmProxy.usage.projects', 'Projects')}
-        value={countLabel(totals.projects)}
-      />
+      <StatTile label={t('pages.admin.llmProxy.usage.models', 'Models called')} value={countLabel(totals.models)} />
+      <StatTile label={t('pages.admin.llmProxy.usage.projects', 'Projects')} value={countLabel(totals.projects)} />
     </Box>
   );
 }
@@ -127,30 +112,48 @@ function UsageTotalsRow({ totals }: { readonly totals: LlmUsageTotals }): ReactN
  * and how much — is answered exactly by the numbers. A shape that only conveys
  * a trend would be a downgrade for the auditing use this panel serves.
  */
+function usageColumns(): GridTableColumn<LlmUsageDay>[] {
+  return [
+    {
+      field: 'day',
+      label: t('pages.admin.llmProxy.usage.day', 'Day (UTC)'),
+      width: 'minmax(8rem, 1fr)',
+      render: (day) => day.day,
+    },
+    {
+      field: 'requests',
+      label: t('pages.admin.llmProxy.usage.requests', 'Requests'),
+      width: '8rem',
+      align: 'right',
+      render: (day) => countLabel(day.requests),
+    },
+    {
+      field: 'tokens',
+      label: t('pages.admin.llmProxy.usage.tokens', 'Tokens'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 520,
+      render: (day) => countLabel(day.total_tokens),
+    },
+    {
+      field: 'spend',
+      label: t('pages.admin.llmProxy.usage.spend', 'Spend'),
+      width: '8rem',
+      align: 'right',
+      render: (day) => costLabel(day.cost_usd),
+    },
+  ];
+}
+
 function UsageSeries({ daily }: { readonly daily: readonly LlmUsageDay[] }): ReactNode {
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small" data-testid="llm-proxy-usage-daily">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.llmProxy.usage.day', 'Day (UTC)')}</TableCell>
-            <TableCell align="right">{t('pages.admin.llmProxy.usage.requests', 'Requests')}</TableCell>
-            <TableCell align="right">{t('pages.admin.llmProxy.usage.tokens', 'Tokens')}</TableCell>
-            <TableCell align="right">{t('pages.admin.llmProxy.usage.spend', 'Spend')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {daily.map((day) => (
-            <TableRow key={day.day}>
-              <TableCell>{day.day}</TableCell>
-              <TableCell align="right">{countLabel(day.requests)}</TableCell>
-              <TableCell align="right">{countLabel(day.total_tokens)}</TableCell>
-              <TableCell align="right">{costLabel(day.cost_usd)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.llmProxy.usage.dailyLabel', 'Usage by day')}
+      columns={usageColumns()}
+      rows={daily}
+      getRowKey={(day) => day.day}
+      data-testid="llm-proxy-usage-daily"
+    />
   );
 }
 
@@ -177,12 +180,16 @@ export function LlmProxyUsagePanel(): ReactNode {
         )}
       </Typography>
 
-      <UsageWindowSelect
-        usageWindow={usageWindow}
-        onChange={(next) => {
-          setUsageWindow(next);
-          setOffsets(FIRST_PAGES);
-        }}
+      <AdminToolbar
+        filters={
+          <UsageWindowSelect
+            usageWindow={usageWindow}
+            onChange={(next) => {
+              setUsageWindow(next);
+              setOffsets(FIRST_PAGES);
+            }}
+          />
+        }
       />
 
       {/* The transport failure and the server's own refusal are separate
@@ -200,28 +207,20 @@ export function LlmProxyUsagePanel(): ReactNode {
         </Alert>
       ) : null}
 
-      {isPending ? (
-        <LinearProgress aria-label={t('pages.admin.llmProxy.usage.loading', 'Loading usage')} />
-      ) : null}
+      {isPending ? <LinearProgress aria-label={t('pages.admin.llmProxy.usage.loading', 'Loading usage')} /> : null}
 
       {data !== undefined ? (
         <>
           <UsageTotalsRow totals={data.totals} />
 
-          <Typography variant="headingSmall">
-            {t('pages.admin.llmProxy.usage.byDay', 'By day')}
-          </Typography>
+          <Typography variant="headingSmall">{t('pages.admin.llmProxy.usage.byDay', 'By day')}</Typography>
           {data.daily_error !== undefined ? (
             <Alert severity="warning" data-testid="llm-proxy-usage-daily-error">
               {data.daily_error}
             </Alert>
           ) : null}
           {data.daily_error === undefined && data.daily.length === 0 ? (
-            <Typography
-              variant="bodySmall"
-              color="text.secondary"
-              data-testid="llm-proxy-usage-daily-empty"
-            >
+            <Typography variant="bodySmall" color="text.secondary" data-testid="llm-proxy-usage-daily-empty">
               {t('pages.admin.llmProxy.usage.noRows', 'No billed requests in this window.')}
             </Typography>
           ) : null}

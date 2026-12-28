@@ -46,6 +46,7 @@ export function isFieldVisible(
 export type ConfigWidget =
   | 'links'
   | 'list'
+  | 'choices'
   | 'projectList'
   | 'toolMap'
   | 'boolean'
@@ -62,14 +63,15 @@ export type ConfigWidget =
  * (`publish_whitelist_project_ids`, `skill_publish_whitelist_project_ids` —
  * `config_schemas.go`'s `agentPublishingSection`/`skillPublishingSection`)
  * both end this suffix and share the exact same semantics (project ids the
- * guardrail exempts), so both get the project-picker widget rather than
- * hand-picking one field key. Matched on suffix, same convention `_links`
+ * guardrail exempts), and `trusted_skill_publisher_project_ids` is the same
+ * kind of list (projects, chosen by name), so all three get the project-picker
+ * widget rather than hand-picking one field key. Matched on suffix, same convention `_links`
  * already uses in `widgetFor` below, for the identical reason: the schema
- * types the field as a plain integer array, so the shape alone can't
+ * types the field as a plain GUID array, so the shape alone can't
  * distinguish "any list of ids" from "a list of PROJECT ids".
  */
 function isProjectWhitelistField(field: AdminConfigField): boolean {
-  return field.key.endsWith('whitelist_project_ids');
+  return field.key.endsWith('whitelist_project_ids') || field.key.endsWith('publisher_project_ids');
 }
 
 /**
@@ -78,12 +80,13 @@ function isProjectWhitelistField(field: AdminConfigField): boolean {
  * branch was the one that tipped it over.
  *
  * `agent_categories` (strings) gets `list`; `publish_whitelist_project_ids`/
- * `skill_publish_whitelist_project_ids` (integers) get `projectList` instead
+ * `skill_publish_whitelist_project_ids` (GUID lists) get `projectList` instead
  * of `list` now. An array that declares NO element type falls through to
  * `none`: the reference renders those as a free chips input, which invites an
  * operator to type values the consumer will drop on the floor.
  */
 function arrayWidgetFor(field: AdminConfigField): ConfigWidget {
+  if ((field.items?.enum?.length ?? 0) > 0) return 'choices';
   if (isProjectWhitelistField(field)) return 'projectList';
   return listItemTypeFor(field) !== undefined ? 'list' : 'none';
 }
@@ -126,7 +129,7 @@ function stringWidgetFor(field: AdminConfigField): ConfigWidget {
 /** The element type of an array field, when it is one this form can edit. */
 export function listItemTypeFor(field: AdminConfigField): ConfigListItemType | undefined {
   const declared = field.items?.type;
-  if (declared === 'string') return 'string';
+  if (declared === 'string') return field.items?.format === 'guid' ? 'guid' : 'string';
   if (declared === 'integer') return 'integer';
   return undefined;
 }

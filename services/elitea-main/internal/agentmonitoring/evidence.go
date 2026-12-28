@@ -14,17 +14,17 @@ import (
 // content (ADR-0040 A1.7).
 type RunReadEvent struct {
 	ProjectID objectids.ProjectID
-	RunID     int64
-	Actor     int64
-	ConsentID int64
+	RunID     objectids.ObjectID
+	Actor     objectids.UserID
+	ConsentID objectids.ObjectID
 	Mode      string
 }
 
 // TurnViewEvent is what the audit of a person opening a cited turn names.
 type TurnViewEvent struct {
 	ProjectID        objectids.ProjectID
-	RunID            int64
-	Viewer           int64
+	RunID            objectids.ObjectID
+	Viewer           objectids.UserID
 	ConversationUUID string
 }
 
@@ -38,13 +38,13 @@ type Auditor interface {
 // EvidenceStore is where the sweeper erases chat-derived text.
 type EvidenceStore interface {
 	// Projects lists the projects that hold monitoring results.
-	Projects(ctx context.Context) ([]int64, error)
+	Projects(ctx context.Context) ([]objectids.ProjectID, error)
 	// EraseText erases the rationale of every result of the project that no
 	// legal hold covers, except the results of runs made under the consent
 	// keepConsentID (0 keeps none), and returns how many rows it erased. A
 	// result of an older consent is chat-derived text that the project took
 	// back: a consent granted again does not bring it back.
-	EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error)
+	EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID objectids.ObjectID) (int, error)
 	// DeleteOlderThan deletes the results created before the cutoff that no
 	// legal hold covers, and returns how many rows it deleted.
 	DeleteOlderThan(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int, error)
@@ -53,7 +53,7 @@ type EvidenceStore interface {
 // RetentionPolicies is the retention policy of the monitoring_evidence class.
 type RetentionPolicies interface {
 	PlatformPolicy(ctx context.Context, class retention.DataClass) (retention.Policy, error)
-	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[int64]retention.Policy, error)
+	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]retention.Policy, error)
 }
 
 // SweepResult is what a pass did, in counts.
@@ -136,7 +136,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 	}
 	for _, project := range projects {
 		result.Projects++
-		consent, _, err := s.gate.Open(ctx, objectids.ProjectIDFromInt64(project))
+		consent, _, err := s.gate.Open(ctx, project)
 		switch {
 		case err != nil:
 			result.Skipped++
@@ -146,11 +146,11 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 			// the text of runs made under an earlier consent still goes: a
 			// consent withdrawn and granted again between two passes took that
 			// text back, and nothing else would ever erase it.
-			keep := int64(0)
+			var keep objectids.ObjectID
 			if consent.Allows() == nil {
 				keep = consent.ID
 			}
-			erased, err := s.store.EraseText(ctx, objectids.ProjectIDFromInt64(project), keep)
+			erased, err := s.store.EraseText(ctx, project, keep)
 			if err != nil {
 				return result, err
 			}
@@ -162,7 +162,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 		}
 		if days := retention.Effective(platform, override); days != nil {
 			cutoff := s.now().UTC().Add(-time.Duration(*days) * 24 * time.Hour)
-			expired, err := s.store.DeleteOlderThan(ctx, objectids.ProjectIDFromInt64(project), cutoff)
+			expired, err := s.store.DeleteOlderThan(ctx, project, cutoff)
 			if err != nil {
 				return result, err
 			}

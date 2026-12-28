@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -113,7 +112,7 @@ var GuardrailNoticeOutcomes = guardrailoutcome.NoticeOutcomes()
 // guardrail entries, not by the number of requests. Oldest group first; verdicts
 // written in one statement share occurred_at, so the first row id breaks the tie
 // in write order.
-func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
+func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,
@@ -165,7 +164,7 @@ func (s *RunSteps) GuardrailNoticeReferences(ctx context.Context, projectID obje
 	if len(eventIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, strconv.FormatInt(projectID.Int64(), 10), eventIDs)
+	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, projectID.String(), eventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read notice references: %w", err)
 	}

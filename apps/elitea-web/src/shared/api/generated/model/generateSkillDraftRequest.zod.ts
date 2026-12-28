@@ -51,12 +51,12 @@ export const GenerateSkillDraftRequest = zod.object({
     ),
   llm_settings: DraftLlmSettings.optional(),
   skill_id: zod
-    .int()
+    .uuid()
     .nullish()
     .describe(
       "NOT SERVED. In legacy this selects edit mode, which rewrites a stored skill. A request carrying it is refused with 400 rather than silently answered with a from-scratch draft the caller would apply over their existing skill. An explicit null is not edit intent.\n",
     ),
-  version_id: zod.int().nullish().describe("NOT SERVED. See skill_id."),
+  version_id: zod.uuid().nullish().describe("NOT SERVED. See skill_id."),
 });
 
 export type GenerateSkillDraftRequest = zod.input<

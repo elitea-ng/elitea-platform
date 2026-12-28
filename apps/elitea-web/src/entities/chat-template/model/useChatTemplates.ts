@@ -46,11 +46,11 @@ export function useChatTemplateMutations(projectId: string | undefined) {
       onSuccess: refresh,
     }),
     update: useMutation({
-      mutationFn: ({ id, body }: { readonly id: number; readonly body: ChatTemplateWrite }) => updateChatTemplate(projectId ?? '', id, body),
+      mutationFn: ({ id, body }: { readonly id: string; readonly body: ChatTemplateWrite }) => updateChatTemplate(projectId ?? '', id, body),
       onSuccess: refresh,
     }),
     remove: useMutation({
-      mutationFn: (id: number) => deleteChatTemplate(projectId ?? '', id),
+      mutationFn: (id: string) => deleteChatTemplate(projectId ?? '', id),
       onSuccess: refresh,
     }),
   };

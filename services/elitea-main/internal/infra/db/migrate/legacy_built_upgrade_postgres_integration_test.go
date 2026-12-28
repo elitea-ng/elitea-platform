@@ -137,7 +137,7 @@ func TestALegacyBuiltDatabaseUpgradesToHeadAndItsAuditChainVerifies(t *testing.T
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("ApplyShared after adoption: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
 		t.Fatalf("ApplyTenant(1): %v", err)
 	}
 

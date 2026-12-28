@@ -19,14 +19,17 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 )
 
 const (
 	renameTeamProject     = 6201
 	renamePersonalProject = 6202
-	renameOwner           = 6299
 )
+
+var renameOwner = objectids.UserIDFromTestNumber(6299)
 
 func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -35,8 +38,8 @@ func seedRenameProjects(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
 VALUES ($1, 'team project', $3, true),
-       ($2, 'project_user_' || $3::text, $3, true)
-ON CONFLICT (id) DO NOTHING`, renameTeamProject, renamePersonalProject, renameOwner); err != nil {
+       ($2, 'project_user_' || $3::uuid::text, $3, true)
+ON CONFLICT (id) DO NOTHING`, projectOf(renameTeamProject), projectOf(renamePersonalProject), renameOwner); err != nil {
 		t.Fatalf("seed the projects: %v", err)
 	}
 }
@@ -45,7 +48,7 @@ func projectName(t *testing.T, pool *pgxpool.Pool, projectID int) string {
 	t.Helper()
 	var name string
 	if err := pool.QueryRow(context.Background(),
-		`SELECT name FROM centry.project WHERE id = $1`, projectID).Scan(&name); err != nil {
+		`SELECT name FROM centry.project WHERE id = $1`, projectOf(projectID)).Scan(&name); err != nil {
 		t.Fatalf("read project %d: %v", projectID, err)
 	}
 	return name
@@ -56,7 +59,7 @@ func putProjectInfo(t *testing.T, handler *eliteacore.Handler, projectID int, bo
 	router := chi.NewRouter()
 	router.Put("/project_info/prompt_lib/{projectID}/project-info", handler.UpdateProjectInfo)
 	request := httptest.NewRequest(http.MethodPut,
-		fmt.Sprintf("/project_info/prompt_lib/%d/project-info", projectID), strings.NewReader(body))
+		fmt.Sprintf("/project_info/prompt_lib/%s/project-info", projectOf(projectID)), strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -81,7 +84,7 @@ func TestUpdateProjectInfoRefusesToRenameAPersonalProject(t *testing.T) {
 	pool := newImportCorpusPool(t)
 	seedRenameProjects(t, pool)
 	handler := eliteacore.NewHandler(pool)
-	personalName := fmt.Sprintf("project_user_%d", renameOwner)
+	personalName := personalproject.Name(renameOwner)
 
 	recorder := putProjectInfo(t, handler, renamePersonalProject, `{"name":"x"}`)
 	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "personal_project_rename") {
@@ -105,7 +108,7 @@ func TestUpdateProjectInfoRefusesTheReservedPrefix(t *testing.T) {
 	seedRenameProjects(t, pool)
 	handler := eliteacore.NewHandler(pool)
 
-	for _, name := range []string{"project_user_1", "Project_User_7", "  project_user_x"} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000000001", "Project_User_7", "  project_user_x"} {
 		recorder := putProjectInfo(t, handler, renameTeamProject, `{"name":"`+name+`"}`)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
 			t.Fatalf("rename to %q = %d %s, want 400 reserved_project_name", name, recorder.Code, recorder.Body.String())

@@ -1,5 +1,5 @@
 /**
- * Admin › Features › Agent Publishing — the exception whitelist, and the
+ * Console › Features › Agent Publishing — the exception whitelist, and the
  * default OFF state / persistence across a reload.
  *
  * Ported by use case from the w1-admin-portal package's
@@ -69,14 +69,20 @@
  */
 import { expect, test as adminTest, type APIRequestContext, type Page } from '@playwright/test';
 
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { API_BASE } from '../../fixtures/api';
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 import { withPlatformFlagLock } from '../../fixtures/platformFlags';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/agent_publishing`;
+/** The seeded project `e2e-publish-author` (number 90500 in the seed), and one that does not exist. */
+const PUBLISH_AUTHOR_ID = testGuid(90500);
+const UNKNOWN_PROJECT_ID = testGuid(990004);
+
+const SECTION_URL = `${API_BASE}/console/plugin_config_values/console/agent_publishing`;
 
 async function putAgentPublishing(
   request: APIRequestContext,
@@ -117,18 +123,17 @@ async function attemptPublish(
   request: APIRequestContext,
   projectId: string,
 ): Promise<{ status: number; body: string }> {
-  const response = await request.post(`${API_BASE}/elitea_core/publish/prompt_lib/${projectId}/99999999`, {
+  const response = await request.post(`${API_BASE}/elitea_core/publish/prompt_lib/${projectId}/${testGuid(990099)}`, {
     data: { version_name: 'e2e-agent-publishing-guardrail-probe' },
   });
   return { status: response.status(), body: await response.text() };
 }
 
 async function openFeatures(page: Page): Promise<void> {
-  // Features is merged into Configuration (#4201): the section is a row there.
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await page.getByRole('button', { name: /Agent Publishing/ }).click();
-  await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeVisible({ timeout: 15_000 });
+  // Agent Publishing is a setting of the Agent rules page (#4788).
+  const response = await page.goto(BASE_URL + '/console/agent-policies?tab=content', { waitUntil: 'domcontentloaded' });
+  expect(response?.status(), 'the admin SPA must serve the Agent rules route, not 404').toBeLessThan(400);
+  await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeVisible({ timeout: 15_000 });
 }
 
 adminTest.afterEach(async ({ request }) => {
@@ -154,7 +159,7 @@ adminTest(
       await restoreAgentPublishing(request);
       await openFeatures(page);
 
-      const toggle = page.getByRole('switch', { name: 'Block Agent Publishing' });
+      const toggle = page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' });
       await expect(toggle).toBeVisible();
       await expect(toggle, 'the default-restored state is OFF').not.toBeChecked();
       await expect(page.getByTestId('admin-config-list-publish_whitelist_project_ids')).toHaveCount(0);
@@ -178,7 +183,7 @@ adminTest(
       try {
         await restoreAgentPublishing(request);
         await openFeatures(page);
-        await page.getByRole('switch', { name: 'Block Agent Publishing' }).click();
+        await page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' }).click();
 
         const editor = page.getByTestId('admin-config-list-publish_whitelist_project_ids');
         await expect(editor).toBeVisible();
@@ -186,13 +191,13 @@ adminTest(
         // No raw-integer text row anywhere — the reference's own defect this
         // control replaces (a bare id list an operator has to look up
         // elsewhere, with no name and no way to filter by project type).
-        await expect(editor.getByRole('textbox', { name: /Publishing Allowed Projects/ })).toHaveCount(0);
+        await expect(editor.getByRole('textbox', { name: /Allowed projects/ })).toHaveCount(0);
 
         // 90500 ('e2e-publish-author') is a real, seeded, admin-visible team
         // project this file's own ELITEA-0015 test already relies on — the
         // one non-default project this admin persona holds publish
         // permission on.
-        const combobox = editor.getByRole('combobox', { name: /Publishing Allowed Projects/ });
+        const combobox = editor.getByRole('combobox', { name: /Allowed projects/ });
         await combobox.fill('e2e-publish-author');
         await page.getByRole('option', { name: 'e2e-publish-author' }).click();
         // `disableCloseOnSelect` (module doc) keeps the popper OPEN after a
@@ -210,14 +215,13 @@ adminTest(
         await page.keyboard.press('Escape');
         await expect(page.getByRole('listbox')).toHaveCount(0);
 
-        await page.getByRole('button', { name: 'Save' }).click();
+        await page.getByTestId('admin-section-agent_publishing').getByRole('button', { name: /^Save/ }).click();
         await expect(page.getByTestId('admin-configuration-saved')).toBeVisible({ timeout: 10_000 });
 
         // The NAME was picked; the wire still carries the plain project id —
-        // a NUMBER, per the schema (`items.type: integer`) — not a name and
-        // not a string.
+        // a GUID string, per the schema — not a name.
         const stored = await getAgentPublishing(request);
-        expect(stored['publish_whitelist_project_ids']).toEqual([90500]);
+        expect(stored['publish_whitelist_project_ids']).toEqual([PUBLISH_AUTHOR_ID]);
 
         // The Team/Private/Public filter narrows the picker's OWN options,
         // and does not disturb what is already selected.
@@ -250,7 +254,7 @@ adminTest(
       try {
         const saved = await putAgentPublishing(request, {
           is_publish_blocked: true,
-          publish_whitelist_project_ids: [1],
+          publish_whitelist_project_ids: [DEFAULT_PROJECT_ID],
         });
         expect(saved.status, saved.body).toBe(200);
 
@@ -258,12 +262,12 @@ adminTest(
         // the server's own confirmation, not an assumption about the PUT.
         const stored = await getAgentPublishing(request);
         expect(stored['is_publish_blocked']).toBe(true);
-        expect(stored['publish_whitelist_project_ids']).toEqual([1]);
+        expect(stored['publish_whitelist_project_ids']).toEqual([DEFAULT_PROJECT_ID]);
 
         // Project 1 is the exception: the guardrail must let it through — a
         // 403 with the guardrail's own body would be the regression this
         // proves against.
-        const exceptionAttempt = await attemptPublish(request, '1');
+        const exceptionAttempt = await attemptPublish(request, DEFAULT_PROJECT_ID);
         expect(
           exceptionAttempt.status,
           `project 1 is whitelisted; a 403 here means the exception was not honoured: ${exceptionAttempt.body}`,
@@ -282,7 +286,7 @@ adminTest(
         // (`scripts/e2e-stack.sh`'s "publish journeys' project-private
         // model" seed), so the guardrail is the FIRST and only reason this
         // call can be refused.
-        const blockedAttempt = await attemptPublish(request, '90500');
+        const blockedAttempt = await attemptPublish(request, PUBLISH_AUTHOR_ID);
         expect(blockedAttempt.status).toBe(403);
         expect(blockedAttempt.body).toContain('publishing is blocked');
       } finally {
@@ -292,7 +296,7 @@ adminTest(
       // And the exception is gone once the guardrail is cleared — project
       // 90500 must no longer be refused BY THE GUARDRAIL specifically (some
       // other check may still refuse it, but not with this sentence).
-      const afterRestore = await attemptPublish(request, '90500');
+      const afterRestore = await attemptPublish(request, PUBLISH_AUTHOR_ID);
       expect(afterRestore.body).not.toContain('publishing is blocked');
     });
   },
@@ -312,12 +316,12 @@ adminTest(
       try {
         const saved = await putAgentPublishing(request, {
           is_publish_blocked: true,
-          publish_whitelist_project_ids: [1, 4],
+          publish_whitelist_project_ids: [DEFAULT_PROJECT_ID, UNKNOWN_PROJECT_ID],
         });
         expect(saved.status, saved.body).toBe(200);
 
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeChecked();
+        await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         // F5/ELITEA-0016: the row editor is gone — `ProjectListEditor`'s
         // Autocomplete renders one chip per stored id (its real name when the
         // admin projects listing resolves it, else `Project {id}` — either
@@ -326,13 +330,13 @@ adminTest(
         // actually pins the ids; this just proves the UI reflects them.
         const editor = page.getByTestId('admin-config-list-publish_whitelist_project_ids');
         await expect(editor.locator('.MuiChip-root')).toHaveCount(2);
-        expect((await getAgentPublishing(request))['publish_whitelist_project_ids']).toEqual([1, 4]);
+        expect((await getAgentPublishing(request))['publish_whitelist_project_ids']).toEqual([DEFAULT_PROJECT_ID, UNKNOWN_PROJECT_ID]);
 
         // The refresh a browser session or logout/login round trip both
         // amount to: a fresh load of the same server-stored section.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeChecked();
+        await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         await expect(editor.locator('.MuiChip-root')).toHaveCount(2);
       } finally {
         await restoreAgentPublishing(request);

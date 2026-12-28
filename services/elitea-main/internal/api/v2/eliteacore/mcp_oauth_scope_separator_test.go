@@ -44,7 +44,7 @@ func TestMCPOAuthProxyTokenRequestScopeIsSpaceSeparated(t *testing.T) {
 				return oauthResponse(request, http.StatusOK, `{"access_token":"access"}`), nil
 			})}
 			handler := eliteacore.NewHandler(nil, eliteacore.WithHTTPClient(client), eliteacore.WithDelegatedAuthToolkitSettingsResolver(resolver))
-			body := `{"token_endpoint":"https://identity.example/token","code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback","client_id":"dcr-client","client_secret":"dcr-secret","used_dcr":true,"toolkit_id":19`
+			body := `{"token_endpoint":"https://identity.example/token","code":"code","redirect_uri":"https://elitea.example/mcp-auth-callback","client_id":"dcr-client","client_secret":"dcr-secret","used_dcr":true,"toolkit_id":"00000000-0000-0000-0000-000000000019"`
 			if tc.sent != "" {
 				body += `,"scope":"` + tc.sent + `"`
 			}

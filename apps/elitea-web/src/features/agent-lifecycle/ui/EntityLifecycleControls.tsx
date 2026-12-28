@@ -21,7 +21,7 @@ import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
 import { UnpublishVersionDialog } from './UnpublishVersionDialog';
-import { wireId, type VersionId, idOrNone } from '@elitea/client-core/ids';
+import { idOrNone, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The lifecycle controls, mounted on BOTH editors.
@@ -259,7 +259,7 @@ export function EntityLifecycleControls({
         onFork={(targetProjectId) => {
           if (entityId === undefined) return;
           lifecycle.fork.mutate(
-            { entityId: wireId(entityId), targetProjectId, versionId },
+            { entityId: entityId, targetProjectId, versionId },
             {
               onSuccess: (outcome) => {
                 setForkOpen(false);
@@ -304,7 +304,7 @@ function publishMenuActions(
       ...unpublish,
       publishBlockedReason: t(
         'features.agentLifecycle.publish.blockedByPolicy',
-        'Publishing is blocked on this deployment for this project. An administrator can change that on Features, under Agent Publishing.',
+        'Publishing is blocked on this deployment for this project. An administrator can change that in Agent rules, under Agent publishing.',
       ),
     };
   }

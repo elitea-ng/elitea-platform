@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -18,6 +19,8 @@ import (
 	socialapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
+
+var testProjectGUID = objectids.ProjectIDFromTestNumber(7).String()
 
 type currentAuthorsReaderStub struct {
 	list  func(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error)
@@ -71,24 +74,24 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 	avatar := "avatar-data"
 	lastLogin := time.Date(2026, time.July, 27, 11, 12, 13, 987654321, time.FixedZone("source", 2*60*60))
 	for _, target := range []string{
-		"/api/v2/social/authors/7?limit=5&sort_by=name",
-		"/api/v2/social/authors/default/7",
+		"/api/v2/social/authors/" + testProjectGUID + "?limit=5&sort_by=name",
+		"/api/v2/social/authors/default/" + testProjectGUID,
 	} {
 		t.Run(target, func(t *testing.T) {
 			reader := &currentAuthorsReaderStub{
 				list: func(ctx context.Context, projectID objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
-					if ctx == nil || projectID != 7 {
-						t.Fatalf("reader input context=%v project=%d", ctx, projectID)
+					if ctx == nil || projectID != objectids.ProjectIDFromTestNumber(7) {
+						t.Fatalf("reader input context=%v project=%s", ctx, projectID)
 					}
 					return []socialapp.CurrentAuthor{{
-						ID:        41,
+						ID:        objectids.UserIDFromTestNumber(41),
 						Email:     &email,
 						Name:      &name,
 						LastLogin: &lastLogin,
 						Suspended: true,
 						Avatar:    &avatar,
 					}, {
-						ID: 42,
+						ID: objectids.UserIDFromTestNumber(42),
 					}}, nil
 				},
 			}
@@ -99,12 +102,12 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 				currentAuthorsPermissionResolverFunc(
 					func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 						permissionCalls++
-						if user.TokenID != "91" || user.UserID != "41" ||
-							mode != auth.PermissionModeDefault || projectID != "7" {
+						if user.TokenID != "00000000-0000-0000-0000-000000000091" || user.UserID != "00000000-0000-0000-0000-000000000041" ||
+							mode != auth.PermissionModeDefault || projectID != testProjectGUID {
 							t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 						}
 						return auth.PermissionResolution{
-							UserID:      41,
+							UserID:      objectids.UserIDFromTestNumber(41),
 							Permissions: []string{handler.CurrentAuthorsPermission},
 						}, nil
 					},
@@ -114,7 +117,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentAuthorsRequest(target))
 
-			const want = `[{"id":41,"email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":42,"email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
+			const want = `[{"id":"00000000-0000-0000-0000-000000000041","email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":"00000000-0000-0000-0000-000000000042","email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
 			if response.Code != http.StatusOK || response.Body.String() != want ||
 				reader.calls != 1 || permissionCalls != 1 ||
 				response.Header().Get("Content-Type") != "application/json" {
@@ -135,7 +138,7 @@ func TestCurrentAuthorsRouteReturnsEmptyArrayAndHidesFailures(t *testing.T) {
 	reader := &currentAuthorsReaderStub{}
 	route := newAuthorizedCurrentAuthorsRoute(t, reader)
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/7"))
+	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/"+testProjectGUID))
 	if response.Code != http.StatusOK || response.Body.String() != "[]\n" || reader.calls != 1 {
 		t.Fatalf("empty status=%d calls=%d body=%q", response.Code, reader.calls, response.Body.String())
 	}
@@ -148,7 +151,7 @@ func TestCurrentAuthorsRouteReturnsEmptyArrayAndHidesFailures(t *testing.T) {
 	}
 	route = newAuthorizedCurrentAuthorsRoute(t, reader)
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/7"))
+	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/"+testProjectGUID))
 	if response.Code != http.StatusInternalServerError ||
 		strings.Contains(response.Body.String(), privateFailure.Error()) ||
 		response.Body.String() != "{\"error\":\"request failed\"}\n" {
@@ -169,7 +172,7 @@ func TestCurrentAuthorsRouteDeniesSuspendedPrincipalProjectAndInvalidScope(t *te
 		status      int
 	}{
 		"suspended principal": {
-			target: "/api/v2/social/authors/7",
+			target: "/api/v2/social/authors/" + testProjectGUID,
 			principal: func(context.Context, auth.User) (auth.User, error) {
 				// The sentinel, not a bare error: only auth.ErrPrincipalInactive
 				// is a 401, so a database fault stays a 5xx (#537).
@@ -179,7 +182,7 @@ func TestCurrentAuthorsRouteDeniesSuspendedPrincipalProjectAndInvalidScope(t *te
 			status:      http.StatusUnauthorized,
 		},
 		"suspended project": {
-			target:    "/api/v2/social/authors/7",
+			target:    "/api/v2/social/authors/" + testProjectGUID,
 			principal: activeCurrentAuthorsPrincipal(),
 			permissions: currentAuthorsPermissionResolverFunc(
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
@@ -235,8 +238,8 @@ func TestNewCurrentAuthorsRouteRejectsIncompleteSecurityAndUnsupportedOperations
 
 	route := newAuthorizedCurrentAuthorsRoute(t, reader)
 	for name, request := range map[string]*http.Request{
-		"post":           currentAuthorsRequest("/api/v2/social/authors/7"),
-		"administration": currentAuthorsRequest("/api/v2/social/authors/administration/7"),
+		"post":           currentAuthorsRequest("/api/v2/social/authors/" + testProjectGUID),
+		"administration": currentAuthorsRequest("/api/v2/social/authors/console/" + testProjectGUID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "post" {
@@ -305,7 +308,7 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 	return currentAuthorsPermissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      41,
+				UserID:      objectids.UserIDFromTestNumber(41),
 				Permissions: []string{handler.CurrentAuthorsPermission},
 			}, nil
 		},
@@ -315,6 +318,6 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 func currentAuthorsRequest(target string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request.RemoteAddr = "10.0.0.8:43120"
-	authtest.BearerToken(request, "91", "41")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000091", "00000000-0000-0000-0000-000000000041")
 	return request
 }

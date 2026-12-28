@@ -74,7 +74,7 @@ func Digest(manifest []byte) string {
 // with a refreshed admitted_at.
 func Register(ctx context.Context, pool *pgxpool.Pool, in Registration) (Admitted, error) {
 	digest := Digest(in.Manifest)
-	revisionID := fmt.Sprintf("%d:%s:%s", in.ProjectID, in.ProviderID, digest[:16])
+	revisionID := fmt.Sprintf("%s:%s:%s", in.ProjectID, in.ProviderID, digest[:16])
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return Admitted{}, fmt.Errorf("begin: %w", err)

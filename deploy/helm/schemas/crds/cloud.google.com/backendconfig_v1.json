@@ -1,0 +1,272 @@
+{
+ "properties": {
+  "apiVersion": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "metadata": {
+   "type": "object"
+  },
+  "spec": {
+   "properties": {
+    "cdn": {
+     "properties": {
+      "bypassCacheOnRequestHeaders": {
+       "items": {
+        "properties": {
+         "headerName": {
+          "type": "string"
+         }
+        },
+        "type": "object",
+        "additionalProperties": false
+       },
+       "type": "array"
+      },
+      "cacheMode": {
+       "type": "string"
+      },
+      "cachePolicy": {
+       "properties": {
+        "includeHost": {
+         "type": "boolean"
+        },
+        "includeProtocol": {
+         "type": "boolean"
+        },
+        "includeQueryString": {
+         "type": "boolean"
+        },
+        "queryStringBlacklist": {
+         "items": {
+          "default": "",
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "queryStringWhitelist": {
+         "items": {
+          "default": "",
+          "type": "string"
+         },
+         "type": "array"
+        }
+       },
+       "type": "object",
+       "additionalProperties": false
+      },
+      "clientTtl": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "defaultTtl": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "enabled": {
+       "default": false,
+       "type": "boolean"
+      },
+      "maxTtl": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "negativeCaching": {
+       "type": "boolean"
+      },
+      "negativeCachingPolicy": {
+       "items": {
+        "properties": {
+         "code": {
+          "format": "int64",
+          "type": "integer"
+         },
+         "ttl": {
+          "format": "int64",
+          "type": "integer"
+         }
+        },
+        "type": "object",
+        "additionalProperties": false
+       },
+       "type": "array"
+      },
+      "requestCoalescing": {
+       "type": "boolean"
+      },
+      "serveWhileStale": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "signedUrlCacheMaxAgeSec": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "signedUrlKeys": {
+       "items": {
+        "properties": {
+         "keyName": {
+          "type": "string"
+         },
+         "keyValue": {
+          "type": "string"
+         },
+         "secretName": {
+          "type": "string"
+         }
+        },
+        "type": "object",
+        "additionalProperties": false
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "enabled"
+     ],
+     "type": "object",
+     "additionalProperties": false
+    },
+    "connectionDraining": {
+     "properties": {
+      "drainingTimeoutSec": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     "type": "object",
+     "additionalProperties": false
+    },
+    "customRequestHeaders": {
+     "properties": {
+      "headers": {
+       "items": {
+        "default": "",
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "type": "object",
+     "additionalProperties": false
+    },
+    "healthCheck": {
+     "properties": {
+      "checkIntervalSec": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "healthyThreshold": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "port": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "requestPath": {
+       "type": "string"
+      },
+      "timeoutSec": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "type": {
+       "type": "string"
+      },
+      "unhealthyThreshold": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     "type": "object",
+     "additionalProperties": false
+    },
+    "iap": {
+     "properties": {
+      "enabled": {
+       "default": false,
+       "type": "boolean"
+      },
+      "oauthclientCredentials": {
+       "properties": {
+        "clientID": {
+         "type": "string"
+        },
+        "clientSecret": {
+         "type": "string"
+        },
+        "secretName": {
+         "default": "",
+         "type": "string"
+        }
+       },
+       "required": [
+        "secretName"
+       ],
+       "type": "object",
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "enabled",
+      "oauthclientCredentials"
+     ],
+     "type": "object",
+     "additionalProperties": false
+    },
+    "logging": {
+     "properties": {
+      "enable": {
+       "type": "boolean"
+      },
+      "sampleRate": {
+       "format": "double",
+       "type": "number"
+      }
+     },
+     "type": "object",
+     "additionalProperties": false
+    },
+    "securityPolicy": {
+     "properties": {
+      "name": {
+       "default": "",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "type": "object",
+     "additionalProperties": false
+    },
+    "sessionAffinity": {
+     "properties": {
+      "affinityCookieTtlSec": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "affinityType": {
+       "type": "string"
+      }
+     },
+     "type": "object",
+     "additionalProperties": false
+    },
+    "timeoutSec": {
+     "format": "int64",
+     "type": "integer"
+    }
+   },
+   "type": "object",
+   "additionalProperties": false
+  },
+  "status": {
+   "type": "object"
+  }
+ },
+ "type": "object"
+}

@@ -24,9 +24,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -262,12 +263,12 @@ func AudienceOrigin(entry string) (string, bool) {
 
 func (s *MintService) event(run Run, action string, effect securityaudit.Effect, reason, audience, jti string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeRemoteAgent, TenantProjectID: max(run.TenantProjectID, 0),
+		Type:   securityaudit.TypeRemoteAgent,
 		Action: action, Effect: effect, Reasons: []string{reason},
 		PrincipalRef: "agent:" + agentRef(run), AgentBindingID: run.AgentBindingID, MandateRef: run.MandateID,
 		ExecutionID: run.ExecutionID, DecisionID: jti,
 		ResourceType: "remote_endpoint", ResourceID: endpointHost(audience),
-	}
+	}.InProject(uuid.UUID(run.TenantProjectID))
 }
 
 // admittedAudiences lists the normalized endpoints of the run's MCP
@@ -278,10 +279,10 @@ func (s *MintService) admittedAudiences(ctx context.Context, run Run) ([]string,
 	if s.nested == nil || len(children) == 0 {
 		return audiences, nil
 	}
-	seen := map[[2]int64]bool{}
+	seen := map[childVersion]bool{}
 	frontier := children
 	for depth := 0; len(frontier) > 0 && depth < maxNestedDepth; depth++ {
-		var next [][2]int64
+		var next []childVersion
 		for _, child := range frontier {
 			if seen[child] {
 				continue
@@ -290,7 +291,7 @@ func (s *MintService) admittedAudiences(ctx context.Context, run Run) ([]string,
 			if len(seen) > maxNestedVersions {
 				return audiences, nil
 			}
-			tools, err := s.nested.NestedApplicationTools(ctx, run.TenantProjectID, objectids.ApplicationIDFromInt64(child[0]), objectids.ApplicationVersionIDFromInt64(child[1]))
+			tools, err := s.nested.NestedApplicationTools(ctx, run.TenantProjectID, child.application, child.version)
 			if err != nil {
 				return nil, err
 			}
@@ -343,9 +344,9 @@ func IsMCPType(toolType string) bool {
 	return toolType == "mcp" || toolType == "mcp_config" || strings.HasPrefix(toolType, "mcp_")
 }
 
-func mcpAudiences(raw json.RawMessage) ([]string, [][2]int64) {
+func mcpAudiences(raw json.RawMessage) ([]string, []childVersion) {
 	var audiences []string
-	var children [][2]int64
+	var children []childVersion
 	for _, entry := range frozenEntries(raw) {
 		switch {
 		case IsMCPType(entry.Type):
@@ -353,19 +354,30 @@ func mcpAudiences(raw json.RawMessage) ([]string, [][2]int64) {
 				audiences = append(audiences, audience)
 			}
 		case entry.Type == "application":
-			application, okA := positiveInt(entry.Settings.ApplicationID)
-			version, okV := positiveInt(entry.Settings.VersionID)
+			application, okA := guidOf[objectids.ApplicationID](entry.Settings.ApplicationID)
+			version, okV := guidOf[objectids.ApplicationVersionID](entry.Settings.VersionID)
 			if okA && okV {
-				children = append(children, [2]int64{application, version})
+				children = append(children, childVersion{application, version})
 			}
 		}
 	}
 	return audiences, children
 }
 
-func positiveInt(raw json.RawMessage) (int64, bool) {
-	id, err := strconv.ParseInt(string(raw), 10, 64)
-	return id, err == nil && id > 0
+// childVersion is a saved agent version a frozen tool list attaches.
+type childVersion struct {
+	application objectids.ApplicationID
+	version     objectids.ApplicationVersionID
+}
+
+// guidOf reads an id of a frozen tool: the quoted GUID text, nothing else.
+func guidOf[T ~[16]byte](raw json.RawMessage) (T, bool) {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		var zero T
+		return zero, false
+	}
+	return objectids.Param[T](text)
 }
 
 // RunScope is the elitea_scope claim of a run: its admitted toolkit types
@@ -412,12 +424,12 @@ func RunScope(tools json.RawMessage, toolkitTypes []string) (eliteanative.Delega
 // agentRef names the calling agent: its identity binding when governed,
 // else the application, else an ad hoc chat of the project.
 func agentRef(run Run) string {
-	project := strconv.FormatInt(run.TenantProjectID.Int64(), 10)
+	project := run.TenantProjectID.String()
 	switch {
 	case run.AgentBindingID != "":
 		return "binding:" + run.AgentBindingID
-	case run.ApplicationID > 0:
-		return "application:" + project + ":" + strconv.FormatInt(run.ApplicationID.Int64(), 10)
+	case run.ApplicationID.Valid():
+		return "application:" + project + ":" + run.ApplicationID.String()
 	default:
 		return "adhoc:" + project
 	}

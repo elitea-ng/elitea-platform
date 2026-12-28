@@ -22,7 +22,7 @@ import (
 // its single EliteaStorageBucket model instead of generating a distinct Row
 // type per query — this is the one place that model is mapped from.
 type BucketRow struct {
-	ID            int64
+	ID            objectids.BucketID
 	ProjectID     objectids.ProjectID
 	Name          string
 	DisplayName   string
@@ -39,7 +39,7 @@ type BucketRow struct {
 func bucketRowFromModel(row sqlcgen.EliteaStorageBucket) BucketRow {
 	return BucketRow{
 		ID:            row.ID,
-		ProjectID:     objectids.ProjectIDFromInt64(row.ProjectID),
+		ProjectID:     row.ProjectID,
 		Name:          row.Name,
 		DisplayName:   row.DisplayName,
 		BucketType:    row.BucketType,
@@ -79,18 +79,18 @@ type NewBucketInput struct {
 }
 
 type artifactBucketQueries interface {
-	ListArtifactBuckets(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
-	ListProjectBucketsForTeardown(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
+	ListArtifactBuckets(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
+	ListProjectBucketsForTeardown(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucket(context.Context, sqlcgen.GetArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
-	GetArtifactBucketByID(context.Context, int64) (sqlcgen.EliteaStorageBucket, error)
+	GetArtifactBucketByID(context.Context, objectids.BucketID) (sqlcgen.EliteaStorageBucket, error)
 	CreateArtifactBucket(context.Context, sqlcgen.CreateArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
 	UpdateArtifactBucketRetention(context.Context, sqlcgen.UpdateArtifactBucketRetentionParams) (sqlcgen.EliteaStorageBucket, error)
 	SetArtifactBucketPinned(context.Context, sqlcgen.SetArtifactBucketPinnedParams) (sqlcgen.EliteaStorageBucket, error)
 	UpdateArtifactBucketTags(context.Context, sqlcgen.UpdateArtifactBucketTagsParams) (sqlcgen.EliteaStorageBucket, error)
-	SoftDeleteArtifactBucket(context.Context, int64) (int64, error)
+	SoftDeleteArtifactBucket(context.Context, objectids.BucketID) (int64, error)
 	ListArtifactBucketsNeedingExpiryNotice(context.Context, sqlcgen.ListArtifactBucketsNeedingExpiryNoticeParams) ([]sqlcgen.EliteaStorageBucket, error)
-	MarkArtifactBucketNotified(context.Context, int64) (int64, error)
-	ListArtifactProjectIDsWithBuckets(context.Context) ([]int64, error)
+	MarkArtifactBucketNotified(context.Context, objectids.BucketID) (int64, error)
+	ListArtifactProjectIDsWithBuckets(context.Context) ([]objectids.ProjectID, error)
 }
 
 // ArtifactBucketsRepository is the metadata store for elitea_storage.buckets
@@ -124,7 +124,7 @@ func newArtifactBucketsRepository(queries artifactBucketQueries) (*ArtifactBucke
 }
 
 func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListArtifactBuckets(ctx, projectID.Int64())
+	rows, err := r.queries.ListArtifactBuckets(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact buckets: %w", err)
 	}
@@ -140,7 +140,7 @@ func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID o
 // objects in it are purged with the rest and the step that counts what is left
 // (CountProjectBucketsForTeardown) agrees with what was purged.
 func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID.Int64())
+	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list project buckets for teardown: %w", err)
 	}
@@ -153,7 +153,7 @@ func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, 
 
 func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (BucketRow, error) {
 	row, err := r.queries.GetArtifactBucket(ctx, sqlcgen.GetArtifactBucketParams{
-		ProjectID: projectID.Int64(),
+		ProjectID: projectID,
 		Name:      name,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -171,7 +171,7 @@ func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID obj
 // projectID — the retention sweeper (S14) is this method's only caller,
 // since ListExpiredObjects scans across every project and only has a
 // bucket_id to resolve back to (project_id, name) for a physical ObjectRef.
-func (r *ArtifactBucketsRepository) GetBucketByID(ctx context.Context, id int64) (BucketRow, error) {
+func (r *ArtifactBucketsRepository) GetBucketByID(ctx context.Context, id objectids.BucketID) (BucketRow, error) {
 	row, err := r.queries.GetArtifactBucketByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BucketRow{}, storage.ErrNotFound
@@ -192,7 +192,7 @@ func (r *ArtifactBucketsRepository) CreateBucket(ctx context.Context, input NewB
 		return BucketRow{}, fmt.Errorf("%w: reserved bucket name", storage.ErrInvalidKey)
 	}
 	row, err := r.queries.CreateArtifactBucket(ctx, sqlcgen.CreateArtifactBucketParams{
-		ProjectID:     input.ProjectID.Int64(),
+		ProjectID:     input.ProjectID,
 		Name:          input.Name,
 		DisplayName:   input.DisplayName,
 		BucketType:    input.BucketType,
@@ -209,7 +209,7 @@ func (r *ArtifactBucketsRepository) CreateBucket(ctx context.Context, input NewB
 	return bucketRowFromModel(row), nil
 }
 
-func (r *ArtifactBucketsRepository) UpdateBucketRetention(ctx context.Context, id int64, retentionDays *int32, expiresAt *time.Time) (BucketRow, error) {
+func (r *ArtifactBucketsRepository) UpdateBucketRetention(ctx context.Context, id objectids.BucketID, retentionDays *int32, expiresAt *time.Time) (BucketRow, error) {
 	row, err := r.queries.UpdateArtifactBucketRetention(ctx, sqlcgen.UpdateArtifactBucketRetentionParams{
 		ID:            id,
 		RetentionDays: retentionDays,
@@ -224,7 +224,7 @@ func (r *ArtifactBucketsRepository) UpdateBucketRetention(ctx context.Context, i
 	return bucketRowFromModel(row), nil
 }
 
-func (r *ArtifactBucketsRepository) SetBucketPinned(ctx context.Context, id int64, pinned bool) (BucketRow, error) {
+func (r *ArtifactBucketsRepository) SetBucketPinned(ctx context.Context, id objectids.BucketID, pinned bool) (BucketRow, error) {
 	row, err := r.queries.SetArtifactBucketPinned(ctx, sqlcgen.SetArtifactBucketPinnedParams{
 		ID:       id,
 		IsPinned: pinned,
@@ -241,7 +241,7 @@ func (r *ArtifactBucketsRepository) SetBucketPinned(ctx context.Context, id int6
 // UpdateBucketTags replaces the bucket's tags wholesale — closes the gap S19's
 // conformance suite otherwise finds (see S6/S8 in the plan): without this
 // method there is no way to persist a tag update at all.
-func (r *ArtifactBucketsRepository) UpdateBucketTags(ctx context.Context, id int64, tags json.RawMessage) (BucketRow, error) {
+func (r *ArtifactBucketsRepository) UpdateBucketTags(ctx context.Context, id objectids.BucketID, tags json.RawMessage) (BucketRow, error) {
 	if len(tags) == 0 {
 		tags = json.RawMessage(`{}`)
 	}
@@ -258,7 +258,7 @@ func (r *ArtifactBucketsRepository) UpdateBucketTags(ctx context.Context, id int
 	return bucketRowFromModel(row), nil
 }
 
-func (r *ArtifactBucketsRepository) SoftDeleteBucket(ctx context.Context, id int64) error {
+func (r *ArtifactBucketsRepository) SoftDeleteBucket(ctx context.Context, id objectids.BucketID) error {
 	rows, err := r.queries.SoftDeleteArtifactBucket(ctx, id)
 	if err != nil {
 		return fmt.Errorf("soft delete artifact bucket: %w", err)
@@ -308,7 +308,7 @@ func (r *ArtifactBucketsRepository) CountBucketsWithRetention(ctx context.Contex
 // tick. This service has no "projects" table of its own to enumerate
 // instead; "has a bucket" is the operational definition of a known project
 // here.
-func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]int64, error) {
+func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error) {
 	ids, err := r.queries.ListArtifactProjectIDsWithBuckets(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact project ids with buckets: %w", err)
@@ -316,7 +316,7 @@ func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Contex
 	return ids, nil
 }
 
-func (r *ArtifactBucketsRepository) MarkBucketNotified(ctx context.Context, bucketID int64) error {
+func (r *ArtifactBucketsRepository) MarkBucketNotified(ctx context.Context, bucketID objectids.BucketID) error {
 	rows, err := r.queries.MarkArtifactBucketNotified(ctx, bucketID)
 	if err != nil {
 		return fmt.Errorf("mark artifact bucket notified: %w", err)

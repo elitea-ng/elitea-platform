@@ -184,7 +184,7 @@ async function post(
   try {
     result = await client.POST('/elitea_core/attachments/prompt_lib/{project_id}/{conversation_id}', {
       signal,
-      params: { path: { project_id: String(projectId), conversation_id: conversationUuid } },
+      params: { path: { project_id: projectId, conversation_id: conversationUuid } },
       // FormData as is: the platform sets the multipart boundary itself.
       body: form as never,
       bodySerializer: (body: unknown) => body as FormData,

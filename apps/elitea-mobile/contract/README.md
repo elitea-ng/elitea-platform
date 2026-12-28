@@ -28,13 +28,47 @@ Until the app moved into this repository (2026-10) it pinned a verbatim copy of 
 an overlay for operations the pin lacked; the history below records which client contract version
 brought each operation the app uses.
 
+## Client contract 2.2
+
+| Area | What |
+|---|---|
+| The console's own signal read leaves the client subset (epic 4671) | `getSecuritySignal` is no longer tagged `client`: the app reads `GET /security_signals/{signal_id}`, and the retirement of the console's address is recorded in the lock (`retired_operations`). A server of 2.1 or later has the neutral address. |
+
+## Client contract 2.1
+
+| Area | What |
+|---|---|
+| Signal detail at a neutral address (epic 4671) | `getClientSecuritySignal` is `GET /security_signals/{signal_id}`: the same read, permission and answer as `getSecuritySignal` (`GET /console/security_signals/{signal_id}`), at an address that names no console. The app reads the signal detail there and no longer declares `getSecuritySignal`. |
+
+## Client contract 2.0 (ADR-0068)
+
+Every id of a project, chat, agent, toolkit, skill, agent team and of an agent or skill version is a
+string with format `uuid`; names do not change. The generated file holds `string` for them (a `format:
+uuid` string has no separate type in `openapi-typescript`), so the app's own id types, its stored ids
+and its links change in the same step as the app's minimum contract major (`SUPPORTED_CONTRACT_MAJOR`
+in `src/api/discovery.ts`) and its version, which the server's minimum for native clients (2.0.0)
+requires. Users, messages, folders, participants, notifications and all other objects have GUIDs too.
+
+The app accepts client contract 2 only (`SUPPORTED_CONTRACT_MAJOR`). A server of 1.x gets the message
+that the server is older and its administrator has to upgrade it; a server of 3.0 or later, that the app
+needs an update. Contract 2.0 holds everything of 1.x, so the `speaksContract(document, 1, n)` gates below are
+always true for a supported server (`speaksContract` treats a later major as holding an earlier one); a function added
+after 2.0 is gated with `speaksContract(document, 2, n)`. Tests run against the discovery document the server's
+own tests write (`src/api/serverDiscovery.test.ts`), and `scripts/ci/check-client-contract-major.mjs` fails when the
+server and the app name different majors.
+
+An object has one id, `id`: the second fields `uuid` and `uid` are gone, and so are the ids of the address from
+the request bodies (`project_id`, `conversation_uuid`, `message_id`, `stream_id`). The body of a queued message
+does not name its project or its conversation; the outbox row does. `listProjects` is
+`/projects/project/default`, without a placeholder id.
+
 ## Client contract 1.1
 
 Every operation the app uses is defined upstream and tagged `client`. Two were
 renamed when they moved from the overlay: `startApplicationTurn` is now
 `sendChatMessage` (its body schema `ChatSendRequest`), and `updateNotifications`
 is now `markNotificationsSeen`. The path parameter of the transcript and send
-routes is `{conversation_id}` (it takes the conversation uuid).
+routes is `{conversation_id}` (it takes the conversation's id).
 
 | Area | operationIds |
 |---|---|
@@ -179,6 +213,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.153
+
+| Area | What |
+|---|---|
+| Inbound webhooks (ADR-0069, issues 4552, 4556) | The app does not change and has no webhook screen. The spec gains eleven operations under `/projects/{project_id}/inbound_webhooks` and the two public `/hooks/{webhook_id}` routes, with their schemas, and a 409 on `rotatePipelineInboundTrigger`. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.152
 
 | Area | What |
@@ -196,7 +236,7 @@ Reduced motion shows the still only and downloads nothing else.
 | Area | What |
 |---|---|
 | Evaluation suites and expected-path rules of a case (issues 4135, 4140, 4148) | The app does not change and has no evaluation screen. The spec gains `expected_path` on an evaluation case, `dimension_overrides` and `excluded_case_ids` on an evaluation suite, `suite_overrides` on a run snapshot and the `path` binding engine. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
-| Credential governance mode, second approver of a delegation grant (issues 4133, 4134) | The app has no administration screen. On the delegations screen, a grant with `approve_blocked_reason` shows **Approve** and **Re-approve** disabled, with the reason. The spec gains the credential governance mode routes under `/admin/credential_governance`, the console actions `credential_governance_mode_manage` and `credential_governance_mode_approve`, the agent definition digest read, and `second_approver_required` and `approve_blocked_reason` on a delegation grant. Only the delegation grant is in the client subset: its schema gains the two optional fields, and the lock follows. |
+| Credential governance mode, second approver of a delegation grant (issues 4133, 4134) | The app has no administration screen. On the delegations screen, a grant with `approve_blocked_reason` shows **Approve** and **Re-approve** disabled, with the reason. The spec gains the credential governance mode routes under `/console/credential_governance`, the console actions `credential_governance_mode_manage` and `credential_governance_mode_approve`, the agent definition digest read, and `second_approver_required` and `approve_blocked_reason` on a delegation grant. Only the delegation grant is in the client subset: its schema gains the two optional fields, and the lock follows. |
 | Project monitoring of agents (issue 4129, ADR-0040 Amendment 1) | The app does not change and has no monitoring screen. The spec gains four operations under `/projects/{project_id}/agent_monitoring` (the Monitoring tab, watch an agent, stop watching it, and the project's consent) and their schemas. None of them is in the client subset, so the generated file changes only in the contract version it records. |
 | Notice in the chat (issue 4131, ADR-0040 Amendment 1) | `getMonitoringNotice` answers `chat_history_scored`. While it is true, the chat shows one line: this project may score agent answers from chat history (`src/features/chat/MonitoringNotice.tsx`). A failed read, or a server before 1.149, shows no line. |
 | Project monitoring of agents, runs (issue 4131, ADR-0040 Amendment 1) | The app has no monitoring screen. The spec gains three operations under `/projects/{project_id}/agent_monitoring/agents/{application_id}/runs` (run now, one run as figures, the masked reading of one turn) and their schemas. None of them is in the client subset, so the generated file changes only in the contract version it records. |
@@ -211,7 +251,7 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Resources of an `mcp` sign-in (ADR-0064, issue 4270) | For agent clients only; the app does not change. Descriptions only: `resource` of `authorizeNativeClient` and `exchangeNativeToken` is one of three addresses (`/mcp/admin`, `/app/{project}/mcp`, `/llm`), compared in its canonical form; anything else is `invalid_target`. No field, operation or error is added. |
+| Resources of an `mcp` sign-in (ADR-0064, issue 4270) | For agent clients only; the app does not change. Descriptions only: `resource` of `authorizeNativeClient` and `exchangeNativeToken` is one of three addresses (`/mcp/console`, `/app/{project}/mcp`, `/llm`), compared in its canonical form; anything else is `invalid_target`. No field, operation or error is added. |
 
 ## Client contract 1.145
 
@@ -320,13 +360,13 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Security signals live feed and sink backlog (ADR-0058 E5.12 and E4, issues 2414 and 3634) | Admin only: the new stream `streamSecuritySignals` (`GET /admin/security_signals/stream`) and `backlog`, `lag_seconds` and `backlog_streams` on `AuditExportSink`. No operation the app uses changes; the generated header moves. |
+| Security signals live feed and sink backlog (ADR-0058 E5.12 and E4, issues 2414 and 3634) | Admin only: the new stream `streamSecuritySignals` (`GET /console/security_signals/stream`) and `backlog`, `lag_seconds` and `backlog_streams` on `AuditExportSink`. No operation the app uses changes; the generated header moves. |
 
 ## Client contract 1.126
 
 | Area | What |
 |---|---|
-| Audit Trail event types (ADR-0058 E10.8, issue 3646) | Admin only: the new read `listAuditEventTypes` (`GET /admin/audit/event_types`) and `400 audit.event_type_unknown` on the Audit Trail reads for an `event_type` outside it. No operation the app uses changes; the generated header moves. |
+| Audit Trail event types (ADR-0058 E10.8, issue 3646) | Admin only: the new read `listAuditEventTypes` (`GET /console/audit/event_types`) and `400 audit.event_type_unknown` on the Audit Trail reads for an `event_type` outside it. No operation the app uses changes; the generated header moves. |
 
 ## Client contract 1.125
 
@@ -678,7 +718,7 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Nested sub-agent lanes (ADR-0050 decision 4, issue 1872) | At `subagents.max_depth` 2 a `started` entry may carry `depth` (1 or 2, absent reads as 1) and, at depth 2, `parent_agent_id`. A stored `SubAgentLane` may carry `children` (`SubAgentLaneChild`, one level, never with children of its own). The app has no tree view: a grandchild's tool steps follow its parent's under a label built from both ("Owl · temporary › Hawk · temporary", `src/features/chat/subAgentLanes.ts`). A server before 1.50 sends none of these. |
+| Nested sub-agent lanes (ADR-0050 decision 4, issue 1872) | At `subagents.max_depth` above 1 (up to 6) a `started` entry may carry `depth` (1 through 6, absent reads as 1) and, from depth 2, `parent_agent_id`. A stored `SubAgentLane` may carry `children` (`SubAgentLaneChild`, nested down to depth 6). The app has no tree view: a nested sub-agent's tool steps follow its parent's under a label built from both ("Owl · temporary › Hawk · temporary", `src/features/chat/subAgentLanes.ts`). A server before 1.50 sends none of these. |
 
 ## Client contract 1.49
 

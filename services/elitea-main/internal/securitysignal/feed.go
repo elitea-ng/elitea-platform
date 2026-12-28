@@ -373,7 +373,7 @@ func CommittedSignals(db FeedDB) FeedCommitted {
 // platform partition), the type and the stored severity.
 func feedFrameOf(p prepared, row Row) FeedFrame {
 	frame := FeedFrame{SignalID: row.EventID, Type: p.in.Type, Severity: string(p.severity)}
-	if p.projectID > 0 {
+	if !p.projectID.IsZero() {
 		id := p.projectID
 		frame.ProjectID = &id
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -134,10 +135,10 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 		mode,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "7" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
 
@@ -145,9 +146,9 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 	route.ServeHTTP(response, currentStartRequest(validCurrentStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 1 ||
-		useCase.request.ProjectID != 7 || useCase.request.ActorUserID != 11 ||
+		useCase.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		useCase.request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
-		useCase.request.TargetParticipantID != 21 ||
+		useCase.request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
 		useCase.request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		useCase.request.UserInput != "hello" {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s",
@@ -157,7 +158,7 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
 		body["execution_id"] != "execution-1" || body["task_id"] != "execution-1" ||
 		body["response_message_id"] != "response-1" ||
-		body["events_url"] != "/api/v2/executions/7/execution-1/events" {
+		body["events_url"] != "/api/v2/executions/00000000-0000-0000-0000-000000000007/execution-1/events" {
 		t.Fatalf("response=%+v error=%v", body, err)
 	}
 }
@@ -173,10 +174,10 @@ func TestCurrentApplicationStartRouteAdmitsBoundedAdhocMainChatTurn(t *testing.T
 	route.ServeHTTP(response, currentAdhocStartRequest(validCurrentAdhocStartBody()))
 
 	if response.Code != http.StatusOK || useCase.calls != 0 || useCase.adhocCalls != 1 ||
-		useCase.adhocRequest.ProjectID != 7 || useCase.adhocRequest.ActorUserID != 11 ||
-		useCase.adhocRequest.TargetParticipantID != 0 ||
+		useCase.adhocRequest.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.adhocRequest.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
+		useCase.adhocRequest.TargetParticipantID.Valid() ||
 		useCase.adhocRequest.UserInput != "hello from main chat" ||
-		!bytes.Equal(useCase.adhocRequest.LLMSettings, []byte(`{"model_name":"model","model_project_id":7}`)) {
+		!bytes.Equal(useCase.adhocRequest.LLMSettings, []byte(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`)) {
 		t.Fatalf("status=%d app_calls=%d adhoc_calls=%d request=%+v body=%s",
 			response.Code, useCase.calls, useCase.adhocCalls, useCase.adhocRequest, response.Body.String())
 	}
@@ -199,11 +200,11 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 		mode,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
@@ -212,13 +213,13 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 
 	request := useCase.regenerationRequest
 	if response.Code != http.StatusOK || useCase.regenerationCalls != 1 ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.RegenerationID != "9fba0a08-5049-42bb-9019-c2f3df686010" ||
-		request.RequestedParticipantID != 21 ||
-		!bytes.Equal(request.LLMSettings, []byte(`{"model_name":"model","model_project_id":7}`)) {
+		request.RequestedParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
+		!bytes.Equal(request.LLMSettings, []byte(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`)) {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s",
 			response.Code, useCase.regenerationCalls, request, response.Body.String())
 	}
@@ -226,7 +227,7 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
 		body["execution_id"] != "execution-regenerate" ||
 		body["response_message_id"] != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
-		body["events_url"] != "/api/v2/executions/7/execution-regenerate/events" {
+		body["events_url"] != "/api/v2/executions/00000000-0000-0000-0000-000000000007/execution-regenerate/events" {
 		t.Fatalf("response=%+v error=%v", body, err)
 	}
 }
@@ -246,7 +247,7 @@ func TestCurrentContinuationRoutePreservesCurrentPathRBACAndResponseIdentity(t *
 
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "thread-current-1" || request.Action != "edit" ||
@@ -257,7 +258,7 @@ func TestCurrentContinuationRoutePreservesCurrentPathRBACAndResponseIdentity(t *
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
 		body["execution_id"] != "execution-continue" ||
 		body["response_message_id"] != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
-		body["events_url"] != "/api/v2/executions/7/execution-continue/events" {
+		body["events_url"] != "/api/v2/executions/00000000-0000-0000-0000-000000000007/execution-continue/events" {
 		t.Fatalf("response=%+v error=%v", body, err)
 	}
 }
@@ -277,7 +278,7 @@ func TestCurrentOutputLimitContinuationRouteCarriesOnlyResponseIdentity(t *testi
 	request := useCase.continuationRequest
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationOutputLimit ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.ThreadID != "" || request.Action != "" || request.Value != "" ||
@@ -360,7 +361,7 @@ func TestCurrentAuthorizationContinuationRouteCarriesExactInvocationAndCredentia
 	if response.Code != http.StatusOK || useCase.continuationCalls != 1 ||
 		request.Kind != agentexecutionapp.CurrentContinuationAuthorization ||
 		request.AuthorizationID != "tool-run-sharepoint-1" || request.Action != "authorize" ||
-		request.ProjectID != 7 || request.ActorUserID != 11 ||
+		request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		!bytes.Equal(request.MCPTokens, []byte(`{"https://sharepoint.example.test":{"access_token":"runtime-secret"}}`)) ||
@@ -494,7 +495,7 @@ func TestCurrentRegenerationRouteAdmitsOneEditedQuestionItem(t *testing.T) {
 	body := strings.Replace(
 		validCurrentRegenerationBody(),
 		`"updated_items":[]`,
-		`"updated_items":[{"uuid":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"the rewritten question","item_type":"text_message"}]`,
+		`"updated_items":[{"id":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"the rewritten question","item_type":"text_message"}]`,
 		1,
 	)
 	response := httptest.NewRecorder()
@@ -553,11 +554,11 @@ func TestCurrentRegenerationRouteLeavesARetryUnedited(t *testing.T) {
 // this server cannot act on without guessing what the user meant.
 func TestCurrentRegenerationRouteRejectsMalformedEditsBeforeUseCase(t *testing.T) {
 	for name, items := range map[string]string{
-		"no item type":          `[{"uuid":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"edited"}]`,
+		"no item type":          `[{"id":"1c0f6f4e-9f4a-4a61-9c9a-2fd3a4d7b0aa","content":"edited"}]`,
 		"unknown item type":     `[{"content":"edited","item_type":"attachment_message"}]`,
 		"blank content":         `[{"content":"   ","item_type":"text_message"}]`,
 		"two items":             `[{"content":"a","item_type":"text_message"},{"content":"b","item_type":"text_message"}]`,
-		"item id is not a uuid": `[{"uuid":"item","content":"edited","item_type":"text_message"}]`,
+		"item id is not a uuid": `[{"id":"item","content":"edited","item_type":"text_message"}]`,
 		"not an array":          `{"content":"edited","item_type":"text_message"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -578,7 +579,7 @@ func regenerationOnlyPermission() currentStartPermissionResolverFunc {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	})
 }
@@ -591,7 +592,7 @@ func TestCurrentRegenerationRouteReportsFinalizingResponseAsRetryable(t *testing
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -624,7 +625,7 @@ func TestCurrentRegenerationRouteReportsTurnInFlightAsRetryable(t *testing.T) {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -706,10 +707,10 @@ func TestCurrentApplicationStartRouteNamesThePipelineLimitItRefused(t *testing.T
 	}
 }
 
-type compositionVersions map[int64]applicationcomposition.Version
+type compositionVersions map[objectids.ApplicationVersionID]applicationcomposition.Version
 
 func (v compositionVersions) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := v[id.VersionID.Int64()]
+	version, ok := v[id.VersionID]
 	return version, ok, nil
 }
 
@@ -717,14 +718,14 @@ func (v compositionVersions) Version(_ context.Context, id applicationcompositio
 // the saved pipeline "Inner", which holds Parallel node "gather".
 func nestedParallelAtStart(t *testing.T) error {
 	t.Helper()
-	inner := applicationcomposition.Identity{ApplicationID: 2, VersionID: 2}
+	inner := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}
 	source := compositionVersions{
 		// An agent's tool: a Parallel cannot run there (FU-249).
-		1: {Kind: applicationcomposition.KindAgent, Name: "Outer",
+		objectids.ApplicationVersionIDFromTestNumber(1): {Kind: applicationcomposition.KindAgent, Name: "Outer",
 			Attachments: []applicationcomposition.Attachment{{Alias: "inner", Identity: inner}}},
-		2: {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
+		objectids.ApplicationVersionIDFromTestNumber(2): {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
 	}
-	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: 1, VersionID: 1}, nil)
+	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1)}, nil)
 	if err == nil {
 		t.Fatal("the nested Parallel is refused")
 	}
@@ -739,7 +740,7 @@ func TestCurrentApplicationStartRouteAuthorizesBeforeExecution(t *testing.T) {
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentStartRoute(t, useCase, permissions)
 
@@ -772,7 +773,7 @@ func currentStartAuthConfig() apimw.AuthConfig {
 			_ context.Context,
 			user auth.User,
 		) (auth.User, error) {
-			if user.ID != "11" {
+			if user.ID != "00000000-0000-0000-0000-000000000011" {
 				return auth.User{}, errors.New("unexpected user")
 			}
 			return user, nil
@@ -789,18 +790,18 @@ func allowCurrentStartPermission() auth.PermissionResolver {
 		string,
 		string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 }
 
 func currentStartRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentApplicationStartContract,
+		"/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentApplicationStartContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -808,11 +809,11 @@ func currentStartRequest(body string) *http.Request {
 func currentAdhocStartRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentAdhocStartContract,
+		"/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentAdhocStartContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -820,11 +821,11 @@ func currentAdhocStartRequest(body string) *http.Request {
 func currentRegenerationRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/regenerate/prompt_lib/7/30e0913e-10d4-43db-b8d0-c7b79480935a?execution_contract="+CurrentRegenerationContract,
+		"/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000007/30e0913e-10d4-43db-b8d0-c7b79480935a?execution_contract="+CurrentRegenerationContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -832,11 +833,11 @@ func currentRegenerationRequest(body string) *http.Request {
 func currentContinuationRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentContinuationContract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentContinuationContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -844,11 +845,11 @@ func currentContinuationRequest(body string) *http.Request {
 func currentAuthorizationContinuationRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentAuthorizationContinuationContract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentAuthorizationContinuationContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
@@ -856,27 +857,23 @@ func currentAuthorizationContinuationRequest(body string) *http.Request {
 func currentOutputContinuationRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOutputLimitContinuationContract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOutputLimitContinuationContract,
 		strings.NewReader(body),
 	)
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }
 
 func validCurrentOutputContinuationBody() string {
 	return `{
-  "project_id":7,
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a"
 }`
 }
 
 func validCurrentContinuationBody() string {
 	return `{
-  "project_id":7,
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "thread_id":"thread-current-1",
   "hitl_resume":true,
@@ -892,8 +889,6 @@ func validCurrentContinuationBody() string {
 
 func validCurrentAuthorizationContinuationBody() string {
 	return `{
-  "project_id":7,
-  "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "thread_id":"thread-current-1",
   "hitl_resume":false,
@@ -910,33 +905,30 @@ func validCurrentRegenerationBody() string {
 	return `{
   "payload":{
     "user_input":"hello again",
-    "llm_settings":{"model_name":"model","model_project_id":7},
+    "llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
     "attachments_info":[],
     "mcp_tokens":{}
   },
-  "project_id":7,
-  "participant_id":21,
+  "participant_id":"00000000-0000-0000-0000-000000000021",
   "conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
   "question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
-  "message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
-  "stream_id":"30e0913e-10d4-43db-b8d0-c7b79480935a",
   "regeneration_id":"9fba0a08-5049-42bb-9019-c2f3df686010",
   "updated_items":[]
 }`
 }
 
 func validCurrentStartBody() string {
-	return `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
+	return `{"payload":{"user_input":"hello"},"participant_id":"00000000-0000-0000-0000-000000000021","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"mcp_tokens":{}}`
 }
 
 func validCurrentAdhocStartBody() string {
-	return `{"payload":{"user_input":"hello from main chat"},"project_id":7,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"llm_settings":{"model_name":"model","model_project_id":7},"mcp_tokens":{}}`
+	return `{"payload":{"user_input":"hello from main chat"},"question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","interaction_uuid":"31df012a-300d-4722-9be2-521d987c63a8","attachments_info":[],"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"mcp_tokens":{}}`
 }
 
 func TestCurrentStaticContinuationUsesASeparateContractAndOriginalResponse(t *testing.T) {
 	useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: "static-resume", CommandID: "static-command", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Created: true}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := `{"project_id":7,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"}`
+	body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"}`
 	request := currentContinuationRequest(body)
 	query := request.URL.Query()
 	query.Set("execution_contract", CurrentStaticContinuationContract)
@@ -952,7 +944,7 @@ func TestCurrentStaticContinuationRefusesMixedHITLAndUnboundText(t *testing.T) {
 	for _, suffix := range []string{`,"hitl_resume":true`, `,"hitl_action":"approve"`, `,"static_pause_id":""`} {
 		useCase := &currentStartUseCaseStub{}
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-		body := `{"project_id":7,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"` + suffix + `}`
+		body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","user_input":"continue"` + suffix + `}`
 		request := currentContinuationRequest(body)
 		query := request.URL.Query()
 		query.Set("execution_contract", CurrentStaticContinuationContract)
@@ -968,7 +960,7 @@ func TestCurrentStaticContinuationRefusesMixedHITLAndUnboundText(t *testing.T) {
 func TestCurrentStaticContinuationCarriesAnExplicitParallelLeafSelection(t *testing.T) {
 	useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: "static-leaf", CommandID: "command-leaf", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Created: true}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := `{"project_id":7,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_decisions":[{"pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","child_thread_id":"child-1","tool_call_id":"call-1","action":"continue","value":"next"}]}`
+	body := `{"message_id":"30e0913e-10d4-43db-b8d0-c7b79480935a","static_decisions":[{"pause_id":"pipeline-static:sha256:` + strings.Repeat("a", 64) + `","child_thread_id":"child-1","tool_call_id":"call-1","action":"continue","value":"next"}]}`
 	request := currentContinuationRequest(body)
 	query := request.URL.Query()
 	query.Set("execution_contract", CurrentStaticContinuationContract)
@@ -990,7 +982,7 @@ func TestCurrentAgentRoutesRefuseALocalWorkThread(t *testing.T) {
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID: 11, Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
+			UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
 		}, nil
 	}))
 
@@ -1021,7 +1013,7 @@ func TestCurrentAgentRoutesRefuseASendWhileACloudTurnRuns(t *testing.T) {
 	route := newCurrentStartRoute(t, useCase, currentStartPermissionResolverFunc(func(
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
 	}))
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(validCurrentStartBody()))
@@ -1050,7 +1042,7 @@ func TestCurrentRegenerateMapsTheHandedOffThreadRefusals(t *testing.T) {
 			context.Context, auth.User, string, string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID: 11, Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
+				UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
 			}, nil
 		}))
 		response := httptest.NewRecorder()

@@ -17,13 +17,13 @@ describe('registerDynamicClient', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     let capturedBody: unknown;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/4', async ({ request }) => {
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000004-0000-4000-8001-000000000000', async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ client_id: 'issued-client-id' });
       }),
     );
 
-    const result = await registerDynamicClient('https://as.example.com/register', 'https://app.example.com/mcp-auth-callback', 4);
+    const result = await registerDynamicClient('https://as.example.com/register', 'https://app.example.com/mcp-auth-callback', '00000004-0000-4000-8001-000000000000');
 
     expect(result).toEqual({ clientId: 'issued-client-id', clientSecret: undefined });
     expect(capturedBody).toMatchObject({
@@ -45,64 +45,64 @@ describe('registerDynamicClient', () => {
   it('propagates client_secret when the DCR proxy issues one, instead of silently discarding it', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/8', () => HttpResponse.json({ client_id: 'issued-client-id', client_secret: 'server-issued-secret' })),
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000008-0000-4000-8001-000000000000', () => HttpResponse.json({ client_id: 'issued-client-id', client_secret: 'server-issued-secret' })),
     );
 
-    const result = await registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', 8);
+    const result = await registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', '00000008-0000-4000-8001-000000000000');
 
     expect(result).toEqual({ clientId: 'issued-client-id', clientSecret: 'server-issued-secret' });
   });
 
-  it('defaults projectId to 1 when omitted', async () => {
+  it('refuses to register without a project: it never guesses one', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    let capturedUrl = '';
+    let called = false;
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/1', ({ request }) => {
-        capturedUrl = request.url;
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/*', () => {
+        called = true;
         return HttpResponse.json({ client_id: 'cid' });
       }),
     );
 
-    await registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', undefined);
-    expect(capturedUrl).toContain('/elitea_core/mcp_dcr_proxy/1');
+    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', undefined)).rejects.toThrow('MCP sign-in needs a project');
+    expect(called).toBe(false);
   });
 
   it('throws when the proxy response has no client_id', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/2', () => HttpResponse.json({})));
+    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000002-0000-4000-8001-000000000000', () => HttpResponse.json({})));
 
     await expect(
-      registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', 2),
+      registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', '00000002-0000-4000-8001-000000000000'),
     ).rejects.toThrow('Registration response missing client_id');
   });
 
   it('surfaces the OAuth server\'s error_description when the DCR proxy call fails', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/3', () =>
+      http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000003-0000-4000-8001-000000000000', () =>
         HttpResponse.json({ error: 'invalid_redirect_uri', error_description: 'redirect_uri is not allowed for this client' }, { status: 400 }),
       ),
     );
 
-    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', 3)).rejects.toThrow(
+    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', '00000003-0000-4000-8001-000000000000')).rejects.toThrow(
       'Dynamic client registration failed: redirect_uri is not allowed for this client',
     );
   });
 
   it('falls back to the bare `error` code when the proxy response has no error_description', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/5', () => HttpResponse.json({ error: 'invalid_client_metadata' }, { status: 400 })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000005-0000-4000-8001-000000000000', () => HttpResponse.json({ error: 'invalid_client_metadata' }, { status: 400 })));
 
-    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', 5)).rejects.toThrow(
+    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', '00000005-0000-4000-8001-000000000000')).rejects.toThrow(
       'Dynamic client registration failed: invalid_client_metadata',
     );
   });
 
   it('falls back to a generic message when the proxy failure carries no OAuth error body', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/6', () => HttpResponse.text('Internal Server Error', { status: 500 })));
+    server.use(http.post('*/api/v2/elitea_core/mcp_dcr_proxy/00000006-0000-4000-8001-000000000000', () => HttpResponse.text('Internal Server Error', { status: 500 })));
 
-    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', 6)).rejects.toThrow(
+    await expect(registerDynamicClient('https://as.example.com/register', 'https://app.example.com/cb', '00000006-0000-4000-8001-000000000000')).rejects.toThrow(
       'Dynamic client registration failed: Unknown error',
     );
   });

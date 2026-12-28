@@ -1,7 +1,7 @@
 /**
- * Admin › Security signals › Export (ADR-0058 section 6 and decision 9,
+ * Console › Security signals › Export (ADR-0058 section 6 and decision 9,
  * E5.10, issue 2412): whether the SIEM gets its events. Every operator and
- * administrator sink of `GET /admin/audit_export/sinks` (E4.3b) with its
+ * administrator sink of `GET /console/audit_export/sinks` (E4.3b) with its
  * status, identity mode, last delivery, dead letters and last error; "Send
  * test event"; the banner of a sink that receives no signals (from the
  * posture route's `sink_signals_off` entries, `./securityExportModel`); and

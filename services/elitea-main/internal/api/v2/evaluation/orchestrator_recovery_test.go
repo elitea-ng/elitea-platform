@@ -23,9 +23,9 @@ func TestOrchestratorShutdownReleasesTheRunForTheNextProcess(t *testing.T) {
 
 	completer := &shutdownCompleter{stop: stopProcess}
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(parent, RunRef{ProjectID: "1", RunID: "1"})
+		Execute(parent, RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if got := repo.run("1"); got.Status != RunStatusCreated {
+	if got := repo.run(oid(1)); got.Status != RunStatusCreated {
 		t.Fatalf("status = %q, want created so the next process resumes the run", got.Status)
 	}
 }
@@ -39,9 +39,9 @@ func TestOrchestratorCancelIsNotReleased(t *testing.T) {
 	cancelling := &cancellingCompleter{repo: repo}
 	orchestrator := NewOrchestrator(repo, &scriptedJudge{}, cancelling, quietLogger())
 	cancelling.orchestrator = orchestrator
-	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if got := repo.run("1"); got.Status != RunStatusCancelled {
+	if got := repo.run(oid(1)); got.Status != RunStatusCancelled {
 		t.Fatalf("status = %q, want cancelled", got.Status)
 	}
 }
@@ -54,14 +54,14 @@ func TestOrchestratorResumeSkipsScoredCases(t *testing.T) {
 	repo, _ := twoCaseRun()
 	native, normalized := 5.0, 100.0
 	_ = repo.SaveResult(context.Background(), "1", RunResult{
-		RunID: "1", DatasetCaseID: "11", DimensionID: "3", Status: ResultStatusOK,
+		RunID: oid(1), DatasetCaseID: oid(11), DimensionID: oid(3), Status: ResultStatusOK,
 		NativeScore: &native, NormalizedScore: &normalized,
 	})
 	completer := &stubCompleter{answer: "an answer"}
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 3}}}
 
 	NewOrchestrator(repo, judge, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if len(completer.requests) != 1 {
 		t.Fatalf("the agent was called %d times, want once: case 11 was already scored", len(completer.requests))
@@ -69,7 +69,7 @@ func TestOrchestratorResumeSkipsScoredCases(t *testing.T) {
 	if asked := completer.requests[0].Messages[len(completer.requests[0].Messages)-1].Content; asked != "and Rust?" {
 		t.Errorf("the agent was asked %q, want the unscored case", asked)
 	}
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished || run.Progress.Done != 2 {
 		t.Fatalf("run = %q done %d, want finished 2/2", run.Status, run.Progress.Done)
 	}
@@ -85,11 +85,11 @@ func TestOrchestratorResumeRetriesErroredCases(t *testing.T) {
 
 	repo, _ := twoCaseRun()
 	_ = repo.SaveResult(context.Background(), "1", RunResult{
-		RunID: "1", DatasetCaseID: "11", DimensionID: "3", Status: ResultStatusError,
+		RunID: oid(1), DatasetCaseID: oid(11), DimensionID: oid(3), Status: ResultStatusError,
 	})
 	completer := &stubCompleter{answer: "an answer"}
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if len(completer.requests) != 2 {
 		t.Fatalf("the agent was called %d times, want 2", len(completer.requests))
@@ -104,7 +104,7 @@ func TestOrchestratorHeartbeatsDuringASlowCase(t *testing.T) {
 	repo, _ := twoCaseRun()
 	orchestrator := NewOrchestrator(repo, &scriptedJudge{}, &slowCompleter{delay: 60 * time.Millisecond}, quietLogger())
 	orchestrator.beatEvery = 5 * time.Millisecond
-	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	repo.mu.Lock()
 	beats := append([]int(nil), repo.beats...)
@@ -200,9 +200,9 @@ func TestOrchestratorResumeReadsEveryResultPage(t *testing.T) {
 
 	base, _ := twoCaseRun()
 	native, normalized := 5.0, 100.0
-	for _, caseID := range []string{"11", "12"} {
+	for _, caseID := range []string{oid(11), oid(12)} {
 		_ = base.SaveResult(context.Background(), "1", RunResult{
-			RunID: "1", DatasetCaseID: caseID, DimensionID: "3", Status: ResultStatusOK,
+			RunID: oid(1), DatasetCaseID: caseID, DimensionID: oid(3), Status: ResultStatusOK,
 			NativeScore: &native, NormalizedScore: &normalized,
 		})
 	}
@@ -210,7 +210,7 @@ func TestOrchestratorResumeReadsEveryResultPage(t *testing.T) {
 	completer := &stubCompleter{answer: "an answer"}
 
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if len(completer.requests) != 0 {
 		t.Fatalf("the agent was called %d times, want none: both cases were scored", len(completer.requests))
@@ -218,7 +218,7 @@ func TestOrchestratorResumeReadsEveryResultPage(t *testing.T) {
 	if repo.pages < 2 {
 		t.Fatalf("read %d result pages, want every page", repo.pages)
 	}
-	if run := base.run("1"); run.Status != RunStatusFinished || run.Progress.Done != 2 {
+	if run := base.run(oid(1)); run.Status != RunStatusFinished || run.Progress.Done != 2 {
 		t.Fatalf("run = %q done %d, want finished 2/2", run.Status, run.Progress.Done)
 	}
 }
@@ -232,7 +232,7 @@ func TestOrchestratorStopWaitsForTheShutdownRelease(t *testing.T) {
 	completer := &blockingCompleter{started: make(chan struct{})}
 	orchestrator := NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger())
 	orchestrator.Start(context.Background())
-	orchestrator.Enqueue(RunRef{ProjectID: "1", RunID: "1"})
+	orchestrator.Enqueue(RunRef{ProjectID: "1", RunID: oid(1)})
 	select {
 	case <-completer.started:
 	case <-time.After(5 * time.Second):
@@ -241,7 +241,7 @@ func TestOrchestratorStopWaitsForTheShutdownRelease(t *testing.T) {
 
 	orchestrator.Stop(5 * time.Second)
 
-	if got := repo.run("1"); got.Status != RunStatusCreated {
+	if got := repo.run(oid(1)); got.Status != RunStatusCreated {
 		t.Fatalf("status after Stop = %q, want created (released before Stop returned)", got.Status)
 	}
 }

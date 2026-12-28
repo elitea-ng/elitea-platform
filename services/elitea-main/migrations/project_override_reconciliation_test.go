@@ -100,15 +100,15 @@ func TestALaterGrantMigrationCarriesItsOwnOverrideBlock(t *testing.T) {
 // idempotent by construction, and running the real statement is the point: a
 // copy of it in this file would measure the copy.
 func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 
 	// One member of project 1, holding a project `admin` role that states one
 	// permission of its own. That single row suppresses the whole central set.
 	seedUser(t, pool, 890)
 	adminRoleID := seedRoleMembership(t, pool, 8901, "admin", 890)
-	seedOverrideRows(t, pool, 1, adminRoleID, "models.something.else")
+	seedOverrideRows(t, pool, projectGUID(1), adminRoleID, "models.something.else")
 
-	before := resolveDefaultModeFor(t, pool, "890", "1")
+	before := resolveDefaultModeFor(t, pool, "890", projectOne)
 	if !slices.Equal(before.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions before reconciliation = %v, want only the project's own grant; "+
 			"this test cannot discriminate anything if the fallback is not suppressed here",
@@ -118,17 +118,17 @@ func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.
 	// A SECOND project states `configuration.secrets.secret.create` for an
 	// `editor` role. That makes the pair (editor, …create) one an operator can
 	// have decided about, so 0089 must leave it alone everywhere.
-	seedProjectRole(t, pool, 8902, 2, "editor")
-	seedOverrideRows(t, pool, 2, 8902, "configuration.secrets.secret.create")
+	seedProjectRole(t, pool, 8902, projectGUID(2), "editor")
+	seedOverrideRows(t, pool, projectGUID(2), 8902, "configuration.secrets.secret.create")
 	// A THIRD project's `editor` states something unrelated. It must receive
 	// the central editor grants that no project states, and NOT the one the
 	// second project states.
-	seedProjectRole(t, pool, 8903, 3, "editor")
-	seedOverrideRows(t, pool, 3, 8903, "models.something.else")
+	seedProjectRole(t, pool, 8903, projectGUID(3), "editor")
+	seedOverrideRows(t, pool, projectGUID(3), 8903, "models.something.else")
 
 	applyReconciliation(t, pool)
 
-	after := resolveDefaultModeFor(t, pool, "890", "1")
+	after := resolveDefaultModeFor(t, pool, "890", projectOne)
 	if !slices.Contains(after.Permissions, "models.something.else") {
 		t.Errorf("reconciliation dropped the project's own grant: %v", after.Permissions)
 	}
@@ -142,7 +142,7 @@ func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.
 		}
 	}
 
-	third := overrideRowsFor(t, pool, 3, 8903)
+	third := overrideRowsFor(t, pool, projectGUID(3), 8903)
 	if slices.Contains(third, "configuration.secrets.secret.create") {
 		t.Errorf("reconciliation wrote (editor, configuration.secrets.secret.create) into "+
 			"project 3, but another project states that pair for itself. An operator can "+
@@ -156,9 +156,9 @@ func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.
 
 	// A role that carries NO rows of its own still falls back, so it must not
 	// be handed a snapshot it never had.
-	viewerRoleID := seedProjectRole(t, pool, 8904, 1, "viewer")
+	viewerRoleID := seedProjectRole(t, pool, 8904, projectGUID(1), "viewer")
 	applyReconciliation(t, pool)
-	if rows := overrideRowsFor(t, pool, 1, viewerRoleID); len(rows) != 0 {
+	if rows := overrideRowsFor(t, pool, projectGUID(1), viewerRoleID); len(rows) != 0 {
 		t.Errorf("reconciliation wrote rows for a role that had none, which switches that "+
 			"role from the central fallback to a frozen snapshot: %v", rows)
 	}
@@ -186,7 +186,7 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, userID int) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, userID); err != nil {
+VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, seededID(pool, userID)); err != nil {
 		t.Fatalf("seed the member: %v", err)
 	}
 }
@@ -197,39 +197,39 @@ VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, userID); err != ni
 // not already carry that role. shared/0111 gives project 1 the four roles every
 // provisioned project has, so `viewer` and `admin` are already there under ids
 // this fixture did not choose.
-func seedProjectRole(t *testing.T, pool *pgxpool.Pool, roleID, projectID int, name string) int {
+func seedProjectRole(t *testing.T, pool *pgxpool.Pool, roleID int, projectID any, name string) any {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, $3)
 ON CONFLICT (project_id, name) DO NOTHING`,
-		roleID, projectID, name); err != nil {
+		seededID(pool, roleID), projectID, name); err != nil {
 		t.Fatalf("seed project role %d: %v", roleID, err)
 	}
-	var assigned int
+	var assigned any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
 		projectID, name).Scan(&assigned); err != nil {
 		t.Fatalf("resolve project role %q of project %d: %v", name, projectID, err)
 	}
 	return assigned
 }
 
-func seedOverrideRows(t *testing.T, pool *pgxpool.Pool, projectID, roleID int, permissions ...string) {
+func seedOverrideRows(t *testing.T, pool *pgxpool.Pool, projectID any, roleID any, permissions ...string) {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
 	for _, permission := range permissions {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ($1, $2, $3)`, projectID, roleID, permission); err != nil {
+VALUES ($1, $2, $3)`, projectID, seededRef(pool, roleID), permission); err != nil {
 			t.Fatalf("seed the per-project grant %q: %v", permission, err)
 		}
 	}
 }
 
-func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID, roleID int) []string {
+func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID any, roleID any) []string {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
@@ -237,7 +237,7 @@ func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID, roleID int) []
 SELECT permission
 FROM public.auth_core__project_role_permission
 WHERE project_id = $1 AND role_id = $2
-ORDER BY permission`, projectID, roleID)
+ORDER BY permission`, projectID, seededRef(pool, roleID))
 	if err != nil {
 		t.Fatalf("read the per-project grants: %v", err)
 	}

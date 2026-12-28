@@ -368,7 +368,7 @@ func TestTheNativeRunnerReadsAnArtifactFolderInItsWorker(t *testing.T) {
 	llm := map[string]any{
 		"api_base":     "https://elitea-main:9446/llm/v1",
 		"api_key":      "minted",
-		"organization": "90200",
+		"organization": "00000000-0000-0000-0000-000000090200",
 		"model_name":   "gpt-4o",
 	}
 	request := map[string]any{
@@ -396,9 +396,9 @@ func TestTheNativeRunnerReadsAnArtifactFolderInItsWorker(t *testing.T) {
 	got := platform.calls()
 	sort.Strings(got)
 	want := []string{
-		"Bearer minted GetObject 90200/handbook/docs/README.md",
-		"Bearer minted GetObject 90200/handbook/docs/guide/run.py",
-		"Bearer minted ListObjects 90200/handbook?prefix=docs/",
+		"Bearer minted GetObject 00000000-0000-0000-0000-000000090200/handbook/docs/README.md",
+		"Bearer minted GetObject 00000000-0000-0000-0000-000000090200/handbook/docs/guide/run.py",
+		"Bearer minted ListObjects 00000000-0000-0000-0000-000000090200/handbook?prefix=docs/",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("ArtifactObjectService calls %q, want %q", got, want)
@@ -423,7 +423,7 @@ func TestTheNativeRunnerReadsAnArtifactFolderInItsWorker(t *testing.T) {
 
 // fakeArtifactObjects is elitea-main's ArtifactObjectService as the native
 // engine's worker reaches it: plaintext gRPC on loopback (the engine admits
-// http:// only there), one bucket's objects in project 90200, and a record
+// http:// only there), one bucket's objects in project 00000000-0000-0000-0000-000000090200, and a record
 // of every call with the bearer it carried.
 type fakeArtifactObjects struct {
 	runtimev1.UnimplementedArtifactObjectServiceServer
@@ -464,8 +464,8 @@ func (f *fakeArtifactObjects) record(ctx context.Context, call string) {
 }
 
 func (f *fakeArtifactObjects) ListObjects(request *runtimev1.ArtifactListObjectsRequestV1, stream grpc.ServerStreamingServer[runtimev1.ArtifactListObjectsResponseV1]) error {
-	f.record(stream.Context(), fmt.Sprintf("ListObjects %d/%s?prefix=%s", request.GetProjectId(), request.GetBucket(), request.GetPrefix()))
-	if request.GetProjectId() != 90200 || request.GetBucket() != "handbook" {
+	f.record(stream.Context(), fmt.Sprintf("ListObjects %s/%s?prefix=%s", request.GetProjectId(), request.GetBucket(), request.GetPrefix()))
+	if request.GetProjectId() != "00000000-0000-0000-0000-000000090200" || request.GetBucket() != "handbook" {
 		return status.Error(codes.NotFound, "no such bucket")
 	}
 	listed := []*runtimev1.ArtifactObjectInfoV1{{Key: "docs/"}}
@@ -479,9 +479,9 @@ func (f *fakeArtifactObjects) ListObjects(request *runtimev1.ArtifactListObjects
 
 func (f *fakeArtifactObjects) GetObject(request *runtimev1.ArtifactGetObjectRequestV1, stream grpc.ServerStreamingServer[runtimev1.ArtifactGetObjectResponseV1]) error {
 	object := request.GetObject()
-	f.record(stream.Context(), fmt.Sprintf("GetObject %d/%s/%s", object.GetProjectId(), object.GetBucket(), object.GetKey()))
+	f.record(stream.Context(), fmt.Sprintf("GetObject %s/%s/%s", object.GetProjectId(), object.GetBucket(), object.GetKey()))
 	body, ok := f.objects[object.GetKey()]
-	if object.GetProjectId() != 90200 || object.GetBucket() != "handbook" || !ok {
+	if object.GetProjectId() != "00000000-0000-0000-0000-000000090200" || object.GetBucket() != "handbook" || !ok {
 		return status.Error(codes.NotFound, "no such object")
 	}
 	info := &runtimev1.ArtifactObjectInfoV1{Key: object.GetKey(), SizeBytes: int64(len(body)), ModifiedAt: "2026-10-01T10:00:00Z"}

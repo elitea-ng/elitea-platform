@@ -45,12 +45,12 @@ import { ApplicationVersionDetail } from "./applicationVersionDetail.zod";
 
 export const ApplicationCreatedResponse = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     type: zod.string(),
     icon: zod.string(),
-    owner_id: zod.string(),
+    owner_id: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     version_details: ApplicationVersionDetail.optional(),
     versions: zod.array(ApplicationVersionDetail).optional(),

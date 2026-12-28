@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -59,7 +60,7 @@ func TestBrowserSignInRequiredRefusesTokens(t *testing.T) {
 			})
 		}
 	}
-	session := auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"}
 	for name, c := range map[string]struct {
 		header, value string
 		authenticate  func(http.Handler) http.Handler
@@ -68,9 +69,9 @@ func TestBrowserSignInRequiredRefusesTokens(t *testing.T) {
 		"bearer header":  {"Authorization", "Bearer elnat_x", authenticateAs(session, auth.AuthenticationSourceSession), http.StatusBadRequest},
 		"api key header": {"X-API-Key", "k", authenticateAs(session, auth.AuthenticationSourceSession), http.StatusBadRequest},
 
-		"token source": {"", "", authenticateAs(auth.User{ID: "7", UserID: "7", TokenID: "9", AuthType: "token"}, auth.AuthenticationSourceToken), http.StatusBadRequest},
+		"token source": {"", "", authenticateAs(auth.User{ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token"}, auth.AuthenticationSourceToken), http.StatusBadRequest},
 		"session":      {"", "", authenticateAs(session, auth.AuthenticationSourceSession), http.StatusTeapot},
-		"form session": {"", "", authenticateAs(auth.User{ID: "7", UserID: "7", AuthType: "session"}, auth.AuthenticationSourceSession), http.StatusTeapot},
+		"form session": {"", "", authenticateAs(auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"}, auth.AuthenticationSourceSession), http.StatusTeapot},
 	} {
 		request := httptest.NewRequest(http.MethodGet, "/x", nil)
 		if c.header != "" {

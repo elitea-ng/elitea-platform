@@ -44,6 +44,7 @@ import {
 } from '../../fixtures/api';
 import { ensureProjectSelected } from '../../fixtures/project';
 import { expectChatAddress } from '../../fixtures/chatAddress';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-dup';
@@ -114,7 +115,7 @@ async function duplicateConversation(page: Page, conversationId: string, project
     { timeout: 20_000 },
   );
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-  const body = (await (await created).json()) as { id?: string | number; name?: string };
+  const body = (await (await created).json()) as { id?: string; name?: string };
   if (body.id === undefined) throw new Error(`duplicateConversation: create response carried no id: ${JSON.stringify(body)}`);
   return { id: String(body.id), name: body.name ?? '' };
 }
@@ -124,7 +125,7 @@ async function removeConversation(request: APIRequestContext, id: string | undef
 }
 
 interface ConfiguredParticipant {
-  readonly id: number;
+  readonly id: string;
   readonly entity_name: string;
   readonly entity_meta: Readonly<Record<string, unknown>>;
   readonly entity_settings: Readonly<Record<string, unknown>>;
@@ -137,7 +138,7 @@ async function readParticipantSnapshot(request: APIRequestContext, id: string): 
   expect(Array.isArray(body.participants)).toBe(true);
   return body.participants.map(({ id: participantId, entity_name, entity_meta, entity_settings }) => ({
     id: participantId, entity_name, entity_meta, entity_settings,
-  })).sort((left, right) => left.id - right.id);
+  })).sort((left, right) => left.id.localeCompare(right.id));
 }
 
 /* onetest: ELITEA-2616, ELITEA-2619 — Duplicate creates a new, independent conversation; the original is
@@ -189,7 +190,7 @@ test('D2: Duplicate preserves participants and their settings, and starts as an 
     const originalParticipants = await readParticipantSnapshot(page.request, originalId);
     const caller = await readCallerIdentity(page.request);
     expect(originalParticipants.map((participant) => participant.entity_name).sort()).toEqual(['dummy', 'llm', 'user']);
-    expect(originalParticipants.find((participant) => participant.entity_name === 'user')?.entity_meta['id']).toBe(Number(caller.id));
+    expect(originalParticipants.find((participant) => participant.entity_name === 'user')?.entity_meta['id']).toBe(caller.id);
     const originalModel = originalParticipants.find((participant) => participant.entity_name === 'llm' && participant.entity_meta['model_name'] === 'autotest-dup-model');
     expect(originalModel?.entity_settings).toEqual({ temperature: 0.42 });
 
@@ -317,7 +318,7 @@ test('D5: a duplicated conversation is not reachable through a project it does n
 
     // The same duplicate id, addressed through an UNRELATED project path —
     // must not resolve, for the same session that just created it.
-    const foreignProjectId = '999999';
+    const foreignProjectId = testGuid(999999);
     const response = await page.request.get(`${API_BASE}/elitea_core/conversation/prompt_lib/${foreignProjectId}/${duplicateId}`);
     expect([403, 404], `a duplicate must not be reachable via a foreign project id (got ${response.status()})`).toContain(response.status());
   } finally {

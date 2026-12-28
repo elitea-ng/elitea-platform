@@ -46,7 +46,7 @@ export const RecommendationsResponse = zod
   .object({
     applications: zod.array(
       zod.object({
-        id: zod.string(),
+        id: zod.uuid(),
         name: zod.string(),
         description: zod.string(),
         likes: zod.int(),

@@ -119,9 +119,10 @@ func nativeClientPolicySection() map[string]any {
 				"key":   platformconfig.KeyNativeMinClientVersion,
 				"type":  "string",
 				"title": "Minimum App Version",
-				"description": "Apps older than this version (for example 1.4.0) are told to update and refused " +
-					"with 426. Leave empty to serve every version. A registered app can set a higher minimum " +
-					"of its own.",
+				"description": "Apps older than this version (for example 2.1.0) are told to update and refused " +
+					"with 426. It cannot be lower than " + clientversion.ContractMinimum + ", the first app " +
+					"version that reads this server; leave empty for that. A registered app can set a " +
+					"higher minimum of its own.",
 				"section": section,
 				"default": defaults.MinClientVersion,
 			},
@@ -614,7 +615,11 @@ func validateNativeClientPolicyValues(values map[string]any) string {
 		version, _ := raw.(string)
 		if version != "" && !clientversion.Valid(version) {
 			return fmt.Sprintf("%q must be empty or a version MAJOR.MINOR.PATCH with an optional -prerelease "+
-				"(for example 1.4.0)", platformconfig.KeyNativeMinClientVersion)
+				"(for example 2.1.0)", platformconfig.KeyNativeMinClientVersion)
+		}
+		if version != "" && clientversion.Max(version, clientversion.ContractMinimum) != version {
+			return fmt.Sprintf("%q cannot be lower than %s, the first app version that reads this server",
+				platformconfig.KeyNativeMinClientVersion, clientversion.ContractMinimum)
 		}
 	}
 	return ""

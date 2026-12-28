@@ -8,6 +8,8 @@ package securitysignal
 import (
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const edgeEventID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a91"
@@ -18,7 +20,7 @@ func TestDecodeGatewayEdgeRefusalKeepsItsClientKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if in.ClientKey != "10.1.2.3" || in.aggregated == nil || in.aggregated.count != 10000 || in.Actor.Type != "unknown" || in.ProjectID != 0 {
+	if in.ClientKey != "10.1.2.3" || in.aggregated == nil || in.aggregated.count != 10000 || in.Actor.Type != "unknown" || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) {
 		t.Fatalf("decoded %+v", in)
 	}
 }

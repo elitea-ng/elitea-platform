@@ -1,7 +1,7 @@
 package gateway
 
 // metered_prices.go — the admin price list of metered tool operations,
-// `/api/v2/admin/gateway/metered-prices` (#1238).
+// `/api/v2/console/gateway/metered-prices` (#1238).
 //
 // `gateway.metered_operation_prices` (shared migration 0174) prices one
 // (provider, operation) pair — `tavily / web_search` — in one unit: a request,
@@ -31,6 +31,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -171,13 +172,13 @@ func (h *LLMProxyHandler) UpsertMeteredPrice(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	// price_overridden_by is the author's user id (an INTEGER column, unlike
-	// the model catalogue's free-text one); a principal with no numeric id
-	// writes NULL rather than failing the save.
-	var actor *int64
+	// price_overridden_by is the GUID of the author (a uuid column, unlike the
+	// model catalogue's free-text one); a principal that is no person writes
+	// NULL rather than failing the save.
+	var actor *objectids.UserID
 	actorLabel := ""
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, err := strconv.ParseInt(principal.ID, 10, 32); err == nil && id > 0 {
+		if id, ok := objectids.Param[objectids.UserID](principal.ID); ok {
 			actor, actorLabel = &id, principal.ID
 		}
 	}

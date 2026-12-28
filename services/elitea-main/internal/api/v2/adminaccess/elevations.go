@@ -4,12 +4,12 @@ package adminaccess
 // decision 6, the failure states, decision 7, the credentials table; story
 // R2.2b, issue 2596):
 //
-//	POST /api/v2/admin/access/elevations                       request
-//	POST /api/v2/admin/access/elevations/{elevationID}/approve approve
-//	POST /api/v2/admin/access/elevations/{elevationID}/deny    deny
-//	GET  /api/v2/admin/access/elevations/mine                  the caller's own request (Home)
-//	GET  /api/v2/admin/access/elevations/pending               the approval queue
-//	GET  /api/v2/admin/access/elevations                       the history
+//	POST /api/v2/console/access/elevations                       request
+//	POST /api/v2/console/access/elevations/{elevationID}/approve approve
+//	POST /api/v2/console/access/elevations/{elevationID}/deny    deny
+//	GET  /api/v2/console/access/elevations/mine                  the caller's own request (Home)
+//	GET  /api/v2/console/access/elevations/pending               the approval queue
+//	GET  /api/v2/console/access/elevations                       the history
 //
 // The start and the end are R2.2c (issue 2597, start.go). The rules of the ledger (registry.RequestElevation,
 // registry.AnswerElevationRequest) are checked in the transaction; this file
@@ -53,6 +53,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -60,7 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationsPath        = "/access/elevations"
 	ElevationsMinePath    = "/access/elevations/mine"
@@ -94,7 +95,7 @@ const (
 
 // Person is an account the views name: the person elevated and the approver.
 type Person struct {
-	ID    int64
+	ID    objectids.UserID
 	Name  string
 	Email string
 }
@@ -105,18 +106,18 @@ type ElevationStore interface {
 	// Answer approves or denies. On registry.ErrElevationRequestExpired the
 	// recorded expiry is committed.
 	Answer(ctx context.Context, answer registry.ElevationAnswer) (registry.ElevationRecord, error)
-	LatestRequest(ctx context.Context, userID int64) (registry.ElevationRecord, bool, error)
+	LatestRequest(ctx context.Context, userID objectids.UserID) (registry.ElevationRecord, bool, error)
 	// Pending reads the queue of the approver exclude (never their own
 	// requests), at most limit rows, and the size of the whole queue.
-	Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude int64, limit int) ([]registry.ElevationRecord, int, error)
+	Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude objectids.UserID, limit int) ([]registry.ElevationRecord, int, error)
 	History(ctx context.Context, limit, offset int) ([]registry.ElevationRecord, int, error)
 	// AwaitingReview reads the review queue of reviewer: the elevations in
 	// review_pending that recorded reviewer as a reviewer when they ended.
-	AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error)
-	People(ctx context.Context, ids []int64) (map[int64]Person, error)
+	AwaitingReview(ctx context.Context, reviewer objectids.UserID, limit, offset int) ([]registry.ElevationRecord, int, error)
+	People(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]Person, error)
 	// HoldsStanding reports whether the person holds permission through a
 	// standing role.
-	HoldsStanding(ctx context.Context, userID int64, permission string) (bool, error)
+	HoldsStanding(ctx context.Context, userID objectids.UserID, permission string) (bool, error)
 }
 
 // BreakGlassSettingsReader reads the break_glass section.
@@ -165,12 +166,12 @@ func (p *PostgresElevations) Answer(ctx context.Context, answer registry.Elevati
 }
 
 // LatestRequest implements ElevationStore.
-func (p *PostgresElevations) LatestRequest(ctx context.Context, userID int64) (registry.ElevationRecord, bool, error) {
+func (p *PostgresElevations) LatestRequest(ctx context.Context, userID objectids.UserID) (registry.ElevationRecord, bool, error) {
 	return registry.LatestElevationRequestOf(ctx, p.pool, userID)
 }
 
 // Pending implements ElevationStore.
-func (p *PostgresElevations) Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude int64, limit int) ([]registry.ElevationRecord, int, error) {
+func (p *PostgresElevations) Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude objectids.UserID, limit int) ([]registry.ElevationRecord, int, error) {
 	return registry.PendingElevationRequests(ctx, p.pool, now, lifetime, exclude, limit)
 }
 
@@ -180,24 +181,24 @@ func (p *PostgresElevations) History(ctx context.Context, limit, offset int) ([]
 }
 
 // AwaitingReview implements ElevationStore.
-func (p *PostgresElevations) AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error) {
+func (p *PostgresElevations) AwaitingReview(ctx context.Context, reviewer objectids.UserID, limit, offset int) ([]registry.ElevationRecord, int, error) {
 	return registry.ElevationsAwaitingReview(ctx, p.pool, reviewer, limit, offset)
 }
 
 // HoldsStanding implements ElevationStore.
-func (p *PostgresElevations) HoldsStanding(ctx context.Context, userID int64, permission string) (bool, error) {
+func (p *PostgresElevations) HoldsStanding(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 	return registry.HoldsStandingPermission(ctx, p.pool, userID, permission)
 }
 
 // People implements ElevationStore.
-func (p *PostgresElevations) People(ctx context.Context, ids []int64) (map[int64]Person, error) {
-	people := map[int64]Person{}
+func (p *PostgresElevations) People(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]Person, error) {
+	people := map[objectids.UserID]Person{}
 	if len(ids) == 0 {
 		return people, nil
 	}
 	rows, err := p.pool.Query(ctx, `
 SELECT id, COALESCE(name, ''), COALESCE(email, '')
-FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the people of the elevations: %w", err)
 	}
@@ -266,7 +267,7 @@ type ElevationGates struct {
 	End func(http.Handler) http.Handler
 }
 
-// Register mounts the routes on the /api/v2/admin router. The credential
+// Register mounts the routes on the /api/v2/console router. The credential
 // check runs BEFORE each gate, so a token never has its permissions read on
 // an elevation route.
 func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {
@@ -347,9 +348,9 @@ type elevationDenyBody struct {
 }
 
 type personBody struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	ID    objectids.UserID `json:"id"`
+	Name  string           `json:"name"`
+	Email string           `json:"email"`
 }
 
 type elevationView struct {
@@ -656,7 +657,7 @@ func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 // review_pending, with actor among the reviewers recorded when they ended
 // (R2.9a). The caller is a recorded reviewer of every row, and a reviewer
 // reads the reason in the review, so every row carries its reason text.
-func (h *ElevationsHandler) awaitingReview(w http.ResponseWriter, r *http.Request, actor int64, limit, offset int) {
+func (h *ElevationsHandler) awaitingReview(w http.ResponseWriter, r *http.Request, actor objectids.UserID, limit, offset int) {
 	settings, ok := h.readSettings(w, r)
 	if !ok {
 		return
@@ -690,27 +691,34 @@ func awaitingReviewOf(w http.ResponseWriter, r *http.Request) (bool, bool) {
 }
 
 // caller answers the principal and its account, or writes the refusal.
-func (h *ElevationsHandler) caller(w http.ResponseWriter, r *http.Request) (auth.User, int64, bool) {
+func (h *ElevationsHandler) caller(w http.ResponseWriter, r *http.Request) (auth.User, objectids.UserID, bool) {
+	return h.callerAdmitting(w, r, ElevationCredentialAdmitted)
+}
+
+// callerAdmitting is caller with the credentials admit lets through.
+func (h *ElevationsHandler) callerAdmitting(w http.ResponseWriter, r *http.Request,
+	admit func(auth.Credential) bool,
+) (auth.User, objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
-	if !ElevationCredentialAdmitted(principal.Credential()) {
+	if !admit(principal.Credential()) {
 		// The route's middleware refuses first; this is the closed failure
 		// of a mount without it.
 		writeElevationRefusal(w, http.StatusForbidden, CodeElevationCredentialRefused,
 			"an elevation route takes a browser session only")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := principal.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if h.store == nil || h.settings == nil || h.roles == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the elevation requests are not configured")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return principal, actor, true
 }
@@ -728,15 +736,14 @@ func (h *ElevationsHandler) readSettings(w http.ResponseWriter, r *http.Request)
 func (h *ElevationsHandler) views(w http.ResponseWriter, r *http.Request, rows []registry.ElevationRecord,
 	now time.Time, lifetime time.Duration, reason func(registry.ElevationRecord) bool,
 ) ([]elevationView, bool) {
-	ids := []int64{}
+	ids := []objectids.UserID{}
 	for _, row := range rows {
 		ids = append(ids, row.UserID)
-		if row.ApproverUserID > 0 {
+		if row.ApproverUserID.Valid() {
 			ids = append(ids, row.ApproverUserID)
 		}
 	}
-	slices.Sort(ids)
-	people, err := h.store.People(r.Context(), slices.Compact(ids))
+	people, err := h.store.People(r.Context(), uniqueUsers(ids))
 	if err != nil {
 		h.writeReadError(w, r, err)
 		return nil, false
@@ -748,7 +755,7 @@ func (h *ElevationsHandler) views(w http.ResponseWriter, r *http.Request, rows [
 	return views, true
 }
 
-func elevationViewOf(e registry.ElevationRecord, now time.Time, lifetime time.Duration, people map[int64]Person, withReason bool) elevationView {
+func elevationViewOf(e registry.ElevationRecord, now time.Time, lifetime time.Duration, people map[objectids.UserID]Person, withReason bool) elevationView {
 	person := people[e.UserID]
 	view := elevationView{
 		ID:               e.ID.String(),
@@ -774,7 +781,7 @@ func elevationViewOf(e registry.ElevationRecord, now time.Time, lifetime time.Du
 		minutes := int64(e.Duration / time.Minute)
 		view.DurationMinutes = &minutes
 	}
-	if e.ApproverUserID > 0 {
+	if e.ApproverUserID.Valid() {
 		approver := people[e.ApproverUserID]
 		view.Approver = &personBody{ID: e.ApproverUserID, Name: approver.Name, Email: approver.Email}
 	}

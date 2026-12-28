@@ -36,7 +36,7 @@ describe('dbRequiredFields', () => {
         operation: 'warehouse_pg.read',
         host: '127.0.0.1',
         password: 'secret',
-        configuration_id: 7,
+        configuration_id: '00000007-0000-4000-8001-000000000000',
         statements: [{ sql: 'SELECT 1' }],
         output: ['rows_out'],
       }),

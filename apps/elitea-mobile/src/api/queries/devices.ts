@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
-import { objectIdSchema } from '@/api/ids';
+import { OBJECT_ID_PATTERN, objectIdSchema, shortId } from '@/api/ids';
 
 /**
  * The caller's signed-in devices (listNativeDevices, revokeNativeDevice; ADR-0025 decision 4):
@@ -22,19 +22,21 @@ export interface NativeDevice {
   lastSeenAt: string;
   /** The device whose token authenticated the request: this one. */
   current: boolean;
-  /** What a coding sign-in is for ("Model endpoint", "Project MCP server", "Administration"); null for an app. */
+  /** What a coding sign-in is for ("Model endpoint", "Project MCP server", "Console"); null for an app. */
   endpoint: string | null;
   /** "Bills Team Alpha" (the server names the project only to a member) or "Bills project 7"; null without one. */
   billing: string | null;
 }
 
+const PROJECT_MCP_PATH = new RegExp(`^/app/${OBJECT_ID_PATTERN}/mcp$`);
+
 /** The endpoint an `mcp` sign-in is for, in words, from the address the server names. */
 export function endpointOf(resource: string | null | undefined): string | null {
   if (!resource) return null;
   const path = (/^[a-z][a-z0-9+.-]*:\/\/[^/]*(\/[^?#]*)?/i.exec(resource)?.[1] ?? resource).replace(/\/+$/, '');
-  if (path === '/mcp/admin') return 'Administration';
+  if (path === '/mcp/console') return 'Console';
   if (path === '/llm') return 'Model endpoint';
-  if (/^\/app\/[1-9][0-9]*\/mcp$/.test(path)) return 'Project MCP server';
+  if (PROJECT_MCP_PATH.test(path)) return 'Project MCP server';
   return 'Other endpoint';
 }
 
@@ -92,7 +94,7 @@ export function devicesOf(data: unknown): NativeDevice[] {
       billing: row.data.default_project_name
         ? `Bills ${row.data.default_project_name}`
         : row.data.default_project_id
-          ? `Bills project ${row.data.default_project_id}`
+          ? `Bills project ${shortId(row.data.default_project_id)}`
           : null,
     });
   }

@@ -95,7 +95,7 @@ export function credentialChoices(listings: readonly ForgeListing[]): Credential
 /** The owner's personal project (the chat page has already read `/social/author`, so this is its cache). */
 function usePersonalProjectId(open: boolean): string | undefined {
   const author = useGetCurrentAuthor({ query: { enabled: open } });
-  return (author.data as { readonly data?: SocialAuthorProfile } | undefined)?.data?.personal_project_id;
+  return (author.data as { readonly data?: SocialAuthorProfile } | undefined)?.data?.personal_project_id ?? undefined;
 }
 
 /** A listing that did not answer 200 is a failure, never an empty list: an empty list would hide the current choice. */

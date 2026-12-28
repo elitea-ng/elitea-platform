@@ -230,7 +230,7 @@ type ReportRunSummaryRequestV1 struct {
 	ReplicaId string `protobuf:"bytes,1,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
 	// From the verified run token: the execution and its project.
 	ExecutionId string `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
-	ProjectId   int64  `protobuf:"varint,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId   string `protobuf:"bytes,21,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// The run's token expired on this replica: no more reports for it.
 	Final bool `protobuf:"varint,4,opt,name=final,proto3" json:"final,omitempty"`
 	// This replica is shutting down: its last report for the run.
@@ -292,11 +292,11 @@ func (x *ReportRunSummaryRequestV1) GetExecutionId() string {
 	return ""
 }
 
-func (x *ReportRunSummaryRequestV1) GetProjectId() int64 {
+func (x *ReportRunSummaryRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ReportRunSummaryRequestV1) GetFinal() bool {
@@ -410,9 +410,9 @@ type EgressSignalV1 struct {
 	// were known. The first refused host of the window.
 	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
 	Port uint32 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
-	// From the verified run token; empty and 0 when the run is unknown.
+	// From the verified run token; empty when the run is unknown.
 	ExecutionId string `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
-	ProjectId   int64  `protobuf:"varint,7,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId   string `protobuf:"bytes,21,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// The client key of a refusal whose run is unknown: the peer address (an
 	// IPv4 address, or the /64 of an IPv6 address). Empty when the run is
 	// known.
@@ -497,11 +497,11 @@ func (x *EgressSignalV1) GetExecutionId() string {
 	return ""
 }
 
-func (x *EgressSignalV1) GetProjectId() int64 {
+func (x *EgressSignalV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *EgressSignalV1) GetClientKey() string {
@@ -816,13 +816,13 @@ const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x14\n" +
-	"\x05count\x18\x04 \x01(\x03R\x05countJ\x04\b\x05\x10\v\"\x8d\x04\n" +
+	"\x05count\x18\x04 \x01(\x03R\x05countJ\x04\b\x05\x10\v\"\x93\x04\n" +
 	"\x19ReportRunSummaryRequestV1\x12\x1d\n" +
 	"\n" +
 	"replica_id\x18\x01 \x01(\tR\treplicaId\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\x03R\tprojectId\x12\x14\n" +
+	"project_id\x18\x15 \x01(\tR\tprojectId\x12\x14\n" +
 	"\x05final\x18\x04 \x01(\bR\x05final\x12)\n" +
 	"\x10replica_shutdown\x18\x05 \x01(\bR\x0freplicaShutdown\x121\n" +
 	"\x15token_expires_at_unix\x18\x06 \x01(\x03R\x12tokenExpiresAtUnix\x12 \n" +
@@ -834,8 +834,8 @@ const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
 	" \x03(\v2&.elitea.runtime.v1.EgressHostReachedV1R\fhostsReached\x12K\n" +
 	"\rhosts_refused\x18\v \x03(\v2&.elitea.runtime.v1.EgressHostRefusedV1R\fhostsRefused\x12\x1f\n" +
 	"\vother_hosts\x18\f \x01(\x03R\n" +
-	"otherHostsJ\x04\b\r\x10\x15\"\"\n" +
-	"\x1aReportRunSummaryResponseV1J\x04\b\x01\x10\x06\"\xfb\x02\n" +
+	"otherHostsJ\x04\b\r\x10\x15J\x04\b\x03\x10\x04\"\"\n" +
+	"\x1aReportRunSummaryResponseV1J\x04\b\x01\x10\x06\"\x81\x03\n" +
 	"\x0eEgressSignalV1\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x129\n" +
 	"\x04type\x18\x02 \x01(\x0e2%.elitea.runtime.v1.EgressSignalTypeV1R\x04type\x12\x16\n" +
@@ -844,13 +844,13 @@ const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
 	"\x04port\x18\x05 \x01(\rR\x04port\x12!\n" +
 	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\a \x01(\x03R\tprojectId\x12\x1d\n" +
+	"project_id\x18\x15 \x01(\tR\tprojectId\x12\x1d\n" +
 	"\n" +
 	"client_key\x18\b \x01(\tR\tclientKey\x12\x14\n" +
 	"\x05count\x18\t \x01(\x03R\x05count\x12+\n" +
 	"\x12first_seen_unix_ms\x18\n" +
 	" \x01(\x03R\x0ffirstSeenUnixMs\x12)\n" +
-	"\x11last_seen_unix_ms\x18\v \x01(\x03R\x0elastSeenUnixMsJ\x04\b\f\x10\x15\"z\n" +
+	"\x11last_seen_unix_ms\x18\v \x01(\x03R\x0elastSeenUnixMsJ\x04\b\f\x10\x15J\x04\b\a\x10\b\"z\n" +
 	"\x16ReportSignalsRequestV1\x12\x1d\n" +
 	"\n" +
 	"replica_id\x18\x01 \x01(\tR\treplicaId\x12;\n" +

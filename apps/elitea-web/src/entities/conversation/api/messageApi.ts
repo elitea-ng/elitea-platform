@@ -81,7 +81,7 @@ export function useMessageListQuery(params: MessageListParams, options: { enable
 
 export interface DeleteMessageFromConversationParams {
   readonly projectId: ProjectId;
-  readonly id: string | number;
+  readonly id: string;
   /** Not sent — kept only so callers can invalidate the right conversation's cache (baseline: `chat.api.js:83-86`'s `invalidatesTags`). */
   readonly conversationId?: ChatId;
 }

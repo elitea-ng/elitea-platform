@@ -44,7 +44,7 @@ package middleware
 // most often opened to answer: who tried to reach something they could not.
 //
 // The surface list is a PATH PREFIX list, checked before routing, so a new
-// route under an already-audited prefix (a new /api/v2/admin/… endpoint) is
+// route under an already-audited prefix (a new /api/v2/console/… endpoint) is
 // audited the day it is added, without anyone remembering. That is the
 // "forgotten on new routes" failure, closed by construction for the surfaces
 // that matter.
@@ -105,16 +105,17 @@ package middleware
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // auditedSurfaces are the path prefixes an audit row is written for. Every
@@ -128,7 +129,7 @@ var auditedSurfaces = []string{
 	// The whole admin panel: users, roles and permission grants, suspension,
 	// invitations, maintenance windows, identity providers, SCIM bindings,
 	// gateway providers/models/governance, budget alerts, plugin config.
-	"/api/v2/admin/",
+	consoleaddr.APIPrefix + "/",
 	// Personal access token lifecycle — credential issue and revoke.
 	"/api/v2/auth/",
 	// External identity provisioning: user and group lifecycle driven by an
@@ -374,7 +375,7 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		// the account's current email from the id. A token with no owning
 		// user is named by its token id, never by an address.
 		if id, resolved := user.OwningUserID(); resolved {
-			event.UserID = &id
+			event.UserGUID = &id
 		} else if user.TokenID != "" {
 			event.ActorLabel = "token:" + user.TokenID
 		} else if user.AuthType != "" {
@@ -384,8 +385,7 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		}
 	}
 	if projectID, ok := requestProjectID(r); ok {
-		project := objectids.ProjectIDFromInt64(projectID)
-		event.ProjectID = &project
+		event.ProjectID = &projectID
 	}
 	applyTraceIdentity(r, &event)
 
@@ -411,6 +411,7 @@ func ApplyAnnotation(event *audit.Event, annotation audit.Annotation, status int
 	}
 	event.EntityType = annotation.EntityType
 	event.EntityID = annotation.EntityID
+	event.EntityGUID = annotation.EntityGUID
 	event.EntityName = annotation.EntityName
 	if annotation.ProjectID != nil {
 		event.ProjectID = annotation.ProjectID
@@ -418,7 +419,7 @@ func ApplyAnnotation(event *audit.Event, annotation audit.Annotation, status int
 	// A non-user actor (a SCIM client) fills actor_label only when no
 	// user principal named the row. A user id is never replaced by a
 	// label.
-	if annotation.Actor != "" && event.UserID == nil && event.ActorLabel == "" {
+	if annotation.Actor != "" && event.UserGUID == nil && event.ActorLabel == "" {
 		event.ActorLabel = annotation.Actor
 		if !hasUser {
 			event.CredentialKind = annotation.ActorCredentialKind
@@ -491,21 +492,21 @@ func CredentialKindColumn(kind auth.CredentialKind) string {
 // A project that cannot be resolved is left NULL rather than defaulted. Filing
 // an event under project 1 because nothing else was available is how the
 // /social/author defect (#161) put every author in the same project.
-func requestProjectID(r *http.Request) (int64, bool) {
+func requestProjectID(r *http.Request) (objectids.ProjectID, bool) {
 	if raw := chi.URLParam(r, "projectID"); raw != "" {
-		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+		if id, ok := objectids.Param[objectids.ProjectID](raw); ok {
 			return id, true
 		}
 	}
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
-		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
+		if id, ok := objectids.Param[objectids.ProjectID](raw); ok {
 			return id, true
 		}
 	}
-	if project, ok := ProjectFromContext(r.Context()); ok && project.ProjectID > 0 {
-		return int64(project.ProjectID), true
+	if project, ok := ProjectFromContext(r.Context()); ok && project.ProjectID.Valid() {
+		return project.ProjectID, true
 	}
-	return 0, false
+	return objectids.ProjectID{}, false
 }
 
 // applyTraceIdentity fills trace_id / span_id from the request's context:

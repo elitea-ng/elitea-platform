@@ -996,6 +996,15 @@ class PrepareSkillPythonTests(unittest.TestCase):
                 psp.run_preparation_job(workspace=ws)
             self.assertEqual(ctx.exception.code, "invalid_reuse")
 
+    def test_validate_resolved_packages_rejects_duplicates_and_unsorted(self) -> None:
+        a = {"name": "alpha", "version": "1.0.0", "wheel_sha256": "a" * 64}
+        b = {"name": "beta", "version": "1.0.0", "wheel_sha256": "b" * 64}
+        self.assertEqual(psp._validate_resolved_packages([a, b]), [a, b])
+        for bad in ([a, a], [b, a]):
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp._validate_resolved_packages(bad)
+            self.assertEqual(ctx.exception.code, "invalid_bundle_json")
+
 
 if __name__ == "__main__":
     unittest.main()

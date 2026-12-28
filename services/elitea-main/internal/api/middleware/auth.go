@@ -11,11 +11,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -825,7 +825,7 @@ func writePrincipalRefusal(w http.ResponseWriter, r *http.Request, source string
 // It carries no principal identity. The refused caller is not authenticated,
 // so an id or an email in this line is attacker-controlled text in the
 // operator's log.
-func logPrincipalRefusal(r *http.Request, source, reason string, userID int64, err error) {
+func logPrincipalRefusal(r *http.Request, source, reason string, userID objectids.UserID, err error) {
 	// The refusal's one signal, beside its line (authn_signals.go). The
 	// request is not authenticated: pre-authentication, with the account.
 	defer signalAuthnRefusal(r, source, reason, authnRefusal{userID: userID})
@@ -944,9 +944,8 @@ func serverSessionRefusal(err error) (string, bool) {
 	}
 }
 
-func positiveSessionUserID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0
+func positiveSessionUserID(value string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](value)
 }
 
 func validateToken(ctx context.Context, cfg AuthConfig, token string) (auth.User, error) {

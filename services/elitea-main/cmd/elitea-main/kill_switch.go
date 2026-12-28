@@ -117,9 +117,8 @@ func killSwitchSelfTestRecorder(recorder audit.Recorder, failed selfTestFailureF
 			EntityName: fmt.Sprintf("refused=%t resumed=%t stop_latency_ms=%d",
 				result.Refused, result.Resumed, result.StopLatency.Milliseconds()),
 		}
-		if result.SuspensionID > 0 {
-			id := result.SuspensionID
-			event.EntityID = &id
+		if result.SuspensionID.Valid() {
+			event.EntityGUID = audit.GUID(result.SuspensionID)
 		}
 		if recorder != nil {
 			recorder.Record(ctx, event)

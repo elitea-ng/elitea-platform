@@ -61,7 +61,7 @@ func TestGatewayConnectionChecker_SuccessRoundTrip(t *testing.T) {
 	defer gw.Close()
 
 	checker := handler.NewGatewayConnectionChecker(gw.client(t, "shared-secret"))
-	ctx := handler.WithConnectionCheckProjectID(context.Background(), "42")
+	ctx := handler.WithConnectionCheckProjectID(context.Background(), "00000000-0000-0000-0000-000000000042")
 
 	result, err := checker.Check(ctx, "open_ai", map[string]any{"api_base": "https://api.openai.com/v1", "api_key": "sk-good"})
 	if err != nil {
@@ -80,7 +80,7 @@ func TestGatewayConnectionChecker_SuccessRoundTrip(t *testing.T) {
 	if gw.lastRequest["api_key"] != "sk-good" {
 		t.Errorf("gateway received api_key=%v", gw.lastRequest["api_key"])
 	}
-	if pid := gw.lastHeaders.Get("X-Elitea-Project-Id"); pid != "42" {
+	if pid := gw.lastHeaders.Get("X-Elitea-Project-Id"); pid != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("X-Elitea-Project-Id header = %q, want 42", pid)
 	}
 	if sig := gw.lastHeaders.Get("X-Elitea-Identity-Signature"); sig == "" {

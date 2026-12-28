@@ -15,7 +15,7 @@ import type {
 } from '@/shared/api/generated/model';
 
 import type { ApplicationVersionDraft } from './initialValues';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `mutations.ts` — the generic create/save halves of the baseline's
@@ -206,7 +206,7 @@ export function useSaveApplicationVersion(
       setIsSaving(true);
       setError(undefined);
       try {
-        const options = getUpdateApplicationVersionQueryOptions(projectId, wireId(applicationId), wireId(versionId), toVersionWriteRequest(draft));
+        const options = getUpdateApplicationVersionQueryOptions(projectId, applicationId, versionId, toVersionWriteRequest(draft));
         const response = await queryClient.query(options);
         // Invalidating any GET-side cache (application detail, version
         // detail) is deliberately left to the caller: this hook only knows

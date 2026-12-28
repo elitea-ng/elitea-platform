@@ -6,7 +6,7 @@ import { useCorrectUserNameInUrl } from './useCorrectUserNameInUrl';
 const ORIGINAL_URL = window.location.href;
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/pipelines/latest/42');
+  window.history.replaceState(null, '', '/pipelines/latest/00000042-0000-4000-8001-000000000000');
 });
 
 afterEach(() => {
@@ -30,7 +30,7 @@ describe('useCorrectUserNameInUrl', () => {
   });
 
   it('is a no-op (does not touch history) when the URL already matches', () => {
-    window.history.replaceState(null, '', '/pipelines/latest/42?name=My+Pipeline');
+    window.history.replaceState(null, '', '/pipelines/latest/00000042-0000-4000-8001-000000000000?name=My+Pipeline');
     const before = window.location.href;
     renderHook(() => useCorrectUserNameInUrl('My Pipeline'));
     expect(window.location.href).toBe(before);

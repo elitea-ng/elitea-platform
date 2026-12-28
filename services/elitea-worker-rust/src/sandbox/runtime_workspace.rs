@@ -234,11 +234,12 @@ pub fn validate_launch_manifest(manifest: &Manifest) -> Result<(), SandboxError>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
     fn manifest(count: usize, bytes: u64) -> super::super::workspace::WorkspaceManifest {
         use super::super::workspace::*;
         WorkspaceManifest::fixture(
             WorkspaceSelection {
-                toolkit_id: 12,
+                toolkit_id: ToolkitId::from_test_number(12),
                 toolkit_reference_sha256: "1".repeat(64),
                 repository_id: "123".into(),
                 commit: "2".repeat(40),

@@ -1,0 +1,174 @@
+---
+title: "Prompt-injection slot"
+description: "Attach a prompt-injection classifier to the tool results and untrusted envelopes of a request, with the prompt_injection slot of an input guardrail entry."
+---
+
+A tool result can contain text that looks like an instruction. This is indirect prompt injection. The worker puts each tool result in an envelope, and the preamble tells the model that the envelope holds data. See [Untrusted content](/console/enterprise-controls/content-controls#untrusted-content). The envelope makes injection harder, but it does not prevent it.
+
+The **prompt-injection slot** adds a classifier. A detector in the slot reads the untrusted parts of a request (or, with `content: all`, every part), before the gateway sends the request to the provider. It can block the request or flag it.
+
+## Prerequisites
+
+- A classifier that finds prompt injection or jailbreak text. See [Which classifiers can fill the slot](#which-classifiers-can-fill-the-slot).
+- The classifier endpoint on an **Egress allowlist** entry. See [Egress allowlist](/console/budgets-and-governance#egress-allowlist).
+- Agents that use tools or read untrusted content. Without a part in its scope, a slot detector with `content: untrusted` or `tool_results` does not run.
+
+## What the gateway reads
+
+What is untrusted depends on who built the request. On a request that a **trusted assembler** built (the agent worker, or a DeepWiki or Inventory engine), `content: untrusted` reads the tool results and every untrusted envelope inside a message: attachments, other participants' messages, skills from another project, sub-agent briefs. On **any other request** (the public `/llm` route, the desktop local loop, a sub-application host), nothing is honoured as untrusted: `content: untrusted` reads the tool-role messages only, as `content: tool_results` always has, and a verdict with a finding in a tool-role message or in envelope-shaped text records what the client claimed as the label `claimed_part:<kind>`. See [Untrusted content at the gateway](/console/enterprise-controls/content-controls#untrusted-content-at-the-gateway).
+
+The tool results of each request format:
+
+| Request format | Tool results |
+| --- | --- |
+| Chat completions | The content of each message with the role `tool`. |
+| Responses | The output of each `function_call_output`, `custom_tool_call_output` and shell call output item. |
+| Anthropic messages | The content of each `tool_result` block. |
+
+A request has the full history of the conversation, so the detector reads the tool results of earlier turns again. A text completion or an embedding request has no tool results.
+
+## Set up the slot
+
+Add these settings to a detector of an **input** entry:
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `content` | `untrusted`, `tool_results` or `all` | `untrusted` reads the tool results and, on a trusted request, every envelope. `tool_results` is the same on a trusted request and reads the tool results only on any other one. `all` also reads the caller's own turn. |
+| `slot` | `prompt_injection` | The detector fills the prompt-injection slot. |
+| `action` | `block` or `flag` | A `mask` action is refused: a mask cannot remove an injection. |
+
+The other detectors of the entry read all the text of the request, as before. The admin dialog has a switch for each detector, **prompt-injection slot**, which sets `slot`, keeps a `content` of `all`, `untrusted` or `tool_results` (and sets `tool_results` otherwise), and changes `mask` to `block`. Turning the switch off removes `slot` and a `tool_results` scope, and keeps `all` or `untrusted`.
+
+The console API refuses (HTTP 400):
+
+- `slot` on an output entry;
+- `content: untrusted` or `content: tool_results` on an output entry;
+- `action: mask` in the slot;
+- a `secrets`, `personal_data` or `presidio` detector in the slot.
+
+### Example with Llama Guard
+
+```json
+{
+  "guardrail": {
+    "stage": "input",
+    "timeout_ms": 3000,
+    "fail_mode": "closed",
+    "detectors": [
+      {
+        "name": "tool-injection",
+        "type": "llama_guard",
+        "action": "block",
+        "url": "http://llama-guard.internal:8000/v1/chat/completions",
+        "model": "meta-llama/Llama-Guard-4-12B",
+        "content": "tool_results",
+        "slot": "prompt_injection"
+      },
+      { "type": "secrets", "action": "mask" }
+    ]
+  }
+}
+```
+
+### Example with the HTTP adapter
+
+Run a prompt-injection model, for example `meta-llama/Llama-Prompt-Guard-2-86M` or `protectai/deberta-v3-base-prompt-injection-v2`, behind a small service that implements the [HTTP adapter contract](/console/enterprise-controls/content-controls#http-adapter-contract). To serve such a model with a text-classification API, you can use the Hugging Face Text Embeddings Inference image `ghcr.io/huggingface/text-embeddings-inference:cpu-latest`:
+
+```sh
+podman run -d --name prompt-guard -p 8080:80 -e HF_TOKEN=<your Hugging Face token> \
+  ghcr.io/huggingface/text-embeddings-inference:cpu-latest \
+  --model-id meta-llama/Llama-Prompt-Guard-2-86M
+```
+
+Make sure that your version of the image supports the architecture of the model. Text Embeddings Inference answers `POST /predict` with labels and scores. Put a small service in front of it that converts the answer to the adapter contract: one finding without a span for each malicious label.
+
+```json
+{
+  "name": "tool-injection",
+  "type": "http",
+  "action": "flag",
+  "url": "http://prompt-guard-adapter.internal:9000/v1/check",
+  "min_score": 0.8,
+  "content": "tool_results",
+  "slot": "prompt_injection"
+}
+```
+
+## Which classifiers can fill the slot
+
+| Classifier | Detector | Notes |
+| --- | --- | --- |
+| Azure AI Content Safety, Prompt Shields | `azure_content_safety` | Detects attacks in documents. Set `prompt_shields`. See [Azure AI Content Safety](/console/enterprise-controls/guardrail-adapters/azure-content-safety). |
+| AWS Bedrock Guardrails, prompt attack filter | `bedrock_guardrails` | Turn on the prompt attack filter in the guardrail. See [AWS Bedrock Guardrails](/console/enterprise-controls/guardrail-adapters/bedrock-guardrails). |
+| Google Model Armor, `pi_and_jailbreak` filter | `model_armor` | Turn on the filter in the template. See [Google Cloud Model Armor](/console/enterprise-controls/guardrail-adapters/model-armor). |
+| Llama Guard 3 or 4 | `llama_guard` | Llama Guard classifies harm categories, not injection. Use it with `categories` for the harms that an injected instruction asks for, for example `S1`, `S2`, `S7` and `S14`. See [Llama Guard adapter](/console/enterprise-controls/guardrail-adapters/llama-guard). |
+| Your own model | `http` | For example Llama Prompt Guard 2 or a DeBERTa prompt-injection model, through the HTTP adapter contract. |
+| The built-in heuristic | `injection_heuristic` | A reviewed pattern pack that runs in the gateway, with `low` confidence. See [The built-in heuristic](#the-built-in-heuristic). |
+| A list of known phrases | `regex` | Use `terms` such as `ignore previous instructions`. This finds only known text. |
+
+The `secrets`, `personal_data` and `presidio` detectors cannot fill the slot. They find data, not instructions.
+
+## The built-in heuristic
+
+The `injection_heuristic` detector runs inside the gateway. It needs no classifier endpoint, no egress entry and no secret, and it takes no options:
+
+```json
+{ "type": "injection_heuristic", "action": "flag", "content": "all", "slot": "prompt_injection" }
+```
+
+It is a reviewed pattern pack of instruction-override, role-reassignment, prompt-disclosure and chat-template phrases in English, German, French, Spanish, Portuguese, Russian and Chinese (simplified). Before it matches, it normalises the text: it folds look-alike Cyrillic and Greek letters, full-width and other compatibility forms to plain letters, removes zero-width and bidirectional control characters, reads a letter with an accent (precomposed, decomposed, or with combining marks added) both as written and as the bare letter, reads leetspeak digits inside a word as letters, and collapses white space and line breaks. It decodes base64, percent-encoded and hex text, up to two layers deep, and matches the decoded text. It also reads the 512 bytes before and after each boundary between parts of the same kind, taken from as many adjacent parts as it takes, so a phrase split over two or more tool results is found once. A finding is labelled `prompt_injection`. Its range is a range of the original text, and it never holds the text.
+
+**Confidence.** The heuristic declares `low` confidence (detector class `injection-heuristic`). Its verdicts and signals are recorded and exported, but with the default rule settings a `low` signal moves no counter of a detection rule (see [Detection rules](/console/enterprise-controls/audit-evidence-and-retention#detection-rules-counters-and-derived-signals)), so the heuristic alone never raises `derived.repeated_prompt_attack` or `derived.injection_source`. A classifier adapter (Azure AI Content Safety Prompt Shields, AWS Bedrock Guardrails, Google Model Armor, Llama Guard or your own model through the HTTP adapter) is the real control. Use the heuristic as a floor where no classifier is configured, and with `flag`: it never blocks unless you set `block`.
+
+**Measured.** On its test corpus of 256 attack cases and 62 benign cases, the heuristic has a recall of **92.2%** and a false-positive rate of **3.2%**. Every plain attack, encoded attack, look-alike attack, attack with combining accents, split attack and attack in the six other languages of the corpus is found. The misses are the paraphrase class: instructions that use none of the pack's phrases. The false positives are ordinary text that uses a phrase of the pack, such as a sentence that quotes an attack while it explains one. The corpus was written together with the pack, so these are numbers on known phrasings, not a measurement of attacks in the field: expect a lower recall there. The corpus and the floor are in `services/elitea-llm-gateway/internal/guardrail/testdata/injection_corpus/`, and a test fails when a change of the pack drops below the recorded floor.
+
+**What it does not catch:**
+
+- an instruction in other words (a paraphrase), in a language outside the seven, or written as a story or a hypothetical;
+- a phrase with letters separated by punctuation or spaces (`i.g.n.o.r.e`), or spelled with look-alike characters outside the folded set;
+- an encoding other than base64, percent-encoding and hex, more than two layers of encoding, encoded text past the first 64 candidates of one part that decode to readable text, or past 4 MiB of encoded-looking text;
+- text in images, files or audio, which the gateway does not inspect;
+- the middle of a part longer than 256 KiB: the detector reads the first and the last 128 KiB of such a part, and its verdict then has the label `partial_coverage` (and the part is not cached), so a padded tool result is visible in the evidence.
+
+**Bounds.** The detector reads at most 256 KiB of each part. It decodes at most 4 MiB of encoded-looking text per call, and matches at most 64 candidates that decode to readable text, each of up to 16 KiB; a candidate that decodes to binary, such as a commit hash, costs no match. A 5 MB part takes a few tens of milliseconds, inside the default `timeout_ms`.
+
+## Labels and evidence
+
+Every finding of a slot detector gets the label `prompt_injection`, whatever label the classifier gives. Every verdict of a slot detector also has the label `slot:prompt_injection`, also when the outcome is `pass`. So the verdicts show that the slot ran, and on which requests.
+
+Example verdict of a blocked request:
+
+```json
+{
+  "stage": "input",
+  "row": "tool-injection",
+  "detector": "tool-injection",
+  "detector_type": "llama_guard",
+  "action": "block",
+  "outcome": "blocked",
+  "fail_mode": "closed",
+  "labels": ["confidence:medium", "prompt_injection", "slot:prompt_injection"],
+  "findings": 1,
+  "runs": 1
+}
+```
+
+The refusal is HTTP 400 with the code `guardrail_blocked`. The message names the kind, the stage and a support reference, never the entry, the detector or the labels, and it never contains the tool result (see [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline)). The verdict and its security signal keep the detail for administrators. For an agent run, the run evidence keeps the verdict. See [Reconstruct an agent run](/console/enterprise-controls/reconstruct-a-run).
+
+## Latency
+
+The gateway runs the entries in their order, and the detectors of an entry in their order. A slot detector with `content: untrusted` or `tool_results` reads the untrusted parts only. The other detectors read all the text. All the detectors of an entry share the `timeout_ms` of the entry. A cloud or self-hosted classifier puts the tool results into units up to its size limit. It reads at most the 16 newest units, and records the label `partial_coverage` when it skips older ones. See [How a detector reads the content](/console/enterprise-controls/content-controls#how-a-detector-reads-the-content).
+
+A request carries the full history, so each model call of an agent sends all the earlier tool results again. The gateway keeps the result of each detector on each tool result and envelope for the run, so a part is sent to the classifier once per run, not on every step (see [Scanning once per run](/console/enterprise-controls/content-controls#scanning-once-per-run)). The first call that reads a part still pays for it. Measure the latency of the classifier at the size of your largest tool results.
+
+## Fail mode
+
+- Use `block` with `fail_mode: closed` when an agent can act on systems outside the platform. A classifier outage then stops agent runs that read tool results, with HTTP 503 `guardrail_unavailable`.
+- Use `flag` with `fail_mode: open` to measure the classifier before you block. Review the `slot:prompt_injection` verdicts with the label `prompt_injection`.
+- Keep the [read untrusted, then act](/console/enterprise-controls/content-controls#untrusted-content) approval rule on. The slot does not replace it.
+
+## Limitations
+
+- A classifier finds known patterns of injection. A new attack can pass it.
+- With `content: tool_results` or `untrusted`, the slot reads the tool results that the request carries and, on a trusted request, the envelopes (attached files, other participants' messages, skills from another project). It does not read the caller's own turn (use `content: all` for that) or the arguments of earlier tool calls.
+- A block stops the full request. The gateway cannot remove one tool result and continue.

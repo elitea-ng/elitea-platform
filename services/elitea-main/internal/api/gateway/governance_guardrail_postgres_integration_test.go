@@ -71,7 +71,7 @@ func (f *guardrailFixture) do(appender securityaudit.Appender, method, path, bod
 		View: pass, Manage: pass, Holds: func(*http.Request, ...string) bool { return true },
 	})
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	ctx := auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"})
+	ctx := auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, request.WithContext(ctx))
 	return w

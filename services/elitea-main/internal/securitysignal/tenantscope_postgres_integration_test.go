@@ -38,7 +38,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -54,6 +53,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -114,7 +115,7 @@ func forEachTenantScopeSeed(t *testing.T, fn func(t *testing.T, seed uint64)) {
 // tsPerson is an account the fixture names: by user id as an actor, by
 // e-mail as a sign-in identifier. Neither may appear in any response.
 type tsPerson struct {
-	userID    int64
+	userID    objectids.UserID
 	email     string
 	surrogate string // the ledger's pseudonym, read back after ingest
 }
@@ -167,7 +168,7 @@ const tsKindCount = 7
 // the platform partition for a platform.* type and for a signal with no
 // project, else the project.
 func tsBuild(k int, project int64, p *tsPerson, r *rand.Rand) tsInput {
-	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromInt64(project)}
+	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(project))}
 	user := securitysignal.InputActor{Type: "user", UserID: p.userID, Role: "subject"}
 	switch k {
 	case 0:
@@ -198,7 +199,7 @@ func tsBuild(k int, project int64, p *tsPerson, r *rand.Rand) tsInput {
 	default:
 		// A failed sign-in: no project, the platform partition. The typed
 		// login names the person, as the actor or as the target.
-		in.ProjectID = 0
+		in.ProjectID = objectids.ProjectIDFromTestNumber(uint64(0))
 		in.Type, in.Disposition = "access.authn_failed", securitysignal.DispositionRejected
 		in.Actor = securitysignal.InputActor{Type: "unknown", Role: "subject"}
 		in.AccountIdentifier, in.AccountIsTarget = p.email, r.IntN(2) == 0
@@ -229,9 +230,9 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 	// Eight accounts (int32 ids, the account table's key): two only in A,
 	// two only in B, two in both, two that only sign in.
 	for i := range 8 {
-		p := &tsPerson{userID: 2093010001 + int64(i), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
+		p := &tsPerson{userID: objectids.UserIDFromTestNumber(uint64(2093010001 + i)), email: fmt.Sprintf("ts-person-%d-%d@tenant-scope.example", seed%100000, i)}
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, $2)`, p.userID, p.email); err != nil {
-			t.Fatalf("seed account %d: %v", p.userID, err)
+			t.Fatalf("seed account %s: %v", p.userID, err)
 		}
 		f.people = append(f.people, p)
 	}
@@ -276,7 +277,7 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
 		}); err != nil {
-			t.Fatalf("seed %d: ingest input %d (%s in %d): %v", seed, i, in.in.Type, in.in.ProjectID, err)
+			t.Fatalf("seed %d: ingest input %d (%s in %s): %v", seed, i, in.in.Type, in.in.ProjectID, err)
 		}
 	}
 	f.load(t)
@@ -295,7 +296,7 @@ func (f *tsFixture) load(t *testing.T) {
 		ids = append(ids, in.in.EventID)
 	}
 	rows, err := f.pool.Query(ctx, `
-SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_type, category, severity,
+SELECT id, event_id::text, partition, epoch, partition_seq, signal_type, category, severity,
        canonical, prev_hash, hash
   FROM elitea_runtime.security_signals
  WHERE event_id::text = ANY($1::text[])
@@ -307,15 +308,15 @@ SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_t
 	for rows.Next() {
 		var (
 			row       tsRow
-			project   int64
 			partition string
 		)
-		if err := rows.Scan(&row.id, &row.eventID, &project, &partition, &row.epoch, &row.seq, &row.typ, &row.category,
+		if err := rows.Scan(&row.id, &row.eventID, &partition, &row.epoch, &row.seq, &row.typ, &row.category,
 			&row.severity, &row.canonical, &row.prevHash, &row.hash); err != nil {
 			t.Fatal(err)
 		}
+		project := numberOfTestGUID(partition)
 		row.partition = project
-		if partition != strconv.FormatInt(project, 10) {
+		if partition != objectids.ProjectIDFromTestNumber(uint64(project)).String() {
 			t.Errorf("seed %d: row %s is in chain partition %s but owned by project %d", f.seed, row.eventID, partition, project)
 		}
 		if project != want[row.eventID] {
@@ -351,7 +352,7 @@ SELECT id, event_id::text, project_id, partition, epoch, partition_seq, signal_t
 	}
 
 	refs, err := f.pool.Query(ctx, `
-SELECT replace(r.reference::text, '-', ''), coalesce(s.project_id, w.project_id)
+SELECT replace(r.reference::text, '-', ''), coalesce(s.partition, w.partition)
   FROM elitea_runtime.security_signal_references AS r
   LEFT JOIN elitea_runtime.security_signal_windows AS w ON w.id = r.window_id
   LEFT JOIN elitea_runtime.security_signals AS s
@@ -363,13 +364,13 @@ SELECT replace(r.reference::text, '-', ''), coalesce(s.project_id, w.project_id)
 	for refs.Next() {
 		var (
 			ref       string
-			partition *int64
+			partition *string
 		)
 		if err := refs.Scan(&ref, &partition); err != nil {
 			t.Fatal(err)
 		}
 		if partition != nil {
-			f.references[ref] = *partition
+			f.references[ref] = numberOfTestGUID(*partition)
 		}
 	}
 	if err := refs.Err(); err != nil {
@@ -391,7 +392,7 @@ func (f *tsFixture) rowsIn(partition *int64) []tsRow {
 // tsPrincipal is one caller of the read routes.
 type tsPrincipal struct {
 	name   string
-	userID int64
+	userID objectids.UserID
 	// central holds security.signals.view (and .review, for the responses
 	// list) in the administration mode: every partition.
 	central bool
@@ -409,10 +410,10 @@ func (p tsPrincipal) sees(partition int64) bool {
 // tsPrincipals: a platform viewer, a viewer of each project, and a caller
 // with neither permission.
 var tsPrincipals = []tsPrincipal{
-	{name: "platform_viewer", userID: 501, central: true},
-	{name: "viewer_a", userID: 502, project: tsProjectA},
-	{name: "viewer_b", userID: 503, project: tsProjectB},
-	{name: "no_grant", userID: 504},
+	{name: "platform_viewer", userID: objectids.UserIDFromTestNumber(501), central: true},
+	{name: "viewer_a", userID: objectids.UserIDFromTestNumber(502), project: tsProjectA},
+	{name: "viewer_b", userID: objectids.UserIDFromTestNumber(503), project: tsProjectB},
+	{name: "no_grant", userID: objectids.UserIDFromTestNumber(504)},
 }
 
 // tsAuth is the router's credential check and permission resolver: a
@@ -422,7 +423,7 @@ type tsAuth struct{}
 func (tsAuth) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	for _, p := range tsPrincipals {
 		if token == p.token() {
-			id := strconv.FormatInt(p.userID, 10)
+			id := p.userID.String()
 			return auth.User{ID: id, UserID: id, Email: p.name + "@viewer.tenant-scope.example", AuthType: "token"}, nil
 		}
 	}
@@ -435,14 +436,14 @@ func (tsAuth) ValidatePrincipal(_ context.Context, user auth.User) (auth.User, e
 
 func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 	for _, p := range tsPrincipals {
-		if strconv.FormatInt(p.userID, 10) != user.ID {
+		if p.userID.String() != user.ID {
 			continue
 		}
 		res := auth.PermissionResolution{UserID: p.userID, Permissions: []string{}}
 		switch {
 		case mode == auth.PermissionModeAdministration && p.central:
 			res.Permissions = []string{v2security.PermissionView, v2security.PermissionReview}
-		case mode == auth.PermissionModeDefault && p.project != 0 && projectID == strconv.FormatInt(p.project, 10):
+		case mode == auth.PermissionModeDefault && p.project != 0 && projectID == tsID(p.project).String():
 			res.Permissions = []string{v2security.PermissionProjectView}
 		}
 		return res, nil
@@ -455,8 +456,8 @@ func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projec
 // security.signals.project.view in some project.
 func (a tsAuth) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
 	for _, p := range tsPrincipals {
-		if strconv.FormatInt(p.userID, 10) == user.ID && p.project != 0 {
-			return a.ResolvePermissions(ctx, user, mode, strconv.FormatInt(p.project, 10))
+		if p.userID.String() == user.ID && p.project != 0 {
+			return a.ResolvePermissions(ctx, user, mode, tsID(p.project).String())
 		}
 	}
 	return a.ResolvePermissions(ctx, user, mode, "")
@@ -495,7 +496,7 @@ func (c tsCall) scope() *int64 {
 		return &p
 	}
 	if raw := c.query.Get("project_id"); raw != "" {
-		if p, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		if p, ok := tsProjectNumber(raw); ok {
 			return &p
 		}
 	}
@@ -699,7 +700,7 @@ func (r *tsStreamRecorder) bytes() []byte {
 	return bytes.Clone(r.buf.Bytes())
 }
 
-func adminRoute(path string) string { return "/api/v2/admin" + path }
+func adminRoute(path string) string { return "/api/v2/console" + path }
 func coreRoute(path string) string  { return "/api/v2/elitea_core" + path }
 
 // tenantScopeSurfaces is the registry of the read surfaces. Every GET route
@@ -713,6 +714,8 @@ var tenantScopeSurfaces = []tsSurface{
 	// web's Settings > Security) reads the project surface's routes.
 	{route: adminRoute(v2security.AdminListPath), central: true, queries: tsListQueries, expect: tsExpectList},
 	{route: adminRoute(v2security.AdminDetailPath), central: true, expect: tsExpectDetail},
+	// The same detail read at the neutral address native apps use.
+	{route: "/api/v2" + v2security.ClientDetailPath, central: true, expect: tsExpectDetail},
 	{route: adminRoute(v2security.AdminAggregatePath), central: true, queries: tsAggregateQueries, expect: tsExpectAggregate},
 	{route: adminRoute(v2security.AdminReferencePath), central: true, expect: tsExpectReference},
 	{route: coreRoute(v2security.ProjectListPath), queries: tsListQueries, expect: tsExpectList},
@@ -742,7 +745,7 @@ var tenantScopeSurfaces = []tsSurface{
 func tsListQueries(*tsFixture) []url.Values {
 	out := []url.Values{{"limit": {"200"}}}
 	for _, p := range tsPartitions {
-		out = append(out, url.Values{"limit": {"200"}, "project_id": {strconv.FormatInt(p, 10)}})
+		out = append(out, url.Values{"limit": {"200"}, "project_id": {tsID(p).String()}})
 	}
 	return out
 }
@@ -761,7 +764,7 @@ func tsAggregateQueries(f *tsFixture) []url.Values {
 		for k, v := range window {
 			q[k] = v
 		}
-		q.Set("project_id", strconv.FormatInt(p, 10))
+		q.Set("project_id", tsID(p).String())
 		out = append(out, q)
 	}
 	return out
@@ -834,7 +837,17 @@ func tsExpectReference(f *tsFixture, c tsCall) []string {
 	scope := c.scope()
 	if known && (scope == nil || partition == *scope) {
 		if c.status != http.StatusOK {
-			return []string{fmt.Sprintf("%s: %d, want 200", c, c.status)}
+			// Name what the ledger holds for the reference, so a miss shows
+			// which side of the join lost it.
+			var held string
+			_ = f.pool.QueryRow(context.Background(), `
+SELECT format('signal %s window %s row project %s window project %s partition %s', r.signal_id, r.window_id,
+              `+securitysignal.RowProjectSQL("t")+`, w.project_id, t.partition)
+  FROM elitea_runtime.security_signal_references AS r
+  LEFT JOIN elitea_runtime.security_signal_windows AS w ON w.id = r.window_id
+  LEFT JOIN elitea_runtime.security_signals AS t ON t.id = coalesce(r.signal_id, w.summary_signal_id)
+ WHERE replace(r.reference::text, '-', '') = $1`, c.params["reference"]).Scan(&held)
+			return []string{fmt.Sprintf("%s: %d, want 200 (%s)", c, c.status, held)}
 		}
 		return nil
 	}
@@ -868,16 +881,21 @@ func tsExpectAggregate(f *tsFixture, c tsCall) []string {
 		var want int64
 		if err := f.pool.QueryRow(context.Background(), `
 SELECT count(*) FROM elitea_runtime.security_signals
- WHERE project_id = $1 AND signal_type <> 'chain.epoch_link' AND occurred_at >= $2 AND occurred_at < $3`,
-			*scope, agg.Since, agg.Until).Scan(&want); err != nil {
+ WHERE partition = $1 AND signal_type <> 'chain.epoch_link' AND occurred_at >= $2 AND occurred_at < $3`,
+			part(strconv.FormatInt(*scope, 10)), agg.Since, agg.Until).Scan(&want); err != nil {
 			return []string{fmt.Sprintf("%s: count the ledger: %v", c, err)}
 		}
 		if total != want {
 			out = append(out, fmt.Sprintf("%s: counts %d signals, the partition holds %d", c, total, want))
 		}
 		for _, p := range agg.TopProjects {
-			if p.ProjectID.Int64() != *scope {
-				out = append(out, fmt.Sprintf("%s: top projects name partition %d", c, p.ProjectID))
+			// A null project_id is the platform partition, number 0.
+			partition := int64(0)
+			if p.ProjectID != nil {
+				partition = numberOfTestProject(*p.ProjectID)
+			}
+			if partition != *scope {
+				out = append(out, fmt.Sprintf("%s: top projects name partition %d", c, partition))
 			}
 		}
 		return out
@@ -905,7 +923,7 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 	values := func(name string) ([]string, error) {
 		switch name {
 		case "projectID":
-			return []string{strconv.FormatInt(tsProjectA, 10), strconv.FormatInt(tsProjectB, 10)}, nil
+			return []string{tsID(tsProjectA).String(), tsID(tsProjectB).String()}, nil
 		case "signal_id":
 			out := []string{uuid.NewString()}
 			for _, r := range f.rows {
@@ -955,7 +973,7 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 				}
 				n := tsRequest{path: strings.Replace(r.path, m[0], url.PathEscape(v), 1), params: params, pathProject: r.pathProject}
 				if m[1] == "projectID" {
-					n.pathProject, _ = strconv.ParseInt(v, 10, 64)
+					n.pathProject, _ = tsProjectNumber(v)
 				}
 				next = append(next, n)
 			}
@@ -992,7 +1010,7 @@ func (f *tsFixture) forbidden(p tsPrincipal) []tsToken {
 	var out []tsToken
 	for _, person := range f.people {
 		out = append(out,
-			tsToken{strconv.FormatInt(person.userID, 10), "a user id"},
+			tsToken{person.userID.String(), "a user id"},
 			tsToken{strings.ToLower(person.email), "an e-mail address"})
 	}
 	for _, in := range f.inputs {
@@ -1202,7 +1220,7 @@ func (s scopeBlindStore) Aggregate(ctx context.Context, q v2security.AggregateQu
 	return s.PostgresStore.Aggregate(ctx, q)
 }
 
-func (s scopeBlindStore) ResolveReference(ctx context.Context, reference string, _ *int64) (v2security.ResolvedReference, error) {
+func (s scopeBlindStore) ResolveReference(ctx context.Context, reference string, _ *objectids.ProjectID) (v2security.ResolvedReference, error) {
 	return s.PostgresStore.ResolveReference(ctx, reference, nil)
 }
 
@@ -1274,4 +1292,15 @@ func TestTenantScopeStreamProbeSplitsEvents(t *testing.T) {
 	if len(refused) != 1 || refused[0].status != http.StatusForbidden {
 		t.Fatalf("a refused stream: %+v, want one 403 call", refused)
 	}
+}
+
+// tsProjectNumber is the number of a fixture project named by its GUID text;
+// a GUID the fixture never issued has none.
+func tsProjectNumber(raw string) (int64, bool) {
+	const prefix = "00000000-0000-0000-0000-"
+	if len(raw) != len(prefix)+12 || raw[:len(prefix)] != prefix {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(raw[len(prefix):], 10, 64)
+	return n, err == nil
 }

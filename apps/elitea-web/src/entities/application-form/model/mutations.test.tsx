@@ -125,7 +125,7 @@ describe('useCreateApplicationDraft', () => {
   // the database at all. `model_project_id` is checked on the RAW body text
   // because the worker's `positive_u32` hard-fails on a string and a
   // pretty-printed object hides the difference.
-  it('sends llm_settings when the draft carries one, with model_project_id as a number', async () => {
+  it('sends llm_settings when the draft carries one, with model_project_id as GUID text', async () => {
     let capturedText = '';
     server.use(
       getCreateApplicationMockHandler(async (info) => {
@@ -153,7 +153,7 @@ describe('useCreateApplicationDraft', () => {
           ...draftResult.current.versionDetails,
           llmSettings: {
             model_name: 'qwen3.5',
-            model_project_id: 17,
+            model_project_id: '00000017-0000-4000-8001-000000000000',
             max_tokens: -1,
             temperature: 0.6,
           },
@@ -166,12 +166,12 @@ describe('useCreateApplicationDraft', () => {
     };
     expect(body.versions[0]?.llm_settings).toEqual({
       model_name: 'qwen3.5',
-      model_project_id: 17,
+      model_project_id: '00000017-0000-4000-8001-000000000000',
       max_tokens: -1,
       temperature: 0.6,
     });
-    expect(capturedText).toContain('"model_project_id":17');
-    expect(capturedText).not.toContain('"model_project_id":"17"');
+    expect(capturedText).toContain('"model_project_id":"00000017-0000-4000-8001-000000000000"');
+    expect(capturedText).not.toContain('"model_project_id":17');
   });
 
   // Absent, not `undefined`. `UpdateVersion`'s repository only adds
@@ -327,13 +327,13 @@ describe('useSaveApplicationVersion', () => {
   it('saves a version and returns the server response', async () => {
     server.use(
       getUpdateApplicationVersionMockHandler({
-        id: '7',
-        application_id: '1',
+        id: '00000007-0000-4000-8001-000000000000',
+        application_id: '00000001-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
       }),
     );
-    const { result } = renderHook(() => useSaveApplicationVersion('p1', 1, 7), {
+    const { result } = renderHook(() => useSaveApplicationVersion('p1', '00000001-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), {
       wrapper: createWrapper(),
     });
 
@@ -353,7 +353,7 @@ describe('useSaveApplicationVersion', () => {
       });
     });
 
-    expect(response).toEqual(expect.objectContaining({ id: '7', application_id: '1', name: 'base' }));
+    expect(response).toEqual(expect.objectContaining({ id: '00000007-0000-4000-8001-000000000000', application_id: '00000001-0000-4000-8001-000000000000', name: 'base' }));
     expect(result.current.isSaving).toBe(false);
     expect(result.current.error).toBeUndefined();
   });
@@ -363,10 +363,10 @@ describe('useSaveApplicationVersion', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(async (info) => {
         bodies.push((await info.request.json()) as Record<string, unknown>);
-        return { id: '7', application_id: '1', name: 'base', status: 'draft' };
+        return { id: '00000007-0000-4000-8001-000000000000', application_id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useSaveApplicationVersion('p1', 1, 7), {
+    const { result } = renderHook(() => useSaveApplicationVersion('p1', '00000001-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), {
       wrapper: createWrapper(),
     });
     const baseDraft = {
@@ -397,10 +397,10 @@ describe('useSaveApplicationVersion', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(async (info) => {
         capturedBody = (await info.request.json()) as Record<string, unknown>;
-        return { id: '7', application_id: '1', name: 'base', status: 'draft' };
+        return { id: '00000007-0000-4000-8001-000000000000', application_id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useSaveApplicationVersion('p1', 1, 7), {
+    const { result } = renderHook(() => useSaveApplicationVersion('p1', '00000001-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), {
       wrapper: createWrapper(),
     });
 
@@ -438,10 +438,10 @@ describe('useSaveApplicationVersion', () => {
     server.use(
       getUpdateApplicationVersionMockHandler(async (info) => {
         capturedBody = (await info.request.json()) as Record<string, unknown>;
-        return { id: '7', application_id: '1', name: 'base', status: 'draft' };
+        return { id: '00000007-0000-4000-8001-000000000000', application_id: '00000001-0000-4000-8001-000000000000', name: 'base', status: 'draft' };
       }),
     );
-    const { result } = renderHook(() => useSaveApplicationVersion('p1', 1, 7), {
+    const { result } = renderHook(() => useSaveApplicationVersion('p1', '00000001-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), {
       wrapper: createWrapper(),
     });
 

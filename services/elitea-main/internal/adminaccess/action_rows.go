@@ -1,16 +1,20 @@
 package adminaccess
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+)
 
 // The route prefixes of the administration surface.
 const (
-	adminPrefix = "/api/v2/admin"
+	adminPrefix = consoleaddr.APIPrefix
 	corePrefix  = "/api/v2/elitea_core"
 )
 
 // ConfigurationValuesPattern is the Configuration value route. Its PUT has one
 // action per section, selected by the {plugin} segment.
-const ConfigurationValuesPattern = adminPrefix + "/plugin_config_values/administration/{plugin}"
+const ConfigurationValuesPattern = adminPrefix + "/plugin_config_values/console/{plugin}"
 
 // AuthUsersActionPattern is the user action route. Its POST has one action per
 // `action` of the body (AuthUsersAction in internal/api/v2/admin/users.go).
@@ -50,12 +54,12 @@ const (
 
 // IdentityProviderSavePattern is the identity provider save, whose handler
 // classifies the save and applies the token rule itself (TokenRuleInHandler).
-const IdentityProviderSavePattern = adminPrefix + "/identity_providers/administration/{key}"
+const IdentityProviderSavePattern = adminPrefix + "/identity_providers/console/{key}"
 
 // NativeClientSavePattern is the save of a registered native client, whose
 // handler classifies the save (NativeClientSaveAction) and applies the reason,
 // token and elevation rules itself.
-const NativeClientSavePattern = adminPrefix + "/native_clients/administration/{clientID}"
+const NativeClientSavePattern = adminPrefix + "/native_clients/console/{clientID}"
 
 // The page of a plan an agent made (internal/api/v2/adminplans).
 const (
@@ -63,7 +67,11 @@ const (
 	PlanConfirmPattern = PlanPattern + "/confirm"
 	PlanApplyPattern   = PlanPattern + "/apply"
 	PlanDiscardPattern = PlanPattern + "/discard"
-	PlanSlotPattern    = PlanPattern + "/slots/{step}"
+	// The approval of a critical plan from a client (ADR-0064 section 5, issue 3836):
+	// the request, which sends the person to sign in again, and the completion.
+	PlanApprovalPattern         = PlanPattern + "/approval"
+	PlanApprovalCompletePattern = PlanApprovalPattern + "/complete"
+	PlanSlotPattern             = PlanPattern + "/slots/{step}"
 )
 
 // The routes whose handler classifies the write and applies the token rule
@@ -113,7 +121,7 @@ func section(id, permission string) Action {
 	return put(ConfigurationValuesPattern, permission).selected(Selector{In: SelectPath, Field: "plugin", Value: id})
 }
 
-// userAction is one `action` of POST /admin/auth_users/{mode}.
+// userAction is one `action` of POST /console/auth_users/{mode}.
 func userAction(action string) Action {
 	return post(AuthUsersActionPattern, AdminAuthUsers).selected(Selector{In: SelectBody, Field: "action", Value: action})
 }
@@ -216,6 +224,13 @@ func actionRows() []Action {
 		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
 		post(PlanApplyPattern, "").ownRecord().critical(deny),
 		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
+		// The approval of a critical plan that a client made (issue 3836). Asking is
+		// a decision about a critical change, so it needs a reason as the
+		// confirmation does; the person signs in again before the completion
+		// records anything. Neither is done under an elevation, and no token
+		// reaches either.
+		post(PlanApprovalPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
+		post(PlanApprovalCompletePattern, "").ownRecord().elevation(deny).tokenNever(),
 		// The credential slot of a step of such a plan (issue 3824): the value waits
 		// and changes nothing, and the gates of the step itself decide who enters
 		// it. Not under an elevation, as the confirmation.
@@ -232,14 +247,14 @@ func actionRows() []Action {
 			outcome(ClassifyUserSuspend, OutcomeSuspend).dangerous().elevation(flag),
 		put(admin("/user_suspend/{mode}/{userID}"), AdminAuthUsers).
 			outcome(ClassifyUserSuspend, OutcomeUnsuspend).elevation(flag),
-		del(admin("/native_devices/administration/{deviceID}"), AdminAuthUsers).elevation(flag),
-		post(admin("/user_invite/administration"), ModesUsers).elevation(flag),
+		del(admin("/native_devices/console/{deviceID}"), AdminAuthUsers).elevation(flag),
+		post(admin("/user_invite/console"), ModesUsers).elevation(flag),
 		// The second assignment route: writes auth_core__user_role like
 		// set_admin_role.
-		post(admin("/modes/administration"), ModesUsers).critical(flag).consoleOnly(),
-		del(admin("/modes/administration"), ModesUsers).critical(flag).consoleOnly(),
+		post(admin("/modes/console"), ModesUsers).critical(flag).consoleOnly(),
+		del(admin("/modes/console"), ModesUsers).critical(flag).consoleOnly(),
 		// Bulk membership invites across projects.
-		post(admin("/invites_bulk/administration"), InvitesBulkProjects).dangerous().elevation(flag),
+		post(admin("/invites_bulk/console"), InvitesBulkProjects).dangerous().elevation(flag),
 
 		// People and access: the role matrix and the roles.
 		put(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny).consoleOnly(),
@@ -251,7 +266,7 @@ func actionRows() []Action {
 		post(admin("/access/legacy_permissions/{role}/replace"), ConfigurationRolesPermissionsEdit).critical(deny).
 			consoleOnly(),
 		// The matrix of every personal or team project at once.
-		put(admin("/user_project_permissions/administration"), ConfigurationRolesUserProjectPermsEdit).critical(deny).
+		put(admin("/user_project_permissions/console"), ConfigurationRolesUserProjectPermsEdit).critical(deny).
 			consoleOnly(),
 		post(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesCreate).elevation(deny).consoleOnly(),
 		put(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesEdit).consoleOnly(),
@@ -266,13 +281,13 @@ func actionRows() []Action {
 		// ADMINISTRATION role is a trust action, refused in the handler without
 		// identity.sso.trust.manage by a standing role, and refused to every
 		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
-		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
-		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
-		post(admin("/scim_clients/administration/{id}/revoke"), IdentitySSOSettingsManage).dangerous(),
-		del(admin("/scim_clients/administration/{id}"), IdentitySSOTrustManage).dangerous().consoleOnly(),
-		post(admin("/scim_group_bindings/administration"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
-		put(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
-		del(admin("/scim_group_bindings/administration/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
+		post(admin("/scim_clients/console"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
+		post(admin("/scim_clients/console/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
+		post(admin("/scim_clients/console/{id}/revoke"), IdentitySSOSettingsManage).dangerous(),
+		del(admin("/scim_clients/console/{id}"), IdentitySSOTrustManage).dangerous().consoleOnly(),
+		post(admin("/scim_group_bindings/console"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
+		put(admin("/scim_group_bindings/console/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
+		del(admin("/scim_group_bindings/console/{id}"), IdentitySSOSettingsManage).critical(deny).consoleOnly(),
 
 		// Security: identity providers. The PUT is split by the fields it
 		// changes (R0.4c): a trust change and turning a provider off need
@@ -286,14 +301,14 @@ func actionRows() []Action {
 		// admin.auth.users.super_admin, which only super_admin holds.
 		put(IdentityProviderSavePattern, IdentitySSOTrustManage).
 			outcome(ClassifyIdentityProvider, OutcomeTrust).critical(sealed).consoleOnly(),
-		put(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).
+		put(admin("/identity_providers/console/{key}"), IdentitySSOTrustManage).
 			outcome(ClassifyIdentityProvider, OutcomeDisable).critical(flag).consoleOnly(),
-		put(admin("/identity_providers/administration/{key}"), IdentitySSOSettingsManage).
+		put(admin("/identity_providers/console/{key}"), IdentitySSOSettingsManage).
 			outcome(ClassifyIdentityProvider, OutcomeSettings).elevation(flag),
-		del(admin("/identity_providers/administration/{key}"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
+		del(admin("/identity_providers/console/{key}"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
 		// Moves linked accounts onto the provider's issuer: the identity
 		// mapping.
-		post(admin("/identity_providers/administration/{key}/rebind"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
+		post(admin("/identity_providers/console/{key}/rebind"), IdentitySSOTrustManage).critical(sealed).consoleOnly(),
 
 		// Security: retention and legal holds.
 		post(admin("/legal_holds"), LegalHoldManage),
@@ -305,12 +320,12 @@ func actionRows() []Action {
 		// mode is not on the surface.
 		del("/api/v2/projects/project/{mode}/{projectID}", ProjectsProjectDelete).critical(allow),
 		put(admin("/project_suspend/{mode}/{projectID}"), ProjectsProjectsEdit),
-		put(admin("/project_cloud_executor/administration/{projectID}"), ProjectsProjectsEdit).elevation(flag),
+		put(admin("/project_cloud_executor/console/{projectID}"), ProjectsProjectsEdit).elevation(flag),
 		// The central member routes (ADR-0059 R0.6a): the gate accepts
 		// projects.members.manage beside each legacy name.
-		post(admin("/users/administration/{projectID}"), ProjectsMembersManage).elevation(flag),
-		put(admin("/users/administration/{projectID}"), ProjectsMembersManage).elevation(flag),
-		del(admin("/users/administration/{projectID}"), ProjectsMembersManage).elevation(flag),
+		post(admin("/users/console/{projectID}"), ProjectsMembersManage).elevation(flag),
+		put(admin("/users/console/{projectID}"), ProjectsMembersManage).elevation(flag),
+		del(admin("/users/console/{projectID}"), ProjectsMembersManage).elevation(flag),
 		post(admin("/users/{mode}/{projectID}"), ConfigurationUsersUsersCreate).elevation(flag),
 		put(admin("/users/{mode}/{projectID}"), ConfigurationUsersUsersEdit).elevation(flag),
 		// The `{mode}` pattern with mode `administration` reaches the static
@@ -325,13 +340,13 @@ func actionRows() []Action {
 		put("/api/v2/configurations/configuration/{mode}/{projectID}/{configID}", ProjectsSettingsManage).elevation(flag),
 		del("/api/v2/configurations/configuration/{projectID}/{configID}", ProjectsSettingsManage).elevation(flag),
 		del("/api/v2/configurations/configuration/{mode}/{projectID}/{configID}", ProjectsSettingsManage).elevation(flag),
-		put(admin("/moderation_status/administration"), AdminModerationEdit),
+		put(admin("/moderation_status/console"), AdminModerationEdit),
 
 		// Models and spend: budgets.
-		put(core("/project_budget/administration/{projectID}/budget"), ModelsAdminProjectBudgetsEdit),
-		del(core("/project_budget/administration/{projectID}/budget"), ModelsAdminProjectBudgetsEdit),
-		put(core("/user_budget/administration/{projectID}/user_budget/{userID}"), ModelsAdminProjectBudgetsEdit),
-		del(core("/user_budget/administration/{projectID}/user_budget/{userID}"), ModelsAdminProjectBudgetsEdit),
+		put(core("/project_budget/console/{projectID}/budget"), ModelsAdminProjectBudgetsEdit),
+		del(core("/project_budget/console/{projectID}/budget"), ModelsAdminProjectBudgetsEdit),
+		put(core("/user_budget/console/{projectID}/user_budget/{userID}"), ModelsAdminProjectBudgetsEdit),
+		del(core("/user_budget/console/{projectID}/user_budget/{userID}"), ModelsAdminProjectBudgetsEdit),
 
 		// Models and spend: the gateway (ADR-0059 R0.3). Each route's gate
 		// accepts the narrow name below or configuration.governance.
@@ -401,12 +416,12 @@ func actionRows() []Action {
 		// every action of security.signals.reidentify is `deny` under an
 		// elevation (decision 8 rule 7). The handler requires a reason code
 		// in the body and audits each attempt.
-		post(admin("/security_signals/administration/reidentify"), SecuritySignalsReidentify).elevation(deny),
+		post(admin("/security_signals/console/reidentify"), SecuritySignalsReidentify).elevation(deny),
 		// The central evidence reference read (ADR-0058 E7.1b, issue 2682):
 		// a POST that changes nothing but reads stored step content, bound
 		// to a signal the caller may view, with a reason code; the handler
 		// audits every read and raises access.evidence_read.
-		post(admin("/evidence_references/administration/resolve"), RunsEvidenceRead),
+		post(admin("/evidence_references/console/resolve"), RunsEvidenceRead),
 		post(admin("/connector_inventory/requests"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/approve"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/reject"), ConnectorApprove),
@@ -414,12 +429,12 @@ func actionRows() []Action {
 		post(admin("/permission_trimming/remove"), CredentialsInventoryManage),
 		// The scan writes the delegation grants a migration missed (R0.15).
 		post(admin("/delegation_review/scan"), AgentsGovernanceManage),
-		post(admin("/toolkit_types/administration/bulk"), ToolkitCatalogueTypeManage),
-		put(admin("/toolkit_types/administration/{type}"), ToolkitCatalogueTypeManage),
-		put(admin("/toolkit_types/administration/{type}/projects/{projectID}"), ToolkitCatalogueTypeManage),
-		del(admin("/toolkit_types/administration/{type}/projects/{projectID}"), ToolkitCatalogueTypeManage),
-		put(admin("/mcp_prebuilt_servers/administration/{key}"), MCPCatalogueManage),
-		del(admin("/mcp_prebuilt_servers/administration/{key}"), MCPCatalogueManage),
+		post(admin("/toolkit_types/console/bulk"), ToolkitCatalogueTypeManage),
+		put(admin("/toolkit_types/console/{type}"), ToolkitCatalogueTypeManage),
+		put(admin("/toolkit_types/console/{type}/projects/{projectID}"), ToolkitCatalogueTypeManage),
+		del(admin("/toolkit_types/console/{type}/projects/{projectID}"), ToolkitCatalogueTypeManage),
+		put(admin("/mcp_prebuilt_servers/console/{key}"), MCPCatalogueManage),
+		del(admin("/mcp_prebuilt_servers/console/{key}"), MCPCatalogueManage),
 
 		// Agents and governance: agent identities (mounted with the
 		// governance flag on).
@@ -445,8 +460,6 @@ func actionRows() []Action {
 		post(admin("/mandates/{id}:suspend"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		put(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		del(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		post(admin("/credential_references"), AgentIdentityBindingsManage),
@@ -464,21 +477,21 @@ func actionRows() []Action {
 		post(admin("/external_agent_identities/{id}:retire"), AgentIdentityExternalManage),
 
 		// Platform.
-		put(admin("/branding/administration"), ConfigurationBranding),
-		del(admin("/branding/administration"), ConfigurationBranding).dangerous(),
+		put(admin("/branding/console"), ConfigurationBranding),
+		del(admin("/branding/console"), ConfigurationBranding).dangerous(),
 		post(admin("/branding/assets/{kind}"), ConfigurationBranding),
-		post(admin("/branding/package/administration"), ConfigurationBranding),
-		post(admin("/branding/package/administration/versions/{digest}/restore"), ConfigurationBranding),
-		post(admin("/branding/test_email/administration"), ConfigurationBranding),
-		put(admin("/email/administration"), PlatformEmailManage).elevation(deny),
-		post(admin("/email/test/administration"), PlatformEmailManage),
+		post(admin("/branding/package/console"), ConfigurationBranding),
+		post(admin("/branding/package/console/versions/{digest}/restore"), ConfigurationBranding),
+		post(admin("/branding/test_email/console"), ConfigurationBranding),
+		put(admin("/email/console"), PlatformEmailManage).elevation(deny),
+		post(admin("/email/test/console"), PlatformEmailManage),
 		// Answers 405: maintenance is authored in the Maintenance section.
 		put(admin("/maintenance/{mode}"), PlatformMaintenanceManage),
-		post(admin("/background_jobs/administration/pat_expiry_notices:run"), PlatformOperationsManage),
-		post(admin("/background_jobs/administration/security_signal_notifications:run"), PlatformOperationsManage),
-		post(admin("/background_jobs/administration/{kind}/{jobID}:cancel"), PlatformOperationsManage),
-		put(admin("/platform_routines/administration/{id}"), ConfigurationSchedulingSchedulesEdit),
-		del(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
+		post(admin("/background_jobs/console/pat_expiry_notices:run"), PlatformOperationsManage),
+		post(admin("/background_jobs/console/security_signal_notifications:run"), PlatformOperationsManage),
+		post(admin("/background_jobs/console/{kind}/{jobID}:cancel"), PlatformOperationsManage),
+		put(admin("/platform_routines/console/{id}"), ConfigurationSchedulingSchedulesEdit),
+		del(admin("/native_clients/console/{clientID}"), ConfigurationNativeClients),
 		// The chain re-anchor (ADR-0058 E4.15a): a detection-weakening
 		// change of security.signals.manage, so `deny` under an elevation
 		// (decision 8 rule 7).
@@ -506,10 +519,9 @@ func actionRows() []Action {
 		del(core("/register_descriptor/{projectID}"), ProviderHubDescriptorRegister),
 		post(core("/register_descriptor/{projectID}/activate"), ProviderHubDescriptorActivate),
 		post(core("/register_descriptor/{projectID}/deactivate"), ProviderHubDescriptorActivate),
-		post("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretCreate),
-		put("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
-		del("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretDelete),
-		post("/api/v2/secrets/hide/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
+		post("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretCreate),
+		put("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretEdit),
+		del("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretDelete),
 	}
 
 	// A save of a native client. Registering, enabling or changing an agent

@@ -153,9 +153,9 @@ describe('TestToolSettings', () => {
     });
 
     it('says tool discovery is turned off, with no retry, for a saved toolkit on a deployment that disabled it', async () => {
-      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));
 
-      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+      renderTestToolSettings({ toolkitId: '00000019-0000-4000-8001-000000000000', values: DYNAMIC_VALUES });
 
       expect(await screen.findByTestId('tool-list-error')).toBeInTheDocument();
       expect(screen.getByText('Tool discovery is turned off on this deployment. Ask an administrator to enable it.')).toBeInTheDocument();
@@ -165,9 +165,9 @@ describe('TestToolSettings', () => {
 
     // Issue 3954: a refusal with a reason says what to fix, and keeps the retry.
     it('shows why the tool list could not be read from the toolkit’s server', async () => {
-      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: 'server words' }, { status: 503 })));
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', () => HttpResponse.json({ ok: false, reason: 'discovery_failed', error: 'server words' }, { status: 503 })));
 
-      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+      renderTestToolSettings({ toolkitId: '00000019-0000-4000-8001-000000000000', values: DYNAMIC_VALUES });
 
       expect(await screen.findByText(/^The tools could not be listed: the toolkit's server/)).toBeInTheDocument();
       expect(screen.queryByText('The tool list did not load. Try again.')).not.toBeInTheDocument();
@@ -176,9 +176,9 @@ describe('TestToolSettings', () => {
 
     // A missing URL is not fixed by reading again: no retry.
     it('offers no retry for an MCP that has no URL', async () => {
-      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ ok: false, reason: 'mcp_url_missing', error: 'x' }, { status: 422 })));
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', () => HttpResponse.json({ ok: false, reason: 'mcp_url_missing', error: 'x' }, { status: 422 })));
 
-      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+      renderTestToolSettings({ toolkitId: '00000019-0000-4000-8001-000000000000', values: DYNAMIC_VALUES });
 
       expect(await screen.findByText('This MCP has no server URL. Add the URL in the configuration and save.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -186,9 +186,9 @@ describe('TestToolSettings', () => {
 
     it('keeps the generic message and the retry when the toolkit schema read fails too', async () => {
       server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ error: 'schemas unavailable' }, { status: 500 })));
-      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));
+      server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', () => HttpResponse.json({ error: 'toolkit discovery unavailable' }, { status: 503 })));
 
-      renderTestToolSettings({ toolkitId: '19', values: DYNAMIC_VALUES });
+      renderTestToolSettings({ toolkitId: '00000019-0000-4000-8001-000000000000', values: DYNAMIC_VALUES });
 
       expect(await screen.findByText('The tool list did not load. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
@@ -342,14 +342,14 @@ describe('TestToolSettings', () => {
 it('authorizes discovery with a server reference and replaces the challenge with tools', async () => {
   const user = userEvent.setup();
   const references: (string | null)[] = [];
-  server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', ({ request }) => {
+  server.use(http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', ({ request }) => {
     const reference = request.headers.get('X-MCP-Authorization-Reference');
     references.push(reference);
     return HttpResponse.json(reference ? { tools: [{ name: 'echo_marker' }], args_schemas: { echo_marker: { type: 'object' } } } : {
-      tools: [], args_schemas: {}, authorization_required: { toolkit_id: '19', toolkit_type: 'mcp', toolkit_name: 'Saved MCP', server_url: 'https://example.invalid/mcp', resource_metadata: {} },
+      tools: [], args_schemas: {}, authorization_required: { toolkit_id: '00000019-0000-4000-8001-000000000000', toolkit_type: 'mcp', toolkit_name: 'Saved MCP', server_url: 'https://example.invalid/mcp', resource_metadata: {} },
     });
   }));
-  renderTestToolSettings({ toolkitId: '19', values: { type: 'mcp', settings: {} }, renderAuthorization: ({ onAuthorized }) => <button onClick={() => { void onAuthorized('A'.repeat(43)); }}>Authorize discovery</button> });
+  renderTestToolSettings({ toolkitId: '00000019-0000-4000-8001-000000000000', values: { type: 'mcp', settings: {} }, renderAuthorization: ({ onAuthorized }) => <button onClick={() => { void onAuthorized('A'.repeat(43)); }}>Authorize discovery</button> });
   await user.click(await screen.findByRole('button', { name: 'Authorize discovery' }));
   await user.click(await screen.findByLabelText('Tool'));
   expect(await screen.findByRole('option', { name: 'Echo marker' })).toBeInTheDocument();

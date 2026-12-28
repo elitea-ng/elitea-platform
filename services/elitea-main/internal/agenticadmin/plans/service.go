@@ -15,10 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // Config wires a Service.
@@ -77,7 +79,7 @@ func NewService(cfg Config) (*Service, error) {
 		cfg.Settings = agenticadmin.Settings
 	}
 	if cfg.ConsoleURL == nil {
-		cfg.ConsoleURL = func(id string) string { return "/admin/app/plans/" + id }
+		cfg.ConsoleURL = func(id string) string { return consoleaddr.UIPath("/plans/" + id) }
 	}
 	if cfg.SlotURL == nil {
 		cfg.SlotURL = func(id string, step int) string { return cfg.ConsoleURL(id) + "/slots/" + strconv.Itoa(step) }
@@ -108,6 +110,12 @@ func (s *Service) finish(plan Plan) Plan {
 	return plan
 }
 
+// clientKind is a credential of an external client or of the assistant, as
+// against the console's own (a browser session, a form, a sealed session).
+func clientKind(kind auth.CredentialKind) bool {
+	return kind == auth.CredentialKindMCP || kind == auth.CredentialKindRun
+}
+
 // Show answers a plan of the person, and expires it first when it ran out of
 // time or when who the person is, the grant or the state it rests on is no
 // longer as when the plan was made: the answer is then the expired plan. A plan
@@ -126,8 +134,24 @@ func (s *Service) Show(ctx context.Context, person steprunner.Person, id string)
 		}
 	}
 	if plan.State.Open() {
+		recorded := plan.Diff
 		if err := loadOpen(ctx, s.cfg.Pool, &plan); err != nil {
 			return Plan{}, err
+		}
+		// The open form of the diff holds names and addresses. The page of the
+		// person (a browser session or the answer of a form) reads it; a client
+		// reads it only when it may be shown personal data, by the decision of the
+		// read tools, and otherwise the recorded form.
+		if clientKind(person.Kind) &&
+			adminaccess.DecidePersonalData(person.Scopes, s.cfg.Settings(ctx).PersonalDataExternal) != adminaccess.PersonalDataShown {
+			plan.Diff = recorded
+		}
+		if plan.State == StateReady && plan.Level == LevelCritical && auth.CredentialKind(plan.CredentialKind) == auth.CredentialKindMCP {
+			state, err := s.approvalState(ctx, plan)
+			if err != nil {
+				return Plan{}, err
+			}
+			plan.Approval = state
 		}
 	}
 	return s.finish(plan), nil
@@ -247,6 +271,11 @@ func (s *Service) expire(ctx context.Context, plan Plan, code string) error {
 // cannot be discarded; a plan that is being applied cannot either. It works with
 // `writes_enabled` off too: it only deletes.
 func (s *Service) Discard(ctx context.Context, person steprunner.Person, id string) (Plan, error) {
+	// The run of the console assistant never ends a plan: its person does, on
+	// the plan page, in a browser session.
+	if person.Kind == auth.CredentialKindRun {
+		return Plan{}, ErrNotConfirmable
+	}
 	tx, err := s.cfg.Pool.Begin(ctx)
 	if err != nil {
 		return Plan{}, err

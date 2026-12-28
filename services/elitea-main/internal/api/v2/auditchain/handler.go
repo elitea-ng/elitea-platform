@@ -1,9 +1,9 @@
 // Package auditchain serves the administration of the audit export chains
 // (ADR-0058 section 6 "Export sinks", re-anchor; story E4.15a, issue 2571):
 //
-//	GET  /api/v2/admin/audit_export/chain_state
+//	GET  /api/v2/console/audit_export/chain_state
 //	    the open and re-anchored chain breaks, and unverifiable positions
-//	POST /api/v2/admin/audit_export/chain_reanchor
+//	POST /api/v2/console/audit_export/chain_reanchor
 //	    acknowledge the open break of one stream partition at a position
 //	    between the break and the chain head, with a stated reason
 //
@@ -27,12 +27,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to the /api/v2/admin group.
+// The route patterns, relative to the /api/v2/console group.
 const (
 	StatePath    = "/audit_export/chain_state"
 	ReanchorPath = "/audit_export/chain_reanchor"
@@ -136,7 +137,7 @@ func (h *Handler) Reanchor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := actorID(r)
-	if actor <= 0 {
+	if !actor.Valid() {
 		apierr.WriteStatus(w, http.StatusForbidden, "a re-anchor needs a signed-in user")
 		return
 	}
@@ -187,13 +188,13 @@ func writeReanchorError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func actorID(r *http.Request) int64 {
+func actorID(r *http.Request) objectids.UserID {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved {
 			return id
 		}
 	}
-	return 0
+	return objectids.UserID{}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

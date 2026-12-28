@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -83,13 +82,17 @@ func (r *PostgresResolver) ResolvePermissions(
 	case auth.PermissionModeDeveloper:
 		permissions, err = r.centralPermissions(ctx, userID, mode)
 	case auth.PermissionModeDefault:
-		var id int64
-		id, err = parsePositiveID(projectID)
-		if err == nil {
-			err = r.requireActiveProject(ctx, objectids.ProjectIDFromInt64(id))
+		var id objectids.ProjectID
+		var given bool
+		id, given, err = parseProjectGUID(projectID)
+		if err == nil && !given {
+			err = ErrPermissionDenied
 		}
 		if err == nil {
-			permissions, err = r.projectPermissions(ctx, userID, objectids.ProjectIDFromInt64(id))
+			err = r.requireActiveProject(ctx, id)
+		}
+		if err == nil {
+			permissions, err = r.projectPermissions(ctx, userID, id)
 		}
 	}
 	if err != nil {
@@ -187,7 +190,10 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 //     marked native_client;
 //   - sealed: no standing set at all; with elevated set, its elevation only
 //     (R2.7a);
-//   - run, system and the zero kind: empty.
+//   - run: empty, except the admin assistant's turn (the principal names its
+//     execution grant): the owner's STANDING set, read at this request and never
+//     joined with an elevation (ADR-0064 section 4);
+//   - system and the zero kind: empty.
 //
 // With elevated set, a browser session (session, form, sealed) with a
 // server-side row also gains the elevation union (ADR-0059 decision 5, "Bound to one
@@ -202,7 +208,7 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 func (r *PostgresResolver) administrationResolution(
 	ctx context.Context,
 	principal auth.User,
-	userID int64,
+	userID objectids.UserID,
 	elevated bool,
 ) (_ auth.PermissionResolution, failure error) {
 	credential := principal.Credential()
@@ -278,8 +284,15 @@ func (r *PostgresResolver) administrationResolution(
 		if access.Access != TokenAdminAccessScoped {
 			return resolution, nil
 		}
+	case auth.CredentialKindRun:
+		// A run token holds no administration set. The admin assistant's
+		// executor builds a run principal that names its execution grant: it
+		// holds the person's STANDING set, read now (never an elevation).
+		if credential.AssistantGrantID == "" {
+			return resolution, nil
+		}
 	default:
-		// run, system and the zero kind: no query, nothing held.
+		// system and the zero kind: no query, nothing held.
 		return resolution, nil
 	}
 	roles, owner, err := r.administrationRoles(ctx, userID)
@@ -288,6 +301,9 @@ func (r *PostgresResolver) administrationResolution(
 	}
 	resolution.Roles = roles
 	resolution.Permissions = AdministrationSet(credential.Kind, access, owner)
+	if credential.Kind == auth.CredentialKindRun {
+		resolution.Permissions = AdministrationSet(auth.CredentialKindSession, access, owner)
+	}
 	if !elevated || resolution.ElevationSessionRef <= 0 {
 		return resolution, nil
 	}
@@ -327,7 +343,7 @@ func (r *PostgresResolver) administrationResolution(
 func (r *PostgresResolver) withProvisionalRoles(
 	ctx context.Context,
 	resolution auth.PermissionResolution,
-	userID int64,
+	userID objectids.UserID,
 ) (auth.PermissionResolution, error) {
 	if !provisionalgrants.Enabled() {
 		return resolution, nil
@@ -388,7 +404,7 @@ WHERE grant_row.user_id = $1`,
 func (r *PostgresResolver) withElevation(
 	ctx context.Context,
 	resolution auth.PermissionResolution,
-	userID int64,
+	userID objectids.UserID,
 ) (auth.PermissionResolution, error) {
 	elevations, granted, err := r.elevationGrants(ctx, userID, resolution.ElevationSessionRef)
 	if err != nil {
@@ -447,7 +463,7 @@ func UnionElevation(standing, granted []string) (union, elevatedOnly []string) {
 // The elevations are the rows that matched, with their level and path,
 // sorted by id, nil for none; a level whose role is missing or empty still
 // names its elevation and grants nothing.
-func (r *PostgresResolver) elevationGrants(ctx context.Context, userID, sessionRef int64) ([]auth.ElevationGrant, []string, error) {
+func (r *PostgresResolver) elevationGrants(ctx context.Context, userID objectids.UserID, sessionRef int64) ([]auth.ElevationGrant, []string, error) {
 	rows, err := r.store.Query(ctx, `
 SELECT elevation.id::text, elevation.level, elevation.path, role_grant.permission
 FROM elitea_auth.admin_elevations AS elevation
@@ -500,7 +516,7 @@ func (r *PostgresResolver) clock() time.Time {
 // the administration mode, plus the role names the admin audit row records.
 // Both are sorted and de-duplicated, and never nil. A role with no grant is a
 // role the user holds and is named.
-func (r *PostgresResolver) administrationRoles(ctx context.Context, userID int64) ([]string, []string, error) {
+func (r *PostgresResolver) administrationRoles(ctx context.Context, userID objectids.UserID) ([]string, []string, error) {
 	rows, err := r.store.Query(ctx, `
 SELECT role.name, role_grant.permission
 FROM public.auth_core__user_role AS assignment
@@ -624,8 +640,8 @@ func AdministrationSet(kind auth.CredentialKind, access TokenAdminAccess, owner 
 // principal names, at this request. It is a separate read, made only for a
 // personal access token in the administration mode, so the developer and
 // default modes issue exactly the statements they issued before.
-func (r *PostgresResolver) tokenAdminAccess(ctx context.Context, tokenID string, userID int64) (TokenAdminAccess, error) {
-	id, err := parsePositiveID(tokenID)
+func (r *PostgresResolver) tokenAdminAccess(ctx context.Context, tokenID string, userID objectids.UserID) (TokenAdminAccess, error) {
+	id, err := parseGUID[objectids.TokenID](tokenID)
 	if err != nil {
 		return TokenAdminAccess{}, err
 	}
@@ -656,21 +672,32 @@ func normalizeMode(mode string) (string, error) {
 	}
 }
 
-func (r *PostgresResolver) resolveUserID(ctx context.Context, principal auth.User) (int64, error) {
+func (r *PostgresResolver) resolveUserID(ctx context.Context, principal auth.User) (objectids.UserID, error) {
+	if principal.AssistantGrantID != "" && principal.CredentialKind == auth.CredentialKindRun {
+		// The admin assistant's turn: its TokenID names the execution grant,
+		// which is no row of auth_core__token. The executor read the grant
+		// live just before it built this principal; the person is read here,
+		// and a suspended person is refused.
+		userID, err := parseGUID[objectids.UserID](principal.UserID)
+		if err != nil {
+			return objectids.UserID{}, err
+		}
+		return r.requireUser(ctx, userID)
+	}
 	isToken := principal.TokenID != "" || strings.EqualFold(principal.AuthType, "token")
 	if isToken {
 		if principal.TokenID == "" || principal.UserID == "" {
-			return 0, ErrPermissionDenied
+			return objectids.UserID{}, ErrPermissionDenied
 		}
-		id, err := parsePositiveID(principal.TokenID)
+		id, err := parseGUID[objectids.TokenID](principal.TokenID)
 		if err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
-		claimedUserID, err := parsePositiveID(principal.UserID)
+		claimedUserID, err := parseGUID[objectids.UserID](principal.UserID)
 		if err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
-		var userID int64
+		var userID objectids.UserID
 		err = r.store.QueryRow(ctx, `
 WITH token_owner AS MATERIALIZED (
     SELECT token.user_id
@@ -692,41 +719,41 @@ WITH token_owner AS MATERIALIZED (
 SELECT user_id FROM token_owner`, id).Scan(&userID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return 0, ErrPermissionDenied
+				return objectids.UserID{}, ErrPermissionDenied
 			}
-			return 0, fmt.Errorf("resolve legacy token owner: %w", err)
+			return objectids.UserID{}, fmt.Errorf("resolve legacy token owner: %w", err)
 		}
 		if claimedUserID != userID {
-			return 0, ErrPermissionDenied
+			return objectids.UserID{}, ErrPermissionDenied
 		}
 		return userID, nil
 	}
 	if principal.UserID != "" {
-		userID, err := parsePositiveID(principal.UserID)
+		userID, err := parseGUID[objectids.UserID](principal.UserID)
 		if err != nil {
-			return 0, err
+			return objectids.UserID{}, err
 		}
 		return r.requireUser(ctx, userID)
 	}
 
-	userID, err := parsePositiveID(principal.ID)
+	userID, err := parseGUID[objectids.UserID](principal.ID)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return r.requireUser(ctx, userID)
 }
 
-func (r *PostgresResolver) requireUser(ctx context.Context, userID int64) (int64, error) {
-	var found int64
+func (r *PostgresResolver) requireUser(ctx context.Context, userID objectids.UserID) (objectids.UserID, error) {
+	var found objectids.UserID
 	err := r.store.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__user WHERE id = $1 AND suspended = false`,
 		userID,
 	).Scan(&found)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrPermissionDenied
+			return objectids.UserID{}, ErrPermissionDenied
 		}
-		return 0, fmt.Errorf("resolve legacy user: %w", err)
+		return objectids.UserID{}, fmt.Errorf("resolve legacy user: %w", err)
 	}
 	return found, nil
 }
@@ -749,7 +776,7 @@ func (r *PostgresResolver) requireActiveProject(ctx context.Context, projectID o
 	return nil
 }
 
-func (r *PostgresResolver) centralPermissions(ctx context.Context, userID int64, mode string) ([]string, error) {
+func (r *PostgresResolver) centralPermissions(ctx context.Context, userID objectids.UserID, mode string) ([]string, error) {
 	rows, err := r.store.Query(ctx, `
 SELECT DISTINCT role_grant.permission
 FROM public.auth_core__user_role AS assignment
@@ -764,7 +791,7 @@ ORDER BY role_grant.permission`, userID, mode)
 	return scanPermissions(rows)
 }
 
-func (r *PostgresResolver) projectPermissions(ctx context.Context, userID int64, projectID objectids.ProjectID) ([]string, error) {
+func (r *PostgresResolver) projectPermissions(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := r.store.Query(ctx, `
 WITH assigned_roles AS (
     SELECT project_role.id, project_role.name
@@ -820,7 +847,7 @@ ORDER BY permission`, projectID, userID, r.clock().UTC())
 //   - the central default-mode fallback applies only to a project that carries
 //     no per-project grant row for the caller's roles there, so a project with
 //     its own grants still suppresses it — per project, not globally.
-func (r *PostgresResolver) membershipPermissions(ctx context.Context, userID int64) ([]string, error) {
+func (r *PostgresResolver) membershipPermissions(ctx context.Context, userID objectids.UserID) ([]string, error) {
 	rows, err := r.store.Query(ctx, `
 WITH assigned_roles AS (
     SELECT assignment.project_id, project_role.id, project_role.name
@@ -892,10 +919,21 @@ func scanPermissions(rows pgx.Rows) ([]string, error) {
 	return permissions, nil
 }
 
-func parsePositiveID(value string) (int64, error) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, ErrPermissionDenied
+// parseProjectGUID reads the project of a request. Text that is not a GUID
+// names no project, and the answer is the one for a project the caller has no
+// access to.
+func parseProjectGUID(value string) (objectids.ProjectID, bool, error) {
+	id, ok := objectids.Param[objectids.ProjectID](value)
+	if !ok {
+		return objectids.ProjectID{}, false, ErrPermissionDenied
+	}
+	return id, true, nil
+}
+
+func parseGUID[T ~[16]byte](value string) (T, error) {
+	id, ok := objectids.Param[T](value)
+	if !ok {
+		return id, ErrPermissionDenied
 	}
 	return id, nil
 }

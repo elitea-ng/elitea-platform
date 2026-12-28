@@ -23,7 +23,7 @@ import (
 // middleware chain leaves it: a resolved project on the context.
 func audioRequest(path string, body io.Reader) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, path, body)
-	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: 7})
+	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: pid(7)})
 	return req.WithContext(ctx)
 }
 
@@ -88,7 +88,7 @@ func TestAudio_SpeechForwardsTheAudioBytesUnchanged(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "audio/mpeg" {
 		t.Fatalf("Content-Type = %q, want audio/mpeg", ct)
 	}
-	if gotProject != "7" {
+	if gotProject != pid(7).String() {
 		t.Fatalf("gateway saw project %q, want 7", gotProject)
 	}
 	if gotBody != `{"model":"tts","input":"hi"}` {

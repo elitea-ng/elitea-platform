@@ -282,6 +282,7 @@ impl Fixture {
                 node_settings: std::collections::BTreeMap::new(),
                 execution_id: None,
                 execution_deadline: None,
+                run_budget: Arc::default(),
                 events: None,
                 root_session: None,
             }),
@@ -1249,7 +1250,7 @@ async fn a_delegated_auth_card_names_its_toolkit_only_when_its_pause_stored_it()
     else {
         panic!("a dynamic sign-in pause");
     };
-    data["data"]["toolkit_id"] = json!(17);
+    data["data"]["toolkit_id"] = json!("00000000-0000-0000-0000-000000000017");
     let stored = ParallelBranchPause {
         thread_id: earlier.thread_id.clone(),
         checkpoint_id: earlier.checkpoint_id.clone(),
@@ -1262,7 +1263,11 @@ async fn a_delegated_auth_card_names_its_toolkit_only_when_its_pause_stored_it()
     let parts = crate::agents::graph::parallel_cards::card_parts(&stored)
         .expect("a pause with its toolkit renders");
     let mut display = serde_json::to_value(&parts.display).expect("display json");
-    assert_eq!(display["toolkit_id"], json!(17), "{display}");
+    assert_eq!(
+        display["toolkit_id"],
+        json!("00000000-0000-0000-0000-000000000017"),
+        "{display}"
+    );
     display
         .as_object_mut()
         .expect("display")

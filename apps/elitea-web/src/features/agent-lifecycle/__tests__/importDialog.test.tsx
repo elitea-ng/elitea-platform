@@ -135,8 +135,8 @@ describe('ImportDialog (issues 3142 and 3143)', () => {
       status: 201,
       result: {
         agents: [
-          { name: 'Coordinator', model: { name: 'local-qwen', project_id: 7, context_window: 262_144, defaulted: true } },
-          { name: 'Implementer', model: { name: 'frontier-1m', project_id: 1, context_window: 1_000_000, defaulted: false, requested: 'frontier-1m' } },
+          { name: 'Coordinator', model: { name: 'local-qwen', project_id: '00000007-0000-4000-8001-000000000000', context_window: 262_144, defaulted: true } },
+          { name: 'Implementer', model: { name: 'frontier-1m', project_id: '00000001-0000-4000-8001-000000000000', context_window: 1_000_000, defaulted: false, requested: 'frontier-1m' } },
         ],
         toolkits: [],
         skills: [],

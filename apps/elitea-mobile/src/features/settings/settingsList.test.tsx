@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { SettingsList, type SettingsListProps } from '@/features/settings/SettingsList';
+import { gid } from '@/test/ids';
 
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
@@ -9,7 +10,7 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 const base: SettingsListProps = {
   serverOrigin: 'https://acme.elitea.ai',
   logoMark: null,
-  projectId: 42,
+  projectId: gid(42),
   workspaceCount: 1,
   developerSignIn: false,
   scheme: 'system',

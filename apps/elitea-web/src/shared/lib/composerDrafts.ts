@@ -11,9 +11,9 @@
  * {@link MAX_DRAFTS} are kept. An emptied input (a send, a clear) drops its
  * draft; a failed send leaves the text, and so the draft.
  */
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
-import { createStorage, onNamespaceCleared } from '@/shared/lib/storage';
+import { createStorage } from '@/shared/lib/storage';
 
 const DRAFTS_KEY = 'composer.drafts';
 export const MAX_DRAFTS = 50;
@@ -54,99 +54,13 @@ function writeAll(drafts: Drafts): void {
   }
 }
 
-/** The ids of one conversation (its uuid and its numeric id) name one draft: `alias key -> canonical key`. */
-const ALIASES_KEY = 'composer.draftAliases';
-const MAX_ALIASES = 200;
-
-function validateAliases(raw: unknown): Readonly<Record<string, string>> {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('invalid');
-  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
-}
-
-/**
- * The parsed alias map, kept in memory: the composer asks for its slot on
- * every render, and a storage read plus a JSON parse per keystroke is not
- * needed for a map that changes when a conversation loads. Dropped when this
- * module writes it, when the sign-out sweep clears the namespace, and when
- * another tab writes the key (`storage`).
- */
-let aliasCache: Readonly<Record<string, string>> | undefined;
-const dropAliasCache = (): void => {
-  aliasCache = undefined;
-};
-onNamespaceCleared(dropAliasCache);
-if (typeof window !== 'undefined') window.addEventListener('storage', dropAliasCache);
-
-function readAliases(): Readonly<Record<string, string>> {
-  if (aliasCache !== undefined) return aliasCache;
-  try {
-    aliasCache = createStorage('local').getJSON(ALIASES_KEY, validateAliases) ?? {};
-  } catch {
-    return {};
-  }
-  return aliasCache;
-}
-
-const slotListeners = new Set<() => void>();
-function subscribeSlots(listener: () => void): () => void {
-  slotListeners.add(listener);
-  return () => {
-    slotListeners.delete(listener);
-  };
-}
-
-/** The slot `key`'s draft lives in: a conversation reached by its uuid shares the draft of its numeric id. */
-function slotOf(key: string): string {
-  return readAliases()[key] ?? key;
-}
-
-/**
- * Says that `alias` and `canonical` are one conversation (its uuid and numeric
- * id, known once it loads): they share one draft from now on, so a deep link by
- * either form finds the text. A draft already saved under `alias` (typed while
- * the conversation loaded, or before this existed) moves to `canonical` unless
- * that one already holds text.
- */
-export function rememberDraftAlias(alias: string, canonical: string): void {
-  if (alias === canonical || readAliases()[alias] === canonical) return;
-  try {
-    registerAlias(alias, canonical);
-  } catch {
-    // Storage refused: the two forms keep separate drafts.
-  }
-  // A composer already showing `alias` re-reads: its slot may have changed.
-  for (const listener of slotListeners) listener();
-}
-
-function registerAlias(alias: string, canonical: string): void {
-  const all = { ...readAll() };
-  const moving = all[alias];
-  if (moving !== undefined) {
-    delete all[alias];
-    // Both forms hold text: the newer one stays, so what was just typed is never dropped for an old draft.
-    const there = all[canonical];
-    if (there === undefined || there.at <= moving.at) all[canonical] = moving;
-    writeAll(all);
-  }
-  try {
-    // Re-added last, so the newest aliases are the ones the cap keeps.
-    const others = Object.entries(readAliases()).filter(([key]) => key !== alias);
-    createStorage('local').setJSON(ALIASES_KEY, Object.fromEntries([...others, [alias, canonical]].slice(-MAX_ALIASES)));
-    dropAliasCache();
-  } catch {
-    dropAliasCache();
-    // Storage refused: the two forms keep separate drafts.
-  }
-}
-
 export function readDraft(key: string): string {
-  return readAll()[slotOf(key)]?.text ?? '';
+  return readAll()[key]?.text ?? '';
 }
 
 export function writeDraft(key: string, text: string): void {
-  const slot = slotOf(key);
-  const rest = Object.entries(readAll()).filter(([other]) => other !== slot);
-  writeAll(Object.fromEntries(text.trim() === '' ? rest : [...rest, [slot, { text, at: Date.now() }] as const]));
+  const rest = Object.entries(readAll()).filter(([other]) => other !== key);
+  writeAll(Object.fromEntries(text.trim() === '' ? rest : [...rest, [key, { text, at: Date.now() }] as const]));
 }
 
 /**
@@ -188,28 +102,10 @@ export function useComposerDraft(key: string | undefined, text: string, restore:
   const latest = useRef({ text, restore });
   // A layout effect: it runs before the passive cleanup below, so a send that empties the input
   // in the same render as a key change saves the emptied text, not the sent one.
-  // Whether this composer held text since its key arrived: an input the person emptied (a send) is not a box that never had text.
-  const touched = useRef(false);
   useLayoutEffect(() => {
     latest.current = { text, restore };
-    if (text.trim() !== '') touched.current = true;
   });
   const previous = useRef(key);
-  // The slot of `key` changes when its conversation's other id is registered (the uuid link of a draft saved under the numeric id).
-  const slot = useSyncExternalStore(subscribeSlots, () => (key === undefined ? '' : slotOf(key)), () => '');
-  const seen = useRef({ key, slot });
-  useEffect(() => {
-    const was = seen.current;
-    seen.current = { key, slot };
-    if (was.key !== key) touched.current = false;
-    if (key === undefined || was.key !== key || was.slot === slot) return;
-    // Same key, new slot: restore only into a box that never held text, never over what is being typed or was just sent.
-    const saved = readDraft(key);
-    if (saved !== '' && !touched.current && latest.current.text.trim() === '') {
-      latest.current.restore(saved);
-      latest.current = { ...latest.current, text: saved };
-    }
-  }, [key, slot]);
   useEffect(() => {
     const before = previous.current;
     previous.current = key;

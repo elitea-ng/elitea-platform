@@ -46,7 +46,7 @@ func TestObjectDownloadRejectsRawTraversalKey(t *testing.T) {
 		ArtifactPermissionResolver: fakePermissionResolver{granted: []string{artifactPermissionView}},
 	})
 
-	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/1/reports/../escape.txt", nil))
+	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/../escape.txt", nil))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -85,38 +85,38 @@ type artifactRoutePermission struct {
 }
 
 var artifactRoutePermissions = []artifactRoutePermission{
-	{method: http.MethodGet, path: "/api/v2/artifacts/buckets/1", permission: artifactPermissionView},
-	{method: http.MethodPost, path: "/api/v2/artifacts/buckets/1", permission: artifactPermissionCreate},
-	{method: http.MethodGet, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionView},
-	{method: http.MethodPatch, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionEdit},
-	{method: http.MethodDelete, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionDelete},
-	{method: http.MethodGet, path: "/api/v2/artifacts/objects/1/reports", permission: artifactPermissionView},
-	{method: http.MethodPost, path: "/api/v2/artifacts/objects/1/reports", permission: artifactPermissionCreate},
-	{method: http.MethodPost, path: "/api/v2/artifacts/objects/1/reports:batchDelete", permission: artifactPermissionDelete},
-	{method: http.MethodGet, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionView},
-	{method: http.MethodHead, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionView},
-	{method: http.MethodDelete, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionDelete},
-	{method: http.MethodPost, path: "/api/v2/artifacts/grants/1/reports", permission: artifactPermissionCreate},
-	{method: http.MethodPost, path: "/api/v2/artifacts/grants/1/abc123:commit", permission: artifactPermissionCreate},
+	{method: http.MethodGet, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", permission: artifactPermissionView},
+	{method: http.MethodPost, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", permission: artifactPermissionCreate},
+	{method: http.MethodGet, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionView},
+	{method: http.MethodPatch, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionEdit},
+	{method: http.MethodDelete, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionDelete},
+	{method: http.MethodGet, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionView},
+	{method: http.MethodPost, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionCreate},
+	{method: http.MethodPost, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", permission: artifactPermissionDelete},
+	{method: http.MethodGet, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionView},
+	{method: http.MethodHead, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionView},
+	{method: http.MethodDelete, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionDelete},
+	{method: http.MethodPost, path: "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionCreate},
+	{method: http.MethodPost, path: "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/abc123:commit", permission: artifactPermissionCreate},
 	// The S3-shaped listing. It is listed here so it inherits the same
 	// unauthenticated-401 and no-permission-403 guarantees as every other
 	// artifact route, despite naming its project in the query string rather
 	// than the path — the whole risk of that route is that it becomes a
 	// softer way in, and these two tests are what forbid it.
-	{method: http.MethodGet, path: "/artifacts/s3/reports?project_id=1", permission: artifactPermissionView},
+	{method: http.MethodGet, path: "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView},
 	// The S3-shaped object read, with a nested key — same query-parameter
 	// project and therefore the same risk, and it carries bytes rather than
 	// metadata, so it is the one that must not be a softer way in.
-	{method: http.MethodGet, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionView},
+	{method: http.MethodGet, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView},
 	// The S3-shaped write verbs. Same query-parameter project, same risk, and
 	// higher stakes than the reads: an unauthenticated or unpermissioned
 	// caller reaching these would not merely read another tenant's artifacts
 	// but create or destroy them. Their permission tiers mirror the native
 	// object plane exactly — upload is create, delete is delete, an existence
 	// check is view.
-	{method: http.MethodPut, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionCreate},
-	{method: http.MethodDelete, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionDelete},
-	{method: http.MethodHead, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionView},
+	{method: http.MethodPut, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionCreate},
+	{method: http.MethodDelete, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionDelete},
+	{method: http.MethodHead, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView},
 }
 
 // allArtifactPermissions is used where a test wants authorization to be a
@@ -236,31 +236,31 @@ type artifactSuccessCase struct {
 }
 
 var artifactSuccessCases = []artifactSuccessCase{
-	{desc: "list buckets", method: http.MethodGet, path: "/api/v2/artifacts/buckets/1", permission: artifactPermissionView, wantStatus: http.StatusOK},
-	{desc: "create bucket", method: http.MethodPost, path: "/api/v2/artifacts/buckets/1", permission: artifactPermissionCreate, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"name":"reports"}`)},
-	{desc: "get bucket", method: http.MethodGet, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionView, wantStatus: http.StatusOK},
-	{desc: "update bucket", method: http.MethodPatch, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionEdit, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"is_pinned":true}`)},
-	{desc: "delete bucket", method: http.MethodDelete, path: "/api/v2/artifacts/buckets/1/reports", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
-	{desc: "list objects", method: http.MethodGet, path: "/api/v2/artifacts/objects/1/reports", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "list buckets", method: http.MethodGet, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "create bucket", method: http.MethodPost, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", permission: artifactPermissionCreate, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"name":"reports"}`)},
+	{desc: "get bucket", method: http.MethodGet, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "update bucket", method: http.MethodPatch, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionEdit, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"is_pinned":true}`)},
+	{desc: "delete bucket", method: http.MethodDelete, path: "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
+	{desc: "list objects", method: http.MethodGet, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports", permission: artifactPermissionView, wantStatus: http.StatusOK},
 	// overwrite=true: alwaysSucceedsArtifactStore.Stat always succeeds, so
 	// without it UploadObject's own pre-existing-key check (objects.go) would
 	// report 409 AlreadyExists instead of ever reaching Put — a genuine
 	// handler behavior, not an RBAC concern, but it means this is the one
 	// case that needs the query parameter to observe the real 201.
-	{desc: "upload object", method: http.MethodPost, path: "/api/v2/artifacts/objects/1/reports?overwrite=true", permission: artifactPermissionCreate, wantStatus: http.StatusCreated, newBody: artifactMultipartUploadBody},
-	{desc: "batch delete objects", method: http.MethodPost, path: "/api/v2/artifacts/objects/1/reports:batchDelete", permission: artifactPermissionDelete, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"keys":["a.png"]}`)},
-	{desc: "download object", method: http.MethodGet, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionView, wantStatus: http.StatusOK},
-	{desc: "stat object", method: http.MethodHead, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionView, wantStatus: http.StatusOK},
-	{desc: "delete object", method: http.MethodDelete, path: "/api/v2/artifacts/objects/1/reports/a/b/c.png", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
+	{desc: "upload object", method: http.MethodPost, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports?overwrite=true", permission: artifactPermissionCreate, wantStatus: http.StatusCreated, newBody: artifactMultipartUploadBody},
+	{desc: "batch delete objects", method: http.MethodPost, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports:batchDelete", permission: artifactPermissionDelete, wantStatus: http.StatusOK, newBody: artifactJSONBody(`{"keys":["a.png"]}`)},
+	{desc: "download object", method: http.MethodGet, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "stat object", method: http.MethodHead, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "delete object", method: http.MethodDelete, path: "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports/a/b/c.png", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
 	// The S3-shaped listing, at its real root-level path. Before this route
 	// existed the same request produced a 404 that the SDK swallowed into an
 	// empty listing, so a 200 here is exactly the behaviour change that
 	// turns a vacuously green index run into a real one.
-	{desc: "list objects (s3)", method: http.MethodGet, path: "/artifacts/s3/reports?project_id=1", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "list objects (s3)", method: http.MethodGet, path: "/artifacts/s3/reports?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView, wantStatus: http.StatusOK},
 	// The S3-shaped object read. Before this route existed the same request
 	// 404'd, which the SDK logs and swallows — leaving an index run that
 	// listed the right files and indexed every one of them empty.
-	{desc: "download object (s3)", method: http.MethodGet, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "download object (s3)", method: http.MethodGet, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView, wantStatus: http.StatusOK},
 	// The write verbs, at their real root-level paths. Before these routes
 	// existed each of these requests 404'd, which the SDK turns into an
 	// unactionable "S3 error: HTTP_404" (upload/delete) or a plain
@@ -270,9 +270,9 @@ var artifactSuccessCases = []artifactSuccessCase{
 	// case above: an S3 PUT is an upsert by contract, so it must reach a 200
 	// even though alwaysSucceedsArtifactStore.Stat reports the key as already
 	// present.
-	{desc: "upload object (s3)", method: http.MethodPut, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionCreate, wantStatus: http.StatusOK, newBody: artifactRawBody("payload")},
-	{desc: "delete object (s3)", method: http.MethodDelete, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
-	{desc: "stat object (s3)", method: http.MethodHead, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=1", permission: artifactPermissionView, wantStatus: http.StatusOK},
+	{desc: "upload object (s3)", method: http.MethodPut, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionCreate, wantStatus: http.StatusOK, newBody: artifactRawBody("payload")},
+	{desc: "delete object (s3)", method: http.MethodDelete, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionDelete, wantStatus: http.StatusNoContent},
+	{desc: "stat object (s3)", method: http.MethodHead, path: "/artifacts/s3/reports/folder/sub/file.txt?project_id=00000000-0000-0000-0000-000000000001", permission: artifactPermissionView, wantStatus: http.StatusOK},
 }
 
 // TestArtifactRoutesSucceedWithExactRequiredPermission proves S11's second
@@ -334,7 +334,7 @@ func TestArtifactGrantRoutesResolveThroughRealHandlerWhenConfigured(t *testing.T
 		ArtifactPermissionResolver: fakePermissionResolver{granted: []string{artifactPermissionCreate}},
 	})
 
-	createReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/1/reports", strings.NewReader(`{"method":"PUT","content_type":"image/png","max_bytes":1024}`)))
+	createReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/reports", strings.NewReader(`{"method":"PUT","content_type":"image/png","max_bytes":1024}`)))
 	createReq.Header.Set("Content-Type", "application/json")
 	createRec := httptest.NewRecorder()
 	router.ServeHTTP(createRec, createReq)
@@ -354,7 +354,7 @@ func TestArtifactGrantRoutesResolveThroughRealHandlerWhenConfigured(t *testing.T
 		t.Fatal("expected a non-empty grant_id")
 	}
 
-	commitReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/1/"+created.GrantID+":commit", nil))
+	commitReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/"+created.GrantID+":commit", nil))
 	commitRec := httptest.NewRecorder()
 	router.ServeHTTP(commitRec, commitReq)
 	if commitRec.Code == http.StatusNotImplemented {
@@ -392,7 +392,7 @@ func TestArtifactMultipartRoutesResolveThroughRealHandlerWhenConfigured(t *testi
 	})
 	const grantID = "11111111-1111-4111-8111-111111111111"
 
-	partReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/1/"+grantID+"/parts/1", nil))
+	partReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/"+grantID+"/parts/1", nil))
 	partRec := httptest.NewRecorder()
 	router.ServeHTTP(partRec, partReq)
 	if partRec.Code == http.StatusNotImplemented {
@@ -402,7 +402,7 @@ func TestArtifactMultipartRoutesResolveThroughRealHandlerWhenConfigured(t *testi
 		t.Fatalf("presign part: status = %d, want 200; body=%s", partRec.Code, partRec.Body.String())
 	}
 
-	completeReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/1/"+grantID+":completeMultipart",
+	completeReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/"+grantID+":completeMultipart",
 		strings.NewReader(`{"parts":[{"part_number":1,"etag":"x"}]}`)))
 	completeReq.Header.Set("Content-Type", "application/json")
 	completeRec := httptest.NewRecorder()
@@ -414,7 +414,7 @@ func TestArtifactMultipartRoutesResolveThroughRealHandlerWhenConfigured(t *testi
 		t.Fatalf("complete multipart: status = %d, want 200; body=%s", completeRec.Code, completeRec.Body.String())
 	}
 
-	abortReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/1/"+grantID+":abortMultipart", nil))
+	abortReq := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/grants/00000000-0000-0000-0000-000000000001/"+grantID+":abortMultipart", nil))
 	abortRec := httptest.NewRecorder()
 	router.ServeHTTP(abortRec, abortReq)
 	if abortRec.Code == http.StatusNotImplemented {
@@ -459,7 +459,7 @@ func TestArtifactBucketPatchRequiresEditPermissionNotCreate(t *testing.T) {
 				ArtifactPermissionResolver: fakePermissionResolver{granted: tc.granted},
 			})
 
-			req := testAuthHeader(httptest.NewRequest(http.MethodPatch, "/api/v2/artifacts/buckets/1/reports", strings.NewReader(`{"is_pinned":true}`)))
+			req := testAuthHeader(httptest.NewRequest(http.MethodPatch, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/reports", strings.NewReader(`{"is_pinned":true}`)))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -487,11 +487,11 @@ func TestArtifactObjectRouteDeniesPermissionScopedToDifferentProject(t *testing.
 		ArtifactHandler:    handler,
 		ArtifactPermissionResolver: fakePermissionResolver{
 			granted:    []string{artifactPermissionView},
-			forProject: "7",
+			forProject: "00000000-0000-0000-0000-000000000007",
 		},
 	})
 
-	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/8/reports", nil))
+	req := testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000008/reports", nil))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
@@ -520,7 +520,7 @@ func TestArtifactMoveRequiresBothCreateAndDelete(t *testing.T) {
 				ArtifactHandler:            v2artifacts.NewHandler(alwaysSucceedsArtifactRepo{}, alwaysSucceedsArtifactStore{}),
 				ArtifactPermissionResolver: fakePermissionResolver{granted: tc.granted},
 			})
-			req := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/objects/1/reports:move", strings.NewReader(`{"from":"a.txt","to":"b.txt","overwrite":true}`)))
+			req := testAuthHeader(httptest.NewRequest(http.MethodPost, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/reports:move", strings.NewReader(`{"from":"a.txt","to":"b.txt","overwrite":true}`)))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)

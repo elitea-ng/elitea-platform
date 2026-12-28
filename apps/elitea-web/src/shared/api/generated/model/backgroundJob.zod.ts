@@ -70,7 +70,7 @@ export const BackgroundJob = zod
     started_at: zod.iso.datetime({ offset: true }).nullish(),
     finished_at: zod.iso.datetime({ offset: true }).nullish(),
     project_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe(
         "Null for a scheduled occurrence, which belongs to no project.",

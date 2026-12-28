@@ -62,7 +62,7 @@ const estimateEvaluationAgentRows = 100
 // predict_blocking case's call is signed. A project without the table reads the
 // log's id as it is.
 func evalAttribution(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (expr, join string, err error) {
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	present, err := relationsPresent(ctx, tx, schema+".eval_case_runs")
 	if err != nil || !present {
 		return "l.execution_id", "", err
@@ -71,7 +71,7 @@ func evalAttribution(ctx context.Context, tx pgx.Tx, projectID objectids.Project
 	if err != nil {
 		return "", "", err
 	}
-	mapping := analytics.EvalCaseExecutionsSQL(schema, 0, links)
+	mapping := analytics.EvalCaseExecutionsSQL(schema, objectids.ObjectID{}, links)
 	return "COALESCE(cr.attr, l.execution_id)", ` LEFT JOIN (SELECT execution_id, 'eval:' || run_id::text || ':case:' || dataset_case_id::text AS attr FROM (` +
 		mapping + `) AS m) AS cr ON cr.execution_id = l.execution_id`, nil
 }
@@ -213,7 +213,7 @@ FROM calls`
 func evaluationByAgent(ctx context.Context, tx pgx.Tx, block *estimateEvaluation,
 	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	runsPresent, err := relationsPresent(ctx, tx, schema+".eval_runs")
 	if err != nil {
 		return err
@@ -245,8 +245,8 @@ WITH calls AS (
     AND ` + attribution + ` LIKE 'eval:%'
 ), tagged AS (
   SELECT calls.*,
-         CASE WHEN split_part(execution_id, ':', 2) ~ '^[1-9][0-9]{0,8}$'
-              THEN split_part(execution_id, ':', 2)::integer END AS run_id
+         CASE WHEN split_part(execution_id, ':', 2) ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+              THEN split_part(execution_id, ':', 2)::uuid END AS run_id
   FROM calls
 )
 SELECT coalesce(run.application_id::text, ''),

@@ -60,10 +60,10 @@ package audit
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -81,13 +81,19 @@ type Event struct {
 	// which built it from the span's end time.
 	Timestamp time.Time
 
-	UserID *int64
+	// UserGUID is the person of the row (ADR-0068). It is written to user_guid;
+	// the old number column user_id is only on rows from before the switch.
+	UserGUID *objectids.UserID
 	// ActorLabel names a caller that is not a user, for example
 	// `scim:<client name>` (shared 0336, ADR-0058 E11.1b). It is written only
-	// when UserID is nil. A person is never named by a stored email: the
-	// readers resolve the current email of the account UserID names.
+	// when UserGUID is nil. A person is never named by a stored email: the
+	// readers resolve the current email of the account it names.
 	ActorLabel string
-	ProjectID  *objectids.ProjectID
+	// ProjectID is the GUID of the project of the row (ADR-0068). A row with a
+	// project is written to project_guid and leaves the old number column empty;
+	// the chain hashes it in form v5. Rows written before the switch keep their
+	// number and are read only through the platform-wide export.
+	ProjectID *objectids.ProjectID
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
@@ -104,7 +110,13 @@ type Event struct {
 	IsError    bool
 
 	EntityType string
-	EntityID   *int64
+	// EntityID is the number of a row of a sealed journal (a link of the audit
+	// chain). Every object has a GUID and goes in EntityGUID, never in this field.
+	EntityID *int64
+	// EntityGUID is the GUID of the entity of the row (shared 0432, column
+	// entity_guid). EntityType tells its kind. The chain hashes it in form v5.
+	// A row names its entity by EntityID or by EntityGUID, not both.
+	EntityGUID *objectids.ObjectID
 	EntityName string
 
 	// TraceID and SpanID are the row's trace identity. Left empty, Record
@@ -245,8 +257,8 @@ type annotationKey struct{}
 // internal/api/middleware/audit.go): the middleware alone knows HTTP shape but
 // not what the request MEANT, and explicit call sites know the meaning but are
 // forgotten on new routes. With an annotation, forgetting degrades a row from
-// "PUT /api/v2/admin/user_suspend/{mode}/{userID} on user 42" to
-// "PUT /api/v2/admin/user_suspend/{mode}/{userID}" — it never degrades to no
+// "PUT /api/v2/console/user_suspend/{mode}/{userID} on user 42" to
+// "PUT /api/v2/console/user_suspend/{mode}/{userID}" — it never degrades to no
 // row at all, which is the failure this whole package exists to remove.
 //
 // Only non-zero fields overwrite. A handler that annotates nothing changes
@@ -256,6 +268,8 @@ type Annotation struct {
 	Action     string
 	EntityType string
 	EntityID   *int64
+	// EntityGUID names an entity that has a GUID; see Event.EntityGUID.
+	EntityGUID *objectids.ObjectID
 	EntityName string
 	ProjectID  *objectids.ProjectID
 	// Actor names a NON-USER caller, for example `scim:<client name>` for a
@@ -346,6 +360,9 @@ func Annotate(ctx context.Context, a Annotation) {
 	}
 	if a.EntityID != nil {
 		slot.annotation.EntityID = a.EntityID
+	}
+	if a.EntityGUID != nil {
+		slot.annotation.EntityGUID = a.EntityGUID
 	}
 	if a.EntityName != "" {
 		slot.annotation.EntityName = a.EntityName
@@ -447,8 +464,28 @@ func (s *AnnotationSlot) ElevationID() string {
 	return s.elevationID
 }
 
-// ID is a convenience for the pointer fields above.
+// ID is a convenience for the pointer fields above. It is for numbers only
+// (a proposal, a listing); an entity with a GUID uses GUID.
 func ID[T ~int64](value T) *T { return &value }
+
+// UserGUID is the value of Event.UserGUID. The zero id names nobody and gives nil.
+func UserGUID(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
+
+// GUID is the value of Event.EntityGUID and Annotation.EntityGUID for any
+// typed id (a project, agent, version, toolkit, skill, chat). The zero id
+// names no entity and gives nil.
+func GUID[T ~[16]byte](id T) *objectids.ObjectID {
+	if id == (T{}) {
+		return nil
+	}
+	object := objectids.ObjectID(id)
+	return &object
+}
 
 type reasonCodeKey struct{}
 

@@ -20,8 +20,8 @@ const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
 
 const TARGET: InventoryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   settings: { bucket: 'graphs', llm_model: 'gpt-5' },
 };
 
@@ -63,13 +63,13 @@ describe('useIngestionEstimate', () => {
     );
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     await waitFor(() => {
       expect(bodies).toHaveLength(1);
     });
     expect(bodies[0]).toMatchObject({
-      parameters: { toolkit_id: 9010, estimate_only: true, output_format: 'json' },
+      parameters: { toolkit_id: '00009010-0000-4000-8001-000000000000', estimate_only: true, output_format: 'json' },
     });
     act(() => {
       result.current.clear();
@@ -92,7 +92,7 @@ describe('useIngestionEstimate', () => {
     );
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     await waitFor(
       () => {
@@ -102,7 +102,7 @@ describe('useIngestionEstimate', () => {
     );
     expect(result.current.isPending).toBe(false);
     expect(result.current.error).toBeNull();
-    expect(result.current.sourceId).toBe('9010');
+    expect(result.current.sourceId).toBe('00009010-0000-4000-8001-000000000000');
   });
 
   it('reports an estimate the engine refused', async () => {
@@ -111,7 +111,7 @@ describe('useIngestionEstimate', () => {
     );
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     await waitFor(() => {
       expect(result.current.error).not.toBeNull();
@@ -124,7 +124,7 @@ describe('useIngestionEstimate', () => {
     const { cancelled } = serveRunningEstimates();
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     // Close only after the invocation exists: there is nothing to stop before.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -141,7 +141,7 @@ describe('useIngestionEstimate', () => {
     const { cancelled } = serveRunningEstimates();
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     act(() => {
@@ -157,7 +157,7 @@ describe('useIngestionEstimate', () => {
     const { cancelled } = serveRunningEstimates();
     const { result, unmount } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
     act(() => {
-      result.current.request('9010');
+      result.current.request('00009010-0000-4000-8001-000000000000');
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     unmount();

@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
@@ -484,7 +485,7 @@ func TestOAuth2TokenHostMustPassTheAllowlistAtSaveAndAtSend(t *testing.T) {
 	in := SinkInput{Name: "sentinel", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in", AuthMode: AuthModeOAuth2,
 		Framing: FramingJSONArray, Options: options,
 		Secrets: map[string]SinkSecret{SecretOAuthClientSecret: NewSinkSecret([]byte(testOAuthSecret))}}
-	_, err := svc.Create(context.Background(), in, SinkActor{UserID: 7})
+	_, err := svc.Create(context.Background(), in, SinkActor{UserID: objectids.UserIDFromTestNumber(7)})
 	var refusal *SinkError
 	if !errors.As(err, &refusal) || refusal.Code != SinkErrTargetNotAllowed || !strings.Contains(err.Error(), "token endpoint") {
 		t.Fatalf("a token host off the list at save = %v", err)

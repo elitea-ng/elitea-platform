@@ -22,13 +22,13 @@ interface ListOptions {
 
 function mockList({ rows = [memoryEntry({ status: 'pending' })], manager = true, onQuery }: ListOptions = {}): void {
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Ann' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Ann' })),
     http.get(LIST, ({ request }) => {
       onQuery?.(new URL(request.url).searchParams);
       return HttpResponse.json({
         rows,
         total: rows.length,
-        people: [{ id: 3, name: 'Ann' }],
+        people: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Ann' }],
         can_manage: manager,
         can_delete: manager,
         can_approve: manager,
@@ -43,7 +43,7 @@ afterEach(() => resetGeneratedClient());
 
 describe('MemoryPanel', () => {
   it('asks to save the agent first', () => {
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={undefined} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={undefined} />);
     expect(screen.getByTestId('agent-memory-unsaved')).toBeInTheDocument();
   });
 
@@ -56,35 +56,35 @@ describe('MemoryPanel', () => {
         return HttpResponse.json(memoryEntry());
       }),
     );
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
-    expect(await screen.findByTestId('agent-memory-content-7')).toHaveTextContent('Prefers short answers');
-    await userEvent.click(screen.getByTestId('agent-memory-approve-7'));
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    expect(await screen.findByTestId('agent-memory-content-00000007-0000-4000-8001-000000000000')).toHaveTextContent('Prefers short answers');
+    await userEvent.click(screen.getByTestId('agent-memory-approve-00000007-0000-4000-8001-000000000000'));
     await waitFor(() => expect(patched).toEqual({ status: 'active' }));
   });
 
   it('sends the search as the query', async () => {
     const queries: string[] = [];
     mockList({ onQuery: (params) => queries.push(params.get('query') ?? '') });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
-    await screen.findByTestId('agent-memory-row-7');
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await screen.findByTestId('agent-memory-row-00000007-0000-4000-8001-000000000000');
     await userEvent.type(screen.getByTestId('agent-memory-search'), 'short');
     await waitFor(() => expect(queries).toContain('short'));
   });
 
   it('offers a person who is not a manager no Clear all and no Approve', async () => {
     mockList({ manager: false });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
-    await screen.findByTestId('agent-memory-row-7');
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await screen.findByTestId('agent-memory-row-00000007-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('agent-memory-clear')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('agent-memory-approve-7')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-memory-approve-00000007-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     // The entry is about this person (user 3), so they may still correct and forget it.
-    expect(screen.getByTestId('agent-memory-edit-7')).toBeInTheDocument();
-    expect(screen.getByTestId('agent-memory-delete-7')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-memory-edit-00000007-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-memory-delete-00000007-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 
   it('says so when nothing is remembered', async () => {
     mockList({ rows: [] });
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
     expect(await screen.findByTestId('agent-memory-empty')).toBeInTheDocument();
   });
 
@@ -97,8 +97,8 @@ describe('MemoryPanel', () => {
         return HttpResponse.json({ opted_out: true });
       }),
     );
-    renderWithMemoryProviders(<MemoryPanel projectId="1" applicationId={41} />);
-    await screen.findByTestId('agent-memory-row-7');
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await screen.findByTestId('agent-memory-row-00000007-0000-4000-8001-000000000000');
     await userEvent.click(within(screen.getByTestId('agent-memory-opt-out')).getByRole('switch'));
     await waitFor(() => expect(body).toEqual({ opted_out: true }));
   });

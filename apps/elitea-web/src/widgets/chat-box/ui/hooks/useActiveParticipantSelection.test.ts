@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useActiveParticipantSelection } from './useActiveParticipantSelection';
 
-const AGENT_ROW = { id: '101', entity_name: 'application', entity_meta: { id: '12', project_id: '2' } };
-const OTHER_ROW = { id: '202', entity_name: 'application', entity_meta: { id: '9', project_id: '2' } };
+const AGENT_ROW = { id: '101', entity_name: 'application', entity_meta: { id: '00000012-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' } };
+const OTHER_ROW = { id: '202', entity_name: 'application', entity_meta: { id: '00000009-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' } };
 
 describe('useActiveParticipantSelection', () => {
   it('forwards every pick to the host', () => {

@@ -7,15 +7,15 @@
  *
  * One reader for every shell surface that scopes to the personal project (the
  * bell, the create gate, the desktop's notifications, the chat row menu), so
- * they cannot disagree on a number-vs-string or an empty id.
+ * they cannot disagree on an empty id.
  */
+
+import { idOrNone } from '@elitea/client-core/ids';
 
 /** The id off a user record (session user or author profile). */
 export function personalProjectIdOf(user: unknown): string | undefined {
   if (typeof user !== 'object' || user === null) return undefined;
-  const id = (user as { readonly personal_project_id?: unknown }).personal_project_id;
-  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : undefined;
-  return typeof id === 'string' && id !== '' ? id : undefined;
+  return idOrNone((user as { readonly personal_project_id?: unknown }).personal_project_id);
 }
 
 /** The id off the router context (`auth.getUser()`); pure, so no router is needed to test it. */

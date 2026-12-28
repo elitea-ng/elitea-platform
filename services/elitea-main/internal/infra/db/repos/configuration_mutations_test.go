@@ -25,7 +25,6 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	}
 	projectStore := &currentMutationProjectStore{tx: vaultStore}
 	row := currentConfigurationRow(7, 21)
-	row.ConfigurationUuid = "00000000-0000-0000-0000-000000000021"
 	row.Data = []byte(`{"token":"{{secret.11111111111111111111111111111111}}"}`)
 	row.Meta = []byte(`{}`)
 	queries := &currentMutationQueriesStub{
@@ -35,11 +34,11 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
 
 	var escaped configurationapp.CurrentConfigurationMutationStore
-	err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		escaped = store
 		created, err := store.InsertConfiguration(context.Background(), configurationapp.CurrentConfigurationCreate{
-			UUID:        row.ConfigurationUuid,
-			ProjectID:   7,
+			ID:          row.ID,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
 			Label:       row.Label,
 			EliteaTitle: row.EliteaTitle,
 			Type:        row.Type,
@@ -66,19 +65,19 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 		return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
 			ID:        "11111111-1111-4111-8111-111111111111",
 			Operation: configurationapp.CurrentConfigurationCreated,
-			ActorID:   42,
+			ActorID:   objectids.UserIDFromTestNumber(42),
 			After:     currentMutationLifecycleSnapshot(created, created.Data),
 		})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !projectStore.committed || projectStore.projectID != 7 || projectStore.options.AccessMode != pgx.ReadWrite {
-		t.Fatalf("transaction committed=%v project=%d options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
+	if !projectStore.committed || projectStore.projectID != g7Project(7) || projectStore.options.AccessMode != pgx.ReadWrite {
+		t.Fatalf("transaction committed=%v project=%s options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
 	}
-	if queries.insertEvent.ProjectID != 7 || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
+	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ID.String() ||
 		queries.insertEvent.Revision != 1 || queries.insertEvent.Operation != string(configurationapp.CurrentConfigurationCreated) ||
-		queries.insertEvent.ActorID != 42 {
+		queries.insertEvent.ActorID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("lifecycle event=%#v", queries.insertEvent)
 	}
 	if bytes.Contains(queries.insertEvent.SanitizedSnapshot, []byte("plaintext-must-not-be-durable")) ||
@@ -105,7 +104,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	if err != nil || secret.Value != "plaintext-must-not-be-durable" || !secret.Hidden {
 		t.Fatalf("stored secret=%#v err=%v", secret, err)
 	}
-	if _, err := escaped.GetForMutation(context.Background(), 21); !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
+	if _, err := escaped.GetForMutation(context.Background(), objectids.ConfigurationIDFromTestNumber(21)); !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
 		t.Fatalf("escaped store remained active: %v", err)
 	}
 }
@@ -135,7 +134,7 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 				return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
 					ID:        "22222222-2222-4222-8222-222222222222",
 					Operation: configurationapp.CurrentConfigurationCreated,
-					ActorID:   42,
+					ActorID:   objectids.UserIDFromTestNumber(42),
 					After:     currentMutationLifecycleSnapshot(created, created.Data),
 				})
 			},
@@ -149,7 +148,6 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 			}
 			projectStore := &currentMutationProjectStore{tx: vaultStore}
 			row := currentConfigurationRow(7, 21)
-			row.ConfigurationUuid = currentMutationCreateInput().UUID
 			row.Data = []byte(`{}`)
 			row.Meta = []byte(`{}`)
 			queries := &currentMutationQueriesStub{
@@ -160,7 +158,7 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 				queries.insertEventErr = errors.New("database detail with plaintext-must-not-be-durable")
 			}
 			repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-			err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, test.run)
+			err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), test.run)
 			if test.name == "missing lifecycle intent" {
 				if !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
 					t.Fatalf("incomplete error=%v", err)
@@ -188,12 +186,12 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			latest:    4,
 			operation: configurationapp.CurrentConfigurationUpdated,
 			run: func(ctx context.Context, store configurationapp.CurrentConfigurationMutationStore) error {
-				existing, err := store.GetForMutation(ctx, 21)
+				existing, err := store.GetForMutation(ctx, objectids.ConfigurationIDFromTestNumber(21))
 				if err != nil {
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-					ProjectID: 7, ConfigurationID: 21, Label: existing.Label,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(21), Label: existing.Label,
 					EliteaTitle: existing.EliteaTitle, Data: map[string]any{"updated": true}, Meta: existing.Meta,
 					Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 				})
@@ -204,7 +202,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 					return err
 				}
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
-					ID: "44444444-4444-4444-8444-444444444444", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: 42,
+					ID: "44444444-4444-4444-8444-444444444444", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: objectids.UserIDFromTestNumber(42),
 					Before: currentMutationLifecycleSnapshot(existing, existing.Data), After: currentMutationLifecycleSnapshot(updated, updated.Data),
 				})
 			},
@@ -215,15 +213,15 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			latest:    7,
 			operation: configurationapp.CurrentConfigurationDeleted,
 			run: func(ctx context.Context, store configurationapp.CurrentConfigurationMutationStore) error {
-				existing, err := store.GetForMutation(ctx, 21)
+				existing, err := store.GetForMutation(ctx, objectids.ConfigurationIDFromTestNumber(21))
 				if err != nil {
 					return err
 				}
-				if err := store.DeleteConfiguration(ctx, 21); err != nil {
+				if err := store.DeleteConfiguration(ctx, objectids.ConfigurationIDFromTestNumber(21)); err != nil {
 					return err
 				}
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
-					ID: "55555555-5555-4555-9555-555555555555", Operation: configurationapp.CurrentConfigurationDeleted, ActorID: 42,
+					ID: "55555555-5555-4555-9555-555555555555", Operation: configurationapp.CurrentConfigurationDeleted, ActorID: objectids.UserIDFromTestNumber(42),
 					Before: currentMutationLifecycleSnapshot(existing, nil),
 				})
 			},
@@ -240,11 +238,11 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			queries := &currentMutationQueriesStub{
 				lockRow:    sqlcgen.LockCurrentConfigurationForMutationRow(row),
 				replaceRow: sqlcgen.ReplaceCurrentConfigurationRow(row),
-				deleteID:   21,
+				deleteID:   objectids.ConfigurationIDFromTestNumber(21),
 				latest:     test.latest,
 			}
 			repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-			if err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
+			if err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 				return test.run(context.Background(), store)
 			}); err != nil {
 				t.Fatal(err)
@@ -275,13 +273,13 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 		latest:     1,
 	}
 	repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-	err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
-		existing, err := store.GetForMutation(context.Background(), 21)
+	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
+		existing, err := store.GetForMutation(context.Background(), objectids.ConfigurationIDFromTestNumber(21))
 		if err != nil {
 			return err
 		}
 		updated, err := store.ReplaceConfiguration(context.Background(), configurationapp.CurrentConfigurationReplace{
-			ProjectID: 7, ConfigurationID: 21, Label: existing.Label,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(21), Label: existing.Label,
 			EliteaTitle: existing.EliteaTitle, Data: existing.Data, Meta: existing.Meta,
 			Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 		})
@@ -292,7 +290,7 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 			return err
 		}
 		return store.AppendLifecycleIntent(context.Background(), configurationapp.CurrentConfigurationLifecycleIntent{
-			ID: "66666666-6666-4666-a666-666666666666", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: 42,
+			ID: "66666666-6666-4666-a666-666666666666", Operation: configurationapp.CurrentConfigurationUpdated, ActorID: objectids.UserIDFromTestNumber(42),
 			Before: currentMutationLifecycleSnapshot(existing, nil),
 			After:  currentMutationLifecycleSnapshot(updated, nil),
 		})
@@ -346,9 +344,9 @@ func TestCurrentLifecycleSnapshotKeepsAdmittedPromptBounded(t *testing.T) {
 	prompt := strings.Repeat("<", 1024*1024-4096)
 	encoded, err := configurationapp.EncodeCurrentConfigurationLifecycleIntent(configurationapp.CurrentConfigurationLifecycleIntent{
 		Operation: configurationapp.CurrentConfigurationUpdated,
-		ActorID:   42,
+		ActorID:   objectids.UserIDFromTestNumber(42),
 		After: &configurationapp.CurrentConfigurationLifecycleSnapshot{
-			ID: 1, UUID: "00000000-0000-0000-0000-000000000001", ProjectID: 7,
+			ID: objectids.ConfigurationIDFromTestNumber(1), ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "service_prompt", Type: "service_prompt", Section: "settings", Source: "user",
 			Data: map[string]any{"prompt": prompt},
 		},
@@ -405,8 +403,8 @@ func newCurrentConfigurationMutationRepositoryForTest(
 
 func currentMutationCreateInput() configurationapp.CurrentConfigurationCreate {
 	return configurationapp.CurrentConfigurationCreate{
-		UUID:        "00000000-0000-0000-0000-000000000021",
-		ProjectID:   7,
+		ID:          objectids.ConfigurationIDFromTestNumber(21),
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "github-team",
 		Type:        "github",
 		Section:     "credentials",
@@ -422,7 +420,6 @@ func currentMutationLifecycleSnapshot(
 ) *configurationapp.CurrentConfigurationLifecycleSnapshot {
 	return &configurationapp.CurrentConfigurationLifecycleSnapshot{
 		ID:          configuration.ID,
-		UUID:        configuration.UUID,
 		ProjectID:   configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle,
 		Type:        configuration.Type,
@@ -438,14 +435,14 @@ func currentMutationLifecycleSnapshot(
 
 type currentMutationProjectStore struct {
 	tx        sqlExecutor
-	projectID int64
+	projectID objectids.ProjectID
 	options   pgx.TxOptions
 	committed bool
 	commitErr error
 }
 
 func (s *currentMutationProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectID = projectID.Int64()
+	s.projectID = projectID
 	s.options = options
 	if err := fn(s.tx); err != nil {
 		return err
@@ -464,7 +461,7 @@ type currentMutationQueriesStub struct {
 	insertErr      error
 	replaceRow     sqlcgen.ReplaceCurrentConfigurationRow
 	replaceErr     error
-	deleteID       int32
+	deleteID       objectids.ConfigurationID
 	deleteErr      error
 	latest         int64
 	latestErr      error
@@ -496,7 +493,7 @@ func (s *currentMutationQueriesStub) ReplaceCurrentConfiguration(
 func (s *currentMutationQueriesStub) DeleteCurrentConfiguration(
 	context.Context,
 	sqlcgen.DeleteCurrentConfigurationParams,
-) (int32, error) {
+) (objectids.ConfigurationID, error) {
 	return s.deleteID, s.deleteErr
 }
 

@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -65,8 +66,8 @@ func TestCurrentConfigurationDataNormalizerOwnsEveryPinnedTypeExactlyOnce(t *tes
 		data := currentNormalizerChainValidCreateData(entry.Type)
 		result, normalizeErr := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 			Operation:  CurrentConfigurationNormalizationCreate,
-			ProjectID:  7,
-			AuthorID:   13,
+			ProjectID:  objectids.ProjectIDFromTestNumber(7),
+			AuthorID:   objectids.UserIDFromTestNumber(13),
 			Type:       entry.Type,
 			DataSchema: dataSchema,
 			Data:       data,
@@ -84,8 +85,8 @@ func TestCurrentConfigurationDataNormalizerOwnsEveryPinnedTypeExactlyOnce(t *tes
 		}
 		update, updateErr := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 			Operation:  CurrentConfigurationNormalizationUpdate,
-			ProjectID:  7,
-			AuthorID:   13,
+			ProjectID:  objectids.ProjectIDFromTestNumber(7),
+			AuthorID:   objectids.UserIDFromTestNumber(13),
 			Type:       entry.Type,
 			DataSchema: dataSchema,
 			Data:       updateData,

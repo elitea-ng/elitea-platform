@@ -3,13 +3,13 @@
 //! Every Qdrant filter this service sends has the shape
 //!
 //! ```text
-//! must: [ project_id == P, <scope conditions>..., <the caller's filter, nested> ]
+//! must: [ project_guid == P, <scope conditions>..., <the caller's filter, nested> ]
 //! ```
 //!
 //! P is the verified project ([`crate::auth::Caller::project`]). The
 //! caller's filter is one nested condition inside `must`, so its `should`
 //! and `must_not` can only remove points from the scope, never add any. The
-//! caller's filter cannot name `project_id`, `source`, `namespace_id`,
+//! caller's filter cannot name `project_guid`, `source`, `namespace_id`,
 //! `generation`, `text` or any unknown key, at any nesting depth: a nested
 //! filter is checked like the top-level one, and the whole tree is bounded
 //! ([`MAX_DEPTH`] levels, [`MAX_TOTAL_CONDITIONS`] conditions).
@@ -44,7 +44,10 @@ impl Scope {
     #[must_use]
     pub fn project(project_id: ProjectId) -> Self {
         Self {
-            conditions: vec![Condition::matches(key::PROJECT_ID, project_id.to_string())],
+            conditions: vec![Condition::matches(
+                key::PROJECT_GUID,
+                project_id.to_string(),
+            )],
         }
     }
 
@@ -135,8 +138,10 @@ impl Scope {
     /// Narrows to one memory toolkit's points.
     #[must_use]
     pub fn toolkit(mut self, toolkit_id: ToolkitId) -> Self {
-        self.conditions
-            .push(Condition::matches(key::TOOLKIT_ID, toolkit_id.to_string()));
+        self.conditions.push(Condition::matches(
+            key::TOOLKIT_GUID,
+            toolkit_id.to_string(),
+        ));
         self
     }
 
@@ -406,7 +411,7 @@ mod tests {
     use super::*;
     use qdrant_client::qdrant::condition::ConditionOneOf;
 
-    const P7: ProjectId = ProjectId::from_i64(7);
+    const P7: ProjectId = ProjectId::from_test_number(7);
 
     fn keyword(key: &str, value: &str) -> pb::Condition {
         pb::Condition {
@@ -418,12 +423,12 @@ mod tests {
     #[test]
     fn reserved_and_unknown_keys_are_refused() {
         for key in [
-            "project_id",
+            "project_guid",
             "source",
             "namespace_id",
             "generation",
             "owner",
-            "toolkit_id",
+            "toolkit_guid",
             "text",
             "metadata",
             "metadata.",
@@ -456,7 +461,7 @@ mod tests {
         let Some(ConditionOneOf::Field(first)) = &filter.must[0].condition_one_of else {
             panic!("the project comes first");
         };
-        assert_eq!(first.key, "project_id");
+        assert_eq!(first.key, "project_guid");
         assert!(matches!(
             filter.must[2].condition_one_of,
             Some(ConditionOneOf::Filter(_))
@@ -507,7 +512,13 @@ mod tests {
 
     #[test]
     fn reserved_keys_are_refused_inside_nested_filters() {
-        for key in ["project_id", "source", "namespace_id", "generation", "text"] {
+        for key in [
+            "project_guid",
+            "source",
+            "namespace_id",
+            "generation",
+            "text",
+        ] {
             for depth in [2, 5, MAX_DEPTH] {
                 let status = translate(Some(&deep(depth, keyword(key, "x")))).expect_err(key);
                 assert_eq!(status.code(), tonic::Code::InvalidArgument, "{key} {depth}");
@@ -529,7 +540,7 @@ mod tests {
         // A nested filter condition cannot carry a key either.
         let keyed = pb::Filter {
             must: vec![pb::Condition {
-                key: "project_id".to_owned(),
+                key: "project_guid".to_owned(),
                 r#match: Some(pb::condition::Match::Filter(deep(1, keyword("acl", "x")))),
             }],
             ..pb::Filter::default()

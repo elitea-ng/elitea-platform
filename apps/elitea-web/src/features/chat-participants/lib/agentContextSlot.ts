@@ -8,21 +8,20 @@ import { useMemo } from 'react';
 
 import { ChatParticipantType } from '../model/constants';
 import type { TransformedParticipant } from '../model/types';
-import type { ChatId } from '@elitea/client-core/ids';
+import { idOrNone, type ChatId } from '@elitea/client-core/ids';
 
 /** The page's meter: the conversation the budget may query and the agent. */
-export type AgentContextRenderer = (props: { conversationId: ChatId; participantId: number }) => ReactNode;
+export type AgentContextRenderer = (props: { conversationId: ChatId; participantId: string }) => ReactNode;
 
 /** The chat participant row id of an agent row, for its meter; undefined for every other row. */
-export function agentParticipantId(participant: TransformedParticipant): number | undefined {
+export function agentParticipantId(participant: TransformedParticipant): string | undefined {
   if (participant.entity_name !== ChatParticipantType.Applications) return undefined;
-  const id = (participant as unknown as { id?: unknown }).id;
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return idOrNone((participant as unknown as { id?: unknown }).id);
 }
 
 /** The meter for one row, or nothing (not an agent, or no slot). */
 export function agentContextOf(
-  render: ((props: { participantId: number }) => ReactNode) | undefined,
+  render: ((props: { participantId: string }) => ReactNode) | undefined,
   participant: TransformedParticipant,
 ): { contextSlot?: ReactNode } {
   const participantId = render ? agentParticipantId(participant) : undefined;
@@ -31,7 +30,7 @@ export function agentContextOf(
 
 /** The lead badge and menu for one agent row (ADR-0050 7d), or nothing. */
 export function agentLeadOf(
-  render: ((props: { participantId: number }) => ReactNode) | undefined,
+  render: ((props: { participantId: string }) => ReactNode) | undefined,
   participant: TransformedParticipant,
 ): { leadSlot?: ReactNode } {
   const participantId = render ? agentParticipantId(participant) : undefined;
@@ -40,7 +39,7 @@ export function agentLeadOf(
 
 /** The avatar of one agent row (#3131), or nothing (the row keeps its own). */
 export function agentAvatarOf(
-  render: ((props: { participantId: number }) => ReactNode) | undefined,
+  render: ((props: { participantId: string }) => ReactNode) | undefined,
   participant: TransformedParticipant,
 ): { avatarSlot?: ReactNode } {
   const participantId = render ? agentParticipantId(participant) : undefined;
@@ -53,7 +52,7 @@ export function useAgentRowSlots(
   lead: AgentContextRenderer | undefined,
   avatar: AgentContextRenderer | undefined,
   conversationId: ChatId | undefined,
-): { renderAgentLead?: (props: { participantId: number }) => ReactNode; renderAgentAvatar?: (props: { participantId: number }) => ReactNode } {
+): { renderAgentLead?: (props: { participantId: string }) => ReactNode; renderAgentAvatar?: (props: { participantId: string }) => ReactNode } {
   const renderAgentLead = useAgentContextSlot(lead, conversationId).renderAgentContext;
   const renderAgentAvatar = useAgentContextSlot(avatar, conversationId).renderAgentContext;
   return useMemo(() => ({ ...(renderAgentLead ? { renderAgentLead } : {}), ...(renderAgentAvatar ? { renderAgentAvatar } : {}) }), [renderAgentLead, renderAgentAvatar]);
@@ -63,10 +62,10 @@ export function useAgentRowSlots(
 export function useAgentContextSlot(
   render: AgentContextRenderer | undefined,
   conversationId: ChatId | undefined,
-): { renderAgentContext?: (props: { participantId: number }) => ReactNode } {
+): { renderAgentContext?: (props: { participantId: string }) => ReactNode } {
   return useMemo(
     () => (render && conversationId !== undefined
-      ? { renderAgentContext: ({ participantId }: { participantId: number }) => render({ conversationId, participantId }) }
+      ? { renderAgentContext: ({ participantId }: { participantId: string }) => render({ conversationId, participantId }) }
       : {}),
     [render, conversationId],
   );

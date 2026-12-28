@@ -3,8 +3,9 @@ package delegationgrant
 import (
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Tool is one toolkit reference of a callee version: a row of elitea_tools
@@ -12,8 +13,9 @@ import (
 // (libs/rust/agent-runtime/src/delegation.rs GrantSet::from_tools reads
 // `id`, `type`, `settings`).
 type Tool struct {
-	// ID is the toolkit row id; 0 for a built-in toolkit with no row.
-	ID       int64
+	// ID is the toolkit row id (a GUID); the zero id for a built-in toolkit
+	// with no row.
+	ID       objectids.ToolkitID
 	Type     string
 	Settings map[string]any
 }
@@ -42,8 +44,8 @@ func FromTools(tools []Tool, dataClasses []string) GrantSet {
 			continue
 		}
 		key := "builtin:" + tool.Type
-		if tool.ID > 0 {
-			key = "toolkit:" + strconv.FormatInt(tool.ID, 10)
+		if tool.ID.Valid() {
+			key = "toolkit:" + tool.ID.String()
 		}
 		targets, readable := targetsOf(tool.Type, tool.Settings)
 		if !readable {

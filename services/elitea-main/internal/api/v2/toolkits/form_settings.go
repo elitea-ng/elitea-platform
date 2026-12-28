@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"net/http"
 	"reflect"
 	"slices"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -279,7 +279,7 @@ func (h *Handler) ResolveMCPConnection(
 	if h.pool == nil {
 		return "", nil, false, nil
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return "", nil, false, err
 	}

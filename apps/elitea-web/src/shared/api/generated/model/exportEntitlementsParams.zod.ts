@@ -43,7 +43,6 @@
 import * as zod from "zod";
 
 export const exportEntitlementsParamsFormatDefault = `json`;
-
 export const exportEntitlementsParamsLimitDefault = 100;
 export const exportEntitlementsParamsLimitMin = 0;
 export const exportEntitlementsParamsLimitMax = 500;
@@ -52,8 +51,8 @@ export const exportEntitlementsParamsOffsetMin = 0;
 
 export const ExportEntitlementsParams = zod.object({
   format: zod.string().default(exportEntitlementsParamsFormatDefault),
-  user_id: zod.int().min(1).optional(),
-  project_id: zod.int().min(1).optional(),
+  user_id: zod.uuid().optional(),
+  project_id: zod.uuid().optional(),
   limit: zod
     .int()
     .min(exportEntitlementsParamsLimitMin)

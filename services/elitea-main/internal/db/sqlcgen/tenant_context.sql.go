@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const getCurrentTenantSchema = `-- name: GetCurrentTenantSchema :one
@@ -35,7 +37,7 @@ const resolveCurrentTenantContext = `-- name: ResolveCurrentTenantContext :one
 SELECT EXISTS (
            SELECT 1
            FROM centry.project
-           WHERE id = $1::bigint
+           WHERE id = $1
        ) AS project_exists,
        EXISTS (
            SELECT 1
@@ -45,8 +47,8 @@ SELECT EXISTS (
 `
 
 type ResolveCurrentTenantContextParams struct {
-	ProjectID  int64  `db:"project_id" json:"project_id"`
-	SchemaName string `db:"schema_name" json:"schema_name"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	SchemaName string              `db:"schema_name" json:"schema_name"`
 }
 
 type ResolveCurrentTenantContextRow struct {

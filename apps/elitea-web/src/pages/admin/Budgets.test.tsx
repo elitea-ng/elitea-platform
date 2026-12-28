@@ -1,5 +1,5 @@
 /**
- * Guards for Admin › Budgets (gap G4).
+ * Guards for Console › Budgets (gap G4).
  *
  * The properties asserted here are the ones this page's specific hazards make
  * worth asserting. Every one of them is invisible to a status-code assertion:
@@ -36,7 +36,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 
 /** One team project with an authored, enforced ceiling. */
 const PROJECT_ROW = {
-  project_id: 21,
+  project_id: '00000021-0000-4000-8001-000000000000',
   name: 'alpha-team',
   display_name: 'alpha-team',
   owner_name: 'Ada',
@@ -63,8 +63,8 @@ const PROJECT_BUDGET = {
 };
 
 const MEMBER_ROW = {
-  project_id: 21,
-  user_id: 502,
+  project_id: '00000021-0000-4000-8001-000000000000',
+  user_id: '00000502-0000-4000-8001-000000000000',
   name: 'Bo',
   email: 'bo@example.com',
   roles: ['editor'],
@@ -111,34 +111,34 @@ function consoleDocument(level: 'read' | 'write') {
 }
 
 function useConsoleHandler(level: 'read' | 'write'): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(consoleDocument(level))));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(consoleDocument(level))));
 }
 
 function useBudgetHandlers(status: StatusOptions = {}, level: 'read' | 'write' = 'write'): void {
   useConsoleHandler(level);
   server.use(
-    http.get('*/elitea_core/project_budgets/administration*', () =>
+    http.get('*/elitea_core/project_budgets/console*', () =>
       HttpResponse.json({ rows: [PROJECT_ROW], total: 1, counts: { team: 1, personal: 0 } }),
     ),
-    http.get('*/elitea_core/project_budget/administration/*', () =>
+    http.get('*/elitea_core/project_budget/console/*', () =>
       HttpResponse.json(PROJECT_BUDGET),
     ),
-    http.put('*/elitea_core/project_budget/administration/*', async ({ request }) => {
+    http.put('*/elitea_core/project_budget/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(PROJECT_BUDGET);
     }),
-    http.delete('*/elitea_core/project_budget/administration/*', ({ request }) => {
+    http.delete('*/elitea_core/project_budget/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ ...PROJECT_BUDGET, monthly_limit: null });
     }),
-    http.get('*/elitea_core/user_budgets/administration/*', () =>
+    http.get('*/elitea_core/user_budgets/console/*', () =>
       HttpResponse.json({ rows: [MEMBER_ROW], total: 1, warning_pct: 80 }),
     ),
-    http.put('*/elitea_core/user_budget/administration/*', async ({ request }) => {
+    http.put('*/elitea_core/user_budget/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(MEMBER_ROW);
     }),
-    http.get('*/admin/gateway/status', () => {
+    http.get('*/console/gateway/status', () => {
       const gateway: Record<string, unknown> = {};
       if (status.rateLimitsEnforceable !== undefined) {
         gateway['rate_limits_enforceable'] = status.rateLimitsEnforceable;
@@ -160,7 +160,7 @@ afterEach(() => {
 /** Opens the project edit dialog and waits for the per-project read to land. */
 async function openProjectDialog(): Promise<void> {
   await screen.findByText('alpha-team');
-  await userEvent.click(await screen.findByTestId('admin-budgets-edit-21'));
+  await userEvent.click(await screen.findByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000'));
   // The dialog opens BEFORE the policy read resolves. Waiting for the seeded
   // value is what proves the form is not still showing its blanks.
   await waitFor(() => {
@@ -362,7 +362,7 @@ describe('the spend note in the edit dialog', () => {
 
   it('does not show an unrecorded spend as zero in the page dialog', async () => {
     server.use(
-      http.get('*/elitea_core/project_budget/administration/*', () =>
+      http.get('*/elitea_core/project_budget/console/*', () =>
         HttpResponse.json({ ...PROJECT_BUDGET, spend: 0, spend_available: false }),
       ),
     );
@@ -398,8 +398,8 @@ describe('what reaches the wire', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-members-21'));
-    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(screen.getByTestId('admin-budget-limit')).toHaveValue('25');
@@ -422,8 +422,8 @@ describe('what reaches the wire', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-members-21'));
-    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000'));
 
     await screen.findByTestId('admin-budget-limit');
     expect(screen.queryByTestId('admin-budget-fail-mode')).toBeNull();
@@ -440,12 +440,12 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
   it('does not offer "Member budgets" for a personal project row', async () => {
     useConsoleHandler('write');
     server.use(
-      http.get('*/elitea_core/project_budgets/administration*', () =>
+      http.get('*/elitea_core/project_budgets/console*', () =>
         HttpResponse.json({
           rows: [
             {
               ...PROJECT_ROW,
-              project_id: 22,
+              project_id: '00000022-0000-4000-8001-000000000000',
               name: 'ada-personal',
               display_name: 'ada-personal',
               is_personal: true,
@@ -455,15 +455,15 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
           counts: { team: 0, personal: 1 },
         }),
       ),
-      http.get('*/admin/gateway/status', () =>
+      http.get('*/console/gateway/status', () =>
         HttpResponse.json({ reachable: true, gateway: {} }),
       ),
     );
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('ada-personal');
-    expect(screen.getByTestId('admin-budgets-edit-22')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-budgets-members-22')).toBeNull();
+    expect(screen.getByTestId('admin-budgets-edit-00000022-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-budgets-members-00000022-0000-4000-8001-000000000000')).toBeNull();
   });
 
   it('still offers "Member budgets" for a team project row', async () => {
@@ -471,7 +471,7 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    expect(screen.getByTestId('admin-budgets-members-21')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 });
 
@@ -520,11 +520,11 @@ describe('the clear action', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-clear-21'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-clear-00000021-0000-4000-8001-000000000000'));
 
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]?.method).toBe('DELETE');
-    expect(recorded[0]?.url).toContain('/project_budget/administration/21/budget');
+    expect(recorded[0]?.url).toContain('/project_budget/console/00000021-0000-4000-8001-000000000000/budget');
   });
 });
 
@@ -539,7 +539,7 @@ describe('view only (R3.4a, issue 2534)', () => {
 
   function useItemRoles(): void {
     server.use(
-      http.get('*/admin/console/items/budgets-alerts', () =>
+      http.get('*/console/capabilities/items/budgets-alerts', () =>
         HttpResponse.json({
           id: 'budgets-alerts',
           area: 'models_spend',
@@ -576,21 +576,21 @@ describe('view only (R3.4a, issue 2534)', () => {
     // A role that only reads the page is not one that can change it.
     expect(roles).not.toHaveTextContent('budget_reader');
 
-    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-21')).toBeDisabled());
-    expect(screen.getByTestId('admin-budgets-clear-21')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeDisabled());
+    expect(screen.getByTestId('admin-budgets-clear-00000021-0000-4000-8001-000000000000')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
 
     // Reading is still reading: the member drawer opens, and its writes are disabled too.
-    await userEvent.click(screen.getByTestId('admin-budgets-members-21'));
-    expect(await screen.findByTestId('admin-budgets-member-edit-502')).toBeDisabled();
-    expect(screen.getByTestId('admin-budgets-member-clear-502')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
+    expect(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000')).toBeDisabled();
+    expect(screen.getByTestId('admin-budgets-member-clear-00000502-0000-4000-8001-000000000000')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
     expect(recorded).toHaveLength(0);
   });
 
   it('says the page is view only without naming a role when the roles cannot be read', async () => {
     useBudgetHandlers({}, 'read');
-    server.use(http.get('*/admin/console/items/budgets-alerts', () => new HttpResponse(null, { status: 500 })));
+    server.use(http.get('*/console/capabilities/items/budgets-alerts', () => new HttpResponse(null, { status: 500 })));
     renderAdminRoute(<AdminBudgets />);
 
     const notice = await screen.findByTestId('admin-view-only');
@@ -604,7 +604,7 @@ describe('view only (R3.4a, issue 2534)', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-21')).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeEnabled());
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 
@@ -612,11 +612,11 @@ describe('view only (R3.4a, issue 2534)', () => {
   // and the server answers each write for itself.
   it('keeps the controls enabled when the capability document cannot be read', async () => {
     useBudgetHandlers();
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 503 })));
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    expect(screen.getByTestId('admin-budgets-edit-21')).toBeEnabled();
+    expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeEnabled();
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 });

@@ -190,7 +190,13 @@ export interface GroupAttachmentsByKindParams {
   readonly refs?: ReadonlyMap<string, ToolReference> | undefined;
   readonly getToolkitName?: GetToolkitNameFn | undefined;
   readonly hiddenKinds?: readonly PickerKind[] | undefined;
-  readonly hiddenToolIds?: readonly (ToolkitId | string)[] | undefined;
+  readonly hiddenToolIds?: readonly (ToolkitId)[] | undefined;
+}
+
+/** Whether the toolkit of an attachment is one to leave out. A pick from the project list names it by `id` alone. */
+function isHiddenTool(tool: PickerToolEntry, hiddenToolIds: readonly ToolkitId[]): boolean {
+  const toolkitId = tool.tool_id ?? tool.id;
+  return toolkitId !== undefined && hiddenToolIds.includes(toolkitId);
 }
 
 /**
@@ -211,7 +217,7 @@ export function groupAttachmentsByKind({
         .filter(
           (tool) =>
             getAttachmentKind(tool) === kind &&
-            (tool.id === undefined || !hiddenToolIds.includes(tool.id)),
+            !isHiddenTool(tool, hiddenToolIds),
         )
         .map((tool) => ({
           key: `${getAttachmentRefKey(tool, getToolkitName)}:${String(tool.id ?? tool.settings?.application_id ?? '')}`,

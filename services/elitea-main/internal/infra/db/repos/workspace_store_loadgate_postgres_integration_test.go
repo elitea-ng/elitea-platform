@@ -83,7 +83,7 @@ const (
 
 type loadGateThread struct {
 	thread  workspacestore.Thread
-	owner   int64
+	owner   objectids.UserID
 	content []byte
 }
 
@@ -136,7 +136,8 @@ func loadGatePool(t *testing.T, setup *pgxpool.Pool, maxConns int32) (*pgxpool.P
 	return pool, sampler
 }
 
-// seedLoadGateThreads creates the handoff rows in HANDING_OFF at epoch 1 and
+// seedLoadGateThreads creates the handoff rows in HANDING_OFF at epoch 1, in
+// the projects ProjectIDFromTestNumber(1) to (projects), and
 // stores each thread's segment (checksum-verified, as on S3 and RustFS).
 func seedLoadGateThreads(t *testing.T, pool *pgxpool.Pool, store *workspacestoretest.Store, count, projects int) []loadGateThread {
 	t.Helper()
@@ -144,7 +145,7 @@ func seedLoadGateThreads(t *testing.T, pool *pgxpool.Pool, store *workspacestore
 	rows, err := pool.Query(ctx, `
 INSERT INTO elitea_runtime.workspace_handoffs
     (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id, has_upstream)
-SELECT 1 + (n % $2), gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, 100000 + n, false
+SELECT lpad((1 + (n % $2))::text, 32, '0')::uuid, gen_random_uuid(), gen_random_uuid(), 'HANDING_OFF', 1, lpad((100000 + n)::text, 32, '0')::uuid, false
 FROM generate_series(0, $1 - 1) AS n
 RETURNING project_id, conversation_uuid::text, owner_user_id`, count, projects)
 	if err != nil {
@@ -400,11 +401,13 @@ func max2(a, b int) int {
 // loadGateFixture is one isolated database with 1,000 threads ready to
 // publish, Main's pool and the sampler connection.
 type loadGateFixture struct {
-	setup    *pgxpool.Pool
-	pool     *pgxpool.Pool
-	sampler  *pgx.Conn
-	service  *workspacestore.Service
-	threads  []loadGateThread
+	setup   *pgxpool.Pool
+	pool    *pgxpool.Pool
+	sampler *pgx.Conn
+	service *workspacestore.Service
+	threads []loadGateThread
+	// spare holds one more thread per connection; warm publishes on them.
+	spare    []loadGateThread
 	maxConns int32
 }
 
@@ -417,20 +420,22 @@ func newLoadGateFixture(t *testing.T, projects int) loadGateFixture {
 	store := workspacestoretest.New(true)
 	store.Checksum = true
 	service, _ := newWorkspaceStoreService(t, pool, store, defaultWorkspaceLimits())
-	threads := seedLoadGateThreads(t, setup, store, loadGateThreads, projects)
+	// One spare thread per connection of the pool, for warm.
+	threads := seedLoadGateThreads(t, setup, store, loadGateThreads+int(maxConns), projects)
 	// Each project's bucket exists, as it does after the upload grant that
 	// comes before every publish.
 	repo, err := NewWorkspaceStoreRepository(setup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for project := int64(1); project <= int64(projects); project++ {
-		if _, err := repo.EnsureWorkspaceBucket(context.Background(), objectids.ProjectIDFromInt64(project)); err != nil {
+	for project := uint64(1); project <= uint64(projects); project++ {
+		if _, err := repo.EnsureWorkspaceBucket(context.Background(), objectids.ProjectIDFromTestNumber(project)); err != nil {
 			t.Fatalf("bucket of project %d: %v", project, err)
 		}
 	}
 	setup.Reset()
-	return loadGateFixture{setup: setup, pool: pool, sampler: sampler, service: service, threads: threads, maxConns: maxConns}
+	return loadGateFixture{setup: setup, pool: pool, sampler: sampler, service: service,
+		threads: threads[:loadGateThreads], spare: threads[loadGateThreads:], maxConns: maxConns}
 }
 
 // close releases the fixture's pools and sampler before a re-measured
@@ -443,9 +448,24 @@ func (f loadGateFixture) close() {
 	_ = f.sampler.Close(context.Background())
 }
 
-// warm opens the fixture's pool before the measured window (warmPool).
+// warm opens the fixture's pool before the measured window (warmPool), and
+// each connection has published once.
 func (f loadGateFixture) warm(t *testing.T) loadGateFixture {
-	warmPool(t, f.pool, f.maxConns)
+	publishes := make([]func() error, 0, len(f.spare))
+	for index, thread := range f.spare {
+		publishes = append(publishes, f.publish(thread, "warm-"+strconv.Itoa(index)))
+	}
+	warmPool(t, f.pool, f.maxConns, publishes)
+	// The spare threads leave no segment: a case counts one per thread.
+	for _, table := range []string{"workspace_refs", "workspace_segments"} {
+		for _, thread := range f.spare {
+			if _, err := f.setup.Exec(context.Background(), `DELETE FROM elitea_runtime.`+table+` WHERE project_id = $1 AND conversation_uuid = $2::uuid`,
+				thread.thread.ProjectID, thread.thread.ConversationUUID); err != nil {
+				t.Fatalf("clean %s after the warm-up: %v", table, err)
+			}
+		}
+	}
+	f.setup.Reset()
 	return f
 }
 
@@ -457,11 +477,18 @@ func (f loadGateFixture) publish(thread loadGateThread, seed string) func() erro
 	}
 }
 
-// warmPool opens every connection of the pool and runs one query on each,
+// warmPool opens every connection of the pool and runs one publish on each,
 // outside the measured window, then collects garbage: a running Main has a
 // warm pool, and a cold pool makes the first publishes of a window pay the
-// connection setup.
-func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32) {
+// connection setup. An open connection is not enough: the first publish on
+// one prepares its statements and fills the backend's catalog caches. The 10
+// slowest of 1,000 publishes are the p99, and the first 10 of a window start
+// together on 10 such connections (p99 67 ms on a busy node, all 10 in the
+// first 34 ms, no wait event).
+//
+// publishes holds one publish per connection. Every other connection is held
+// while one runs, so it can only take the free one.
+func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32, publishes []func() error) {
 	t.Helper()
 	ctx := context.Background()
 	held := make([]*pgxpool.Conn, 0, maxConns)
@@ -477,6 +504,18 @@ func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32) {
 	}
 	growWorkspaceTables(t, held[0])
 	settleDatabase(t, held[0])
+	// After the settling: its VACUUM ends the cached plans of every backend.
+	for index, publish := range publishes {
+		held[index].Release()
+		if err := publish(); err != nil {
+			t.Fatalf("warm the pool: publish %d: %v", index, err)
+		}
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			t.Fatalf("warm the pool: %v", err)
+		}
+		held[index] = conn
+	}
 	for _, conn := range held {
 		conn.Release()
 	}
@@ -495,11 +534,11 @@ func growWorkspaceTables(t *testing.T, conn *pgxpool.Conn) {
 	t.Helper()
 	ctx := context.Background()
 	rows := 2 * loadGateThreads
-	// project_id 0 is no fixture project; the rows are deleted below.
+	// The nil GUID is no fixture project; the rows are deleted below.
 	if _, err := conn.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_segments
     (project_id, conversation_uuid, seq, epoch, kind, sha256, byte_length, refs, writer, object_key, physical_bucket)
-SELECT 0, gen_random_uuid(), 1, 1, 'PUSH', repeat('a', 64), 1,
+SELECT '00000000-0000-0000-0000-000000000000'::uuid, gen_random_uuid(), 1, 1, 'PUSH', repeat('a', 64), 1,
        jsonb_build_object('refs/elitea/base', repeat('b', 40), 'refs/elitea/handoff/1', repeat('c', 40)),
        'desktop', 'workspaces/' || gen_random_uuid() || '/' || repeat('d', 64), 'workspace'
 FROM generate_series(1, $1)`, rows); err != nil {
@@ -507,12 +546,12 @@ FROM generate_series(1, $1)`, rows); err != nil {
 	}
 	if _, err := conn.Exec(ctx, `
 INSERT INTO elitea_runtime.workspace_refs (project_id, conversation_uuid, name, sha, seq)
-SELECT 0, gen_random_uuid(), name, repeat('e', 40), 1
+SELECT '00000000-0000-0000-0000-000000000000'::uuid, gen_random_uuid(), name, repeat('e', 40), 1
 FROM generate_series(1, $1), unnest(ARRAY['refs/elitea/base', 'refs/elitea/handoff/1']) AS name`, rows); err != nil {
 		t.Fatalf("grow workspace_refs: %v", err)
 	}
 	for _, table := range []string{"workspace_segments", "workspace_refs"} {
-		if _, err := conn.Exec(ctx, `DELETE FROM elitea_runtime.`+table+` WHERE project_id = 0`); err != nil {
+		if _, err := conn.Exec(ctx, `DELETE FROM elitea_runtime.`+table+` WHERE project_id = '00000000-0000-0000-0000-000000000000'`); err != nil {
 			t.Fatalf("grow %s: %v", table, err)
 		}
 	}

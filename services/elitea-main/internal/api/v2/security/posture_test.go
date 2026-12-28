@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -38,7 +39,7 @@ func servePosture(t *testing.T, src func() posture.Sources) (int, v2security.Pos
 	t.Helper()
 	h := v2security.NewPostureHandler(&posture.Reader{Sources: src})
 	rec := httptest.NewRecorder()
-	h.AdminPosture(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/posture", nil))
+	h.AdminPosture(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/console/security_signals/posture", nil))
 	var out v2security.PostureList
 	if rec.Code == http.StatusOK {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -314,9 +315,9 @@ func TestNoDedicatedSecurityRecipientFollowsTheSecurityAuditor(t *testing.T) {
 	}
 }
 
-func createPostureUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func createPostureUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -324,13 +325,13 @@ func createPostureUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	return id
 }
 
-func assignPostureRole(t *testing.T, pool *pgxpool.Pool, user int64, role string) {
+func assignPostureRole(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, role string) {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administration'
 ON CONFLICT (user_id, role_id) DO NOTHING`, user, role)
 	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("assign %s to %d: %v", role, user, err)
+		t.Fatalf("assign %s to %s: %v", role, user, err)
 	}
 }

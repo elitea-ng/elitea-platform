@@ -48,7 +48,7 @@ export const ImportedAgentModel = zod
       .string()
       .describe("The model of this install the agent's first version runs on."),
     project_id: zod
-      .int()
+      .uuid()
       .describe(
         "The project that holds the model (the public project for a shared model).",
       ),

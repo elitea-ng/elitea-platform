@@ -2,19 +2,14 @@
 {{- /*
   The public project, from the ONE place an operator sets it.
 
-  "1" when nothing names a project, which is the value this chart shipped as the
-  `web.env` default and every reference deployment uses. Empty is NOT a safe
-  fallback here: the SPA compares the selected project against this string, so
-  "" makes every public-project check false — the route guard never matches,
-  `include_shared` inverts, and public agent listing goes dark with no error and
-  no failing probe.
-
-  The SPA prefers the id elitea-main publishes on `platform_settings` and uses
-  this only as the fallback, so a deployment that names its project in one place
-  can no longer disagree with itself.
+  The GUID of the project, and empty when nothing names one (or the value is
+  still an old number that the upgrade has not replaced): a project has no
+  default id (ADR-0068). The SPA prefers the id elitea-main publishes on
+  `platform_settings` and uses this only as the fallback, so a deployment that
+  names its project in one place cannot disagree with itself.
 */ -}}
 {{- $env := .Values.web.env | default dict }}
-{{- if not (get $env "VITE_PUBLIC_PROJECT_ID") }}{{- $env = merge (deepCopy $env) (dict "VITE_PUBLIC_PROJECT_ID" (include "elitea.aiProjectId" . | default "1")) }}{{- end }}
+{{- if not (get $env "VITE_PUBLIC_PROJECT_ID") }}{{- $env = merge (deepCopy $env) (dict "VITE_PUBLIC_PROJECT_ID" (include "elitea.aiProjectGuid" .)) }}{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

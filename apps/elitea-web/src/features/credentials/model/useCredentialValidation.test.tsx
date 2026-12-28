@@ -31,11 +31,11 @@ describe('useCredentialValidation', () => {
 
   it('transitions idle -> checking -> valid on a successful test-connection', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connection/7/openai`, () => HttpResponse.json({})));
+    server.use(http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () => HttpResponse.json({})));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('valid');
@@ -43,11 +43,11 @@ describe('useCredentialValidation', () => {
 
   it('transitions to invalid and records the message on a reported error', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connection/7/openai`, () => HttpResponse.json({ error: 'bad key' })));
+    server.use(http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () => HttpResponse.json({ error: 'bad key' })));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('invalid');
@@ -57,14 +57,14 @@ describe('useCredentialValidation', () => {
   it('transitions to invalid and records the message on a thrown HTTP error (e.g. a 500)', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/openai`, () =>
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () =>
         HttpResponse.json({ error: 'invalid credentials' }, { status: 500 }),
       ),
     );
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('invalid');
@@ -74,14 +74,14 @@ describe('useCredentialValidation', () => {
   it('falls back to the body `message` field when a thrown HTTP error has no `error` field', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/openai`, () =>
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () =>
         HttpResponse.json({ message: 'server exploded' }, { status: 502 }),
       ),
     );
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('invalid');
@@ -90,11 +90,11 @@ describe('useCredentialValidation', () => {
 
   it('marks a 404 response as unsupported, not invalid', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connection/7/legacy`, () => new HttpResponse(null, { status: 404 })));
+    server.use(http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/legacy`, () => new HttpResponse(null, { status: 404 })));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'legacy', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'legacy', data: {} });
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('unsupported');
@@ -104,7 +104,7 @@ describe('useCredentialValidation', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let hits = 0;
     server.use(
-      http.post(`${BASE}/configurations/check_connection/7/openai`, () => {
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () => {
         hits += 1;
         return HttpResponse.json({});
       }),
@@ -112,10 +112,10 @@ describe('useCredentialValidation', () => {
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
 
     expect(hits).toBe(1);
@@ -123,11 +123,11 @@ describe('useCredentialValidation', () => {
 
   it('resetStatus clears one credential back to idle', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connection/7/openai`, () => HttpResponse.json({})));
+    server.use(http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () => HttpResponse.json({})));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
     expect(result.current.getCredentialStatus('c1')).toBe('valid');
 
@@ -139,11 +139,11 @@ describe('useCredentialValidation', () => {
 
   it('resetStatuses clears every credential', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connection/7/openai`, () => HttpResponse.json({})));
+    server.use(http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/openai`, () => HttpResponse.json({})));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.validateCredential({ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} });
+      await result.current.validateCredential({ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} });
     });
     act(() => {
       result.current.resetStatuses();
@@ -154,7 +154,7 @@ describe('useCredentialValidation', () => {
   it('batchValidateCredentials groups by project and applies per-row results', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/check_connections/7`, () =>
+      http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json([
           { id: 'c1', success: true },
           { id: 'c2', success: false, message: 'nope' },
@@ -165,8 +165,8 @@ describe('useCredentialValidation', () => {
 
     await act(async () => {
       await result.current.batchValidateCredentials([
-        { projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} },
-        { projectId: 7, credentialId: 'c2', credentialType: 'azure', data: {} },
+        { projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} },
+        { projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c2', credentialType: 'azure', data: {} },
       ]);
     });
 
@@ -179,7 +179,7 @@ describe('useCredentialValidation', () => {
     configureGeneratedClient({ baseUrl: BASE });
     let hits = 0;
     server.use(
-      http.post(`${BASE}/configurations/check_connections/7`, () => {
+      http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => {
         hits += 1;
         return HttpResponse.json([{ id: 'c1', success: true }]);
       }),
@@ -187,10 +187,10 @@ describe('useCredentialValidation', () => {
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.batchValidateCredentials([{ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} }]);
+      await result.current.batchValidateCredentials([{ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} }]);
     });
     await act(async () => {
-      await result.current.batchValidateCredentials([{ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} }]);
+      await result.current.batchValidateCredentials([{ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} }]);
     });
 
     expect(hits).toBe(1);
@@ -198,11 +198,11 @@ describe('useCredentialValidation', () => {
 
   it('marks unsupported rows from a batch result', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([{ id: 'c1', unsupported: true }])));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: 'c1', unsupported: true }])));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.batchValidateCredentials([{ projectId: 7, credentialId: 'c1', credentialType: 'legacy', data: {} }]);
+      await result.current.batchValidateCredentials([{ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'legacy', data: {} }]);
     });
 
     expect(result.current.getCredentialStatus('c1')).toBe('unsupported');
@@ -210,11 +210,11 @@ describe('useCredentialValidation', () => {
 
   it('marks every credential invalid when the batch request itself fails', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => new HttpResponse(null, { status: 500 })));
+    server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 500 })));
     const { result } = renderHook(() => useCredentialValidation(), { wrapper });
 
     await act(async () => {
-      await result.current.batchValidateCredentials([{ projectId: 7, credentialId: 'c1', credentialType: 'openai', data: {} }]);
+      await result.current.batchValidateCredentials([{ projectId: '00000007-0000-4000-8001-000000000000', credentialId: 'c1', credentialType: 'openai', data: {} }]);
     });
 
     await waitFor(() => expect(result.current.getCredentialStatus('c1')).toBe('invalid'));

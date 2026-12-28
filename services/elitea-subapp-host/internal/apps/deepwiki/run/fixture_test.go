@@ -18,9 +18,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/deepwiki/run"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-var transport = map[string]any{"api_base": "http://elitea-main:8080/llm/v1", "api_key": "minted", "organization": "90200"}
+var transport = map[string]any{"api_base": "http://elitea-main:8080/llm/v1", "api_key": "minted", "organization": "00000000-0000-0000-0000-000000090200"}
 
 type upload struct{ bucket, name, data string }
 
@@ -265,7 +267,7 @@ func TestTheDefaultFactoryNeedsBothHalvesOfTheTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound, ok := client.(*artifacts.GRPCClient)
-	if !ok || bound.Settings.ProjectID != "90200" || bound.Settings.APIKey != "minted" {
+	if !ok || bound.Settings.ProjectID != "00000000-0000-0000-0000-000000090200" || bound.Settings.APIKey != "minted" {
 		t.Fatalf("%+v", client)
 	}
 }
@@ -386,11 +388,11 @@ func TestAForbiddenCloneDestinationIsRefusedBeforeTheToolRuns(t *testing.T) {
 // stuck in deprovisioning.
 func TestTheFixtureAnswersAProjectIndexDeletionWithNothingRemoved(t *testing.T) {
 	runner := run.NewFixtureRunner(spi.Settings{GitAllowlist: "*"}, 0)
-	deletion, err := runner.DeleteProject(context.Background(), 7)
+	deletion, err := runner.DeleteProject(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
-	if deletion.ProjectID != 7 || deletion.Incomplete || deletion.LiveBuilds != 0 || deletion.StaleBuildsRemoved != 0 || len(deletion.Wikis) != 0 {
+	if deletion.ProjectID != objectids.ProjectIDFromTestNumber(7) || deletion.Incomplete || deletion.LiveBuilds != 0 || deletion.StaleBuildsRemoved != 0 || len(deletion.Wikis) != 0 {
 		t.Fatalf("DeleteProject = %+v, want a complete deletion of nothing", deletion)
 	}
 }

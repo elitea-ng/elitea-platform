@@ -40,7 +40,7 @@ export function McpLogInButton({ values, onSuccess, sx, title, authConfig, proje
         color="tertiary"
         onClick={onLogin}
         disabled={isRunning}
-        sx={combineSx({ color: 'primary.main', '&:hover': { color: 'primary.dark' } }, sx)}
+        sx={combineSx({ color: 'role.primary', '&:hover': { color: 'primary.dark' } }, sx)}
       >
         {isRunning ? t('mcps.logInButton.loggingIn', 'Logging in...') : label}
       </BaseBtn>

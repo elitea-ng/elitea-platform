@@ -51,7 +51,7 @@ import {
 // included, so one persona covers both jobs.
 test.use({ storageState: STORAGE_STATE.admin });
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 const AGENT_NAME = `${AUTOTEST_PREFIX}support_agent_${RUN_ID}`;
 /**
@@ -148,7 +148,7 @@ test.describe('the support assistant widget, off then on', () => {
 
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -196,9 +196,9 @@ test.describe('the support assistant widget, off then on', () => {
 
     const createdResponse = await conversationCreated;
     expect(createdResponse.ok(), 'the widget must create a conversation before it can start a turn').toBe(true);
-    const createdBody = (await createdResponse.json()) as { uuid?: string };
-    expect(createdBody.uuid, 'the created conversation must carry a uuid').toBeTruthy();
-    conversationUuid = createdBody.uuid ?? '';
+    const createdBody = (await createdResponse.json()) as { id?: string };
+    expect(createdBody.id, 'the created conversation must carry a uuid').toBeTruthy();
+    conversationUuid = createdBody.id ?? '';
 
     // The user's own bubble renders immediately — optimistic, client-side,
     // before any server round trip.
@@ -332,9 +332,9 @@ test.describe('the support assistant widget, off then on', () => {
     // would clear the panel just the same.
     const listed = await page.request.get(`${API_BASE}/support_assistant/conversations/`);
     expect(listed.ok(), 'the conversation list must answer').toBe(true);
-    const body = (await listed.json()) as { items?: readonly { uuid?: string }[] };
+    const body = (await listed.json()) as { items?: readonly { id?: string }[] };
     expect(
-      (body.items ?? []).map((item) => item.uuid),
+      (body.items ?? []).map((item) => item.id),
       'the conversation test 2 created must survive "New chat"',
     ).toContain(conversationUuid);
   });

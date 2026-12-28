@@ -49,7 +49,7 @@ export interface FlowEditorContextValue {
 
 /**
  * #899: what `TriggerTypeSelector` needs to address the edited version's two
- * unattended entry points (`/pipeline_schedules`, `/pipeline_triggers`).
+ * unattended entry points (`/pipeline_schedules` and the webhook routes).
  */
 export interface PipelineTriggerScope {
   readonly projectId?: string | undefined;

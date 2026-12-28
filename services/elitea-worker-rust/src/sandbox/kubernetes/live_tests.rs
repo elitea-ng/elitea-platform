@@ -112,7 +112,11 @@ async fn execute(runtime: &dyn CodeJobRuntime, job: &PreparedJob) -> Value {
     let mut activation = [0; 32];
     SystemRandom::new().fill(&mut activation).unwrap();
     let identity = job
-        .scope("live-test".into(), 1, activation)
+        .scope(
+            "live-test".into(),
+            elitea_object_ids::ProjectId::from_test_number(1),
+            activation,
+        )
         .unwrap()
         .runtime_identity()
         .unwrap();
@@ -313,7 +317,11 @@ async fn verify_failure_receipt_in(
     let mut activation = [0; 32];
     SystemRandom::new().fill(&mut activation).unwrap();
     let identity = job
-        .scope("live-test".into(), 1, activation)
+        .scope(
+            "live-test".into(),
+            elitea_object_ids::ProjectId::from_test_number(1),
+            activation,
+        )
         .unwrap()
         .runtime_identity()
         .unwrap();
@@ -475,7 +483,11 @@ async fn live_cpu_quota_throttles_execution() {
     let mut activation = [0; 32];
     SystemRandom::new().fill(&mut activation).unwrap();
     let identity = job
-        .scope("live-test".into(), 1, activation)
+        .scope(
+            "live-test".into(),
+            elitea_object_ids::ProjectId::from_test_number(1),
+            activation,
+        )
         .unwrap()
         .runtime_identity()
         .unwrap();

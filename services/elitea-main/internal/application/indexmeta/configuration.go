@@ -34,7 +34,7 @@ var (
 // index from the saved toolkit.
 type ConfigurationRequest struct {
 	ProjectID     objectids.ProjectID
-	ActorUserID   int64
+	ActorUserID   objectids.UserID
 	ToolkitID     objectids.ToolkitID
 	IndexName     string
 	Configuration json.RawMessage

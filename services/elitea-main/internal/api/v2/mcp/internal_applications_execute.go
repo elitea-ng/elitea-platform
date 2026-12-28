@@ -36,7 +36,7 @@ type internalApplicationExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalApplicationOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -69,24 +69,24 @@ func newPostgresInternalApplicationExecutor(pool *pgxpool.Pool, recorder ...audi
 func (executor *postgresInternalApplicationExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalApplicationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.pool == nil || executor.applications == nil || executor.eliteacore == nil {
 		return internalApplicationExecution{}, errors.New("internal application executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal application request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	switch operation {
 	case internalListApplications:
-		actor := strconv.FormatInt(actorID, 10)
+		actor := actorID.String()
 		ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 		query := url.Values{}
 		for _, name := range []string{"query", "agents_type", "limit", "offset", "tags", "author_id", "statuses", "my_liked", "ids", "without_tags", "trend_start_period", "trend_end_period", "sort_by", "sort_order"} {
@@ -95,7 +95,7 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 				switch name {
 				case "my_liked", "without_tags":
 					_, valid = value.(bool)
-				case "author_id", "limit", "offset":
+				case "limit", "offset":
 					switch value.(type) {
 					case json.Number, int, int32, int64, float64:
 						valid = true
@@ -118,13 +118,13 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 		return invokeInternalHandler(ctx, http.MethodPost, nil, bodyWithout(arguments, "project_id"),
 			map[string]string{"projectID": project}, executor.applications.Create)
 	case internalGetApplication:
-		applicationID, err := requiredPositiveID(arguments, "application_id")
+		applicationID, err := requiredIDArgument(arguments, "application_id")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
 		return executor.getApplication(ctx, project, applicationID, stringArgument(arguments["version_name"]))
 	case internalCreateVersion:
-		applicationID, err := requiredPositiveID(arguments, "application_id")
+		applicationID, err := requiredIDArgument(arguments, "application_id")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -150,11 +150,11 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
-		parentApplicationID, err := requiredPositiveID(arguments, "entity_id")
+		parentApplicationID, err := requiredIDArgument(arguments, "entity_id")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
-		parentVersionID, err := requiredPositiveID(arguments, "entity_version_id")
+		parentVersionID, err := requiredIDArgument(arguments, "entity_version_id")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -229,7 +229,7 @@ func (executor *postgresInternalApplicationExecutor) resolveApplicationVersion(
 
 	if meta, ok := applicationBody["meta"].(map[string]any); ok {
 		if candidate := scalarArgument(meta["default_version_id"]); candidate != "" {
-			if _, valid := parsePositiveInt64(candidate); valid {
+			if _, valid := objectids.Param[objectids.ApplicationVersionID](candidate); valid {
 				var versionID string
 				err := executor.pool.QueryRow(ctx, fmt.Sprintf(`
 					SELECT id::text FROM %s.application_versions
@@ -270,28 +270,29 @@ func addInstructionsHash(
 }
 
 func applicationVersionIDs(arguments map[string]any) (string, string, error) {
-	applicationID, err := requiredPositiveID(arguments, "application_id")
+	applicationID, err := requiredIDArgument(arguments, "application_id")
 	if err != nil {
 		return "", "", err
 	}
-	versionID, err := requiredPositiveID(arguments, "version_id")
+	versionID, err := requiredIDArgument(arguments, "version_id")
 	if err != nil {
 		return "", "", err
 	}
 	return applicationID, versionID, nil
 }
 
-func requiredPositiveID(arguments map[string]any, name string) (string, error) {
+func requiredIDArgument(arguments map[string]any, name string) (string, error) {
 	value, present := arguments[name]
 	if !present {
 		return "", fmt.Errorf("%s is required", name)
 	}
-	text := scalarArgument(value)
-	parsed, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || parsed <= 0 {
-		return "", fmt.Errorf("%s must be a positive integer", name)
+	// The id is read as text and handed on as canonical text; a number or any
+	// other text is refused, never turned into an id.
+	id, ok := objectids.Param[objectids.ObjectID](scalarArgument(value))
+	if !ok {
+		return "", fmt.Errorf("%s must be an id (a GUID)", name)
 	}
-	return strconv.FormatInt(parsed, 10), nil
+	return id.String(), nil
 }
 
 func scalarArgument(value any) string {

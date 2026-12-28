@@ -24,13 +24,13 @@ function fakeHost(options: { openError?: Error } = {}) {
   const callbacks = new Map<number, (envelope: { index: number; message?: unknown; end?: true }) => void>();
   const unregistered: number[] = [];
   const sent: Sent[] = [];
-  const opened: { id: number; url: string; events: string }[] = [];
+  const opened: { id: string; url: string; events: string }[] = [];
   let nextCallback = 1;
   let index = 0;
   let channel: number | undefined;
   const invoke = vi.fn((command: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (command === 'browser_view_open') {
-      opened.push(args as { id: number; url: string; events: string });
+      opened.push(args as { id: string; url: string; events: string });
       channel = Number(String(args?.['events']).replace('__CHANNEL__:', ''));
       return options.openError === undefined ? Promise.resolve(null) : Promise.reject(options.openError);
     }

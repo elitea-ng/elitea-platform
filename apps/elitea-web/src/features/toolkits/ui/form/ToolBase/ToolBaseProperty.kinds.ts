@@ -13,9 +13,12 @@ function anyOfHasType(anyOf: ToolPropertySchema['anyOf'], type: string): boolean
   return Boolean(anyOf?.some((branch) => branch.type === type));
 }
 
+/** The keys whose list is `array | null` in the served schema and still takes the list input: OAuth scopes and the allowed targets of a toolkit. */
+const OPTIONAL_LIST_KEYS: ReadonlySet<string> = new Set(['scopes', 'allowed_targets']);
+
 function isArrayKind(key: string, schema: ToolPropertySchema): boolean {
   if (schema.type === 'array') return true;
-  return key === 'scopes' && anyOfHasType(schema.anyOf, 'array');
+  return OPTIONAL_LIST_KEYS.has(key) && anyOfHasType(schema.anyOf, 'array');
 }
 
 function isObjectKind(schema: ToolPropertySchema): boolean {

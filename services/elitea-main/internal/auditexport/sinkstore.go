@@ -208,8 +208,8 @@ type AdminSink struct {
 	Version        int64
 	// Secrets lists every secret name the type takes, set or not.
 	Secrets   []SecretStatus
-	CreatedBy *int64
-	UpdatedBy *int64
+	CreatedBy *objectids.UserID
+	UpdatedBy *objectids.UserID
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Delivery says whether the export delivers to the sink: active,
@@ -266,7 +266,7 @@ type FilterPatch struct {
 	Sources     *[]string
 	MinSeverity *string
 	Categories  *[]string
-	Projects    *[]int64
+	Projects    *[]objectids.ProjectID
 	Types       *[]string
 }
 
@@ -314,7 +314,7 @@ type SinkPatch struct {
 const adminSinkColumns = `id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options,
        enabled, coalesce(filter_sources, '{}'), min_severity, coalesce(filter_categories, '{}'), coalesce(filter_projects, '{}'),
        coalesce(filter_types, '{}'), content_level, signals_enabled, identity_mode, coalesce(pseudonym_key_id, ''), version,
-       created_by, updated_by, created_at, updated_at, coalesce(project_id, 0),
+       created_by, updated_by, created_at, updated_at, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid),
        health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at,
        (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name),
        (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name
@@ -325,11 +325,21 @@ type sinkRow struct {
 	project objectids.ProjectID
 }
 
+// sinkRowID is the value that binds the id of a sink, as a caller names it, to the
+// uuid column of the sink table. An id that is not a canonical GUID gives the nil
+// GUID, which no sink has, so the read finds no row (as it did for any text) and
+// never reaches the uuid cast of the database, which would raise an error.
+func sinkRowID(id string) objectids.ObjectID {
+	key, _ := objectids.Param[objectids.ObjectID](id)
+	return key
+}
+
 func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 	var (
-		r                  sinkRow
-		options            []byte
-		createdBy, updated *int32
+		r         sinkRow
+		options   []byte
+		createdBy *objectids.UserID
+		updated   *objectids.UserID
 	)
 	err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Origin, &r.Target, &r.Format, &r.Framing, &r.MaxBatchBytes, &r.AuthMode, &options,
 		&r.Enabled, &r.Filter.Sources, &r.Filter.MinSeverity, &r.Filter.Categories, &r.Filter.Projects,
@@ -346,16 +356,8 @@ func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 			return sinkRow{}, fmt.Errorf("sink %q: options are not a JSON object", r.Name)
 		}
 	}
-	r.CreatedBy, r.UpdatedBy = widenID(createdBy), widenID(updated)
+	r.CreatedBy, r.UpdatedBy = createdBy, updated
 	return r, nil
-}
-
-func widenID(v *int32) *int64 {
-	if v == nil {
-		return nil
-	}
-	n := int64(*v)
-	return &n
 }
 
 func (r sinkRow) state() SinkState {
@@ -375,7 +377,7 @@ func (s *SinkService) Get(ctx context.Context, sinkID string) (AdminSink, error)
 		return AdminSink{}, err
 	}
 	row, err := scanSinkRow(s.DB.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal'`, sinkID))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND type <> 'internal'`, sinkRowID(sinkID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminSink{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -415,7 +417,7 @@ func (s *SinkService) withSecrets(ctx context.Context, records []sinkRow) ([]Adm
 	}
 	rows, err := s.DB.Query(ctx, `
 SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_secrets
- WHERE sink_id::text = ANY($1::text[])`, ids)
+ WHERE sink_id = ANY($1::text[]::uuid[])`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the export sink secrets: %w", err)
 	}
@@ -486,7 +488,7 @@ func sinkView(view AdminSink, stored []storedSecret, administratorSinks bool) Ad
 // checkActor refuses a write without an acting user or with a reason that
 // is too long; it answers the trimmed reason.
 func checkActor(actor SinkActor, reason string) (string, error) {
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return "", sinkError(SinkErrNoActor, "an export sink change needs the acting user", ErrNoActor)
 	}
 	reason = strings.TrimSpace(reason)
@@ -617,7 +619,7 @@ INSERT INTO elitea_runtime.audit_export_sinks
     (name, type, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
      identity_mode, signals_enabled, filter_sources, min_severity, filter_categories, filter_projects, filter_types,
      content_level, created_by, updated_by, origin, project_id)
-VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, nullif($20::bigint, 0))
+VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, nullif($20::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 RETURNING ` + adminSinkColumns
 
 // sinkOwner is who a record belongs to: the administrator (project 0) or
@@ -784,7 +786,7 @@ func (s *SinkService) create(ctx context.Context, owner sinkOwner, in SinkInput,
 // found to a project owner: its existence is not told.
 func lockOwnedSink(ctx context.Context, tx pgx.Tx, sinkID string, owner sinkOwner) (sinkRow, error) {
 	row, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal' FOR UPDATE`, sinkID))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND type <> 'internal' FOR UPDATE`, sinkRowID(sinkID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sinkRow{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -811,7 +813,7 @@ UPDATE elitea_runtime.audit_export_sinks
        content_level = $12, signals_enabled = $13, updated_by = $14, updated_at = clock_timestamp(),
        version = version + CASE WHEN $15::boolean THEN 1 ELSE 0 END,
        pseudonym_key_id = CASE WHEN $16::boolean THEN NULL ELSE pseudonym_key_id END
- WHERE id::text = $1
+ WHERE id = $1::uuid
 RETURNING ` + adminSinkColumns
 
 // Update changes an administrator sink and answers it as stored. A patch
@@ -1328,11 +1330,11 @@ func rotateSealedPseudonymKey(ctx context.Context, tx pgx.Tx, sealer *SinkSecret
 		return "", err
 	}
 	defer clear(document)
-	if err := sealer.putSinkSecret(ctx, tx, sink.ID, SecretPseudonymKey, document, 0); err != nil {
+	if err := sealer.putSinkSecret(ctx, tx, sink.ID, SecretPseudonymKey, document, objectids.UserID{}); err != nil {
 		return "", err
 	}
 	// The relay rebuilds the sink with its new key (the version moves).
-	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET version = version + 1 WHERE id::text = $1`, sink.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET version = version + 1 WHERE id = $1::uuid`, sink.ID); err != nil {
 		return "", fmt.Errorf("move the export sink version: %w", err)
 	}
 	return id, nil

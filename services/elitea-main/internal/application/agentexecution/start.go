@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -81,9 +79,9 @@ var (
 // elitea_runtime execution/outbox state.
 type CurrentApplicationTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
@@ -103,13 +101,13 @@ type CurrentApplicationTurn struct {
 	//
 	// QuestionAuthorParticipantID: an agent-to-agent turn's question is
 	// authored by the handing agent.
-	QuestionAuthorParticipantID int64
+	QuestionAuthorParticipantID objectids.ParticipantID
 	// ReplyToQuestionID: a later addressed agent answers the person's
 	// existing question; no question is written.
 	ReplyToQuestionID string
 	// QuestionAddressedTo are the question's addressees; empty derives them
 	// from the target.
-	QuestionAddressedTo []int64
+	QuestionAddressedTo []objectids.ParticipantID
 	// QuestionVisibility is all (empty) or side.
 	QuestionVisibility string
 	// QuestionCause is empty (derived from the author) or a turntaking cause.
@@ -120,14 +118,13 @@ type CurrentApplicationTurn struct {
 }
 
 func (turn CurrentApplicationTurn) Validate() error {
-	if turn.ProjectID <= 0 || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
-		turn.ApplicationID <= 0 || turn.ApplicationVersionID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
+		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentInput(turn.UserInput, turn.AllowEmptyUserInput) ||
 		!validJSONObject(turn.QuestionMeta) ||
 		!validCurrentTurnAttachments(turn.Attachments) ||
-		turn.QuestionAuthorParticipantID < 0 ||
 		(turn.ReplyToQuestionID != "" && !validUUID(turn.ReplyToQuestionID)) ||
 		!validAddressedTo(turn.QuestionAddressedTo) ||
 		(turn.QuestionVisibility != "" && turn.QuestionVisibility != "all" && turn.QuestionVisibility != "side") {
@@ -143,7 +140,7 @@ func (turn *CurrentApplicationTurn) Clone() *CurrentApplicationTurn {
 	clone := *turn
 	clone.QuestionMeta = bytes.Clone(turn.QuestionMeta)
 	clone.Attachments = cloneCurrentTurnAttachments(turn.Attachments)
-	clone.QuestionAddressedTo = append([]int64(nil), turn.QuestionAddressedTo...)
+	clone.QuestionAddressedTo = append([]objectids.ParticipantID(nil), turn.QuestionAddressedTo...)
 	clone.ContextView = turn.ContextView.Clone()
 	return &clone
 }
@@ -199,9 +196,9 @@ type admissionSubmitter interface {
 
 type CurrentApplicationStartRequest struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	// AllowEmptyUserInput admits an EMPTY UserInput. Only the unattended
@@ -226,7 +223,7 @@ type CurrentApplicationStartRequest struct {
 	// They do NOT reach the model: a mention is a notification, not context,
 	// and the runtime input is unchanged by one. What they reach is
 	// `notifyMentionedUsers`, after admission.
-	MentionedUserIDs []int64
+	MentionedUserIDs []objectids.UserID
 	// MentionsEveryone is the composer's `@everyone`. The ids it sends
 	// alongside are the CLIENT's view of who that is; membership is
 	// re-resolved server-side, so a stale or tampered client cannot notify
@@ -249,7 +246,7 @@ type CurrentApplicationStartRequest struct {
 	// a release of the target participant's application, published or
 	// withdrawn. Zero runs the participant's version, which is the
 	// application's published release when that version is published.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// AssertedScope is the scope of the caller's verified delegation
 	// assertion (ADR-0044 decision 4); nil without one. See
 	// SubmitRequest.AssertedScope.
@@ -257,6 +254,11 @@ type CurrentApplicationStartRequest struct {
 	// Unattended is the grant the person gives at the start (ADR-0045);
 	// nil for an attended run.
 	Unattended *unattended.Request
+	// WebhookGrant is the grant of an inbound webhook (ADR-0069 decision 14).
+	// Only the pipeline trigger handler sets it, from the stored grant row,
+	// after it checked the row; never from a request body. The start admits it
+	// again (admitWebhookGrant) for the webhook origin only.
+	WebhookGrant *unattended.WebhookGrant
 	// UnattendedContinuation is set only when Main starts a step-limit
 	// continuation of a chain (unattendedchain); never from a request body.
 	UnattendedContinuation *UnattendedContinuation
@@ -269,7 +271,7 @@ type CurrentApplicationStartRequest struct {
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty: the floor
 	// decides.
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 	// FloorTurn is set only when Main's floor hook starts a later agent
 	// turn of a human message (floor_hook.go); never from a request body.
 	FloorTurn *FloorTurn
@@ -299,20 +301,23 @@ type CurrentApplicationStartRequest struct {
 	replayedInput bool
 	// attachedSkillPackages holds immutable skill_versions/skill_version_files
 	// metadata for application-attached skills resolved during admission.
-	attachedSkillPackages map[int64]CurrentSkillPackageMetadata
+	attachedSkillPackages map[objectids.SkillVersionID]CurrentSkillPackageMetadata
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ActorUserID <= 0 || request.TargetParticipantID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID.IsZero() ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||
 		!validCurrentMCPTokens(request.MCPTokens) ||
-		!validProjectSkillIDs(request.ProjectSkillIDs) || request.ReleaseID < 0 ||
+		!validProjectSkillIDs(request.ProjectSkillIDs) ||
 		!request.ThreadRun.valid(request.TriggerOrigin) ||
 		!validAddressedTo(request.AddressedTo) || !request.FloorTurn.valid() ||
 		(request.FloorTurn != nil && (len(request.AddressedTo) > 0 || request.Unattended != nil)) ||
+		(request.WebhookGrant != nil && (request.Unattended != nil || request.UnattendedContinuation != nil ||
+			request.ThreadRun != nil || request.FloorTurn != nil || request.Heartbeat ||
+			request.TriggerOrigin != executiondomain.TriggerOriginWebhook || !request.WebhookGrant.ValidShape())) ||
 		(request.Heartbeat && (request.TriggerOrigin != executiondomain.TriggerOriginSchedule ||
 			request.FloorTurn != nil || request.ThreadRun != nil || len(request.AddressedTo) > 0)) {
 		return ErrInvalidCurrentAgentStart
@@ -325,6 +330,13 @@ type CurrentApplicationStartOutcome struct {
 	CommandID         string
 	ResponseMessageID string
 	Created           bool
+	// VersionID is the version the run executes: for a release run the version
+	// row the release was published as, else the version of the target.
+	// ReleaseID is the release the run executes, zero for none (ADR-0040
+	// decision 2). An unattended entry point records both on its own run
+	// record (ADR-0069 decision 8).
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
 }
 
 type CurrentApplicationStartService struct {
@@ -439,9 +451,9 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Admitting application agent execution turn"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
-			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("target_participant_id", request.TargetParticipantID.String()),
 			slog.String("question_id", request.QuestionID),
 		)
 	}
@@ -465,8 +477,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	if request.ProjectID > math.MaxInt32 || request.ActorUserID > math.MaxInt32 ||
-		target.ApplicationID <= 0 || target.ApplicationVersionID <= 0 ||
+	if !target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
 		!validJSONArray(target.Variables) || !validJSONObject(target.VersionDetails) ||
 		!validJSONArray(target.ChatHistory) ||
 		(len(target.InternalTools) != 0 && !validJSONArray(target.InternalTools)) {
@@ -481,8 +492,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	frozenVersion, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID:      objectids.ProjectIDFromInt64(int64(int32(request.ProjectID))),
-			ActorUserID:    int32(request.ActorUserID),
+			ProjectID:      request.ProjectID,
+			ActorUserID:    request.ActorUserID,
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
 			Delegated:      request.DelegatedChild || target.DelegatedChild,
@@ -505,7 +516,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		currentQuestionMeta(request.InteractionUUID, request.MentionedUserIDs, request.MentionsEveryone))
 	attachments, err := currentTurnAttachmentsWithImages(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
+		request.ProjectID,
 		service.attachmentImages,
 		request.QuestionID,
 		request.ConversationUUID,
@@ -602,6 +613,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 			Contract: CloudStartContractApplication, ParticipantID: request.TargetParticipantID,
 			Heartbeat: request.Heartbeat,
 		},
+		webhookGrant: request.WebhookGrant, applicationVersionID: target.ApplicationVersionID,
 	})
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
@@ -626,8 +638,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if request.Heartbeat {
 		currentTurn.QuestionCause = turntaking.CauseHeartbeat
 	}
-	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	projectID := request.ProjectID.String()
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Floor:      floor.admission(request),
 		Unattended: chain,
@@ -646,7 +658,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		Release:           target.Release.Clone(),
 		HandoffCompletion: request.HandoffCompletion.Clone(),
 		CloudThread:       target.CloudWorkspace,
-		RunPolicy:         request.ThreadRun.snapshot(objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ConversationUUID, request.TriggerOrigin),
+		RunPolicy:         request.ThreadRun.snapshot(request.ProjectID, request.ConversationUUID, request.TriggerOrigin),
 		CurrentTurn:       currentTurn,
 	})
 	if err != nil {
@@ -671,10 +683,10 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Admitting application agent execution turn",
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("conversation_uuid", request.ConversationUUID),
-		slog.Int64("application_id", target.ApplicationID.Int64()),
-		slog.Int64("application_version_id", target.ApplicationVersionID.Int64()),
+		slog.String("application_id", target.ApplicationID.String()),
+		slog.String("application_version_id", target.ApplicationVersionID.String()),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
 		slog.String("response_message_id", responseMessageID),
@@ -684,6 +696,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,
+		VersionID: bindingVersionID(target.Release, target.ApplicationVersionID),
+		ReleaseID: releaseID(target.Release),
 	}, nil
 }
 

@@ -56,15 +56,17 @@ func (f *fakeStore) RecordExport(_ context.Context, record repos.EntitlementExpo
 	return nil
 }
 
+var alpha = objectids.ProjectIDFromTestNumber(3)
+
 func fixtureStore() *fakeStore {
 	return &fakeStore{grants: []domain.Grant{
-		{UserID: 7, UserName: "a@x.io", DisplayName: "Smith, \"J\"\nJr", UserActive: true,
-			ScopeType: "project", ScopeID: "3", ScopeName: "Alpha", ProjectID: 3, ScopeActive: true,
-			Role: "admin", RoleID: 9, Capability: "publish_agents",
+		{UserID: objectids.UserIDFromTestNumber(7), UserName: "a@x.io", DisplayName: "Smith, \"J\"\nJr", UserActive: true,
+			ScopeType: "project", ScopeID: alpha.String(), ScopeName: "Alpha", ProjectID: alpha, ScopeActive: true,
+			Role: "admin", RoleID: objectids.RoleIDFromTestNumber(9), Capability: "publish_agents",
 			Permissions: []string{"models.applications.publish.post"}, GrantedVia: "role"},
-		{UserID: 7, UserName: "a@x.io", DisplayName: "Smith", UserActive: true,
+		{UserID: objectids.UserIDFromTestNumber(7), UserName: "a@x.io", DisplayName: "Smith", UserActive: true,
 			ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)", ScopeActive: true,
-			Role: "viewer", RoleID: 7, GrantedVia: "role"},
+			Role: "viewer", RoleID: objectids.RoleIDFromTestNumber(7), GrantedVia: "role"},
 	}}
 }
 
@@ -80,16 +82,16 @@ func serve(store Store, target string, user *auth.User) *httptest.ResponseRecord
 	return recorder
 }
 
-var operator = &auth.User{ID: "1", UserID: "1", Email: "ops@x.io"}
+var operator = &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "ops@x.io"}
 
 func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	store := fixtureStore()
-	recorder := serve(store, "/entitlements?format=csv&project_id=3", operator)
+	recorder := serve(store, "/entitlements?format=csv&project_id="+alpha.String(), operator)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	require.Equal(t, "text/csv; charset=utf-8", recorder.Header().Get("Content-Type"))
 	require.Equal(t, `attachment; filename="entitlements.csv"`, recorder.Header().Get("Content-Disposition"))
 	require.Equal(t, "2", recorder.Header().Get(RowsHeader))
-	require.Equal(t, objectids.ProjectID(3), store.filter.ProjectID)
+	require.Equal(t, alpha, store.filter.ProjectID)
 
 	body := recorder.Body.String()
 	require.True(t, strings.HasPrefix(body, strings.Join(domain.CSVHeader, ",")+"\r\n"))
@@ -98,16 +100,16 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, records, 3)
 	require.Equal(t, "Smith, \"J\"\nJr", records[1][2]) // a reader folds CRLF in a field
-	require.Equal(t, []string{"7", "a@x.io", "Smith", "true", "platform", "administration",
+	require.Equal(t, []string{"00000000-0000-0000-0000-000000000007", "a@x.io", "Smith", "true", "platform", "administration",
 		"Platform (administration)", "", "true", "viewer", "", "", "role"}, records[2])
 
-	require.Equal(t, []repos.EntitlementExportAudit{{UserID: 1, Actor: "ops@x.io", Format: "csv", Rows: 2, Route: AdminPath}},
+	require.Equal(t, []repos.EntitlementExportAudit{{UserID: objectids.UserIDFromTestNumber(1), Actor: "ops@x.io", Format: "csv", Rows: 2, Route: AdminPath}},
 		store.audits)
 }
 
 func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	store := fixtureStore()
-	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=7", operator)
+	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=00000000-0000-0000-0000-000000000007", operator)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	var body struct {
 		Total int     `json:"total"`
@@ -121,7 +123,7 @@ func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	require.Equal(t, []string{}, body.Rows[1].Permissions)
 	require.Equal(t, 2, store.limit)
 	require.Equal(t, 4, store.offset)
-	require.Equal(t, int64(7), store.filter.UserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(7), store.filter.UserID)
 	require.Equal(t, "json", store.audits[0].Format)
 	require.Equal(t, 2, store.audits[0].Rows)
 }
@@ -183,14 +185,14 @@ func (f *fakeReviewStore) RecordAccessReview(_ context.Context, record repos.Acc
 
 func reviewFixture() *fakeReviewStore {
 	since := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	granter, email, source := int64(3), "granter@x.io", "console"
+	granter, email, source := objectids.UserIDFromTestNumber(3), "granter@x.io", "console"
 	name, outcome := "audit-reader", "justified"
 	return (&fakeReviewStore{rows: map[string][]domain.AccessReviewRow{
-		domain.SetRoleHolders: {domain.RoleHolder{UserID: 7, UserName: "=Holder", UserEmail: "h@x.io", UserActive: true,
+		domain.SetRoleHolders: {domain.RoleHolder{UserID: objectids.UserIDFromTestNumber(7), UserName: "=Holder", UserEmail: "h@x.io", UserActive: true,
 			RoleName: "admin", Since: &since, GrantedByID: &granter, GrantedByEmail: &email, Source: &source}},
-		domain.SetRoleHistory: {domain.RoleChange{ID: 1, OccurredAt: since, UserID: 7, RoleName: "admin",
+		domain.SetRoleHistory: {domain.RoleChange{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), OccurredAt: since, UserID: objectids.UserIDFromTestNumber(7), RoleName: "admin",
 			RoleMode: "administration", Action: "granted", ActorUserID: &granter, Source: "console"}},
-		domain.SetTokens: {domain.AdminToken{ID: 31, Name: &name, OwnerID: 7, OwnerEmail: "h@x.io",
+		domain.SetTokens: {domain.AdminToken{ID: objectids.TokenIDFromTestNumber(31), Name: &name, OwnerID: objectids.UserIDFromTestNumber(7), OwnerEmail: "h@x.io",
 			AdminAccess: "inherit", AdminScopes: []string{}}},
 		// No elevation row: an empty set is still an empty array.
 		// The elevation is added by withOutcome.
@@ -200,8 +202,8 @@ func reviewFixture() *fakeReviewStore {
 
 // withOutcome adds one reviewed elevation.
 func (f *fakeReviewStore) withOutcome(outcome string) *fakeReviewStore {
-	reviewer := int64(9)
-	f.rows[domain.SetElevations] = []domain.AccessReviewRow{domain.Elevation{ID: "e1", UserID: 7, RequesterUserID: 7,
+	reviewer := objectids.UserIDFromTestNumber(9)
+	f.rows[domain.SetElevations] = []domain.AccessReviewRow{domain.Elevation{ID: "e1", UserID: objectids.UserIDFromTestNumber(7), RequesterUserID: objectids.UserIDFromTestNumber(7),
 		Path: "self", ReasonCode: "incident", RequestedAt: time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC),
 		ReviewOutcome: &outcome, ReviewedByUserID: &reviewer}}
 	return f
@@ -221,7 +223,7 @@ func serveReview(store AccessReviewStore, target string, user *auth.User) *httpt
 	return recorder
 }
 
-var auditor = &auth.User{ID: "9", UserID: "9", Email: "auditor@x.io", CredentialKind: auth.CredentialKindSession}
+var auditor = &auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Email: "auditor@x.io", CredentialKind: auth.CredentialKindSession}
 
 func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 	store := reviewFixture()
@@ -249,11 +251,11 @@ func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 	require.Len(t, body.Tokens, 1)
 	require.Len(t, body.Elevations, 1)
 	require.Equal(t, "justified", *body.Elevations[0].ReviewOutcome)
-	require.Contains(t, recorder.Body.String(), `"role_holders":[{"user_id":7`)
+	require.Contains(t, recorder.Body.String(), `"role_holders":[{"user_id":"00000000-0000-0000-0000-000000000007"`)
 
 	require.Len(t, store.audits, 1)
 	audit := store.audits[0]
-	require.Equal(t, int64(9), audit.UserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(9), audit.UserID)
 	require.Equal(t, "json", audit.Format)
 	require.Equal(t, domain.AccessReviewSets, audit.Sets)
 	require.Equal(t, body.Counts, audit.Counts)
@@ -370,4 +372,17 @@ func TestAccessReviewDateToIncludesTheLastDay(t *testing.T) {
 	}
 	// One day is a period.
 	require.Equal(t, http.StatusOK, serveReview(reviewFixture(), AccessReviewPath+"?from=2026-01-01&to=2026-01-01", auditor).Code)
+}
+
+// Text that is not a project GUID filters like a GUID that names no project:
+// the export is empty, never a 400 and never "no filter".
+func TestAProjectFilterThatIsNotAGUIDIsNotNoFilter(t *testing.T) {
+	for _, raw := range []string{"3", "alpha", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		store := fixtureStore()
+		recorder := serve(store, "/entitlements?format=csv&project_id="+raw, operator)
+		require.Equal(t, http.StatusOK, recorder.Code, raw)
+		require.False(t, store.filter.ProjectID.IsZero(), raw)
+		require.NotEqual(t, alpha, store.filter.ProjectID, raw)
+		require.False(t, store.filter.ProjectID.Valid() && store.filter.ProjectID[6]>>4 == 4, raw)
+	}
 }

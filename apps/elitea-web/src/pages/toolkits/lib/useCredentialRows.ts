@@ -48,7 +48,6 @@ export interface CredentialPickerRow {
    * the SAVED-row route, which addresses the row by id and carries no body.
    */
   readonly id: string;
-  readonly uuid?: string;
   readonly eliteaTitle: string;
   readonly isPrivate: boolean;
   readonly displayLabel: string;
@@ -109,11 +108,10 @@ function toRows(items: readonly Credential[], isPrivate: boolean, accepted: Read
     // empty string as "no selection", so such a row would silently clear the
     // field instead of picking anything.
     if (eliteaTitle === '') continue;
-    const id = item.uid ?? item.id;
+    const { id } = item;
     const href = editHref(id, item.projectId);
     rows.push({
       id,
-      ...(item.uuid !== undefined ? { uuid: item.uuid } : {}),
       eliteaTitle,
       isPrivate,
       displayLabel: readDisplayLabel(item, eliteaTitle),

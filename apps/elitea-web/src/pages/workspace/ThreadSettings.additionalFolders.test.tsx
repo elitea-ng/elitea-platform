@@ -24,7 +24,7 @@ function mount(ipc: AdditionalFoldersIpc, local = true): void {
     <QueryClientProvider client={client}>
       <WorkspaceIpcProvider ipc={createFakeWorkspaceIpc({ workspaces: [] })}>
         <AdditionalFoldersIpcProvider ipc={ipc}>
-          <ThreadSettings workspaceId="w1" projectId={42} local={local} workspace={null} agents={[]} models={models as never} modelsOffered={false} meters={null} onStepsError={vi.fn()} />
+          <ThreadSettings workspaceId="w1" projectId={'00000042-0000-4000-8001-000000000000'} local={local} workspace={null} agents={[]} models={models as never} modelsOffered={false} meters={null} onStepsError={vi.fn()} />
         </AdditionalFoldersIpcProvider>
       </WorkspaceIpcProvider>
     </QueryClientProvider>,

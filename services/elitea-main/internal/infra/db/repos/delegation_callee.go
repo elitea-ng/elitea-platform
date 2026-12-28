@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -39,7 +39,7 @@ func NewDelegationCallees(pool *pgxpool.Pool, classes interface {
 // ApplicationName is the name of an agent or pipeline of the project, or
 // dg.ErrCalleeNotFound.
 func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +56,7 @@ func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID objec
 
 // Snapshot reads the grant set the version holds now.
 func (r *DelegationCallees) Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Callee{}, err
 	}
@@ -78,7 +78,7 @@ SELECT tool.id, tool.type, tool.settings
 FROM %s.entity_tool_mapping AS mapping
 JOIN %s.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'
-ORDER BY tool.id`, schema, schema), versionID)
+ORDER BY tool.created_at, tool.id`, schema, schema), versionID)
 	if err != nil {
 		return dg.Callee{}, fmt.Errorf("delegation callee: read the toolkits: %w", err)
 	}
@@ -86,7 +86,7 @@ ORDER BY tool.id`, schema, schema), versionID)
 	var tools []dg.Tool
 	for rows.Next() {
 		var (
-			id       int64
+			id       objectids.ToolkitID
 			toolType string
 			settings []byte
 		)
@@ -118,29 +118,33 @@ ORDER BY tool.id`, schema, schema), versionID)
 // run of the caller can reach, so they are what a drift check reads. It is
 // empty when the caller attaches the callee through no tool row (an edge
 // proposed through the API for a pipeline node).
-func (r *DelegationCallees) AttachedVersions(ctx context.Context, projectID objectids.ProjectID, callerID, calleeID int64) ([]int64, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+func (r *DelegationCallees) AttachedVersions(ctx context.Context, projectID objectids.ProjectID, callerID, calleeID objectids.ApplicationID) ([]objectids.ApplicationVersionID, error) {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
+	// Oldest first: the drift check lets the newest of equally wide versions
+	// decide, and a GUID carries no time, so the version's own time orders them.
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT (%[1]s)::bigint AS callee_version
+SELECT DISTINCT (%[1]s)::uuid AS callee_version, callee_row.created_at
 FROM %[2]s.entity_tool_mapping AS mapping
 JOIN %[2]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %[2]s.application_versions AS caller_version ON caller_version.id = mapping.entity_version_id
+LEFT JOIN %[2]s.application_versions AS callee_row ON callee_row.id = CASE WHEN (%[1]s) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (%[1]s)::uuid END
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application'
   AND caller_version.application_id = $1 AND tool.settings ->> 'application_id' = $2
-  AND (%[1]s) ~ '^[0-9]+$'
-ORDER BY callee_version`, ApplicationToolSettingsVersionSQL, schema),
-		callerID, strconv.FormatInt(calleeID, 10))
+  AND (%[1]s) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+ORDER BY callee_row.created_at NULLS FIRST, callee_version`, ApplicationToolSettingsVersionSQL, schema),
+		callerID, calleeID.String())
 	if err != nil {
 		return nil, fmt.Errorf("delegation callee: read the attached versions: %w", err)
 	}
 	defer rows.Close()
-	var versions []int64
+	var versions []objectids.ApplicationVersionID
 	for rows.Next() {
-		var version int64
-		if err := rows.Scan(&version); err != nil {
+		var version objectids.ApplicationVersionID
+		var createdAt *time.Time
+		if err := rows.Scan(&version, &createdAt); err != nil {
 			return nil, err
 		}
 		versions = append(versions, version)

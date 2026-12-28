@@ -17,6 +17,8 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- if not (has $sslMode (list "verify-full" "verify-ca" "require")) }}{{ fail (printf "sandboxKubernetes.code.databaseSslMode must be verify-full, verify-ca, or require, not %q" $sslMode) }}{{ end -}}
 {{- $pyRuntime := default "pyodide" $c.pythonRuntime -}}
 {{- if not (has $pyRuntime (list "pyodide" "cpython")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime must be pyodide or cpython, not %q" $pyRuntime) }}{{ end -}}
+{{- $jsRuntime := default "deno" $c.jsRuntime -}}
+{{- if not (has $jsRuntime (list "deno" "node")) }}{{ fail (printf "sandboxKubernetes.code.jsRuntime must be deno or node, not %q" $jsRuntime) }}{{ end -}}
 {{- $startup := int (default 180 $c.startupTimeoutSeconds) -}}
 {{- if or (lt $startup 15) (gt $startup 600) }}{{ fail "sandboxKubernetes.code.startupTimeoutSeconds must be between 15 and 600" }}{{ end -}}
 {{- $cluster := default "sandbox-cluster" $c.cluster -}}
@@ -71,6 +73,9 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- $anyPrepEnabled := or $pyPrepEnabled $jsPrepEnabled $tsPrepEnabled $rustPrepEnabled -}}
 {{- if and (or $jsPrepEnabled $tsPrepEnabled) (not $denoNativeEnabled) -}}
 {{- fail "sandboxKubernetes.code.preparation.javascript/typescript require sandboxKubernetes.code.denoNative.enabled=true" -}}
+{{- end -}}
+{{- if and (eq $jsRuntime "node") (not $denoNativeEnabled) -}}
+{{- fail "sandboxKubernetes.code.jsRuntime=node requires sandboxKubernetes.code.denoNative.enabled=true" -}}
 {{- end -}}
 {{- if and $anyPrepEnabled (not $s.preparation.enabled) -}}
 {{- fail "sandboxKubernetes.code.preparation.* requires sandboxKubernetes.preparation.enabled=true" -}}
@@ -160,6 +165,21 @@ keeps the strict check. */ -}}
 {{- else if eq $key "python-preparation" -}}
 {{- if not (has $policyRevision (list "" "python-preparation-v1" "python-native-preparation-v1")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime=cpython needs sandboxKubernetes.code.preparation.python.policyRevision python-native-preparation-v1 (or unset), not %q. Set it to python-native-preparation-v1, or set pythonRuntime to pyodide." $policyRevision) }}{{ end -}}
 {{- $policyRevision = "python-native-preparation-v1" -}}
+{{- end -}}
+{{- end -}}
+{{- if eq $jsRuntime "node" -}}
+{{- if eq $key "deno-native" -}}
+{{- if not (has $policyRevision (list "" "deno-native-v2" "node-native-v1")) }}{{ fail (printf "sandboxKubernetes.code.jsRuntime=node needs sandboxKubernetes.code.denoNative.policyRevision node-native-v1 (or unset), not %q. Set it to node-native-v1, or set jsRuntime to deno." $policyRevision) }}{{ end -}}
+{{- $policyRevision = "node-native-v1" -}}
+{{- else if or (eq $key "javascript-preparation") (eq $key "typescript-preparation") -}}
+{{- if not (has $policyRevision (list "" "javascript-preparation-v1" "typescript-preparation-v1" "node-preparation-v1")) }}{{ fail (printf "sandboxKubernetes.code.jsRuntime=node needs sandboxKubernetes.code.preparation.%s.policyRevision node-preparation-v1 (or unset), not %q. Set it to node-preparation-v1, or set jsRuntime to deno." (trimSuffix "-preparation" $key) $policyRevision) }}{{ end -}}
+{{- $policyRevision = "node-preparation-v1" -}}
+{{- end -}}
+{{- else -}}
+{{- if and (eq $key "deno-native") (eq $policyRevision "node-native-v1") -}}
+{{- fail "sandboxKubernetes.code.jsRuntime=deno cannot use sandboxKubernetes.code.denoNative.policyRevision=node-native-v1. Set jsRuntime to node, or set policyRevision to deno-native-v2 (or leave it unset)." -}}
+{{- else if and (or (eq $key "javascript-preparation") (eq $key "typescript-preparation")) (eq $policyRevision "node-preparation-v1") -}}
+{{- fail (printf "sandboxKubernetes.code.jsRuntime=deno cannot use sandboxKubernetes.code.preparation.%s.policyRevision=node-preparation-v1. Set jsRuntime to node, or set policyRevision to %s-v1 (or leave it unset)." (trimSuffix "-preparation" $key) $key) -}}
 {{- end -}}
 {{- end -}}
 {{- $body := dict

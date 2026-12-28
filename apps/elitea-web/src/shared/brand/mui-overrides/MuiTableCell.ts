@@ -3,7 +3,7 @@ import { typeScale } from '../typeScale';
 
 /**
  * `MuiTableCell` (R-T12; typography spec §2). One table type scale for the
- * app and the admin console:
+ * app and the console:
  *
  *  - head: `labelMedium` in `text.primary`, the DIM text token (this app's
  *    text tokens are inverted: `text.primary` is the grey, `text.secondary`

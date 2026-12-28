@@ -100,16 +100,16 @@ func TestGeneratorStopsAtASecretNamedProperty(t *testing.T) {
 func TestACatalogueThatBreaksARuleDoesNotLoad(t *testing.T) {
 	base := string(catalogueFile)
 	cases := []struct{ name, from, to, want string }{
-		{"no personal data decision", "        personal_data: true\n        path: { mode: administration }\n        arguments:\n          - { name: search",
-			"        path: { mode: administration }\n        arguments:\n          - { name: search", "no personal_data decision"},
+		{"no personal data decision", "        personal_data: true\n        path: { mode: console }\n        arguments:\n          - { name: search",
+			"        path: { mode: console }\n        arguments:\n          - { name: search", "no personal_data decision"},
 		{"unknown permission", "permission: modes.users", "permission: no.such.permission", "is not in the registry"},
 		{"permission of another area", "permission: models.admin.project_budgets.view", "permission: access.roles.view", "is in area people_access"},
-		{"route off the surface", "route: /api/v2/admin/access/posture", "route: /api/v2/admin/access/not_a_route", "not a route of the administration surface"},
-		{"a stream", "route: /api/v2/admin/audit/event_types", "route: /api/v2/admin/security_signals/stream", "never a read view"},
-		{"a re-identification or evidence route", "route: /api/v2/admin/audit/event_types", "route: /api/v2/admin/security_signals/references/{reference}", "never a read view"},
-		{"sealed credentials", "route: /api/v2/admin/audit/event_types", "route: /api/v2/admin/access/sealed_credentials", "never a read view"},
-		{"two views for one route", "route: /api/v2/admin/access/role-definitions\n", "route: /api/v2/admin/access/posture\n", "twice"},
-		{"an unbound path parameter", "          - { name: user_id, in: path, type: integer, required: true, summary: The person's id. }\n", "", "neither fixed nor an argument"},
+		{"route off the surface", "route: /api/v2/console/access/posture", "route: /api/v2/console/access/not_a_route", "not a route of the administration surface"},
+		{"a stream", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/security_signals/stream", "never a read view"},
+		{"a re-identification or evidence route", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/security_signals/references/{reference}", "never a read view"},
+		{"sealed credentials", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/access/sealed_credentials", "never a read view"},
+		{"two views for one route", "route: /api/v2/console/access/role-definitions\n", "route: /api/v2/console/access/posture\n", "twice"},
+		{"an unbound path parameter", "          - { name: user_id, in: path, type: string, required: true, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: The person's GUID. }\n", "", "neither fixed nor an argument"},
 		{"a reserved argument name", "name: search, in: query, type: string, max_length: 100, summary: Part of a name.", "name: view, in: query, type: string, max_length: 100, summary: Part of a name.", "reserved"},
 		{"paging without items", "paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }\n      - name: mode_roles",
 			"paging: { style: offset, limit: limit, offset: offset, max: 100 }\n      - name: mode_roles", "names limit, offset, items"},
@@ -196,12 +196,12 @@ func TestNoForbiddenRouteIsListed(t *testing.T) {
 	forbidden := forbiddenRoutes()
 	// The derivation must not be empty: these are the kinds the ADR names.
 	for _, route := range []string{
-		"/api/v2/admin/security_signals/stream",
-		"/api/v2/admin/gateway/logs",
-		"/api/v2/admin/access/sealed_credentials",
-		"/api/v2/admin/security_signals/references/{reference}",
-		"/api/v2/elitea_core/audit_export/administration",
-		"/api/v2/admin/audit_export/sinks",
+		"/api/v2/console/security_signals/stream",
+		"/api/v2/console/gateway/logs",
+		"/api/v2/console/access/sealed_credentials",
+		"/api/v2/console/security_signals/references/{reference}",
+		"/api/v2/elitea_core/audit_export/console",
+		"/api/v2/console/audit_export/sinks",
 	} {
 		if _, ok := forbidden[route]; !ok {
 			t.Errorf("%s is not found as a forbidden route: the derivation is blind to it", route)

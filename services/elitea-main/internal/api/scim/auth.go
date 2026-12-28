@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 )
@@ -33,7 +34,7 @@ const RefusalDetail = "SCIM requires a SCIM client credential; personal access t
 // Credentials is the store seam for authentication.
 type Credentials interface {
 	Authenticate(ctx context.Context, token string) (scimclient.Principal, error)
-	TouchLastUsed(ctx context.Context, id int64)
+	TouchLastUsed(ctx context.Context, id objectids.ScimClientID)
 }
 
 type principalKey struct{}

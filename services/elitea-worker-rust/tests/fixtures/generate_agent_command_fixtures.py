@@ -44,8 +44,8 @@ def command(*, application: bool) -> command_pb2.WorkerCommandV1:
         dispatch_ordinal=3,
         root_execution_id="execution-1",
         tenant_id="tenant-1",
-        resource_project_id="7",
-        projection_project_id="7",
+        resource_project_id="00000000-0000-0000-0000-000000000007",
+        projection_project_id="00000000-0000-0000-0000-000000000007",
         principal_ref="user:11",
         input_bundle_ref=input_pb2.ExecutionInputBundleReferenceV1(
             input_bundle_id="bundle-1",

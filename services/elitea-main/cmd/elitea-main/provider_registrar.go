@@ -52,7 +52,7 @@ func startProviderRegistrar(
 	case pool == nil:
 		log.Info("provider registration skipped: no database")
 		return nil
-	case publicProjectID <= 0:
+	case !publicProjectID.Valid():
 		log.Info("provider registration skipped: no public project (ELITEA_AI_PROJECT_ID)")
 		return nil
 	case !providerhub.Present(ctx, pool):
@@ -60,7 +60,7 @@ func startProviderRegistrar(
 		return nil
 	}
 	reg, err := registrar.New(cfg, envName, registrar.PoolStore{Pool: pool}, registrar.Options{
-		ProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)),
+		ProjectID: publicProjectID,
 		Actor:     "facade:" + name,
 		Interval:  providerRegistrationInterval,
 		Provider:  provider,
@@ -93,7 +93,7 @@ func providerAdmissionGate(
 	}
 	return admission.New(admission.Config{
 		Store:      admission.PoolStore{Pool: pool},
-		ProjectID:  objectids.ProjectIDFromInt64(int64(publicProjectID)),
+		ProjectID:  publicProjectID,
 		ProviderID: reg.ProviderID,
 		Posture:    posture,
 		Logger:     logger,

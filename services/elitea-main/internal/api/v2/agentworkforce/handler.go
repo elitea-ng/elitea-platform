@@ -65,13 +65,13 @@ type Store interface {
 	Scorecards(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, days int) ([]agentworkforce.Scorecard, error)
 	Impact(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceImpact, error)
 	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error)
-	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error)
+	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID) (repos.WorkforceProposal, error)
 	ProposeByPerson(ctx context.Context, request repos.NewWorkforceProposal) (repos.WorkforceProposal, error)
 	Approve(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	Reject(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	AskOwner(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
-	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, comment string) (repos.WorkforceProposal, error)
-	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, reason string) (repos.WorkforceProposal, error)
+	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, comment string) (repos.WorkforceProposal, error)
+	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, reason string) (repos.WorkforceProposal, error)
 	DecideAppeal(ctx context.Context, decision repos.AppealDecision) (repos.WorkforceProposal, error)
 	Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
 }
@@ -109,13 +109,13 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (repos.WorkforceActor, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return repos.WorkforceActor{}, false
 	}
 	actor := repos.WorkforceActor{UserID: id}
 	if h.holds != nil {
-		held, err := h.holds(r, strconv.FormatInt(projectID.Int64(), 10), ManagePermission)
+		held, err := h.holds(r, projectID.String(), ManagePermission)
 		if err != nil {
 			writeError(w, r, err)
 			return repos.WorkforceActor{}, false
@@ -154,9 +154,50 @@ func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID
 	return true
 }
 
+// optionalID is the wire form of an id that can be absent: null, never the nil
+// GUID.
+func optionalID[T interface{ Valid() bool }](id T) *T {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
+
+// workforceAgent is the wire form of one agent: an agent without an owner
+// answers null for it.
+type workforceAgent struct {
+	repos.WorkforceAgent
+	BusinessOwnerID  *objectids.UserID `json:"business_owner_id"`
+	TechnicalOwnerID *objectids.UserID `json:"technical_owner_id"`
+}
+
+func wireAgent(agent repos.WorkforceAgent) workforceAgent {
+	return workforceAgent{WorkforceAgent: agent, BusinessOwnerID: optionalID(agent.BusinessOwnerID),
+		TechnicalOwnerID: optionalID(agent.TechnicalOwnerID)}
+}
+
+// workforceProposal is the wire form of one proposal: a proposal about no agent
+// answers null for it.
+type workforceProposal struct {
+	repos.WorkforceProposal
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+}
+
+func wireProposal(proposal repos.WorkforceProposal) workforceProposal {
+	return workforceProposal{WorkforceProposal: proposal, ApplicationID: optionalID(proposal.ApplicationID)}
+}
+
+func wireProposals(proposals []repos.WorkforceProposal) []workforceProposal {
+	out := make([]workforceProposal, len(proposals))
+	for i, proposal := range proposals {
+		out[i] = wireProposal(proposal)
+	}
+	return out
+}
+
 // AgentView is the workforce state of one agent with its latest scorecard.
 type AgentView struct {
-	repos.WorkforceAgent
+	workforceAgent
 	Scorecard *agentworkforce.Scorecard `json:"scorecard"`
 	// CanManage: the caller is an agent manager in the project.
 	CanManage bool `json:"can_manage"`
@@ -173,23 +214,23 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	agent, err := h.store.Agent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	agent, err := h.store.Agent(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	view := AgentView{WorkforceAgent: agent, CanManage: actor.Manager, IsOwner: agent.IsOwner(actor.UserID)}
+	view := AgentView{workforceAgent: wireAgent(agent), CanManage: actor.Manager, IsOwner: agent.IsOwner(actor.UserID)}
 	if !view.CanManage && !view.IsOwner {
 		// The ladder state is visible to anyone who can list the agent (a
 		// retired agent is badged everywhere); the scorecard is not (5h).
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), 1)
+	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, 1)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -219,10 +260,10 @@ func (h *Handler) ListScorecards(w http.ResponseWriter, r *http.Request) {
 		}
 		days = value
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
+	if !h.mayReadAgent(w, r, projectID, applicationID) {
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), days)
+	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, days)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -239,10 +280,10 @@ func (h *Handler) GetImpact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
+	if !h.mayReadAgent(w, r, projectID, applicationID) {
 		return
 	}
-	impact, err := h.store.Impact(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	impact, err := h.store.Impact(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -256,7 +297,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -276,13 +317,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			*target = value
 		}
 	}
-	if raw := query.Get("application_id"); raw != "" {
-		value, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || value <= 0 {
-			apierr.Write(w, apierr.BadRequest("application_id is not valid"))
-			return
-		}
-		filter.ApplicationID = objectids.ApplicationIDFromInt64(value)
+	// An agent that is not a GUID answers like a GUID no agent has: nothing.
+	noMatch := false
+	if id, given, ok := objectids.OptionalParam[objectids.ApplicationID](query.Get("application_id")); given {
+		filter.ApplicationID, noMatch = id, !ok
 	}
 	// kind: the ladder's proposals unless it names another (ADR-0051 decision
 	// 6: hire_listing and feedback_report, or marketplace for both).
@@ -294,7 +332,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	// The project-wide inbox is the agent manager's; the owner reads the
 	// proposals of their own agent (application_id).
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
@@ -305,20 +343,24 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !actor.Manager {
-		if filter.ApplicationID == 0 {
+		if filter.ApplicationID.IsZero() {
 			writeError(w, r, forbidden)
 			return
 		}
-		if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), filter.ApplicationID) {
+		if !h.mayReadAgent(w, r, projectID, filter.ApplicationID) {
 			return
 		}
 	}
-	rows, total, err := h.store.ListProposals(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
+	if noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []repos.WorkforceProposal{}, "total": 0})
+		return
+	}
+	rows, total, err := h.store.ListProposals(r.Context(), projectID, filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": wireProposals(rows), "total": total})
 }
 
 // Get answers one proposal.
@@ -330,14 +372,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	if agentworkforce.IsMarketplaceKind(proposal.Kind) {
 		// A hire or a report proposal is the agent manager's to read.
-		actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+		actor, ok := h.actor(w, r, projectID)
 		if !ok {
 			return
 		}
@@ -345,13 +387,13 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, forbidden)
 			return
 		}
-		writeJSON(w, http.StatusOK, proposal)
+		writeJSON(w, http.StatusOK, wireProposal(proposal))
 		return
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), proposal.ApplicationID) {
+	if !h.mayReadAgent(w, r, projectID, proposal.ApplicationID) {
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type proposeBody struct {
@@ -366,7 +408,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -374,23 +416,23 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if body.ApplicationID <= 0 || body.ApplicationID > 1<<31-1 {
+	if !body.ApplicationID.Valid() {
 		apierr.Write(w, apierr.BadRequest("application_id is required"))
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
 	proposal, err := h.store.ProposeByPerson(r.Context(), repos.NewWorkforceProposal{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: body.ApplicationID, Actor: actor,
+		ProjectID: projectID, ApplicationID: body.ApplicationID, Actor: actor,
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.Stage(body.Stage), Rationale: body.Rationale, Narrowing: body.Narrowing},
 	})
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, proposal)
+	writeJSON(w, http.StatusCreated, wireProposal(proposal))
 }
 
 type decisionBody struct {
@@ -408,11 +450,11 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) (repos.Decisi
 	if !decodeOptional(w, r, &body) {
 		return repos.Decision{}, false
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return repos.Decision{}, false
 	}
-	return repos.Decision{ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
+	return repos.Decision{ProjectID: projectID, ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
 }
 
 // Approve applies the proposal's stage.
@@ -455,7 +497,7 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, do func(context
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type textBody struct {
@@ -464,19 +506,19 @@ type textBody struct {
 
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
 	})
 }
 
-func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, int64, string) (repos.WorkforceProposal, error)) {
+func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, objectids.ObjectID, objectids.UserID, string) (repos.WorkforceProposal, error)) {
 	if !h.ready(w) {
 		return
 	}
@@ -488,16 +530,16 @@ func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(cont
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	proposal, err := do(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, actor.UserID, body.Text)
+	proposal, err := do(r.Context(), projectID, proposalID, actor.UserID, body.Text)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type appealDecisionBody struct {
@@ -518,18 +560,18 @@ func (h *Handler) DecideAppeal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
 	proposal, err := h.store.DecideAppeal(r.Context(), repos.AppealDecision{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
+		ProjectID: projectID, ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
 	})
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 // Reinstate brings a retired agent back within 30 days.
@@ -545,16 +587,16 @@ func (h *Handler) Reinstate(w http.ResponseWriter, r *http.Request) {
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	agent, err := h.store.Reinstate(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), actor, body.Note)
+	agent, err := h.store.Reinstate(r.Context(), projectID, applicationID, actor, body.Note)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, agent)
+	writeJSON(w, http.StatusOK, wireAgent(agent))
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
@@ -566,32 +608,46 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	apierr.WriteStatus(w, http.StatusInternalServerError, "could not read or save the agent workforce")
 }
 
-func agentPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
-	projectID, ok := pathID(w, r, "projectID")
+// projectPath reads the project GUID of the address. Text that is not a GUID
+// answers like a GUID no project has.
+func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The project does not exist."))
+		return objectids.ProjectID{}, false
 	}
-	applicationID, ok := pathID(w, r, "applicationID")
-	return projectID, applicationID, ok
+	return id, true
 }
 
-func proposalPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
-	projectID, ok := pathID(w, r, "projectID")
+func agentPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, bool) {
+	// Text that is not a GUID answers like a GUID no object has: the project
+	// of an agent route is never named in the answer.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
-	proposalID, ok := pathID(w, r, "proposalID")
-	return projectID, proposalID, ok
+	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
+	if !ok {
+		writeError(w, r, agentworkforce.Refuse(agentworkforce.NotFoundCode, "The agent does not exist."))
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
+	}
+	return projectID, applicationID, true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := chi.URLParam(r, name)
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 || (name != "proposalID" && value > 1<<31-1) {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
+func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ObjectID, bool) {
+	projectID, ok := projectPath(w, r)
+	if !ok {
+		return objectids.ProjectID{}, objectids.ObjectID{}, false
 	}
-	return value, true
+	return projectID, pathID(r, "proposalID"), true
+}
+
+// pathID reads an id of the path. Text that is not a GUID is the zero id, which
+// no object has, so it answers as an object that does not exist.
+func pathID(r *http.Request, name string) objectids.ObjectID {
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	return id
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {

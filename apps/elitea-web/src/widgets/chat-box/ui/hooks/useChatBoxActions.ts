@@ -34,11 +34,11 @@ export interface UseChatBoxActionsParams {
   readonly messages: readonly ChatMessage[];
   readonly isAgentsPage: boolean | undefined;
   readonly readAloudStop: () => void;
-  readonly onConversationCreated?: ((conversation: { readonly id?: string | number; readonly uuid?: string }) => void) | undefined;
+  readonly onConversationCreated?: ((conversation: { readonly id?: string }) => void) | undefined;
   /** Tells the user a message went out without the project skills it names, which could not be read. */
   readonly onSkillsUnavailable?: ((message: string) => void) | undefined;
   /** ADR-0050 7c: the `addressed_to` of the question (the agents its mentions address); clears the picks. */
-  readonly takeAddressedTo?: ((question: string) => readonly number[]) | undefined;
+  readonly takeAddressedTo?: ((question: string) => readonly string[]) | undefined;
   /** The conversation on screen: a refused message goes back only to the composer it was sent from. */
   readonly conversationUuid?: string | undefined;
 }
@@ -50,7 +50,7 @@ export interface UseChatBoxActionsResult {
   readonly handleCopy: (message: ChatMessage) => void;
   readonly copyNotice: CopyNotice;
   readonly handleDeleteAnswer: (messageId: string) => void;
-  readonly handleSubmitEditedMessage: (messageId: string, updatedItems: readonly { uuid?: string | undefined; content: string; item_type: string }[]) => void;
+  readonly handleSubmitEditedMessage: (messageId: string, updatedItems: readonly { id?: string | undefined; content: string; item_type: string }[]) => void;
   readonly handleHitlResume: (payload: { action: 'approve' | 'reject' | 'edit' | 'block_with_comment' | 'answer' | 'continue' | 'authorize' | 'skip'; value?: string | undefined; toolCallId?: string | undefined }) => void;
   readonly handleContinueMcpExecution: (messageId: string, addToIgnoreList?: boolean, authorizationRequestId?: string) => void;
   readonly handleContinueTokenLimit: (messageId: string) => void;
@@ -181,7 +181,7 @@ export function useChatBoxActions({
   );
 
   const handleSubmitEditedMessage = useCallback(
-    (messageId: string, updatedItems: readonly { uuid?: string | undefined; content: string; item_type: string }[]) => {
+    (messageId: string, updatedItems: readonly { id?: string | undefined; content: string; item_type: string }[]) => {
       const newContent = updatedItems.find((item) => item.item_type === 'text_message')?.content ?? '';
       if (!newContent.trim()) return;
       // Was anything actually CHANGED? A save that changed nothing is a RETRY

@@ -83,10 +83,10 @@ func WithExternalConditionRecheck(rechecker ExternalConditionRechecker, enabled 
 	}
 }
 
-// recheckLimiter is a fixed-window counter per trigger, per replica.
+// recheckLimiter is a fixed-window counter per webhook (its id is the trigger's token id), per replica.
 type recheckLimiter struct {
 	mu      sync.Mutex
-	windows map[int64]recheckWindow
+	windows map[string]recheckWindow
 }
 
 type recheckWindow struct {
@@ -96,11 +96,11 @@ type recheckWindow struct {
 
 // allow counts one delivery of the trigger; false (and the time to wait) when
 // the window is full.
-func (l *recheckLimiter) allow(triggerID int64, now time.Time) (bool, time.Duration) {
+func (l *recheckLimiter) allow(triggerID string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.windows == nil {
-		l.windows = map[int64]recheckWindow{}
+		l.windows = map[string]recheckWindow{}
 	}
 	if len(l.windows) >= recheckLimiterMax {
 		for id, window := range l.windows {
@@ -170,7 +170,7 @@ func recheckTarget(event string, raw []byte) (string, string, bool) {
 // filter; nothing here can start a run.
 func (h *Handler) handleRecheck(
 	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow, raw []byte, event string,
-	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
+	record func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string),
 ) {
 	ignore := func(reason string) {
 		record(http.StatusNoContent, projectID, trigger.CreatedBy, trigger.VersionID, reason)
@@ -196,7 +196,7 @@ func (h *Handler) handleRecheck(
 		ignore("ignored: the delivery names no repository and commit")
 		return
 	}
-	if allowed, wait := h.recheckLimiter.allow(trigger.ID, time.Now()); !allowed {
+	if allowed, wait := h.recheckLimiter.allow(trigger.TokenID, time.Now()); !allowed {
 		record(http.StatusTooManyRequests, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger's delivery rate limit is reached")
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
@@ -207,7 +207,7 @@ func (h *Handler) handleRecheck(
 	// signature and the checks above: an unauthenticated request writes no row.
 	deliveryKey := signedDeliveryKey(trigger, r.Header, raw)
 	if deliveryKey != "" {
-		state, _, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)
+		state, _, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, false)
 		switch {
 		case claimErr != nil:
 			h.log().Error("pipelinetriggers: recheck delivery claim failed", "err", claimErr)
@@ -240,7 +240,9 @@ func (h *Handler) handleRecheck(
 	if deliveryKey != "" {
 		h.completeDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, runOutcome{ExecutionID: recheckDeliveryMarker})
 	}
-	h.stampTriggerUse(r.Context(), schema, trigger.ID, "")
+	if id, ok := parseWebhookID(trigger.WebhookID); ok {
+		h.stampWebhookUse(r.Context(), schema, id, "")
+	}
 	record(http.StatusAccepted, projectID, trigger.CreatedBy, trigger.VersionID,
 		"re-check requested for "+strconv.Itoa(moved)+" waiting target(s)")
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})

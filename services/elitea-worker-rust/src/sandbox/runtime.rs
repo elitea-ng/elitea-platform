@@ -29,6 +29,7 @@ fn native_kind(bundle: &DependencyBundle) -> Option<&'static str> {
     bundle.native().map(|v| match v.record.kind {
         super::native_bundle::NativeKind::Deno => "deno",
         super::native_bundle::NativeKind::Cargo => "cargo",
+        super::native_bundle::NativeKind::Node => "node",
     })
 }
 

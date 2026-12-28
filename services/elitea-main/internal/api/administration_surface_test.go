@@ -31,27 +31,31 @@ import (
 // check against the router; an entry added to silence the test hides a route
 // from the surface.
 var declaredWithoutDecision = map[string]string{
-	"GET /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project's own moderation " +
+	"GET /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project's own moderation " +
 		"requests, gated on admin.moderation.view in the DEFAULT mode against {projectID}; the central " +
-		"queue is GET /moderation_statuses/administration",
-	"POST /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project member files a " +
+		"queue is GET /moderation_statuses/console",
+	"POST /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member files a " +
 		"moderation request; admin.moderation.create in the DEFAULT mode against {projectID}",
-	"DELETE /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project member withdraws " +
+	"DELETE /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member withdraws " +
 		"their own request (#544); admin.moderation.create in the DEFAULT mode, rows scoped to the caller",
-	"GET /api/v2/admin/system_info/prompt_lib": "the Help Center's version lookup; " +
+	"GET /api/v2/console/system_info/prompt_lib": "the Help Center's version lookup; " +
 		"open to every signed-in user like the legacy PromptLibAPI (router.go, /admin block)",
-	"GET /api/v2/admin/plugin_config_values/prompt_lib/resources": "the Help Center's one public " +
+	"GET /api/v2/console/plugin_config_values/prompt_lib/resources": "the Help Center's one public " +
 		"Configuration section; open to every signed-in user (router.go, /admin block)",
-	"POST /api/v2/admin/moderation_status/project_request": "self-service project request (#871): " +
-		"any signed-in user may ask; the approval is the gated PUT /moderation_status/administration",
-	"GET /api/v2/admin/moderation_status/project_requests/mine": "the caller's own project " +
+	"POST /api/v2/console/moderation_status/project_request": "self-service project request (#871): " +
+		"any signed-in user may ask; the approval is the gated PUT /moderation_status/console",
+	"GET /api/v2/console/moderation_status/project_requests/mine": "the caller's own project " +
 		"requests (#871); no permission decision",
-	"GET /api/v2/admin/console/items/{item_id}": "a console item and the roles that grant it, by role " +
+	"POST /api/v2/console/assistant/panels": "the console assistant's panel (ADR-0064 section 4): the " +
+		"handler answers the switch and the readiness of the deployment, then reads the person's standing " +
+		"administration set itself (auth.ResolveStandingAdministration); every call the assistant then makes " +
+		"is decided by the person's own grant, call by call",
+	"DELETE /api/v2/console/assistant/panels/{panelID}": "a person closes their own panel; it takes " +
+		"nothing from anyone else, and the panel row is matched to the person",
+	"POST /api/v2/console/assistant/panels/{panelID}/turns": "a person speaks in their own open panel; the " +
+		"same answers as the opening come first, then the panel row is matched to the person",
+	"GET /api/v2/console/capabilities/items/{item_id}": "a console item and the roles that grant it, by role " +
 		"name (ADR-0059 R3.1a); any signed-in user may read it, so it resolves nobody's permissions",
-	"GET /api/v2/projects/project/{mode}/{projectID}": "lists the caller's own projects; " +
-		"no permission decision whatever the mode segment says",
-	"POST /api/v2/secrets/secrets/{mode}/{projectID}": "bulk replacement of the vault answers 501 " +
-		"to every caller before any decision (secrets.notImplementedBulkReplace)",
 }
 
 // invisibleChecks are administration-mode checks (adminsurface.InvisibleKey)
@@ -60,13 +64,13 @@ var declaredWithoutDecision = map[string]string{
 // its permission to the registry instead.
 var invisibleChecks = map[string]string{
 	adminsurface.InvisibleKey(
-		adminsurface.Route{Method: http.MethodDelete, Pattern: "/api/v2/admin/scim_group_bindings/administration/{id}"},
+		adminsurface.Route{Method: http.MethodDelete, Pattern: "/api/v2/console/scim_group_bindings/console/{id}"},
 		"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess.ResolveCaller",
 	): "guardBindingWrite compares the caller's set with the role of the STORED binding, which the " +
 		"unconnected pool cannot read, so no grant changes the answer; the rule reads role rows, not a " +
 		"literal, and its one literal (admin.auth.users.super_admin) is seen on the SCIM client routes",
 	adminsurface.InvisibleKey(
-		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin/scim_group_bindings/administration/administration_roles"},
+		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console/scim_group_bindings/console/administration_roles"},
 		"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess.ResolveCaller",
 	): "the bindable-role read refuses only a caller whose own permissions cannot be read (issue 2622), " +
 		"and the unconnected pool never resolves one, so no grant changes the answer; the route gate " +
@@ -84,13 +88,13 @@ func init() {
 	// elevation_restriction_route_test.go drives the refusal under an
 	// elevation.
 	for _, pattern := range []string{
-		"/api/v2/admin/access/elevations",
-		"/api/v2/admin/access/elevations/{elevationID}/approve",
-		"/api/v2/admin/access/elevations/{elevationID}/deny",
-		"/api/v2/admin/access/elevations/{elevationID}/start",
-		"/api/v2/admin/access/elevations/{elevationID}/review",
-		"/api/v2/admin/access/reverts/{itemID}/handled",
-		"/api/v2/admin/access/elevations/{elevationID}/acknowledge",
+		"/api/v2/console/access/elevations",
+		"/api/v2/console/access/elevations/{elevationID}/approve",
+		"/api/v2/console/access/elevations/{elevationID}/deny",
+		"/api/v2/console/access/elevations/{elevationID}/start",
+		"/api/v2/console/access/elevations/{elevationID}/review",
+		"/api/v2/console/access/reverts/{itemID}/handled",
+		"/api/v2/console/access/elevations/{elevationID}/acknowledge",
 	} {
 		invisibleChecks[adminsurface.InvisibleKey(
 			adminsurface.Route{Method: http.MethodPost, Pattern: pattern},
@@ -104,6 +108,7 @@ func init() {
 	// the step runner asks each step's own.
 	for _, route := range []adminsurface.Route{
 		{Method: http.MethodPost, Pattern: adminaccess.PlanConfirmPattern}, {Method: http.MethodPost, Pattern: adminaccess.PlanApplyPattern},
+		{Method: http.MethodPost, Pattern: adminaccess.PlanApprovalPattern}, {Method: http.MethodPost, Pattern: adminaccess.PlanApprovalCompletePattern},
 		{Method: http.MethodPut, Pattern: adminaccess.PlanSlotPattern},
 	} {
 		invisibleChecks[adminsurface.InvisibleKey(
@@ -186,23 +191,23 @@ func fixtureRouter(resolver *adminsurface.Resolver) (http.Handler, []adminsurfac
 		})
 	})
 	// A route gate under /admin, and one built by another gate constructor.
-	r.With(central(adminaccess.PlatformConfigManage)).Get("/api/v2/admin/gated", ok)
+	r.With(central(adminaccess.PlatformConfigManage)).Get("/api/v2/console/gated", ok)
 	r.With(apimw.RequireResolvedMembershipPermissions(resolver, auth.PermissionModeAdministration,
-		adminaccess.AdminAuthUsers)).Get("/api/v2/admin/membership_gated", ok)
+		adminaccess.AdminAuthUsers)).Get("/api/v2/console/membership_gated", ok)
 	// An in-handler check on a route outside /admin, behind a gate that is not
 	// in the administration mode.
 	r.With(apimw.RequireResolvedPermissions(resolver, auth.PermissionModeDefault, "models.fixture.view")).
 		Put("/api/v2/elitea_core/budget/{projectID}", inHandler(adminaccess.AgentsGovernanceManage))
 	// A check, gate and in-handler, that names a permission outside the registry.
-	r.With(central(unregisteredFixturePermission)).Get("/api/v2/admin/unregistered_gate", ok)
+	r.With(central(unregisteredFixturePermission)).Get("/api/v2/console/unregistered_gate", ok)
 	r.Get("/api/v2/tracing/unregistered_check", inHandler(unregisteredFixturePermission))
 	// A route under /admin that answers before any decision, and one that
 	// decides in the default mode only.
-	r.Get("/api/v2/admin/unreached", func(w http.ResponseWriter, _ *http.Request) {
+	r.Get("/api/v2/console/unreached", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	r.With(apimw.RequireResolvedPermissions(resolver, auth.PermissionModeDefault, "models.fixture.view")).
-		Get("/api/v2/admin/default_gated/{projectID}", ok)
+		Get("/api/v2/console/default_gated/{projectID}", ok)
 
 	var routes []adminsurface.Route
 	_ = chi.Walk(r, func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -242,8 +247,8 @@ func TestAdministrationSurfaceNamesOnlyRegisteredPermissions(t *testing.T) {
 				check, budget[0].Prefix, adminaccess.AgentsGovernanceManage)
 		}
 		for route, permission := range map[string]string{
-			"/api/v2/admin/gated":            adminaccess.PlatformConfigManage,
-			"/api/v2/admin/membership_gated": adminaccess.AdminAuthUsers,
+			"/api/v2/console/gated":            adminaccess.PlatformConfigManage,
+			"/api/v2/console/membership_gated": adminaccess.AdminAuthUsers,
 		} {
 			gated := result.Find(http.MethodGet, route)
 			if len(gated) != 1 || len(gated[0].Checks) != 1 || !gated[0].Checks[0].Gate ||
@@ -253,7 +258,7 @@ func TestAdministrationSurfaceNamesOnlyRegisteredPermissions(t *testing.T) {
 		}
 
 		failures := result.RegistryFailures(adminaccess.Names(), nil)
-		for _, route := range []string{"GET /api/v2/admin/unregistered_gate", "GET /api/v2/tracing/unregistered_check"} {
+		for _, route := range []string{"GET /api/v2/console/unregistered_gate", "GET /api/v2/tracing/unregistered_check"} {
 			if !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, route+" ") }) {
 				t.Errorf("no registry failure names %s, whose check asks for %q; got %q",
 					route, unregisteredFixturePermission, failures)
@@ -282,7 +287,7 @@ func TestAdministrationSurfaceSpansEveryMount(t *testing.T) {
 	for _, entry := range result.Surface {
 		prefixes[entry.Prefix]++
 	}
-	for _, prefix := range []string{"/admin", "/elitea_core", "/projects", "/secrets", "/tracing"} {
+	for _, prefix := range []string{"/console", "/elitea_core", "/projects", "/secrets", "/tracing"} {
 		if prefixes[prefix] == 0 {
 			t.Errorf("the surface has no route under %s; got prefixes %v", prefix, prefixes)
 		}
@@ -350,20 +355,20 @@ func TestAdministrationSurfaceFailsOnAnUnreachedRoute(t *testing.T) {
 		t.Parallel()
 		failures := driveFixtures(t).UnreachedFailures(nil)
 		if len(failures) != 2 ||
-			!strings.HasPrefix(failures[0], "GET /api/v2/admin/default_gated/{projectID} ") ||
+			!strings.HasPrefix(failures[0], "GET /api/v2/console/default_gated/{projectID} ") ||
 			!strings.Contains(failures[0], "decided only in the default mode") ||
-			!strings.HasPrefix(failures[1], "GET /api/v2/admin/unreached ") ||
+			!strings.HasPrefix(failures[1], "GET /api/v2/console/unreached ") ||
 			!strings.Contains(failures[1], "made no permission decision") {
-			t.Fatalf("got %q, want one failure naming GET /api/v2/admin/default_gated/{projectID} "+
-				"(default mode only) and one naming GET /api/v2/admin/unreached (no decision)", failures)
+			t.Fatalf("got %q, want one failure naming GET /api/v2/console/default_gated/{projectID} "+
+				"(default mode only) and one naming GET /api/v2/console/unreached (no decision)", failures)
 		}
 		stale := driveFixtures(t).UnreachedFailures(map[string]string{
-			"GET /api/v2/admin/unreached":                 "fixture",
-			"GET /api/v2/admin/default_gated/{projectID}": "fixture",
-			"GET /api/v2/admin/gated":                     "reached, so the entry is stale",
+			"GET /api/v2/console/unreached":                 "fixture",
+			"GET /api/v2/console/default_gated/{projectID}": "fixture",
+			"GET /api/v2/console/gated":                     "reached, so the entry is stale",
 		})
-		if len(stale) != 1 || !strings.HasPrefix(stale[0], "GET /api/v2/admin/gated ") {
-			t.Fatalf("got %q, want one failure naming the stale entry GET /api/v2/admin/gated", stale)
+		if len(stale) != 1 || !strings.HasPrefix(stale[0], "GET /api/v2/console/gated ") {
+			t.Fatalf("got %q, want one failure naming the stale entry GET /api/v2/console/gated", stale)
 		}
 	})
 
@@ -399,30 +404,30 @@ func TestEveryWriteRouteOfTheSurfaceHasAnActionEntry(t *testing.T) {
 		})
 		ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
 		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, adminaccess.PlatformConfigManage)
-		r.With(gate).Get("/api/v2/admin/fixture", ok)
-		r.With(gate).Post("/api/v2/admin/fixture", ok)
-		r.With(gate).Put("/api/v2/admin/fixture", ok)
+		r.With(gate).Get("/api/v2/console/fixture", ok)
+		r.With(gate).Post("/api/v2/console/fixture", ok)
+		r.With(gate).Put("/api/v2/console/fixture", ok)
 		routes := []adminsurface.Route{
-			{Method: http.MethodGet, Pattern: "/api/v2/admin/fixture"},
-			{Method: http.MethodPost, Pattern: "/api/v2/admin/fixture"},
-			{Method: http.MethodPut, Pattern: "/api/v2/admin/fixture"},
+			{Method: http.MethodGet, Pattern: "/api/v2/console/fixture"},
+			{Method: http.MethodPost, Pattern: "/api/v2/console/fixture"},
+			{Method: http.MethodPut, Pattern: "/api/v2/console/fixture"},
 		}
 		result := adminsurface.Drive(r, resolver, routes, adminsurface.Options{Registry: adminaccess.Names()})
 
 		table, err := adminaccess.NewActions([]adminaccess.Action{
 			// The PUT has an entry, with a permission the gate does not name.
-			{Method: http.MethodPut, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.ConfigurationBranding},
+			{Method: http.MethodPut, Pattern: "/api/v2/console/fixture", Permission: adminaccess.ConfigurationBranding},
 			// An entry whose route is not mounted.
-			{Method: http.MethodDelete, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.PlatformConfigManage},
+			{Method: http.MethodDelete, Pattern: "/api/v2/console/fixture", Permission: adminaccess.PlatformConfigManage},
 		}, adminaccess.Registry())
 		if err != nil {
 			t.Fatal(err)
 		}
 		failures := result.ActionFailures(table, nil)
 		for _, want := range []string{
-			`POST /api/v2/admin/fixture (variant "") can change something on the administration surface and has no action entry`,
-			`PUT /api/v2/admin/fixture requires "configuration.branding"`,
-			"DELETE /api/v2/admin/fixture has an action entry, but the administration surface has no such route",
+			`POST /api/v2/console/fixture (variant "") can change something on the administration surface and has no action entry`,
+			`PUT /api/v2/console/fixture requires "configuration.branding"`,
+			"DELETE /api/v2/console/fixture has an action entry, but the administration surface has no such route",
 		} {
 			if !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, want) }) {
 				t.Errorf("no failure starts with %q; got %q", want, failures)
@@ -537,30 +542,30 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 		}
 	}
 	want := []string{
-		// The page of an agent's plan: the caller ends a plan of their own.
-		"POST /api/v2/admin/plans/{planID}/discard browser_session",
-		// The credential slot of such a plan: the gates of the step decide.
-		"DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session",
 		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,
+		// The page of an agent's plan: the caller ends a plan of their own.
+		"POST /api/v2/console/plans/{planID}/discard browser_session",
+		// The credential slot of such a plan: the gates of the step decide.
+		"DELETE /api/v2/console/plans/{planID}/slots/{step} browser_session",
 	}
 	if !slices.Equal(wholeSet, want) {
 		t.Errorf("writes that name no permission: got %q, want %q", wholeSet, want)
 	}
 }
 
-// TestTheConsoleCapabilityDocumentNamesNoPermission: GET /admin/console is on
+// TestTheConsoleCapabilityDocumentNamesNoPermission: GET /console/capabilities is on
 // the composed router and on the administration surface, and its one check
 // reads the caller's whole administration set (ADR-0059 R3.1a): it requires
 // no permission, every signed-in caller gets an answer, and what it answers
 // depends on everything the caller holds.
 func TestTheConsoleCapabilityDocumentNamesNoPermission(t *testing.T) {
 	t.Parallel()
-	entries := drivenComposedSurface(t).result.Find(http.MethodGet, "/api/v2/admin/console")
+	entries := drivenComposedSurface(t).result.Find(http.MethodGet, "/api/v2/console/capabilities")
 	if len(entries) != 1 {
-		t.Fatalf("GET /api/v2/admin/console: %d surface entries, want 1 (is it mounted?)", len(entries))
+		t.Fatalf("GET /api/v2/console/capabilities: %d surface entries, want 1 (is it mounted?)", len(entries))
 	}
 	entry := entries[0]
 	if !entry.NamesNoPermission() || len(entry.Checks) != 1 || entry.Checks[0].Gate {
-		t.Errorf("GET /api/v2/admin/console: got checks %+v, want one in-handler check of the whole set", entry.Checks)
+		t.Errorf("GET /api/v2/console/capabilities: got checks %+v, want one in-handler check of the whole set", entry.Checks)
 	}
 }

@@ -44,7 +44,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -253,11 +252,11 @@ func providerActor(r *http.Request) string {
 
 func projectIDFromPath(r *http.Request) (objectids.ProjectID, error) {
 	raw := chi.URLParam(r, "projectID")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("project id %q is not a positive integer", raw)
+	id, ok := objectids.Param[objectids.ProjectID](raw)
+	if !ok {
+		return objectids.ProjectID{}, fmt.Errorf("project id %q is not a project GUID", raw)
 	}
-	return objectids.ProjectIDFromInt64(id), nil
+	return id, nil
 }
 
 func decodeRegisterRequest(r *http.Request) (registerDescriptorRequest, error) {

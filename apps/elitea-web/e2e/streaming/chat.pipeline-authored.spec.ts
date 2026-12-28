@@ -64,9 +64,9 @@ import {
   storedNodeIds,
 } from '../fixtures/pipelines';
 
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The id the canvas is driven to mint, and the single most load-bearing
@@ -301,7 +301,7 @@ test('a pipeline authored on the canvas runs its graph and answers in the editor
   expect(projectId, 'the pipeline must belong to a project').not.toBe('');
   const body = (await response.json()) as { id?: string; version_details?: { id?: string; agent_type?: string } };
   const pipelineId = body.id ?? '';
-  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the resolver joins nothing').not.toBe('');
   expect(
@@ -398,7 +398,7 @@ test('a pipeline authored on the canvas runs its graph and answers in the editor
   // there is no Chat button whose click this file could read it off.
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 30_000 },
   );
@@ -408,7 +408,7 @@ test('a pipeline authored on the canvas runs its graph and answers in the editor
     conversationResponse.status(),
     `the editor pane must create its own conversation: ${(await conversationResponse.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await conversationResponse.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await conversationResponse.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the pane must create a conversation before it can send').not.toBe('');
 
   // The pane has just created its conversation, and the re-render that lands

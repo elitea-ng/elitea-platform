@@ -55,7 +55,7 @@ import type {
 
 export const getGetProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -125,7 +125,7 @@ export const getGetProjectBudgetResponseMock = (): ProjectBudget => ({
 
 export const getGetProjectBudgetAdminResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -195,7 +195,7 @@ export const getGetProjectBudgetAdminResponseMock = (): ProjectBudget => ({
 
 export const getSetProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -265,7 +265,7 @@ export const getSetProjectBudgetResponseMock = (): ProjectBudget => ({
 
 export const getClearProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -341,7 +341,7 @@ export const getListProjectBudgetsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
+      project_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       owner_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -413,8 +413,8 @@ export const getListProjectBudgetsResponseMock = (
 
 export const getGetMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
-    user_id: faker.number.int(),
+    project_id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     enforced: faker.datatype.boolean(),
   },
   ...{
@@ -476,8 +476,8 @@ export const getGetMemberBudgetResponseMock = (): MemberBudget => ({
 
 export const getGetMemberBudgetAdminResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
-    user_id: faker.number.int(),
+    project_id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     enforced: faker.datatype.boolean(),
   },
   ...{
@@ -539,8 +539,8 @@ export const getGetMemberBudgetAdminResponseMock = (): MemberBudget => ({
 
 export const getSetMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
-    user_id: faker.number.int(),
+    project_id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     enforced: faker.datatype.boolean(),
   },
   ...{
@@ -602,8 +602,8 @@ export const getSetMemberBudgetResponseMock = (): MemberBudget => ({
 
 export const getClearMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
-    user_id: faker.number.int(),
+    project_id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     enforced: faker.datatype.boolean(),
   },
   ...{
@@ -671,8 +671,8 @@ export const getListMemberBudgetsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
-      user_id: faker.number.int(),
+      project_id: faker.string.uuid(),
+      user_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       roles: Array.from(
@@ -750,8 +750,8 @@ export const getListMemberBudgetsAdminResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
-      user_id: faker.number.int(),
+      project_id: faker.string.uuid(),
+      user_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       roles: Array.from(
@@ -823,8 +823,8 @@ export const getListMemberBudgetsAdminResponseMock = (
 
 export const getGetProjectUsageResponseMock = (): UsageReport => ({
   ...{
-    project_id: faker.number.int(),
-    user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    project_id: faker.string.uuid(),
+    user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     scope: faker.helpers.arrayElement(["project", "user"] as const),
     enforced: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
     budget_period: faker.helpers.arrayElement([
@@ -992,7 +992,7 @@ export const getGetProjectBudgetAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1018,7 +1018,7 @@ export const getSetProjectBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -1044,7 +1044,7 @@ export const getClearProjectBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -1070,7 +1070,7 @@ export const getListProjectBudgetsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_budgets/administration",
+    "*/elitea_core/project_budgets/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1122,7 +1122,7 @@ export const getGetMemberBudgetAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1148,7 +1148,7 @@ export const getSetMemberBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -1174,7 +1174,7 @@ export const getClearMemberBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -1226,7 +1226,7 @@ export const getListMemberBudgetsAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_budgets/administration/:projectId",
+    "*/elitea_core/user_budgets/console/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

@@ -3,7 +3,6 @@ package authsvc
 import (
 	"context"
 	"errors"
-	"math"
 	"strings"
 	"testing"
 
@@ -55,8 +54,8 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 				t.Fatalf("lookup UUID = %q, want %q", gotUUID, uuid)
 			}
 			return sqlcgen.GetActivePATPrincipalByUUIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   "owner@example.test",
 			}, nil
 		}),
@@ -69,7 +68,7 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 	if lookups != 1 {
 		t.Fatalf("database lookups = %d, want 1", lookups)
 	}
-	if principal.ID != "7" || principal.UserID != "7" || principal.TokenID != "42" {
+	if principal.ID != objectids.UserIDFromTestNumber(7).String() || principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.TokenID != objectids.TokenIDFromTestNumber(42).String() {
 		t.Fatalf("principal identity = %+v", principal)
 	}
 	if principal.Email != "owner@example.test" || principal.AuthType != "token" {
@@ -79,7 +78,7 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 		t.Fatalf("token authentication must not cache RBAC authority: %+v", principal)
 	}
 	if principal.TokenProjectID != nil {
-		t.Fatalf("token binding = %d, want nil; a token with no binding row is unbound", *principal.TokenProjectID)
+		t.Fatalf("token binding = %s, want nil; a token with no binding row is unbound", *principal.TokenProjectID)
 	}
 }
 
@@ -99,17 +98,13 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 	}
 
 	for name, test := range map[string]struct {
-		stored *int32
+		stored *objectids.ProjectID
 		want   *objectids.ProjectID
 	}{
-		"bound":    {stored: int32Address(42), want: projectIDAddress(42)},
-		"unbound":  {stored: nil, want: nil},
-		"zero":     {stored: int32Address(0), want: nil},
-		"negative": {stored: int32Address(-1), want: nil},
-		"maximumInt32": {
-			stored: int32Address(math.MaxInt32),
-			want:   projectIDAddress(math.MaxInt32),
-		},
+		"bound":   {stored: projectIDAddress(42), want: projectIDAddress(42)},
+		"unbound": {stored: nil, want: nil},
+		// The nil GUID names no project: a binding that holds it is no binding.
+		"zero": {stored: projectIDAddress(0), want: nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
@@ -119,10 +114,10 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++
 					return sqlcgen.GetActivePATPrincipalByUUIDRow{
-						TokenID:   42,
-						UserID:    7,
+						TokenID:   objectids.TokenIDFromTestNumber(42),
+						UserID:    objectids.UserIDFromTestNumber(7),
 						Email:     "owner@example.test",
-						ProjectID: test.stored,
+						ProjectID: objectids.PGOpt(test.stored),
 					}, nil
 				}),
 			}
@@ -135,11 +130,11 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 			}
 			switch {
 			case test.want == nil && principal.TokenProjectID != nil:
-				t.Fatalf("token binding = %d, want nil", *principal.TokenProjectID)
+				t.Fatalf("token binding = %s, want nil", *principal.TokenProjectID)
 			case test.want != nil && principal.TokenProjectID == nil:
-				t.Fatalf("token binding = nil, want %d", *test.want)
+				t.Fatalf("token binding = nil, want %s", *test.want)
 			case test.want != nil && *principal.TokenProjectID != *test.want:
-				t.Fatalf("token binding = %d, want %d", *principal.TokenProjectID, *test.want)
+				t.Fatalf("token binding = %s, want %s", *principal.TokenProjectID, *test.want)
 			}
 		})
 	}
@@ -164,8 +159,8 @@ func TestLocalValidatorIgnoresTokenAndPrincipalNamesForBinding(t *testing.T) {
 		secretKey: []byte(secret),
 		queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 			return sqlcgen.GetActivePATPrincipalByUUIDRow{
-				TokenID: 42,
-				UserID:  7,
+				TokenID: objectids.TokenIDFromTestNumber(42),
+				UserID:  objectids.UserIDFromTestNumber(7),
 				Email:   ":system:project:99:@centry.user",
 			}, nil
 		}),
@@ -176,7 +171,7 @@ func TestLocalValidatorIgnoresTokenAndPrincipalNamesForBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	if principal.TokenProjectID != nil {
-		t.Fatalf("token binding = %d, want nil; only a stored binding may set it", *principal.TokenProjectID)
+		t.Fatalf("token binding = %s, want nil; only a stored binding may set it", *principal.TokenProjectID)
 	}
 	if principal.Name != "" {
 		t.Fatalf("principal name = %q, want empty; the validator must not populate it", principal.Name)
@@ -206,19 +201,18 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 	}
 
 	for name, test := range map[string]struct {
-		stored *int32
+		stored *objectids.ProjectID
 		active bool
 		want   *bool
 	}{
 		// The row an unbound token produces: no binding, and the LEFT JOIN
 		// scans false into the lifecycle column.
 		"unbound reports no lifecycle state": {stored: nil, active: false, want: nil},
-		"bound and live":                     {stored: int32Address(42), active: true, want: boolAddress(true)},
-		"bound and suspended":                {stored: int32Address(42), active: false, want: boolAddress(false)},
+		"bound and live":                     {stored: projectIDAddress(42), active: true, want: boolAddress(true)},
+		"bound and suspended":                {stored: projectIDAddress(42), active: false, want: boolAddress(false)},
 		// A stored value that names no project reads as unbound, exactly as
 		// tokenProjectID reads it.
-		"zero binding reports no lifecycle state":     {stored: int32Address(0), active: true, want: nil},
-		"negative binding reports no lifecycle state": {stored: int32Address(-1), active: true, want: nil},
+		"zero binding reports no lifecycle state": {stored: projectIDAddress(0), active: true, want: nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
@@ -228,10 +222,10 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 				queries: activePATQueriesFunc(func(context.Context, string) (sqlcgen.GetActivePATPrincipalByUUIDRow, error) {
 					lookups++
 					return sqlcgen.GetActivePATPrincipalByUUIDRow{
-						TokenID:            42,
-						UserID:             7,
+						TokenID:            objectids.TokenIDFromTestNumber(42),
+						UserID:             objectids.UserIDFromTestNumber(7),
 						Email:              "owner@example.test",
-						ProjectID:          test.stored,
+						ProjectID:          objectids.PGOpt(test.stored),
 						BoundProjectActive: test.active,
 					}, nil
 				}),
@@ -244,7 +238,7 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 			if lookups != 1 {
 				t.Fatalf("database lookups = %d, want 1; the lifecycle state rides on the row the validator already reads", lookups)
 			}
-			if principal.UserID != "7" || principal.TokenID != "42" {
+			if principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.TokenID != objectids.TokenIDFromTestNumber(42).String() {
 				t.Fatalf("principal identity = %+v", principal)
 			}
 			assertBoundProjectActive(t, principal.TokenProjectActive, test.want)
@@ -268,12 +262,8 @@ func boolAddress(value bool) *bool {
 	return &value
 }
 
-func int32Address(value int32) *int32 {
-	return &value
-}
-
 func projectIDAddress(value int64) *objectids.ProjectID {
-	id := objectids.ProjectID(value)
+	id := objectids.ProjectIDFromTestNumber(uint64(value))
 	return &id
 }
 

@@ -53,13 +53,13 @@ function useUserApiUrl(): string {
   return result.status === 'ok' ? result.config.vite_server_url : '';
 }
 
-function ConfigRow({ label, value }: { label: string; value: string }) {
+function ConfigRow({ label, value, testId }: { label: string; value: string; testId?: string | undefined }) {
   return (
     <Box sx={rowSx}>
       <Typography variant="bodyMedium" sx={rowLabelSx}>
         {label}
       </Typography>
-      <Typography variant="bodyMedium" sx={rowValueSx}>
+      <Typography variant="bodyMedium" sx={rowValueSx} data-testid={testId}>
         {value}
       </Typography>
     </Box>
@@ -86,6 +86,7 @@ export const ProjectAIConfigurationSection = memo(function ProjectAIConfiguratio
       {
         label: t('ai-configuration.projectConfig.projectId', 'Project ID:'),
         value: projectId || notConfigured,
+        testId: 'project-general-project-id',
       },
     ],
     [notConfigured, projectId, userApiUrl],
@@ -129,7 +130,7 @@ export const ProjectAIConfigurationSection = memo(function ProjectAIConfiguratio
       {tab === BASIC_TAB ? (
         <Box sx={panelSx}>
           {rows.map((row) => (
-            <ConfigRow key={row.label} label={row.label} value={row.value} />
+            <ConfigRow key={row.label} label={row.label} value={row.value} testId={'testId' in row ? row.testId : undefined} />
           ))}
         </Box>
       ) : (

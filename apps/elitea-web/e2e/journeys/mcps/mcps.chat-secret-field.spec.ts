@@ -60,7 +60,7 @@ import {
 
 interface ParticipantRow {
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: string };
   readonly entity_settings?: { readonly toolkit_type?: string };
 }
 

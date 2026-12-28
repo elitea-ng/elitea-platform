@@ -37,7 +37,7 @@ import { AUTOTEST_PREFIX } from '../../fixtures/api';
 import { createPipelineThroughApi, readStoredPipelineVersion } from '../../fixtures/pipelines';
 
 /** The create POST carries the project id; nothing here assumes project 1 (the chat persona owns its own — #290). */
-const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
+const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/([0-9a-f-]{36})/;
 
 interface CreatedPipeline {
   readonly projectId: string;
@@ -79,7 +79,7 @@ async function createPipeline(page: Page, name: string): Promise<CreatedPipeline
     versionId: String(body.version_details?.id ?? ''),
   };
   expect(pipeline.projectId, 'the pipeline must belong to a project').not.toBe('');
-  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^\d+$/);
+  expect(pipeline.pipelineId, 'the created pipeline must carry an id').toMatch(/^[0-9a-f-]{36}$/);
   expect(pipeline.versionId, 'the created pipeline must carry a version').not.toBe('');
   created.push(pipeline);
   // Let the save's own SPA navigation to the editor settle. A `page.goto` issued
@@ -133,13 +133,13 @@ test.describe('pipeline configuration form', () => {
 
     const versionPut = page.waitForResponse(
       response =>
-        /\/elitea_core\/version\/prompt_lib\/\d+\/\d+\/\d+/.test(new URL(response.url()).pathname) &&
+        /\/elitea_core\/version\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}/.test(new URL(response.url()).pathname) &&
         response.request().method() === 'PUT',
       { timeout: 30_000 },
     );
     const applicationPut = page.waitForResponse(
       response =>
-        /\/elitea_core\/application\/prompt_lib\/\d+\/\d+$/.test(new URL(response.url()).pathname) &&
+        /\/elitea_core\/application\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(new URL(response.url()).pathname) &&
         response.request().method() === 'PUT',
       { timeout: 30_000 },
     );

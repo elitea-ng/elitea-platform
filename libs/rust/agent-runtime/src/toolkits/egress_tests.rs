@@ -44,7 +44,7 @@ fn jira_settings() -> Map<String, Value> {
 async fn a_toolkit_family_refuses_a_host_outside_the_allowlist() {
     let (policy, egress) = policy_under(&["api.example.com", "*.atlassian.net"]);
     let version = json!({"tools": [
-        {"id": 1, "type": "jira", "toolkit_name": "tracker", "settings": jira_settings()}
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "tracker", "settings": jira_settings()}
     ]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("snapshot")

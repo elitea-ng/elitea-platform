@@ -142,7 +142,7 @@ impl OpenApiToolkitConfig {
         }
     }
 
-    pub(crate) fn with_toolkit_id(mut self, id: Option<u64>) -> Self {
+    pub(crate) fn with_toolkit_id(mut self, id: Option<elitea_object_ids::ToolkitId>) -> Self {
         if let OpenApiAuth::Delegated { requirement, .. } = &mut self.auth {
             *requirement = requirement.clone().with_toolkit_id(id);
         }

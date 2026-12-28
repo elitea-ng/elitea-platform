@@ -46,18 +46,19 @@ type Correlation struct {
 // SignalSummary is one row of the list.
 type SignalSummary struct {
 	SignalID string `json:"signal_id"`
-	// ProjectID owns the signal; 0 is the platform partition.
-	ProjectID   objectids.ProjectID `json:"project_id"`
-	Time        time.Time           `json:"time"`
-	RecordedAt  time.Time           `json:"recorded_at"`
-	Type        string              `json:"type"`
-	Category    string              `json:"category"`
-	Severity    string              `json:"severity"`
-	Confidence  *string             `json:"confidence"`
-	Disposition *string             `json:"disposition"`
-	Origin      string              `json:"origin"`
-	Actor       Actor               `json:"actor"`
-	Target      *Target             `json:"target"`
+	// ProjectID owns the signal; null is the platform partition (the contract
+	// never sends the nil GUID out).
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	Time        time.Time            `json:"time"`
+	RecordedAt  time.Time            `json:"recorded_at"`
+	Type        string               `json:"type"`
+	Category    string               `json:"category"`
+	Severity    string               `json:"severity"`
+	Confidence  *string              `json:"confidence"`
+	Disposition *string              `json:"disposition"`
+	Origin      string               `json:"origin"`
+	Actor       Actor                `json:"actor"`
+	Target      *Target              `json:"target"`
 	// Count is how many occurrences the row stands for (1 unless coalesced
 	// or derived).
 	Count       int64       `json:"count"`
@@ -107,7 +108,7 @@ func (d decoded) summary() SignalSummary {
 	}
 	out := SignalSummary{
 		SignalID:    d.record.EventID,
-		ProjectID:   d.record.ProjectID,
+		ProjectID:   projectOrNull(d.record.ProjectID),
 		Time:        d.record.OccurredAt.UTC(),
 		RecordedAt:  d.record.RecordedAt.UTC(),
 		Type:        s.Type,
@@ -150,4 +151,13 @@ func (d decoded) detail() SignalDetail {
 		out.ContributingSignalIDs = append(out.ContributingSignalIDs, d.canonical.Signal.Folded...)
 	}
 	return out
+}
+
+// projectOrNull is the project of a partition on the wire: null for the
+// platform partition, which the database holds as the nil GUID.
+func projectOrNull(id objectids.ProjectID) *objectids.ProjectID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
 }

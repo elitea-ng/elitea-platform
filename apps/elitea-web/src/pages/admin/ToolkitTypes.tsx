@@ -1,5 +1,5 @@
 /**
- * `Admin › Toolkits` — the native control over which toolkit TYPES this
+ * `Console › Toolkits` — the native control over which toolkit TYPES this
  * platform offers, and to which projects (shared migration 0114).
  *
  * ## What this page is, and what it is not
@@ -14,8 +14,8 @@
  *
  * IT DOES NOT ADD A TYPE. Two surfaces already do that, and a third
  * registration path would be a third thing to keep in step: a pre-built MCP
- * server becomes a type through `Admin › Configuration`, and an external
- * provider's toolkits arrive through `Admin › Service Descriptors`. The notice
+ * server becomes a type through `Console › Configuration`, and an external
+ * provider's toolkits arrive through `Console › Service Descriptors`. The notice
  * at the top of this page points at both, rather than growing an add form here.
  *
  * ## The worker column is advisory
@@ -37,19 +37,23 @@ import Button from '@mui/material/Button';
 import AlertTitle from '@mui/material/AlertTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { toolkitCategoryLabel } from './toolkitCategoryLabel';
 import { useAdminActionControl } from './adminWriteAccess';
 import { ToolkitTypeBulkDialog } from './ToolkitTypeBulkDialog';
 import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
 import { ToolkitTypeProjectsDialog } from './ToolkitTypeProjectsDialog';
+import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminToolkitTypesTable } from './ToolkitTypesTable';
 import {
   toolkitTypeFailureReason,
@@ -148,6 +152,7 @@ export function AdminToolkitTypes() {
 }
 
 function ToolkitTypesPage() {
+  const itemTabs = useItemTabs();
   const writeControl = useAdminActionControl(ADMIN_ACTION.toolkitTypeManage);
   const query = useAdminToolkitTypes();
 
@@ -175,9 +180,7 @@ function ToolkitTypesPage() {
   const visible = useMemo(
     () =>
       types.filter(
-        (row) =>
-          matchesSearch(row, search.trim()) &&
-          (category === ALL_CATEGORIES || row.category === category),
+        (row) => matchesSearch(row, search.trim()) && (category === ALL_CATEGORIES || row.category === category),
       ),
     [category, search, types],
   );
@@ -205,9 +208,11 @@ function ToolkitTypesPage() {
       <Typography variant="bodyMedium" component="p" color="text.secondary">
         {t(
           'pages.admin.toolkitTypes.intro',
-          'Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Configuration page or admit a provider on the Service Descriptors page.',
+          'Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Toolkit settings page or admit a provider on the Service Descriptors page.',
         )}
       </Typography>
+
+      {itemTabs}
 
       <AdminViewOnlyNotice />
 
@@ -222,54 +227,51 @@ function ToolkitTypesPage() {
 
       {query.isSuccess ? (
         <>
-          <Stack direction="row" spacing={1}>
-            <TextField
-              size="small"
-              label={t('pages.admin.toolkitTypes.search', 'Search')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              sx={{ width: '18rem' }}
-            />
-            <TextField
-              select
-              size="small"
-              label={t('pages.admin.toolkitTypes.category', 'Category')}
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              sx={{ width: '14rem' }}
-            >
-              <MenuItem value={ALL_CATEGORIES}>
-                {t('pages.admin.toolkitTypes.allCategories', 'All categories')}
-              </MenuItem>
-              {categories.map((value) => (
-                <MenuItem key={value} value={value}>
-                  {value}
+          <AdminToolbar
+            search={
+              <SimpleSearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder={t('pages.admin.toolkitTypes.search', 'Search')}
+                aria-label={t('pages.admin.toolkitTypes.search', 'Search')}
+                data-testid="admin-toolkit-types-search"
+              />
+            }
+            filters={
+              <TextField
+                select
+                size="small"
+                label={t('pages.admin.toolkitTypes.category', 'Category')}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                sx={{ width: '14rem' }}
+              >
+                <MenuItem value={ALL_CATEGORIES}>
+                  {t('pages.admin.toolkitTypes.allCategories', 'All categories')}
                 </MenuItem>
-              ))}
-            </TextField>
-            {/* The subject is the FILTERED set, so what the operator sees is
-                what they change. */}
-            <Button onClick={openBulk} disabled={writeControl.disabled || visible.length === 0}>
-              {t('pages.admin.toolkitTypes.action.bulk', 'Apply to listed')}
-            </Button>
-          </Stack>
+                {categories.map((value) => (
+                  <MenuItem key={value} value={value}>
+                    {toolkitCategoryLabel(value)}
+                  </MenuItem>
+                ))}
+              </TextField>
+            }
+            actions={
+              /* The subject is the FILTERED set, so what the operator sees is what they change. */
+              <Button onClick={openBulk} disabled={writeControl.disabled || visible.length === 0}>
+                {t('pages.admin.toolkitTypes.action.bulk', 'Apply to listed')}
+              </Button>
+            }
+          />
           <AdminToolkitTypesTable types={visible} onDecide={onDecide} onProjects={onProjects} />
         </>
       ) : null}
 
-      <ToolkitTypeDecisionDialog
-        toolkitType={dialog?.kind === 'decide' ? openRow : null}
-        onClose={closeDialog}
-      />
-      <ToolkitTypeBulkDialog
-        open={bulkOpen}
-        types={visibleTypeKeys}
-        onClose={closeBulk}
-      />
-      <ToolkitTypeProjectsDialog
-        toolkitType={dialog?.kind === 'projects' ? openRow : null}
-        onClose={closeDialog}
-      />
+      <ToolkitTargetReportPanel />
+
+      <ToolkitTypeDecisionDialog toolkitType={dialog?.kind === 'decide' ? openRow : null} onClose={closeDialog} />
+      <ToolkitTypeBulkDialog open={bulkOpen} types={visibleTypeKeys} onClose={closeBulk} />
+      <ToolkitTypeProjectsDialog toolkitType={dialog?.kind === 'projects' ? openRow : null} onClose={closeDialog} />
     </DrawerPage>
   );
 }

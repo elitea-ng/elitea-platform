@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { writePersistedProject } from '@/shared/lib/selectedProjectPersistence';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { OAuthFormFields } from './OAuthFormFields';
@@ -103,9 +104,18 @@ describe('OAuthFormFields', () => {
     expect(screen.getByRole('textbox', { name: /Scope/i })).toBeInTheDocument();
   });
 
+  it('keeps half a step before the scope tooltip, in the text role, and one step around the checkbox row', () => {
+    renderField({ ...baseProps(), availableScopes: ['read'], showSaveCredentials: true });
+    const info = screen.getByRole('button', { name: /MCP server supports/i });
+    expect(getComputedStyle(info).marginLeft).toBe(spacingStep(0.5));
+    expect(rulesOf(info)).toContain('color: var(--el-palette-role-text)');
+    const row = getComputedStyle(screen.getByRole('checkbox').closest('label') as HTMLElement);
+    expect([row.marginTop, row.marginBottom]).toEqual([spacingStep(1), spacingStep(1)]);
+  });
+
   describe('Client Secret "Create new secret" shortcut (A13, ELITEA-0725)', () => {
     it('offers the saved-secret picker with a "Create new secret" entry that opens the secrets settings page', async () => {
-      writePersistedProject({ id: 'proj-1', name: 'Acme' });
+      writePersistedProject({ id: '00000001-0000-4000-8001-000000000000', name: 'Acme' });
       server.use(
         http.get(PERMISSIONS_PATH, () =>
           HttpResponse.json([

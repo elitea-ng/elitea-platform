@@ -93,7 +93,7 @@ type RustCompiledSnapshotBindingV1 struct {
 	Revision                  uint32                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	ReusePolicy               string                 `protobuf:"bytes,2,opt,name=reuse_policy,json=reusePolicy,proto3" json:"reuse_policy,omitempty"` // exactly "snapshot_v1"
 	TenantId                  string                 `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ProjectId                 int32                  `protobuf:"varint,4,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId                 string                 `protobuf:"bytes,32,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	BasePreparedRequestSha256 []byte                 `protobuf:"bytes,5,opt,name=base_prepared_request_sha256,json=basePreparedRequestSha256,proto3" json:"base_prepared_request_sha256,omitempty"`
 	SourceSha256              []byte                 `protobuf:"bytes,6,opt,name=source_sha256,json=sourceSha256,proto3" json:"source_sha256,omitempty"`
 	CompilationImageDigest    string                 `protobuf:"bytes,7,opt,name=compilation_image_digest,json=compilationImageDigest,proto3" json:"compilation_image_digest,omitempty"`
@@ -164,11 +164,11 @@ func (x *RustCompiledSnapshotBindingV1) GetTenantId() string {
 	return ""
 }
 
-func (x *RustCompiledSnapshotBindingV1) GetProjectId() int32 {
+func (x *RustCompiledSnapshotBindingV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *RustCompiledSnapshotBindingV1) GetBasePreparedRequestSha256() []byte {
@@ -570,7 +570,7 @@ type RustCompiledSnapshotGrantClaimsV1 struct {
 	state                     protoimpl.MessageState        `protogen:"open.v1"`
 	Revision                  uint32                        `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	TenantId                  string                        `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ProjectId                 int32                         `protobuf:"varint,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId                 string                        `protobuf:"bytes,64,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	ExecutionId               string                        `protobuf:"bytes,4,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	ActivationId              string                        `protobuf:"bytes,5,opt,name=activation_id,json=activationId,proto3" json:"activation_id,omitempty"`
 	RequestDigest             []byte                        `protobuf:"bytes,6,opt,name=request_digest,json=requestDigest,proto3" json:"request_digest,omitempty"`
@@ -639,11 +639,11 @@ func (x *RustCompiledSnapshotGrantClaimsV1) GetTenantId() string {
 	return ""
 }
 
-func (x *RustCompiledSnapshotGrantClaimsV1) GetProjectId() int32 {
+func (x *RustCompiledSnapshotGrantClaimsV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *RustCompiledSnapshotGrantClaimsV1) GetExecutionId() string {
@@ -951,13 +951,13 @@ var File_elitea_runtime_v1_compiled_code_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_compiled_code_proto_rawDesc = "" +
 	"\n" +
-	"%elitea/runtime/v1/compiled_code.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\x1a elitea/runtime/v1/envelope.proto\x1a\x1felitea/runtime/v1/sandbox.proto\"\xb5\x06\n" +
+	"%elitea/runtime/v1/compiled_code.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\x1a elitea/runtime/v1/envelope.proto\x1a\x1felitea/runtime/v1/sandbox.proto\"\xbb\x06\n" +
 	"\x1dRustCompiledSnapshotBindingV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12!\n" +
 	"\freuse_policy\x18\x02 \x01(\tR\vreusePolicy\x12\x1b\n" +
 	"\ttenant_id\x18\x03 \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x04 \x01(\x05R\tprojectId\x12?\n" +
+	"project_id\x18  \x01(\tR\tprojectId\x12?\n" +
 	"\x1cbase_prepared_request_sha256\x18\x05 \x01(\fR\x19basePreparedRequestSha256\x12#\n" +
 	"\rsource_sha256\x18\x06 \x01(\fR\fsourceSha256\x128\n" +
 	"\x18compilation_image_digest\x18\a \x01(\tR\x16compilationImageDigest\x124\n" +
@@ -973,7 +973,7 @@ const file_elitea_runtime_v1_compiled_code_proto_rawDesc = "" +
 	"\x10toolchain_sha256\x18\x10 \x01(\fR\x0ftoolchainSha256\x12%\n" +
 	"\x0eadapter_sha256\x18\x11 \x01(\fR\radapterSha256\x12%\n" +
 	"\x0ewrapper_sha256\x18\x12 \x01(\fR\rwrapperSha256\x122\n" +
-	"\x15compiler_flags_sha256\x18\x13 \x01(\fR\x13compilerFlagsSha256J\x04\b\x14\x10 \"\x98\x02\n" +
+	"\x15compiler_flags_sha256\x18\x13 \x01(\fR\x13compilerFlagsSha256J\x04\b\x14\x10 J\x04\b\x04\x10\x05\"\x98\x02\n" +
 	" RustCompiledSnapshotDescriptorV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12J\n" +
 	"\abinding\x18\x02 \x01(\v20.elitea.runtime.v1.RustCompiledSnapshotBindingV1R\abinding\x12.\n" +
@@ -995,12 +995,12 @@ const file_elitea_runtime_v1_compiled_code_proto_rawDesc = "" +
 	"\rclaim_attempt\x18\x03 \x01(\x04R\fclaimAttempt\x12\x1f\n" +
 	"\vlease_epoch\x18\x04 \x01(\x04R\n" +
 	"leaseEpoch\x12!\n" +
-	"\ffence_sha256\x18\x05 \x01(\fR\vfenceSha256J\x04\b\x06\x10\x10\"\x8b\b\n" +
+	"\ffence_sha256\x18\x05 \x01(\fR\vfenceSha256J\x04\b\x06\x10\x10\"\x91\b\n" +
 	"!RustCompiledSnapshotGrantClaimsV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\x05R\tprojectId\x12!\n" +
+	"project_id\x18@ \x01(\tR\tprojectId\x12!\n" +
 	"\fexecution_id\x18\x04 \x01(\tR\vexecutionId\x12#\n" +
 	"\ractivation_id\x18\x05 \x01(\tR\factivationId\x12%\n" +
 	"\x0erequest_digest\x18\x06 \x01(\fR\rrequestDigest\x12>\n" +
@@ -1020,7 +1020,7 @@ const file_elitea_runtime_v1_compiled_code_proto_rawDesc = "" +
 	"\x16compilation_runtime_id\x18' \x01(\tR\x14compilationRuntimeId\x12<\n" +
 	"\x1acompilation_request_digest\x18( \x01(\fR\x18compilationRequestDigest\x126\n" +
 	"\x17compilation_lease_epoch\x18) \x01(\x04R\x15compilationLeaseEpoch\x12i\n" +
-	"\x1aoriginal_code_visit_access\x18* \x01(\v2,.elitea.runtime.v1.OriginalCodeVisitAccessV1R\x17originalCodeVisitAccessJ\x04\b\f\x10\"J\x04\b+\x10@\"\xab\x05\n" +
+	"\x1aoriginal_code_visit_access\x18* \x01(\v2,.elitea.runtime.v1.OriginalCodeVisitAccessV1R\x17originalCodeVisitAccessJ\x04\b\f\x10\"J\x04\b+\x10@J\x04\b\x03\x10\x04\"\xab\x05\n" +
 	"&AuthorizeRustCompiledSnapshotRequestV1\x12B\n" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fence\x12W\n" +

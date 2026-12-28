@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -19,7 +20,7 @@ JOIN chat_participant_mapping AS mapping
 JOIN chat_participants AS participant
   ON participant.id = mapping.participant_id
  AND participant.entity_name = 'application'
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1
 `
 
 // How many agent participants (`application` rows) the conversation holds.
@@ -30,8 +31,8 @@ WHERE conversation.uuid = $1::uuid
 // agents that is a silent misroute: the person wrote to "the agents" and a
 // plain model answered. The start path reads this count and refuses such a
 // start with `agent_target_required` instead of guessing.
-func (q *Queries) CountConversationAgentParticipants(ctx context.Context, conversationUuid pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, countConversationAgentParticipants, conversationUuid)
+func (q *Queries) CountConversationAgentParticipants(ctx context.Context, conversationID objectids.ConversationID) (int32, error) {
+	row := q.db.QueryRow(ctx, countConversationAgentParticipants, conversationID)
 	var agent_participants int32
 	err := row.Scan(&agent_participants)
 	return agent_participants, err
@@ -43,7 +44,7 @@ SELECT EXISTS (
     FROM chat_conversations AS conversation
     JOIN chat_message_group AS response
       ON response.conversation_id = conversation.id
-    WHERE conversation.uuid = $1::uuid
+    WHERE conversation.id = $1
       AND response.is_streaming
 )::boolean AS settling
 `
@@ -73,8 +74,8 @@ SELECT EXISTS (
 // narrowing): a superset only ever costs a bounded wait that then falls through
 // to the same answer, whereas restating those sub-clauses would put a third
 // copy of the gate in the tree for them to drift apart.
-func (q *Queries) CurrentConversationResponseSettling(ctx context.Context, conversationUuid pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, currentConversationResponseSettling, conversationUuid)
+func (q *Queries) CurrentConversationResponseSettling(ctx context.Context, conversationID objectids.ConversationID) (bool, error) {
+	row := q.db.QueryRow(ctx, currentConversationResponseSettling, conversationID)
 	var settling bool
 	err := row.Scan(&settling)
 	return settling, err
@@ -82,7 +83,7 @@ func (q *Queries) CurrentConversationResponseSettling(ctx context.Context, conve
 
 const deleteCurrentAgentProvisionalText = `-- name: DeleteCurrentAgentProvisionalText :exec
 DELETE FROM chat_message_items
-WHERE message_group_id = $1::bigint
+WHERE message_group_id = $1::uuid
   AND item_type = 'text_message'
   AND (
       $2::boolean
@@ -95,10 +96,10 @@ WHERE message_group_id = $1::bigint
 `
 
 type DeleteCurrentAgentProvisionalTextParams struct {
-	MessageGroupID             int64  `db:"message_group_id" json:"message_group_id"`
-	ReplacePipelineProvisional bool   `db:"replace_pipeline_provisional" json:"replace_pipeline_provisional"`
-	ExecutionID                string `db:"execution_id" json:"execution_id"`
-	Generation                 int64  `db:"generation" json:"generation"`
+	MessageGroupID             pgtype.UUID `db:"message_group_id" json:"message_group_id"`
+	ReplacePipelineProvisional bool        `db:"replace_pipeline_provisional" json:"replace_pipeline_provisional"`
+	ExecutionID                string      `db:"execution_id" json:"execution_id"`
+	Generation                 int64       `db:"generation" json:"generation"`
 }
 
 func (q *Queries) DeleteCurrentAgentProvisionalText(ctx context.Context, arg DeleteCurrentAgentProvisionalTextParams) error {
@@ -126,15 +127,15 @@ SET is_streaming = FALSE,
             THEN jsonb_build_object('skipped_capabilities', $4::jsonb)
             ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $5::bigint
+WHERE id = $5::uuid
 `
 
 type FinalizeCurrentAgentAuthorizationPauseParams struct {
-	ThreadID              string `db:"thread_id" json:"thread_id"`
-	AuthorizationRequests []byte `db:"authorization_requests" json:"authorization_requests"`
-	InvokedSkills         []byte `db:"invoked_skills" json:"invoked_skills"`
-	SkippedCapabilities   []byte `db:"skipped_capabilities" json:"skipped_capabilities"`
-	MessageGroupID        int64  `db:"message_group_id" json:"message_group_id"`
+	ThreadID              string      `db:"thread_id" json:"thread_id"`
+	AuthorizationRequests []byte      `db:"authorization_requests" json:"authorization_requests"`
+	InvokedSkills         []byte      `db:"invoked_skills" json:"invoked_skills"`
+	SkippedCapabilities   []byte      `db:"skipped_capabilities" json:"skipped_capabilities"`
+	MessageGroupID        pgtype.UUID `db:"message_group_id" json:"message_group_id"`
 }
 
 func (q *Queries) FinalizeCurrentAgentAuthorizationPause(ctx context.Context, arg FinalizeCurrentAgentAuthorizationPauseParams) (int64, error) {
@@ -188,19 +189,19 @@ SET is_streaming = FALSE,
             THEN jsonb_build_object('grounding', $8::jsonb)
             ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $9::bigint
+WHERE id = $9::uuid
 `
 
 type FinalizeCurrentAgentFullMessageParams struct {
-	ThreadID            string `db:"thread_id" json:"thread_id"`
-	ReferencesJson      []byte `db:"references_json" json:"references_json"`
-	InvokedSkills       []byte `db:"invoked_skills" json:"invoked_skills"`
-	OutputLimitReached  bool   `db:"output_limit_reached" json:"output_limit_reached"`
-	PipelineStaticProof []byte `db:"pipeline_static_proof" json:"pipeline_static_proof"`
-	PipelineStaticTools []byte `db:"pipeline_static_tools" json:"pipeline_static_tools"`
-	SkippedCapabilities []byte `db:"skipped_capabilities" json:"skipped_capabilities"`
-	Grounding           []byte `db:"grounding" json:"grounding"`
-	MessageGroupID      int64  `db:"message_group_id" json:"message_group_id"`
+	ThreadID            string      `db:"thread_id" json:"thread_id"`
+	ReferencesJson      []byte      `db:"references_json" json:"references_json"`
+	InvokedSkills       []byte      `db:"invoked_skills" json:"invoked_skills"`
+	OutputLimitReached  bool        `db:"output_limit_reached" json:"output_limit_reached"`
+	PipelineStaticProof []byte      `db:"pipeline_static_proof" json:"pipeline_static_proof"`
+	PipelineStaticTools []byte      `db:"pipeline_static_tools" json:"pipeline_static_tools"`
+	SkippedCapabilities []byte      `db:"skipped_capabilities" json:"skipped_capabilities"`
+	Grounding           []byte      `db:"grounding" json:"grounding"`
+	MessageGroupID      pgtype.UUID `db:"message_group_id" json:"message_group_id"`
 }
 
 func (q *Queries) FinalizeCurrentAgentFullMessage(ctx context.Context, arg FinalizeCurrentAgentFullMessageParams) (int64, error) {
@@ -237,16 +238,16 @@ SET is_streaming = FALSE,
             THEN jsonb_build_object('skipped_capabilities', $5::jsonb)
             ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $6::bigint
+WHERE id = $6::uuid
 `
 
 type FinalizeCurrentAgentHITLPauseParams struct {
-	ThreadID            string `db:"thread_id" json:"thread_id"`
-	HitlInterrupt       []byte `db:"hitl_interrupt" json:"hitl_interrupt"`
-	HitlInterrupts      []byte `db:"hitl_interrupts" json:"hitl_interrupts"`
-	InvokedSkills       []byte `db:"invoked_skills" json:"invoked_skills"`
-	SkippedCapabilities []byte `db:"skipped_capabilities" json:"skipped_capabilities"`
-	MessageGroupID      int64  `db:"message_group_id" json:"message_group_id"`
+	ThreadID            string      `db:"thread_id" json:"thread_id"`
+	HitlInterrupt       []byte      `db:"hitl_interrupt" json:"hitl_interrupt"`
+	HitlInterrupts      []byte      `db:"hitl_interrupts" json:"hitl_interrupts"`
+	InvokedSkills       []byte      `db:"invoked_skills" json:"invoked_skills"`
+	SkippedCapabilities []byte      `db:"skipped_capabilities" json:"skipped_capabilities"`
+	MessageGroupID      pgtype.UUID `db:"message_group_id" json:"message_group_id"`
 }
 
 func (q *Queries) FinalizeCurrentAgentHITLPause(ctx context.Context, arg FinalizeCurrentAgentHITLPauseParams) (int64, error) {
@@ -267,10 +268,10 @@ func (q *Queries) FinalizeCurrentAgentHITLPause(ctx context.Context, arg Finaliz
 const getCurrentAgentInvokedSkills = `-- name: GetCurrentAgentInvokedSkills :one
 SELECT COALESCE(meta -> 'invoked_skills', '[]'::jsonb)::text AS invoked_skills
 FROM chat_message_group
-WHERE id = $1::bigint
+WHERE id = $1::uuid
 `
 
-func (q *Queries) GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID int64) (string, error) {
+func (q *Queries) GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, getCurrentAgentInvokedSkills, messageGroupID)
 	var invoked_skills string
 	err := row.Scan(&invoked_skills)
@@ -288,14 +289,14 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+     AND author_participant.entity_meta ->> 'id' = $1::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
-     AND target_mapping.participant_id = $2::integer
+     AND target_mapping.participant_id = $2::uuid
     JOIN chat_participants AS target_participant
       ON target_participant.id = target_mapping.participant_id
      AND target_participant.entity_name = 'dummy'
-    WHERE conversation.uuid = $3::uuid
+    WHERE conversation.id = $3
       AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
       AND NOT EXISTS (
           SELECT 1
@@ -354,8 +355,8 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_toolkit_mapping.conversation_id = conversation.id
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM ($4::integer)::text
-                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                    IS DISTINCT FROM ($4::uuid)::text
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                 OR invalid_toolkit.type = 'application'
             )
       )
@@ -373,7 +374,7 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_application_mapping.conversation_id = conversation.id
             AND (
                 invalid_application_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM ($4::integer)::text
+                    IS DISTINCT FROM ($4::uuid)::text
                 OR COALESCE(invalid_application_participant.meta ->> 'name', '') = ''
                 OR invalid_application_version.id IS NULL
                 OR jsonb_typeof(COALESCE(invalid_application_version.meta -> 'internal_tools', '[]'::jsonb)) <> 'array'
@@ -425,7 +426,7 @@ WITH resolved AS MATERIALIZED (
                       newer_response.created_at > pending_response.created_at
                       OR (
                           newer_response.created_at = pending_response.created_at
-                          AND newer_response.id > pending_response.id
+                          AND newer_response.seq > pending_response.seq
                       )
                   )
             )
@@ -452,9 +453,9 @@ WITH resolved AS MATERIALIZED (
                           AND historical_context.context_type = 'support_assistant_context'
                           AND jsonb_typeof(historical_context.context_data) = 'object'
                           AND historical_context.context_data ->> 'user_id'
-                              = $1::bigint::text
+                              = $1::uuid::text
                           AND historical_context.context_data ->> 'project_id'
-                              = $4::integer::text
+                              = $4::uuid::text
                           AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
                     )
                 )
@@ -462,7 +463,7 @@ WITH resolved AS MATERIALIZED (
       )
 ), question_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, sent_to_id, meta,
+        id, author_participant_id, conversation_id, sent_to_id, meta,
         is_streaming,
         created_at
     )
@@ -474,10 +475,10 @@ WITH resolved AS MATERIALIZED (
            FALSE,
            (clock_timestamp() AT TIME ZONE 'UTC')
     FROM resolved
-    RETURNING id, uuid, conversation_id, sent_to_id, created_at
+    RETURNING id, conversation_id, sent_to_id, created_at
 ), question_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT $7::uuid,
            'text_message',
@@ -493,7 +494,7 @@ WITH resolved AS MATERIALIZED (
     FROM question_item
 ), response_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, reply_to_id, meta,
+        id, author_participant_id, conversation_id, reply_to_id, meta,
         is_streaming, created_at, task_id
     )
     SELECT $9::uuid,
@@ -518,39 +519,39 @@ WITH resolved AS MATERIALIZED (
            ),
            $11::text
     FROM question_group
-    RETURNING id, uuid, reply_to_id
+    RETURNING id, reply_to_id
 )
 SELECT response_group.id AS response_message_group_id,
-       response_group.uuid AS response_message_id,
+       response_group.id AS response_message_id,
        response_group.reply_to_id AS question_message_group_id
 FROM response_group
 `
 
 type InsertCurrentAdhocTurnParams struct {
-	ActorUserID         int64       `db:"actor_user_id" json:"actor_user_id"`
-	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ProjectID           int32       `db:"project_id" json:"project_id"`
-	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	QuestionMeta        []byte      `db:"question_meta" json:"question_meta"`
-	QuestionItemID      pgtype.UUID `db:"question_item_id" json:"question_item_id"`
-	UserInput           string      `db:"user_input" json:"user_input"`
-	ResponseMessageID   pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ExecutionGeneration string      `db:"execution_generation" json:"execution_generation"`
-	ExecutionID         string      `db:"execution_id" json:"execution_id"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	TargetParticipantID pgtype.UUID              `db:"target_participant_id" json:"target_participant_id"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
+	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
+	QuestionMeta        []byte                   `db:"question_meta" json:"question_meta"`
+	QuestionItemID      pgtype.UUID              `db:"question_item_id" json:"question_item_id"`
+	UserInput           string                   `db:"user_input" json:"user_input"`
+	ResponseMessageID   pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
+	ExecutionGeneration string                   `db:"execution_generation" json:"execution_generation"`
+	ExecutionID         string                   `db:"execution_id" json:"execution_id"`
 }
 
 type InsertCurrentAdhocTurnRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionMessageGroupID *int32      `db:"question_message_group_id" json:"question_message_group_id"`
+	QuestionMessageGroupID pgtype.UUID `db:"question_message_group_id" json:"question_message_group_id"`
 }
 
 func (q *Queries) InsertCurrentAdhocTurn(ctx context.Context, arg InsertCurrentAdhocTurnParams) (InsertCurrentAdhocTurnRow, error) {
 	row := q.db.QueryRow(ctx, insertCurrentAdhocTurn,
 		arg.ActorUserID,
 		arg.TargetParticipantID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ProjectID,
 		arg.QuestionID,
 		arg.QuestionMeta,
@@ -568,14 +569,14 @@ func (q *Queries) InsertCurrentAdhocTurn(ctx context.Context, arg InsertCurrentA
 const insertCurrentAgentAttachmentItem = `-- name: InsertCurrentAgentAttachmentItem :exec
 WITH item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     VALUES (
         $5::uuid,
         'attachment_message',
         $6::integer,
         '{}'::jsonb,
-        $7::integer,
+        $7::uuid,
         now() AT TIME ZONE 'UTC'
     )
     RETURNING id
@@ -596,7 +597,7 @@ type InsertCurrentAgentAttachmentItemParams struct {
 	Content        []byte      `db:"content" json:"content"`
 	ItemID         pgtype.UUID `db:"item_id" json:"item_id"`
 	OrderIndex     int32       `db:"order_index" json:"order_index"`
-	MessageGroupID int32       `db:"message_group_id" json:"message_group_id"`
+	MessageGroupID pgtype.UUID `db:"message_group_id" json:"message_group_id"`
 }
 
 // #606: one uploaded chat attachment, as an `attachment_message` item on the
@@ -636,12 +637,12 @@ func (q *Queries) InsertCurrentAgentAttachmentItem(ctx context.Context, arg Inse
 
 const insertCurrentAgentTextContent = `-- name: InsertCurrentAgentTextContent :exec
 INSERT INTO chat_messages_text (id, content)
-VALUES ($1::bigint, $2::text)
+VALUES ($1::uuid, $2::text)
 `
 
 type InsertCurrentAgentTextContentParams struct {
-	ItemID  int64  `db:"item_id" json:"item_id"`
-	Content string `db:"content" json:"content"`
+	ItemID  pgtype.UUID `db:"item_id" json:"item_id"`
+	Content string      `db:"content" json:"content"`
 }
 
 func (q *Queries) InsertCurrentAgentTextContent(ctx context.Context, arg InsertCurrentAgentTextContentParams) error {
@@ -651,22 +652,22 @@ func (q *Queries) InsertCurrentAgentTextContent(ctx context.Context, arg InsertC
 
 const insertCurrentAgentTextItem = `-- name: InsertCurrentAgentTextItem :one
 INSERT INTO chat_message_items (
-    uuid, item_type, order_index, meta, message_group_id, created_at
+    id, item_type, order_index, meta, message_group_id, created_at
 )
 SELECT gen_random_uuid(),
        'text_message',
        count(*),
        '{}'::jsonb,
-       $1::bigint,
+       $1::uuid,
        now() AT TIME ZONE 'UTC'
 FROM chat_message_items
-WHERE message_group_id = $1::bigint
+WHERE message_group_id = $1::uuid
 RETURNING id
 `
 
-func (q *Queries) InsertCurrentAgentTextItem(ctx context.Context, messageGroupID int64) (int32, error) {
+func (q *Queries) InsertCurrentAgentTextItem(ctx context.Context, messageGroupID pgtype.UUID) (objectids.ObjectID, error) {
 	row := q.db.QueryRow(ctx, insertCurrentAgentTextItem, messageGroupID)
-	var id int32
+	var id objectids.ObjectID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -688,10 +689,10 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS author_participant
       ON author_participant.id = author_mapping.participant_id
      AND author_participant.entity_name = 'user'
-     AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+     AND author_participant.entity_meta ->> 'id' = $1::uuid::text
     JOIN chat_participant_mapping AS target_mapping
       ON target_mapping.conversation_id = conversation.id
-     AND target_mapping.participant_id = $2::integer
+     AND target_mapping.participant_id = $2::uuid
     JOIN chat_participants AS target_participant
       ON target_participant.id = target_mapping.participant_id
      AND target_participant.entity_name = 'application'
@@ -709,16 +710,16 @@ WITH resolved AS MATERIALIZED (
     -- disagreed with the participant it names; without the restatement the
     -- catalogue branch would take those two ids on trust from the caller.
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = $3::integer
-     AND application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = $4::integer
-     AND application_version.application_id = (target_participant.entity_meta ->> 'id')::integer
+      ON application_version.id = $3
+     AND application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = $4
+     AND application_version.application_id = (target_participant.entity_meta ->> 'id')::uuid
     -- ADR-0050 decision 7d (issue 1611): an agent-to-agent turn's question
     -- is the handing agent's message, authored by that agent of the
     -- conversation. NULL: the person asks, as before.
     LEFT JOIN chat_participant_mapping AS question_author_mapping
       ON question_author_mapping.conversation_id = conversation.id
-     AND question_author_mapping.participant_id = $5::integer
+     AND question_author_mapping.participant_id = $5::uuid
     LEFT JOIN chat_participants AS question_author
       ON question_author.id = question_author_mapping.participant_id
      AND question_author.entity_name = 'application'
@@ -726,24 +727,24 @@ WITH resolved AS MATERIALIZED (
     -- answers the person's own question; no new question is written.
     LEFT JOIN chat_message_group AS reused_question
       ON reused_question.conversation_id = conversation.id
-     AND reused_question.uuid = $6::uuid
+     AND reused_question.id = $6::uuid
      AND reused_question.author_participant_id = author_participant.id
-    WHERE conversation.uuid = $7::uuid
-      AND ($5::integer IS NULL OR question_author.id IS NOT NULL)
+    WHERE conversation.id = $7
+      AND ($5::uuid IS NULL OR question_author.id IS NOT NULL)
       AND ($6::uuid IS NULL OR reused_question.id IS NOT NULL)
       AND (
           (
-              (target_participant.entity_meta ->> 'project_id')::integer = $8::integer
+              (target_participant.entity_meta ->> 'project_id')::uuid = $8::uuid
               AND application_version.id IS NOT NULL
           )
           OR (
-              (target_participant.entity_meta ->> 'project_id')::integer <> $8::integer
-              AND (target_participant.entity_meta ->> 'project_id')::integer
-                  = $9::integer
-              AND (target_mapping.entity_settings ->> 'version_id')::integer
-                  = $3::integer
-              AND (target_participant.entity_meta ->> 'id')::integer
-                  = $4::integer
+              (target_participant.entity_meta ->> 'project_id')::uuid <> $8::uuid
+              AND (target_participant.entity_meta ->> 'project_id')::uuid
+                  = $9::uuid
+              AND (target_mapping.entity_settings ->> 'version_id')::uuid
+                  = $3::uuid
+              AND (target_participant.entity_meta ->> 'id')::uuid
+                  = $4::uuid
           )
       )
       AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
@@ -837,8 +838,8 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_toolkit_mapping.conversation_id = conversation.id
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM ($8::integer)::text
-                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                    IS DISTINCT FROM ($8::uuid)::text
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                 OR invalid_toolkit.type = 'application'
             )
       )
@@ -856,7 +857,7 @@ WITH resolved AS MATERIALIZED (
                       newer_response.created_at > pending_response.created_at
                       OR (
                           newer_response.created_at = pending_response.created_at
-                          AND newer_response.id > pending_response.id
+                          AND newer_response.seq > pending_response.seq
                       )
                   )
             )
@@ -892,7 +893,7 @@ WITH resolved AS MATERIALIZED (
       AND mapping.persona IS DISTINCT FROM chat_persona_of(resolved.target_soul)
 ), question_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, sent_to_id, meta,
+        id, author_participant_id, conversation_id, sent_to_id, meta,
         is_streaming,
         created_at,
         addressed_to, visibility, cause
@@ -905,13 +906,13 @@ WITH resolved AS MATERIALIZED (
            FALSE,
            (clock_timestamp() AT TIME ZONE 'UTC'),
            -- Empty: the trigger (tenant/0162) derives it from sent_to_id.
-           COALESCE($12::integer[], '{}'::integer[]),
+           COALESCE($12::uuid[], '{}'::uuid[]),
            COALESCE($13::text, 'all'),
            -- NULL: the trigger derives it from the author.
            $14::text
     FROM resolved
     WHERE resolved.reused_question_group_id IS NULL
-    RETURNING id, uuid, conversation_id, sent_to_id, created_at
+    RETURNING id, conversation_id, sent_to_id, created_at
 ), question_ref AS (
     SELECT question_group.id, question_group.conversation_id, question_group.created_at
     FROM question_group
@@ -921,7 +922,7 @@ WITH resolved AS MATERIALIZED (
     WHERE resolved.reused_question_group_id IS NOT NULL
 ), question_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT $15::uuid,
            'text_message',
@@ -937,7 +938,7 @@ WITH resolved AS MATERIALIZED (
     FROM question_item
 ), response_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, reply_to_id, meta,
+        id, author_participant_id, conversation_id, reply_to_id, meta,
         is_streaming, created_at, task_id,
         addressed_to, visibility, cause
     )
@@ -968,46 +969,46 @@ WITH resolved AS MATERIALIZED (
            -- ADR-0050 decision 7d: the answer to an agent-to-agent question
            -- is side talk, addressed back to the agent that asked.
            CASE WHEN resolved.question_author_participant_id IS NOT NULL
-                THEN ARRAY[resolved.question_author_participant_id]::integer[]
-                ELSE '{}'::integer[] END,
+                THEN ARRAY[resolved.question_author_participant_id]::uuid[]
+                ELSE '{}'::uuid[] END,
            COALESCE($13::text, 'all'),
            $14::text
     FROM question_ref
     CROSS JOIN resolved
-    RETURNING id, uuid, reply_to_id
+    RETURNING id, reply_to_id
 )
 SELECT response_group.id AS response_message_group_id,
-       response_group.uuid AS response_message_id,
+       response_group.id AS response_message_id,
        response_group.reply_to_id AS question_message_group_id
 FROM response_group
 `
 
 type InsertCurrentApplicationTurnParams struct {
-	ActorUserID                 int64       `db:"actor_user_id" json:"actor_user_id"`
-	TargetParticipantID         int32       `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationVersionID        int32       `db:"application_version_id" json:"application_version_id"`
-	ApplicationID               int32       `db:"application_id" json:"application_id"`
-	QuestionAuthorParticipantID *int32      `db:"question_author_participant_id" json:"question_author_participant_id"`
-	ReplyToQuestionID           pgtype.UUID `db:"reply_to_question_id" json:"reply_to_question_id"`
-	ConversationUuid            pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ProjectID                   int32       `db:"project_id" json:"project_id"`
-	CatalogueProjectID          int32       `db:"catalogue_project_id" json:"catalogue_project_id"`
-	QuestionID                  pgtype.UUID `db:"question_id" json:"question_id"`
-	QuestionMeta                []byte      `db:"question_meta" json:"question_meta"`
-	QuestionAddressedTo         []int32     `db:"question_addressed_to" json:"question_addressed_to"`
-	QuestionVisibility          *string     `db:"question_visibility" json:"question_visibility"`
-	QuestionCause               *string     `db:"question_cause" json:"question_cause"`
-	QuestionItemID              pgtype.UUID `db:"question_item_id" json:"question_item_id"`
-	UserInput                   string      `db:"user_input" json:"user_input"`
-	ResponseMessageID           pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ExecutionGeneration         string      `db:"execution_generation" json:"execution_generation"`
-	ExecutionID                 string      `db:"execution_id" json:"execution_id"`
+	ActorUserID                 pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
+	TargetParticipantID         pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationVersionID        objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID               objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	QuestionAuthorParticipantID pgtype.UUID                    `db:"question_author_participant_id" json:"question_author_participant_id"`
+	ReplyToQuestionID           pgtype.UUID                    `db:"reply_to_question_id" json:"reply_to_question_id"`
+	ConversationID              objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
+	ProjectID                   pgtype.UUID                    `db:"project_id" json:"project_id"`
+	CatalogueProjectID          pgtype.UUID                    `db:"catalogue_project_id" json:"catalogue_project_id"`
+	QuestionID                  pgtype.UUID                    `db:"question_id" json:"question_id"`
+	QuestionMeta                []byte                         `db:"question_meta" json:"question_meta"`
+	QuestionAddressedTo         []pgtype.UUID                  `db:"question_addressed_to" json:"question_addressed_to"`
+	QuestionVisibility          *string                        `db:"question_visibility" json:"question_visibility"`
+	QuestionCause               *string                        `db:"question_cause" json:"question_cause"`
+	QuestionItemID              pgtype.UUID                    `db:"question_item_id" json:"question_item_id"`
+	UserInput                   string                         `db:"user_input" json:"user_input"`
+	ResponseMessageID           pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
+	ExecutionGeneration         string                         `db:"execution_generation" json:"execution_generation"`
+	ExecutionID                 string                         `db:"execution_id" json:"execution_id"`
 }
 
 type InsertCurrentApplicationTurnRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionMessageGroupID *int32      `db:"question_message_group_id" json:"question_message_group_id"`
+	QuestionMessageGroupID pgtype.UUID `db:"question_message_group_id" json:"question_message_group_id"`
 }
 
 func (q *Queries) InsertCurrentApplicationTurn(ctx context.Context, arg InsertCurrentApplicationTurnParams) (InsertCurrentApplicationTurnRow, error) {
@@ -1018,7 +1019,7 @@ func (q *Queries) InsertCurrentApplicationTurn(ctx context.Context, arg InsertCu
 		arg.ApplicationID,
 		arg.QuestionAuthorParticipantID,
 		arg.ReplyToQuestionID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ProjectID,
 		arg.CatalogueProjectID,
 		arg.QuestionID,
@@ -1040,13 +1041,13 @@ func (q *Queries) InsertCurrentApplicationTurn(ctx context.Context, arg InsertCu
 const lockCurrentAgentConversation = `-- name: LockCurrentAgentConversation :one
 SELECT id
 FROM chat_conversations
-WHERE uuid = $1::uuid
+WHERE id = $1
 FOR UPDATE
 `
 
-func (q *Queries) LockCurrentAgentConversation(ctx context.Context, conversationUuid pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, lockCurrentAgentConversation, conversationUuid)
-	var id int32
+func (q *Queries) LockCurrentAgentConversation(ctx context.Context, conversationID objectids.ConversationID) (objectids.ConversationID, error) {
+	row := q.db.QueryRow(ctx, lockCurrentAgentConversation, conversationID)
+	var id objectids.ConversationID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -1056,8 +1057,8 @@ SELECT message_group.id
 FROM chat_message_group AS message_group
 JOIN chat_conversations AS conversation
   ON conversation.id = message_group.conversation_id
-WHERE message_group.uuid::text = $1::text
-  AND conversation.uuid::text = $2::text
+WHERE message_group.id::text = $1::text
+  AND conversation.id::text = $2::text
   AND message_group.task_id = $3::text
   AND message_group.meta ->> 'execution_generation'
       = $4::text
@@ -1071,21 +1072,21 @@ type LockCurrentAgentResponseForTerminalParams struct {
 	ExecutionGeneration string `db:"execution_generation" json:"execution_generation"`
 }
 
-func (q *Queries) LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (int32, error) {
+func (q *Queries) LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (objectids.MessageID, error) {
 	row := q.db.QueryRow(ctx, lockCurrentAgentResponseForTerminal,
 		arg.MessageID,
 		arg.ConversationID,
 		arg.ExecutionID,
 		arg.ExecutionGeneration,
 	)
-	var id int32
+	var id objectids.MessageID
 	err := row.Scan(&id)
 	return id, err
 }
 
 const resetCurrentAgentResponse = `-- name: ResetCurrentAgentResponse :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation
       ON conversation.id = response.conversation_id
@@ -1097,34 +1098,34 @@ WITH resolved AS MATERIALIZED (
      AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
     LEFT JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = $2::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = $3::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
-    WHERE conversation.uuid = $4::uuid
-      AND response.uuid = $5::uuid
-      AND question.uuid = $6::uuid
+      ON application_version.id = $2
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = $3
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
+    WHERE conversation.id = $4
+      AND response.id = $5::uuid
+      AND question.id = $6::uuid
       AND NOT response.is_streaming
       AND (
-          conversation.author_id = $7::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $7::bigint
+          conversation.author_id = $7::uuid
+          OR question_author.entity_meta ->> 'id' = $7::uuid::text
       )
       AND (
           (
               $8::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND $3::integer = 0
-              AND $2::integer = 0
+              AND $3 = '00000000-0000-0000-0000-000000000000'::uuid
+              AND $2 = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               $8::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = $9::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = $9::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -1173,7 +1174,7 @@ WITH resolved AS MATERIALIZED (
     SET order_index = ranked.new_order_index
     FROM (
         SELECT canvas_item.id,
-               (row_number() OVER (ORDER BY canvas_item.order_index, canvas_item.id) - 1)::integer
+               (row_number() OVER (ORDER BY canvas_item.order_index, canvas_item.seq) - 1)::integer
                    AS new_order_index
         FROM chat_message_items AS canvas_item
         JOIN resolved ON resolved.id = canvas_item.message_group_id
@@ -1229,29 +1230,29 @@ WITH resolved AS MATERIALIZED (
       AND (SELECT count(*) FROM removed_trace) >= 0
       AND (SELECT count(*) FROM removed_items) >= 0
       AND (SELECT count(*) FROM kept_canvases) >= 0
-    RETURNING response.id, response.uuid
+    RETURNING response.id
 )
 SELECT updated.id AS response_message_group_id,
-       updated.uuid AS response_message_id
+       updated.id AS response_message_id
 FROM updated
 `
 
 type ResetCurrentAgentResponseParams struct {
-	TargetParticipantID  int32       `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationVersionID int32       `db:"application_version_id" json:"application_version_id"`
-	ApplicationID        int32       `db:"application_id" json:"application_id"`
-	ConversationUuid     pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID    pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionID           pgtype.UUID `db:"question_id" json:"question_id"`
-	ActorUserID          int64       `db:"actor_user_id" json:"actor_user_id"`
-	RegenerationKind     string      `db:"regeneration_kind" json:"regeneration_kind"`
-	ProjectID            int32       `db:"project_id" json:"project_id"`
-	ExecutionGeneration  string      `db:"execution_generation" json:"execution_generation"`
-	ExecutionID          string      `db:"execution_id" json:"execution_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	ConversationID       objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID    pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
+	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
+	RegenerationKind     string                         `db:"regeneration_kind" json:"regeneration_kind"`
+	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
+	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
+	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
 }
 
 type ResetCurrentAgentResponseRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 
@@ -1260,7 +1261,7 @@ func (q *Queries) ResetCurrentAgentResponse(ctx context.Context, arg ResetCurren
 		arg.TargetParticipantID,
 		arg.ApplicationVersionID,
 		arg.ApplicationID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.QuestionID,
 		arg.ActorUserID,
@@ -1298,15 +1299,15 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND author_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
 JOIN chat_participants AS target_participant
   ON target_participant.id = target_mapping.participant_id
  AND target_participant.entity_name = 'dummy'
  AND (
-     $2::integer = 0
-     OR target_participant.id = $2::integer
+     $2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+     OR target_participant.id = $2::uuid
  )
 LEFT JOIN LATERAL (
     SELECT jsonb_agg(current_tool.payload ORDER BY current_tool.mapping_id) AS tools
@@ -1318,7 +1319,7 @@ LEFT JOIN LATERAL (
                    'name', tool.name,
                    'description', tool.description,
                    'author_id', tool.author_id,
-                   'project_id', $3::integer,
+                   'project_id', $3::uuid,
                    'settings', tool.settings,
                    'meta', tool.meta,
                    'created_at', tool.created_at,
@@ -1338,7 +1339,7 @@ LEFT JOIN LATERAL (
         JOIN elitea_tools AS tool
           ON tool.id::text = toolkit_participant.entity_meta ->> 'id'
         WHERE toolkit_mapping.conversation_id = conversation.id
-          AND toolkit_participant.entity_meta ->> 'project_id' = ($3::integer)::text
+          AND toolkit_participant.entity_meta ->> 'project_id' = ($3::uuid)::text
 
         UNION ALL
 
@@ -1347,9 +1348,9 @@ LEFT JOIN LATERAL (
                    'type', 'application',
                    'name', application_participant.meta ->> 'name',
                    'description', COALESCE(application_participant.meta ->> 'description', ''),
-                   'author_id', $1::bigint,
+                   'author_id', $1::uuid,
                    'participant_id', application_participant.id,
-                   'project_id', $3::integer,
+                   'project_id', $3::uuid,
                    'settings', jsonb_build_object(
                        'variables', '[]'::jsonb,
                        'application_id', application_version.application_id,
@@ -1373,7 +1374,7 @@ LEFT JOIN LATERAL (
          AND application_version.id::text = application_mapping.entity_settings ->> 'version_id'
         WHERE application_mapping.conversation_id = conversation.id
           AND application_participant.entity_meta ->> 'project_id'
-              = ($3::integer)::text
+              = ($3::uuid)::text
           AND COALESCE(application_participant.meta ->> 'name', '') <> ''
           -- Admitted by the same rule as the conversation's own list: ` + "`" + `internal_mcp` + "`" + `
           -- is dropped from the snapshot by the freeze
@@ -1412,7 +1413,7 @@ LEFT JOIN LATERAL (
                    'content', history_group.content,
                    'additional_kwargs', history_group.additional_kwargs
                )
-               ORDER BY history_group.created_at, history_group.id
+               ORDER BY history_group.created_at, history_group.seq
            ) AS chat_history,
            -- ADR-0050 decision 9c (issue 1603): one reference per entry, in
            -- the same order. The worker appends to the reader's durable
@@ -1421,7 +1422,7 @@ LEFT JOIN LATERAL (
            -- its own turns already hold).
            jsonb_agg(
                jsonb_build_object(
-                   'message_id', history_group.uuid,
+                   'message_id', history_group.id,
                    'readers_own', history_group.readers_own,
                    -- ADR-0050 decision 9 (issue 1609): what Main needs to
                    -- build the reader's view from this projection. The
@@ -1434,12 +1435,12 @@ LEFT JOIN LATERAL (
                    'after_joined', history_group.after_joined,
                    'answered_by_reader', history_group.answered_by_reader
                )
-               ORDER BY history_group.created_at, history_group.id
+               ORDER BY history_group.created_at, history_group.seq
            ) AS chat_history_refs
     FROM (
         SELECT message_group.id,
                message_group.created_at,
-               message_group.uuid,
+               message_group.seq,
                -- The reader's durable session belongs to the asking person
                -- (its user id is the principal's): only that person's own
                -- turns with the reader are in it. A turn of the same agent
@@ -1510,7 +1511,7 @@ LEFT JOIN LATERAL (
                                NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                                ''
                            ),
-                           'record', message_group.uuid::text,
+                           'record', message_group.id::text,
                            'author_is_actor', COALESCE(author.id = author_participant.id, false)
                        ),
                        'elitea_addressed', 'people'
@@ -1526,7 +1527,7 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                            ''
                        ),
-                       'record', message_group.uuid::text,
+                       'record', message_group.id::text,
                        'author_is_actor', COALESCE(author.id = author_participant.id, false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
@@ -1536,13 +1537,13 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.entity_meta ->> 'name'), ''),
                            ''
                        ),
-                       'record', message_group.uuid::text,
+                       'record', message_group.id::text,
                        'author_is_actor', false
                    ))
                END AS additional_kwargs,
                jsonb_agg(
                    item_chunk.chunk
-                   ORDER BY message_item.order_index, message_item.id,
+                   ORDER BY message_item.order_index, message_item.seq,
                             item_chunk.chunk_index
                ) AS content
         FROM chat_message_group AS message_group
@@ -1568,7 +1569,7 @@ LEFT JOIN LATERAL (
             FROM chat_canvas_versions AS canvas_version
             WHERE message_item.item_type = 'canvas_message'
               AND canvas_version.canvas_item_id = message_item.id
-            ORDER BY canvas_version.created_at DESC, canvas_version.id DESC
+            ORDER BY canvas_version.created_at DESC, canvas_version.seq DESC
             LIMIT 1
         ) AS message_canvas ON TRUE
         LEFT JOIN chat_messages_canvas AS message_canvas_meta
@@ -1606,14 +1607,14 @@ LEFT JOIN LATERAL (
                 SELECT newest.canvas_content
                 FROM chat_canvas_versions AS newest
                 WHERE newest.canvas_item_id = newer_item.id
-                ORDER BY newest.created_at DESC, newest.id DESC
+                ORDER BY newest.created_at DESC, newest.seq DESC
                 LIMIT 1
             ) AS newer_version
             WHERE message_item.item_type = 'canvas_message'
               AND newer_group.conversation_id = conversation.id
               AND newer_item.item_type = 'canvas_message'
-              AND (newer_group.created_at, newer_group.id, newer_item.order_index, newer_item.id)
-                >= (message_group.created_at, message_group.id, message_item.order_index, message_item.id)
+              AND (newer_group.created_at, newer_group.seq, newer_item.order_index, newer_item.seq)
+                >= (message_group.created_at, message_group.seq, message_item.order_index, message_item.seq)
         ) AS canvas_budget ON TRUE
         -- THE FENCE IS ONE BACKTICK LONGER than the longest backtick run in
         -- the content (and never shorter than the legacy three), so a canvas
@@ -1679,7 +1680,7 @@ LEFT JOIN LATERAL (
                        THEN jsonb_set(
                            attachment_chunk.value, '{elitea_attachment}',
                            (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
-                               'record', message_group.uuid::text,
+                               'record', message_group.id::text,
                                'author_is_actor', COALESCE(author.id = author_participant.id, false)
                            )
                        )
@@ -1729,8 +1730,8 @@ LEFT JOIN LATERAL (
                                 ON newer_group.id = newer_item.message_group_id
                               WHERE newer_group.conversation_id = conversation.id
                                 AND newer_item.item_type = 'attachment_message'
-                                AND (newer_group.created_at, newer_group.id, newer_item.order_index, newer_item.id)
-                                  > (message_group.created_at, message_group.id, message_item.order_index, message_item.id)
+                                AND (newer_group.created_at, newer_group.seq, newer_item.order_index, newer_item.seq)
+                                  > (message_group.created_at, message_group.seq, message_item.order_index, message_item.seq)
                           ) < 4
                          THEN message_attachment.content::jsonb
                          ELSE '[]'::jsonb
@@ -1761,7 +1762,7 @@ LEFT JOIN LATERAL (
                   SELECT current_question.created_at
                   FROM chat_message_group AS current_question
                   WHERE current_question.conversation_id = conversation.id
-                    AND current_question.uuid = $4::uuid
+                    AND current_question.id = $4::uuid
               ),
               statement_timestamp() AT TIME ZONE 'UTC'
           )
@@ -1806,7 +1807,7 @@ LEFT JOIN LATERAL (
                                    SELECT completed_reply_canvas.canvas_content
                                    FROM chat_canvas_versions AS completed_reply_canvas
                                    WHERE completed_reply_canvas.canvas_item_id = completed_reply_item.id
-                                   ORDER BY completed_reply_canvas.created_at DESC, completed_reply_canvas.id DESC
+                                   ORDER BY completed_reply_canvas.created_at DESC, completed_reply_canvas.seq DESC
                                    LIMIT 1
                                ), '') <> ''
                            )
@@ -1820,7 +1821,7 @@ LEFT JOIN LATERAL (
                                 SELECT current_question.created_at
                                 FROM chat_message_group AS current_question
                                 WHERE current_question.conversation_id = conversation.id
-                                  AND current_question.uuid = $4::uuid
+                                  AND current_question.id = $4::uuid
                             ),
                             statement_timestamp() AT TIME ZONE 'UTC'
                         )
@@ -1839,13 +1840,13 @@ LEFT JOIN LATERAL (
                   AND message_group.meta ->> 'people_only' = 'true'
               )
           )
-        GROUP BY message_group.id, message_group.created_at, message_group.uuid,
+        GROUP BY message_group.id, message_group.created_at, message_group.seq,
                  message_group.sent_to_id, message_group.reply_to_id, author.id,
                  message_group.addressed_to, message_group.visibility
     ) AS history_group
     WHERE jsonb_array_length(history_group.content) > 0
 ) AS current_history ON TRUE
-WHERE conversation.uuid = $5::uuid
+WHERE conversation.id = $5
   AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
   AND NOT EXISTS (
       SELECT 1
@@ -1904,8 +1905,8 @@ WHERE conversation.uuid = $5::uuid
       WHERE invalid_toolkit_mapping.conversation_id = conversation.id
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM ($3::integer)::text
-            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                IS DISTINCT FROM ($3::uuid)::text
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -1923,7 +1924,7 @@ WHERE conversation.uuid = $5::uuid
       WHERE invalid_application_mapping.conversation_id = conversation.id
         AND (
             invalid_application_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM ($3::integer)::text
+                IS DISTINCT FROM ($3::uuid)::text
             OR COALESCE(invalid_application_participant.meta ->> 'name', '') = ''
             OR invalid_application_version.id IS NULL
             OR jsonb_typeof(COALESCE(invalid_application_version.meta -> 'internal_tools', '[]'::jsonb)) <> 'array'
@@ -1975,7 +1976,7 @@ WHERE conversation.uuid = $5::uuid
                   newer_response.created_at > pending_response.created_at
                   OR (
                       newer_response.created_at = pending_response.created_at
-                      AND newer_response.id > pending_response.id
+                      AND newer_response.seq > pending_response.seq
                   )
               )
         )
@@ -1983,7 +1984,7 @@ WHERE conversation.uuid = $5::uuid
             SELECT 1
             FROM chat_message_group AS retried_question
             WHERE retried_question.id = pending_response.reply_to_id
-              AND retried_question.uuid = $4::uuid
+              AND retried_question.id = $4::uuid
         )
   )
   AND NOT EXISTS (
@@ -1997,7 +1998,7 @@ WHERE conversation.uuid = $5::uuid
                 SELECT current_question.created_at
                 FROM chat_message_group AS current_question
                 WHERE current_question.conversation_id = conversation.id
-                  AND current_question.uuid = $4::uuid
+                  AND current_question.id = $4::uuid
             ),
             statement_timestamp() AT TIME ZONE 'UTC'
         )
@@ -2041,37 +2042,37 @@ WHERE conversation.uuid = $5::uuid
                       AND historical_context.context_type = 'support_assistant_context'
                       AND jsonb_typeof(historical_context.context_data) = 'object'
                       AND historical_context.context_data ->> 'user_id'
-                          = $1::bigint::text
+                          = $1::uuid::text
                       AND historical_context.context_data ->> 'project_id'
-                          = $3::integer::text
+                          = $3::uuid::text
                       AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
                 )
             )
         )
   )
-ORDER BY target_participant.id
+ORDER BY target_participant.seq
 LIMIT 1
 `
 
 type ResolveCurrentAdhocTurnParams struct {
-	ActorUserID         int64       `db:"actor_user_id" json:"actor_user_id"`
-	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
-	ProjectID           int32       `db:"project_id" json:"project_id"`
-	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	TargetParticipantID pgtype.UUID              `db:"target_participant_id" json:"target_participant_id"`
+	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
+	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
 }
 
 type ResolveCurrentAdhocTurnRow struct {
-	ConversationID       int32  `db:"conversation_id" json:"conversation_id"`
-	AuthorParticipantID  int32  `db:"author_participant_id" json:"author_participant_id"`
-	TargetParticipantID  int32  `db:"target_participant_id" json:"target_participant_id"`
-	LlmSettingsJson      string `db:"llm_settings_json" json:"llm_settings_json"`
-	Instructions         string `db:"instructions" json:"instructions"`
-	ConversationMetaJson string `db:"conversation_meta_json" json:"conversation_meta_json"`
-	ToolsJson            string `db:"tools_json" json:"tools_json"`
-	ChatHistoryJson      string `db:"chat_history_json" json:"chat_history_json"`
-	ChatHistoryRefsJson  string `db:"chat_history_refs_json" json:"chat_history_refs_json"`
-	ParticipantJoinedAt  string `db:"participant_joined_at" json:"participant_joined_at"`
+	ConversationID       objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	AuthorParticipantID  objectids.ParticipantID  `db:"author_participant_id" json:"author_participant_id"`
+	TargetParticipantID  objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	LlmSettingsJson      string                   `db:"llm_settings_json" json:"llm_settings_json"`
+	Instructions         string                   `db:"instructions" json:"instructions"`
+	ConversationMetaJson string                   `db:"conversation_meta_json" json:"conversation_meta_json"`
+	ToolsJson            string                   `db:"tools_json" json:"tools_json"`
+	ChatHistoryJson      string                   `db:"chat_history_json" json:"chat_history_json"`
+	ChatHistoryRefsJson  string                   `db:"chat_history_refs_json" json:"chat_history_refs_json"`
+	ParticipantJoinedAt  string                   `db:"participant_joined_at" json:"participant_joined_at"`
 }
 
 // Chat history for this turn: one entry per prior message group, whose
@@ -2121,7 +2122,7 @@ func (q *Queries) ResolveCurrentAdhocTurn(ctx context.Context, arg ResolveCurren
 		arg.TargetParticipantID,
 		arg.ProjectID,
 		arg.QuestionID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 	)
 	var i ResolveCurrentAdhocTurnRow
 	err := row.Scan(
@@ -2181,18 +2182,18 @@ SELECT application_version.id AS application_version_id,
              AND child_tool.type = 'application'
        ), '[]'::jsonb)::text AS child_applications_json
 FROM application_versions AS application_version
-WHERE application_version.id = $1::integer
+WHERE application_version.id = $1
 `
 
 type ResolveCurrentApplicationNestingNodeRow struct {
-	ApplicationVersionID  int32  `db:"application_version_id" json:"application_version_id"`
-	ApplicationID         int32  `db:"application_id" json:"application_id"`
-	AgentType             string `db:"agent_type" json:"agent_type"`
-	SkillsJson            string `db:"skills_json" json:"skills_json"`
-	ChildApplicationsJson string `db:"child_applications_json" json:"child_applications_json"`
+	ApplicationVersionID  objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID         objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	AgentType             string                         `db:"agent_type" json:"agent_type"`
+	SkillsJson            string                         `db:"skills_json" json:"skills_json"`
+	ChildApplicationsJson string                         `db:"child_applications_json" json:"child_applications_json"`
 }
 
-func (q *Queries) ResolveCurrentApplicationNestingNode(ctx context.Context, applicationVersionID int32) (ResolveCurrentApplicationNestingNodeRow, error) {
+func (q *Queries) ResolveCurrentApplicationNestingNode(ctx context.Context, applicationVersionID objectids.ApplicationVersionID) (ResolveCurrentApplicationNestingNodeRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentApplicationNestingNode, applicationVersionID)
 	var i ResolveCurrentApplicationNestingNodeRow
 	err := row.Scan(
@@ -2209,9 +2210,9 @@ const resolveCurrentApplicationTurn = `-- name: ResolveCurrentApplicationTurn :o
 SELECT conversation.id AS conversation_id,
        author_participant.id AS author_participant_id,
        target_participant.id AS target_participant_id,
-       (target_participant.entity_meta ->> 'id')::integer AS application_id,
-       (target_participant.entity_meta ->> 'project_id')::integer AS application_project_id,
-       (target_mapping.entity_settings ->> 'version_id')::integer AS application_version_id,
+       (target_participant.entity_meta ->> 'id')::uuid AS application_id,
+       (target_participant.entity_meta ->> 'project_id')::uuid AS application_project_id,
+       (target_mapping.entity_settings ->> 'version_id')::uuid AS application_version_id,
        COALESCE(target_mapping.entity_settings -> 'variables', '[]'::jsonb)::text AS application_variables_json,
        COALESCE(current_history.chat_history, '[]'::jsonb)::text AS chat_history_json,
        COALESCE(current_history.chat_history_refs, '[]'::jsonb)::text AS chat_history_refs_json,
@@ -2306,13 +2307,13 @@ SELECT conversation.id AS conversation_id,
                                SELECT child_application_version.agent_type
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
-                                   WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_version_id')::integer
+                                   WHEN tool.settings ->> 'application_version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                   THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
-                                   WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_id')::integer
+                                   WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                   THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
                            )
@@ -2332,8 +2333,8 @@ SELECT conversation.id AS conversation_id,
                LEFT JOIN applications AS child_application
                  ON tool.type = 'application'
                 AND child_application.id = CASE
-                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                    THEN (tool.settings ->> 'application_id')::integer
+                    WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
                LEFT JOIN LATERAL (
@@ -2479,16 +2480,16 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author_participant
   ON author_participant.id = author_mapping.participant_id
  AND author_participant.entity_name = 'user'
- AND (author_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND author_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
- AND target_mapping.participant_id = $2::integer
+ AND target_mapping.participant_id = $2::uuid
 JOIN chat_participants AS target_participant
   ON target_participant.id = target_mapping.participant_id
  AND target_participant.entity_name = 'application'
 LEFT JOIN application_versions AS application_version
-  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
- AND application_version.application_id = (target_participant.entity_meta ->> 'id')::integer
+  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
+ AND application_version.application_id = (target_participant.entity_meta ->> 'id')::uuid
 LEFT JOIN LATERAL (
     SELECT jsonb_agg(
                jsonb_build_object(
@@ -2496,7 +2497,7 @@ LEFT JOIN LATERAL (
                    'content', history_group.content,
                    'additional_kwargs', history_group.additional_kwargs
                )
-               ORDER BY history_group.created_at, history_group.id
+               ORDER BY history_group.created_at, history_group.seq
            ) AS chat_history,
            -- ADR-0050 decision 9c (issue 1603): one reference per entry, in
            -- the same order. The worker appends to the reader's durable
@@ -2505,7 +2506,7 @@ LEFT JOIN LATERAL (
            -- its own turns already hold).
            jsonb_agg(
                jsonb_build_object(
-                   'message_id', history_group.uuid,
+                   'message_id', history_group.id,
                    'readers_own', history_group.readers_own,
                    -- ADR-0050 decision 9 (issue 1609): what Main needs to
                    -- build the reader's view from this projection. The
@@ -2518,12 +2519,12 @@ LEFT JOIN LATERAL (
                    'after_joined', history_group.after_joined,
                    'answered_by_reader', history_group.answered_by_reader
                )
-               ORDER BY history_group.created_at, history_group.id
+               ORDER BY history_group.created_at, history_group.seq
            ) AS chat_history_refs
     FROM (
         SELECT message_group.id,
                message_group.created_at,
-               message_group.uuid,
+               message_group.seq,
                -- The reader's durable session belongs to the asking person
                -- (its user id is the principal's): only that person's own
                -- turns with the reader are in it. A turn of the same agent
@@ -2594,7 +2595,7 @@ LEFT JOIN LATERAL (
                                NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                                ''
                            ),
-                           'record', message_group.uuid::text,
+                           'record', message_group.id::text,
                            'author_is_actor', COALESCE(author.id = author_participant.id, false)
                        ),
                        'elitea_addressed', 'people'
@@ -2610,7 +2611,7 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                            ''
                        ),
-                       'record', message_group.uuid::text,
+                       'record', message_group.id::text,
                        'author_is_actor', COALESCE(author.id = author_participant.id, false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
@@ -2620,13 +2621,13 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.entity_meta ->> 'name'), ''),
                            ''
                        ),
-                       'record', message_group.uuid::text,
+                       'record', message_group.id::text,
                        'author_is_actor', false
                    ))
                END AS additional_kwargs,
                jsonb_agg(
                    item_chunk.chunk
-                   ORDER BY message_item.order_index, message_item.id,
+                   ORDER BY message_item.order_index, message_item.seq,
                             item_chunk.chunk_index
                ) AS content
         FROM chat_message_group AS message_group
@@ -2652,7 +2653,7 @@ LEFT JOIN LATERAL (
             FROM chat_canvas_versions AS canvas_version
             WHERE message_item.item_type = 'canvas_message'
               AND canvas_version.canvas_item_id = message_item.id
-            ORDER BY canvas_version.created_at DESC, canvas_version.id DESC
+            ORDER BY canvas_version.created_at DESC, canvas_version.seq DESC
             LIMIT 1
         ) AS message_canvas ON TRUE
         LEFT JOIN chat_messages_canvas AS message_canvas_meta
@@ -2690,14 +2691,14 @@ LEFT JOIN LATERAL (
                 SELECT newest.canvas_content
                 FROM chat_canvas_versions AS newest
                 WHERE newest.canvas_item_id = newer_item.id
-                ORDER BY newest.created_at DESC, newest.id DESC
+                ORDER BY newest.created_at DESC, newest.seq DESC
                 LIMIT 1
             ) AS newer_version
             WHERE message_item.item_type = 'canvas_message'
               AND newer_group.conversation_id = conversation.id
               AND newer_item.item_type = 'canvas_message'
-              AND (newer_group.created_at, newer_group.id, newer_item.order_index, newer_item.id)
-                >= (message_group.created_at, message_group.id, message_item.order_index, message_item.id)
+              AND (newer_group.created_at, newer_group.seq, newer_item.order_index, newer_item.seq)
+                >= (message_group.created_at, message_group.seq, message_item.order_index, message_item.seq)
         ) AS canvas_budget ON TRUE
         -- THE FENCE IS ONE BACKTICK LONGER than the longest backtick run in
         -- the content (and never shorter than the legacy three), so a canvas
@@ -2763,7 +2764,7 @@ LEFT JOIN LATERAL (
                        THEN jsonb_set(
                            attachment_chunk.value, '{elitea_attachment}',
                            (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
-                               'record', message_group.uuid::text,
+                               'record', message_group.id::text,
                                'author_is_actor', COALESCE(author.id = author_participant.id, false)
                            )
                        )
@@ -2813,8 +2814,8 @@ LEFT JOIN LATERAL (
                                 ON newer_group.id = newer_item.message_group_id
                               WHERE newer_group.conversation_id = conversation.id
                                 AND newer_item.item_type = 'attachment_message'
-                                AND (newer_group.created_at, newer_group.id, newer_item.order_index, newer_item.id)
-                                  > (message_group.created_at, message_group.id, message_item.order_index, message_item.id)
+                                AND (newer_group.created_at, newer_group.seq, newer_item.order_index, newer_item.seq)
+                                  > (message_group.created_at, message_group.seq, message_item.order_index, message_item.seq)
                           ) < 4
                          THEN message_attachment.content::jsonb
                          ELSE '[]'::jsonb
@@ -2845,7 +2846,7 @@ LEFT JOIN LATERAL (
                   SELECT current_question.created_at
                   FROM chat_message_group AS current_question
                   WHERE current_question.conversation_id = conversation.id
-                    AND current_question.uuid = $3::uuid
+                    AND current_question.id = $3::uuid
               ),
               statement_timestamp() AT TIME ZONE 'UTC'
           )
@@ -2894,7 +2895,7 @@ LEFT JOIN LATERAL (
                                    SELECT completed_reply_canvas.canvas_content
                                    FROM chat_canvas_versions AS completed_reply_canvas
                                    WHERE completed_reply_canvas.canvas_item_id = completed_reply_item.id
-                                   ORDER BY completed_reply_canvas.created_at DESC, completed_reply_canvas.id DESC
+                                   ORDER BY completed_reply_canvas.created_at DESC, completed_reply_canvas.seq DESC
                                    LIMIT 1
                                ), '') <> ''
                            )
@@ -2908,7 +2909,7 @@ LEFT JOIN LATERAL (
                                 SELECT current_question.created_at
                                 FROM chat_message_group AS current_question
                                 WHERE current_question.conversation_id = conversation.id
-                                  AND current_question.uuid = $3::uuid
+                                  AND current_question.id = $3::uuid
                             ),
                             statement_timestamp() AT TIME ZONE 'UTC'
                         )
@@ -2927,7 +2928,7 @@ LEFT JOIN LATERAL (
                   AND message_group.meta ->> 'people_only' = 'true'
               )
           )
-        GROUP BY message_group.id, message_group.created_at, message_group.uuid,
+        GROUP BY message_group.id, message_group.created_at, message_group.seq,
                  message_group.sent_to_id, message_group.reply_to_id, author.id,
                  message_group.addressed_to, message_group.visibility
     ) AS history_group
@@ -2941,7 +2942,7 @@ LEFT JOIN LATERAL (
                    'name', participant_tool.name,
                    'description', participant_tool.description,
                    'author_id', participant_tool.author_id,
-                   'project_id', $4::integer,
+                   'project_id', $4::uuid,
                    'settings', participant_tool.settings,
                    'meta', participant_tool.meta,
                    'created_at', participant_tool.created_at,
@@ -2963,10 +2964,10 @@ LEFT JOIN LATERAL (
     JOIN elitea_tools AS participant_tool
       ON participant_tool.id::text = participant_toolkit.entity_meta ->> 'id'
     WHERE participant_toolkit_mapping.conversation_id = conversation.id
-      AND participant_toolkit.entity_meta ->> 'project_id' = ($4::integer)::text
+      AND participant_toolkit.entity_meta ->> 'project_id' = ($4::uuid)::text
       AND participant_tool.type <> 'application'
 ) AS participant_tools ON TRUE
-WHERE conversation.uuid = $5::uuid
+WHERE conversation.id = $5
   -- THE TENANCY BOUNDARY, AND THE ONE HOLE IN IT.
   --
   -- First branch: the agent lives in the project the turn runs in. That is
@@ -2985,13 +2986,13 @@ WHERE conversation.uuid = $5::uuid
   -- own schema. A DRAFT in the catalogue project is refused there.
   AND (
       (
-          (target_participant.entity_meta ->> 'project_id')::integer = $4::integer
+          (target_participant.entity_meta ->> 'project_id')::uuid = $4::uuid
           AND application_version.id IS NOT NULL
       )
       OR (
-          (target_participant.entity_meta ->> 'project_id')::integer <> $4::integer
-          AND (target_participant.entity_meta ->> 'project_id')::integer
-              = $6::integer
+          (target_participant.entity_meta ->> 'project_id')::uuid <> $4::uuid
+          AND (target_participant.entity_meta ->> 'project_id')::uuid
+              = $6::uuid
       )
   )
   AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
@@ -3093,8 +3094,8 @@ WHERE conversation.uuid = $5::uuid
       WHERE invalid_toolkit_mapping.conversation_id = conversation.id
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM ($4::integer)::text
-            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                IS DISTINCT FROM ($4::uuid)::text
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -3112,7 +3113,7 @@ WHERE conversation.uuid = $5::uuid
                   newer_response.created_at > pending_response.created_at
                   OR (
                       newer_response.created_at = pending_response.created_at
-                      AND newer_response.id > pending_response.id
+                      AND newer_response.seq > pending_response.seq
                   )
               )
         )
@@ -3120,7 +3121,7 @@ WHERE conversation.uuid = $5::uuid
             SELECT 1
             FROM chat_message_group AS retried_question
             WHERE retried_question.id = pending_response.reply_to_id
-              AND retried_question.uuid = $3::uuid
+              AND retried_question.id = $3::uuid
         )
   )
   AND NOT EXISTS (
@@ -3134,7 +3135,7 @@ WHERE conversation.uuid = $5::uuid
                 SELECT current_question.created_at
                 FROM chat_message_group AS current_question
                 WHERE current_question.conversation_id = conversation.id
-                  AND current_question.uuid = $3::uuid
+                  AND current_question.id = $3::uuid
             ),
             statement_timestamp() AT TIME ZONE 'UTC'
         )
@@ -3175,30 +3176,30 @@ WHERE conversation.uuid = $5::uuid
 `
 
 type ResolveCurrentApplicationTurnParams struct {
-	ActorUserID         int64       `db:"actor_user_id" json:"actor_user_id"`
-	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
-	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	ProjectID           int32       `db:"project_id" json:"project_id"`
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	CatalogueProjectID  int32       `db:"catalogue_project_id" json:"catalogue_project_id"`
+	ActorUserID         pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	TargetParticipantID pgtype.UUID              `db:"target_participant_id" json:"target_participant_id"`
+	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
+	ProjectID           pgtype.UUID              `db:"project_id" json:"project_id"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	CatalogueProjectID  pgtype.UUID              `db:"catalogue_project_id" json:"catalogue_project_id"`
 }
 
 type ResolveCurrentApplicationTurnRow struct {
-	ConversationID                int32  `db:"conversation_id" json:"conversation_id"`
-	AuthorParticipantID           int32  `db:"author_participant_id" json:"author_participant_id"`
-	TargetParticipantID           int32  `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationID                 int32  `db:"application_id" json:"application_id"`
-	ApplicationProjectID          int32  `db:"application_project_id" json:"application_project_id"`
-	ApplicationVersionID          int32  `db:"application_version_id" json:"application_version_id"`
-	ApplicationVariablesJson      string `db:"application_variables_json" json:"application_variables_json"`
-	ChatHistoryJson               string `db:"chat_history_json" json:"chat_history_json"`
-	ChatHistoryRefsJson           string `db:"chat_history_refs_json" json:"chat_history_refs_json"`
-	ParticipantContextHistory     string `db:"participant_context_history" json:"participant_context_history"`
-	ParticipantJoinedAt           string `db:"participant_joined_at" json:"participant_joined_at"`
-	InternalToolsJson             string `db:"internal_tools_json" json:"internal_tools_json"`
-	ParticipantToolsJson          string `db:"participant_tools_json" json:"participant_tools_json"`
-	ParticipantLlmSettingsJson    string `db:"participant_llm_settings_json" json:"participant_llm_settings_json"`
-	ApplicationVersionDetailsJson string `db:"application_version_details_json" json:"application_version_details_json"`
+	ConversationID                objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	AuthorParticipantID           objectids.ParticipantID  `db:"author_participant_id" json:"author_participant_id"`
+	TargetParticipantID           objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationID                 pgtype.UUID              `db:"application_id" json:"application_id"`
+	ApplicationProjectID          pgtype.UUID              `db:"application_project_id" json:"application_project_id"`
+	ApplicationVersionID          pgtype.UUID              `db:"application_version_id" json:"application_version_id"`
+	ApplicationVariablesJson      string                   `db:"application_variables_json" json:"application_variables_json"`
+	ChatHistoryJson               string                   `db:"chat_history_json" json:"chat_history_json"`
+	ChatHistoryRefsJson           string                   `db:"chat_history_refs_json" json:"chat_history_refs_json"`
+	ParticipantContextHistory     string                   `db:"participant_context_history" json:"participant_context_history"`
+	ParticipantJoinedAt           string                   `db:"participant_joined_at" json:"participant_joined_at"`
+	InternalToolsJson             string                   `db:"internal_tools_json" json:"internal_tools_json"`
+	ParticipantToolsJson          string                   `db:"participant_tools_json" json:"participant_tools_json"`
+	ParticipantLlmSettingsJson    string                   `db:"participant_llm_settings_json" json:"participant_llm_settings_json"`
+	ApplicationVersionDetailsJson string                   `db:"application_version_details_json" json:"application_version_details_json"`
 }
 
 // A LEFT JOIN, and the WHERE below is what keeps it an inner one for every
@@ -3273,7 +3274,7 @@ func (q *Queries) ResolveCurrentApplicationTurn(ctx context.Context, arg Resolve
 		arg.TargetParticipantID,
 		arg.QuestionID,
 		arg.ProjectID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.CatalogueProjectID,
 	)
 	var i ResolveCurrentApplicationTurnRow
@@ -3368,13 +3369,13 @@ SELECT application_version.id AS application_version_id,
                                SELECT child_application_version.agent_type
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
-                                   WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_version_id')::integer
+                                   WHEN tool.settings ->> 'application_version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                   THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
-                                   WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_id')::integer
+                                   WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                   THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
                            )
@@ -3394,8 +3395,8 @@ SELECT application_version.id AS application_version_id,
                LEFT JOIN applications AS child_application
                  ON tool.type = 'application'
                 AND child_application.id = CASE
-                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                    THEN (tool.settings ->> 'application_id')::integer
+                    WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
                LEFT JOIN LATERAL (
@@ -3536,19 +3537,19 @@ SELECT application_version.id AS application_version_id,
        END)::text AS application_version_details_json
        -- END shared application_version_details_json projection
 FROM application_versions AS application_version
-WHERE application_version.id = $1::integer
-  AND application_version.application_id = $2::integer
+WHERE application_version.id = $1
+  AND application_version.application_id = $2
 `
 
 type ResolveCurrentApplicationVersionDetailsParams struct {
-	ApplicationVersionID int32 `db:"application_version_id" json:"application_version_id"`
-	ApplicationID        int32 `db:"application_id" json:"application_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
 }
 
 type ResolveCurrentApplicationVersionDetailsRow struct {
-	ApplicationVersionID          int32  `db:"application_version_id" json:"application_version_id"`
-	ApplicationID                 int32  `db:"application_id" json:"application_id"`
-	ApplicationVersionDetailsJson string `db:"application_version_details_json" json:"application_version_details_json"`
+	ApplicationVersionID          objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID                 objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	ApplicationVersionDetailsJson string                         `db:"application_version_details_json" json:"application_version_details_json"`
 }
 
 // The projection above is ResolveCurrentApplicationTurn's
@@ -3587,8 +3588,8 @@ func (q *Queries) ResolveCurrentApplicationVersionDetails(ctx context.Context, a
 }
 
 const resolveCurrentAuthorizationContinuation = `-- name: ResolveCurrentAuthorizationContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
-       question.uuid AS question_id,
+SELECT conversation.id AS conversation_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
            WHEN 'application' THEN 'application'
@@ -3615,14 +3616,14 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id
       AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC
+    ORDER BY item.order_index DESC, item.seq DESC
     LIMIT 1
 ) AS question_text ON TRUE
 CROSS JOIN LATERAL (
@@ -3632,18 +3633,18 @@ CROSS JOIN LATERAL (
         ELSE '[]'::jsonb
     END AS value
 ) AS pending_authorization
-WHERE conversation.uuid = $2::uuid
-  AND response.uuid = $3::uuid
+WHERE conversation.id = $2
+  AND response.id = $3::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = $4::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = $4::uuid
       )
   )
   AND jsonb_typeof(response.meta -> 'authorization_requests') = 'array'
@@ -3668,22 +3669,22 @@ WHERE conversation.uuid = $2::uuid
 `
 
 type ResolveCurrentAuthorizationContinuationParams struct {
-	ActorUserID            int64       `db:"actor_user_id" json:"actor_user_id"`
-	ConversationUuid       pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ProjectID              int32       `db:"project_id" json:"project_id"`
-	AuthorizationRequestID string      `db:"authorization_request_id" json:"authorization_request_id"`
+	ActorUserID            pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	ConversationID         objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID      pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
+	ProjectID              pgtype.UUID              `db:"project_id" json:"project_id"`
+	AuthorizationRequestID string                   `db:"authorization_request_id" json:"authorization_request_id"`
 }
 
 type ResolveCurrentAuthorizationContinuationRow struct {
-	ConversationUuid          pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	QuestionID                pgtype.UUID `db:"question_id" json:"question_id"`
-	TargetParticipantID       int32       `db:"target_participant_id" json:"target_participant_id"`
-	ContinuationKind          string      `db:"continuation_kind" json:"continuation_kind"`
-	UserInput                 string      `db:"user_input" json:"user_input"`
-	ThreadID                  string      `db:"thread_id" json:"thread_id"`
-	ExecutionGeneration       string      `db:"execution_generation" json:"execution_generation"`
-	AuthorizationRequestsJson string      `db:"authorization_requests_json" json:"authorization_requests_json"`
+	ConversationID            objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	QuestionID                objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID       objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	ContinuationKind          string                   `db:"continuation_kind" json:"continuation_kind"`
+	UserInput                 string                   `db:"user_input" json:"user_input"`
+	ThreadID                  string                   `db:"thread_id" json:"thread_id"`
+	ExecutionGeneration       string                   `db:"execution_generation" json:"execution_generation"`
+	AuthorizationRequestsJson string                   `db:"authorization_requests_json" json:"authorization_requests_json"`
 }
 
 // The pending set is materialized through a CASE, exactly as
@@ -3700,14 +3701,14 @@ type ResolveCurrentAuthorizationContinuationRow struct {
 func (q *Queries) ResolveCurrentAuthorizationContinuation(ctx context.Context, arg ResolveCurrentAuthorizationContinuationParams) (ResolveCurrentAuthorizationContinuationRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentAuthorizationContinuation,
 		arg.ActorUserID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.ProjectID,
 		arg.AuthorizationRequestID,
 	)
 	var i ResolveCurrentAuthorizationContinuationRow
 	err := row.Scan(
-		&i.ConversationUuid,
+		&i.ConversationID,
 		&i.QuestionID,
 		&i.TargetParticipantID,
 		&i.ContinuationKind,
@@ -3720,8 +3721,8 @@ func (q *Queries) ResolveCurrentAuthorizationContinuation(ctx context.Context, a
 }
 
 const resolveCurrentContinuation = `-- name: ResolveCurrentContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
-       question.uuid AS question_id,
+SELECT conversation.id AS conversation_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
            WHEN 'application' THEN 'application'
@@ -3750,22 +3751,22 @@ LEFT JOIN chat_participant_mapping AS application_mapping
   ON application_mapping.conversation_id = conversation.id
  AND application_mapping.participant_id = response_author.id
 LEFT JOIN application_versions AS application_version
-  ON application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
- AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+  ON application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+ AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
  AND response_author.entity_name = 'application'
 JOIN chat_participant_mapping AS actor_mapping
   ON actor_mapping.conversation_id = conversation.id
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id
       AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC
+    ORDER BY item.order_index DESC, item.seq DESC
     LIMIT 1
 ) AS question_text ON TRUE
 CROSS JOIN LATERAL (
@@ -3777,18 +3778,18 @@ CROSS JOIN LATERAL (
         ELSE '[]'::jsonb
     END AS value
 ) AS pending_hitl
-WHERE conversation.uuid = $2::uuid
-  AND response.uuid = $3::uuid
+WHERE conversation.id = $2
+  AND response.id = $3::uuid
   AND NOT response.is_streaming
   AND (
-      conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = $4::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = $4::uuid
       )
   )
   AND jsonb_array_length(pending_hitl.value) BETWEEN 1 AND 16
@@ -3806,36 +3807,36 @@ WHERE conversation.uuid = $2::uuid
 `
 
 type ResolveCurrentContinuationParams struct {
-	ActorUserID       int64       `db:"actor_user_id" json:"actor_user_id"`
-	ConversationUuid  pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ProjectID         int32       `db:"project_id" json:"project_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
+	ProjectID         pgtype.UUID              `db:"project_id" json:"project_id"`
 }
 
 type ResolveCurrentContinuationRow struct {
-	ConversationUuid     pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	QuestionID           pgtype.UUID `db:"question_id" json:"question_id"`
-	TargetParticipantID  int32       `db:"target_participant_id" json:"target_participant_id"`
-	ContinuationKind     string      `db:"continuation_kind" json:"continuation_kind"`
-	UserInput            string      `db:"user_input" json:"user_input"`
-	AgentType            string      `db:"agent_type" json:"agent_type"`
-	ResponseMetadataJson string      `db:"response_metadata_json" json:"response_metadata_json"`
-	ThreadID             string      `db:"thread_id" json:"thread_id"`
-	ExecutionGeneration  string      `db:"execution_generation" json:"execution_generation"`
-	HitlInterruptJson    string      `db:"hitl_interrupt_json" json:"hitl_interrupt_json"`
-	HitlInterruptsJson   string      `db:"hitl_interrupts_json" json:"hitl_interrupts_json"`
+	ConversationID       objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	QuestionID           objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID  objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	ContinuationKind     string                   `db:"continuation_kind" json:"continuation_kind"`
+	UserInput            string                   `db:"user_input" json:"user_input"`
+	AgentType            string                   `db:"agent_type" json:"agent_type"`
+	ResponseMetadataJson string                   `db:"response_metadata_json" json:"response_metadata_json"`
+	ThreadID             string                   `db:"thread_id" json:"thread_id"`
+	ExecutionGeneration  string                   `db:"execution_generation" json:"execution_generation"`
+	HitlInterruptJson    string                   `db:"hitl_interrupt_json" json:"hitl_interrupt_json"`
+	HitlInterruptsJson   string                   `db:"hitl_interrupts_json" json:"hitl_interrupts_json"`
 }
 
 func (q *Queries) ResolveCurrentContinuation(ctx context.Context, arg ResolveCurrentContinuationParams) (ResolveCurrentContinuationRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentContinuation,
 		arg.ActorUserID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.ProjectID,
 	)
 	var i ResolveCurrentContinuationRow
 	err := row.Scan(
-		&i.ConversationUuid,
+		&i.ConversationID,
 		&i.QuestionID,
 		&i.TargetParticipantID,
 		&i.ContinuationKind,
@@ -3851,8 +3852,8 @@ func (q *Queries) ResolveCurrentContinuation(ctx context.Context, arg ResolveCur
 }
 
 const resolveCurrentOutputLimitContinuation = `-- name: ResolveCurrentOutputLimitContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
-       question.uuid AS question_id,
+SELECT conversation.id AS conversation_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
            WHEN 'application' THEN 'application'
@@ -3884,25 +3885,25 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 LEFT JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id
       AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC
+    ORDER BY item.order_index DESC, item.seq DESC
     LIMIT 1
 ) AS question_text ON TRUE
 JOIN LATERAL (
-    SELECT string_agg(text_item.content, '' ORDER BY item.order_index, item.id) AS content
+    SELECT string_agg(text_item.content, '' ORDER BY item.order_index, item.seq) AS content
     FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = response.id
       AND item.item_type = 'text_message'
 ) AS response_text ON TRUE
-WHERE conversation.uuid = $2::uuid
-  AND response.uuid = $3::uuid
+WHERE conversation.id = $2
+  AND response.id = $3::uuid
   AND NOT response.is_streaming
   AND response.meta -> 'output_limit_reached' = 'true'::jsonb
   AND COALESCE(response.meta ->> 'output_limit_sequence', '') ~ '^[1-9][0-9]*$'
@@ -3913,47 +3914,47 @@ WHERE conversation.uuid = $2::uuid
   AND NOT (response.meta ? 'authorization_requests')
   AND NOT (response.meta ? 'fanout_parked_v1')
   AND (
-      conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = $4::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = $4::uuid
       )
   )
 `
 
 type ResolveCurrentOutputLimitContinuationParams struct {
-	ActorUserID       int64       `db:"actor_user_id" json:"actor_user_id"`
-	ConversationUuid  pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ProjectID         int32       `db:"project_id" json:"project_id"`
+	ActorUserID       pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	ConversationID    objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID pgtype.UUID              `db:"response_message_id" json:"response_message_id"`
+	ProjectID         pgtype.UUID              `db:"project_id" json:"project_id"`
 }
 
 type ResolveCurrentOutputLimitContinuationRow struct {
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
-	ContinuationKind    string      `db:"continuation_kind" json:"continuation_kind"`
-	UserInput           string      `db:"user_input" json:"user_input"`
-	TruncatedContent    string      `db:"truncated_content" json:"truncated_content"`
-	ThreadID            string      `db:"thread_id" json:"thread_id"`
-	ExecutionGeneration string      `db:"execution_generation" json:"execution_generation"`
-	OutputLimitSequence int64       `db:"output_limit_sequence" json:"output_limit_sequence"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	QuestionID          objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	ContinuationKind    string                   `db:"continuation_kind" json:"continuation_kind"`
+	UserInput           string                   `db:"user_input" json:"user_input"`
+	TruncatedContent    string                   `db:"truncated_content" json:"truncated_content"`
+	ThreadID            string                   `db:"thread_id" json:"thread_id"`
+	ExecutionGeneration string                   `db:"execution_generation" json:"execution_generation"`
+	OutputLimitSequence int64                    `db:"output_limit_sequence" json:"output_limit_sequence"`
 }
 
 func (q *Queries) ResolveCurrentOutputLimitContinuation(ctx context.Context, arg ResolveCurrentOutputLimitContinuationParams) (ResolveCurrentOutputLimitContinuationRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentOutputLimitContinuation,
 		arg.ActorUserID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.ProjectID,
 	)
 	var i ResolveCurrentOutputLimitContinuationRow
 	err := row.Scan(
-		&i.ConversationUuid,
+		&i.ConversationID,
 		&i.QuestionID,
 		&i.TargetParticipantID,
 		&i.ContinuationKind,
@@ -3967,8 +3968,8 @@ func (q *Queries) ResolveCurrentOutputLimitContinuation(ctx context.Context, arg
 }
 
 const resolveCurrentRegeneration = `-- name: ResolveCurrentRegeneration :one
-SELECT conversation.uuid AS conversation_uuid,
-       question.uuid AS question_id,
+SELECT conversation.id AS conversation_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        response.is_streaming AS response_is_streaming,
        CASE response_author.entity_name
@@ -3989,7 +3990,7 @@ SELECT conversation.uuid AS conversation_uuid,
                FROM chat_message_group AS earlier_answer
                WHERE earlier_answer.reply_to_id = question.id
                  AND earlier_answer.conversation_id = conversation.id
-                 AND earlier_answer.id < response.id
+                 AND earlier_answer.seq < response.seq
            )
        )::boolean AS question_is_own,
        -- #1869: the session thread the answer ran in, so a regeneration keeps it
@@ -4019,7 +4020,7 @@ SELECT conversation.uuid AS conversation_uuid,
                        newer_response.created_at > pending_response.created_at
                        OR (
                            newer_response.created_at = pending_response.created_at
-                           AND newer_response.id > pending_response.id
+                           AND newer_response.seq > pending_response.seq
                        )
                    )
              )
@@ -4041,26 +4042,26 @@ JOIN chat_participant_mapping AS actor_mapping
 JOIN chat_participants AS actor_participant
   ON actor_participant.id = actor_mapping.participant_id
  AND actor_participant.entity_name = 'user'
- AND (actor_participant.entity_meta ->> 'id')::bigint = $1::bigint
+ AND actor_participant.entity_meta ->> 'id' = $1::uuid::text
 JOIN LATERAL (
     SELECT text_item.content
     FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id
       AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC
+    ORDER BY item.order_index DESC, item.seq DESC
     LIMIT 1
 ) AS question_text ON TRUE
-WHERE response.uuid = $2::uuid
+WHERE response.id = $2::uuid
   AND (
-      conversation.author_id = $1::bigint
-      OR (question_author.entity_meta ->> 'id')::bigint = $1::bigint
+      conversation.author_id = $1::uuid
+      OR question_author.entity_meta ->> 'id' = $1::uuid::text
   )
   AND (
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = $3::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = $3::uuid
       )
   )
   AND NOT EXISTS (
@@ -4094,28 +4095,28 @@ WHERE response.uuid = $2::uuid
 `
 
 type ResolveCurrentRegenerationParams struct {
-	ActorUserID       int64       `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID `db:"actor_user_id" json:"actor_user_id"`
 	ResponseMessageID pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	ProjectID         int32       `db:"project_id" json:"project_id"`
+	ProjectID         pgtype.UUID `db:"project_id" json:"project_id"`
 }
 
 type ResolveCurrentRegenerationRow struct {
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
-	ResponseIsStreaming bool        `db:"response_is_streaming" json:"response_is_streaming"`
-	RegenerationKind    string      `db:"regeneration_kind" json:"regeneration_kind"`
-	UserInput           string      `db:"user_input" json:"user_input"`
-	QuestionIsOwn       bool        `db:"question_is_own" json:"question_is_own"`
-	ThreadID            string      `db:"thread_id" json:"thread_id"`
-	OtherTurnInFlight   bool        `db:"other_turn_in_flight" json:"other_turn_in_flight"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	QuestionID          objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
+	ResponseIsStreaming bool                     `db:"response_is_streaming" json:"response_is_streaming"`
+	RegenerationKind    string                   `db:"regeneration_kind" json:"regeneration_kind"`
+	UserInput           string                   `db:"user_input" json:"user_input"`
+	QuestionIsOwn       bool                     `db:"question_is_own" json:"question_is_own"`
+	ThreadID            string                   `db:"thread_id" json:"thread_id"`
+	OtherTurnInFlight   bool                     `db:"other_turn_in_flight" json:"other_turn_in_flight"`
 }
 
 func (q *Queries) ResolveCurrentRegeneration(ctx context.Context, arg ResolveCurrentRegenerationParams) (ResolveCurrentRegenerationRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentRegeneration, arg.ActorUserID, arg.ResponseMessageID, arg.ProjectID)
 	var i ResolveCurrentRegenerationRow
 	err := row.Scan(
-		&i.ConversationUuid,
+		&i.ConversationID,
 		&i.QuestionID,
 		&i.TargetParticipantID,
 		&i.ResponseIsStreaming,
@@ -4130,7 +4131,7 @@ func (q *Queries) ResolveCurrentRegeneration(ctx context.Context, arg ResolveCur
 
 const resumeCurrentAgentAuthorization = `-- name: ResumeCurrentAgentAuthorization :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid, submitted.value AS decisions
+    SELECT response.id, submitted.value AS decisions
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation
       ON conversation.id = response.conversation_id
@@ -4142,15 +4143,15 @@ WITH resolved AS MATERIALIZED (
      AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
     LEFT JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = $2::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = $3::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+      ON application_version.id = $2
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = $3
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
     -- Same CASE, same reason as ResolveCurrentAuthorizationContinuation above,
     -- and the same shape ` + "`" + `pending` + "`" + ` already has in ResumeCurrentAgentHITL: the
     -- ` + "`" + `jsonb_typeof` + "`" + ` qual below is a rule, not a guard, and every array
@@ -4171,9 +4172,9 @@ WITH resolved AS MATERIALIZED (
             ELSE '[]'::jsonb
         END AS value
     ) AS submitted
-    WHERE conversation.uuid = $5::uuid
-      AND response.uuid = $6::uuid
-      AND question.uuid = $7::uuid
+    WHERE conversation.id = $5
+      AND response.id = $6::uuid
+      AND question.id = $7::uuid
       AND NOT response.is_streaming
       AND response.meta ->> 'execution_generation' = $8::text
       AND response.meta ->> 'thread_id' = $9::text
@@ -4223,20 +4224,20 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
               $11::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND $3::integer = 0
-              AND $2::integer = 0
+              AND $3 = '00000000-0000-0000-0000-000000000000'::uuid
+              AND $2 = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               $11::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = $12::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = $12::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -4260,31 +4261,31 @@ WITH resolved AS MATERIALIZED (
         updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
     FROM resolved
     WHERE response.id = resolved.id
-    RETURNING response.id, response.uuid
+    RETURNING response.id
 )
 SELECT updated.id AS response_message_group_id,
-       updated.uuid AS response_message_id
+       updated.id AS response_message_id
 FROM updated
 `
 
 type ResumeCurrentAgentAuthorizationParams struct {
-	TargetParticipantID  int32       `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationVersionID int32       `db:"application_version_id" json:"application_version_id"`
-	ApplicationID        int32       `db:"application_id" json:"application_id"`
-	HitlDecisions        []byte      `db:"hitl_decisions" json:"hitl_decisions"`
-	ConversationUuid     pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID    pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionID           pgtype.UUID `db:"question_id" json:"question_id"`
-	ExecutionGeneration  string      `db:"execution_generation" json:"execution_generation"`
-	ThreadID             string      `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64       `db:"actor_user_id" json:"actor_user_id"`
-	ContinuationKind     string      `db:"continuation_kind" json:"continuation_kind"`
-	ProjectID            int32       `db:"project_id" json:"project_id"`
-	ExecutionID          string      `db:"execution_id" json:"execution_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	HitlDecisions        []byte                         `db:"hitl_decisions" json:"hitl_decisions"`
+	ConversationID       objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID    pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
+	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
+	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
+	ThreadID             string                         `db:"thread_id" json:"thread_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
+	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
+	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
+	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
 }
 
 type ResumeCurrentAgentAuthorizationRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 
@@ -4294,7 +4295,7 @@ func (q *Queries) ResumeCurrentAgentAuthorization(ctx context.Context, arg Resum
 		arg.ApplicationVersionID,
 		arg.ApplicationID,
 		arg.HitlDecisions,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.QuestionID,
 		arg.ExecutionGeneration,
@@ -4311,7 +4312,7 @@ func (q *Queries) ResumeCurrentAgentAuthorization(ctx context.Context, arg Resum
 
 const resumeCurrentAgentHITL = `-- name: ResumeCurrentAgentHITL :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid, submitted.value AS decisions,
+    SELECT response.id, submitted.value AS decisions,
            response.meta::text AS previous_metadata_json, response.task_id AS previous_task_id,
            COALESCE(application_version.agent_type, '')::text AS agent_type
     FROM chat_message_group AS response
@@ -4325,15 +4326,15 @@ WITH resolved AS MATERIALIZED (
      AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
     LEFT JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = $2::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = $3::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+      ON application_version.id = $2
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = $3
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
     CROSS JOIN LATERAL (
         SELECT CASE
             WHEN jsonb_typeof(response.meta -> 'hitl_interrupts') = 'array'
@@ -4350,9 +4351,9 @@ WITH resolved AS MATERIALIZED (
             ELSE '[]'::jsonb
         END AS value
     ) AS submitted
-    WHERE conversation.uuid = $5::uuid
-      AND response.uuid = $6::uuid
-      AND question.uuid = $7::uuid
+    WHERE conversation.id = $5
+      AND response.id = $6::uuid
+      AND question.id = $7::uuid
       AND NOT response.is_streaming
       AND response.meta ->> 'execution_generation' = $8::text
       AND response.meta ->> 'thread_id' = $9::text
@@ -4394,20 +4395,20 @@ WITH resolved AS MATERIALIZED (
              )
       )
       AND (
-          conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
               $11::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND $3::integer = 0
-              AND $2::integer = 0
+              AND $3 = '00000000-0000-0000-0000-000000000000'::uuid
+              AND $2 = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               $11::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = $12::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = $12::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -4431,32 +4432,32 @@ WITH resolved AS MATERIALIZED (
         updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
     FROM resolved
     WHERE response.id = resolved.id
-    RETURNING response.id, response.uuid
+    RETURNING response.id
 )
 SELECT updated.id AS response_message_group_id,
-       updated.uuid AS response_message_id,
+       updated.id AS response_message_id,
        resolved.previous_metadata_json, resolved.previous_task_id, resolved.agent_type
 FROM updated JOIN resolved ON resolved.id = updated.id
 `
 
 type ResumeCurrentAgentHITLParams struct {
-	TargetParticipantID  int32       `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationVersionID int32       `db:"application_version_id" json:"application_version_id"`
-	ApplicationID        int32       `db:"application_id" json:"application_id"`
-	HitlDecisions        []byte      `db:"hitl_decisions" json:"hitl_decisions"`
-	ConversationUuid     pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID    pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionID           pgtype.UUID `db:"question_id" json:"question_id"`
-	ExecutionGeneration  string      `db:"execution_generation" json:"execution_generation"`
-	ThreadID             string      `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64       `db:"actor_user_id" json:"actor_user_id"`
-	ContinuationKind     string      `db:"continuation_kind" json:"continuation_kind"`
-	ProjectID            int32       `db:"project_id" json:"project_id"`
-	ExecutionID          string      `db:"execution_id" json:"execution_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	HitlDecisions        []byte                         `db:"hitl_decisions" json:"hitl_decisions"`
+	ConversationID       objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID    pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
+	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
+	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
+	ThreadID             string                         `db:"thread_id" json:"thread_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
+	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
+	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
+	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
 }
 
 type ResumeCurrentAgentHITLRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 	PreviousMetadataJson   string      `db:"previous_metadata_json" json:"previous_metadata_json"`
 	PreviousTaskID         *string     `db:"previous_task_id" json:"previous_task_id"`
@@ -4469,7 +4470,7 @@ func (q *Queries) ResumeCurrentAgentHITL(ctx context.Context, arg ResumeCurrentA
 		arg.ApplicationVersionID,
 		arg.ApplicationID,
 		arg.HitlDecisions,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.QuestionID,
 		arg.ExecutionGeneration,
@@ -4492,7 +4493,7 @@ func (q *Queries) ResumeCurrentAgentHITL(ctx context.Context, arg ResumeCurrentA
 
 const resumeCurrentAgentOutputLimit = `-- name: ResumeCurrentAgentOutputLimit :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation
       ON conversation.id = response.conversation_id
@@ -4504,18 +4505,18 @@ WITH resolved AS MATERIALIZED (
      AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
     LEFT JOIN chat_participant_mapping AS application_mapping
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = $2::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = $3::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
-    WHERE conversation.uuid = $4::uuid
-      AND response.uuid = $5::uuid
-      AND question.uuid = $6::uuid
+      ON application_version.id = $2
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = $3
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
+    WHERE conversation.id = $4
+      AND response.id = $5::uuid
+      AND question.id = $6::uuid
       AND NOT response.is_streaming
       AND response.meta -> 'output_limit_reached' = 'true'::jsonb
       AND response.meta ->> 'output_limit_sequence' = $7::bigint::text
@@ -4526,20 +4527,20 @@ WITH resolved AS MATERIALIZED (
       AND NOT (response.meta ? 'authorization_requests')
       AND NOT (response.meta ? 'fanout_parked_v1')
       AND (
-          conversation.author_id = $10::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $10::bigint
+          conversation.author_id = $10::uuid
+          OR question_author.entity_meta ->> 'id' = $10::uuid::text
       )
       AND (
           (
               $11::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND $3::integer = 0
-              AND $2::integer = 0
+              AND $3 = '00000000-0000-0000-0000-000000000000'::uuid
+              AND $2 = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               $11::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = $12::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = $12::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -4552,31 +4553,31 @@ WITH resolved AS MATERIALIZED (
         updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
     FROM resolved
     WHERE response.id = resolved.id
-    RETURNING response.id, response.uuid
+    RETURNING response.id
 )
 SELECT updated.id AS response_message_group_id,
-       updated.uuid AS response_message_id
+       updated.id AS response_message_id
 FROM updated
 `
 
 type ResumeCurrentAgentOutputLimitParams struct {
-	TargetParticipantID  int32       `db:"target_participant_id" json:"target_participant_id"`
-	ApplicationVersionID int32       `db:"application_version_id" json:"application_version_id"`
-	ApplicationID        int32       `db:"application_id" json:"application_id"`
-	ConversationUuid     pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	ResponseMessageID    pgtype.UUID `db:"response_message_id" json:"response_message_id"`
-	QuestionID           pgtype.UUID `db:"question_id" json:"question_id"`
-	OutputLimitSequence  int64       `db:"output_limit_sequence" json:"output_limit_sequence"`
-	ExecutionGeneration  string      `db:"execution_generation" json:"execution_generation"`
-	ThreadID             string      `db:"thread_id" json:"thread_id"`
-	ActorUserID          int64       `db:"actor_user_id" json:"actor_user_id"`
-	ContinuationKind     string      `db:"continuation_kind" json:"continuation_kind"`
-	ProjectID            int32       `db:"project_id" json:"project_id"`
-	ExecutionID          string      `db:"execution_id" json:"execution_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	ConversationID       objectids.ConversationID       `db:"conversation_id" json:"conversation_id"`
+	ResponseMessageID    pgtype.UUID                    `db:"response_message_id" json:"response_message_id"`
+	QuestionID           pgtype.UUID                    `db:"question_id" json:"question_id"`
+	OutputLimitSequence  int64                          `db:"output_limit_sequence" json:"output_limit_sequence"`
+	ExecutionGeneration  string                         `db:"execution_generation" json:"execution_generation"`
+	ThreadID             string                         `db:"thread_id" json:"thread_id"`
+	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
+	ContinuationKind     string                         `db:"continuation_kind" json:"continuation_kind"`
+	ProjectID            pgtype.UUID                    `db:"project_id" json:"project_id"`
+	ExecutionID          string                         `db:"execution_id" json:"execution_id"`
 }
 
 type ResumeCurrentAgentOutputLimitRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 
@@ -4585,7 +4586,7 @@ func (q *Queries) ResumeCurrentAgentOutputLimit(ctx context.Context, arg ResumeC
 		arg.TargetParticipantID,
 		arg.ApplicationVersionID,
 		arg.ApplicationID,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.ResponseMessageID,
 		arg.QuestionID,
 		arg.OutputLimitSequence,
@@ -4610,11 +4611,11 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS question_author
       ON question_author.id = question.author_participant_id
      AND question_author.entity_name = 'user'
-    WHERE conversation.uuid = $1::uuid
-      AND question.uuid = $2::uuid
+    WHERE conversation.id = $1
+      AND question.id = $2::uuid
       AND (
-          conversation.author_id = $3::bigint
-          OR (question_author.entity_meta ->> 'id')::bigint = $3::bigint
+          conversation.author_id = $3::uuid
+          OR question_author.entity_meta ->> 'id' = $3::uuid::text
       )
     FOR UPDATE OF question
 ), target AS (
@@ -4624,9 +4625,9 @@ WITH resolved AS MATERIALIZED (
     WHERE item.item_type = 'text_message'
       AND (
           $4::uuid = '00000000-0000-0000-0000-000000000000'::uuid
-          OR item.uuid = $4::uuid
+          OR item.id = $4::uuid
       )
-    ORDER BY item.order_index, item.id
+    ORDER BY item.order_index, item.seq
     LIMIT 1
 ), rewritten AS (
     UPDATE chat_messages_text AS text_item
@@ -4647,11 +4648,11 @@ FROM rewritten
 `
 
 type RewriteCurrentAgentQuestionTextParams struct {
-	ConversationUuid pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
-	QuestionID       pgtype.UUID `db:"question_id" json:"question_id"`
-	ActorUserID      int64       `db:"actor_user_id" json:"actor_user_id"`
-	ItemUuid         pgtype.UUID `db:"item_uuid" json:"item_uuid"`
-	Content          string      `db:"content" json:"content"`
+	ConversationID objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	QuestionID     pgtype.UUID              `db:"question_id" json:"question_id"`
+	ActorUserID    pgtype.UUID              `db:"actor_user_id" json:"actor_user_id"`
+	ItemUuid       pgtype.UUID              `db:"item_uuid" json:"item_uuid"`
+	Content        string                   `db:"content" json:"content"`
 }
 
 // Rewrite the text of a question that is being regenerated (issue 980), inside
@@ -4676,15 +4677,15 @@ type RewriteCurrentAgentQuestionTextParams struct {
 // stored item", the ordinary shape of a question the browser is still holding
 // from the send that created it), the group's FIRST text item is rewritten,
 // which is the one `ListMessages` renders as the question.
-func (q *Queries) RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (int32, error) {
+func (q *Queries) RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, rewriteCurrentAgentQuestionText,
-		arg.ConversationUuid,
+		arg.ConversationID,
 		arg.QuestionID,
 		arg.ActorUserID,
 		arg.ItemUuid,
 		arg.Content,
 	)
-	var question_item_id int32
+	var question_item_id pgtype.UUID
 	err := row.Scan(&question_item_id)
 	return question_item_id, err
 }
@@ -4698,14 +4699,14 @@ JOIN chat_message_group AS question_group
 JOIN chat_message_group AS response_group
   ON response_group.reply_to_id = question_group.id
 WHERE attachment.id = item.id
-  AND item.uuid = $2::uuid
-  AND response_group.id = $3::bigint
+  AND item.id = $2::uuid
+  AND response_group.id = $3::uuid
 `
 
 type UpdateCurrentAgentAttachmentContentParams struct {
 	Content                []byte      `db:"content" json:"content"`
 	ItemID                 pgtype.UUID `db:"item_id" json:"item_id"`
-	ResponseMessageGroupID int64       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 }
 
 // #607: persist the text the worker extracted from ONE of this turn's
@@ -4719,7 +4720,7 @@ type UpdateCurrentAgentAttachmentContentParams struct {
 // back across a protocol (AgentExecutionResultV1.attachment_contents) and lands
 // here, on the terminal path elitea-main already owns.
 //
-// MATCHED ON item.uuid, NOT ON (bucket, name). Attaching the same file twice in
+// MATCHED ON item.id, NOT ON (bucket, name). Attaching the same file twice in
 // one conversation is an ordinary thing to do and produces two rows with
 // identical bucket and name; a (bucket, name) match would write one file's text
 // onto the other's row. `chat_message_items.uuid` is UNIQUE (0123), so this

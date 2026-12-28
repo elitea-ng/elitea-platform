@@ -233,8 +233,8 @@ describe('native transport — raw-fetch modules (artifacts, downloads)', () => 
   it('without a transport, sends with the browser fetch exactly as given', async () => {
     const browser = vi.fn<BrowserFetch>().mockResolvedValue(json(200, {}));
     const init: RequestInit = { credentials: 'same-origin' };
-    await sendRaw(browser, '/api/v2/artifacts/buckets/7', init);
-    expect(browser).toHaveBeenCalledWith('/api/v2/artifacts/buckets/7', init);
+    await sendRaw(browser, '/api/v2/artifacts/buckets/00000007-0000-4000-8001-000000000000', init);
+    expect(browser).toHaveBeenCalledWith('/api/v2/artifacts/buckets/00000007-0000-4000-8001-000000000000', init);
   });
 
   it('resolves the relative artifact URL against the deployment, with the bearer and no cookies', async () => {
@@ -244,12 +244,12 @@ describe('native transport — raw-fetch modules (artifacts, downloads)', () => 
     const browser = vi.fn<BrowserFetch>();
     transport({ fetch: fetchMock, origin: 'https://elitea.example.com' });
 
-    const response = await sendRaw(browser, '/api/v2/artifacts/buckets/7', { credentials: 'same-origin' });
+    const response = await sendRaw(browser, '/api/v2/artifacts/buckets/00000007-0000-4000-8001-000000000000', { credentials: 'same-origin' });
 
     expect(response.status).toBe(200);
     expect(browser).not.toHaveBeenCalled();
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('https://elitea.example.com/api/v2/artifacts/buckets/7');
+    expect(url).toBe('https://elitea.example.com/api/v2/artifacts/buckets/00000007-0000-4000-8001-000000000000');
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer tok-1');
     expect(init?.credentials).toBe('omit');
     expect(init?.redirect).toBe('error');
@@ -265,7 +265,7 @@ describe('native transport — raw-fetch modules (artifacts, downloads)', () => 
     const body = new FormData();
     body.append('file', new Blob(['x']), 'folder/a.txt');
 
-    const response = await sendRaw(vi.fn<BrowserFetch>(), '/api/v2/artifacts/objects/7/b', { method: 'POST', body });
+    const response = await sendRaw(vi.fn<BrowserFetch>(), '/api/v2/artifacts/objects/00000007-0000-4000-8001-000000000000/b', { method: 'POST', body });
 
     expect(response.status).toBe(201);
     expect(fetchMock).toHaveBeenCalledTimes(2);

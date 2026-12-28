@@ -52,7 +52,7 @@ type Question struct {
 	// Source is the conversation's `source`; see the constants above.
 	Source    string
 	ProjectID objectids.ProjectID
-	UserID    int64
+	UserID    objectids.UserID
 	// ChatKey is the browser's opaque handle on one conversation. It is
 	// client-chosen, and choosing it is not a privilege: every statement that
 	// resolves it also requires the row to belong to the caller and to the
@@ -77,7 +77,7 @@ type Question struct {
 type Answer struct {
 	Source       string
 	ProjectID    objectids.ProjectID
-	UserID       int64
+	UserID       objectids.UserID
 	InvocationID string
 	Content      string
 	// IsError marks a turn the provider ended with `Error` or `Stopped`. It

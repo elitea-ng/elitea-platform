@@ -52,7 +52,7 @@ export function SecuritySignalView({ status }: { status: SecuritySignalStatus })
         <ListRow title={COPY.confidence} value={signal.confidence ? capitalised(signal.confidence) : COPY.noConfidence} />
         <ListRow title={COPY.category} value={signal.category} />
         <ListRow title={COPY.time} value={signalTime(signal.time)} />
-        <ListRow title={COPY.scope} value={signal.projectId === 0 ? COPY.platform : COPY.project(signal.projectId)} />
+        <ListRow title={COPY.scope} value={signal.projectId === null ? COPY.platform : COPY.project(signal.projectId)} />
       </ListSection>
       {labels.length > 0 ? (
         <ListSection title={COPY.sectionActor} footer={COPY.footer}>

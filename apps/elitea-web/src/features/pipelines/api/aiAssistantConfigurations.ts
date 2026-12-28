@@ -105,7 +105,7 @@ export async function getAvailableConfigurationsType(
 
 /** One row of `getConfigurationsList`'s response — a credential/service-prompt INSTANCE. */
 export interface AiAssistantConfigurationWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly type: string;
   readonly data?: Readonly<Record<string, unknown>>;
   readonly elitea_title?: string;

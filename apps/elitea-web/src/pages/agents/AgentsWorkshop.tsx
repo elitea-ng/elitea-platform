@@ -22,18 +22,18 @@ import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { toApplicationRow } from './lib/applicationRows';
+import { ImportCredentialPickerHost } from './lib/ImportCredentialPickerHost';
 import { AGENTS_MODE, TEAMS_MODE, useLegacyTabRedirect } from './lib/useLegacyTabRedirect';
 import { useProbationUndo } from './lib/useProbationUndo';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useStartAgentChat } from './lib/useStartAgentChat';
 import { AgentChatError } from './ui/AgentChatError';
 import { ApplicationListPanel, type RichCardOptions } from './ui/ApplicationListPanel';
-import { wireId } from '@elitea/client-core/ids';
 
 type Permissions = ReturnType<typeof usePermissionSet>;
 
-/** An agent's id as the folders know it (a number on the wire, a string in the list rows). */
-const entityIdOf = (application: Application): number => wireId(application.id);
+/** An agent's id as the folders know it. */
+const entityIdOf = (application: Application): string => application.id;
 
 /**
  * The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import.
@@ -123,21 +123,23 @@ export function AgentsWorkshop(): ReactNode {
   useLegacyTabRedirect(params.tab);
 
   return (
-    <Box sx={pageSx}>
-      {mode === TEAMS_MODE ? (
-        <TeamsMode
-          base={base}
-          projectId={projectId}
-          permissions={permissions}
-        />
-      ) : (
-        <AgentsListMode
-          base={base}
-          projectId={projectId}
-          permissions={permissions}
-        />
-      )}
-    </Box>
+    <ImportCredentialPickerHost>
+      <Box sx={pageSx}>
+        {mode === TEAMS_MODE ? (
+          <TeamsMode
+            base={base}
+            projectId={projectId}
+            permissions={permissions}
+          />
+        ) : (
+          <AgentsListMode
+            base={base}
+            projectId={projectId}
+            permissions={permissions}
+          />
+        )}
+      </Box>
+    </ImportCredentialPickerHost>
   );
 }
 

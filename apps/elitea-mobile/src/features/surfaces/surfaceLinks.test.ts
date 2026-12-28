@@ -1,5 +1,6 @@
 import { parseSurfaceLink, routeForSurfaceLink, surfaceUrl } from '@/features/surfaces/surfaceLinks';
 import { rewriteSystemPath } from '@/linking/nativeIntent';
+import { gid } from '@/test/ids';
 
 const WS = 'aaaaaaaaaaaa';
 
@@ -39,22 +40,24 @@ describe('surface links', () => {
 describe('surface links name the project of a conversation', () => {
   const REF = '0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e';
   it('builds and reads the project', () => {
-    const url = surfaceUrl({ kind: 'conversation', ref: REF, projectId: 7 }, WS);
-    expect(url).toBe(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=7`);
-    expect(parseSurfaceLink(url)).toEqual({ href: `/c/${REF}`, workspaceId: WS, projectId: 7 });
+    const url = surfaceUrl({ kind: 'conversation', ref: REF, projectId: gid(7) }, WS);
+    expect(url).toBe(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=${gid(7)}`);
+    expect(parseSurfaceLink(url)).toEqual({ href: `/c/${REF}`, workspaceId: WS, projectId: gid(7) });
     expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=x7`)?.projectId).toBeNull();
     const guid = '3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b';
     expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=${guid}`)?.projectId).toBe(guid);
     expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=0`)?.projectId).toBeNull();
+    // A link saved by an older build names the project by its number: it names no project.
+    expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=7`)?.projectId).toBeNull();
   });
 
   it('a conversation link of another project (a project change since) opens the start', () => {
-    const link = parseSurfaceLink(surfaceUrl({ kind: 'conversation', ref: REF, projectId: 7 }, WS))!;
-    expect(routeForSurfaceLink(link, WS, true, 7)).toBe(`/c/${REF}`);
-    expect(routeForSurfaceLink(link, WS, true, 9)).toBe('/');
+    const link = parseSurfaceLink(surfaceUrl({ kind: 'conversation', ref: REF, projectId: gid(7) }, WS))!;
+    expect(routeForSurfaceLink(link, WS, true, gid(7))).toBe(`/c/${REF}`);
+    expect(routeForSurfaceLink(link, WS, true, gid(9))).toBe('/');
     expect(routeForSurfaceLink(link, WS, true, null)).toBe('/');
-    const session = () => ({ workspaceId: WS, hydrated: true, projectId: 9 });
-    expect(rewriteSystemPath(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=7`, false, session)).toBe('/');
+    const session = () => ({ workspaceId: WS, hydrated: true, projectId: gid(9) });
+    expect(rewriteSystemPath(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=${gid(7)}`, false, session)).toBe('/');
   });
 });
 

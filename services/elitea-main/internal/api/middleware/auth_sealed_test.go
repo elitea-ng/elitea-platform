@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -46,13 +47,39 @@ const (
 // Routes of each kind. The surface ones are read from the embedded list, so
 // the test follows it.
 const (
-	surfaceRoute  = "/api/v2/auth/permissions/administration"
+	surfaceRoute  = "/api/v2/auth/permissions/console"
 	modeRoute     = "/api/v2/elitea_core/audit/{mode}"
 	offSurface    = "/api/v2/elitea_core/applications/prompt_lib/{projectID}"
 	sealedUserRef = int64(77)
+	// The elevation routes. The end is the one the sealed cookie is read on
+	// although it is off the surface; the others are never read.
+	elevationRoutePrefix = "/api/v2/console/access/elevations/"
+	elevationID          = "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a"
 )
 
+var elevationRoutes = []struct{ method, pattern string }{
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/end"},
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/start"},
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/approve"},
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/deny"},
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/acknowledge"},
+	{http.MethodGet, elevationRoutePrefix + "{elevationID}/review"},
+	{http.MethodPost, elevationRoutePrefix + "{elevationID}/review"},
+	{http.MethodPost, "/api/v2/console/access/elevations"},
+	{http.MethodGet, "/api/v2/console/access/elevations"},
+	{http.MethodGet, "/api/v2/console/access/elevations/mine"},
+	{http.MethodGet, "/api/v2/console/access/elevations/pending"},
+	{http.MethodGet, "/api/v2/console/access/reverts"},
+}
+
 func init() {
+	// The end route is NOT on the administration surface: the sealed cookie
+	// is read there by its own rule, and the list stays what it was.
+	for _, listed := range adminaccess.AdministrationSurface() {
+		if strings.HasPrefix(listed, "POST "+elevationRoutePrefix) {
+			panic(listed + " is on the administration surface; the sealed end route is a narrower rule than that")
+		}
+	}
 	for _, route := range []string{"GET " + surfaceRoute, "GET " + modeRoute} {
 		found := false
 		for _, listed := range adminaccess.AdministrationSurface() {
@@ -67,10 +94,10 @@ func init() {
 func sealedStoreFixture() *sealedStore {
 	return &sealedStore{
 		stubSessionStore: stubSessionStore{session: browsersession.Session{
-			ID: "ordinary", UserID: 41, Provider: browsersession.ProviderOIDC, Ref: 12,
+			ID: "ordinary", UserID: objectids.UserIDFromTestNumber(41), Provider: browsersession.ProviderOIDC, Ref: 12,
 		}},
 		sealed: browsersession.Session{
-			ID: "sealed", UserID: 42, Provider: browsersession.ProviderSealed, Ref: sealedUserRef,
+			ID: "sealed", UserID: objectids.UserIDFromTestNumber(42), Provider: browsersession.ProviderSealed, Ref: sealedUserRef,
 			AuthenticatedAt: time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC),
 		},
 	}
@@ -99,6 +126,9 @@ func serveSealed(t *testing.T, store *sealedStore, req sealedRequest) (*httptest
 		r.Get(surfaceRoute, record)
 		r.Get(modeRoute, record)
 		r.Get(offSurface, record)
+		for _, route := range elevationRoutes {
+			r.Method(route.method, route.pattern, http.HandlerFunc(record))
+		}
 	})
 	method := req.method
 	if method == "" {
@@ -122,7 +152,7 @@ func serveSealed(t *testing.T, store *sealedStore, req sealedRequest) (*httptest
 func TestSealedSessionAuthenticatesOnTheSurface(t *testing.T) {
 	for name, path := range map[string]string{
 		"an administration route":        surfaceRoute,
-		"a {mode} route, administration": "/api/v2/elitea_core/audit/administration",
+		"a {mode} route, administration": "/api/v2/elitea_core/audit/console",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := sealedStoreFixture()
@@ -131,7 +161,7 @@ func TestSealedSessionAuthenticatesOnTheSurface(t *testing.T) {
 				t.Fatalf("status %d, principal %v; want the sealed session served", recorder.Code, user)
 			}
 			if user.CredentialKind != auth.CredentialKindSealed || user.BrowserSessionProvider != browsersession.ProviderSealed ||
-				user.BrowserSessionRef != sealedUserRef || user.UserID != "42" {
+				user.BrowserSessionRef != sealedUserRef || user.UserID != objectids.UserIDFromTestNumber(42).String() {
 				t.Errorf("principal %+v is not the sealed session's", *user)
 			}
 			if user.BrowserSessionAuthenticationProven {
@@ -173,7 +203,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 	for name, path := range map[string]string{
 		"a user route":                 "/api/v2/elitea_core/applications/prompt_lib/1",
 		"a {mode} route, default mode": "/api/v2/elitea_core/audit/prompt_lib",
-		"a route nobody mounts":        "/api/v2/admin/not_mounted",
+		"a route nobody mounts":        "/api/v2/console/not_mounted",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := sealedStoreFixture()
@@ -190,7 +220,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 
 			store = sealedStoreFixture()
 			_, user = serveSealed(t, store, sealedRequest{path: path, sealed: true, ordinary: true})
-			if path != "/api/v2/admin/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
+			if path != "/api/v2/console/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
 				t.Errorf("principal %v; want the ordinary session to decide off the surface", user)
 			}
 			if store.sealedCalls != 0 {
@@ -290,4 +320,70 @@ func TestSealedCookieHasTheFourAttributes(t *testing.T) {
 		cookie.Path != "/" || cookie.Domain != "" {
 		t.Fatalf("sealed cookie %+v lacks an attribute", cookie)
 	}
+}
+
+// The one route off the surface where the sealed cookie is read: the end of
+// an elevation. A stale ordinary cookie in the same browser (an idle session
+// of the same person) does not decide the request, and is not read.
+func TestSealedSessionAuthenticatesOnTheEndRoute(t *testing.T) {
+	endPath := elevationRoutePrefix + elevationID + "/end"
+	for name, req := range map[string]sealedRequest{
+		"alone":                     {method: http.MethodPost, path: endPath, sealed: true},
+		"beside an ordinary cookie": {method: http.MethodPost, path: endPath, sealed: true, ordinary: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := sealedStoreFixture()
+			store.err = browsersession.ErrIdle
+			recorder, user := serveSealed(t, store, req)
+			if recorder.Code != http.StatusOK || user == nil || user.CredentialKind != auth.CredentialKindSealed ||
+				user.BrowserSessionRef != sealedUserRef {
+				t.Fatalf("status %d, principal %v; want the sealed session served", recorder.Code, user)
+			}
+			if store.calls != 0 {
+				t.Errorf("the ordinary session was read %d times beside a live sealed cookie", store.calls)
+			}
+			if cookies := recorder.Result().Cookies(); len(cookies) != 0 {
+				t.Errorf("a served sealed session wrote cookies %v", cookies)
+			}
+		})
+	}
+}
+
+// The end is the only elevation route that reads the sealed cookie: every
+// other one treats it as absent, never reads the session, and is decided by
+// the other cookies (here none: 401).
+func TestSealedSessionIsNotReadOnTheOtherElevationRoutes(t *testing.T) {
+	for _, route := range elevationRoutes[1:] {
+		t.Run(route.method+" "+route.pattern, func(t *testing.T) {
+			path := strings.ReplaceAll(route.pattern, "{elevationID}", elevationID)
+			store := sealedStoreFixture()
+			recorder, user := serveSealed(t, store, sealedRequest{method: route.method, path: path, sealed: true})
+			if user != nil || recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("status %d, principal %v; want no principal", recorder.Code, user)
+			}
+			if store.sealedCalls != 0 {
+				t.Errorf("the sealed session was read %d times", store.sealedCalls)
+			}
+		})
+	}
+	// The end route is read for a POST only.
+	store := sealedStoreFixture()
+	recorder, user := serveSealed(t, store, sealedRequest{method: http.MethodGet,
+		path: elevationRoutePrefix + elevationID + "/end", sealed: true})
+	if user != nil || recorder.Code == http.StatusOK || store.sealedCalls != 0 {
+		t.Fatalf("a GET of the end route: status %d, principal %v, %d reads; want the cookie unread", recorder.Code, user, store.sealedCalls)
+	}
+}
+
+// A sealed cookie that is no longer live is cleared on the end route too, and
+// the other cookies decide.
+func TestRefusedSealedSessionOnTheEndRouteClearsItsCookie(t *testing.T) {
+	store := sealedStoreFixture()
+	store.sealedErr = browsersession.ErrRevoked
+	recorder, user := serveSealed(t, store, sealedRequest{method: http.MethodPost,
+		path: elevationRoutePrefix + elevationID + "/end", sealed: true})
+	if recorder.Code != http.StatusUnauthorized || user != nil {
+		t.Fatalf("status %d, principal %v; want 401", recorder.Code, user)
+	}
+	assertSealedCookieCleared(t, recorder)
 }

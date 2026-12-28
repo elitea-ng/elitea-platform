@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -16,7 +17,7 @@ import type { ObjectId } from '@/api/ids';
 export async function fetchArchivedPage(projectId: ObjectId, offset: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ConversationPage> {
   const page = await unwrap(
     client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { archived: 'only', limit: CONVERSATIONS_PAGE_SIZE, offset } },
+      params: { path: { project_id: projectId }, query: { archived: 'only', limit: CONVERSATIONS_PAGE_SIZE, offset } },
       signal,
     }),
   );
@@ -26,11 +27,11 @@ export async function fetchArchivedPage(projectId: ObjectId, offset: number, cli
 
 export function useArchivedConversations(projectId: ObjectId | null, enabled = true) {
   return useInfiniteQuery({
-    queryKey: queryKeys.archived(projectId ?? 0),
+    queryKey: queryKeys.archived(projectId),
     enabled: enabled && projectId !== null,
     retry: false,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => fetchArchivedPage(projectId as number, pageParam, sessionApiClient(), signal),
+    queryFn: ({ pageParam, signal }) => fetchArchivedPage(requireId(projectId), pageParam, sessionApiClient(), signal),
     getNextPageParam: nextConversationOffset,
   });
 }

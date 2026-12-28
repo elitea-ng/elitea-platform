@@ -53,7 +53,7 @@ func TestRuntimeContentGetInputOverMTLS(t *testing.T) {
 				return ContentAuthorization{}, ErrContentUnauthorized
 			}
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.AgentApplicationCapability,
 				SemanticRole:      executiondomain.AgentExecutionRequestRole,
@@ -140,7 +140,7 @@ func TestRuntimeContentCallerCancellationStopsTheSource(t *testing.T) {
 	server, err := NewContentServerWithLimits(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.AgentApplicationCapability,
 				SemanticRole:      executiondomain.AgentExecutionRequestRole,

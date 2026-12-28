@@ -6,7 +6,7 @@ import { useCorrectUserNameInUrl } from './useCorrectUserNameInUrl';
 const ORIGINAL_URL = window.location.href;
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/agents/latest/42');
+  window.history.replaceState(null, '', '/agents/latest/00000042-0000-4000-8001-000000000000');
 });
 
 afterEach(() => {
@@ -30,7 +30,7 @@ describe('useCorrectUserNameInUrl', () => {
   });
 
   it('is a no-op (does not touch history) when the URL already matches', () => {
-    window.history.replaceState(null, '', '/agents/latest/42?name=My+Agent');
+    window.history.replaceState(null, '', '/agents/latest/00000042-0000-4000-8001-000000000000?name=My+Agent');
     const before = window.location.href;
     renderHook(() => useCorrectUserNameInUrl('My Agent'));
     expect(window.location.href).toBe(before);

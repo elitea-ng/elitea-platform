@@ -26,6 +26,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,8 +50,8 @@ func (t *recordingTx) Exec(_ context.Context, sql string, args ...any) (pgconn.C
 func TestDecisionNotificationBindsUUIDAndIsSeen(t *testing.T) {
 	tx := &recordingTx{}
 	row := requestRow{
-		UserID:    9,
-		ProjectID: 7,
+		UserID:    objectids.UserIDFromTestNumber(9),
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		IssueType: "toolkit",
 		EntityID:  "jira",
 		Status:    "approved",
@@ -60,9 +62,9 @@ func TestDecisionNotificationBindsUUIDAndIsSeen(t *testing.T) {
 	}
 
 	columns := tx.sql[strings.Index(tx.sql, "(") : strings.Index(tx.sql, ")")+1]
-	for _, column := range []string{"uuid", "is_seen"} {
+	for _, column := range []string{"id", "is_seen"} {
 		if !strings.Contains(columns, column) {
-			t.Fatalf("column list %q does not bind %q; the platform schema has no default for it", columns, column)
+			t.Fatalf("column list %q does not bind %q", columns, column)
 		}
 	}
 

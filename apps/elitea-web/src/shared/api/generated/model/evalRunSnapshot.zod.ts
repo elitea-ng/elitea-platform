@@ -50,7 +50,7 @@ export const EvalRunSnapshot = zod.object({
   cases: zod
     .array(
       zod.object({
-        id: zod.string().optional(),
+        id: zod.uuid().optional(),
         order_index: zod.int().optional(),
         expected_path: EvalExpectedPath.optional().describe(
           "The case's rules as they were when the run started.",
@@ -62,7 +62,7 @@ export const EvalRunSnapshot = zod.object({
   bindings: zod.array(EvalRunSnapshotBinding).optional(),
   limits: EvalRunLimits.optional(),
   suite_id: zod
-    .string()
+    .uuid()
     .optional()
     .describe(
       "The suite the limits came from. The run never reads the suite again.",

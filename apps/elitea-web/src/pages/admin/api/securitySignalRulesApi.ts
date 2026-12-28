@@ -1,12 +1,12 @@
 /**
- * Data layer of Admin › Security signals › Rules (ADR-0058 decision 5,
+ * Data layer of Console › Security signals › Rules (ADR-0058 decision 5,
  * E5.13c, issue 2675). Every call goes through the GENERATED fetchers; this
  * module peels the transport envelope.
  *
- *   GET  /admin/security_signal_rules                   security.signals.view
- *   PUT  /admin/security_signal_rules/{rule_id}         security.signals.manage
- *   POST /admin/security_signal_rules/{rule_id}/reset   security.signals.manage
- *   POST /admin/security_signal_rules/{rule_id}:dry_run security.signals.manage
+ *   GET  /console/security_signal_rules                   security.signals.view
+ *   PUT  /console/security_signal_rules/{rule_id}         security.signals.manage
+ *   POST /console/security_signal_rules/{rule_id}/reset   security.signals.manage
+ *   POST /console/security_signal_rules/{rule_id}:dry_run security.signals.manage
  *
  * There is no delete route, and this module has no delete call. An update
  * sends the WHOLE override (`SecuritySignalRuleUpdate`): the fields this tab
@@ -41,7 +41,7 @@ export interface RuleDraft {
   readonly minConfidence: string | null;
 }
 
-/** `GET /admin/security_signal_rules`: every rule, sorted by id. */
+/** `GET /console/security_signal_rules`: every rule, sorted by id. */
 export function useSecuritySignalRules(): UseQueryResult<readonly SecuritySignalRule[], Error> {
   return useQuery({
     queryKey: getListSecuritySignalRulesQueryKey(),

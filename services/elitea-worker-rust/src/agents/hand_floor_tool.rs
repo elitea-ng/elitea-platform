@@ -7,11 +7,10 @@
 //! conversation, the order, and when the loop guard stops the exchange. This
 //! side checks the arguments against the peers Main named for this turn, so
 //! a malformed call never leaves the worker, and passes Main's answer to the
-//! model as written.
+//! model with the labels of this turn in the place of the participant ids.
 //!
 //! Every failure is a tool RESULT the model reads, never a failed turn.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use adk_rust::tool::BasicToolset;
@@ -40,28 +39,27 @@ pub(crate) fn toolset(
     if floor.peers.is_empty() {
         return None;
     }
+    let peers = shared_peers(&floor.peers);
     let tool: Arc<dyn Tool> = Arc::new(HandFloorTool {
-        description: describe(&floor.peers),
-        peers: floor.peers.iter().map(|peer| peer.participant_id).collect(),
+        description: hand_floor::describe(&peers),
+        peers,
         platform,
         authority,
     });
     Some(Arc::new(BasicToolset::new(TOOLSET_NAME, vec![tool])))
 }
 
-/// The description the desktop host gives the same peers (ADR-0061
-/// decision 3d): both call the shared function.
-fn describe(peers: &[AgentFloorPeer]) -> String {
-    hand_floor::describe(
-        &peers
-            .iter()
-            .map(|peer| hand_floor::Peer {
-                participant_id: peer.participant_id,
-                name: peer.name.clone(),
-                role: peer.role.clone(),
-            })
-            .collect::<Vec<_>>(),
-    )
+/// The peers as the shared contract takes them: the desktop host gives the model
+/// the same description and labels (ADR-0061 decision 3d).
+fn shared_peers(peers: &[AgentFloorPeer]) -> Vec<hand_floor::Peer> {
+    peers
+        .iter()
+        .map(|peer| hand_floor::Peer {
+            participant_id: peer.participant_id,
+            name: peer.name.clone(),
+            role: peer.role.clone(),
+        })
+        .collect()
 }
 
 fn error(code: &str, message: &str) -> Value {
@@ -69,7 +67,7 @@ fn error(code: &str, message: &str) -> Value {
 }
 
 /// The arguments, checked against this turn's peers (the shared check).
-fn validate(arguments: &Value, peers: &HashSet<i64>) -> Result<HandFloorRequest, Value> {
+fn validate(arguments: &Value, peers: &[hand_floor::Peer]) -> Result<HandFloorRequest, Value> {
     hand_floor::validate(arguments, peers).map(|args| HandFloorRequest {
         participant_ids: args.participant_ids,
         message: args.message,
@@ -78,7 +76,7 @@ fn validate(arguments: &Value, peers: &HashSet<i64>) -> Result<HandFloorRequest,
 
 struct HandFloorTool {
     description: String,
-    peers: HashSet<i64>,
+    peers: Vec<hand_floor::Peer>,
     platform: Arc<PlatformClient>,
     authority: Arc<ClaimBoundRuntimeContextAuthority>,
 }
@@ -115,7 +113,7 @@ impl Tool for HandFloorTool {
             Err(result) => return Ok(result),
         };
         match self.platform.hand_floor(&self.authority, &request).await {
-            Ok(response) => Ok(response),
+            Ok(response) => Ok(hand_floor::for_model(response, &self.peers)),
             Err(transport) => {
                 let failure = host_error(&transport);
                 tracing::warn!(

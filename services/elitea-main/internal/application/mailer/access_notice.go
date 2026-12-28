@@ -16,11 +16,12 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // The console links of the notices that are not a request.
 const (
-	consoleHomePath    = "/admin/app/"
+	consoleHomePath    = consoleaddr.UIBase + "/"
 	accessTemplateStem = "access_"
 )
 

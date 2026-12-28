@@ -43,8 +43,8 @@ var editorPermissions = []string{
 func serveAsRole(t *testing.T, granted []string, method, path string) int {
 	t.Helper()
 	router := newEliteaCoreProjectScopeRouter(
-		&memberOfProject{project: "7"},
-		fakePermissionResolver{granted: granted, forProject: "7"})
+		&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"})
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(method, path, bytes.NewBufferString(`{}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -54,10 +54,10 @@ func serveAsRole(t *testing.T, granted []string, method, path string) int {
 
 func TestViewerCanReachTheMCPAuthorizationProxies(t *testing.T) {
 	for _, path := range []string{
-		"/api/v2/elitea_core/mcp_oauth_proxy/7",
-		"/api/v2/elitea_core/mcp_dcr_proxy/7",
+		"/api/v2/elitea_core/mcp_oauth_proxy/00000000-0000-0000-0000-000000000007",
+		"/api/v2/elitea_core/mcp_dcr_proxy/00000000-0000-0000-0000-000000000007",
 		// FU-250: the fan-out card's challenge, the step before the proxies.
-		"/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/7/19",
+		"/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000019",
 	} {
 		t.Run(path, func(t *testing.T) {
 			code := serveAsRole(t, viewerPermissions, http.MethodPost, path)
@@ -70,21 +70,21 @@ func TestViewerCanReachTheMCPAuthorizationProxies(t *testing.T) {
 
 func TestViewerCannotSyncMCPTools(t *testing.T) {
 	code := serveAsRole(t, viewerPermissions, http.MethodPost,
-		"/api/v2/elitea_core/mcp_sync_tools/prompt_lib/7")
+		"/api/v2/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000007")
 	if code != http.StatusForbidden {
 		t.Fatalf("viewer POST mcp_sync_tools = %d, want 403: the sync writes toolkit rows", code)
 	}
 	if code := serveAsRole(t, editorPermissions, http.MethodPost,
-		"/api/v2/elitea_core/mcp_sync_tools/prompt_lib/7"); code == http.StatusForbidden {
+		"/api/v2/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000007"); code == http.StatusForbidden {
 		t.Fatalf("editor POST mcp_sync_tools = 403, want the gate passed")
 	}
 }
 
 func TestEditorCannotChangeTeamProjectSettings(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
-		{http.MethodPut, "/api/v2/elitea_core/project_info/prompt_lib/7/project-info"},
-		{http.MethodPost, "/api/v2/elitea_core/project_icon/prompt_lib/7"},
-		{http.MethodDelete, "/api/v2/elitea_core/project_icon/prompt_lib/7/icon"},
+		{http.MethodPut, "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info"},
+		{http.MethodPost, "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007"},
+		{http.MethodDelete, "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon"},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			if code := serveAsRole(t, editorPermissions, route.method, route.path); code != http.StatusForbidden {
@@ -100,13 +100,13 @@ func TestEditorCannotChangeTeamProjectSettings(t *testing.T) {
 
 func TestEditorCanStillEditTheProjectContext(t *testing.T) {
 	code := serveAsRole(t, editorPermissions, http.MethodPut,
-		"/api/v2/elitea_core/project_context/prompt_lib/7/project-context")
+		"/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000007/project-context")
 	if code == http.StatusForbidden || code == http.StatusNotFound || code == http.StatusMethodNotAllowed {
 		t.Fatalf("editor PUT project_context = %d; the context stays the editor's", code)
 	}
 	// The read stays open to a viewer.
 	if code := serveAsRole(t, viewerPermissions, http.MethodGet,
-		"/api/v2/elitea_core/project_info/prompt_lib/7/project-info"); code == http.StatusForbidden {
+		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info"); code == http.StatusForbidden {
 		t.Fatalf("viewer GET project_info = 403, want the read admitted")
 	}
 }

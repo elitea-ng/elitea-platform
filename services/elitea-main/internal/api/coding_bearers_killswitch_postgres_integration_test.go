@@ -6,7 +6,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -22,7 +21,7 @@ func TestEveryKillSwitchEndsTheNextCall(t *testing.T) {
 		credential string
 	}
 	resources := []resource{
-		{"project MCP", probe{group: "project MCP of A", method: http.MethodPost, path: "/app/7/mcp", body: adminMCPInitialize}, "mcp project A"},
+		{"project MCP", probe{group: "project MCP of A", method: http.MethodPost, path: "/app/00000000-0000-0000-0000-000000000007/mcp", body: adminMCPInitialize}, "mcp project A"},
 		{"model endpoint", probe{group: "llm models", method: http.MethodGet, path: "/llm/v1/models", headers: projectHeader()}, "mcp model"},
 	}
 	switches := []struct {
@@ -40,10 +39,10 @@ func TestEveryKillSwitchEndsTheNextCall(t *testing.T) {
 			f.exec(`UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, f.person)
 		}, true},
 		{"the person leaves the project", func(f *codingRig, _ string) {
-			f.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`, codingProjectA, f.person)
+			f.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`, codingProject(codingProjectA), f.person)
 		}, false},
 		{"the project is suspended", func(f *codingRig, _ string) {
-			f.exec(`UPDATE centry.project SET suspended = true WHERE id = $1`, codingProjectA)
+			f.exec(`UPDATE centry.project SET suspended = true WHERE id = $1`, codingProject(codingProjectA))
 		}, false},
 	}
 	for _, r := range resources {
@@ -95,22 +94,22 @@ func TestEveryKillSwitchEndsTheNextCall(t *testing.T) {
 func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	f := newCodingRig(t, true)
 	token := f.coding(adminMCPOrigin+"/llm", "llm.invoke")
-	person := strconv.FormatInt(f.person, 10)
+	person := f.person.String()
 
 	request := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: projectHeader(), body: `{"model":"m"}`}
 	if response := f.send(bearer(token), request); response.Code != http.StatusOK {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
 	calls, project, user := f.gateway.take()
-	if calls != 1 || project != strconv.Itoa(codingProjectA) || user != person {
-		t.Fatalf("gateway saw %d calls, project %q user %q; want 1, %d, %s", calls, project, user, codingProjectA, person)
+	if calls != 1 || project != codingProject(codingProjectA).String() || user != person {
+		t.Fatalf("gateway saw %d calls, project %q user %q; want 1, %s, %s", calls, project, user, codingProject(codingProjectA), person)
 	}
 
 	// A project the person does not belong to is never the project of the call.
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (9, 'project_9', 1, '{}', true)`)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000009', 'project_9', '00000000-0000-0000-0000-000000000001', '{}', true)`)
 	other := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: map[string]string{"X-Project-Id": "9"}, body: `{"model":"m"}`}
 	f.send(bearer(token), other)
-	if _, project, _ := f.gateway.take(); project != strconv.Itoa(codingProjectA) {
+	if _, project, _ := f.gateway.take(); project != codingProject(codingProjectA).String() {
 		t.Fatalf("the gateway was told project %q, want the project of the sign-in", project)
 	}
 
@@ -118,7 +117,7 @@ func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	// the same person.
 	pat, _ := f.pat("identity", "none")
 	f.send(bearer(pat), request)
-	if calls, project, user := f.gateway.take(); calls != 1 || project != strconv.Itoa(codingProjectA) || user != person {
+	if calls, project, user := f.gateway.take(); calls != 1 || project != codingProject(codingProjectA).String() || user != person {
 		t.Fatalf("personal access token: %d calls, project %q user %q", calls, project, user)
 	}
 }

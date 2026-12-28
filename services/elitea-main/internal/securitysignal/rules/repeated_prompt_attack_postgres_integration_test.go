@@ -9,16 +9,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const (
-	attacker int64 = 736251401
-	reader1  int64 = 736251411
-	reader2  int64 = 736251412
-	reader3  int64 = 736251413
-)
+var reader2 = objectids.UserIDFromTestNumber(736251412)
+
+var reader3 = objectids.UserIDFromTestNumber(736251413)
+
+var reader1 = objectids.UserIDFromTestNumber(736251411)
+
+var attacker = objectids.UserIDFromTestNumber(736251401)
 
 func defaultReplica(t *testing.T, c *clock) replica {
 	t.Helper()

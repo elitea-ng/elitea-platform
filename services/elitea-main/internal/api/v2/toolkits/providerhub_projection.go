@@ -38,11 +38,12 @@ package toolkits
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -103,7 +104,7 @@ func newProviderHubProjection(pool *pgxpool.Pool) *providerHubProjection {
 		posture = facade.AdmissionEnforce
 	}
 	return &providerHubProjection{
-		manifests: poolManifestSource{pool: pool, projectID: objectids.ProjectIDFromInt64(int64(publicproject.ID()))},
+		manifests: poolManifestSource{pool: pool, projectID: publicproject.ID()},
 		posture:   posture,
 	}
 }

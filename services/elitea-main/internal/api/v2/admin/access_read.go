@@ -11,7 +11,7 @@ package admin
 // a list of administrators by name is a target list for phishing, so the
 // names are shown only here, to a holder of that permission.
 //
-//   - GET /admin/access/roles lists the holders of administration roles and
+//   - GET /console/access/roles lists the holders of administration roles and
 //     nobody else: no pagination over every user, no search over
 //     non-administrators. It is NOT the user directory.
 
@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -44,13 +45,13 @@ type accessRoleHolderRole struct {
 
 // accessManagedBinding is one SCIM group binding that gives a role.
 type accessManagedBinding struct {
-	ID          int64  `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID          objectids.ScimGroupID `json:"id"`
+	DisplayName string                `json:"display_name"`
 }
 
 // accessRoleHolder is one person who holds at least one administration role.
 type accessRoleHolder struct {
-	UserID    int                    `json:"user_id"`
+	UserID    objectids.UserID       `json:"user_id"`
 	Name      string                 `json:"name"`
 	Email     string                 `json:"email"`
 	Suspended bool                   `json:"suspended"`
@@ -60,7 +61,7 @@ type accessRoleHolder struct {
 // accessPageMaxLimit bounds one page of the paged Access reads.
 const accessPageMaxLimit = 200
 
-// AccessRoles serves `GET /admin/access/roles`.
+// AccessRoles serves `GET /console/access/roles`.
 func (h *Handler) AccessRoles(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
@@ -99,7 +100,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = $1
 JOIN public.auth_core__user account ON account.id = assignment.user_id
 `+seedJoin+`
-ORDER BY lower(COALESCE(account.name, account.email, '')), account.id, role.name`,
+ORDER BY lower(COALESCE(account.name, account.email, '')), account.seq, role.name`,
 		auth.PermissionModeAdministration)
 	if err != nil {
 		return nil, fmt.Errorf("list role holders: %w", err)

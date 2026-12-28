@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authzcompose"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -37,28 +37,28 @@ type securitycontextView struct {
 	// toolkit id.
 	applicationID        objectids.ApplicationID
 	applicationVersionID objectids.ApplicationVersionID
-	frozen               map[int64]securitycontext.CredentialReference
+	frozen               map[objectids.ToolkitID]securitycontext.CredentialReference
 }
 
 func viewOf(m *runtimev1.ExecutionSecurityContextV1) *securitycontextView {
 	v := &securitycontextView{
-		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: objectids.ProjectIDFromInt64(m.GetTenantProjectId()),
+		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: projectOf(m.GetTenantProjectId()),
 		subjectPrincipal: m.GetSubjectPrincipalRef(), agentBindingID: m.GetAgentBindingId(),
 		agentBindingEpoch: m.GetAgentBindingEpoch(), mandateID: m.GetMandateId(), mandateEpoch: m.GetMandateEpoch(),
 		delegationID: m.GetDelegationId(), delegationEpoch: m.GetDelegationEpoch(),
 		authSource: m.GetCaller().GetAuthenticationSource(), callingApplication: m.GetCaller().GetCallingApplicationId(),
-		applicationID: objectids.ApplicationIDFromInt64(m.GetApplicationId()), applicationVersionID: objectids.ApplicationVersionIDFromInt64(m.GetApplicationVersionId()),
-		frozen: map[int64]securitycontext.CredentialReference{},
+		applicationID: guidOf[objectids.ApplicationID](m.GetApplicationId()), applicationVersionID: guidOf[objectids.ApplicationVersionID](m.GetApplicationVersionId()),
+		frozen: map[objectids.ToolkitID]securitycontext.CredentialReference{},
 	}
 	// One pass; the first entry of a toolkit wins, as CredentialReferenceFor.
-	seen := make(map[int64]bool, len(m.GetCredentialReferences()))
+	seen := make(map[string]bool, len(m.GetCredentialReferences()))
 	for _, ref := range m.GetCredentialReferences() {
 		if seen[ref.GetToolkitId()] {
 			continue
 		}
 		seen[ref.GetToolkitId()] = true
 		if frozen, ok := securitycontext.CredentialReferenceOf(ref); ok {
-			v.frozen[frozen.ToolkitID.Int64()] = frozen
+			v.frozen[frozen.ToolkitID] = frozen
 		}
 	}
 	copy(v.policyDigest[:], m.GetPolicyDigest().GetValue())
@@ -86,7 +86,7 @@ type requestFacts struct {
 	// runSubjectUser is the stored context's own subject user, before the
 	// autonomous-mandate rule replaces the decision subject with the
 	// approver. 0 when the run has none.
-	runSubjectUser int64
+	runSubjectUser objectids.UserID
 }
 
 // buildRequest builds the operation request from the stored context and the
@@ -138,7 +138,7 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 	// digest of the executed version exists to compare it with (#1118, note
 	// (d)).
 	agent.ApplicationID, agent.ApplicationVersionID = sc.applicationID, sc.applicationVersionID
-	toolkitDigest := sc.frozen[inv.ToolkitID.Int64()].ToolkitDigest
+	toolkitDigest := sc.frozen[inv.ToolkitID].ToolkitDigest
 	if sc.agentBindingID != "" {
 		binding, err := b.cfg.Bindings.GetUsable(ctx, sc.agentBindingID)
 		switch {
@@ -204,8 +204,8 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 		ExternalSubjectID: externalSubject,
 		Attributed:        authority.Kind == authzcompose.AuthorityMandate && source == auth.AuthenticationSourceUnknown,
 	}
-	if subjectUser > 0 {
-		subject.PrincipalRef = "user:" + strconv.FormatInt(subjectUser, 10)
+	if subjectUser.Valid() {
+		subject.PrincipalRef = userref.Ref(subjectUser)
 	}
 	facts.request = authzcompose.OperationRequest{
 		Subject:   subject,
@@ -227,14 +227,15 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 	return facts, nil
 }
 
-// parseUserID reads a positive user id, "7" or "user:7"; anything else is 0.
-func parseUserID(ref string) int64 {
+// parseUserID reads the GUID of a user, alone or as "user:<GUID>"; anything else
+// is the zero id.
+func parseUserID(ref string) objectids.UserID {
 	if len(ref) > 5 && ref[:5] == "user:" {
 		ref = ref[5:]
 	}
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != ref {
-		return 0
+	id, err := objectids.ParseUserID(ref)
+	if err != nil || !id.Valid() || id.String() != ref {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -253,3 +254,12 @@ func authSource(name string) auth.AuthenticationSource {
 	}
 	return auth.AuthenticationSourceUnknown
 }
+
+// guidOf reads an id of the frozen security context: canonical GUID text, or
+// the zero id for anything else.
+func guidOf[T ~[16]byte](text string) T {
+	id, _ := objectids.Param[T](text)
+	return id
+}
+
+func projectOf(text string) objectids.ProjectID { return guidOf[objectids.ProjectID](text) }

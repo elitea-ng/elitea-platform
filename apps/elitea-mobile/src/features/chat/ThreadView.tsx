@@ -261,7 +261,7 @@ export function ThreadView({
       : needsDefaultModel && fallback
         ? { name: fallback.name, projectId: fallback.projectId }
         : null;
-  const conversationUuid = typeof detail?.uuid === 'string' && detail.uuid !== '' ? detail.uuid : null;
+  const conversationUuid = detail?.id ? detail.id : null;
   const canAddress = target.ok && (target.kind === 'agent' || model !== null);
   const turn = useTurn({
     projectId,
@@ -291,7 +291,7 @@ export function ThreadView({
       : newest?.role === 'assistant'
         ? pauseFromGroup(
             (detail?.message_groups ?? []).find(
-              (g) => (g as Record<string, unknown>)?.uuid === newest.uuid && newest.uuid !== null,
+              (g) => (g as Record<string, unknown>)?.id === newest.id && newest.id !== null,
             ) as Record<string, unknown> | undefined,
           )
         : null;
@@ -318,7 +318,7 @@ export function ThreadView({
   // Tool history of the persisted answers (1.1), fetched for the loaded groups.
   const conversationRef = parseObjectId(detail?.id);
   // A fresh array each render is fine: the query is keyed by the ids, not the array.
-  const answerGroups = messages.filter((m) => m.role === 'assistant' && m.groupId !== null).map((m) => m.groupId as number);
+  const answerGroups = messages.flatMap((m) => (m.role === 'assistant' && m.id !== null ? [m.id] : []));
   const traces = useMessageTraces(
     projectId,
     conversationRef,
@@ -371,9 +371,9 @@ export function ThreadView({
   }, [live?.settled, dismiss]);
 
   // Regenerate: the newest message, a persisted answer, with its question.
-  const newestAnswer = newest?.role === 'assistant' && newest.uuid !== null && !newest.isStreaming ? newest : null;
+  const newestAnswer = newest?.role === 'assistant' && newest.id !== null && !newest.isStreaming ? newest : null;
   const regenerateQuestion = newestAnswer
-    ? (messages.find((m) => m.role === 'user' && newestAnswer.replyToGroupId !== null && m.groupId === newestAnswer.replyToGroupId) ??
+    ? (messages.find((m) => m.role === 'user' && newestAnswer.replyToGroupId !== null && m.id === newestAnswer.replyToGroupId) ??
       [...messages].reverse().find((m) => m.role === 'user' && (m.createdAt ?? 0) <= (newestAnswer.createdAt ?? Infinity)) ??
       null)
     : null;
@@ -385,7 +385,7 @@ export function ThreadView({
     localWork.blockedReason === null &&
     newestAnswer !== null &&
     message.key === newestAnswer.key &&
-    regenerateQuestion?.uuid != null &&
+    regenerateQuestion?.id != null &&
     contractAtLeast1_1 &&
     online &&
     !isOfflineCopy(detail) &&
@@ -394,13 +394,13 @@ export function ThreadView({
     target.ok &&
     conversationUuid !== null;
   const regenerate = async (message: ChatMessage) => {
-    if (!canRegenerate(message) || !regenerateQuestion?.uuid || !message.uuid) return;
+    if (!canRegenerate(message) || !regenerateQuestion?.id || !message.id) return;
     setThreadNote(null);
     const problem = await turn.regenerate({
-      answerUuid: message.uuid,
-      questionUuid: regenerateQuestion.uuid,
+      answerUuid: message.id,
+      questionUuid: regenerateQuestion.id,
       questionText: regenerateQuestion.text,
-      participantId: message.authorParticipantId ?? 0,
+      participantId: message.authorParticipantId,
       // Proven once the transcript is read again: the rewritten answer must
       // carry the regeneration's id as its generation.
       // Unknown (the transcript could not be read again): say nothing.
@@ -424,7 +424,7 @@ export function ThreadView({
   const canFork = (message: ChatMessage | null): boolean => {
     if (message === null || !forkAvailable || projectId === null || conversationRef === null) return false;
     // A Local work thread's fork is the desktop's (it copies its local turn history itself).
-    if (localWork.thread !== null || message.uuid === null || message.isStreaming || forking) return false;
+    if (localWork.thread !== null || message.id === null || message.isStreaming || forking) return false;
     return forkable.has(message.key);
   };
   const openConversation = (id: ObjectId) => {
@@ -432,12 +432,12 @@ export function ThreadView({
     else router.push({ pathname: '/c/[id]', params: { id: String(id) } });
   };
   const forkFrom = async (message: ChatMessage) => {
-    if (!canFork(message) || projectId === null || conversationRef === null || message.uuid === null) return;
+    if (!canFork(message) || projectId === null || conversationRef === null || message.id === null) return;
     setForking(true);
     setThreadNote(null);
     try {
       const scope = { workspaceId, projectId };
-      const result = await runFork(queryClient, projectId, conversationRef, { messageId: message.uuid });
+      const result = await runFork(queryClient, projectId, conversationRef, { messageId: message.id });
       if (!result.ok) {
         setThreadNote(result.message);
         return;
@@ -451,7 +451,7 @@ export function ThreadView({
     }
   };
   const forkedFrom = forkAvailable ? forkedFromOf(detail) : null;
-  const actionPlan = planActions(actionsFor?.message ?? { role: 'user', text: '', uuid: null, isStreaming: false }, {
+  const actionPlan = planActions(actionsFor?.message ?? { role: 'user', text: '', id: null, isStreaming: false }, {
     shareOut: policy.allow_share_out,
     contract13,
     online: online && !isOfflineCopy(detail),
@@ -544,7 +544,7 @@ export function ThreadView({
     if (plan.kind === 'pick') queueMicrotask(() => void pickInto(plan.source));
     else Alert.alert(plan.title, plan.message);
   });
-  const sendWithFiles = async (text: string, mentions: SendExtras['mentions'], addressedByText: number[] = []): Promise<string | null> => {
+  const sendWithFiles = async (text: string, mentions: SendExtras['mentions'], addressedByText: ObjectId[] = []): Promise<string | null> => {
     if (scanBusy) return 'The scan is still being prepared. Send once it is in the tray.';
     // The agent picked on purpose (chip or #) is an address when the message mentions people, so it keeps its turn.
     const addressedTo = addressWithChosen(addressedByText, mentions, chosen, target.ok && target.kind === 'agent' ? target.choices.map((a) => a.participantId) : []);
@@ -559,7 +559,7 @@ export function ThreadView({
     }
     // Main lets the chip's agent answer first only when it is addressed; otherwise the first
     // addressee answers, so the turn starts as that agent (its live reply carries its name).
-    const redirected = addressedTo.length > 0 && !(target.ok && addressedTo.includes(target.participantId) && !needsChoice);
+    const redirected = addressedTo.length > 0 && !(target.ok && target.participantId !== null && addressedTo.includes(target.participantId) && !needsChoice);
     const addressing: Pick<SendExtras, 'addressedTo' | 'participantId'> =
       addressedTo.length > 0 ? { addressedTo, ...(redirected ? { participantId: addressedTo[0] } : {}) } : {};
     // The first addressee becomes the chosen target, so the next message (a steer while it answers) has one.
@@ -805,7 +805,7 @@ export function ThreadView({
   // The live reply is the participant its frames name (another agent of the conversation can answer),
   // else the conversation's own target.
   const liveParticipant = activeAnimatedParticipant(avatarStates, avatarNow) ?? primaryParticipant;
-  const avatarFor = (participantId: number | null, name: string | null, newest = false) => {
+  const avatarFor = (participantId: ObjectId | null, name: string | null, newest = false) => {
     const primary = participantId === null || participantId === primaryParticipant;
     const label = name ?? (target.ok ? target.name : null) ?? 'Assistant';
     const motion = avatarMotion({ participantId: participantId ?? undefined, newest }, avatarStates, avatarNow, { reducedMotion: design.reduceMotion, dataSaver });
@@ -854,7 +854,7 @@ export function ThreadView({
   if (guardrail !== null) rows.push({ kind: 'guardrail', key: `guardrail-${guardrail.runId}`, found: guardrail });
   if (live && !live.settled) {
     // Steering messages go under the live answer (the list is inverted: pushed first is drawn lowest).
-    const transcriptIds = new Set(messages.map((m) => m.uuid).filter((id): id is string => id !== null));
+    const transcriptIds = new Set(messages.map((m) => m.id).filter((id): id is string => id !== null));
     const own = new Set(live.ownSteering ?? []);
     for (const item of steeringRows(live.turn.steering, transcriptIds).reverse()) {
       rows.push({ kind: 'steer', key: `steer-${item.id}`, item, own: own.has(item.id) });
@@ -868,7 +868,7 @@ export function ThreadView({
   // A regenerated answer is rewritten in place: its old text hides while the new one streams.
   const replacing = answerHiddenByRegeneration(live);
   // Consecutive agent-to-agent messages fold into one "Side conversation (n)" row (7e).
-  const shownMessages = messages.filter((message) => !(replacing !== null && message.uuid === replacing));
+  const shownMessages = messages.filter((message) => !(replacing !== null && message.id === replacing));
   const folded = foldSideTalk(
     shownMessages.map((message) => ({ messageClass: message.messageClass ?? MESSAGE_CLASS.Human, message })),
     (row) => row.message.key,
@@ -903,10 +903,10 @@ export function ThreadView({
   const liveAuthor =
     liveParticipant === primaryParticipant
       ? targetName
-      : (participantName((detail?.participants ?? []).find((p) => Number(p.id) === liveParticipant)) ?? targetName);
+      : (participantName((detail?.participants ?? []).find((p) => p.id === liveParticipant)) ?? targetName);
   // ADR-0061 decision 4c: "Running jira_get_issue", "Waiting for you" next to the live reply's avatar.
   const liveActivity = liveActivityLabel(avatarStates, liveParticipant, avatarNow, (id) =>
-    participantName((detail?.participants ?? []).find((p) => Number(p.id) === id)) ?? undefined,
+    participantName((detail?.participants ?? []).find((p) => p.id === id)) ?? undefined,
   );
   const pauseCard =
     pause && !(live && (live.turn.phase === 'sending' || live.turn.phase === 'streaming')) ? (
@@ -961,7 +961,7 @@ export function ThreadView({
             delegationAvailable
               ? (agentId, name) => {
                   setPeopleOpen(false);
-                  router.push({ pathname: '/agent-delegations/[id]', params: { id: String(agentId), name } });
+                  router.push({ pathname: '/agent-delegations/[id]', params: { id: agentId, name } });
                 }
               : undefined
           }
@@ -969,7 +969,7 @@ export function ThreadView({
             agentMemoryAvailable
               ? (agentId, name) => {
                   setPeopleOpen(false);
-                  router.push({ pathname: '/agent-memory/[id]', params: { id: String(agentId), name } });
+                  router.push({ pathname: '/agent-memory/[id]', params: { id: agentId, name } });
                 }
               : undefined
           }
@@ -1011,7 +1011,7 @@ export function ThreadView({
                       return (
                         <SideTalkRow
                           messages={item.messages}
-                          nameOf={(id) => participantName((detail?.participants ?? []).find((p) => Number(p.id) === id))}
+                          nameOf={(id) => participantName((detail?.participants ?? []).find((p) => p.id === id))}
                         />
                       );
                     case 'persisted': {
@@ -1032,9 +1032,9 @@ export function ThreadView({
                           opening={opener.opening}
                           onOpenFile={canOpenFiles ? (a) => void opener.open(a) : null}
                           tools={
-                            message.groupId !== null
+                            message.id !== null
                               ? [
-                                  ...markPausedSteps(traces.data?.get(message.groupId) ?? [], message.key === newest?.key ? persistedPause : null),
+                                  ...markPausedSteps(traces.data?.get(message.id) ?? [], message.key === newest?.key ? persistedPause : null),
                                   ...subAgentSteps(message.subAgents ?? [], !message.isStreaming),
                                 ]
                               : subAgentSteps(message.subAgents ?? [], !message.isStreaming)
@@ -1130,7 +1130,7 @@ export function ThreadView({
                 onErase={localWork.erase}
                 credentialTitle={localWork.credentialTitle}
                 onChooseCredential={() => {
-                  if (localWork.uuid !== null) router.push({ pathname: '/pr-credential', params: { uuid: localWork.uuid } });
+                  if (localWork.conversationId !== null) router.push({ pathname: '/pr-credential', params: { id: localWork.conversationId } });
                 }}
               />
             ) : null}
@@ -1236,7 +1236,7 @@ export function ThreadView({
 }
 
 const NO_AVATARS: AvatarStates = {};
-const NO_PACKS: ReadonlyMap<number, AvatarPack> = new Map();
+const NO_PACKS: ReadonlyMap<ObjectId, AvatarPack> = new Map();
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },

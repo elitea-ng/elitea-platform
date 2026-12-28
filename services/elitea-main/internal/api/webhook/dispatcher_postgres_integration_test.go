@@ -20,7 +20,6 @@ package webhook_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,17 +27,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const webhookDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const webhookBootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 
 var webhookTemplate string
 
@@ -48,12 +47,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(webhookBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -61,10 +54,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -165,7 +155,7 @@ func TestConversationCreatedEventIsDeliveredSignedLoggedAndRedeliverable(t *test
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(resolver))
 
-	const projectID = "9101"
+	const projectID = "00000000-0000-0000-0000-000000009101"
 	created, err := webhooksRepo.Create(ctx, projectID, webhook.Webhook{
 		URL:    server.URL,
 		Events: []string{"conversation.created"},
@@ -243,15 +233,15 @@ func TestListDeliveriesIsScopedToTheOwningProjectAndWebhook(t *testing.T) {
 	deliveriesRepo := repos.NewWebhookDeliveriesRepo(pool)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithSecretResolver(secrets))
 
-	ownerWebhook, err := webhooksRepo.Create(ctx, "9106", webhook.Webhook{
+	ownerWebhook, err := webhooksRepo.Create(ctx, "00000000-0000-0000-0000-000000009106", webhook.Webhook{
 		URL: server.URL, Events: []string{"conversation.created"}, Secret: "owner-secret", Active: true,
 	})
 	if err != nil {
 		t.Fatalf("create owner webhook: %v", err)
 	}
 
-	dispatcher.HandleDomainEvent(ctx, "9106", "conversation.created", map[string]any{})
-	items := waitForDeliveries(t, deliveriesRepo, "9106", ownerWebhook.ID, 1)
+	dispatcher.HandleDomainEvent(ctx, "00000000-0000-0000-0000-000000009106", "conversation.created", map[string]any{})
+	items := waitForDeliveries(t, deliveriesRepo, "00000000-0000-0000-0000-000000009106", ownerWebhook.ID, 1)
 	deliveryID := items[0].ID
 
 	if _, err := deliveriesRepo.Get(ctx, "proj-intruder", ownerWebhook.ID, deliveryID); err == nil {

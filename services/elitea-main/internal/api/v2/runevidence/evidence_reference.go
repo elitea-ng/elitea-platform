@@ -6,7 +6,7 @@ package runevidence
 //	POST /api/v2/elitea_core/evidence_references/prompt_lib/{projectID}/resolve
 //	    runs.evidence.read in the project (the router's gate); the signal
 //	    must be of this project
-//	POST /api/v2/admin/evidence_references/administration/resolve
+//	POST /api/v2/console/evidence_references/console/resolve
 //	    runs.evidence.read in the administration mode (the router's gate),
 //	    and the caller may view the signal: security.signals.view, or
 //	    security.signals.project.view in the signal's project
@@ -40,7 +40,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -60,7 +59,7 @@ import (
 // The route patterns of the resolve routes, relative to their groups.
 const (
 	ProjectReferencePath = "/evidence_references/prompt_lib/{projectID}/resolve"
-	CentralReferencePath = "/evidence_references/administration/resolve"
+	CentralReferencePath = "/evidence_references/console/resolve"
 )
 
 // The reason codes a reader states (v2.yaml AccessReasonCode, but for
@@ -119,10 +118,10 @@ func SignalView(central, project auth.PermissionResolver) SignalViewCheck {
 		if ok, err := holdsCentral(r, ""); err != nil || ok {
 			return ok, err
 		}
-		if projectID <= 0 {
+		if !projectID.Valid() {
 			return false, nil
 		}
-		return holdsProject(r, strconv.FormatInt(projectID.Int64(), 10))
+		return holdsProject(r, projectID.String())
 	}
 }
 
@@ -185,9 +184,10 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "the path's projectID is not a valid id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Text that is not a GUID answers like a project the signal is not in.
+		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}
 	body, ok := readReferenceRequest(w, r)
@@ -202,7 +202,7 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if signal.ProjectID != objectids.ProjectIDFromInt64(projectID) {
+	if signal.ProjectID != projectID {
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}
@@ -324,7 +324,7 @@ func (h *ReferenceHandler) serve(w http.ResponseWriter, r *http.Request, ref sec
 	route := chi.RouteContext(r.Context()).RoutePattern()
 	if err := h.store.RecordReferenceRead(r.Context(), repos.ReferenceRead{
 		UserID: userID, ProjectID: signal.ProjectID, RunID: ref.RunID, StepID: record.StepID, Side: side,
-		Route: route, SignalID: signal.ID, ReasonCode: reason, Central: central,
+		Route: route, SignalEventID: signal.EventID, ReasonCode: reason, Central: central,
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "evidence reference: read not audited, refusing it", "error", err)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the read could not be recorded in the audit trail")

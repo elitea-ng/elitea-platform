@@ -12,11 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"strconv"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,7 +42,7 @@ RETURNING c.root_execution_id, c.project_id, c.owner_user_id, c.conversation_uui
 type chainEnd struct {
 	Root, ConversationUUID, Origin, TriggerOrigin, LastExecutionID, State, Limit string
 	ProjectID                                                                    objectids.ProjectID
-	OwnerUserID                                                                  int64
+	OwnerUserID                                                                  objectids.UserID
 	Continuations                                                                int
 	Duration                                                                     time.Duration
 }
@@ -112,23 +109,23 @@ func writeChainEndNotification(ctx context.Context, tx pgx.Tx, end chainEnd) err
 // conversation, so it cannot name another tenant's row. "" when the
 // conversation is gone.
 func desktopThreadID(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (string, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return "", nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", nil
 	}
-	var id int64
+	var id objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema), conversationUUID).Scan(&id)
+SELECT id FROM %s.chat_conversations WHERE id = $1::uuid`, schema), conversationUUID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("run finished: read the desktop thread: %w", err)
 	}
-	return strconv.FormatInt(id, 10), nil
+	return id.String(), nil
 }
 
 // waitAlreadyNotified reports a waiting run whose pause already told its
@@ -152,8 +149,8 @@ SELECT EXISTS (
 
 // insertRunFinished writes one run_finished row. The uuid comes from the
 // chain root, so a second write of the same chain is a no-op.
-func insertRunFinished(ctx context.Context, tx chainExecutor, owner int64, meta runfinished.Meta) error {
-	if owner <= 0 || owner > math.MaxInt32 || meta.ProjectID <= 0 || meta.ProjectID > math.MaxInt32 ||
+func insertRunFinished(ctx context.Context, tx chainExecutor, owner objectids.UserID, meta runfinished.Meta) error {
+	if !owner.Valid() || !meta.ProjectID.Valid() ||
 		meta.ChainRootExecutionID == "" {
 		return nil
 	}
@@ -162,11 +159,11 @@ func insertRunFinished(ctx context.Context, tx chainExecutor, owner int64, meta 
 		return fmt.Errorf("run finished: encode the meta: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`,
+ON CONFLICT (id) DO NOTHING`,
 		reviewNotificationUUID(runfinished.NotificationKey(meta.ChainRootExecutionID)),
-		int32(meta.ProjectID), int32(owner), string(raw), string(runfinished.EventType)); err != nil {
+		meta.ProjectID, owner, string(raw), string(runfinished.EventType)); err != nil {
 		return fmt.Errorf("run finished: write the notification: %w", err)
 	}
 	return nil
@@ -209,7 +206,7 @@ func (r *RunFinishedRepository) RecordSettledRun(
 			}
 		} else if policyOwner, err := unattendedRunOwner(ctx, tx, run.ProjectID, run.ConversationUUID); err != nil {
 			return err
-		} else if policyOwner > 0 {
+		} else if policyOwner.Valid() {
 			owner = policyOwner
 		}
 		state := runfinished.OutcomeCompleted
@@ -242,7 +239,7 @@ func (r *RunFinishedRepository) RecordSettledRun(
 // standaloneRun is a settled agent run that is not a chain link.
 type standaloneRun struct {
 	ProjectID                                          objectids.ProjectID
-	ActorUserID                                        int64
+	ActorUserID                                        objectids.UserID
 	TriggerOrigin, ConversationUUID, ResponseMessageID string
 }
 
@@ -250,7 +247,7 @@ func readStandaloneRun(ctx context.Context, tx pgx.Tx, executionID string) (stan
 	var (
 		run     standaloneRun
 		actor   string
-		project int32
+		project objectids.ProjectID
 	)
 	err := tx.QueryRow(ctx, `
 SELECT job.trigger_origin, job.actor_id, job.projection_project_id, binding.client_stream_id,
@@ -273,48 +270,48 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 	if err != nil {
 		return standaloneRun{}, false, fmt.Errorf("run finished: read the run: %w", err)
 	}
-	run.ProjectID = objectids.ProjectIDFromInt64(int64(project))
-	run.ActorUserID, _ = strconv.ParseInt(actor, 10, 64)
+	run.ProjectID = project
+	run.ActorUserID, _ = objectids.ParseUserID(actor)
 	return run, true, nil
 }
 
 // handOffOwner answers whether the conversation is a handed-off thread (the
 // cloud executor owns it after a hand-off, ADR-0034: its turns run in the
 // cloud while the person is away from the desktop) and its owner.
-func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, int64, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
-		return false, 0, nil
+func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, objectids.UserID, error) {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
+		return false, objectids.UserID{}, nil
 	}
-	var owner int64
+	var owner objectids.UserID
 	err := tx.QueryRow(ctx, `
 SELECT owner_user_id FROM elitea_runtime.workspace_handoffs
 WHERE project_id = $1 AND conversation_uuid = $2::uuid
   AND state IN ('CLOUD_IDLE', 'CLOUD_RUNNING', 'RECLAIMING') AND deleted_at IS NULL`,
 		projectID, conversationUUID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, 0, nil
+		return false, objectids.UserID{}, nil
 	}
 	if err != nil {
-		return false, 0, fmt.Errorf("run finished: read the hand-off: %w", err)
+		return false, objectids.UserID{}, fmt.Errorf("run finished: read the hand-off: %w", err)
 	}
 	return true, owner, nil
 }
 
 // unattendedRunOwner is the owner a schedule or trigger names for its
 // conversation (unattended_run_policies), or 0.
-func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (int64, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
-		return 0, nil
+func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (objectids.UserID, error) {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
+		return objectids.UserID{}, nil
 	}
-	var owner int64
+	var owner objectids.UserID
 	err := tx.QueryRow(ctx, `
 SELECT owner_user_id FROM elitea_runtime.unattended_run_policies
 WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversationUUID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("run finished: read the run's owner: %w", err)
+		return objectids.UserID{}, fmt.Errorf("run finished: read the run's owner: %w", err)
 	}
 	return owner, nil
 }
@@ -344,10 +341,10 @@ type responseFacts struct {
 func readResponseFacts(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, messageID, executionID string) (responseFacts, error) {
 	var facts responseFacts
 	var takenByWake bool
-	if _, err := uuid.Parse(messageID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageID); !ok {
 		return facts, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return facts, err
 	}
@@ -362,10 +359,10 @@ SELECT COALESCE(meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        EXISTS (
            SELECT 1 FROM elitea_runtime.execution_interrupt_wakes AS wake
            WHERE wake.wake_execution_id = response.task_id
-             AND wake.root_response_id = response.uuid
+             AND wake.root_response_id = response.id
              AND wake.parked_execution_id = $2)
 FROM %s.chat_message_group AS response
-WHERE uuid = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(
+WHERE id = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(
 		&facts.OutputLimitReached, &facts.OutputLimitSequence, &facts.StepLimitReached, &facts.Paused, &facts.IsError, &facts.Cancelled,
 		&takenByWake)
 	if errors.Is(err, pgx.ErrNoRows) {

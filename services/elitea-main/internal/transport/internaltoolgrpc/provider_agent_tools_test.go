@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
@@ -47,7 +48,7 @@ func asCaller(token string) context.Context {
 func TestANarrowedTypeListsAndRunsOnlyItsAgentTools(t *testing.T) {
 	t.Parallel()
 	server := directProviders(t, newFakeProvider(), true)
-	listing, err := server.ListProviderTools(asCaller(token7), &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+	listing, err := server.ListProviderTools(asCaller(token7), &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,14 +60,14 @@ func TestANarrowedTypeListsAndRunsOnlyItsAgentTools(t *testing.T) {
 		t.Fatalf("listed %v, want ask and deep_research only", names)
 	}
 	_, err = server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 43, Tool: "search_code", Arguments: json.RawMessage(`{"query":"x"}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(43), Tool: "search_code", Arguments: json.RawMessage(`{"query":"x"}`),
 	})
 	if status.Code(err) != codes.PermissionDenied || !strings.Contains(status.Convert(err).Message(), "agents may run") {
 		t.Fatalf("a withheld tool must be refused by name, got %v", err)
 	}
 	// Without the narrowing every catalogue tool is listed.
 	wide := directProviders(t, newFakeProvider(), false)
-	listing, err = wide.ListProviderTools(asCaller(token7), &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+	listing, err = wide.ListProviderTools(asCaller(token7), &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +84,13 @@ func TestCallProviderToolRunsAsTheGivenCallerAndOnlyReads(t *testing.T) {
 	fake := newFakeProvider()
 	server := directProviders(t, fake, false)
 	result, err := server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 41, Tool: "ask", Arguments: json.RawMessage(`{"question":"how?"}`), RequestID: "call-1",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(41), Tool: "ask", Arguments: json.RawMessage(`{"question":"how?"}`), RequestID: "call-1",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !result.GetOk() || !strings.Contains(result.GetResult(), "<wiki_page: overview#setup>") ||
-		result.GetToolkitId() != "41" || result.GetToolkitType() != "wikis_query" {
+		result.GetToolkitId() != "00000000-0000-0000-0000-000000000041" || result.GetToolkitType() != "wikis_query" {
 		t.Fatalf("result %+v", result)
 	}
 	fake.mu.Lock()
@@ -102,14 +103,14 @@ func TestCallProviderToolRunsAsTheGivenCallerAndOnlyReads(t *testing.T) {
 	}
 
 	_, err = server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 41, Tool: "search_code", Arguments: json.RawMessage(`{}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(41), Tool: "search_code", Arguments: json.RawMessage(`{}`),
 	})
 	if !errors.Is(err, internaltoolgrpc.ErrProviderToolNotReadOnly) {
 		t.Fatalf("a tool not marked read-only must be refused, got %v", err)
 	}
 	signals := &refusalSink{}
 	if _, err := server.CallProviderTool(accesssignal.WithSink(context.Background(), signals), "", internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 41, Tool: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(41), Tool: "ask",
 	}); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("no bearer: %v", err)
 	}
@@ -117,7 +118,7 @@ func TestCallProviderToolRunsAsTheGivenCallerAndOnlyReads(t *testing.T) {
 		t.Fatalf("the refusal raised %+v, want one authentication signal", signals.got)
 	}
 	if _, err := server.CallProviderTool(context.Background(), "someone-else", internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 41, Tool: "ask",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(41), Tool: "ask",
 	}); err == nil {
 		t.Fatal("another caller's call must be refused by the routes")
 	}

@@ -13,7 +13,7 @@ import { useCreateFolder } from './useCreateFolder.hooks';
 import type { FolderListItem } from './conversationListState.types';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '7';
+const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
 
 function mkFolder(overrides: Partial<FolderListItem> & { readonly id: string }): FolderListItem {
   return { name: overrides.id, conversations: [], ...overrides };
@@ -62,7 +62,7 @@ afterEach(() => {
 
 describe('useCreateFolder', () => {
   it('happy path: optimistically sets the draft, then replaces it with the server folder and prepends it to folders', async () => {
-    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
+    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
 
     const setActiveFolder = vi.fn();
     const setFolders = vi.fn();
@@ -72,7 +72,7 @@ describe('useCreateFolder', () => {
 
     const { wrapper } = createWrapper(['models.chat.folders.create']);
     const { result } = renderHook(
-      () => useCreateFolder({ projectId: '7', folders: [existing], setActiveFolder, setFolders, toastError: vi.fn() }),
+      () => useCreateFolder({ projectId: '00000007-0000-4000-8001-000000000000', folders: [existing], setActiveFolder, setFolders, toastError: vi.fn() }),
       { wrapper },
     );
 
@@ -85,7 +85,7 @@ describe('useCreateFolder', () => {
   });
 
   it('error path: toasts the built error message and resets activeFolder to undefined', async () => {
-    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setActiveFolder = vi.fn();
     const setFolders = vi.fn();
@@ -94,7 +94,7 @@ describe('useCreateFolder', () => {
     const draft = mkFolder({ id: 'draft-1', isNew: true });
 
     const { wrapper } = createWrapper(['models.chat.folders.create']);
-    const { result } = renderHook(() => useCreateFolder({ projectId: '7', folders: [], setActiveFolder, setFolders, toastError }), {
+    const { result } = renderHook(() => useCreateFolder({ projectId: '00000007-0000-4000-8001-000000000000', folders: [], setActiveFolder, setFolders, toastError }), {
       wrapper,
     });
 
@@ -108,7 +108,7 @@ describe('useCreateFolder', () => {
   it('distinctive rule: without folders.create permission, never calls the network, resets immediately, and toasts (found missing by adversarial verify)', async () => {
     let postHit = false;
     server.use(
-      http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => {
+      http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => {
         postHit = true;
         return HttpResponse.json({ id: 'should-not-happen' });
       }),
@@ -121,7 +121,7 @@ describe('useCreateFolder', () => {
     const draft = mkFolder({ id: 'draft-1', isNew: true });
 
     const { wrapper } = createWrapper([]);
-    const { result } = renderHook(() => useCreateFolder({ projectId: '7', folders: [], setActiveFolder, setFolders, toastError }), {
+    const { result } = renderHook(() => useCreateFolder({ projectId: '00000007-0000-4000-8001-000000000000', folders: [], setActiveFolder, setFolders, toastError }), {
       wrapper,
     });
 
@@ -163,7 +163,7 @@ describe('useCreateFolder', () => {
    * invoke that exact reference.
    */
   it('keeps folders that arrived during the POST, from a handler captured while the list was empty (stale-closure repro)', async () => {
-    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
+    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
 
     const setFolders = vi.fn();
     const draft = mkFolder({ id: 'draft-1', isNew: true });
@@ -172,7 +172,7 @@ describe('useCreateFolder', () => {
     const { wrapper } = createWrapper(['models.chat.folders.create']);
     const { result, rerender } = renderHook(
       ({ folders }: { folders: readonly FolderListItem[] }) =>
-        useCreateFolder({ projectId: '7', folders, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
+        useCreateFolder({ projectId: '00000007-0000-4000-8001-000000000000', folders, setActiveFolder: vi.fn(), setFolders, toastError: vi.fn() }),
       { wrapper, initialProps: { folders: [] as readonly FolderListItem[] } },
     );
 
@@ -197,12 +197,12 @@ describe('useCreateFolder', () => {
    * default 30s `staleTime`.
    */
   it('invalidates the cached folder list on a successful create', async () => {
-    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
+    server.use(http.post(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'f1', name: 'New folder' })));
 
     const { wrapper, client } = createWrapper(['models.chat.folders.create']);
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(
-      () => useCreateFolder({ projectId: '7', folders: [], setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
+      () => useCreateFolder({ projectId: '00000007-0000-4000-8001-000000000000', folders: [], setActiveFolder: vi.fn(), setFolders: vi.fn(), toastError: vi.fn() }),
       { wrapper },
     );
 

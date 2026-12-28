@@ -1,12 +1,12 @@
 // Package credentialgovernance serves the runtime mode of credential
 // governance (ADR-0039 Amendment 2, A2.5 to A2.8):
 //
-//	GET  /api/v2/admin/credential_governance
-//	GET  /api/v2/admin/credential_governance/preflight?target_mode=
-//	GET  /api/v2/admin/credential_governance/changes
-//	POST /api/v2/admin/credential_governance/changes
-//	POST /api/v2/admin/credential_governance/changes/{id}:confirm|:decline|:cancel
-//	GET  /api/v2/admin/credential_governance/would_deny
+//	GET  /api/v2/console/credential_governance
+//	GET  /api/v2/console/credential_governance/preflight?target_mode=
+//	GET  /api/v2/console/credential_governance/changes
+//	POST /api/v2/console/credential_governance/changes
+//	POST /api/v2/console/credential_governance/changes/{id}:confirm|:decline|:cancel
+//	GET  /api/v2/console/credential_governance/would_deny
 //
 // router.go mounts these only when RouterConfig.CredentialGovernanceAdmin is
 // set, which the composition root does only with the governance flag on; with
@@ -429,7 +429,7 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 type WouldDeny struct {
 	TenantProjectID      objectids.ProjectID            `json:"project_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
-	ToolkitID            objectids.ToolkitID            `json:"toolkit_id,omitempty"`
+	ToolkitID            objectids.ToolkitID            `json:"toolkit_id,omitzero"`
 	Reasons              []string                       `json:"reasons"`
 	FirstSeen            time.Time                      `json:"first_seen"`
 	LastSeen             time.Time                      `json:"last_seen"`
@@ -463,7 +463,8 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
 		project, parseErr := objectids.ParseProjectID(raw)
 		if parseErr != nil || !project.Valid() {
-			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
+			// Not a project GUID answers like an unknown GUID: nothing (guide 14.4).
+			writeJSON(w, http.StatusOK, WouldDenyList{WouldDeny: []WouldDeny{}, ReasonCount: map[string]int64{}, Limit: limit, Offset: offset})
 			return
 		}
 		filter.TenantProjectID = project

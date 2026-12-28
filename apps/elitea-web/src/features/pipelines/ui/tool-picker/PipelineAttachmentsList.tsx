@@ -25,7 +25,7 @@ import type { ToolkitId } from '@elitea/client-core/ids';
 export interface PipelineAttachmentsListProps {
   readonly projectId: string | undefined;
   readonly versionStatus: string | undefined;
-  readonly attachmentToolkitId: ToolkitId | string | undefined;
+  readonly attachmentToolkitId: ToolkitId | undefined;
   readonly disabled: boolean;
 }
 

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const PublishedAgentVersion = zod
   .object({
-    version_id: zod.int(),
+    version_id: zod.uuid(),
     version_name: zod.string(),
     published_at: zod
       .string()

@@ -92,7 +92,7 @@ func TestGatewayClient_RefusalsAreResponses(t *testing.T) {
 	p := proxyTo(t, backend, "")
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(`{}`))
-	p.ServeHTTP(rec, req.WithContext(middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: 7})))
+	p.ServeHTTP(rec, req.WithContext(middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: pid(7)})))
 	if rec.Code != http.StatusPaymentRequired || rec.Body.String() != body {
 		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
 	}

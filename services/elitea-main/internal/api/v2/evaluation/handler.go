@@ -93,9 +93,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	// routes must check it on List with `agent_id`, Update (including the
 	// agent_adhoc -> project promotion) and Delete.
 	if raw := r.URL.Query().Get("agent_id"); raw != "" {
-		parsed, err := objectids.ParseApplicationID(raw)
-		if err != nil {
-			apierr.Write(w, apierr.BadRequest("agent_id must be an integer"))
+		parsed, ok := objectids.Param[objectids.ApplicationID](raw)
+		if !ok {
+			// Not a GUID answers like a GUID nobody has: no dimensions.
+			writeJSON(w, http.StatusOK, listResponse{Rows: []Dimension{}})
 			return
 		}
 		filter.ApplicationID = &parsed

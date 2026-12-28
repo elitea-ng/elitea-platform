@@ -41,7 +41,7 @@ func seedNamedUser(t *testing.T, pool *pgxpool.Pool, userID int, email string) {
 	ctx, cancel := testContext()
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)`, userID, email); err != nil {
+INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed user %d: %v", userID, err)
 	}
 }
@@ -74,7 +74,7 @@ ORDER BY 1`, roleName)
 // On a clean database the project admin resolves the settings permission and
 // the editor and the viewer do not. The editor keeps the context permission.
 func TestProjectSettingsEditIsTheProjectAdminsAlone(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 
 	for _, role := range []struct {
 		name   string
@@ -96,12 +96,12 @@ func TestProjectSettingsEditIsTheProjectAdminsAlone(t *testing.T) {
 		{"13602", "editor", false},
 		{"13603", "viewer", false},
 	} {
-		resolution := resolveDefaultModeFor(t, pool, role.userID, "1")
+		resolution := resolveDefaultModeFor(t, pool, role.userID, projectOne)
 		if got := slices.Contains(resolution.Permissions, projectSettingsEdit); got != role.granted {
 			t.Errorf("project %s resolves %s = %v, want %v", role.name, projectSettingsEdit, got, role.granted)
 		}
 	}
-	editor := resolveDefaultModeFor(t, pool, "13602", "1")
+	editor := resolveDefaultModeFor(t, pool, "13602", projectOne)
 	if !slices.Contains(editor.Permissions, "models.project_context.edit") {
 		t.Errorf("the editor lost models.project_context.edit; #6789 restricts the settings, not the context")
 	}

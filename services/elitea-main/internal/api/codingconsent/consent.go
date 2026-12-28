@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -50,7 +51,7 @@ func New(admin nativeauth.ResourceConsent, pool *pgxpool.Pool) Consent {
 
 // codingProject is a project of the person as the page names it.
 type codingProject struct {
-	id       int64
+	id       objectids.ProjectID
 	name     string
 	personal bool
 }
@@ -71,14 +72,14 @@ func (p codingProject) label() string {
 // only when it has the personal name AND the person owns it: a project that
 // somebody else made with that name is shown under its own name. Capped, so a person who belongs
 // to very many projects still gets a page.
-func projectsOf(ctx context.Context, db nativeauth.Querier, userID int64) ([]codingProject, error) {
+func projectsOf(ctx context.Context, db nativeauth.Querier, userID objectids.UserID) ([]codingProject, error) {
 	rows, err := db.Query(ctx, `
 		SELECT DISTINCT project.id, project.name, (project.name = $2 AND project.owner_id = $1)
 		FROM public.auth_core__project_user_role AS assignment
 		JOIN centry.project AS project ON project.id = assignment.project_id
 		WHERE assignment.user_id = $1 AND project.suspended IS FALSE AND project.create_success IS TRUE
 		ORDER BY 3 DESC, 2, 1
-		LIMIT 200`, userID, personalproject.NamePrefix+strconv.FormatInt(userID, 10))
+		LIMIT 200`, userID, personalproject.Name(userID))
 	if err != nil {
 		return nil, fmt.Errorf("read the projects of the person: %w", err)
 	}
@@ -160,7 +161,7 @@ func (c Consent) Offer(ctx context.Context, resource nativeauth.Resource, person
 
 func (c Consent) projectMCPOffer(ctx context.Context, resource nativeauth.Resource) (nativeauth.ResourceOffer, error) {
 	offer := codingScopeOffer(resource.Kind)
-	name := "project " + strconv.FormatInt(resource.ProjectID.Int64(), 10)
+	name := "project " + resource.ProjectID.String()
 	if c.db != nil {
 		var projectName string
 		err := c.db.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = $1`, resource.ProjectID).Scan(&projectName)

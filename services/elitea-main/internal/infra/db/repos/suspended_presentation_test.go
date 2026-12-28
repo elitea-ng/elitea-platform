@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -13,8 +14,8 @@ import (
 func TestSuspensionCancelSQLRecordsTheSuspensionReason(t *testing.T) {
 	targets := []safety.Target{
 		{Scope: safety.ScopePlatform},
-		{Scope: safety.ScopeProject, ProjectID: 1},
-		{Scope: safety.ScopeAgent, ProjectID: 1, ApplicationID: 2},
+		{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
+		{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(2)},
 		{Scope: safety.ScopeToolkitType, ToolkitType: "github"},
 	}
 	for _, target := range targets {

@@ -13,6 +13,7 @@
  */
 import { useCallback, useMemo } from 'react';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import { useListModelsQuery, type ConfigModel } from '@/shared/api/configurationsApi';
 
@@ -22,11 +23,6 @@ export interface AgentChatModelBinding {
   /** `undefined` while the version pins no model: the chat then shows the project default, as the form does. */
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly onSetSettings: (settings: Readonly<Record<string, unknown>>) => void;
-}
-
-function projectOf(value: unknown): number | undefined {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /** The tunables of a settings bag, read by type: the dialog hands back a loose record. */
@@ -43,11 +39,11 @@ function tunablesOf(bag: Readonly<Record<string, unknown>>): AgentLlmTunables {
 function rowFor(
   items: readonly ConfigModel[],
   name: unknown,
-  project: number | undefined,
+  project: string | undefined,
   defaultName: string | undefined,
 ): ConfigModel | undefined {
   if (typeof name === 'string' && name !== '') {
-    return items.find((item) => item.name === name && (project === undefined || projectOf(item.project_id) === project));
+    return items.find((item) => item.name === name && (project === undefined || idOrNone(item.project_id) === project));
   }
   return (
     items.find((item) => item.name === defaultName && item.default === true) ??
@@ -72,7 +68,7 @@ export function useAgentChatModelBinding(
   const onSetSettings = useCallback(
     (next: Readonly<Record<string, unknown>>) => {
       const name = next['model_name'] ?? value?.model_name;
-      const project = projectOf(next['model_project_id'] ?? (next['model_name'] === undefined ? value?.model_project_id : undefined));
+      const project = idOrNone(next['model_project_id'] ?? (next['model_name'] === undefined ? value?.model_project_id : undefined));
       const row = rowFor(items, name, project, defaultName);
       if (row === undefined) return;
       // A model pick brings no tunables of its own; the version's own carry over, as in the form's picker.

@@ -17,7 +17,7 @@ import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 // of the version the participant names and its row as it stands now. So a
 // rollback to an earlier release runs under that release's binding.
 type ReleaseRun struct {
-	ID                   int64
+	ID                   objectids.ReleaseID
 	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte
 }
@@ -25,16 +25,16 @@ type ReleaseRun struct {
 // bindingVersionID is the version whose agent binding a governed run binds:
 // the release's version row for a release run, else versionID.
 func bindingVersionID(release *ReleaseRun, versionID objectids.ApplicationVersionID) objectids.ApplicationVersionID {
-	if release != nil && release.ApplicationVersionID > 0 {
+	if release != nil && release.ApplicationVersionID.Valid() {
 		return release.ApplicationVersionID
 	}
 	return versionID
 }
 
 // releaseID is the id of the run's release, zero for none.
-func releaseID(release *ReleaseRun) int64 {
+func releaseID(release *ReleaseRun) objectids.ReleaseID {
 	if release == nil {
-		return 0
+		return objectids.ReleaseID{}
 	}
 	return release.ID
 }

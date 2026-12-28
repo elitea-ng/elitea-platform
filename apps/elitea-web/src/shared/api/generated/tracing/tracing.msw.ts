@@ -74,10 +74,7 @@ export const getGetTracingStatusForProjectResponseMock = (
   overrideResponse: Partial<Extract<TracingStatusResponse, object>> = {},
 ): TracingStatusResponse => ({
   enabled: faker.datatype.boolean(),
-  project_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   config: faker.helpers.arrayElement([
     {
       collector_endpoint: faker.helpers.arrayElement([
@@ -98,10 +95,7 @@ export const getGetTracingStatusAdminResponseMock = (
   overrideResponse: Partial<Extract<TracingStatusResponse, object>> = {},
 ): TracingStatusResponse => ({
   enabled: faker.datatype.boolean(),
-  project_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   config: faker.helpers.arrayElement([
     {
       collector_endpoint: faker.helpers.arrayElement([
@@ -297,7 +291,7 @@ export const getGetTracingStatusAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/tracing/status/administration",
+    "*/tracing/status/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

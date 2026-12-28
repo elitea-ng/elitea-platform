@@ -1,11 +1,12 @@
 import { activityGlyphOf, activityTitleBold, countNeedsYou, needsYouText } from '@/features/chats/activity';
 import { buildChatRows, buildSearchRows } from '@/features/chats/chatListModel';
+import { gid } from '@/test/ids';
 
 const NOW = Date.parse('2026-10-21T12:00:00Z');
 const HOUR_AGO = '2026-10-21T11:00:00Z';
 const TWO_DAYS_AGO = '2026-10-19T12:00:00Z';
 const row = (id: number, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   name: `c${id}`,
   created_at: HOUR_AGO,
   updated_at: HOUR_AGO,
@@ -60,25 +61,25 @@ describe('the Chats list model carries the activity', () => {
       now: NOW,
     });
     expect(rows.map((r) => [r.id, r.activity, r.unread, r.needsYou])).toEqual([
-      [1, 'running', false, false],
-      [2, 'needs_you', true, true],
-      [3, 'unread', true, false],
-      [4, null, false, false],
+      [gid(1), 'running', false, false],
+      [gid(2), 'needs_you', true, true],
+      [gid(3), 'unread', true, false],
+      [gid(4), null, false, false],
     ]);
   });
 
   it('keeps the activity on search results from the offline index and from loaded titles', () => {
     const indexed = row(5, { activity: { state: 'needs_you', since: HOUR_AGO }, last_activity_at: HOUR_AGO });
     const rows = buildSearchRows({
-      hits: [{ id: 5, name: 'c5', updatedAt: HOUR_AGO, row: indexed, snippet: null }],
+      hits: [{ id: gid(5), name: 'c5', updatedAt: HOUR_AGO, row: indexed, snippet: null }],
       loaded: [row(6, { name: 'c6 plan', unread: true, last_activity_at: HOUR_AGO, activity: { state: 'idle', since: HOUR_AGO } })],
       query: 'plan',
       overlay: new Map(),
       now: NOW,
     });
     expect(rows.map((r) => [r.id, r.activity, r.unread])).toEqual([
-      [5, 'needs_you', false],
-      [6, 'unread', true],
+      [gid(5), 'needs_you', false],
+      [gid(6), 'unread', true],
     ]);
   });
 });

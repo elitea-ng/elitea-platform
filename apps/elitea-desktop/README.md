@@ -205,7 +205,7 @@ opens. Zed's `settings.json`:
     "Elitea": {
       "command": "/Applications/Elitea.app/Contents/MacOS/elitea-desktop",
       "args": ["--acp"],
-      "env": { "ELITEA_PROJECT_ID": "1", "ELITEA_AGENT_ID": "5" }
+      "env": { "ELITEA_PROJECT_ID": "<project GUID>", "ELITEA_AGENT_ID": "<agent GUID>" }
     }
   }
 }
@@ -218,6 +218,7 @@ opens. Zed's `settings.json`:
 - **Which agent**: the folder's project binding from the app, else
   `ELITEA_PROJECT_ID` (the folder is then bound to it); the agent from
   `ELITEA_AGENT_ID`, at `ELITEA_AGENT_VERSION_ID` or its default version.
+  The three values are GUIDs; an old number is refused with the variable's name.
   Nothing is read from the opened folder as configuration.
 - **Sessions**: `session/new` opens the editor's folder as a workspace and
   creates a Local work conversation (the folder's name only, never its

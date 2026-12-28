@@ -1,5 +1,5 @@
 /**
- * Fill and confirm the one dangerous-action dialog of the admin console
+ * Fill and confirm the one dangerous-action dialog of the console
  * (`AdminDangerousActionDialog`, ADR-0059 R3.8b, issue 2614): a reason code,
  * a short reason, and the typed name of the target.
  */

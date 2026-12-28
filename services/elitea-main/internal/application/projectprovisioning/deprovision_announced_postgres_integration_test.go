@@ -9,10 +9,11 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,9 +34,9 @@ func (refusingAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEv
 	return errors.New("the security audit outbox is unavailable")
 }
 
-func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -89,7 +90,7 @@ RETURNING ref`, strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""), 
 
 // deleteUnderElevation deletes the project with the announcement armed as the
 // restriction middleware arms it.
-func deleteUnderElevation(t *testing.T, provisioner *projectprovisioning.Provisioner, caller adminaccess.ElevationCaller, projectID int64) error {
+func deleteUnderElevation(t *testing.T, provisioner *projectprovisioning.Provisioner, caller adminaccess.ElevationCaller, projectID objectids.ProjectID) error {
 	t.Helper()
 	entry, ok := adminaccess.ActionFor("DELETE", "/api/v2/projects/project/{mode}/{projectID}", "")
 	if !ok {
@@ -99,7 +100,7 @@ func deleteUnderElevation(t *testing.T, provisioner *projectprovisioning.Provisi
 	if refusal := adminaccess.ArmCriticalChange(ctx, entry, caller); refusal != nil {
 		t.Fatalf("the project delete was refused under an elevation: %v", refusal)
 	}
-	_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(30*time.Second))
+	_, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.WithCleanupBudget(30*time.Second))
 	if err == nil && securityaudit.TransactionHooksPending(ctx) {
 		t.Fatal("the delete committed and its announcement never ran")
 	}
@@ -124,7 +125,7 @@ WHERE elevation_id = $1 AND kind = 'critical_change' AND detail ->> 'action' = $
 	return events, notices
 }
 
-func projectExists(t *testing.T, pool *pgxpool.Pool, projectID int64) bool {
+func projectExists(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) bool {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM centry.project WHERE id = $1`, projectID).Scan(&n); err != nil {
@@ -137,7 +138,7 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 	pool := newProvisioningPool(t)
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(t.Context(), projectprovisioning.Request{
-		Name: "Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -145,10 +146,10 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 
 	// With the appender failing, the delete is refused and the project stays.
 	failed, failing := activeElevation(t, pool, refusingAppender{})
-	if err := deleteUnderElevation(t, provisioner, failing, created.ProjectID.Int64()); !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
+	if err := deleteUnderElevation(t, provisioner, failing, created.ProjectID); !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 		t.Fatalf("a delete whose announcement fails: %v, want ErrProjectNotRemoved", err)
 	}
-	if !projectExists(t, pool, created.ProjectID.Int64()) {
+	if !projectExists(t, pool, created.ProjectID) {
 		t.Fatal("the project was deleted with no announcement")
 	}
 	if events, notices := announcements(t, pool, failed); events != 0 || notices != 0 {
@@ -156,10 +157,10 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 	}
 
 	elevation, caller := activeElevation(t, pool, mustAppender(t))
-	if err := deleteUnderElevation(t, provisioner, caller, created.ProjectID.Int64()); err != nil {
+	if err := deleteUnderElevation(t, provisioner, caller, created.ProjectID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if projectExists(t, pool, created.ProjectID.Int64()) {
+	if projectExists(t, pool, created.ProjectID) {
 		t.Fatal("the project is still there")
 	}
 	events, notices := announcements(t, pool, elevation)

@@ -21,7 +21,7 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { datasetErrorMessage } from '../lib/evaluationError';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface DatasetCreateDialogProps {
   readonly open: boolean;
@@ -67,7 +67,7 @@ export function DatasetCreateDialog(props: DatasetCreateDialogProps): ReactNode 
         onSubmit({
           name: trimmedName,
           description: description.trim(),
-          application_id: wireId(applicationId ?? null),
+          application_id: applicationId ?? null,
           is_shared: false,
         });
       }}

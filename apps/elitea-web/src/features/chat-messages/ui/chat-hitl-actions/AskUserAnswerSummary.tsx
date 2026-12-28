@@ -25,8 +25,8 @@ interface AskUserToolAction {
   readonly toolInputs?: unknown;
   readonly toolOutputs?: unknown;
   readonly content?: unknown;
-  readonly traceStepId?: number;
-  readonly traceMessageGroupId?: number;
+  readonly traceStepId?: string;
+  readonly traceMessageGroupId?: string;
 }
 
 /** @public Props for `AskUserAnswerSummary`. */

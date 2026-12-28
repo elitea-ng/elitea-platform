@@ -27,7 +27,7 @@ use elitea_model_client::chat::ChatClient;
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, UserId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, InvokeToolkit, ToolCallError};
 use serde_json::{Map, Value, json};
@@ -137,17 +137,17 @@ fn confirmed(params: &Map<String, Value>) -> bool {
     }
 }
 
-/// The call's `project_id` alone (a project-wide tool names no toolkit):
-/// an integer, or a string of one, above zero.
-fn project_id_of(arguments: &Map<String, Value>) -> Result<i64, crate::store::StoreError> {
+/// The call's `project_id` alone (a project-wide tool names no toolkit): a
+/// string in the canonical GUID form. A number or any other text names no
+/// project.
+fn project_id_of(arguments: &Map<String, Value>) -> Result<ProjectId, crate::store::StoreError> {
     let parsed = match arguments.get("project_id") {
-        Some(Value::Number(number)) => number.as_i64(),
-        Some(Value::String(text)) => text.trim().parse().ok(),
+        Some(Value::String(text)) => text.parse::<ProjectId>().ok(),
         _ => None,
     };
-    parsed.filter(|id| *id >= 1).ok_or_else(|| {
+    parsed.filter(|id| id.is_valid()).ok_or_else(|| {
         crate::store::StoreError::InvalidKey(
-            "the call carries no positive integer project_id, so it names no project".to_owned(),
+            "the call carries no GUID project_id, so it names no project".to_owned(),
         )
     })
 }
@@ -159,8 +159,6 @@ fn text_param<'a>(params: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a s
         .filter(|text| !text.is_empty())
 }
 
-/// The caller the host verified (`caller_user_id`, ADR-0028 D3). Absent
-/// on an unsigned hop: such a caller sees project-wide documents only.
 /// Whether this engine may clone `source`'s host (its git-host allowlist,
 /// the check a clone makes first). A source whose clone target cannot be
 /// derived is left to the clone, which names the problem.
@@ -181,15 +179,29 @@ fn clone_host_allowed(
         .map_err(|error| error.message)
 }
 
-fn caller_of(arguments: &Map<String, Value>) -> elitea_content_source::Caller {
-    elitea_content_source::Caller {
-        user_id: arguments.get("caller_user_id").and_then(|id| match id {
-            Value::String(text) if !text.is_empty() => Some(text.clone()),
-            Value::Number(number) => Some(number.to_string()),
-            _ => None,
-        }),
+/// The caller the host verified (`caller_user_id`, ADR-0028 D3): the GUID of a
+/// user. Absent on an unsigned hop: such a caller sees project-wide documents
+/// only.
+///
+/// # Errors
+///
+/// A value that is not the canonical GUID of a user: the call is refused, and
+/// not answered as if it named nobody.
+fn caller_of(arguments: &Map<String, Value>) -> Result<elitea_content_source::Caller, EngineError> {
+    let user_id = match arguments.get("caller_user_id") {
+        None | Some(Value::Null) => None,
+        Some(id) => Some(
+            id.as_str()
+                .and_then(|text| text.parse::<UserId>().ok())
+                .filter(|id| id.is_valid())
+                .ok_or_else(|| invalid("caller_user_id must be the canonical GUID of a user"))?
+                .to_string(),
+        ),
+    };
+    Ok(elitea_content_source::Caller {
+        user_id,
         ..elitea_content_source::Caller::default()
-    }
+    })
 }
 
 fn json_format(params: &Map<String, Value>) -> bool {
@@ -308,11 +320,11 @@ impl NativeRunner {
             "get_ingestion_status" => self.ingestion_status(key, params).await,
             "get_index_status" => self.index_status(key, params).await,
             "investigate" => {
-                self.investigate(key, params, &caller_of(arguments), context)
+                self.investigate(key, params, &caller_of(arguments)?, context)
                     .await
             }
             _ if tools::reads_source_files(family, tool) => {
-                self.read_source_files(tool, key, params, &caller_of(arguments), context)
+                self.read_source_files(tool, key, params, &caller_of(arguments)?, context)
                     .await
             }
             "remove_source_entities" => self.remove_source(key, params).await,
@@ -320,7 +332,7 @@ impl NativeRunner {
             "import_graph" => self.import_graph(key, params, context).await,
             "export_graph" => self.export_graph(key, params, context).await,
             other => {
-                self.read(other, family, key, params, &caller_of(arguments))
+                self.read(other, family, key, params, &caller_of(arguments)?)
                     .await
             }
         }
@@ -330,7 +342,7 @@ impl NativeRunner {
     /// ([`delete::delete_project`]), answered as a structured result.
     async fn delete_project_graphs(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         json: bool,
     ) -> Result<Value, EngineError> {
         use crate::store::delete;
@@ -339,8 +351,8 @@ impl NativeRunner {
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         for &(application_id, _) in &done.by_toolkit {
             self.views.forget(GraphKey {
-                project_id: ProjectId::from_i64(project_id),
-                application_id: ToolkitId::from_i64(application_id),
+                project_id,
+                application_id,
             });
         }
         // A toolkit a write holds is NOT a failure of the call: what was
@@ -434,8 +446,8 @@ impl NativeRunner {
                 let text = if deleted {
                     format!(
                         "Deleted the Inventory graph of toolkit {} in project {}: {} entities, {} relations, {} sources, {} documents.",
-                        key.application_id.as_i64(),
-                        key.project_id.as_i64(),
+                        key.application_id,
+                        key.project_id,
                         removed.entities,
                         removed.relations,
                         removed.sources,
@@ -444,14 +456,14 @@ impl NativeRunner {
                 } else {
                     format!(
                         "Toolkit {} in project {} has no Inventory graph; nothing to delete.",
-                        key.application_id.as_i64(), key.project_id.as_i64()
+                        key.application_id, key.project_id
                     )
                 };
                 Ok(crate::retrieval::answer(if json {
                     elitea_engine_core::pyjson::dumps(&json!({
                         "deleted": deleted,
-                        "project_id": key.project_id.as_i64(),
-                        "application_id": key.application_id.as_i64(),
+                        "project_id": key.project_id,
+                        "application_id": key.application_id,
                         "entities": removed.entities,
                         "relations": removed.relations,
                         "sources": removed.sources,
@@ -703,9 +715,9 @@ impl NativeRunner {
     /// a bare `toolkit_id` / `source_toolkit`, which names both.
     fn source_identity(params: &Map<String, Value>) -> Result<(String, String), EngineError> {
         if let Some(source) = params.get("source").and_then(Value::as_object) {
+            // A toolkit id is the canonical GUID text; a number names nothing.
             let id = match source.get("toolkit_id") {
                 Some(Value::String(text)) => text.clone(),
-                Some(other) if !other.is_null() => other.to_string(),
                 _ => String::new(),
             };
             let name = source
@@ -1326,9 +1338,9 @@ fn ingestion_status_result(
         .unwrap_or_default();
     let current = running.first().map(|source| {
         json!({
-            "task_id": format!("{}/{}/{}", key.project_id.as_i64(), key.application_id.as_i64(), source["toolkit_id"].as_str().unwrap_or_default()),
-            "project_id": key.project_id.as_i64(),
-            "application_id": key.application_id.as_i64(),
+            "task_id": format!("{}/{}/{}", key.project_id, key.application_id, source["toolkit_id"].as_str().unwrap_or_default()),
+            "project_id": key.project_id,
+            "application_id": key.application_id,
             "toolkit_id": source["toolkit_id"],
             "toolkit_name": source["toolkit_name"],
             "started_at": source["started_at"],
@@ -1624,6 +1636,11 @@ fn report(
             // the next run reads those files again (#3925).
             "failed_files": counts.failed_model_files,
             "failed_chunks": counts.failed_model_chunks,
+            // Model answers that stayed unusable (not JSON, the wrong
+            // form, refused) and were left out; the file is not read again.
+            "unreadable_answers": counts.unreadable_model_answers,
+            // Items of used answers that were not of the form asked for.
+            "dropped_items": counts.dropped_model_items,
             "errors": errors.iter().take(10).collect::<Vec<_>>(),
             "duration_seconds": seconds,
             // Each step's seconds, in run order (#3980).
@@ -1777,6 +1794,34 @@ fn status_text(summary: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
+
+    /// The caller is the GUID of a user or nobody; anything else is refused (#4677).
+    #[test]
+    fn the_caller_is_a_user_guid_and_an_unreadable_one_is_refused() {
+        let caller = |arguments: Value| caller_of(arguments.as_object().expect("object"));
+        assert_eq!(caller(json!({})).expect("nobody").user_id, None);
+        let id = "00000000-0000-0000-0000-000000000042";
+        assert_eq!(
+            caller(json!({"caller_user_id": id}))
+                .expect("a user")
+                .user_id
+                .as_deref(),
+            Some(id)
+        );
+        for bad in [
+            json!(42),
+            json!("42"),
+            json!(""),
+            json!("0B6A3C9E-7F1D-4C52-9A8E-2D4F6B1C3E57"),
+            json!("00000000-0000-0000-0000-000000000000"),
+        ] {
+            assert!(
+                caller(json!({"caller_user_id": bad.clone()})).is_err(),
+                "{bad}"
+            );
+        }
+    }
 
     /// #3970: the model an `investigate` answers with is the merged
     /// parameters' `llm_model` (a non-empty tool argument overrides the
@@ -1883,8 +1928,8 @@ mod tests {
             ),
             (
                 TransferError::NotFound {
-                    project_id: 1,
-                    application_id: 2,
+                    project_id: ProjectId::from_test_number(1),
+                    application_id: ToolkitId::from_test_number(2),
                 },
                 ErrorType::Runtime,
             ),
@@ -2054,6 +2099,40 @@ mod tests {
     }
 
     #[test]
+    fn a_run_with_unreadable_answers_reports_them() {
+        let outcome = Outcome {
+            documents_processed: 5,
+            unreadable_model_answers: 4,
+            dropped_model_items: 3,
+            ..Outcome::default()
+        };
+        let text = report("repo", "github", Ok(&outcome), &timed(1.0), false);
+        assert!(text.contains("Items left out: 3."), "{text}");
+        assert!(
+            text.contains("**Warning:** Completed with a warning. Model answers left out: 4."),
+            "{text}"
+        );
+        let as_json: Value =
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), &timed(1.0), true))
+                .unwrap_or_default();
+        assert_eq!(as_json["unreadable_answers"], json!(4));
+        assert_eq!(as_json["dropped_items"], json!(3));
+        // Both kinds say both things, the failed files first.
+        let both = Outcome {
+            failed_model_files: 1,
+            unreadable_model_answers: 2,
+            ..Outcome::default()
+        };
+        let warning = ingest::incomplete_warning(&both).unwrap_or_default();
+        assert!(
+            warning.starts_with("Completed with 1 file failed"),
+            "{warning}"
+        );
+        assert!(warning.contains("Model answers left out: 2."), "{warning}");
+        assert_eq!(ingest::incomplete_warning(&Outcome::default()), None);
+    }
+
+    #[test]
     fn status_text_and_summary_follow_the_python_manager() {
         let document = json!({"sources": {"5": {
             "toolkit_id": "5", "toolkit_name": "repo", "toolkit_type": "github", "status": "error",
@@ -2155,7 +2234,11 @@ mod tests {
                   "progress": progress, "heartbeat_at": "2026-12-16T10:05:00.000000"},
             "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "completed"}
         }});
-        let key = GraphKey::new(7, 70).expect("key");
+        let key = GraphKey::new(
+            ProjectId::from_test_number(7),
+            ToolkitId::from_test_number(70),
+        )
+        .expect("key");
         let result = ingestion_status_result(
             key,
             &document,
@@ -2197,6 +2280,7 @@ mod tests {
 #[cfg(test)]
 mod source_caller_tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
     use elitea_platform_rpc::testing::{FakeInternalTools, serve};
 
     fn settings() -> ModelSettings {
@@ -2213,8 +2297,13 @@ mod source_caller_tests {
         source_caller(
             InternalToolClient::new(serve(None, Some(fake))),
             &settings(),
-            ProjectId::from_i64(7),
+            ProjectId::from_test_number(7),
         )
+    }
+
+    /// The id of a source toolkit, in canonical GUID text.
+    fn toolkit() -> String {
+        ToolkitId::from_test_number(5).to_string()
     }
 
     fn arguments() -> Map<String, Value> {
@@ -2230,15 +2319,15 @@ mod source_caller_tests {
             &["queued", "running"],
             r##"{"ok": true, "result": "# Refund policy", "truncated": false}"##,
         );
-        let answer = call(fake.clone())("5".to_owned(), "read_file".to_owned(), arguments())
+        let answer = call(fake.clone())(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect("an answer");
         assert_eq!(answer, "# Refund policy");
         let calls = fake.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].bearer, "callback-bearer");
-        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
-        assert_eq!(calls[0].scope, "5", "the toolkit id");
+        assert_eq!(calls[0].project_id, ProjectId::from_test_number(7));
+        assert_eq!(calls[0].scope, toolkit(), "the toolkit id");
         assert_eq!(calls[0].name, "read_file");
         assert_eq!(
             serde_json::from_slice::<Value>(&calls[0].arguments).expect("json"),
@@ -2248,13 +2337,13 @@ mod source_caller_tests {
         // A dropped answer and a structured one keep their texts.
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": true, "result": null, "truncated": true}"#);
-        let answer = call(fake)("5".to_owned(), "t".to_owned(), Map::new())
+        let answer = call(fake)(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect("an answer");
         assert_eq!(answer, "The tool's answer was too large to return.");
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": true, "result": {"a": 1}}"#);
-        let answer = call(fake)("5".to_owned(), "t".to_owned(), Map::new())
+        let answer = call(fake)(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect("an answer");
         assert_eq!(answer, r#"{"a": 1}"#);
@@ -2264,7 +2353,7 @@ mod source_caller_tests {
     async fn a_refusal_names_its_status_and_reason() {
         let fake = FakeInternalTools::new("callback-bearer")
             .refusing(403, r#"{"ok": false, "error": "not your toolkit"}"#);
-        let error = call(fake)("5".to_owned(), "read_file".to_owned(), arguments())
+        let error = call(fake)(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect_err("refused");
         assert_eq!(
@@ -2274,7 +2363,7 @@ mod source_caller_tests {
 
         let fake = FakeInternalTools::new("callback-bearer")
             .with_invoke_result(&[], r#"{"ok": false, "error": "tool failed"}"#);
-        let error = call(fake)("5".to_owned(), "read_file".to_owned(), arguments())
+        let error = call(fake)(toolkit(), "read_file".to_owned(), arguments())
             .await
             .expect_err("not ok");
         assert_eq!(error.message, "the source tool answered 200: tool failed");
@@ -2285,9 +2374,9 @@ mod source_caller_tests {
                 tonic::transport::Endpoint::from_static("http://127.0.0.1:9").connect_lazy(),
             ),
             &settings(),
-            ProjectId::from_i64(7),
+            ProjectId::from_test_number(7),
         );
-        let error = unreachable("5".to_owned(), "t".to_owned(), Map::new())
+        let error = unreachable(toolkit(), "t".to_owned(), Map::new())
             .await
             .expect_err("unreachable");
         assert!(

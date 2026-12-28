@@ -112,8 +112,7 @@ export interface ToolkitParticipantEntry {
 }
 
 export interface CreatedConversation {
-  readonly id: string | number;
-  readonly uuid?: string;
+  readonly id: string;
   readonly participants?: readonly ToolkitParticipantEntry[];
 }
 

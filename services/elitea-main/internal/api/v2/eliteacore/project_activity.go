@@ -53,7 +53,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -62,9 +61,9 @@ import (
 // projectUserActivityRow is one member's event count. `user_email` is null
 // when the user id names no account: the account was deleted.
 type projectUserActivityRow struct {
-	UserID     int64   `json:"user_id"`
-	UserEmail  *string `json:"user_email"`
-	EventCount int64   `json:"event_count"`
+	UserID     objectids.UserID `json:"user_id"`
+	UserEmail  *string          `json:"user_email"`
+	EventCount int64            `json:"event_count"`
 }
 
 // ProjectUserActivity serves `GET /elitea_core/project_user_activity/{mode}`.
@@ -76,10 +75,10 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "project_id is required")
 		return
 	}
-	projectID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be a positive integer")
-		return
+	projectID, projectOK := objectids.Param[objectids.ProjectID](raw)
+	if !projectOK {
+		// Not a GUID answers like an unknown GUID: nobody was active (guide 14.4).
+		projectID = objectids.ProjectID{}
 	}
 
 	dateFrom, dateTo := optionalTime(query.Get("date_from")), optionalTime(query.Get("date_to"))
@@ -88,7 +87,13 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window := defaultAuditWindow(&dateFrom, &dateTo, time.Now())
-	rows, err := h.listProjectUserActivity(r.Context(), objectids.ProjectIDFromInt64(projectID), dateFrom, dateTo)
+	var rows []projectUserActivityRow
+	var err error
+	if projectOK {
+		rows, err = h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
+	} else {
+		rows = []projectUserActivityRow{}
+	}
 	if err != nil {
 		// Reported as a failure rather than degraded to an empty list: "nobody
 		// was active in this window" and "the query blew up" render identically
@@ -112,7 +117,7 @@ func (h *Handler) listProjectUserActivity(
 		return nil, err
 	}
 	args := &argList{}
-	where := fmt.Sprintf("e.project_id = %s AND e.user_id IS NOT NULL", args.add(projectID))
+	where := fmt.Sprintf("e.project_guid = %s::uuid AND e.user_guid IS NOT NULL", args.add(projectID.String()))
 	if dateFrom != nil {
 		where += fmt.Sprintf(" AND e.timestamp >= %s", args.add(*dateFrom))
 	}
@@ -133,10 +138,10 @@ func (h *Handler) listProjectUserActivity(
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT counted.user_id, %s AS user_email, counted.event_count
 FROM (
-    SELECT e.user_id, COUNT(*) AS event_count
+    SELECT e.user_guid AS user_id, COUNT(*) AS event_count
     FROM %s
     WHERE %s
-    GROUP BY e.user_id
+    GROUP BY e.user_guid
 ) AS counted%s
 ORDER BY counted.event_count DESC, counted.user_id`, email, identity.source(false), where, accountJoin), args.values...)
 	if err != nil {

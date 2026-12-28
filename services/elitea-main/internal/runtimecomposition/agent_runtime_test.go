@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
@@ -34,11 +35,11 @@ type currentPrebuiltMCPStoreStub struct {
 type currentActorTokenIssuerStub struct {
 	token  string
 	err    error
-	userID int64
+	userID objectids.UserID
 	calls  int
 }
 
-func (stub *currentActorTokenIssuerStub) MintActorToken(_ context.Context, userID int64) (string, error) {
+func (stub *currentActorTokenIssuerStub) MintActorToken(_ context.Context, userID objectids.UserID) (string, error) {
 	stub.calls++
 	stub.userID = userID
 	return stub.token, stub.err
@@ -76,8 +77,8 @@ func TestCurrentAgentPrebuiltMCPExposesOnlyEnabledDynamicDefinitions(t *testing.
 	}
 	schema, found, err := source.FindCurrentActorVisibleToolkitSchema(
 		context.Background(),
-		7,
-		11,
+		objectids.ProjectIDFromTestNumber(7),
+		objectids.UserIDFromTestNumber(11),
 		"mcp_release_intelligence",
 	)
 	// The entry declares no parameters; the toolkit's own client_secret is
@@ -92,20 +93,20 @@ func TestCurrentAgentPrebuiltMCPExposesOnlyEnabledDynamicDefinitions(t *testing.
 
 	store.entry.Enabled = false
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_release_intelligence",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "mcp_release_intelligence",
 	); err != nil || found {
 		t.Fatalf("disabled found=%v error=%v", found, err)
 	}
 	store.err = mcpregistry.ErrPrebuiltNotFound
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_missing",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "mcp_missing",
 	); err != nil || found {
 		t.Fatalf("missing found=%v error=%v", found, err)
 	}
 
 	before := store.calls
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "provider_dynamic",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "provider_dynamic",
 	); err != nil || found || store.calls != before {
 		t.Fatalf("unrelated found=%v error=%v calls=%d", found, err, store.calls)
 	}
@@ -119,21 +120,21 @@ func TestCurrentAgentPrebuiltMCPSchemaLookupValidatesDependencies(t *testing.T) 
 		t.Fatal(err)
 	}
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_release_intelligence",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "mcp_release_intelligence",
 	); !errors.Is(err, dependency) {
 		t.Fatalf("dependency error=%v", err)
 	}
 
 	var nilContext context.Context
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		nilContext, 7, 11, "mcp_release_intelligence",
+		nilContext, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "mcp_release_intelligence",
 	); !errors.Is(err, ErrCurrentToolkitSchemaLookupInvalid) {
 		t.Fatalf("nil context error=%v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		ctx, 7, 11, "mcp_release_intelligence",
+		ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), "mcp_release_intelligence",
 	); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled context error=%v", err)
 	}
@@ -159,8 +160,8 @@ func TestCurrentAgentPrebuiltMCPResolvesFixedHTTPAuthority(t *testing.T) {
 	}
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
 		context.Background(),
-		0,
-		0,
+		objectids.ProjectID{},
+		objectids.UserID{},
 		"mcp_config",
 		settings,
 		identityPrebuiltMaterializer,
@@ -206,8 +207,8 @@ func TestCurrentAgentPrebuiltMCPMaterializesDeclaredProjectParameters(t *testing
 	var admitted map[string]any
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
 		context.Background(),
-		0,
-		0,
+		objectids.ProjectID{},
+		objectids.UserID{},
 		"mcp_release_intelligence",
 		map[string]any{
 			"api_token":      "{{secret.PROJECT_TOKEN}}",
@@ -263,20 +264,20 @@ func TestCurrentAgentPrebuiltMCPInjectsActorPATOnlyIntoTrustedInternalOrigin(t *
 	}
 
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 7, 42, "mcp_elitea_applications", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), "mcp_elitea_applications", map[string]any{}, identityPrebuiltMaterializer,
 	)
 	if err != nil || !found {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
-	if resolved["url"] != InternalToolOrigin+"/app/7/mcp/elitea_core/applications" {
+	if resolved["url"] != InternalToolOrigin+"/app/"+objectids.ProjectIDFromTestNumber(7).String()+"/mcp/elitea_core/applications" {
 		t.Fatalf("resolved=%#v", resolved)
 	}
 	headers := resolved["headers"].(map[string]any)
 	if headers["Authorization"] != "Bearer ephemeral-actor-token" {
 		t.Fatalf("headers=%#v", headers)
 	}
-	if issuer.calls != 1 || issuer.userID != 42 {
-		t.Fatalf("issuer calls=%d user=%d", issuer.calls, issuer.userID)
+	if issuer.calls != 1 || issuer.userID != objectids.UserIDFromTestNumber(42) {
+		t.Fatalf("issuer calls=%d user=%s", issuer.calls, issuer.userID)
 	}
 }
 
@@ -294,7 +295,7 @@ func TestCurrentAgentPrebuiltMCPNeverSendsActorPATToAnotherOrigin(t *testing.T) 
 	}
 
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 7, 42, "mcp_external", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), "mcp_external", map[string]any{}, identityPrebuiltMaterializer,
 	); !errors.Is(err, mcpregistry.ErrInvalidPrebuiltParameters) || found {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
@@ -310,7 +311,7 @@ func TestCurrentAgentPrebuiltMCPRejectsUnknownOrDisabledResolution(t *testing.T)
 		t.Fatal(err)
 	}
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_missing", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, objectids.UserID{}, "mcp_missing", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("missing found=%v error=%v", found, err)
 	}
@@ -318,12 +319,12 @@ func TestCurrentAgentPrebuiltMCPRejectsUnknownOrDisabledResolution(t *testing.T)
 	store.entry = enabledPrebuiltMCPEntry()
 	store.entry.Enabled = false
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_release_intelligence", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, objectids.UserID{}, "mcp_release_intelligence", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("disabled found=%v error=%v", found, err)
 	}
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_config", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, objectids.UserID{}, "mcp_config", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("missing selector found=%v error=%v", found, err)
 	}
@@ -351,8 +352,8 @@ func TestCurrentAgentPrebuiltMCPAdmissionKeepsOnlySelectorAndFilters(t *testing.
 	request := configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: "mcp_config",
 		Settings:    map[string]any{"server_name": "mcp_release_intelligence"},
-		ProjectID:   7,
-		UserID:      11,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		UserID:      objectids.UserIDFromTestNumber(11),
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 	}
 

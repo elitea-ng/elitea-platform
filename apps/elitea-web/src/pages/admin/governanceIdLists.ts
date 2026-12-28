@@ -5,6 +5,8 @@
  * Kept out of `useGatewayGovernancePage.ts` so that file stays the draft ↔
  * payload mapping and the page state.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { t } from '@/shared/i18n';
 
 import { isGlobalGovernanceType, type GovernanceType } from './api/adminGovernanceApi';
@@ -18,20 +20,17 @@ export function splitList(raw: string): string[] {
     .filter((part) => part !== '');
 }
 
-/** A positive whole number written in plain digits: "7", not "7.5", "07x" or "-1". */
-const POSITIVE_INT = /^[1-9]\d*$/;
-
 /**
- * Parses a list of ids. Call it only on a field `draftFieldErrors` accepts:
- * every entry is then a positive integer and none is dropped.
+ * Parses a list of project, agent or user ids: GUIDs in lower case (ADR-0068). Call it only on a
+ * field `draftFieldErrors` accepts. A GUID typed in upper case is written in lower case.
  */
-export function splitIntList(raw: string): number[] {
-  return splitList(raw).map((part) => Number(part));
+export function splitGuidList(raw: string): string[] {
+  return splitList(raw).flatMap((part) => parseObjectId(part) ?? []);
 }
 
-/** The entries of an id list that are not a positive integer. */
+/** The entries of an id list that are not GUIDs. */
 function invalidIdEntries(raw: string): string[] {
-  return splitList(raw).filter((part) => !POSITIVE_INT.test(part));
+  return splitList(raw).filter((part) => parseObjectId(part) === null);
 }
 
 /** The draft fields that hold id lists, and so are checked by `draftFieldErrors`. */
@@ -57,11 +56,10 @@ function idListFields(type: GovernanceType): IdListField[] {
 /**
  * The id-list fields of a draft that cannot be saved, each with its reason.
  *
- * An entry that is not a positive integer is an ERROR, never dropped. Dropping
+ * An entry that is not a GUID is an ERROR, never dropped. Dropping
  * it changes what the row means: a mistyped "Throttled agents" list that loses
  * every entry saves as a rate limit on the whole project, and a mistyped
- * "Projects" list saves as a rule for every project. A decimal is not
- * truncated for the same reason: "3.5" is not agent 3.
+ * "Projects" list saves as a rule for every project.
  *
  * Only the fields the chosen type sends are checked, so a value left in a
  * field the dialog does not show cannot block a save.
@@ -76,11 +74,9 @@ export function draftFieldErrors(draft: IdListDraft): Partial<Record<CheckedFiel
   for (const field of idListFields(draft.type)) {
     const invalid = invalidIdEntries(draft[field]);
     if (invalid.length > 0) {
-      errors[field] = t(
-        'pages.admin.governance.field.idListError',
-        'Use positive whole numbers only. Not valid: {{entries}}',
-        { entries: invalid.join(', ') },
-      );
+      errors[field] = t('pages.admin.governance.field.guidListError', 'Use GUIDs only (for example 0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10). Not valid: {{entries}}', {
+        entries: invalid.join(', '),
+      });
     }
   }
   return errors;

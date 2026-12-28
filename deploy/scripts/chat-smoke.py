@@ -98,7 +98,7 @@ class Client:
         return response.status, response.read().decode(errors="replace"), None
 
 
-def create_conversation(client: Client, project: int) -> tuple[str, str]:
+def create_conversation(client: Client, project: str) -> str:
     status, body, _ = client.request(
         "POST", f"/api/v2/elitea_core/conversations/prompt_lib/{project}",
         {"name": "standalone chat smoke"})
@@ -107,18 +107,13 @@ def create_conversation(client: Client, project: int) -> tuple[str, str]:
     if status not in (200, 201):
         raise Fail(f"create conversation → HTTP {status}: {body[:200]}")
     conversation = json.loads(body)
-    # The two ids are NOT interchangeable and the APIs disagree on which they
-    # take: /participants/{conversationID} writes chat_participant_mapping
-    # .conversation_id, an integer FK, while /messages/{conversationID} resolves
-    # the turn by chat_conversations.uuid. Passing the uuid to participants is a
-    # bare 500.
-    numeric_id, uuid = conversation.get("id"), conversation.get("uuid")
-    if not numeric_id or not uuid:
-        raise Fail(f"create conversation returned no id/uuid pair: {body[:200]}")
-    return str(numeric_id), str(uuid)
+    conversation_id = conversation.get("id")
+    if not conversation_id:
+        raise Fail(f"create conversation returned no id: {body[:200]}")
+    return str(conversation_id)
 
 
-def add_participants(client: Client, project: int, conversation: str, user_id: int, model: str) -> None:
+def add_participants(client: Client, project: str, conversation: str, user_id: str, model: str) -> None:
     """Both participants the adhoc resolver joins on.
 
     ResolveCurrentAdhocTurn requires an entity_name='user' participant whose
@@ -138,7 +133,7 @@ def add_participants(client: Client, project: int, conversation: str, user_id: i
         raise Fail(f"add participants → HTTP {status}: {body[:200]}")
 
 
-def start_turn(client: Client, project: int, conversation: str, prompt: str, model: str,
+def start_turn(client: Client, project: str, conversation: str, prompt: str, model: str,
                question_id: str, interaction_id: str) -> str:
     status, body, _ = client.request(
         "POST",
@@ -148,8 +143,7 @@ def start_turn(client: Client, project: int, conversation: str, prompt: str, mod
         # parses both before querying (currentPGUUID) and answers a flat
         # "invalid current agent start" — indistinguishable from "no such
         # conversation" — when either is absent or malformed.
-        {"project_id": project, "conversation_uuid": conversation, "participant_id": 0,
-         "question_id": question_id, "interaction_uuid": interaction_id,
+        {"question_id": question_id, "interaction_uuid": interaction_id,
          "payload": {"user_input": prompt},
          "llm_settings": {"model_name": model, "temperature": 0.1, "max_tokens": 256, "stream": True}})
     if status == 404:
@@ -235,16 +229,12 @@ def read_stream(client: Client, events_url: str, deadline_seconds: int,
     return types, "".join(content)
 
 
-def assert_persisted(client: Client, project: int, conversation: str, expected: str) -> None:
+def assert_persisted(client: Client, project: str, conversation: str, expected: str) -> None:
     """Persistence, not just the stream — the #128 pattern.
 
     A stream can be produced and never stored; asserting only on it would pass
     against a backend that forgets the turn the moment it ends.
     """
-    # The NUMERIC id again, not the uuid: ListMessages reads by
-    # chat_message_group.conversation_id. Passing the uuid returns 200 with an
-    # empty list, so this assertion would fail against a database that has the
-    # rows — which is exactly how it first failed.
     status, body, _ = client.request(
         "GET", f"/api/v2/elitea_core/messages/prompt_lib/{project}/{conversation}")
     if status != 200:
@@ -256,9 +246,9 @@ def assert_persisted(client: Client, project: int, conversation: str, expected: 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
-    parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<id>_<secret>), verbatim.")
-    parser.add_argument("--user-id", required=True, type=int)
-    parser.add_argument("--project", type=int, default=1)
+    parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<number>_<secret>), verbatim.")
+    parser.add_argument("--user-id", required=True, help="The GUID of the user the token belongs to.")
+    parser.add_argument("--project", required=True, help="the GUID of the project")
     parser.add_argument("--model", default="vllm/E2E-MOCK-MODEL")
     parser.add_argument("--ca", default=None)
     parser.add_argument("--timeout", type=int, default=90)
@@ -274,8 +264,8 @@ def main() -> int:
     client = Client(args.base_url, args.token, args.ca)
 
     try:
-        conversation_id, conversation = create_conversation(client, args.project)
-        add_participants(client, args.project, conversation_id, args.user_id, args.model)
+        conversation = create_conversation(client, args.project)
+        add_participants(client, args.project, conversation, args.user_id, args.model)
         events_url = start_turn(client, args.project, conversation, prompt, args.model,
                                 str(uuid_module.uuid4()), str(uuid_module.uuid4()))
         print(f"  · turn admitted, events_url={events_url}")
@@ -308,7 +298,7 @@ def main() -> int:
                   f"echo assertion DID NOT RUN; kept in its place: non-empty streamed "
                   f"content ({len(content)} chars) and the persistence assertion below")
             echo_note = "streamed non-empty content (echo assertion substituted)"
-        assert_persisted(client, args.project, conversation_id, prompt)
+        assert_persisted(client, args.project, conversation, prompt)
     except Blocked as blocked:
         print(f"  ! BLOCKED: {blocked}")
         return 3

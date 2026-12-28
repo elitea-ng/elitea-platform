@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -95,7 +93,7 @@ type AgentRuntimeContextAuthorizer interface {
 
 // CurrentApplicationVersionMaterializer redeems frozen settings after claim authorization.
 type CurrentApplicationVersionMaterializer interface {
-	MaterializeCurrentApplicationVersion(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
+	MaterializeCurrentApplicationVersion(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 }
 
 // RuntimeApplicationVersionService serves one nested (agent-as-tool) child
@@ -184,8 +182,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	if err := ctx.Err(); err != nil {
 		return RuntimeApplicationVersionContext{}, err
 	}
-	if applicationID <= 0 || applicationID > math.MaxInt32 ||
-		versionID <= 0 || versionID > math.MaxInt32 {
+	if !applicationID.Valid() ||
+		!versionID.Valid() {
 		return RuntimeApplicationVersionContext{}, ErrContentNotFound
 	}
 	authorization, err := service.authorizer.AuthorizeAgentRuntimeContext(ctx, claim)
@@ -200,15 +198,14 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			runtimeContextStageClaimAuthorize,
 		)
 	}
-	if authorization.ResourceProjectID <= 0 ||
-		authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(
 			runtimeContextStageProjectIdentity,
 		)
 	}
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 ||
-		strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() ||
+		actorID.String() != authorization.ActorID {
 		return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(
 			runtimeContextStageExecutionActor,
 		)
@@ -267,7 +264,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		)
 	}
 	if service.savedChildCapture != nil {
-		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, uint64(applicationID), uint64(versionID), definitionSHA256, frozen, record.VersionDetails); err != nil {
+		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, applicationID, versionID, definitionSHA256, frozen, record.VersionDetails); err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
 	}
@@ -290,8 +287,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	}
 	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(int32(authorization.ResourceProjectID))),
-		int32(actorID),
+		authorization.ResourceProjectID,
+		actorID,
 		applicationID,
 		versionID,
 		frozen,
@@ -345,7 +342,7 @@ func stripSavedChildActionSnapshots(raw json.RawMessage) (json.RawMessage, error
 
 func (service *RuntimeApplicationVersionService) freezeSavedChildDBActionSnapshot(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	frozen json.RawMessage,
 ) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
@@ -471,21 +468,21 @@ func freezeSavedApplicationVersion(
 	versions CurrentApplicationVersionSource,
 	freezer agentexecutionapp.CurrentApplicationVersionFreezer,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	applicationID objectids.ApplicationID,
 	versionID objectids.ApplicationVersionID,
 	parentExecutionID string,
 	delegated bool,
 ) (CurrentApplicationVersionRecord, json.RawMessage, error) {
 	if versions == nil || freezer == nil ||
-		projectID <= 0 || projectID > math.MaxInt32 ||
-		actorID <= 0 || actorID > math.MaxInt32 {
+		!projectID.Valid() ||
+		!actorID.Valid() {
 		return CurrentApplicationVersionRecord{}, nil, &savedApplicationVersionFreezeError{
 			read: true, cause: errors.New("saved application version dependencies or identities are invalid"),
 		}
 	}
-	if applicationID <= 0 || applicationID > math.MaxInt32 ||
-		versionID <= 0 || versionID > math.MaxInt32 {
+	if !applicationID.Valid() ||
+		!versionID.Valid() {
 		return CurrentApplicationVersionRecord{}, nil, ErrContentNotFound
 	}
 	record, err := versions.ReadCurrentApplicationVersion(
@@ -516,8 +513,8 @@ func freezeSavedApplicationVersion(
 	frozen, err := freezer.FreezeCurrentApplicationVersion(
 		ctx,
 		agentexecutionapp.CurrentApplicationVersionFreezeRequest{
-			ProjectID:      objectids.ProjectIDFromInt64(int64(int32(projectID))),
-			ActorUserID:    int32(actorID),
+			ProjectID:      projectID,
+			ActorUserID:    actorID,
 			VersionDetails: record.VersionDetails,
 			// A nested child is governed when its parent run is, so its
 			// custom MCP tools are pinned as the parent's command gate

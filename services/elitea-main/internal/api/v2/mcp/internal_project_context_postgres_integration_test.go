@@ -6,15 +6,17 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	eliteacoreapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 type projectContextResponse struct {
-	ID                    *int64  `json:"id"`
-	Content               string  `json:"content"`
-	Enabled               bool    `json:"enabled"`
-	ActivationDescription *string `json:"activation_description"`
-	UpdatedAt             *string `json:"updated_at"`
+	ID                    *objectids.ConfigurationID `json:"id"`
+	Content               string                     `json:"content"`
+	Enabled               bool                       `json:"enabled"`
+	ActivationDescription *string                    `json:"activation_description"`
+	UpdatedAt             *string                    `json:"updated_at"`
 }
 
 func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing.T) {
@@ -48,17 +50,17 @@ func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing
 		storedShared   bool
 		storedStatusOK bool
 		storedSource   string
-		storedAuthorID *int64
+		storedAuthorID *objectids.UserID
 	)
 	if err := pool.QueryRow(ctx, `
 		SELECT label, elitea_title, type, section, data, shared, status_ok, source, author_id
-		FROM p_1.configuration WHERE id = $1`, *created.ID).Scan(
+		FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, *created.ID).Scan(
 		&storedLabel, &storedTitle, &storedType, &storedSection, &storedData,
 		&storedShared, &storedStatusOK, &storedSource, &storedAuthorID,
 	); err != nil {
 		t.Fatalf("read stored project context: %v", err)
 	}
-	if storedLabel == nil || *storedLabel != "Project Context" || storedTitle != "project_context_1" ||
+	if storedLabel == nil || *storedLabel != "Project Context" || storedTitle != "project_context_"+homeProjectText ||
 		storedType != "project_context" || storedSection != "project_settings" || storedShared ||
 		!storedStatusOK || storedSource != "system" || storedAuthorID != nil {
 		t.Fatalf("stored project context identity = label:%v title:%q type:%q section:%q shared:%v status:%v source:%q author:%v",
@@ -93,11 +95,11 @@ func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing
 		t.Fatalf("read project context = %#v", read)
 	}
 
-	deleted, err := executor.Execute(ctx, 1, 73, internalDeleteProjectContext, nil)
+	deleted, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalDeleteProjectContext, nil)
 	if err != nil || deleted.status != http.StatusNoContent || len(deleted.body) != 0 {
 		t.Fatalf("delete project context: status=%d error=%v body=%s", deleted.status, err, deleted.body)
 	}
-	missing, err := executor.Execute(ctx, 1, 73, internalDeleteProjectContext, nil)
+	missing, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalDeleteProjectContext, nil)
 	if err != nil || missing.status != http.StatusNotFound {
 		t.Fatalf("repeat delete: status=%d error=%v body=%s", missing.status, err, missing.body)
 	}
@@ -116,7 +118,7 @@ func executeProjectContext(
 	wantStatus int,
 ) projectContextResponse {
 	t.Helper()
-	result, err := executor.Execute(ctx, 1, 73, operation, arguments)
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), operation, arguments)
 	if err != nil || result.status != wantStatus {
 		t.Fatalf("execute %s: status=%d want=%d error=%v body=%s",
 			operation, result.status, wantStatus, err, result.body)

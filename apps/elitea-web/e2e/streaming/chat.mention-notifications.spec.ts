@@ -72,7 +72,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
@@ -122,14 +122,14 @@ test('a chat message carrying a mention is accepted by the start route', async (
     await page.goto(`${BASE_URL}/app/agents/all/${agentId}`);
     const conversationCreated = page.waitForResponse(
       (r) =>
-        /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+        /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
         r.request().method() === 'POST',
       { timeout: 60_000 },
     );
     await page.getByTestId('chat-with-agent-button').click();
-    const conversation = (await (await conversationCreated).json()) as { id?: unknown; uuid?: unknown };
+    const conversation = (await (await conversationCreated).json()) as { id?: unknown };
     conversationId = String(conversation.id ?? '');
-    const conversationUuid = String(conversation.uuid ?? '');
+    const conversationUuid = String(conversation.id ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
     expect(conversationUuid).toMatch(/^[0-9a-f-]{36}$/);
     await expectChatAddress(page, conversationId, { timeout: 45_000 });
@@ -178,7 +178,7 @@ test('a chat message carrying a mention is accepted by the start route', async (
     replay['interaction_uuid'] = randomUUID();
     (replay['payload'] as Record<string, unknown>)['user_input'] =
       `Hey @${caller.email}, can you check this? Also @${caller.email}, confirm when done.`;
-    replay['user_ids'] = [Number(caller.id)];
+    replay['user_ids'] = [caller.id];
 
     const sent = await page.request.post(startUrl, { data: replay });
     expect(
@@ -260,7 +260,7 @@ test('a mention typed into the composer reaches the start route', async ({ page 
     await page.goto(`${BASE_URL}/app/agents/all/${agentId}`);
     const conversationCreated = page.waitForResponse(
       (r) =>
-        /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+        /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
         r.request().method() === 'POST',
       { timeout: 60_000 },
     );
@@ -300,11 +300,9 @@ test('a mention typed into the composer reaches the start route', async ({ page 
       sent['is_mentioning_everyone'],
       `the composed @everyone must reach the route: ${sentBody.slice(0, 400)}`,
     ).toBe(true);
-    // And whatever ids ride along are NUMBERS: `parseMentionedUserIDs`
-    // unmarshals into []int64 and answers 400 for the composer's own strings,
-    // so a mention forwarded verbatim would have cost the whole turn.
+    // And whatever ids ride along are user GUIDs: the route answers 400 for anything else.
     for (const id of (sent['user_ids'] as readonly unknown[] | undefined) ?? []) {
-      expect(typeof id, `user_ids must be numeric: ${sentBody.slice(0, 400)}`).toBe('number');
+      expect(String(id), `user_ids must be GUIDs: ${sentBody.slice(0, 400)}`).toMatch(/^[0-9a-f-]{36}$/);
     }
   } finally {
     if (conversationId !== '') await deleteConversation(page.request, conversationId, projectId).catch(() => undefined);

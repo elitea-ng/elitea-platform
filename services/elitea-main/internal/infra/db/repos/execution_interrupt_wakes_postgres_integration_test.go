@@ -70,10 +70,17 @@ func randomExecutionID() (string, error) {
 
 func newWakeHarness(t *testing.T) *wakeHarness {
 	t.Helper()
-	h := newInterruptHarness(t)
+	return newWakeHarnessIn(t, postgresIntegrationTenantID)
+}
+
+// newWakeHarnessIn is newWakeHarness in another project (auditedProject for the
+// tests whose code appends to the security audit chain).
+func newWakeHarnessIn(t *testing.T, project objectids.ProjectID) *wakeHarness {
+	t.Helper()
+	h := newInterruptHarnessIn(t, project)
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 256
-	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, 1)
+	jobs, err := NewAgentExecutionJobsRepository(h.pool, policy, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +101,7 @@ func newWakeHarness(t *testing.T) *wakeHarness {
 		t.Fatal(err)
 	}
 	w := &wakeHarness{interruptHarness: h, jobs: jobs, admissions: admissions, admitter: admitter, logs: logs, generations: map[string]string{}}
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, h.conversationID).Scan(&w.conversation); err != nil {
-		t.Fatal(err)
-	}
+	w.conversation = h.conversationID.String()
 	return w
 }
 
@@ -133,10 +138,10 @@ SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
 	w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2, client_execution_generation = $3
 WHERE execution_id = $1`, executionID, w.conversation, generation)
-	w.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
+	w.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'fanout_parked_v1', '{"decision_revision_seen":0,"pending":[],"schema":"elitea.pipeline.fanout-parked.v1"}'::jsonb)
-WHERE uuid = $1::uuid`, responseID, executionID, generation)
+WHERE id = $1::uuid`, responseID, executionID, generation)
 }
 
 func (w *wakeHarness) jobsFor(responseID string, revision int64) int {
@@ -176,20 +181,21 @@ func (w *wakeHarness) queueWake(responseID string) string {
 // two admitters sweeping concurrently turn it into exactly one fanout_wake
 // job; further sweeps admit nothing.
 func TestDecideVersusParkAdmitsExactlyOneWakeJob(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	const rounds = 10
 	for i := range rounds {
 		response := w.newResponse()
 		w.parkable(response)
 		// shared/0227: the wake answers as the parked run's participant.
-		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = 26, addressed_to = '{27}'
+		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{00000000-0000-0000-0000-000000000027}'
 WHERE execution_id = $1`, w.executions[response])
 		key := w.raise(response, "fanout-interrupt-card-v1.json")
 		holder, err := w.pool.Begin(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+		defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -233,7 +239,7 @@ WHERE execution_id = $1`, w.executions[response])
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.agent_execution_jobs AS binding
 JOIN elitea_runtime.execution_jobs AS job USING (execution_id, generation)
-WHERE job.idempotency_key = $1 AND binding.participant_id = 26 AND binding.addressed_to = '{27}'`,
+WHERE job.idempotency_key = $1 AND binding.participant_id = '00000000-0000-0000-0000-000000000026' AND binding.addressed_to = '{00000000-0000-0000-0000-000000000027}'`,
 			agentexecutionapp.FanoutWakeIdempotencyKey(response, 1)); n != 1 {
 			t.Fatalf("round %d: the wake job did not inherit the participant", i)
 		}
@@ -252,7 +258,7 @@ WHERE job.idempotency_key = $1 AND binding.participant_id = 26 AND binding.addre
 // its wake is admitted once the running wake parks again. So a decided but
 // unACKed card can only be applied by the reclaim of the wake that took it.
 func TestASecondDecisionWaitsForTheRunningWake(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.parkable(response)
 	first := w.raise(response, "fanout-interrupt-card-v1.json")
@@ -297,7 +303,7 @@ WHERE root_response_id = $1::uuid AND decision_revision = 1`, response).Scan(&ru
 // between commit and admit). The periodic sweep admits the queued wake once,
 // as an ordinary continuation job carrying only the wake marker.
 func TestLostAdmitIsSweptExactlyOnce(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.queueWake(response)
 	if created := w.sweep(); created != 1 {
@@ -341,7 +347,7 @@ WHERE binding.execution_id = $1`, wakeExecution).Scan(&sio, &stream, &generation
 	var streaming bool
 	var task string
 	var parked bool
-	if err := w.pool.QueryRow(t.Context(), `SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`),
 		response).Scan(&streaming, &task, &parked); err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +372,7 @@ WHERE binding.execution_id = $1`, wakeExecution).Scan(&sio, &stream, &generation
 // racing past the claim collapse onto one job (the row lock, the QUEUED check
 // and the idempotency key in the admission transaction).
 func TestTwoSweepersAndDuplicateSubmitsAdmitOnce(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	responses := make([]string, 6)
 	for i := range responses {
 		responses[i] = w.newResponse()
@@ -448,10 +454,10 @@ func TestTwoSweepersAndDuplicateSubmitsAdmitOnce(t *testing.T) {
 // a revocation that lands after the claim is caught again inside the
 // admission transaction.
 func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.queueWake(response)
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	if created := w.sweep(); created != 0 {
 		t.Fatalf("a wake for a revoked actor created %d jobs", created)
 	}
@@ -466,14 +472,14 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	}
 
 	// Revoked between the claim and the admission transaction.
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 8, 9101)`)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101')`, w.project)
 	late := w.newResponse()
 	w.queueWake(late)
 	targets, err := w.repo.ClaimFanoutWakes(t.Context(), agentexecutionapp.FanoutWakeSweepBatch, time.Hour, agentexecutionapp.FanoutWakeMaxAttempts)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("claim: %d %v", len(targets), err)
 	}
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	input, err := agentexecutionapp.FanoutWakeInput(targets[0])
 	if err != nil {
 		t.Fatal(err)
@@ -504,9 +510,9 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 		return nil, err
 	}
 	parked := &currentAgentFanoutParked{ThreadID: "thread-" + executionID, Parked: parsed}
-	expected := outputapp.ExpectedAgentExecution{ExecutionID: executionID, Generation: 1, ProjectionProjectID: "1",
+	expected := outputapp.ExpectedAgentExecution{ExecutionID: executionID, Generation: 1, ProjectionProjectID: w.project.String(),
 		ClientStreamID: w.conversation, ClientMessageID: responseID, ClientExecutionGeneration: w.generations[responseID]}
-	err = w.repo.projects.WithinProjectTx(w.t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err = w.repo.projects.WithinProjectTx(w.t.Context(), w.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return persistCurrentAgentTerminal(w.t.Context(), tx, expected, currentAgentTerminal{FanoutParked: parked})
 	})
 	return parked, err
@@ -516,7 +522,7 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 // its terminal frame.
 func (w *wakeHarness) running(responseID string) {
 	w.parkable(responseID)
-	w.exec(`UPDATE p_1.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE uuid = $1::uuid`, responseID)
+	w.exec(`UPDATE p_00000000000040008000000000000001.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE id = $1::uuid`, responseID)
 }
 
 func parkedPayload(seen int64, cards ...[2]string) []byte {
@@ -544,7 +550,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, responseID, key).Scan
 // response's, or a revision the ledger never reached, refuses the frame and
 // writes nothing.
 func TestParkedTerminalSettlesInTheTerminalTransaction(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.running(response)
 	a := w.raise(response, "fanout-interrupt-card-v1.json")
@@ -559,8 +565,8 @@ func TestParkedTerminalSettlesInTheTerminalTransaction(t *testing.T) {
 	}
 	var stored []byte
 	var streaming bool
-	if err := w.pool.QueryRow(t.Context(), `SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&stored, &streaming); err != nil {
+	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
+FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`), response).Scan(&stored, &streaming); err != nil {
 		t.Fatal(err)
 	}
 	var storedValue, payloadValue any
@@ -593,7 +599,7 @@ closed_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_ke
 			!errors.Is(err, outputapp.ErrAgentExecutionResultMismatch) {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if n := w.count(`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
+		if n := w.count(`SELECT count(*) FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
 			t.Fatalf("%s: a refused park changed the response", name)
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.execution_interrupt_responses WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, refused); n != 0 {
@@ -615,7 +621,7 @@ closed_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_ke
 // card and owes one live replay wake per response; cards of the new response
 // and of other conversations are untouched.
 func TestNewTurnSupersedesEarlierOpenCards(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	parkedEarlier := w.newResponse()
 	w.queueWake(parkedEarlier)
 	pendingEarlier := w.newResponse()
@@ -630,9 +636,9 @@ func TestNewTurnSupersedesEarlierOpenCards(t *testing.T) {
 	w.conversationID = saved
 
 	var notices []resolvedNotice
-	err := w.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := w.repo.projects.WithinProjectTx(t.Context(), w.project, interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
-		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, 1, w.conversation, newTurn, interruptAsker)
+		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, w.project, w.conversation, newTurn, interruptAsker)
 		return err
 	})
 	if err != nil {
@@ -693,7 +699,7 @@ func (s *recordingSignals) Kick() {
 // the signal fires); a replayed decision and a refused one send nothing. A
 // decision on a parked response kicks wake admission once, after commit.
 func TestResolvedFrameLiveNotifyAfterCommitOnly(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	signals := &recordingSignals{t: t, h: w.interruptHarness}
 	w.repo.SetSignals(&ExecutionInterruptSignals{Replay: signals, Wakes: signals})
 	response := w.newResponse()
@@ -706,7 +712,7 @@ func TestResolvedFrameLiveNotifyAfterCommitOnly(t *testing.T) {
 		interruptResolvedEventIDPrefix+response+":%").Scan(&cursor); err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("1/%s/%d/visible=1", w.executions[response], cursor)
+	want := fmt.Sprintf("%s/%s/%d/visible=1", w.project, w.executions[response], cursor)
 	if len(signals.notified) != 1 || signals.notified[0] != want || signals.kicks != 0 {
 		t.Fatalf("notified=%v kicks=%d, want [%s] 0", signals.notified, signals.kicks, want)
 	}
@@ -739,7 +745,7 @@ func TestResolvedFrameLiveNotifyAfterCommitOnly(t *testing.T) {
 // TestWakeAdmissionLogsCarryNoValues: admission, a typed refusal and a
 // deferred admission log fixed reasons only.
 func TestWakeAdmissionLogsCarryNoValues(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	var captured lockedBuffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&captured, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -762,7 +768,7 @@ func TestWakeAdmissionLogsCarryNoValues(t *testing.T) {
 		t.Fatalf("created %d", created)
 	}
 	// The parked actor (8) loses the project role; the owner (7) decides.
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	revoked := w.newResponse()
 	revokedKey := w.queueWake(revoked)
 	if created := w.sweep(); created != 0 {
@@ -802,7 +808,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2 AND revision = $3`,
 		_ = l.h.pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.execution_interrupt_wakes
 WHERE wake_execution_id = $1 AND state = 'ADMITTED'`, payload["execution_id"]).Scan(&committed)
 	}
-	recorded := map[string]any{"project": projectID.Int64(), "type": eventType, "committed": committed}
+	recorded := map[string]any{"project": projectID.String(), "type": eventType, "committed": committed}
 	for key, value := range payload {
 		recorded[key] = value
 	}
@@ -826,7 +832,7 @@ func (l *liveRecorder) take() []map[string]any {
 // never the value. A replay publishes nothing. Admitting the wake publishes
 // one agent_fanout_wake_admitted naming the new execution.
 func TestLiveProjectEventsAfterCommitToReadersOnly(t *testing.T) {
-	w := newWakeHarness(t)
+	w := newWakeHarnessIn(t, auditedProject)
 	live := &liveRecorder{t: t, h: w.interruptHarness}
 	signals := &ExecutionInterruptSignals{Live: live}
 	w.repo.SetSignals(signals)
@@ -850,11 +856,10 @@ func TestLiveProjectEventsAfterCommitToReadersOnly(t *testing.T) {
 		t.Fatalf("events after a decision and its replay = %v", events)
 	}
 	event := events[0]
-	audience, _ := event["audience"].([]int64)
-	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || event["project"] != int64(1) ||
+	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || fmt.Sprint(event["project"]) != w.project.String() ||
 		event["conversation_id"] != w.conversation || event["root_response_id"] != response ||
 		event["interrupt_key"] != ask || event["state"] != "DECIDED" || event["action"] != "answer" ||
-		fmt.Sprint(audience) != "[7 8 11]" {
+		fmt.Sprint(event["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("resolved event = %v", event)
 	}
 	if strings.Contains(fmt.Sprint(event), answer) {
@@ -874,18 +879,18 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 	if len(events) != 1 || events[0]["type"] != LiveFanoutWakeAdmittedEventType || events[0]["committed"] != 1 ||
 		events[0]["execution_id"] != wakeExecution || events[0]["generation"] != uint64(1) ||
 		events[0]["conversation_id"] != w.conversation || events[0]["root_response_id"] != response ||
-		fmt.Sprint(events[0]["audience"]) != "[7 8 11]" {
+		fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("wake admitted events = %v", events)
 	}
 
 	// A reader who leaves the conversation is no longer addressed.
-	w.exec(`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
-  SELECT id FROM p_1.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '11')`, w.conversationID)
+	w.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
+  SELECT id FROM p_00000000000040008000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '00000000-0000-0000-0000-000000000011')`, w.conversationID)
 	if _, err := w.decide(interruptOwner, response, guard, "live-b", "approve", ""); err != nil {
 		t.Fatal(err)
 	}
 	events = live.take()
-	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[7 8]" || events[0]["committed"] != 1 {
+	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008]" || events[0]["committed"] != 1 {
 		t.Fatalf("events after a reader left = %v", events)
 	}
 	// A refused decision publishes nothing.

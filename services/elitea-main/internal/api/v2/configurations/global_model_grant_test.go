@@ -66,7 +66,7 @@ func TestAnUnknownScopeIsRefused(t *testing.T) {
 // nobody, which is the `none` choice — and an operator who meant `none` did not
 // choose "selected projects".
 func TestASelectedProjectsGrantMustNameAProject(t *testing.T) {
-	for _, list := range []any{[]any{}, "12", nil, []any{"twelve"}, []any{0}} {
+	for _, list := range []any{[]any{}, g12, nil, []any{"twelve"}, []any{0}, []any{12.0}, []any{"12"}} {
 		data := map[string]any{"name": "m", shareScopeKey: "projects"}
 		if list != nil {
 			data[sharedWithKey] = list
@@ -80,12 +80,12 @@ func TestASelectedProjectsGrantMustNameAProject(t *testing.T) {
 // TestASelectedProjectsGrantIsStoredAsTheIdsThatWereREAD.
 //
 // What the rule admitted and what is stored must be the same list, or the
-// refusal above proves nothing about the row. A stringified id becomes a
-// number, and a repeated id is stored once.
+// refusal above proves nothing about the row. A repeated id is stored once,
+// as GUID text.
 func TestASelectedProjectsGrantIsStoredAsTheIdsThatWereRead(t *testing.T) {
 	stored, code := admitGrant(t, map[string]any{
 		"name": "m", shareScopeKey: "projects",
-		sharedWithKey: []any{"12", 12.0, 34.0},
+		sharedWithKey: []any{g12, g12, g34},
 	})
 	if stored == nil {
 		t.Fatalf("a valid grant was refused: %d", code)
@@ -94,8 +94,8 @@ func TestASelectedProjectsGrantIsStoredAsTheIdsThatWereRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal the stored list: %v", err)
 	}
-	if string(encoded) != "[12,34]" {
-		t.Errorf("stored shared_with = %s, want [12,34]", encoded)
+	if want := `["` + g12 + `","` + g34 + `"]`; string(encoded) != want {
+		t.Errorf("stored shared_with = %s, want %s", encoded, want)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestASelectedProjectsGrantIsStoredAsTheIdsThatWereRead(t *testing.T) {
 func TestLeavingTheSelectedProjectsScopeClearsTheList(t *testing.T) {
 	for _, scope := range []string{"all", "none"} {
 		stored, code := admitGrant(t, map[string]any{
-			"name": "m", shareScopeKey: scope, sharedWithKey: []any{12.0},
+			"name": "m", shareScopeKey: scope, sharedWithKey: []any{g12},
 		})
 		if stored == nil {
 			t.Fatalf("scope %q was refused: %d", scope, code)
@@ -121,6 +121,12 @@ func TestLeavingTheSelectedProjectsScopeClearsTheList(t *testing.T) {
 		}
 	}
 }
+
+// Two project ids, as the grant names them.
+const (
+	g12 = "00000000-0000-0000-0000-000000000012"
+	g34 = "00000000-0000-0000-0000-000000000034"
+)
 
 // The two `data` keys, named once for these tests so a rename of the stored
 // field cannot leave them asserting a key nothing writes.

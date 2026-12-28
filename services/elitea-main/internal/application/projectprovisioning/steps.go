@@ -72,16 +72,20 @@ package projectprovisioning
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -203,6 +207,15 @@ RETURNING id`,
 	).Scan(&state.projectID); err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
+	if state.request.Hidden {
+		// In the transaction of the project row: no other session ever sees
+		// this project without its marker.
+		if _, err := transaction.Exec(ctx,
+			`INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`,
+			state.projectID); err != nil {
+			return fmt.Errorf("mark the hidden project: %w", err)
+		}
+	}
 
 	// A project id whose delete has not finished cleaning up is not ours to
 	// reuse (explicit ids and restored sequences make it possible): the cleanup
@@ -224,8 +237,8 @@ SELECT EXISTS (SELECT 1 FROM centry.project_deletions
 		// step for state.projectID, and those must not touch the schema, buckets
 		// and vector database that belong to the earlier project's cleanup.
 		reused := state.projectID
-		state.projectID = 0
-		return fmt.Errorf("%w: project id %d", ErrProjectIDInCleanup, reused)
+		state.projectID = objectids.ProjectID{}
+		return fmt.Errorf("%w: project id %s", ErrProjectIDInCleanup, reused)
 	}
 
 	limits := state.request.Limits
@@ -274,7 +287,7 @@ VALUES ($1, (now() AT TIME ZONE 'utc'))`,
 // project and everything that names it go together, or nothing goes. A partial
 // delete cannot commit, so the project row and its tenant schema stay in step.
 func removeProjectModel(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID == 0 {
+	if state.projectID.IsZero() {
 		return nil
 	}
 	transaction, err := p.pool.Begin(ctx)
@@ -286,7 +299,39 @@ func removeProjectModel(ctx context.Context, p *Provisioner, state *provisionSta
 	if err := deleteProjectRows(ctx, transaction, state.projectID); err != nil {
 		return err
 	}
+	// The row goes first and the schema after it (see compensate), so a process
+	// that ends between the two, or a drop that fails, would leave a schema that
+	// no row and no journal names. The journal row is written in the SAME
+	// transaction as the row delete: the schema is then always owed to the
+	// cleanup journal, which the deletion reconciler and the next start finish.
+	if err := journalTenantSchema(ctx, transaction, p, state.projectID); err != nil {
+		return err
+	}
 	return transaction.Commit(ctx)
+}
+
+// journalTenantSchema writes the cleanup journal row of a project whose rows are
+// being deleted while its tenant schema exists, inside the caller's transaction.
+// A project that made no schema (the failure came earlier) needs none.
+func journalTenantSchema(ctx context.Context, transaction pgx.Tx, p *Provisioner, projectID objectids.ProjectID) error {
+	schemaName, err := tenantschema.Name(projectID.String())
+	if err != nil {
+		return fmt.Errorf("name the tenant schema: %w", err)
+	}
+	encoded, err := json.Marshal(&deletionCleanup{Done: map[string]bool{}, Apps: p.ApplicationsWired()})
+	if err != nil {
+		return fmt.Errorf("encode cleanup: %w", err)
+	}
+	if _, err := transaction.Exec(ctx, `
+INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_attempt_at, claimed_until)
+SELECT $1::uuid, $2::jsonb, clock_timestamp(), clock_timestamp(),
+       clock_timestamp() + make_interval(secs => $3::float8)
+WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $4)
+ON CONFLICT (project_id) DO NOTHING`,
+		projectID, string(encoded), cleanupLease(cleanupTimeout).Seconds(), schemaName); err != nil {
+		return fmt.Errorf("journal the tenant schema: %w", err)
+	}
+	return nil
 }
 
 // deleteProjectRows deletes the project row, its two companion rows and every
@@ -476,6 +521,11 @@ WHERE resource_project_id = $1 OR (execution_id, generation) IN (` + jobsOfProje
 WHERE (execution_id, generation) IN (` + jobsOfProject + `)`,
 		},
 		{
+			table: "elitea_runtime.execution_delegated_launches",
+			statement: `DELETE FROM elitea_runtime.execution_delegated_launches
+WHERE (execution_id, generation) IN (` + jobsOfProject + `)`,
+		},
+		{
 			table: "elitea_runtime.index_ingest_results",
 			statement: `
 DELETE FROM elitea_runtime.index_ingest_results
@@ -588,7 +638,7 @@ func projectOwnedDeletes() []referencingDelete {
 		{
 			// project_id is TEXT on this table.
 			table:     "public.pipeline_runs",
-			statement: `DELETE FROM public.pipeline_runs WHERE project_id = ($1::bigint)::text`,
+			statement: `DELETE FROM public.pipeline_runs WHERE project_id = ($1::uuid)::text`,
 		},
 		{
 			table:     "centry.social_pins",
@@ -626,10 +676,11 @@ func projectOwnedDeletes() []referencingDelete {
 			// the hold is released (RunSteps.PurgeDeletedProjectApprovals).
 			// The mirrored security audit events stay in their own chain.
 			table: "elitea_runtime.approval_ledger",
-			admit: `SELECT set_config('elitea.approval_ledger_delete', 'project:' || ($1::bigint)::text, true)`,
+			admit: `SELECT set_config('elitea.approval_ledger_delete', 'project:' || ($1::uuid)::text, true)`,
 			statement: `DELETE FROM elitea_runtime.approval_ledger AS l
 WHERE l.project_id = $1
-  AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)`,
+  AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)
+  AND NOT elitea_runtime.approval_ledger_user_held(l.actor_user_guid)`,
 		},
 		{
 			// The project's consent to score agents from chat history (shared
@@ -640,7 +691,7 @@ WHERE l.project_id = $1
 			// later created with this id. Who decided and when stays in the
 			// project's security audit chain.
 			table:     "elitea_lifecycle.monitoring_consents",
-			admit:     `SELECT set_config('elitea.monitoring_consent_delete', 'project:' || ($1::bigint)::text, true)`,
+			admit:     `SELECT set_config('elitea.monitoring_consent_delete', 'project:' || ($1::uuid)::text, true)`,
 			statement: `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
 		},
 		{
@@ -657,6 +708,14 @@ WHERE l.project_id = $1
 			statement: `DELETE FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
 		},
 		{
+			// Where the project's inbound webhooks are (shared 0419, ADR-0069
+			// decision 3). The webhook rows are in the tenant schema that is
+			// dropped; a directory row left behind would send a call to a
+			// project that has no such webhook, and boot refuses that.
+			table:     "elitea_runtime.inbound_webhook_directory",
+			statement: `DELETE FROM elitea_runtime.inbound_webhook_directory WHERE project_id = $1`,
+		},
+		{
 			// The project's export dead letters (shared 0310, issue 2483):
 			// refused copies of its events, not their history; the events
 			// themselves stay in their source tables.
@@ -671,10 +730,13 @@ WHERE l.project_id = $1
 // createProjectSchema builds the tenant.
 //
 // create_tenant_schema is the repository's single definition of the baseline
-// tenant tables (internal/infra/db/migrations/001_initial.sql) and is idempotent
-// throughout — every statement in it is CREATE ... IF NOT EXISTS. ApplyTenant
-// then brings the schema to the head of migrations/tenant/. No table definition
-// is restated in Go, which is what issue #333 requires.
+// tenant tables and is idempotent: a schema that is built is left as it is. On
+// a database that has not been switched it is 001_initial.sql's function (number
+// keys). The switch to GUIDs replaces it with a copy of the converted shape
+// (internal/guidswitch/tenant_baseline.go), which also records the tenant
+// migrations that the shape holds, so that ApplyTenant, which then brings the
+// schema to the head of migrations/tenant/, applies only the newer ones. No
+// table definition is restated in Go, which is what issue #333 requires.
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
 	// Both halves are DDL, so both run through the owner seam (issue 2965):
 	// on the owner pool when one is configured, each with its audit event.
@@ -744,7 +806,7 @@ func grantGatewayTenant(ctx context.Context, pool *pgxpool.Pool, schema string) 
 }
 
 func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID == 0 {
+	if state.projectID.IsZero() {
 		return nil
 	}
 	// The ledger rows and the schema go in one owner operation.
@@ -808,7 +870,7 @@ ON CONFLICT (project_id, name) DO NOTHING`,
 // name a project no longer there, which is the state this function exists to
 // prevent.
 func removeProjectPermissions(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID == 0 {
+	if state.projectID.IsZero() {
 		return nil
 	}
 	transaction, err := p.pool.Begin(ctx)
@@ -872,7 +934,7 @@ func createSystemUser(ctx context.Context, p *Provisioner, state *provisionState
 	// the legacy early return carries (it returns a bare int rather than a
 	// dict, so the next step loses its argument and re-provisioning fails
 	// outright).
-	var userID int64
+	var userID objectids.UserID
 	if err := p.pool.QueryRow(ctx, `
 WITH created AS (
     INSERT INTO public.auth_core__user (email, name)
@@ -889,6 +951,17 @@ LIMIT 1`,
 		return fmt.Errorf("create system user: %w", err)
 	}
 	state.systemUserID = userID
+	if state.request.Hidden {
+		// The one account that may be a member of the hidden project is named
+		// by its id before it is given a role: the membership trigger of shared
+		// 0448 compares that id, not an address.
+		if _, err := p.pool.Exec(ctx,
+			`UPDATE `+assistantproject.Table+` SET system_user_id = $2 WHERE project_guid = $1`,
+			state.projectID, userID,
+		); err != nil {
+			return fmt.Errorf("name the system user of the hidden project: %w", err)
+		}
+	}
 
 	// The role assignment GetActiveProjectSystemPAT joins through.
 	if _, err := p.pool.Exec(ctx, `
@@ -908,8 +981,8 @@ func removeSystemUser(ctx context.Context, p *Provisioner, state *provisionState
 	return deleteSystemUser(ctx, p.pool, state.systemUserID)
 }
 
-func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error {
-	if systemUserID == 0 {
+func deleteSystemUser(ctx context.Context, db execer, systemUserID objectids.UserID) error {
+	if systemUserID.IsZero() {
 		return nil
 	}
 	// auth_core__token and auth_core__project_user_role both cascade from the
@@ -925,13 +998,13 @@ func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error 
 func systemUserEmail(projectID objectids.ProjectID) string {
 	// PROJECT_USER_EMAIL_TEMPLATE, and the literal
 	// GetActiveProjectSystemIdentity reconstructs in SQL. Changing either without the other breaks the join.
-	return fmt.Sprintf("system_user_%d@centry.user", projectID)
+	return fmt.Sprintf("system_user_%s@centry.user", projectID)
 }
 
 func systemUserName(projectID objectids.ProjectID) string {
 	// PROJECT_USER_NAME_TEMPLATE. middleware/project_resolver.go recognises this
 	// prefix when mapping a system principal back to its project.
-	return fmt.Sprintf(":system:project:%d:", projectID)
+	return fmt.Sprintf(":system:project:%s:", projectID)
 }
 
 /* ── system_token ──────────────────────────────────────────────────────── */
@@ -948,7 +1021,7 @@ func systemUserName(projectID objectids.ProjectID) string {
 // run keeps its shape; its compensation still removes what an earlier
 // release wrote.
 func createSystemToken(_ context.Context, _ *Provisioner, state *provisionState) error {
-	if state.systemUserID == 0 {
+	if state.systemUserID.IsZero() {
 		return errors.New("system user was not created")
 	}
 	return nil
@@ -967,8 +1040,8 @@ func removeSystemToken(ctx context.Context, p *Provisioner, state *provisionStat
 // sweep does (services/elitea-scheduler authstateretention): a lifecycle or
 // callback grant row must never outlive its token, where a later token
 // reusing nothing but a recycled id could inherit it.
-func deleteSystemToken(ctx context.Context, db execer, systemUserID int64) error {
-	if systemUserID == 0 {
+func deleteSystemToken(ctx context.Context, db execer, systemUserID objectids.UserID) error {
+	if systemUserID.IsZero() {
 		return nil
 	}
 	if _, err := db.Exec(ctx, `
@@ -1096,7 +1169,7 @@ func seedProjectDefaultModel(ctx context.Context, p *Provisioner, state *provisi
 // Removing an absent vault is success, so this is safe for a step that failed
 // before it created anything.
 func removeProjectSecrets(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if p.vault == nil || state.projectID == 0 {
+	if p.vault == nil || state.projectID.IsZero() {
 		return nil
 	}
 	if err := p.vault.RemoveProjectVault(ctx, state.projectIDString()); err != nil {
@@ -1133,7 +1206,7 @@ func createArtifactBuckets(ctx context.Context, p *Provisioner, state *provision
 }
 
 func removeArtifactBuckets(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID == 0 {
+	if state.projectID.IsZero() {
 		return nil
 	}
 	if p.buckets == nil {
@@ -1171,7 +1244,7 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.P
 		return 0, nil
 	}
 	// The same set TeardownProjectBuckets purges (one sqlc definition, #3530).
-	live, err := sqlcgen.New(p.pool).CountProjectBucketsForTeardown(ctx, projectID.Int64())
+	live, err := sqlcgen.New(p.pool).CountProjectBucketsForTeardown(ctx, projectID)
 	if err != nil {
 		return 0, fmt.Errorf("count live buckets: %w", err)
 	}
@@ -1224,6 +1297,9 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.P
 // programmatic caller; it used to grant nobody anything, and the invariant this
 // step now holds is that a provisioned project always has an administrator.
 func createProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
+	if state.request.Hidden {
+		return nil
+	}
 	if len(state.request.AdminEmails) == 0 {
 		return createOwnerMembership(ctx, p, state)
 	}
@@ -1287,8 +1363,8 @@ const ownerProjectRole = "admin"
 // It is the empty-`project_admin_email` branch of createProjectAdmin; see that
 // function for the rule and why it was chosen.
 func createOwnerMembership(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.request.OwnerID <= 0 {
-		// Provision rejects a non-positive owner before any step runs, so this
+	if !state.request.OwnerID.Valid() {
+		// Provision rejects a missing owner before any step runs, so this
 		// cannot be reached through it.
 		return ErrOwnerRequired
 	}
@@ -1325,19 +1401,19 @@ SELECT EXISTS (
 		return fmt.Errorf("verify project owner membership: %w", err)
 	}
 	if !member {
-		return fmt.Errorf("%w: %d", ErrUnknownOwner, state.request.OwnerID)
+		return fmt.Errorf("%w: %s", ErrUnknownOwner, state.request.OwnerID)
 	}
 	return nil
 }
 
 func removeProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID == 0 {
+	if state.projectID.IsZero() || state.request.Hidden {
 		return nil
 	}
 	if len(state.request.AdminEmails) == 0 || len(state.request.AdminRoles) == 0 {
 		// The branch createOwnerMembership took. Nothing to undo for a
 		// Deprovision, which carries no request and therefore no owner.
-		if state.request.OwnerID <= 0 {
+		if !state.request.OwnerID.Valid() {
 			return nil
 		}
 		if _, err := p.pool.Exec(ctx,

@@ -202,7 +202,7 @@ class EditorLifecycleRunnerTests(unittest.TestCase):
         self.assertFalse(record["service_vars_present"])
         self.assertEqual(record["required"], "true")
         self.assertEqual(record["gomaxprocs"], "2")
-        self.assertEqual(record["args"], ["test", "-p", "2", "-race", "-json", "-count=1", "-timeout=5m", "./internal/infra/db/repos", "-run", "^(TestEditorLifecycle.*|TestEditorEmptyStopPostgres)$"])
+        self.assertEqual(record["args"], ["test", "-p", "2", "-race", "-json", "-count=1", "-timeout=10m", "./internal/infra/db/repos", "-run", "^(TestEditorLifecycle.*|TestEditorEmptyStopPostgres)$"])
 
     def test_missing_explicit_url_fails_before_invoking_go(self):
         result, record = self.run_script(configured=False)

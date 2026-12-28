@@ -1,7 +1,7 @@
 /**
  * The admin CROSS-PROJECT bulk membership invite (issue 247).
  *
- * `POST /admin/invites_bulk/administration` — every listed account into every
+ * `POST /console/invites_bulk/console` — every listed account into every
  * listed project with one role. It replaces two legacy console pages,
  * `invites_bulkusers.py` ("every user into one project") and
  * `invites_bulkprojects.py` ("one user into many projects"), which are the same
@@ -26,7 +26,9 @@
  */
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import { bulkInviteMembers } from '@/shared/api/generated/admin/admin';
+import { getBulkInviteMembersUrl } from '@/shared/api/generated/admin/admin';
+import type { BulkInviteRequest } from '@/shared/api/generated/model';
+import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
@@ -51,7 +53,7 @@ export type BulkInviteOutcome =
 
 /** One (user, project) pair's result row. */
 export interface BulkInviteResultRow {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly user_email: string;
   readonly project_id: ProjectId;
   readonly project_name: string;
@@ -71,9 +73,15 @@ export interface BulkInviteReport {
   readonly results: readonly BulkInviteResultRow[];
 }
 
+/**
+ * The request body with the project ids typed as project GUIDs. The generated `BulkInviteRequest` lists them as plain
+ * GUID strings; the branded `ProjectId` keeps a user id or a name from slipping in.
+ */
+type BulkInviteBody = Omit<BulkInviteRequest, 'projects'> & { readonly projects: readonly ProjectId[] };
+
 export interface BulkInviteInput {
-  readonly users: readonly number[];
-  readonly projects: readonly number[];
+  readonly users: readonly string[];
+  readonly projects: readonly string[];
   readonly role: string;
   /** The reason of the dangerous action (ADR-0059 R3.8b). */
   readonly reason: AdminReason;
@@ -93,7 +101,7 @@ function readReport(response: unknown): BulkInviteReport {
 }
 
 /**
- * `POST /admin/invites_bulk/administration`.
+ * `POST /console/invites_bulk/console`.
  *
  * The server answers 200 even when some pairs failed — the batch is a report,
  * and a 400 would tell this client that nothing landed when something did. So
@@ -107,11 +115,15 @@ export function useBulkInviteMembers(): UseMutationResult<BulkInviteReport, Erro
   return useMutation({
     mutationFn: async (input: BulkInviteInput): Promise<BulkInviteReport> =>
       readReport(
-        await bulkInviteMembers({
-          users: [...input.users],
-          projects: [...input.projects],
-          role: input.role,
-          ...reasonFields('POST /api/v2/admin/invites_bulk/administration', input.reason),
+        await eliteaFetch<unknown>(getBulkInviteMembersUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            users: [...input.users],
+            projects: [...input.projects],
+            role: input.role,
+            ...reasonFields('POST /api/v2/console/invites_bulk/console', input.reason),
+          } satisfies BulkInviteBody),
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminProjectsKeys.all }),

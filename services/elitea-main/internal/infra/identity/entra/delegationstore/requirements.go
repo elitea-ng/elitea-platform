@@ -37,7 +37,7 @@ type Requirement struct {
 	// Reference is the opaque authorization_reference the API returns.
 	Reference           string
 	TenantProjectID     objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
 	ResponseMessageID   string
 	ExecutionID         string
@@ -54,7 +54,7 @@ type Requirement struct {
 }
 
 func (r Requirement) valid() bool {
-	return r.TenantProjectID > 0 && r.ActorUserID > 0 && isUUID(r.ConversationUUID) &&
+	return r.TenantProjectID.Valid() && r.ActorUserID.Valid() && isUUID(r.ConversationUUID) &&
 		isUUID(r.ResponseMessageID) && validText(r.ExecutionID) && len(r.ExecutionID) <= 128 &&
 		validText(r.ExecutionGeneration) && len(r.ExecutionGeneration) <= 128 && isUUID(r.DelegationID) &&
 		len(r.Scopes) > 0 && validScopes(r.Scopes) && len(r.Claims) <= maxClaimsChallengeBytes &&
@@ -91,11 +91,11 @@ RETURNING created_at`,
 			return fmt.Errorf("delegationstore: record the authorization requirement: %w", err)
 		}
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDelegationChanged, Time: now, TenantProjectID: r.TenantProjectID,
+			Type: securityaudit.TypeDelegationChanged, Time: now,
 			Action: "delegation.authorization_required", Reasons: []string{"reason." + r.Reason},
 			PrincipalRef: userRef(r.ActorUserID), DelegationRef: r.DelegationID, ExecutionID: r.ExecutionID,
 			ResourceType: "credential_authorization_requirement", ResourceID: id.String(),
-		})
+		}.InProject(uuid.UUID(r.TenantProjectID)))
 	})
 	if err != nil {
 		return Requirement{}, err
@@ -105,13 +105,13 @@ RETURNING created_at`,
 
 // RequirementFor reads a requirement by reference for its own user and
 // tenant project.
-func (s *Store) RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64) (Requirement, error) {
+func (s *Store) RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID) (Requirement, error) {
 	return s.readRequirement(ctx, s.pool, reference, tenantProjectID, actorUserID, false)
 }
 
 // ResolveRequirement marks a pending requirement resolved by a new
 // delegation (the user re-consented and signed in again).
-func (s *Store) ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (Requirement, error) {
+func (s *Store) ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID, delegationID string) (Requirement, error) {
 	if !isUUID(delegationID) {
 		return Requirement{}, ErrInvalid
 	}
@@ -163,11 +163,11 @@ WHERE reference = $1`, reference, delegationID); err != nil {
 		r.Resolved, r.ResolvedDelegationID = true, delegationID
 		resolved = r
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDelegationChanged, Time: s.now().UTC(), TenantProjectID: r.TenantProjectID,
+			Type: securityaudit.TypeDelegationChanged, Time: s.now().UTC(),
 			Action: "delegation.authorization_resolved", Reasons: []string{"reason." + r.Reason},
 			PrincipalRef: userRef(actorUserID), DelegationRef: delegationID, ExecutionID: r.ExecutionID,
 			ResourceType: "credential_authorization_requirement", ResourceID: r.ID,
-		})
+		}.InProject(uuid.UUID(r.TenantProjectID)))
 	})
 	if err != nil {
 		return Requirement{}, err
@@ -179,8 +179,8 @@ type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (s *Store) readRequirement(ctx context.Context, q queryRower, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, lock bool) (Requirement, error) {
-	if reference == "" || len(reference) > 128 || tenantProjectID <= 0 || actorUserID <= 0 {
+func (s *Store) readRequirement(ctx context.Context, q queryRower, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID, lock bool) (Requirement, error) {
+	if reference == "" || len(reference) > 128 || !tenantProjectID.Valid() || !actorUserID.Valid() {
 		return Requirement{}, ErrRequirementNotFound
 	}
 	sql := `

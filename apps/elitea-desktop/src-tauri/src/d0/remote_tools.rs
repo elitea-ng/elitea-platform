@@ -29,6 +29,7 @@
 //! thread's nonce. The search and fetch run on the cloud worker; no key and
 //! no fetch happens on the device.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,7 +43,6 @@ use serde_json::{Value, json};
 
 use elitea_local_tools::approvals::{APPROVE_SESSION, RulesEngine, ToolCall, ToolKind, Verdict};
 use elitea_local_tools::policy::LocalWorkPolicy;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 
 use super::api::PlatformApi;
 use super::approvals::{
@@ -645,19 +645,16 @@ async fn authorize(
 /// saved toolkit's type, which the platform checks against the run it
 /// admitted) when it names this toolkit, else the definition's `type`; an
 /// MCP type is `mcp` or `mcp_*`, the web app's own rule. A platform server
-/// (toolkit id 0) has no page.
+/// (no toolkit id) has no page.
 fn authorize_path(
     project_id: ProjectId,
     spec: &RemoteToolSpec,
     required: Option<&Value>,
 ) -> Option<String> {
-    if !spec.toolkit_id.is_valid() || !project_id.is_valid() {
-        return None;
-    }
+    let toolkit_id = spec.toolkit_id?;
     let same_toolkit = |r: &&Value| match r.get("toolkit_id") {
         None | Some(Value::Null) => true,
-        Some(Value::String(id)) => id.parse::<ToolkitId>().ok() == Some(spec.toolkit_id),
-        Some(id) => id.as_i64().map(ToolkitId::from_i64) == Some(spec.toolkit_id),
+        Some(id) => ToolkitId::from_value(id) == Some(toolkit_id),
     };
     let toolkit_type = required
         .filter(same_toolkit)
@@ -670,10 +667,7 @@ fn authorize_path(
     } else {
         "toolkits"
     };
-    Some(format!(
-        "/app/{project_id}/{section}/all/{}",
-        spec.toolkit_id
-    ))
+    Some(format!("/app/{project_id}/{section}/all/{toolkit_id}"))
 }
 
 /// The server's address to show: http(s) only, without credentials, query

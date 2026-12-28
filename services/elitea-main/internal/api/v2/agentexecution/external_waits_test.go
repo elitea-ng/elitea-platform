@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,10 +55,10 @@ func externalWaitRoute(t *testing.T, waits *fakeWaits, permissions ...string) ht
 		FormSessions:       authtest.FormSessions{},
 	}
 	resolver := currentStartPermissionResolverFunc(func(_ context.Context, _ auth.User, mode, project string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || project != "7" {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{}}, nil
+		if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{}}, nil
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: append([]string{}, permissions...)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: append([]string{}, permissions...)}, nil
 	})
 	handler, err := NewCurrentExternalWaitRoute(waits, config, resolver)
 	if err != nil {
@@ -68,7 +69,7 @@ func externalWaitRoute(t *testing.T, waits *fakeWaits, permissions ...string) ht
 
 func callWaits(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
@@ -76,7 +77,7 @@ func callWaits(handler http.Handler, method, path, body string) *httptest.Respon
 }
 
 func TestExternalWaitRoutesAnswerTheirStatuses(t *testing.T) {
-	base := "/api/v2/elitea_core/task/prompt_lib/7/" + waitResponse + "/external-waits"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/" + waitResponse + "/external-waits"
 	cases := []struct {
 		name    string
 		err     error
@@ -129,7 +130,7 @@ func TestExternalWaitRoutesAnswerTheirStatuses(t *testing.T) {
 }
 
 func TestExternalWaitRoutesAreGatedByTheLedgersPermissions(t *testing.T) {
-	base := "/api/v2/elitea_core/task/prompt_lib/7/" + waitResponse + "/external-waits"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/" + waitResponse + "/external-waits"
 	// Continue now needs the decision permission; Check now and the list the read one.
 	waits := &fakeWaits{}
 	onlyRead := externalWaitRoute(t, waits, "models.applications.task.get")
@@ -157,7 +158,7 @@ func TestTheWaitListNamesTheCardAndTheChecks(t *testing.T) {
 		SHA: strings.Repeat("a", 40), LastCheckedAt: checked, WaitUntil: checked.Add(time.Hour), Summary: summary, CanContinue: true,
 		InterruptKey: strings.Repeat("b", 64), ToolCallID: "call-1", AgentPath: []string{"Reviewer"}}, {WaitID: waitUUID}}}
 	handler := externalWaitRoute(t, waits, "models.applications.task.get")
-	response := callWaits(handler, http.MethodGet, "/api/v2/elitea_core/task/prompt_lib/7/"+waitResponse+"/external-waits", "")
+	response := callWaits(handler, http.MethodGet, "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/"+waitResponse+"/external-waits", "")
 	var body externalWaitList
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &body) != nil || len(body.Waits) != 2 {
 		t.Fatalf("list = %d %s", response.Code, response.Body.String())
@@ -173,7 +174,7 @@ func TestTheWaitListNamesTheCardAndTheChecks(t *testing.T) {
 	if second.Checks != nil || second.LastCheckedAt != nil || second.AgentPath == nil || strings.Contains(response.Body.String(), `"agent_path":null`) {
 		t.Fatalf("second = %+v in %s", second, response.Body.String())
 	}
-	if waits.selector.ActorUserID != 11 || waits.selector.ProjectID != 7 || waits.selector.ResponseMessageID != waitResponse {
+	if waits.selector.ActorUserID != (objectids.UserIDFromTestNumber(11)) || waits.selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || waits.selector.ResponseMessageID != waitResponse {
 		t.Fatalf("selector = %+v", waits.selector)
 	}
 }

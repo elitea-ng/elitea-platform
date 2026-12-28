@@ -28,7 +28,7 @@ import { useAgentLeadSlot } from './ChatAgentLead';
 import { usePresenceSlot } from './ChatPresenceSlot';
 import { ConversationSkillsSection } from './ConversationSkillsSection';
 import { withInvitedPeople, type InvitedPeople } from './invitedPeople';
-import type { ChatId } from '@elitea/client-core/ids';
+import { idOrNone, type ChatId } from '@elitea/client-core/ids';
 
 /**
  * Baseline `rightPanelWidth` (`NewChat.jsx:187`). `ParticipantsWrapper`'s own
@@ -62,7 +62,7 @@ export function ChatParticipantsPanel({ activeConversation: savedConversation, i
   const [collapsed, setCollapsed] = useState(true);
   // Each agent's own meter in its row (issue 1610); one query with the panel.
   const renderAgentContext = useCallback(
-    ({ conversationId, participantId }: { conversationId: ChatId; participantId: number }) => (
+    ({ conversationId, participantId }: { conversationId: ChatId; participantId: string }) => (
       <AgentContextMeter projectId={projectId} conversationId={conversationId} participantId={participantId} />
     ),
     [projectId],
@@ -140,21 +140,20 @@ function PanelSkills({ projectId, activeConversation }: { readonly projectId: st
   );
 }
 
-/** The conversation's id as the pin routes take it: its uuid when it has one, else its numeric id. */
+/** The conversation's id as the pin routes take it: its GUID, or nothing for a conversation that is not saved. */
 export function activeConversationId(conversation: NonNullable<ActiveConversation>): string | undefined {
-  if (conversation.uuid !== undefined && conversation.uuid !== '') return conversation.uuid;
-  return conversation.id === undefined || conversation.id === '' ? undefined : String(conversation.id);
+  return idOrNone(conversation.id);
 }
 
 /** Names of the people in the conversation by user id, for "Pinned by ...". */
-export function personNameOf(conversation: ActiveConversation | undefined): (userId: number) => string | undefined {
+export function personNameOf(conversation: ActiveConversation | undefined): (userId: string) => string | undefined {
   const names = new Map<string, string>();
   for (const participant of (conversation?.participants ?? []) as readonly unknown[]) {
     const row = participant as { readonly entity_name?: unknown; readonly entity_meta?: { readonly id?: unknown; readonly name?: unknown } };
     if (row.entity_name !== 'user' || row.entity_meta === undefined) continue;
     const id = row.entity_meta.id;
     const name = row.entity_meta.name;
-    if ((typeof id === 'string' || typeof id === 'number') && typeof name === 'string') names.set(String(id), name);
+    if (typeof id === 'string' && typeof name === 'string') names.set(id, name);
   }
-  return (userId) => names.get(String(userId));
+  return (userId) => names.get(userId);
 }

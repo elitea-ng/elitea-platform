@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -21,10 +22,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
-const securitySignalsValuesPath = "/admin/plugin_config_values/administration/security_signals"
+const securitySignalsValuesPath = "/console/plugin_config_values/console/security_signals"
 
 func securitySignalsConfigRouterNoDB() chi.Router {
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	return configRouter(admin.NewHandler(nil, admin.WithPermissionResolver(
 		grantingResolver("platform.config.view", "platform.config.manage"))), &principal)
 }
@@ -41,7 +42,7 @@ type schemaSection struct {
 }
 
 func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
-	recorder := configDo(t, securitySignalsConfigRouterNoDB(), http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := configDo(t, securitySignalsConfigRouterNoDB(), http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("schema status = %d", recorder.Code)
 	}

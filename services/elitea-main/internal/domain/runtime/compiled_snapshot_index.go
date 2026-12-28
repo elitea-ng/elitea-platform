@@ -20,7 +20,7 @@ type SnapshotScope struct {
 }
 
 func (s SnapshotScope) Validate() error {
-	if !snapshotIdentity(s.TenantID, false) || s.ProjectID <= 0 {
+	if !snapshotIdentity(s.TenantID, false) || !s.ProjectID.Valid() {
 		return ErrSnapshotInvalid
 	}
 	return nil

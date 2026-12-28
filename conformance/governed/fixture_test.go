@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +67,7 @@ func (w *world) approveJiraConnector(ctx context.Context, t *testing.T) {
 		"justification": "governed conformance Jira toolkit", "submit": true,
 	}, http.StatusCreated).Object(t)
 	w.approver.do(ctx, t, http.MethodPost,
-		"/api/v2/admin/connector_requests/"+strconv.FormatInt(idOf(t, request, "id"), 10)+"/approve",
+		"/api/v2/console/connector_requests/"+idOf(t, request, "id")+"/approve",
 		nil, http.StatusOK)
 }
 
@@ -83,27 +82,22 @@ func (w *world) approveJiraConnector(ctx context.Context, t *testing.T) {
 // upsert and idempotent, so every phase writes it again.
 func (w *world) markSensitiveTools(ctx context.Context, t *testing.T) {
 	t.Helper()
-	w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/guardrails",
+	w.admin.do(ctx, t, http.MethodPut, "/api/v2/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": map[string]any{"sensitive_tools": map[string]any{
 			"*": []string{"delete_file", "remove_index"}, "jira": []string{"add_comments"},
 		}}}, http.StatusOK)
 }
 
-func (w *world) p() string { return strconv.FormatInt(w.cfg.Project, 10) }
+func (w *world) p() string { return w.cfg.Project }
 
-func idOf(t *testing.T, object map[string]any, key string) int64 {
+// idOf reads an id the API returned: a GUID, which is a JSON string.
+func idOf(t *testing.T, object map[string]any, key string) string {
 	t.Helper()
-	switch value := object[key].(type) {
-	case float64:
-		return int64(value)
-	case string:
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err == nil {
-			return id
-		}
+	id, _ := object[key].(string)
+	if id == "" {
+		t.Fatalf("no %q in %v", key, object)
 	}
-	t.Fatalf("no numeric %q in %v", key, object)
-	return 0
+	return id
 }
 
 func textOf(t *testing.T, object map[string]any, key string) string {
@@ -120,7 +114,7 @@ func textOf(t *testing.T, object map[string]any, key string) string {
 // jiraToolkit creates a sealed project secret holding token, a Jira
 // configuration whose token is that secret, and a toolkit on it. This is the
 // exact shape migrate-references turns into a static_secret reference.
-func (w *world) jiraToolkit(ctx context.Context, t *testing.T, as *persona, label, token string, tools []string) int64 {
+func (w *world) jiraToolkit(ctx context.Context, t *testing.T, as *persona, label, token string, tools []string) string {
 	t.Helper()
 	secret := "gov_" + strings.ReplaceAll(label, "-", "_") + "_" + shortID()
 	as.do(ctx, t, http.MethodPost, "/api/v2/secrets/secrets/default/"+w.p(),
@@ -144,7 +138,7 @@ func (w *world) jiraToolkit(ctx context.Context, t *testing.T, as *persona, labe
 }
 
 // agent creates an agent on the mock model and returns its id and version.
-func (w *world) agent(ctx context.Context, t *testing.T, as *persona, label string) (int64, int64) {
+func (w *world) agent(ctx context.Context, t *testing.T, as *persona, label string) (string, string) {
 	t.Helper()
 	return w.application(ctx, t, as, label, map[string]any{
 		"name": "base", "agent_type": "openai",
@@ -179,7 +173,7 @@ nodes:
     transition: END
 `
 
-func (w *world) pipeline(ctx context.Context, t *testing.T, as *persona, label string) (int64, int64) {
+func (w *world) pipeline(ctx context.Context, t *testing.T, as *persona, label string) (string, string) {
 	t.Helper()
 	return w.application(ctx, t, as, label, map[string]any{
 		"name": "base", "agent_type": "pipeline", "instructions": pipelineGraph,
@@ -190,7 +184,7 @@ func (w *world) pipeline(ctx context.Context, t *testing.T, as *persona, label s
 	})
 }
 
-func (w *world) application(ctx context.Context, t *testing.T, as *persona, label string, version map[string]any) (int64, int64) {
+func (w *world) application(ctx context.Context, t *testing.T, as *persona, label string, version map[string]any) (string, string) {
 	t.Helper()
 	name := "gov-" + label + "-" + shortID()
 	created := as.do(ctx, t, http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/"+w.p(), map[string]any{
@@ -205,9 +199,9 @@ func (w *world) application(ctx context.Context, t *testing.T, as *persona, labe
 }
 
 // attachToolkit puts the toolkit on the agent version.
-func (w *world) attachToolkit(ctx context.Context, t *testing.T, as *persona, toolkitID, applicationID, versionID int64) {
+func (w *world) attachToolkit(ctx context.Context, t *testing.T, as *persona, toolkitID, applicationID, versionID string) {
 	t.Helper()
-	as.do(ctx, t, http.MethodPatch, fmt.Sprintf("/api/v2/elitea_core/tool/prompt_lib/%s/%d", w.p(), toolkitID), map[string]any{
+	as.do(ctx, t, http.MethodPatch, fmt.Sprintf("/api/v2/elitea_core/tool/prompt_lib/%s/%s", w.p(), toolkitID), map[string]any{
 		"entity_version_id": versionID, "entity_id": applicationID, "entity_type": "agent", "has_relation": true,
 	}, http.StatusOK, http.StatusCreated, http.StatusNoContent)
 }
@@ -218,18 +212,18 @@ func (w *world) attachToolkit(ctx context.Context, t *testing.T, as *persona, to
 // external identity created and provisioned by the admin, a binding proposed
 // by the admin, approved by the approver, and the identity activated by the
 // approver (activation needs the approved binding).
-func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, versionID int64) string {
+func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, versionID string) string {
 	t.Helper()
-	external := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities", map[string]any{
+	external := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities", map[string]any{
 		"tenant_project_id": w.cfg.Project, "application_id": applicationID, "mode": "elitea_native",
 		"provider": "elitea", "provider_tenant": "elitea.governed.test", "provider_config_key": "governed-conformance",
 		"owner_ref": "governed-conformance",
 	}, http.StatusCreated).Object(t)
 	externalID := textOf(t, external, "id")
-	w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities/"+externalID+":provision", map[string]any{}, http.StatusOK)
-	binding := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/agent_identities", map[string]any{
+	w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities/"+externalID+":provision", map[string]any{}, http.StatusOK)
+	binding := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/agent_identities", map[string]any{
 		"tenant_project_id": w.cfg.Project, "application_id": applicationID, "application_version_id": versionID,
-		"definition_digest": sha(fmt.Sprintf("governed-conformance/%d/%d", applicationID, versionID)),
+		"definition_digest": sha(fmt.Sprintf("governed-conformance/%s/%s", applicationID, versionID)),
 		"mode":              "elitea_native", "external_agent_identity_id": externalID,
 	}, http.StatusCreated).Object(t)
 	bindingID := textOf(t, binding, "id")
@@ -239,7 +233,7 @@ func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, vers
 		t.Fatalf("the binding view computes no different digest: %v", binding)
 	}
 	w.repinAgent(ctx, t, bindingID)
-	activated := w.approver.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities/"+externalID+":activate", map[string]any{}, http.StatusOK).Object(t)
+	activated := w.approver.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities/"+externalID+":activate", map[string]any{}, http.StatusOK).Object(t)
 	if activated["state"] != "active" {
 		t.Fatalf("the external identity did not activate: %v", activated)
 	}
@@ -253,7 +247,7 @@ func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, vers
 // every attach is followed by a re-pin, as the runbook says.
 func (w *world) repinAgent(ctx context.Context, t *testing.T, bindingID string) {
 	t.Helper()
-	path := "/api/v2/admin/agent_identities/" + bindingID
+	path := "/api/v2/console/agent_identities/" + bindingID
 	repinned := w.admin.do(ctx, t, http.MethodPost, path+":repin", map[string]any{}, http.StatusOK).Object(t)
 	if repinned["state"] != "proposed" || repinned["definition_digest"] != repinned["computed_definition_digest"] {
 		t.Fatalf("a re-pinned binding is not a proposal of the computed digest: %v", repinned)
@@ -273,8 +267,8 @@ func (w *world) repinAgent(ctx context.Context, t *testing.T, bindingID string) 
 type migrationLine struct {
 	Action                string `json:"action"`
 	Reason                string `json:"reason"`
-	ProjectID             int64  `json:"project_id"`
-	ToolkitID             int64  `json:"toolkit_id"`
+	ProjectID             string `json:"project_id"`
+	ToolkitID             string `json:"toolkit_id"`
 	ToolkitType           string `json:"toolkit_type"`
 	ConfigurationUUID     string `json:"configuration_uuid"`
 	ProviderType          string `json:"provider_type"`
@@ -291,12 +285,12 @@ type migrationLine struct {
 
 // migrateReferences runs the operator CLI the way the runbook says, as admin
 // A, and returns the lines that concern toolkitID.
-func (w *world) migrateReferences(ctx context.Context, t *testing.T, toolkitID int64, apply bool, extra ...string) []migrationLine {
+func (w *world) migrateReferences(ctx context.Context, t *testing.T, toolkitID string, apply bool, extra ...string) []migrationLine {
 	t.Helper()
 	// --operator names the stager, so the CLI takes it only with --apply.
 	args := []string{"credential-governance", "migrate-references", "--project", w.p(), "--json"}
 	if apply {
-		args = append(args, "--apply", "--operator", strconv.FormatInt(w.admin.UserID, 10))
+		args = append(args, "--apply", "--operator", w.admin.UserID)
 	}
 	args = append(args, extra...)
 	out, stderr, err := w.cfg.mainCLI(ctx, args...)
@@ -318,14 +312,14 @@ func (w *world) migrateReferences(ctx context.Context, t *testing.T, toolkitID i
 		}
 	}
 	if len(mine) == 0 {
-		t.Fatalf("migrate-references reported nothing for toolkit %d:\n%s", toolkitID, out)
+		t.Fatalf("migrate-references reported nothing for toolkit %s:\n%s", toolkitID, out)
 	}
 	return mine
 }
 
 // stageReference stages the toolkit's reference on backend ("pgvault" or
 // "vault") and returns its line. A dry run first must propose and mint no id.
-func (w *world) stageReference(ctx context.Context, t *testing.T, toolkitID int64, backend string) migrationLine {
+func (w *world) stageReference(ctx context.Context, t *testing.T, toolkitID string, backend string) migrationLine {
 	t.Helper()
 	var extra []string
 	if backend == "vault" {
@@ -353,11 +347,11 @@ func (w *world) stageReference(ctx context.Context, t *testing.T, toolkitID int6
 		}
 		return line
 	}
-	t.Fatalf("migrate-references staged nothing on backend %s for toolkit %d", backend, toolkitID)
+	t.Fatalf("migrate-references staged nothing on backend %s for toolkit %s", backend, toolkitID)
 	return migrationLine{}
 }
 
-const referencesPath = "/api/v2/admin/credential_references/"
+const referencesPath = "/api/v2/console/credential_references/"
 
 // activateReference is the second person's step: the approver activates
 // what the admin staged.
@@ -372,7 +366,7 @@ func (w *world) activateReference(ctx context.Context, t *testing.T, referenceID
 	}
 }
 
-func (w *world) attachReference(ctx context.Context, t *testing.T, referenceID string, toolkitID int64) {
+func (w *world) attachReference(ctx context.Context, t *testing.T, referenceID string, toolkitID string) {
 	t.Helper()
 	w.admin.do(ctx, t, http.MethodPost, referencesPath+referenceID+":attach",
 		map[string]any{"project_id": w.cfg.Project, "toolkit_id": toolkitID}, http.StatusOK)
@@ -380,14 +374,14 @@ func (w *world) attachReference(ctx context.Context, t *testing.T, referenceID s
 
 // bindToolkit pins the toolkit's CURRENT digest to the binding, server side.
 // This is the one place the suite writes an agent toolkit binding.
-func (w *world) bindToolkit(ctx context.Context, t *testing.T, bindingID string, toolkitID int64) {
+func (w *world) bindToolkit(ctx context.Context, t *testing.T, bindingID string, toolkitID string) {
 	t.Helper()
-	w.admin.do(ctx, t, http.MethodPut, fmt.Sprintf("/api/v2/admin/agent_identities/%s/toolkits/%d", bindingID, toolkitID),
+	w.admin.do(ctx, t, http.MethodPut, fmt.Sprintf("/api/v2/console/agent_identities/%s/toolkits/%s", bindingID, toolkitID),
 		map[string]any{"project_id": w.cfg.Project}, http.StatusOK, http.StatusCreated)
 }
 
 // grant proposes (admin) and approves (approver) one credential use grant.
-func (w *world) grant(ctx context.Context, t *testing.T, bindingID string, toolkitID int64, reference migrationLine, capabilities, operations []string) string {
+func (w *world) grant(ctx context.Context, t *testing.T, bindingID string, toolkitID string, reference migrationLine, capabilities, operations []string) string {
 	t.Helper()
 	proposed := w.admin.do(ctx, t, http.MethodPost, "/api/v2/projects/"+w.p()+"/credential_grants", map[string]any{
 		"agent_binding_id": bindingID, "toolkit_id": toolkitID,
@@ -416,9 +410,9 @@ func (w *world) mandate(ctx context.Context, t *testing.T, kind, bindingID strin
 	if subject != nil {
 		body["subject_user_id"] = subject.UserID
 	}
-	issued := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/mandates", body, http.StatusCreated).Object(t)
+	issued := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/mandates", body, http.StatusCreated).Object(t)
 	id := textOf(t, issued, "id")
-	approved := w.approver.do(ctx, t, http.MethodPost, "/api/v2/admin/mandates/"+id+":approve", map[string]any{}, http.StatusOK).Object(t)
+	approved := w.approver.do(ctx, t, http.MethodPost, "/api/v2/console/mandates/"+id+":approve", map[string]any{}, http.StatusOK).Object(t)
 	if approved["state"] != "active" {
 		t.Fatalf("an approved mandate is not active: %v", approved)
 	}
@@ -508,8 +502,7 @@ func (w *world) converse(ctx context.Context, t *testing.T, as *persona, fixture
 	t.Helper()
 	created := as.do(ctx, t, http.MethodPost, "/api/v2/elitea_core/conversations/prompt_lib/"+w.p(),
 		map[string]any{"name": "governed conformance " + shortID()}, http.StatusCreated).Object(t)
-	fixture.ConversationID = strconv.FormatInt(idOf(t, created, "id"), 10)
-	fixture.ConversationUUID = textOf(t, created, "uuid")
+	fixture.ConversationID = idOf(t, created, "id")
 	as.do(ctx, t, http.MethodPost, "/api/v2/elitea_core/participants/prompt_lib/"+w.p()+"/"+fixture.ConversationID, []any{
 		map[string]any{"entity_name": "application",
 			"entity_meta":     map[string]any{"id": fixture.ApplicationID, "project_id": w.cfg.Project},
@@ -527,7 +520,7 @@ func (w *world) converse(ctx context.Context, t *testing.T, as *persona, fixture
 			return fixture
 		}
 	}
-	t.Fatalf("the conversation has no participant for application %d: %v", fixture.ApplicationID, participants)
+	t.Fatalf("the conversation has no participant for application %s: %v", fixture.ApplicationID, participants)
 	return fixture
 }
 
@@ -543,9 +536,8 @@ type sendResult struct {
 func (w *world) send(ctx context.Context, t *testing.T, as *persona, fixture turnFixture, prompt string) sendResult {
 	t.Helper()
 	answer := as.raw(ctx, t, http.MethodPost,
-		"/api/v2/elitea_core/messages/prompt_lib/"+w.p()+"/"+fixture.ConversationUUID+"?execution_contract="+executeContract,
+		"/api/v2/elitea_core/messages/prompt_lib/"+w.p()+"/"+fixture.ConversationID+"?execution_contract="+executeContract,
 		map[string]any{
-			"project_id": w.cfg.Project, "conversation_uuid": fixture.ConversationUUID,
 			"participant_id": fixture.ParticipantID, "question_id": newUUID(), "interaction_uuid": newUUID(),
 			"payload": map[string]any{"user_input": prompt},
 		}, nil)
@@ -703,9 +695,8 @@ func (w *world) interrupt(ctx context.Context, t *testing.T, as *persona, fixtur
 func (w *world) resume(ctx context.Context, t *testing.T, as *persona, paused pausedRun) response {
 	t.Helper()
 	return as.raw(ctx, t, http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/"+w.p()+"/"+paused.Turn.ConversationUUID+"?execution_contract="+continueContract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/"+w.p()+"/"+paused.Turn.ConversationID+"?execution_contract="+continueContract,
 		map[string]any{
-			"project_id": w.cfg.Project, "conversation_uuid": paused.Turn.ConversationUUID,
 			"message_id": paused.MessageID, "hitl_resume": true,
 			"hitl_decisions": []any{map[string]any{
 				"interrupt_id": paused.InterruptID, "tool_call_id": paused.ToolCallID,

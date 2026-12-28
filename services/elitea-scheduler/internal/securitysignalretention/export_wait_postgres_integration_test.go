@@ -153,13 +153,13 @@ func TestADeletedProjectsPartitionWaitsForTheGraceAfterTheDeletion(t *testing.T)
 	pool := newProjectDB(t)
 	withExportTables(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 9)
-	insertEpoch(t, pool, "9", 1, 4, time.Now().Add(-time.Hour))
-	setHead(t, pool, "9", 1, 4, nil)
-	signalSink(t, pool, "stale", true, "9", 1, 1)
-	recordDeletion(t, pool, 9)
+	createProject(t, pool, gp(9))
+	insertEpoch(t, pool, gp(9), 1, 4, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(9), 1, 4, nil)
+	signalSink(t, pool, "stale", true, gp(9), 1, 1)
+	recordDeletion(t, pool, gp(9))
 	var deletedAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = 9`).Scan(&deletedAt); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = $1`, gp(9)).Scan(&deletedAt); err != nil {
 		t.Fatal(err)
 	}
 

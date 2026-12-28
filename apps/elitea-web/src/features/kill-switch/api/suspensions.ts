@@ -2,7 +2,7 @@
  * The kill switch (ADR-0041 decision 1): the wire shape of a suspension, the
  * server's refusal words, and the project surface's hooks.
  *
- * The admin console reads the same shape over the admin routes
+ * The console reads the same shape over the admin routes
  * (`pages/admin/api/adminKillSwitchApi.ts`); the project surface here serves
  * the agent page's Stop agent action. Both peel the `{data,status,headers}`
  * envelope with `unwrapBody`: `eliteaFetch` returns the envelope, not the
@@ -22,32 +22,33 @@ import {
 } from '@/shared/api/generated/settings/settings';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
-import { wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The permission every suspend and resume route is gated on (shared 0194). */
 export const SAFETY_SUSPEND_PERMISSION = 'safety.suspend';
 
 /** One suspension, in the server's own key names. */
 export interface ExecutionSuspensionRow {
-  readonly id: number;
+  readonly id: string;
   readonly scope: string;
   readonly project_id: ProjectId | null;
   readonly application_id: AgentId | null;
   readonly toolkit_type: string | null;
   readonly reason: string;
-  readonly actor_id: number;
+  /** Null is the system: the circuit breaker or the scheduled self-test. */
+  readonly actor_id: string | null;
   readonly source: string;
   readonly resume_requires: string;
   readonly created_at: string;
   readonly cancelled_runs: number;
   readonly active: boolean;
   readonly resumed_at: string | null;
-  readonly resumed_by: number | null;
+  readonly resumed_by: string | null;
   readonly resume_reason: string | null;
   /** The circuit breaker's record of the trip (ADR-0041 decision 2); source breaker only. */
   readonly breaker?: SuspensionBreakerDetail | null;
   /** The first platform administrator who approved the resume of a system two_person stop. */
-  readonly resume_approved_by?: number | null;
+  readonly resume_approved_by?: string | null;
   readonly resume_approved_at?: string | null;
 }
 
@@ -194,7 +195,7 @@ export function useStopAgent(projectId: string | undefined) {
       suspensionRow(
         await createProjectExecutionSuspension(projectId ?? '', {
           scope: 'agent',
-          application_id: wireId(input.applicationId),
+          application_id: input.applicationId,
           reason: input.reason,
         }),
       ),
@@ -217,7 +218,7 @@ export function useCanSuspend(projectId: string | undefined): boolean {
 export function useResumeProjectSuspension(projectId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (suspensionId: number) =>
+    mutationFn: async (suspensionId: string) =>
       suspensionRow(await resumeProjectExecutionSuspension(projectId ?? '', suspensionId, {})),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKey(projectId) }),
   });

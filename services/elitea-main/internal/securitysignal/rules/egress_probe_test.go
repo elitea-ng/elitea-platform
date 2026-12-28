@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -27,7 +28,7 @@ func refusedHost(t *testing.T, c *clock, run, host string) securitysignal.Input 
 	t.Helper()
 	in, ok := securitysignal.DeriveEgressProxySignal(securitysignal.EgressProxySignal{
 		EventID: uuid.NewString(), Type: securitysignal.TypeEgressHostRefused, Reason: "host_not_allowed",
-		Host: host, Port: 443, ExecutionID: run, ProjectID: 7, Count: 1, FirstSeen: c.Now(),
+		Host: host, Port: 443, ExecutionID: run, ProjectID: objectids.ProjectIDFromTestNumber(7), Count: 1, FirstSeen: c.Now(),
 	})
 	if !ok {
 		t.Fatal("the egress refusal was not derived")
@@ -121,7 +122,7 @@ func TestTenRefusedHostsSpreadOverMoreThanAnHourDoNotFire(t *testing.T) {
 func TestEgressProbeGroupsByRunAndCountsHosts(t *testing.T) {
 	r := rules.EgressProbe()
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), ProjectID: 7,
+		EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.Actor{Type: "unknown"},
 		Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},
 		Signal: securitysignal.Signal{

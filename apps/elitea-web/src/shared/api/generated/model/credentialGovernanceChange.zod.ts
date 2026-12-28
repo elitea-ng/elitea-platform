@@ -59,7 +59,7 @@ export const CredentialGovernanceChange = zod
     proposed_by: zod
       .string()
       .describe(
-        "The user id that proposed the change, or `system:` for a boot change.",
+        "The GUID of the user who proposed the change, or `system:` for a boot change.",
       ),
     confirmed_by: zod
       .string()

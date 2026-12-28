@@ -45,7 +45,7 @@ import { MarketplaceTeamHireMemberResult } from "./marketplaceTeamHireMemberResu
 
 export const MarketplaceTeamHireResult = zod
   .object({
-    team_id: zod.string().describe("The saved team created in the project."),
+    team_id: zod.uuid().describe("The saved team created in the project."),
     name: zod.string(),
     mode: zod.string(),
     members: zod.array(MarketplaceTeamHireMemberResult),

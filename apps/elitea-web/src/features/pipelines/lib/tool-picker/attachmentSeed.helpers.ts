@@ -1,3 +1,5 @@
+import { idOrNone } from '@elitea/client-core/ids';
+
 import { getToolkitAvailableTools, toObjectId } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { APPLICATION_TOOL_TYPE } from './toolPicker.constants';
@@ -19,8 +21,8 @@ function asNames(value: unknown): readonly string[] | undefined {
   return names;
 }
 
-function asId(value: unknown): number | string | undefined {
-  return typeof value === 'number' || (typeof value === 'string' && value !== '') ? value : undefined;
+function asId(value: unknown): string | undefined {
+  return idOrNone(value);
 }
 
 function asText(value: unknown): string | undefined {

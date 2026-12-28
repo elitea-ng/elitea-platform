@@ -22,10 +22,12 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	identityoidc "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/oidc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/jackc/pgx/v5"
@@ -135,6 +137,12 @@ type OIDCHandler struct {
 	// entraUnsettled refuses a provider marked `entra` while governance is
 	// on and its custody could not be built at boot (WithEntraUnsettled).
 	entraUnsettled bool
+
+	// fresh is the fresh sign-in primitive (oidc_fresh.go). Nil: the fresh
+	// route is not available. lookupFresh replaces the account lookup of the
+	// fresh callback; only a test sets it.
+	fresh       *freshauth.Service
+	lookupFresh freshLookup
 }
 
 // NewOIDCHandler builds the handler.
@@ -502,8 +510,8 @@ const oidcPKCECookie = "oidc_pkce"
 // carried a challenge, so the token endpoint will demand the verifier; sending
 // none would fail at the provider with an error about the client rather than
 // about this browser's cookie.
-func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request) (string, bool) {
-	name := oidcAttemptCookie(oidcPKCECookie, r.URL.Query().Get("state"))
+func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request, base string) (string, bool) {
+	name := oidcAttemptCookie(base, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
 		Value:    "",
@@ -581,8 +589,8 @@ const oidcNonceCookie = "oidc_nonce"
 // consumeNonce clears the nonce cookie and reports whether the id_token echoes
 // it. A missing cookie and a mismatch both fail: the token must belong to the
 // login in this browser.
-func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, tokenNonce string) bool {
-	name := oidcAttemptCookie(oidcNonceCookie, r.URL.Query().Get("state"))
+func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, base, tokenNonce string) bool {
+	name := oidcAttemptCookie(base, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
 		Value:    "",
@@ -613,6 +621,13 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	runtime, err := h.runtime(ctx)
 	if err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
+		return
+	}
+
+	// A fresh sign-in (oidc_fresh.go) keeps cookies of its own; the callback
+	// tells it by its state cookie, and no ordinary one is read for it.
+	if freshState, fresh := freshCallbackCookie(r); fresh {
+		h.freshCallback(w, r, runtime, freshState)
 		return
 	}
 
@@ -666,99 +681,15 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Exchange authorization code for tokens
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		if r.URL.Query().Get("error") != "" {
-			// The identity provider ended the login without a code: the person
-			// cancelled, or the provider refused them. The state was verified
-			// above, so this callback belongs to a login this browser started.
-			// Send the browser back to the sign-in page with a generic error
-			// and the same return target. The provider's own error text is
-			// not echoed: it is attacker-influenced input.
-			slog.Warn("OIDC: the identity provider returned an error instead of a code",
-				"error", r.URL.Query().Get("error"))
-			_, _ = h.consumeCodeVerifier(w, r)
-			http.Redirect(w, r, SignInErrorURL(targetTo), http.StatusFound)
-			oidcSignInFailed(r, browserapp.SignInProviderRefused)
-			return
-		}
-		http.Error(w, "missing authorization code", http.StatusBadRequest)
-		oidcSignInFailed(r, browserapp.SignInCodeMissing)
-		return
-	}
-
-	codeVerifier, ok := h.consumeCodeVerifier(w, r)
+	verified, ok := h.verifyCallback(w, r, runtime, callbackChecks{
+		pkceCookie:       oidcPKCECookie,
+		nonceCookie:      oidcNonceCookie,
+		providerErrorURL: SignInErrorURL(targetTo),
+	})
 	if !ok {
-		http.Error(w, "missing PKCE verifier cookie", http.StatusBadRequest)
-		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
-
-	// The token endpoint belongs to the identity provider too: the exchange
-	// goes through the same guarded client as discovery.
-	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
-	if err != nil {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
-		if codeRejected(err) {
-			// The provider answered and refused the code (a reused, expired
-			// or foreign code). An unreachable provider is a dependency
-			// fault and gives no signal.
-			oidcSignInFailed(r, browserapp.SignInCodeRejected)
-		}
-		return
-	}
-
-	rawIDToken, ok := token.Extra("id_token").(string)
-	if !ok {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, nil))
-		return
-	}
-
-	idToken, err := runtime.verifier.Verify(ctx, rawIDToken)
-	if err != nil {
-		slog.Error("OIDC: id_token verification failed", "err", err)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
-
-	var claims struct {
-		Sub             string `json:"sub"`
-		Email           string `json:"email"`
-		Name            string `json:"name"`
-		EmailVerified   *bool  `json:"email_verified"`
-		AuthorizedParty string `json:"azp"`
-		// AuthTime is OpenID Connect Core 2 `auth_time`: when the provider
-		// last authenticated the person. Required when the request carried
-		// `max_age`, optional otherwise.
-		AuthTime *float64 `json:"auth_time"`
-	}
-	if err := idToken.Claims(&claims); err != nil {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
-		return
-	}
-
-	// A token with more than one audience must name the party it was issued
-	// for, and that party must be this client. Without the check, a token this
-	// client was never the subject of is accepted. The reviewed protocol
-	// verifier applies the same rule (internal/infra/identity/oidc/protocol.go).
-	if (len(idToken.Audience) > 1 && claims.AuthorizedParty == "") ||
-		(claims.AuthorizedParty != "" && claims.AuthorizedParty != runtime.oauth2Cfg.ClientID) {
-		slog.Error("OIDC: id_token authorized party is not this client", "sub", claims.Sub)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
-
-	// The nonce binds the id_token to the browser that started this login. See
-	// oidcNonceCookie.
-	if !h.consumeNonce(w, r, idToken.Nonce) {
-		slog.Error("OIDC: id_token nonce does not match the login", "sub", claims.Sub)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
+	token, idToken, claims := verified.token, verified.idToken, verified.claims
 
 	// A limited sign-in must prove a recent authentication; every sign-in
 	// records the authentication time the provider stated. Refused BEFORE
@@ -895,6 +826,130 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, targetTo, http.StatusFound)
 }
 
+// oidcIDClaims are the claims of a verified id_token that the sign-in reads.
+type oidcIDClaims struct {
+	Sub             string `json:"sub"`
+	Email           string `json:"email"`
+	Name            string `json:"name"`
+	EmailVerified   *bool  `json:"email_verified"`
+	AuthorizedParty string `json:"azp"`
+	// AuthTime is OpenID Connect Core 2 `auth_time`: when the provider
+	// last authenticated the person. Required when the request carried
+	// `max_age`, optional otherwise.
+	AuthTime *float64 `json:"auth_time"`
+}
+
+// callbackChecks is what differs between the callback of an ordinary sign-in
+// and the one of a fresh sign-in (oidc_fresh.go): the names of the attempt's
+// cookies, and where the browser goes when the provider ends the sign-in.
+type callbackChecks struct {
+	pkceCookie, nonceCookie string
+	providerErrorURL        string
+}
+
+// verifiedCallback is a provider answer that passed every check of the
+// callback: the code was redeemed with the browser's PKCE verifier, the
+// id_token verified, its audience and authorized party are this client, and
+// its nonce is the one this browser sent.
+type verifiedCallback struct {
+	token   *oauth2.Token
+	idToken *oidc.IDToken
+	claims  oidcIDClaims
+}
+
+// verifyCallback is the one copy of those checks, used by the ordinary
+// callback and by the fresh sign-in. The state cookie has been verified, and
+// the attempt's cookies cleared, by the caller. On failure it has written the
+// answer and returns false.
+func (h *OIDCHandler) verifyCallback(
+	w http.ResponseWriter, r *http.Request, runtime *oidcRuntime, checks callbackChecks,
+) (verifiedCallback, bool) {
+	ctx := r.Context()
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		if r.URL.Query().Get("error") != "" {
+			// The identity provider ended the login without a code: the person
+			// cancelled, or the provider refused them. The state was verified
+			// above, so this callback belongs to a login this browser started.
+			// Send the browser back to the sign-in page with a generic error
+			// and the same return target. The provider's own error text is
+			// not echoed: it is attacker-influenced input.
+			slog.Warn("OIDC: the identity provider returned an error instead of a code",
+				"error", r.URL.Query().Get("error"))
+			_, _ = h.consumeCodeVerifier(w, r, checks.pkceCookie)
+			http.Redirect(w, r, checks.providerErrorURL, http.StatusFound)
+			oidcSignInFailed(r, browserapp.SignInProviderRefused)
+			return verifiedCallback{}, false
+		}
+		http.Error(w, "missing authorization code", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInCodeMissing)
+		return verifiedCallback{}, false
+	}
+
+	codeVerifier, ok := h.consumeCodeVerifier(w, r, checks.pkceCookie)
+	if !ok {
+		http.Error(w, "missing PKCE verifier cookie", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInStateInvalid)
+		return verifiedCallback{}, false
+	}
+
+	// The token endpoint belongs to the identity provider too: the exchange
+	// goes through the same guarded client as discovery.
+	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
+	if err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
+		if codeRejected(err) {
+			// The provider answered and refused the code (a reused, expired
+			// or foreign code). An unreachable provider is a dependency
+			// fault and gives no signal.
+			oidcSignInFailed(r, browserapp.SignInCodeRejected)
+		}
+		return verifiedCallback{}, false
+	}
+
+	rawIDToken, ok := token.Extra("id_token").(string)
+	if !ok {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, nil))
+		return verifiedCallback{}, false
+	}
+
+	idToken, err := runtime.verifier.Verify(ctx, rawIDToken)
+	if err != nil {
+		slog.Error("OIDC: id_token verification failed", "err", err)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+
+	var claims oidcIDClaims
+	if err := idToken.Claims(&claims); err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
+		return verifiedCallback{}, false
+	}
+
+	// A token with more than one audience must name the party it was issued
+	// for, and that party must be this client. Without the check, a token this
+	// client was never the subject of is accepted. The reviewed protocol
+	// verifier applies the same rule (internal/infra/identity/oidc/protocol.go).
+	if (len(idToken.Audience) > 1 && claims.AuthorizedParty == "") ||
+		(claims.AuthorizedParty != "" && claims.AuthorizedParty != runtime.oauth2Cfg.ClientID) {
+		slog.Error("OIDC: id_token authorized party is not this client", "sub", claims.Sub)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+
+	// The nonce binds the id_token to the browser that started this login. See
+	// oidcNonceCookie.
+	if !h.consumeNonce(w, r, checks.nonceCookie, idToken.Nonce) {
+		slog.Error("OIDC: id_token nonce does not match the login", "sub", claims.Sub)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+	return verifiedCallback{token: token, idToken: idToken, claims: claims}, true
+}
+
 var errUserSuspended = errors.New("user account is suspended")
 
 // errReservedAccount: the assertion names, or the subject is linked to, the
@@ -940,7 +995,7 @@ const (
 	// conflictProviderNotBound: the subject is linked, but not to this
 	// provider and issuer (issue 2558). The usual cause is an edit of the
 	// provider's issuer or entity id. A super_admin re-binds the links
-	// (POST /api/v2/admin/identity_providers/administration/{key}/rebind).
+	// (POST /api/v2/console/identity_providers/console/{key}/rebind).
 	conflictProviderNotBound
 )
 
@@ -1138,7 +1193,7 @@ func (h *OIDCHandler) provisionUser(
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit: %w", err)
 	}
-	return strconv.Itoa(userID), nil
+	return userID.String(), nil
 }
 
 // WithFirstLoginPolicy applies the deployment's initial-administrator list to
@@ -1166,7 +1221,7 @@ func resolveProvisionedUser(
 	providerRef, email, name string,
 	emailVerified *bool,
 	requireVerifiedEmail bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	return resolveProvisionedUserFor(ctx, tx, binding, providerRef, email, name, emailVerified, requireVerifiedEmail, false)
 }
 
@@ -1184,9 +1239,9 @@ func resolveProvisionedUserFor(
 	emailVerified *bool,
 	requireVerifiedEmail bool,
 	adoptSCIMUsers bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	if !binding.Valid() {
-		return 0, identityrepo.ErrInvalidBinding
+		return objectids.UserID{}, identityrepo.ErrInvalidBinding
 	}
 	// Applied here as well as at each handler, so no caller of the resolution
 	// can compare an address in a spelling the directory does not store.
@@ -1195,7 +1250,7 @@ func resolveProvisionedUserFor(
 	// (ADR-0059 R2.6b): an assertion of its address joins nothing, and a
 	// subject linked to it resolves nothing (below).
 	if adminaccess.IsReservedBreakGlassEmail(email) {
-		return 0, errReservedAccount
+		return objectids.UserID{}, errReservedAccount
 	}
 
 	// Serializes two concurrent first logins for the same subject, so only one
@@ -1203,12 +1258,12 @@ func resolveProvisionedUserFor(
 	if _, err := tx.Exec(ctx,
 		`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, providerRef,
 	); err != nil {
-		return 0, fmt.Errorf("lock provider identity: %w", err)
+		return objectids.UserID{}, fmt.Errorf("lock provider identity: %w", err)
 	}
 
 	userID, linked, err := reuseLinkedAccount(ctx, tx, binding, providerRef, email, name)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	if linked {
 		return userID, nil
@@ -1242,7 +1297,7 @@ func reuseLinkedAccount(
 	tx pgx.Tx,
 	binding identityrepo.ProviderBinding,
 	providerRef, email, name string,
-) (userID int, linked bool, err error) {
+) (userID objectids.UserID, linked bool, err error) {
 	var suspended, bound, boundAnywhere bool
 	// A subject linked to the reserved break-glass account (ADR-0059 R2.6b)
 	// reads as suspended: nothing this plane does links it, and a link written
@@ -1263,16 +1318,16 @@ func reuseLinkedAccount(
 		providerRef, binding.Key, binding.Issuer,
 	).Scan(&userID, &suspended, &bound, &boundAnywhere)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("read provider identity: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("read provider identity: %w", err)
 	}
 	switch {
 	case bound:
 	case !boundAnywhere && binding.Environment():
 		if err := identityrepo.BindLink(ctx, tx, binding, userID, providerRef); err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 	case !boundAnywhere:
 		// A link written by a replica of the previous release during the
@@ -1280,16 +1335,16 @@ func reuseLinkedAccount(
 		// since 0258, so never to one repointed after it.
 		adopted, err := identityrepo.BindUnboundLinkToUnchangedProvider(ctx, tx, binding, userID, providerRef)
 		if err != nil {
-			return 0, false, err
+			return objectids.UserID{}, false, err
 		}
 		if !adopted {
-			return 0, false, newIdentityConflict(conflictProviderNotBound)
+			return objectids.UserID{}, false, newIdentityConflict(conflictProviderNotBound)
 		}
 	default:
-		return 0, false, newIdentityConflict(conflictProviderNotBound)
+		return objectids.UserID{}, false, newIdentityConflict(conflictProviderNotBound)
 	}
 	if suspended {
-		return 0, false, &suspendedError{userID: int64(userID)}
+		return objectids.UserID{}, false, &suspendedError{userID: userID}
 	}
 
 	// A change of CASE only is not a change of address. The stored spelling is
@@ -1307,10 +1362,10 @@ func reuseLinkedAccount(
 	if errors.As(err, &conflict) && conflict.Code == "23505" {
 		// A DIFFERENT account already holds this address. Writing it here would
 		// need the two accounts merged, which only an operator can decide.
-		return 0, false, newIdentityConflict(conflictEmailTaken)
+		return objectids.UserID{}, false, newIdentityConflict(conflictEmailTaken)
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("touch provider identity: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("touch provider identity: %w", err)
 	}
 	return userID, true, nil
 }
@@ -1378,9 +1433,9 @@ func joinAccountByEmail(
 	emailVerified *bool,
 	requireVerifiedEmail bool,
 	adoptSCIMUsers bool,
-) (int, error) {
+) (objectids.UserID, error) {
 	if requireVerifiedEmail && (emailVerified == nil || !*emailVerified) {
-		return 0, errEmailNotVerified
+		return objectids.UserID{}, errEmailNotVerified
 	}
 
 	// The address is matched WITHOUT regard to case. SCIM stores a lower-case
@@ -1389,29 +1444,29 @@ func joinAccountByEmail(
 	// CTE picks the stored spelling of an existing account, an exact match
 	// first, so the upsert below conflicts with that row instead of inserting a
 	// second account for the same person.
-	var userID int
+	var userID objectids.UserID
 	err := tx.QueryRow(ctx,
 		`WITH existing AS (
 		     SELECT email FROM auth_core__user
 		     WHERE lower(email) = lower($1::text)
-		     ORDER BY (email = $1::text) DESC, id
+		     ORDER BY (email = $1::text) DESC, seq
 		     LIMIT 1
 		 )
-		 INSERT INTO auth_core__user (email, name, last_login)
-		 SELECT COALESCE((SELECT email FROM existing), $1::text), $2, now() AT TIME ZONE 'UTC'
+		 INSERT INTO auth_core__user (id, email, name, last_login)
+		 SELECT $5::uuid, COALESCE((SELECT email FROM existing), $1::text), $2, now() AT TIME ZONE 'UTC'
 		 ON CONFLICT (email) DO UPDATE SET last_login = (now() AT TIME ZONE 'UTC')
 		 WHERE auth_core__user.suspended = false
 		   AND `+identityrepo.AdoptionGuard("auth_core__user.id", 3, 4)+`
 		 RETURNING id`,
-		email, name, federatedRefPatterns(), adoptSCIMUsers,
+		email, name, federatedRefPatterns(), adoptSCIMUsers, objectids.New[objectids.UserID](),
 	).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The address matched a row the conflict clause refused. Read which
 		// reason it was, so the caller reports the right one.
-		return 0, refusedEmailReason(ctx, tx, email, adoptSCIMUsers)
+		return objectids.UserID{}, refusedEmailReason(ctx, tx, email, adoptSCIMUsers)
 	}
 	if err != nil {
-		return 0, fmt.Errorf("upsert user: %w", err)
+		return objectids.UserID{}, fmt.Errorf("upsert user: %w", err)
 	}
 
 	// TARGETED on provider_ref. The untargeted form also masks the
@@ -1423,26 +1478,26 @@ func joinAccountByEmail(
 		 ON CONFLICT (provider_ref) DO NOTHING`,
 		userID, providerRef,
 	); err != nil {
-		return 0, fmt.Errorf("link provider: %w", err)
+		return objectids.UserID{}, fmt.Errorf("link provider: %w", err)
 	}
 
 	// The insert above may have written nothing. Read the owner back and refuse
 	// when it is not the account just resolved. With the lookup and the advisory
 	// lock in front this is a race backstop, not the primary guard.
-	var ownerID int
+	var ownerID objectids.UserID
 	if err := tx.QueryRow(ctx,
 		`SELECT user_id FROM auth_core__user_provider WHERE provider_ref = $1`,
 		providerRef,
 	).Scan(&ownerID); err != nil {
-		return 0, fmt.Errorf("read linked provider: %w", err)
+		return objectids.UserID{}, fmt.Errorf("read linked provider: %w", err)
 	}
 	if ownerID != userID {
-		return 0, newIdentityConflict(conflictConcurrentChange)
+		return objectids.UserID{}, newIdentityConflict(conflictConcurrentChange)
 	}
 	// The new link is bound to the provider that asserted it, so only that
 	// provider, under this issuer, resolves it again (reuseLinkedAccount).
 	if err := identityrepo.BindLink(ctx, tx, binding, userID, providerRef); err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, nil
 }
@@ -1458,7 +1513,7 @@ func joinAccountByEmail(
 // those describe any more, was changed concurrently. No answer names the
 // other account.
 func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMUsers bool) error {
-	var accountID int64
+	var accountID objectids.UserID
 	var suspended, oidcHeld, samlHeld, scim bool
 	err := tx.QueryRow(ctx,
 		`SELECT account.id, account.suspended,
@@ -1469,7 +1524,7 @@ func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMU
 		        EXISTS (SELECT 1 FROM elitea_auth.scim_users AS scim WHERE scim.user_id = account.id)
 		 FROM auth_core__user AS account
 		 WHERE lower(account.email) = lower($1::text)
-		 ORDER BY (account.email = $1::text) DESC, account.id
+		 ORDER BY (account.email = $1::text) DESC, account.seq
 		 LIMIT 1`,
 		email, OIDCProviderRefPrefix+"%", SAMLProviderRefPrefix+"%",
 	).Scan(&accountID, &suspended, &oidcHeld, &samlHeld, &scim)

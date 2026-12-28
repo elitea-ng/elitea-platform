@@ -4,15 +4,17 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func validReadRule() Rule {
 	r := Rule{
-		ID:              10,
-		ProjectID:       1,
+		ID:              objectids.ObjectIDFromTestNumber(10),
+		ProjectID:       objectids.ProjectIDFromTestNumber(1),
 		Revision:        1,
 		Name:            "warehouse_pg.read",
-		ConfigurationID: 7,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(7),
 		Dialect:         DialectPostgres,
 		DatabaseName:    "analytics",
 		Mode:            ModeRead,
@@ -24,11 +26,11 @@ func validReadRule() Rule {
 
 func validWriteRule() Rule {
 	r := Rule{
-		ID:              11,
-		ProjectID:       1,
+		ID:              objectids.ObjectIDFromTestNumber(11),
+		ProjectID:       objectids.ProjectIDFromTestNumber(1),
 		Revision:        2,
 		Name:            "warehouse_mysql.load",
-		ConfigurationID: 9,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(9),
 		Dialect:         DialectMySQL,
 		DatabaseName:    "etl_prod",
 		Mode:            ModeWrite,
@@ -45,7 +47,7 @@ func TestRuleNormalizeAndValidate(t *testing.T) {
 	// Omitted mode defaults to read, omitted schema_version defaults to RuleSchema.
 	readRule := Rule{
 		Name:            "sales.orders",
-		ConfigurationID: 3,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(3),
 		Dialect:         DialectPostgres,
 		DatabaseName:    "sales_db",
 	}
@@ -60,7 +62,7 @@ func TestRuleNormalizeAndValidate(t *testing.T) {
 	// Write rule without marker_table defaults to elitea_effects on Normalize.
 	writeRule := Rule{
 		Name:            "sales.load",
-		ConfigurationID: 3,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(3),
 		Dialect:         DialectMySQL,
 		DatabaseName:    "sales_db",
 		Mode:            ModeWrite,
@@ -77,7 +79,7 @@ func TestRuleNormalizeAndValidate(t *testing.T) {
 	missingMarker := Rule{
 		SchemaVersion:   RuleSchema,
 		Name:            "sales.load",
-		ConfigurationID: 3,
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(3),
 		Dialect:         DialectPostgres,
 		DatabaseName:    "sales_db",
 		Mode:            ModeWrite,
@@ -100,8 +102,7 @@ func TestRuleValidateRejectsInvalidFields(t *testing.T) {
 		{"uppercase name", func(r *Rule) { r.Name = "Warehouse.Read" }, "name"},
 		{"name 129 bytes", func(r *Rule) { r.Name = strings.Repeat("a", 129) }, "name"},
 		{"name trailing dot", func(r *Rule) { r.Name = "warehouse." }, "name"},
-		{"zero configuration_id", func(r *Rule) { r.ConfigurationID = 0 }, "configuration_id"},
-		{"negative configuration_id", func(r *Rule) { r.ConfigurationID = -1 }, "configuration_id"},
+		{"no configuration_id", func(r *Rule) { r.ConfigurationID = objectids.ConfigurationID{} }, "configuration_id"},
 		{"unsupported dialect sqlite", func(r *Rule) { r.Dialect = "sqlite" }, "dialect"},
 		{"empty database_name", func(r *Rule) { r.DatabaseName = "" }, "database_name"},
 		{"database_name 129 bytes", func(r *Rule) { r.DatabaseName = strings.Repeat("d", 129) }, "database_name"},

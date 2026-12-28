@@ -29,7 +29,7 @@ export function SkillPublishButtons({
       {canShowPublish && (
         <Tooltip title={canPublish ? '' : t(
                   'skills.toolbar.publishBlocked',
-                  'Skill publishing is blocked on this deployment for this project. An administrator can change that on Features, under Skill Publishing.',
+                  'Skill publishing is blocked on this deployment for this project. An administrator can change that in Agent rules, under Skill publishing.',
                 )}>
           {/* A disabled button fires no events, so the tooltip needs a wrapper
               that does — otherwise the explanation for the disabled state is

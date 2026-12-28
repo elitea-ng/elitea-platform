@@ -17,7 +17,7 @@ import { useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 import ParticipantActions from '../ParticipantActions/ParticipantActions';
 import ParticipantWarning from './ParticipantWarning';
 import type { participantItemStyles } from './ParticipantItem.styles';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -163,7 +163,7 @@ export function renderAttentionCard({
             </Typography>
             {isBeingEdited && (
               <Typography variant="bodyMedium" color="primary.main" sx={s.attentionEditingText}>
-                <EditingLabel projectId={entityMeta?.['project_id'] as string | number | undefined} />
+                <EditingLabel projectId={idOrNone(entityMeta?.['project_id'])} />
               </Typography>
             )}
           </Box>

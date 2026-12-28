@@ -153,16 +153,15 @@ func (handler *CurrentNotificationToolHandler) MarkSeen(writer http.ResponseWrit
 }
 
 type currentNotificationResponse struct {
-	ID        int32               `json:"id"`
-	UUID      string              `json:"uuid"`
-	IsSeen    bool                `json:"is_seen"`
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Scope     string              `json:"scope"`
-	UserID    int32               `json:"user_id"`
-	Meta      json.RawMessage     `json:"meta"`
-	CreatedAt string              `json:"created_at"`
-	UpdatedAt *string             `json:"updated_at"`
-	EventType string              `json:"event_type"`
+	ID        objectids.NotificationID `json:"id"`
+	IsSeen    bool                     `json:"is_seen"`
+	ProjectID *objectids.ProjectID     `json:"project_id"`
+	Scope     string                   `json:"scope"`
+	UserID    objectids.UserID         `json:"user_id"`
+	Meta      json.RawMessage          `json:"meta"`
+	CreatedAt string                   `json:"created_at"`
+	UpdatedAt *string                  `json:"updated_at"`
+	EventType string                   `json:"event_type"`
 }
 
 func (handler *currentNotificationAPIHandler) list(writer http.ResponseWriter, request *http.Request) {
@@ -214,7 +213,7 @@ func (handler *currentNotificationAPIHandler) markSeen(writer http.ResponseWrite
 	handler.withNotification(writer, request, handler.store.MarkSeen)
 }
 
-type currentNotificationRead func(context.Context, int64, int64) (notificationapp.Notification, error)
+type currentNotificationRead func(context.Context, objectids.UserID, objectids.NotificationID) (notificationapp.Notification, error)
 
 func (handler *currentNotificationAPIHandler) withNotification(
 	writer http.ResponseWriter,
@@ -224,6 +223,10 @@ func (handler *currentNotificationAPIHandler) withNotification(
 	userID, notificationID, ok := currentNotificationRequestIDs(request)
 	if !ok {
 		writeCurrentNotificationAPIError(writer, http.StatusBadRequest, "Invalid notification")
+		return
+	}
+	if !notificationID.Valid() {
+		writeCurrentNotificationNotFound(writer)
 		return
 	}
 	notification, err := read(request.Context(), userID, notificationID)
@@ -242,6 +245,10 @@ func (handler *currentNotificationAPIHandler) delete(writer http.ResponseWriter,
 	userID, notificationID, ok := currentNotificationRequestIDs(request)
 	if !ok {
 		writeCurrentNotificationAPIError(writer, http.StatusBadRequest, "Invalid notification")
+		return
+	}
+	if !notificationID.Valid() {
+		writeCurrentNotificationNotFound(writer)
 		return
 	}
 	err := handler.store.Delete(request.Context(), userID, notificationID)
@@ -358,35 +365,37 @@ func currentNotificationQueryBool(value string) (bool, error) {
 
 func currentNotificationAPISortValid(field, order string) bool {
 	switch field {
-	case "id", "uuid", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
+	case "id", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
 	default:
 		return false
 	}
 	return order == "asc" || order == "desc"
 }
 
-func currentNotificationRequestIDs(request *http.Request) (int64, int64, bool) {
+func currentNotificationRequestIDs(request *http.Request) (objectids.UserID, objectids.NotificationID, bool) {
 	userID, ok := currentNotificationRequestUserID(request.Context())
 	if !ok {
-		return 0, 0, false
+		return objectids.UserID{}, objectids.NotificationID{}, false
 	}
-	notificationID, err := strconv.ParseInt(chi.URLParam(request, "notificationID"), 10, 32)
-	return userID, notificationID, err == nil && notificationID > 0
+	// Text that is no GUID leaves the zero id, which answers as a GUID that no
+	// notification has.
+	notificationID, _ := objectids.Param[objectids.NotificationID](chi.URLParam(request, "notificationID"))
+	return userID, notificationID, true
 }
 
-func currentNotificationRequestUserID(ctx context.Context) (int64, bool) {
+func currentNotificationRequestUserID(ctx context.Context) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	userID, err := strconv.ParseInt(user.UserID, 10, 32)
-	return userID, err == nil && userID > 0
+	userID, err := objectids.ParseUserID(user.UserID)
+	return userID, err == nil && userID.Valid()
 }
 
 func decodeCurrentNotificationBulkUpdate(
 	writer http.ResponseWriter,
 	request *http.Request,
-) ([]int64, bool, bool, error) {
+) ([]objectids.NotificationID, bool, bool, error) {
 	var body struct {
 		IDs    json.RawMessage `json:"ids"`
 		IsSeen *bool           `json:"is_seen"`
@@ -398,7 +407,7 @@ func decodeCurrentNotificationBulkUpdate(
 	if string(body.IDs) == `"all"` {
 		return nil, true, *body.IsSeen, nil
 	}
-	var ids []int64
+	var ids []objectids.NotificationID
 	if err := json.Unmarshal(body.IDs, &ids); err != nil || ids == nil || !currentNotificationAPIIDsValid(ids) {
 		return nil, false, false, errors.New("invalid notification IDs")
 	}
@@ -408,9 +417,9 @@ func decodeCurrentNotificationBulkUpdate(
 func decodeCurrentNotificationBulkDelete(
 	writer http.ResponseWriter,
 	request *http.Request,
-) ([]int64, error) {
+) ([]objectids.NotificationID, error) {
 	var body struct {
-		IDs []int64 `json:"ids"`
+		IDs []objectids.NotificationID `json:"ids"`
 	}
 	if err := decodeCurrentNotificationBody(writer, request, &body); err != nil ||
 		body.IDs == nil || !currentNotificationAPIIDsValid(body.IDs) {
@@ -432,9 +441,9 @@ func decodeCurrentNotificationBody(writer http.ResponseWriter, request *http.Req
 	return nil
 }
 
-func currentNotificationAPIIDsValid(ids []int64) bool {
+func currentNotificationAPIIDsValid(ids []objectids.NotificationID) bool {
 	for _, id := range ids {
-		if id <= 0 || id > math.MaxInt32 {
+		if !id.Valid() {
 			return false
 		}
 	}
@@ -460,7 +469,6 @@ func currentNotificationDTO(
 	}
 	return currentNotificationResponse{
 		ID:        notification.ID,
-		UUID:      notification.UUID,
 		IsSeen:    notification.IsSeen,
 		ProjectID: wireProjectID(notification.ProjectID),
 		Scope:     notificationScope(notification.ProjectID),
@@ -514,7 +522,7 @@ var currentNotificationDeltaExcluded = []string{
 func (handler *currentNotificationAPIHandler) listChanges(
 	writer http.ResponseWriter,
 	request *http.Request,
-	userID int64,
+	userID objectids.UserID,
 	raw string,
 ) {
 	store, ok := handler.store.(notificationapp.ChangesStore)
@@ -575,20 +583,19 @@ const (
 	NotificationScopeProject  = "project"
 )
 
-// wireProjectID is the project on the wire: a required integer since
-// contract 1.0, so a platform notification (no project in the database)
-// reads as 0, which no project has. A client before 1.75 keeps parsing it.
-func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
-	if row == nil || *row <= 0 {
-		return 0
+// wireProjectID is the project on the wire: the GUID, or null for a platform
+// notification (no project in the database). The nil GUID is never sent.
+func wireProjectID(row *objectids.ProjectID) *objectids.ProjectID {
+	if row == nil || !(*row).Valid() {
+		return nil
 	}
-	return *row
+	return row
 }
 
 // notificationScope tells a 1.75 client which kind the row is, so it does
-// not rely on the 0 sentinel.
+// not rely on the null project.
 func notificationScope(row *objectids.ProjectID) string {
-	if wireProjectID(row) == 0 {
+	if wireProjectID(row) == nil {
 		return NotificationScopePlatform
 	}
 	return NotificationScopeProject

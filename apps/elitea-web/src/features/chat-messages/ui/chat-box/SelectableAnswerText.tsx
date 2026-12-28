@@ -45,14 +45,14 @@ export interface CanvasSelectionPayload {
   /** The highlighted text, exactly as the reader selected it. */
   readonly selectedText: string;
   /** The stored item the selection came from, when the read that fed this row named one. */
-  readonly messageItemId: number | undefined;
+  readonly messageItemId: string | undefined;
 }
 
 export interface SelectableAnswerTextProps {
   /** The item's markdown. */
   readonly content: string;
   /** The stored `message_items` row id, when this row's read supplies it. */
-  readonly messageItemId?: number | undefined;
+  readonly messageItemId?: string | undefined;
   /**
    * Carves the highlighted range out of this item. Omitted — a surface with no
    * canvas editor mounted, or a streaming answer — no affordance is rendered

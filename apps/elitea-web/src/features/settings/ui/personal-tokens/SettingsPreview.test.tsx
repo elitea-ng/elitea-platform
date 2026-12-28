@@ -28,8 +28,8 @@ describe('SettingsPreview', () => {
       <SettingsPreview
         open
         token="tok-abc"
-        model={{ id: 7, name: 'gpt-4o' }}
-        projectId="42"
+        model={{ id: '00000007-0000-4000-8001-000000000000', name: 'gpt-4o' }}
+        projectId={'00000042-0000-4000-8001-000000000000'}
         onClose={vi.fn()}
       />,
     );
@@ -46,8 +46,8 @@ describe('SettingsPreview', () => {
       <SettingsPreview
         open
         token="tok-abc"
-        model={{ id: 7, name: 'gpt-4o' }}
-        projectId="42"
+        model={{ id: '00000007-0000-4000-8001-000000000000', name: 'gpt-4o' }}
+        projectId={'00000042-0000-4000-8001-000000000000'}
         onClose={vi.fn()}
       />,
     );

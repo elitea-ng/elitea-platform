@@ -40,7 +40,7 @@ import (
 // Grant is what a person confirmed for one source.
 type Grant struct {
 	Key         Key
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ScopeHash   string
 	Fingerprint string
 	EnabledAt   time.Time
@@ -69,8 +69,8 @@ type Recorder struct {
 // since nothing that decides what is read changed. A source the save no
 // longer has switched on loses its confirmation, so switching it on again
 // makes the person who does it the one it runs as.
-func (r Recorder) Record(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actorUserID int64, settings map[string]any) error {
-	if actorUserID <= 0 {
+func (r Recorder) Record(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actorUserID objectids.UserID, settings map[string]any) error {
+	if !actorUserID.Valid() {
 		return nil
 	}
 	now := time.Now
@@ -114,7 +114,7 @@ func ScopeHash(settings map[string]any, sourceID objectids.ToolkitID) string {
 		}
 		entry[key] = value
 	}
-	return digest(map[string]any{"source": sourceID.Int64(), "entry": entry})
+	return digest(map[string]any{"source": sourceID.String(), "entry": entry})
 }
 
 // fingerprintKeys are the keys of a source toolkit's settings that decide

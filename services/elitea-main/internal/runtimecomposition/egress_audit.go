@@ -84,7 +84,7 @@ func newEgressAudit(config Config, dependencies Dependencies) (*egressaudit.Serv
 // executionProjects answers the project Main admitted a claimed generation
 // in (repos.EgressRunSummaries.ExecutionProject).
 type executionProjects interface {
-	ExecutionProject(ctx context.Context, executionID string, generation uint64) (int64, error)
+	ExecutionProject(ctx context.Context, executionID string, generation uint64) (objectids.ProjectID, error)
 }
 
 // workerEgressSummaries is control.EgressSummaries over the merger: the
@@ -100,7 +100,7 @@ func (w workerEgressSummaries) RecordWorkerEgress(ctx context.Context, fence run
 	if err != nil {
 		return err
 	}
-	summary.ExecutionID, summary.CommandID, summary.ProjectID = fence.ExecutionID, fence.CommandID, objectids.ProjectIDFromInt64(project)
+	summary.ExecutionID, summary.CommandID, summary.ProjectID = fence.ExecutionID, fence.CommandID, project
 	return w.merger.ReportWorker(ctx, summary)
 }
 

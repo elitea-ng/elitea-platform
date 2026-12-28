@@ -3744,7 +3744,7 @@ export type unpinConversationSkillResponse =
 export const getUnpinConversationSkillUrl = (
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
 ) => {
   return `/elitea_core/conversation_skill/prompt_lib/${projectId}/${conversationId}/${pinId}`;
 };
@@ -3759,7 +3759,7 @@ export const getUnpinConversationSkillUrl = (
 export const unpinConversationSkill = async (
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unpinConversationSkillResponse> => {
   return eliteaFetch<unpinConversationSkillResponse>(
@@ -3774,7 +3774,7 @@ export const unpinConversationSkill = async (
 export const getUnpinConversationSkillQueryKey = (
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
 ) => {
   return [
     "DELETE",
@@ -3795,7 +3795,7 @@ export const getUnpinConversationSkillQueryOptions = <
 >(
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3864,7 +3864,7 @@ export function useUnpinConversationSkill<
 >(
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3900,7 +3900,7 @@ export function useUnpinConversationSkill<
 >(
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3936,7 +3936,7 @@ export function useUnpinConversationSkill<
 >(
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3968,7 +3968,7 @@ export function useUnpinConversationSkill<
 >(
   projectId: string,
   conversationId: string,
-  pinId: number,
+  pinId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5458,7 +5458,7 @@ export const getCreateConversationUrl = (projectId: string) => {
  * Creates a conversation owned by the caller, private unless
  * `is_private: false` is sent, with the caller's personalization and the
  * project's chat defaults applied. Answers 201 with the stored
- * conversation; its `uuid` is the id the chat send and the attachment
+ * conversation; its `id` is the id the chat send and the attachment
  * upload take.
  * @summary Create a conversation
  */
@@ -7087,11 +7087,11 @@ export const getAddConversationParticipantsUrl = (
  * most 100. The batch is all-or-nothing.
  *
  * Per kind (`entity_name`):
- * - `user`: `entity_meta.id` is the USER id (> 0). Send
+ * - `user`: `entity_meta.id` is the USER id. Send
  *   `entity_meta.user_name` too; it becomes the participant's
  *   `meta.user_name`, which is what transcripts show.
- * - `application` and `pipeline`: `entity_meta.id` (> 0) and
- *   `entity_meta.project_id` (> 0; defaults to the path project), plus
+ * - `application` and `pipeline`: `entity_meta.id` and
+ *   `entity_meta.project_id` (defaults to the path project), plus
  *   `entity_meta.name` for display. Send `entity_settings.version_id`:
  *   a chat send to an application participant runs that version, and a
  *   participant without one cannot be targeted by a send.
@@ -7442,7 +7442,7 @@ export type deleteConversationParticipantResponse =
 export const getDeleteConversationParticipantUrl = (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
 ) => {
   return `/elitea_core/participant/prompt_lib/${projectId}/${conversationId}/${participantId}`;
 };
@@ -7458,7 +7458,7 @@ export const getDeleteConversationParticipantUrl = (
 export const deleteConversationParticipant = async (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteConversationParticipantResponse> => {
   return eliteaFetch<deleteConversationParticipantResponse>(
@@ -7477,7 +7477,7 @@ export const deleteConversationParticipant = async (
 export const getDeleteConversationParticipantQueryKey = (
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
 ) => {
   return [
     "DELETE",
@@ -7497,7 +7497,7 @@ export const getDeleteConversationParticipantQueryOptions = <
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7568,7 +7568,7 @@ export function useDeleteConversationParticipant<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -7603,7 +7603,7 @@ export function useDeleteConversationParticipant<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7638,7 +7638,7 @@ export function useDeleteConversationParticipant<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -7669,7 +7669,7 @@ export function useDeleteConversationParticipant<
 >(
   projectId: string,
   conversationId: string,
-  participantId: number,
+  participantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23845,7 +23845,7 @@ export type listMessageTracesResponse =
 
 export const getListMessageTracesUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -23881,7 +23881,7 @@ export const getListMessageTracesUrl = (
  */
 export const listMessageTraces = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listMessageTracesResponse> => {
@@ -23896,7 +23896,7 @@ export const listMessageTraces = async (
 
 export const getListMessageTracesQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
 ) => {
   return [
@@ -23915,7 +23915,7 @@ export const getListMessageTracesQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -23978,7 +23978,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params: undefined | ListMessageTracesParams,
   options: {
     query: Partial<
@@ -24012,7 +24012,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -24046,7 +24046,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -24076,7 +24076,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -24161,7 +24161,7 @@ export type getMessageTraceResponse =
 
 export const getGetMessageTraceUrl = (
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -24183,13 +24183,13 @@ export const getGetMessageTraceUrl = (
  * The light projection plus the heavy fields.
  *
  * `message_group_id` is REQUIRED and is matched together with the step
- * id: it is what confines a numeric step id to the message the caller is
+ * id: it is what confines a step id to the message the caller is
  * reading, so a step from elsewhere is a 404 rather than a body.
  * @summary One trace step in full, fetched on pin expand
  */
 export const getMessageTrace = async (
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMessageTraceResponse> => {
@@ -24204,7 +24204,7 @@ export const getMessageTrace = async (
 
 export const getGetMessageTraceQueryKey = (
   projectId: string,
-  stepId: number,
+  stepId: string,
   params?: GetMessageTraceParams,
 ) => {
   return [
@@ -24223,7 +24223,7 @@ export const getGetMessageTraceQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options?: {
     query?: Partial<
@@ -24283,7 +24283,7 @@ export function useGetMessageTrace<
     | N500Response,
 >(
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options: {
     query: Partial<
@@ -24317,7 +24317,7 @@ export function useGetMessageTrace<
     | N500Response,
 >(
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options?: {
     query?: Partial<
@@ -24351,7 +24351,7 @@ export function useGetMessageTrace<
     | N500Response,
 >(
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options?: {
     query?: Partial<
@@ -24381,7 +24381,7 @@ export function useGetMessageTrace<
     | N500Response,
 >(
   projectId: string,
-  stepId: number,
+  stepId: string,
   params: GetMessageTraceParams,
   options?: {
     query?: Partial<
@@ -26268,7 +26268,7 @@ export type getAgentTeamResponseError = (
 export type getAgentTeamResponse =
   getAgentTeamResponseSuccess | getAgentTeamResponseError;
 
-export const getGetAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getGetAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26279,7 +26279,7 @@ export const getGetAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const getAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentTeamResponse> => {
   return eliteaFetch<getAgentTeamResponse>(
@@ -26291,7 +26291,7 @@ export const getAgentTeam = async (
   );
 };
 
-export const getGetAgentTeamQueryKey = (projectId: string, teamId: number) => {
+export const getGetAgentTeamQueryKey = (projectId: string, teamId: string) => {
   return [`/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`] as const;
 };
 
@@ -26300,7 +26300,7 @@ export const getGetAgentTeamQueryOptions = <
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26344,7 +26344,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26368,7 +26368,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26392,7 +26392,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26412,7 +26412,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26491,7 +26491,7 @@ export type updateAgentTeamResponseError = (
 export type updateAgentTeamResponse =
   updateAgentTeamResponseSuccess | updateAgentTeamResponseError;
 
-export const getUpdateAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getUpdateAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26503,7 +26503,7 @@ export const getUpdateAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const updateAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateAgentTeamResponse> => {
@@ -26544,7 +26544,7 @@ export const updateAgentTeam = async (
 
 export const getUpdateAgentTeamQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite?: AgentTeamWrite,
 ) => {
   return [
@@ -26564,7 +26564,7 @@ export const getUpdateAgentTeamQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26623,7 +26623,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options: {
     query: Partial<
@@ -26657,7 +26657,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26691,7 +26691,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26721,7 +26721,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26792,7 +26792,7 @@ export type deleteAgentTeamResponseError = (
 export type deleteAgentTeamResponse =
   deleteAgentTeamResponseSuccess | deleteAgentTeamResponseError;
 
-export const getDeleteAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getDeleteAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26804,7 +26804,7 @@ export const getDeleteAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const deleteAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteAgentTeamResponse> => {
   return eliteaFetch<deleteAgentTeamResponse>(
@@ -26818,7 +26818,7 @@ export const deleteAgentTeam = async (
 
 export const getDeleteAgentTeamQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
 ) => {
   return [
     "DELETE",
@@ -26831,7 +26831,7 @@ export const getDeleteAgentTeamQueryOptions = <
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26879,7 +26879,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -26907,7 +26907,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26935,7 +26935,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26959,7 +26959,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -27377,7 +27377,7 @@ export type startAgentTeamConversationResponse =
 
 export const getStartAgentTeamConversationUrl = (
   projectId: string,
-  teamId: number,
+  teamId: string,
 ) => {
   return `/elitea_core/agent_team_conversation/prompt_lib/${projectId}/${teamId}`;
 };
@@ -27396,7 +27396,7 @@ export const getStartAgentTeamConversationUrl = (
  */
 export const startAgentTeamConversation = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<startAgentTeamConversationResponse> => {
@@ -27437,7 +27437,7 @@ export const startAgentTeamConversation = async (
 
 export const getStartAgentTeamConversationQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
 ) => {
   return [
@@ -27457,7 +27457,7 @@ export const getStartAgentTeamConversationQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27516,7 +27516,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart: undefined | AgentTeamStart,
   options: {
     query: Partial<
@@ -27550,7 +27550,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27584,7 +27584,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27614,7 +27614,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -29405,7 +29405,7 @@ export type updateChatTemplateResponse =
 
 export const getUpdateChatTemplateUrl = (
   projectId: string,
-  templateId: number,
+  templateId: string,
 ) => {
   return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`;
 };
@@ -29420,7 +29420,7 @@ export const getUpdateChatTemplateUrl = (
  */
 export const updateChatTemplate = async (
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateChatTemplateResponse> => {
@@ -29461,7 +29461,7 @@ export const updateChatTemplate = async (
 
 export const getUpdateChatTemplateQueryKey = (
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite?: ChatTemplateWrite,
 ) => {
   return [
@@ -29482,7 +29482,7 @@ export const getUpdateChatTemplateQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options?: {
     query?: Partial<
@@ -29547,7 +29547,7 @@ export function useUpdateChatTemplate<
     | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options: {
     query: Partial<
@@ -29582,7 +29582,7 @@ export function useUpdateChatTemplate<
     | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options?: {
     query?: Partial<
@@ -29617,7 +29617,7 @@ export function useUpdateChatTemplate<
     | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options?: {
     query?: Partial<
@@ -29648,7 +29648,7 @@ export function useUpdateChatTemplate<
     | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   chatTemplateWrite: ChatTemplateWrite,
   options?: {
     query?: Partial<
@@ -29728,7 +29728,7 @@ export type deleteChatTemplateResponse =
 
 export const getDeleteChatTemplateUrl = (
   projectId: string,
-  templateId: number,
+  templateId: string,
 ) => {
   return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`;
 };
@@ -29741,7 +29741,7 @@ export const getDeleteChatTemplateUrl = (
  */
 export const deleteChatTemplate = async (
   projectId: string,
-  templateId: number,
+  templateId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteChatTemplateResponse> => {
   return eliteaFetch<deleteChatTemplateResponse>(
@@ -29755,7 +29755,7 @@ export const deleteChatTemplate = async (
 
 export const getDeleteChatTemplateQueryKey = (
   projectId: string,
-  templateId: number,
+  templateId: string,
 ) => {
   return [
     "DELETE",
@@ -29769,7 +29769,7 @@ export const getDeleteChatTemplateQueryOptions = <
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -29820,7 +29820,7 @@ export function useDeleteChatTemplate<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -29849,7 +29849,7 @@ export function useDeleteChatTemplate<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -29878,7 +29878,7 @@ export function useDeleteChatTemplate<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -29903,7 +29903,7 @@ export function useDeleteChatTemplate<
     N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
-  templateId: number,
+  templateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<

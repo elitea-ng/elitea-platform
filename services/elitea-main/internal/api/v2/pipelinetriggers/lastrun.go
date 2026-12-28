@@ -25,9 +25,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The `last_run_status` values.
@@ -49,18 +50,14 @@ type lastRunView struct {
 	LastRunConversationUUID string `json:"last_run_conversation_uuid,omitempty"`
 }
 
-// lastRunOwner names the conversations of one schedule or one trigger.
+// lastRunOwner names the conversations of one schedule.
 type lastRunOwner struct {
 	metaKey string
-	id      int64
+	id      objectids.ObjectID
 }
 
-func scheduleRunOwner(scheduleID int64) lastRunOwner {
+func scheduleRunOwner(scheduleID objectids.ObjectID) lastRunOwner {
 	return lastRunOwner{metaKey: "schedule_id", id: scheduleID}
-}
-
-func triggerRunOwner(triggerID int64) lastRunOwner {
-	return lastRunOwner{metaKey: "trigger_id", id: triggerID}
 }
 
 // lastRunAnswer is the answer row the outcome is read from.
@@ -107,23 +104,23 @@ func lastRunStatusOf(answer lastRunAnswer) string {
 // and resume more than once.
 const lastRunAnswerQuery = `
 WITH RECURSIVE chain AS (
-    (SELECT response.id, response.conversation_id, response.uuid, response.meta,
-            response.is_streaming, response.task_id, conversation.uuid AS conversation_uuid, 0 AS depth
+    (SELECT response.id, response.conversation_id, response.id, response.meta,
+            response.is_streaming, response.task_id, conversation.id AS conversation_uuid, 0 AS depth
        FROM %[1]s.chat_conversations AS conversation
        JOIN %[1]s.chat_message_group AS response
          ON response.conversation_id = conversation.id
       WHERE conversation.source = $1
         AND conversation.meta ->> $2::text = $3
         AND response.task_id = $4
-      ORDER BY response.id
+      ORDER BY response.seq
       LIMIT 1)
     UNION ALL
-    SELECT next.id, next.conversation_id, next.uuid, next.meta,
+    SELECT next.id, next.conversation_id, next.id, next.meta,
            next.is_streaming, next.task_id, chain.conversation_uuid, chain.depth + 1
       FROM chain
       JOIN %[1]s.chat_message_group AS next
         ON next.conversation_id = chain.conversation_id
-       AND next.uuid::text = chain.meta -> 'pipeline_hitl_resolution' ->> 'continuation_message_id'
+       AND next.id::text = chain.meta -> 'pipeline_hitl_resolution' ->> 'continuation_message_id'
      WHERE chain.depth < 64
 )
 SELECT response.is_streaming,
@@ -170,7 +167,7 @@ func (h *Handler) lastRunOf(ctx context.Context, schema string, owner lastRunOwn
 	}
 	var answer lastRunAnswer
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(lastRunAnswerQuery, schema, cancelled),
-		TriggerConversationSource, owner.metaKey, strconv.FormatInt(owner.id, 10), *executionID,
+		TriggerConversationSource, owner.metaKey, owner.id.String(), *executionID,
 	).Scan(&answer.streaming, &answer.parked, &answer.isError, &answer.errorCode, &answer.conversationUUID, &answer.cancelled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return lastRunView{}, nil

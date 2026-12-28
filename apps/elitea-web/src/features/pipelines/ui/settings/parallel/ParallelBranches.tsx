@@ -76,7 +76,7 @@ export function ParallelBranches({ ownerId, branches, disabled, change }: Parall
         <ExtensionField label={t('pipelines.parallel.branchId', 'Branch {{number}} result key', { number })}
           value={extensionText(row['id'])} disabled={disabled}
           change={(next) => update(patchParallelBranch(branches, ordinal, 'id', next))} />
-        <ExtensionChoice label={t('pipelines.parallel.branchAgent', 'Branch {{number}} Agent, LLM or Code node', { number })}
+        <ExtensionChoice names label={t('pipelines.parallel.branchAgent', 'Branch {{number}} Agent, LLM or Code node', { number })}
           value={selected} choices={['', ...choices, ...(selected && !choices.includes(selected) ? [selected] : [])]} disabled={disabled}
           change={(next) => update(patchParallelBranch(branches, ordinal, 'node', next))} />
         <OwnedAgentSummary ownerId={ownerId} ordinal={ordinal} disabled={disabled} />

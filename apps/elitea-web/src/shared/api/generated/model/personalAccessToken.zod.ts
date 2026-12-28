@@ -44,16 +44,14 @@ import * as zod from "zod";
 
 export const PersonalAccessToken = zod
   .object({
-    id: zod.int(),
-    uuid: zod
-      .string()
-      .nullable()
+    id: zod
+      .uuid()
       .describe("The identifier the GET and the DELETE address the token by."),
     expires: zod.iso
       .datetime({ offset: true })
       .nullable()
       .describe("Null means the key never expires."),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     name: zod
       .string()
       .nullable()
@@ -61,7 +59,7 @@ export const PersonalAccessToken = zod
         "Null is a real stored value here, distinct from an absent key: the create refuses a body with no `name` and accepts an explicit null.\n",
       ),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         'The project this key bills, or null when the key is unbound. It is reported WITHOUT omitempty so a client can tell "unbound" from "a server that does not know about bindings".\n',

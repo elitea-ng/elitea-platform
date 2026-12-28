@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -18,7 +19,7 @@ import (
 // result of a desktop turn its registered key signed, as the gateway
 // publishes it: origin client_attested, the person affected, the tool the
 // desktop named.
-func attestedInjectionOf(t *testing.T, c *clock, run string, user int64, toolkit string) securitysignal.Input {
+func attestedInjectionOf(t *testing.T, c *clock, run string, user objectids.UserID, toolkit string) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, user, guardrailoutcome.SignalPromptInjection)
 	s.Origin = guardrailoutcome.OriginClientAttested
@@ -95,7 +96,7 @@ func TestAttestedFindingsNamingOneServerFromThreeDesktopsFireNoInjectionSource(t
 	pool := newPool(t, 4)
 	c := newClock(nine)
 	r := defaultReplica(t, c)
-	readers := []int64{reader1, reader2, reader3}
+	readers := []objectids.UserID{reader1, reader2, reader3}
 	for n := range 10 {
 		c.Set(nine.Add(time.Duration(n) * time.Minute))
 		ingest(t, pool, r, attestedInjectionOf(t, c, fmt.Sprintf("turn-%d", n), readers[n%3], "mcp_shared_server"))

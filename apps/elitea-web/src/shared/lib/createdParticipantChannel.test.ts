@@ -7,17 +7,17 @@ describe('createdParticipantChannel (issues 3361, 3395)', () => {
     const channel = createCreatedParticipantChannel();
     const handler = vi.fn();
     channel.register(handler);
-    expect(channel.deliver({ participantType: 'application', id: 7 })).toBe(true);
-    expect(handler).toHaveBeenCalledWith({ participantType: 'application', id: 7 });
+    expect(channel.deliver({ participantType: 'application', id: '00000007-0000-4000-8001-000000000000' })).toBe(true);
+    expect(handler).toHaveBeenCalledWith({ participantType: 'application', id: '00000007-0000-4000-8001-000000000000' });
   });
 
   it('reports false when no chat is listening, and after the chat unregisters', () => {
     const channel = createCreatedParticipantChannel();
-    expect(channel.deliver({ id: 1 })).toBe(false);
+    expect(channel.deliver({ id: '00000001-0000-4000-8001-000000000000' })).toBe(false);
     const handler = vi.fn();
     const unregister = channel.register(handler);
     unregister();
-    expect(channel.deliver({ id: 1 })).toBe(false);
+    expect(channel.deliver({ id: '00000001-0000-4000-8001-000000000000' })).toBe(false);
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -28,7 +28,7 @@ describe('createdParticipantChannel (issues 3361, 3395)', () => {
     const unregisterOlder = channel.register(older);
     channel.register(newer);
     unregisterOlder();
-    expect(channel.deliver({ id: 2 })).toBe(true);
+    expect(channel.deliver({ id: '00000002-0000-4000-8001-000000000000' })).toBe(true);
     expect(newer).toHaveBeenCalledTimes(1);
     expect(older).not.toHaveBeenCalled();
   });
@@ -40,8 +40,8 @@ describe('createdParticipantChannel (issues 3361, 3395)', () => {
     channel.register(older);
     const unregisterNewer = channel.register(newer);
     unregisterNewer();
-    expect(channel.deliver({ id: 3 })).toBe(true);
-    expect(older).toHaveBeenCalledWith({ id: 3 });
+    expect(channel.deliver({ id: '00000003-0000-4000-8001-000000000000' })).toBe(true);
+    expect(older).toHaveBeenCalledWith({ id: '00000003-0000-4000-8001-000000000000' });
     expect(newer).not.toHaveBeenCalled();
   });
 });

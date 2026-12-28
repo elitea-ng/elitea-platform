@@ -2,6 +2,7 @@
 //! grants, the profile's ceilings, the lifetime table on an injected clock,
 //! and a fake backend whose containers run the fake session agent.
 
+use elitea_object_ids::ProjectId;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -82,7 +83,7 @@ fn grant(
     let claims = SandboxJobGrantClaimsV1 {
         revision: 1,
         tenant_id: "tenant".into(),
-        project_id: 2,
+        project_id: ProjectId::from_test_number(2).to_string(),
         execution_id: execution.to_owned(),
         activation_id: name.to_owned(),
         request_digest: digest.to_vec(),

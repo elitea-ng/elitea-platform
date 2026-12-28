@@ -16,5 +16,5 @@ export function pageOf(tree: WikiTree, wanted: string | null): { page: WikiTreeP
 
 /** The web reader at a page (`/deepwiki/{toolkit}?page=`): where its diagrams are drawn. */
 export function wikiWebUrl(origin: string, toolkitId: ObjectId, page: string): string {
-  return `${origin}/deepwiki/${encodeURIComponent(String(toolkitId))}?page=${encodeURIComponent(page)}`;
+  return `${origin}/deepwiki/${encodeURIComponent(toolkitId)}?page=${encodeURIComponent(page)}`;
 }

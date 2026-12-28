@@ -1,6 +1,6 @@
 /**
  * The admin nav's foot: the same account menu as the user app
- * (`widgets/account-menu`'s frame), with the admin console's own rows.
+ * (`widgets/account-menu`'s frame), with the console's own rows.
  *
  * Back to Elitea comes first, the way out to the app this console serves.
  * Then the version line (this build, and the server's) and Sign out.

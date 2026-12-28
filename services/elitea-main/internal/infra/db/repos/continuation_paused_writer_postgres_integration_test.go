@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -100,7 +101,7 @@ func pausedWriterTx(t *testing.T, suffix, pausedExecution string) (pgx.Tx, pgtyp
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	response := "40000000-0000-4000-8000-000000000" + suffix
@@ -162,18 +163,25 @@ func TestPostgresPausedWriterIsTheResponsesSettledPausedExecution(t *testing.T) 
 func TestPostgresPausedWriterIsReadOnlyInTheDecidingProject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
+	other := schema(pn(2).String())
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
-CREATE SCHEMA IF NOT EXISTS p_2;
-CREATE TABLE IF NOT EXISTS p_2.chat_message_group (LIKE p_1.chat_message_group INCLUDING DEFAULTS)`); err != nil {
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1::uuid, 'project ' || ($1::uuid)::text, '00000000-0000-0000-0000-000000000001', TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, pn(2)); err != nil {
 		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE SCHEMA IF NOT EXISTS ` + other,
+		`CREATE TABLE IF NOT EXISTS ` + other + `.chat_message_group (LIKE p_00000000000000000000000000000001.chat_message_group INCLUDING DEFAULTS)`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	responseID := insertPostgresCurrentApplicationTurn(
@@ -185,7 +193,7 @@ CREATE TABLE IF NOT EXISTS p_2.chat_message_group (LIKE p_1.chat_message_group I
 	if _, _, err := readPausedWriter(t.Context(), pgxExecutor{queryer: tx}, responseID, false); err != nil {
 		t.Fatalf("own project: %v", err)
 	}
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 2}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(2)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := readPausedWriter(t.Context(), pgxExecutor{queryer: tx}, responseID, false); !errors.Is(err, errNoPausedWriter) {
@@ -208,7 +216,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 		t.Fatal(err)
 	}
 	// The resume consumes the pause: the response now names the continuation.
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		continuingWriterFixture, response); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +228,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 	// rewrites the stored writer.
 	const later = "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
 	settlePausedFixture(t, tx, later, 1, "SUCCEEDED")
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		later, response); err != nil {
 		t.Fatal(err)
 	}

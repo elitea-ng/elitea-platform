@@ -35,7 +35,7 @@ const terminal: NativeDevice = {
   client_version: '',
   current: false,
   resource: 'https://example.com/llm',
-  default_project_id: 7,
+  default_project_id: '00000007-0000-4000-8001-000000000000',
   default_project_name: 'Search',
 };
 

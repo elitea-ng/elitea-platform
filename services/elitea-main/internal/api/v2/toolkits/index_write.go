@@ -40,26 +40,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-// defaultScheduleUserID is the legacy runtime's "this schedule applies to every user"
-// bucket (`UpdateIndexingSchedule.user_id` defaults to -1, and the web client
-// never sends a user_id at all). `resolveScheduleData` in IndexActions.tsx
-// falls back to exactly this key when the caller has no per-user entry.
-const defaultScheduleUserID = -1
 
 // cancellableIndexStatuses is the set of `index_meta.status` values that
 // describe a run that has not finished. Anything else is terminal, and
@@ -84,10 +79,10 @@ func tenantSchemaName(projectID string) (string, error) {
 	return tenantschema.Quote(projectID)
 }
 
-func toolkitRowID(toolkitID string) (int64, error) {
-	id, err := strconv.ParseInt(toolkitID, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%q is not a toolkit id", toolkitID)
+func toolkitRowID(toolkitID string) (objectids.ToolkitID, error) {
+	id, ok := objectids.Param[objectids.ToolkitID](toolkitID)
+	if !ok {
+		return objectids.ToolkitID{}, fmt.Errorf("%q is not a toolkit id", toolkitID)
 	}
 	return id, nil
 }
@@ -110,7 +105,7 @@ func writeIndexInternalError(w http.ResponseWriter, r *http.Request, operation, 
 }
 
 // indexWriteTarget is the (schema, toolkit) pair every handler below needs,
-// resolved once with a single 400 for either half being unusable.
+// resolved once: a 400 for an unusable project, a 404 for a toolkit id that is no GUID.
 type indexWriteTarget struct {
 	schema    string
 	toolkitID objectids.ToolkitID
@@ -124,10 +119,11 @@ func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWrite
 	}
 	toolkitID, err := toolkitRowID(chi.URLParam(r, "toolkitID"))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		// A malformed id names no toolkit: it answers like an unknown GUID.
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Toolkit not found"})
 		return indexWriteTarget{}, false
 	}
-	return indexWriteTarget{schema: schema, toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
+	return indexWriteTarget{schema: schema, toolkitID: toolkitID}, true
 }
 
 // ─────────────────────────────── DELETE ───────────────────────────────
@@ -156,7 +152,8 @@ func (h *Handler) IndexMetaDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	indexMetaID := chi.URLParam(r, "indexMetaID")
+	// A text that is no GUID names no index: it stays the nil GUID.
+	indexMetaID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "indexMetaID"))
 	ctx := r.Context()
 
 	tx, err := h.pool.Begin(ctx)
@@ -175,7 +172,7 @@ func (h *Handler) IndexMetaDelete(w http.ResponseWriter, r *http.Request) {
 	).Scan(&indexName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"ok": false, "error": fmt.Sprintf("index_meta %s not found", indexMetaID),
+			"ok": false, "error": fmt.Sprintf("index_meta %s not found", chi.URLParam(r, "indexMetaID")),
 		})
 		return
 	}
@@ -227,11 +224,11 @@ type indexScheduleUpdate struct {
 	Enabled     *bool   `json:"enabled"`
 	Credentials any     `json:"credentials"`
 	Timezone    string  `json:"timezone"`
-	// UserID selects the schedule bucket. The web client never sends it;
-	// legacy defaults it to -1 ("all users"); it resolved -1 to the caller
-	// only for a toolkit with a private pgvector configuration, a setting
-	// that is retired, so the registry runtime keeps -1.
-	UserID *int `json:"user_id"`
+	// UserID selects the schedule bucket: a user GUID. The web client never
+	// sends it; without it the schedule is the one of the project
+	// (indexschedule.ScheduleKey of the zero id), which `resolveScheduleData`
+	// in IndexActions.tsx reads when the caller has no schedule of their own.
+	UserID *objectids.UserID `json:"user_id"`
 }
 
 // IndexMetaUpdate writes one index's schedule into the toolkit's
@@ -272,7 +269,8 @@ func (h *Handler) IndexMetaUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	scheduleUserID := defaultScheduleUserID
+	// The zero id is the schedule of the project.
+	var scheduleUserID objectids.UserID
 	if update.UserID != nil {
 		scheduleUserID = *update.UserID
 	}
@@ -305,7 +303,7 @@ func (h *Handler) writeIndexSchedule(
 	ctx context.Context,
 	target indexWriteTarget,
 	indexName string,
-	scheduleUserID int,
+	scheduleUserID objectids.UserID,
 	createdBy string,
 	update indexScheduleUpdate,
 ) (map[string]any, error) {
@@ -347,7 +345,7 @@ func (h *Handler) writeIndexSchedule(
 	// cron, credentials}` but the enable/disable toggle submits `{enabled}`
 	// alone, so a blind overwrite would clear the cron whenever the user
 	// toggled the schedule off and on.
-	previous, _ := schedules[strconv.Itoa(scheduleUserID)].(map[string]any)
+	previous, _ := schedules[indexschedule.ScheduleKey(scheduleUserID)].(map[string]any)
 	schedule := map[string]any{}
 	for key, value := range previous {
 		schedule[key] = value
@@ -367,14 +365,11 @@ func (h *Handler) writeIndexSchedule(
 	if enabled, _ := schedule["enabled"].(bool); enabled {
 		return nil, errIndexSchedulingDisabled
 	}
-	// A number, as the schedule kernel reads it.
+	// The GUID of the user, as the schedule kernel reads it.
 	schedule["created_by"] = createdBy
-	if userID, err := strconv.ParseInt(createdBy, 10, 64); err == nil {
-		schedule["created_by"] = userID
-	}
 	schedule["last_run"] = time.Now().UTC().Format(time.RFC3339)
 
-	schedules[strconv.Itoa(scheduleUserID)] = schedule
+	schedules[indexschedule.ScheduleKey(scheduleUserID)] = schedule
 	entry["schedules"] = schedules
 	indexesMeta[indexName] = entry
 	meta["indexes_meta"] = indexesMeta
@@ -456,7 +451,7 @@ func (h *Handler) IndexCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var rowID int64
+	var rowID objectids.ObjectID
 	var status string
 	var storedTaskID string
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
@@ -470,7 +465,7 @@ func (h *Handler) IndexCancel(w http.ResponseWriter, r *http.Request) {
 	).Scan(&rowID, &status, &storedTaskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %d", indexName, target.toolkitID),
+			"ok": false, "error": fmt.Sprintf("index %q not found for toolkit %s", indexName, target.toolkitID),
 		})
 		return
 	}

@@ -74,7 +74,7 @@ type excerptFixture struct {
 }
 
 func newExcerptFixture(content string) *excerptFixture {
-	key := securitysignal.StepKey{ProjectID: 3, RunID: "exec-1", StepID: stepStored, Side: securitysignal.SideOutputs}
+	key := securitysignal.StepKey{ProjectID: testProject(3), RunID: "exec-1", StepID: stepStored, Side: securitysignal.SideOutputs}
 	digest := sha256.Sum256([]byte(content))
 	objectKey := "3/runs/exec-1/" + stepStored.String() + "/outputs"
 	return &excerptFixture{
@@ -86,7 +86,7 @@ func newExcerptFixture(content string) *excerptFixture {
 }
 
 func (f *excerptFixture) event(id int64, signalType string, start, end int) Event {
-	e := signalEvent(id, 3, "exec-1", stepStored.String()+":outputs")
+	e := signalEvent(id, testProject(3), "exec-1", stepStored.String()+":outputs")
 	e.Signal.Type = signalType
 	e.Signal.Locator.ByteStart, e.Signal.Locator.ByteEnd = &start, &end
 	e.Signal.Evidence = &SignalEvidence{Ref: "token"}
@@ -94,7 +94,7 @@ func (f *excerptFixture) event(id int64, signalType string, start, end int) Even
 }
 
 func (f *excerptFixture) excerpter(on bool) SignalExcerpter {
-	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[objectids.ProjectID]bool{3: on}}, Content: f.objects}
+	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[objectids.ProjectID]bool{testProject(3): on}}, Content: f.objects}
 }
 
 func markerContent() (string, int) {

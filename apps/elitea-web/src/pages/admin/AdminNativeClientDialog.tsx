@@ -1,5 +1,5 @@
 /**
- * Add or edit one native client (Admin › Configuration › Native clients).
+ * Add or edit one native client (Console › Configuration › Native clients).
  *
  * The redirect URI rules are the SERVER's, and the dialog shows them in two
  * places: once as guidance under the field, and again — per URI — when a save

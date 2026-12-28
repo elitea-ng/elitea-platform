@@ -53,7 +53,7 @@ func shippedProviderProjection(t *testing.T) *providerHubProjection {
 func serveCatalogue(t *testing.T, handler *Handler) map[string]map[string]any {
 	t.Helper()
 	response := httptest.NewRecorder()
-	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/1", nil))
+	handler.ListTypeSchemas(response, httptest.NewRequest(http.MethodGet, "/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d: %s", response.Code, response.Body.String())
 	}

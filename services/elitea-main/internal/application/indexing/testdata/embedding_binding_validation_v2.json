@@ -5,10 +5,10 @@
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "1_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-000000000001_embed",
       "route": "public",
-      "model_project_id": 1,
-      "configuration_project_id": 1,
+      "model_project_id": "00000000-0000-0000-0000-000000000001",
+      "configuration_project_id": "00000000-0000-0000-0000-000000000001",
       "configuration_uuid": "00000000-0000-0000-0000-000000000101",
       "configuration_digest": "sha256:ec654fac9599f62e79e2706ab8258cb58a21bd1cd5877dfd79ad89a57a063e85"
     }
@@ -29,17 +29,17 @@
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "7_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-000000000007_embed",
       "route": "raw"
     }
   },
   {
-    "name": "managed prefix is unsigned decimal",
+    "name": "managed prefix is a lower-case GUID",
     "valid": false,
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "+7_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-00000000000A_embed",
       "route": "project"
     }
   },
@@ -49,9 +49,9 @@
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "7_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-000000000007_embed",
       "route": "project",
-      "configuration_project_id": 7
+      "configuration_project_id": "00000000-0000-0000-0000-000000000007"
     }
   },
   {
@@ -60,9 +60,9 @@
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "7_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-000000000007_embed",
       "route": "project",
-      "configuration_project_id": 7,
+      "configuration_project_id": "00000000-0000-0000-0000-000000000007",
       "configuration_uuid": "00000000-0000-0000-0000-00000000010A",
       "configuration_digest": "sha256:ec654fac9599f62e79e2706ab8258cb58a21bd1cd5877dfd79ad89a57a063e85"
     }
@@ -73,10 +73,10 @@
     "document": {
       "schema_version": "elitea.index.embedding-binding.v2",
       "model_name": "embed",
-      "resolved_model_group": "7_embed",
+      "resolved_model_group": "00000000-0000-0000-0000-000000000007_embed",
       "route": "project",
-      "model_project_id": 1,
-      "configuration_project_id": 7,
+      "model_project_id": "00000000-0000-0000-0000-000000000001",
+      "configuration_project_id": "00000000-0000-0000-0000-000000000007",
       "configuration_uuid": "00000000-0000-0000-0000-000000000701",
       "configuration_digest": "sha256:ec654fac9599f62e79e2706ab8258cb58a21bd1cd5877dfd79ad89a57a063e85"
     }

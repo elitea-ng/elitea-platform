@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const AdministrationAccessToken = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string().nullable(),
     expires: zod.iso
       .datetime({ offset: true })
@@ -54,7 +54,7 @@ export const AdministrationAccessToken = zod
       .string()
       .describe("Always `scoped`: a `none` token is not listed."),
     admin_scopes: zod.array(zod.string()).describe("The scopes of the token."),
-    owner_id: zod.int(),
+    owner_id: zod.uuid(),
     owner_name: zod.string(),
     owner_email: zod.string(),
     owner_suspended: zod.boolean(),

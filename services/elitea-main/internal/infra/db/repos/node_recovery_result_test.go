@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"strings"
 	"testing"
+
+	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 func TestNodeRecoveryResultReadUsesExactAuthorizedOwnerProof(t *testing.T) {
@@ -33,7 +34,7 @@ func TestNodeRecoveryResultReadUsesExactAuthorizedOwnerProof(t *testing.T) {
 	}{
 		{name: "authorized exact bytes", data: data},
 		{name: "foreign result version", version: strings.Repeat("9", 64), deny: true},
-		{name: "other actor", actor: "22", deny: true},
+		{name: "other actor", actor: "00000000-0000-0000-0000-000000000022", deny: true},
 		{name: "tampered wire", data: []byte("tampered"), deny: true},
 		{name: "not suspended", status: "RESUMED", deny: true},
 		{name: "resumed while sibling suspended", status: "RESUMED", data: data, siblingPending: true},
@@ -45,7 +46,7 @@ func TestNodeRecoveryResultReadUsesExactAuthorizedOwnerProof(t *testing.T) {
 			}
 			actor := tc.actor
 			if actor == "" {
-				actor = "11"
+				actor = "00000000-0000-0000-0000-000000000011"
 			}
 			status := tc.status
 			if status == "" {

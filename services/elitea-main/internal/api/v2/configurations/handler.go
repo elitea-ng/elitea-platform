@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -111,7 +110,7 @@ type Handler struct {
 	// llmModelRow and platformModelExposed are the two database reads of the
 	// llm_model test (model_connection_check.go). nil uses the pool; a test
 	// replaces them.
-	llmModelRow          func(ctx context.Context, projectID, configID string) (storedConfigurationRow, bool, error)
+	llmModelRow          func(ctx context.Context, projectID string, configID objectids.ConfigurationID) (storedConfigurationRow, bool, error)
 	platformModelExposed func(ctx context.Context, model, credentialTitle string) (bool, error)
 	// modelDefaults is the platform default model service (#6826,
 	// platform_default_model.go). nil makes its admin routes answer 503 and
@@ -119,7 +118,7 @@ type Handler struct {
 	modelDefaults ModelDefaultsManager
 	// modelRowLookup replaces the database read of one row's identity in a
 	// test. nil reads the pool.
-	modelRowLookup func(context.Context, int, string) (deletedModelRow, bool, error)
+	modelRowLookup func(context.Context, objectids.ProjectID, objectids.ConfigurationID) (deletedModelRow, bool, error)
 	// modelDefaultRelease runs the background default fan-out of a delete in
 	// a test. nil runs it on a goroutine.
 	modelDefaultRelease func(func())
@@ -174,7 +173,7 @@ func WithConnectionChecker(checker ConnectionChecker) Option {
 // this service a variable it did not read.
 func WithPublicProjectID(projectID objectids.ProjectID) Option {
 	return func(handler *Handler) {
-		if projectID > 0 {
+		if projectID.Valid() {
 			handler.publicProjectID = projectID
 		}
 	}
@@ -447,7 +446,7 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 		return
 	}
 	entries = h.filterAvailableTracingTypes(
-		r.Context(), objectids.ProjectIDFromInt64(availableProjectID(r.URL.Query().Get("project_id"))), entries,
+		r.Context(), availableProjectID(r.URL.Query().Get("project_id")), entries,
 	)
 	if discovery {
 		selected := r.URL.Query().Get("type")
@@ -473,33 +472,28 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 
 // Configuration is the compatibility write/read projection.
 //
-// `project_id` is a NUMBER, and that is not a free choice: the reviewed read
-// route serves the same field from CurrentConfigurationDTO, whose ProjectID is
-// an int32, so it emits `"project_id": 2`. This struct emitted the string
-// `"2"` for the same column. A client that reads both routes — the
+// `project_id` is the project GUID as text, and the type must agree with the
+// reviewed read route, which serves the same field from CurrentConfigurationDTO
+// (also an objectids.ProjectID). A client that reads both routes — the
 // AI-Configuration screen reads the list from one and a single row from the
-// other — then compared a number with a string, and every card reported "No
-// edit permissions" because the two never matched. `int` (not `int32`) keeps
-// the field consistent with `ID` and `AuthorID` in this same struct; the wire
-// type is what has to agree, and a Go `int` and an `int32` both marshal to a
-// JSON number. dto_test.go pins the agreement.
+// other — compares the two values, and every card reported "No edit
+// permissions" once they differed. dto_test.go pins the agreement.
 type Configuration struct {
-	ID         int                 `json:"id"`
-	UUID       string              `json:"uuid,omitempty"`
-	ProjectID  objectids.ProjectID `json:"project_id"`
-	Label      string              `json:"label,omitempty"`
-	Name       string              `json:"name"`
-	Type       string              `json:"type"`
-	Section    string              `json:"section"`
-	Data       map[string]any      `json:"data,omitempty"`
-	Meta       map[string]any      `json:"meta,omitempty"`
-	Shared     bool                `json:"shared"`
-	StatusOK   bool                `json:"status_ok"`
-	StatusLogs string              `json:"status_logs,omitempty"`
-	Source     string              `json:"source"`
-	AuthorID   *int                `json:"author_id,omitempty"`
-	CreatedAt  string              `json:"created_at"`
-	UpdatedAt  string              `json:"updated_at,omitempty"`
+	ID         objectids.ConfigurationID `json:"id"`
+	ProjectID  objectids.ProjectID       `json:"project_id"`
+	Label      string                    `json:"label,omitempty"`
+	Name       string                    `json:"name"`
+	Type       string                    `json:"type"`
+	Section    string                    `json:"section"`
+	Data       map[string]any            `json:"data,omitempty"`
+	Meta       map[string]any            `json:"meta,omitempty"`
+	Shared     bool                      `json:"shared"`
+	StatusOK   bool                      `json:"status_ok"`
+	StatusLogs string                    `json:"status_logs,omitempty"`
+	Source     string                    `json:"source"`
+	AuthorID   *objectids.UserID         `json:"author_id,omitempty"`
+	CreatedAt  string                    `json:"created_at"`
+	UpdatedAt  string                    `json:"updated_at,omitempty"`
 }
 
 // MarshalJSON serves the stored title under BOTH `name` and `elitea_title`.
@@ -565,7 +559,7 @@ type SharedSection struct {
 // applies (application/configurations/crud.go,
 // normalizeCurrentConfigurationListRequest).
 type configurationListQuery struct {
-	ids           []int32
+	ids           []objectids.ConfigurationID
 	idsErr        error
 	sections      []string
 	types         []string
@@ -659,7 +653,6 @@ func configurationFilterInBounds(values []string) bool {
 // NULLS LAST flags are that query's.
 var configurationSortColumns = map[string]bool{
 	"id":           false,
-	"uuid":         false,
 	"project_id":   false,
 	"label":        true,
 	"elitea_title": false,
@@ -694,7 +687,7 @@ func configurationListSortOrder(raw string) string {
 }
 
 // configurationOrderBy renders the ORDER BY for a whitelisted sort pair.
-// `id ASC` is the tiebreaker the reviewed query carries, so a page boundary
+// `seq ASC` (the order of creation) is the tiebreaker the reviewed query carries, so a page boundary
 // stays stable when two rows share the sort value.
 func configurationOrderBy(sortBy, sortOrder string) string {
 	direction := "DESC"
@@ -705,7 +698,13 @@ func configurationOrderBy(sortBy, sortOrder string) string {
 	if configurationSortColumns[sortBy] {
 		nulls = " NULLS LAST"
 	}
-	return fmt.Sprintf("ORDER BY %s %s%s, id ASC", sortBy, direction, nulls)
+	column := sortBy
+	if sortBy == "id" {
+		// The order of a GUID says nothing. seq is the order of creation, which
+		// is the order the numbers had.
+		column = "seq"
+	}
+	return fmt.Sprintf("ORDER BY %s %s%s, seq ASC", column, direction, nulls)
 }
 
 // configurationRowFilter builds the bound WHERE clause of one list request.
@@ -718,7 +717,7 @@ func configurationRowFilter(request configurationListQuery, placeholder int) (st
 	clause += retiredConfigurationTypeFilter
 	placeholder += len(args)
 	if len(request.ids) > 0 {
-		clause += " AND id = ANY($" + strconv.Itoa(placeholder) + "::integer[])"
+		clause += " AND id = ANY($" + strconv.Itoa(placeholder) + "::uuid[])"
 		args = append(args, request.ids)
 		placeholder++
 	}
@@ -767,7 +766,7 @@ func scanConfigurationRows(rows pgx.Rows) ([]Configuration, error) {
 		var data, meta []byte
 		var createdAt, updatedAt *time.Time
 		if err := rows.Scan(
-			&c.ID, &c.UUID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
+			&c.ID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
 			&data, &meta, &c.Shared, &c.StatusOK, &c.StatusLogs, &c.Source, &c.AuthorID,
 			&createdAt, &updatedAt,
 		); err != nil {
@@ -857,14 +856,14 @@ func writeConfigurationRowFailure(ctx context.Context, w http.ResponseWriter, pr
 // Without WithPublicProjectID the block stays empty. An empty block is the
 // honest answer: the caller's own schema is a wrong answer, not a fallback.
 func (h *Handler) sharedConfigurationSchema(projectID string, request configurationListQuery) (string, bool) {
-	if !request.includeShared || h.publicProjectID <= 0 {
+	if !request.includeShared || !h.publicProjectID.Valid() {
 		return "", false
 	}
-	callerID, err := objectids.ParseProjectID(projectID)
-	if err != nil || callerID == h.publicProjectID {
+	callerID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed || callerID == h.publicProjectID {
 		return "", false
 	}
-	shared, err := tenantschema.QuoteInt(h.publicProjectID.Int64())
+	shared, err := tenantschema.Quote(h.publicProjectID.String())
 	if err != nil {
 		return "", false
 	}
@@ -873,7 +872,7 @@ func (h *Handler) sharedConfigurationSchema(projectID string, request configurat
 
 // configurationSelectColumns is the row shape both list statements read. It is
 // a constant, never caller data.
-const configurationSelectColumns = `id, COALESCE(uuid::text, ''), project_id, COALESCE(label, ''), elitea_title, type, section,
+const configurationSelectColumns = `id, project_id, COALESCE(label, ''), elitea_title, type, section,
 			data, meta, shared, status_ok, COALESCE(status_logs, ''), source, author_id,
 			created_at, updated_at`
 
@@ -1092,7 +1091,7 @@ func writeConfigurationUpdateFailure(
 	ctx context.Context,
 	w http.ResponseWriter,
 	projectID string,
-	configID string,
+	configID objectids.ConfigurationID,
 	err error,
 ) {
 	if ctx.Err() != nil {
@@ -1120,7 +1119,7 @@ func writeConfigurationUpdateFailure(
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -1128,17 +1127,17 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	q := fmt.Sprintf(`
-		SELECT id, COALESCE(uuid::text, ''), project_id, COALESCE(label, ''), elitea_title, type, section,
+		SELECT id, project_id, COALESCE(label, ''), elitea_title, type, section,
 			data, meta, shared, status_ok, COALESCE(status_logs, ''), source, author_id,
 			created_at, updated_at
-		FROM %s.configuration WHERE %s = $1
-	`, schema, configurationIDColumn(configID))
+		FROM %s.configuration WHERE id = $1
+	`, schema)
 
 	var c Configuration
 	var data, meta []byte
 	var createdAt, updatedAt *time.Time
 	err := h.pool.QueryRow(ctx, q, configID).Scan(
-		&c.ID, &c.UUID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
+		&c.ID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
 		&data, &meta, &c.Shared, &c.StatusOK, &c.StatusLogs, &c.Source, &c.AuthorID,
 		&createdAt, &updatedAt,
 	)
@@ -1146,8 +1145,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
+	projectIDNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
@@ -1265,9 +1264,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	configType := strVal(body, "type")
-	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	projectIDNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if h.tracingWriteForbidden(ctx, projectIDNumber, configType) {
@@ -1316,25 +1315,25 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	q := fmt.Sprintf(`
 		INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false, 'user', $9, now() AT TIME ZONE 'UTC')
-		RETURNING id, uuid::text, created_at
+		RETURNING id, created_at
 	`, schema)
 
-	pID, err := objectids.ParseProjectID(projectID)
-	if err != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	pID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	var authorID any
-	var snapshotAuthorID *int
+	var snapshotAuthorID *objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
 		// author_id is an INTEGER column, so an id above math.MaxInt32 names
 		// no row. The sibling mutation service applies the same bound
 		// (application/configurations/mutation.go). Without the bound,
 		// `int(owningUserID)` truncates on a 32-bit build. The row is then
 		// stored against a different person's id.
-		if owningUserID, safe := user.OwningUserID(); safe && owningUserID > 0 && owningUserID <= math.MaxInt32 {
+		if owningUserID, safe := user.OwningUserID(); safe && owningUserID.Valid() {
 			authorID = owningUserID
-			owner := int(owningUserID)
+			owner := owningUserID
 			snapshotAuthorID = &owner
 		}
 	}
@@ -1351,8 +1350,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	label := strVal(body, "label")
 	section := h.sectionFor(configType, strVal(body, "section"))
 
-	var id int
-	var uuid string
+	var id objectids.ConfigurationID
 	var createdAt time.Time
 	err = h.withConfigurationSecretTx(ctx, pID, secretMutations, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, q,
@@ -1365,12 +1363,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			metaBytes,
 			shared,
 			authorID,
-		).Scan(&id, &uuid, &createdAt); err != nil {
+		).Scan(&id, &createdAt); err != nil {
 			return err
 		}
 		// The security audit event of a route that asked for one (the
 		// global provider routes, ADR-0059 R1.5), in this transaction.
-		return securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(id))
+		return securityaudit.RunChangeHook(ctx, tx, id.String())
 	})
 	if err != nil {
 		writeConfigurationCreateFailure(ctx, w, projectID, err)
@@ -1379,8 +1377,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	c := Configuration{
 		ID:        id,
-		UUID:      uuid,
-		ProjectID: objectids.ProjectIDFromInt64(int64(int(pID.Int64()))),
+		ProjectID: pID,
 		Label:     label,
 		Name:      title,
 		Type:      configType,
@@ -1402,7 +1399,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	// LLM gateway admits only status_ok = true and no other component in a
 	// shipped stack writes the column (#457).
 	if snapshot, ok := configurationAdmissionSnapshot(
-		id, uuid, pID, title, configType, section, c.Data, snapshotAuthorID,
+		id, pID, title, configType, section, c.Data, snapshotAuthorID,
 	); ok {
 		c.StatusOK = h.admitConfiguration(ctx, schema, c.StatusOK, snapshot)
 	}
@@ -1455,7 +1452,7 @@ func (h *Handler) sectionFor(configType, requested string) string {
 // decision (#457).
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -1489,9 +1486,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	pID, convErr := objectids.ParseProjectID(projectID)
-	if convErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	pID, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	if h.pool == nil {
@@ -1543,11 +1540,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	// The path project identifier is the one the schema was built from, so it
 	// is the project whose row was just written.
 	if snapshot, ok := configurationAdmissionSnapshot(
-		c.ID, c.UUID, pID, c.Name, c.Type, c.Section, c.Data, c.AuthorID,
+		c.ID, pID, c.Name, c.Type, c.Section, c.Data, c.AuthorID,
 	); ok {
 		c.StatusOK = h.admitConfiguration(ctx, schema, c.StatusOK, snapshot)
 	}
-	h.announceCredentialRow(ctx, pID, c.Section, c.UUID, c.ID)
+	h.announceCredentialRow(ctx, pID, c.Section, c.ID)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -1563,7 +1560,7 @@ func (h *Handler) applyConfigurationUpdate(
 	body map[string]any,
 	projectID objectids.ProjectID,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (Configuration, *configurationWriteFailure, error) {
 	var c Configuration
 	tx, err := h.pool.Begin(ctx)
@@ -1637,7 +1634,7 @@ func (h *Handler) applyConfigurationUpdate(
 	}
 	// The security audit event of a route that asked for one (the global
 	// provider routes, ADR-0059 R1.5), in this transaction.
-	if err = securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(c.ID)); err != nil {
+	if err = securityaudit.RunChangeHook(ctx, tx, c.ID.String()); err != nil {
 		return c, nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -1662,7 +1659,7 @@ func (h *Handler) scanUpdatedConfiguration(
 	var data, meta []byte
 	var createdAt, updatedAt *time.Time
 	if err := tx.QueryRow(ctx, query, args...).Scan(
-		&c.ID, &c.UUID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
+		&c.ID, &c.ProjectID, &c.Label, &c.Name, &c.Type, &c.Section,
 		&data, &meta, &c.Shared, &c.StatusOK, &c.StatusLogs, &c.Source, &c.AuthorID,
 		&createdAt, &updatedAt,
 	); err != nil {
@@ -1693,7 +1690,7 @@ func (h *Handler) scanUpdatedConfiguration(
 func (h *Handler) buildConfigurationUpdate(
 	body map[string]any,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (query string, args []any, reason string) {
 	updatedType := strVal(body, "type")
 	assignments := []string{
@@ -1736,10 +1733,10 @@ func (h *Handler) buildConfigurationUpdate(
 	query = fmt.Sprintf(`
 		UPDATE %s.configuration SET
 			%s
-		WHERE %s = $%d
-		RETURNING id, COALESCE(uuid::text, ''), project_id, COALESCE(label, ''), elitea_title, type, section,
+		WHERE id = $%d
+		RETURNING id, project_id, COALESCE(label, ''), elitea_title, type, section,
 			data, meta, shared, status_ok, COALESCE(status_logs, ''), source, author_id, created_at, updated_at
-	`, schema, strings.Join(assignments, ",\n\t\t\t"), configurationIDColumn(configID), len(args))
+	`, schema, strings.Join(assignments, ",\n\t\t\t"), len(args))
 	return query, args, ""
 }
 
@@ -1821,7 +1818,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -1836,9 +1833,9 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	projectNumber, parseErr := objectids.ParseProjectID(projectID)
-	if parseErr != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
+	projectNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
+	if !parsed {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 	// A tracing row is deleted only by a caller who manages tracing, as it is
@@ -1859,16 +1856,16 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	// It also returns the row's `data`, so the hidden secrets only this row
 	// referenced leave the vault in the SAME transaction (#1204). They used to
 	// stay readable through the secrets API after the row was gone.
-	q := fmt.Sprintf(`DELETE FROM %s.configuration WHERE %s = $1
+	q := fmt.Sprintf(`DELETE FROM %s.configuration WHERE id = $1
 		RETURNING id, section, COALESCE(elitea_title, ''), COALESCE(data->>'name', ''), COALESCE(shared, false),
-			COALESCE(data, '{}'::jsonb), COALESCE(uuid::text, '')`,
-		schema, configurationIDColumn(configID))
-	var id int32
-	var section, title, dataName, rowUUID string
+			COALESCE(data, '{}'::jsonb)`,
+		schema)
+	var id objectids.ConfigurationID
+	var section, title, dataName string
 	var shared bool
 	err := h.inConfigurationTx(ctx, func(tx pgx.Tx) error {
 		var data []byte
-		if err := tx.QueryRow(ctx, q, configID).Scan(&id, &section, &title, &dataName, &shared, &data, &rowUUID); err != nil {
+		if err := tx.QueryRow(ctx, q, configID).Scan(&id, &section, &title, &dataName, &shared, &data); err != nil {
 			return err
 		}
 		if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, projectNumber, hiddenSecretReferencesIn(data)); err != nil {
@@ -1876,7 +1873,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 		// The security audit event of a route that asked for one (the
 		// global provider routes, ADR-0059 R1.5), in this transaction.
-		return securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(int(id)))
+		return securityaudit.RunChangeHook(ctx, tx, id.String())
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
@@ -1891,7 +1888,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.releaseDeletedModelDefault(ctx, projectID, deletedModelRowFrom(id, section, title, dataName, shared))
-	h.announceCredentialRow(ctx, projectNumber, section, rowUUID, int(id))
+	h.announceCredentialRow(ctx, projectNumber, section, id)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1916,27 +1913,23 @@ func (h *Handler) inConfigurationTx(ctx context.Context, write func(pgx.Tx) erro
 
 // Model is the compatibility projection of the model list.
 //
-// `project_id` is a NUMBER here for the same reason it is one on
-// Configuration above. The reviewed model list serves
-// CurrentModelCatalogItem, whose ProjectID is an int32
-// (internal/application/configurations/models.go), so that route emits
-// `"project_id": 2`. This struct emitted the string `"2"` for the same
-// column. ELITEA_CONFIGURATIONS_ENABLED selects which of the two routes
-// answers, so one deployment gave a client a number and another gave it a
-// string, and a client that compares the value with `===` breaks on exactly
-// one of them. `int` (not `int32`) keeps the field consistent with `ID` and
-// `ConfigID` in this same struct; a Go `int` and an `int32` both marshal to a
-// JSON number. dto_test.go pins the agreement.
+// `project_id` is the project GUID as text here for the same reason it is on
+// Configuration above. The reviewed model list serves CurrentModelCatalogItem,
+// whose ProjectID is an objectids.ProjectID
+// (internal/application/configurations/models.go).
+// ELITEA_CONFIGURATIONS_ENABLED selects which of the two routes answers, and a
+// client that compares the value with `===` must see the same type on both.
+// dto_test.go pins the agreement.
 type Model struct {
-	ID         int                 `json:"id"`
-	Name       string              `json:"name"`
-	Type       string              `json:"type"`
-	ProjectID  objectids.ProjectID `json:"project_id"`
-	Section    string              `json:"section"`
-	IsDefault  bool                `json:"is_default"`
-	ConfigID   int                 `json:"config_id"`
-	ConfigName string              `json:"config_name"`
-	Data       map[string]any      `json:"data,omitempty"`
+	ID         objectids.ConfigurationID `json:"id"`
+	Name       string                    `json:"name"`
+	Type       string                    `json:"type"`
+	ProjectID  objectids.ProjectID       `json:"project_id"`
+	Section    string                    `json:"section"`
+	IsDefault  bool                      `json:"is_default"`
+	ConfigID   objectids.ConfigurationID `json:"config_id"`
+	ConfigName string                    `json:"config_name"`
+	Data       map[string]any            `json:"data,omitempty"`
 }
 
 type TypeDescriptor struct {
@@ -1964,7 +1957,7 @@ func (h *Handler) ListModels(w http.ResponseWriter, r *http.Request) {
 		SELECT id, COALESCE(elitea_title, ''), type, section, data, project_id
 		FROM %s.configuration
 		WHERE type = ANY($1)
-		ORDER BY id
+		ORDER BY seq
 		LIMIT %d
 	`, schema, maxConfigurationModelRows)
 
@@ -1992,7 +1985,7 @@ func (h *Handler) ListModels(w http.ResponseWriter, r *http.Request) {
 		}
 		m.ConfigID = m.ID
 		m.ConfigName = m.Name
-		m.ProjectID = objectids.ProjectIDFromInt64(int64(int(dbProjectID.Int64())))
+		m.ProjectID = dbProjectID
 		m.IsDefault = false
 		if dataBytes != nil {
 			if err := json.Unmarshal(dataBytes, &m.Data); err != nil {
@@ -2220,7 +2213,7 @@ func (h *Handler) TTSVoices(w http.ResponseWriter, r *http.Request) {
 // ttsConfigurationRow is the project's tts row for one model name, plus the two
 // things the listing needs from it.
 type ttsConfigurationRow struct {
-	id           int
+	id           objectids.ConfigurationID
 	providerType string
 	voices       []ProviderVoice
 }
@@ -2238,7 +2231,7 @@ func (h *Handler) ttsConfigurationRow(
 		SELECT id, type, data, meta
 		FROM %s.configuration
 		WHERE elitea_title = $1 AND section = 'tts'
-		ORDER BY id
+		ORDER BY seq
 		LIMIT 1
 	`, schema)
 	err := h.pool.QueryRow(ctx, query, modelName).Scan(&row.id, &row.providerType, &dataBytes, &metaBytes)
@@ -2278,7 +2271,7 @@ func (h *Handler) credentialTypeFor(ctx context.Context, schema, title string) s
 	query := fmt.Sprintf(`
 		SELECT type FROM %s.configuration
 		WHERE elitea_title = $1 AND section = 'ai_credentials'
-		ORDER BY id
+		ORDER BY seq
 		LIMIT 1
 	`, schema)
 	if err := h.pool.QueryRow(ctx, query, title).Scan(&credentialType); err != nil {
@@ -2316,7 +2309,7 @@ func cachedVoicesFrom(meta map[string]any) []ProviderVoice {
 // and swallowed: the caller already has the voices, and refusing the read
 // because the cache could not be written would turn a working listing into an
 // error.
-func (h *Handler) cacheTTSVoices(ctx context.Context, schema string, id int, voices []ProviderVoice) {
+func (h *Handler) cacheTTSVoices(ctx context.Context, schema string, id objectids.ConfigurationID, voices []ProviderVoice) {
 	encoded, err := json.Marshal(voices)
 	if err != nil {
 		return
@@ -2370,7 +2363,7 @@ func decodeBoundedJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 // configurationQueryIDs rejects repeated filters instead of silently discarding values.
-func configurationQueryIDs(values url.Values) ([]int32, error) {
+func configurationQueryIDs(values url.Values) ([]objectids.ConfigurationID, error) {
 	if len(values["ids"]) > 1 {
 		return nil, configurationapp.ErrInvalidCurrentConfigurationRequest
 	}

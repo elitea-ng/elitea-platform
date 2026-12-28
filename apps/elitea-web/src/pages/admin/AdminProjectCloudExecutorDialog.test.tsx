@@ -1,6 +1,6 @@
 /**
- * Admin › Projects › Send to cloud (ADR-0034 decision 11): one project's
- * cloud executor switch over `/admin/project_cloud_executor/administration`.
+ * Console › Projects › Send to cloud (ADR-0034 decision 11): one project's
+ * cloud executor switch over `/console/project_cloud_executor/console`.
  *
  * What has to hold: the dialog shows the effective state and where it comes
  * from (the project's own choice or the default for projects); each choice
@@ -23,9 +23,9 @@ import type { AdminProjectRow } from './api/adminProjectsApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const PROJECT: AdminProjectRow = {
-  id: 42,
+  id: '00000042-0000-4000-8001-000000000000',
   name: 'Payments',
-  owner_id: 1,
+  owner_id: '00000001-0000-4000-8001-000000000000',
   owner_name: 'Owner',
   admin_names: [],
   status: 'active',
@@ -35,7 +35,7 @@ const PROJECT: AdminProjectRow = {
 };
 
 interface SwitchState {
-  project_id: number;
+  project_id: string;
   platform_enabled: boolean;
   project_default_enabled: boolean;
   explicit: boolean | null;
@@ -61,15 +61,15 @@ beforeEach(() => {
   writes = [];
   refuseWith = undefined;
   state = settle({
-    project_id: 42,
+    project_id: '00000042-0000-4000-8001-000000000000',
     platform_enabled: true,
     project_default_enabled: false,
     explicit: null,
   });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/project_cloud_executor/administration/:projectId', () => HttpResponse.json(state)),
-    http.put('*/admin/project_cloud_executor/administration/:projectId', async ({ request }) => {
+    http.get('*/console/project_cloud_executor/console/:projectId', () => HttpResponse.json(state)),
+    http.put('*/console/project_cloud_executor/console/:projectId', async ({ request }) => {
       const body = (await request.json()) as { enabled: boolean | null };
       writes.push(body);
       if (refuseWith) return HttpResponse.json({ error: 'refused' }, { status: refuseWith });
@@ -159,7 +159,7 @@ describe('AdminProjectCloudExecutorDialog', () => {
     // The project's own route caches the same switch under another key; a
     // save here must not leave that screen showing the old value.
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const settingsKey = getGetProjectCloudExecutorQueryKey('42');
+    const settingsKey = getGetProjectCloudExecutorQueryKey('00000042-0000-4000-8001-000000000000');
     queryClient.setQueryData(settingsKey, { data: state, status: 200 });
     const user = userEvent.setup();
     open(true, queryClient);

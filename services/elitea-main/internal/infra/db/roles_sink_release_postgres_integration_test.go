@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -83,7 +84,7 @@ func recordChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string, a
 	before := auditexport.SinkState{ID: sinkID, Name: "roles_release", Origin: "operator", Type: "webhook", Enabled: true}
 	changed := before
 	changed.Enabled = after
-	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: 1}, &before, &changed, true); err != nil {
+	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: objectids.UserIDFromTestNumber(1)}, &before, &changed, true); err != nil {
 		t.Fatalf("write the sink change event: %v", err)
 	}
 }
@@ -95,7 +96,7 @@ func recordTargetChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID str
 	before := auditexport.SinkState{ID: sinkID, Name: "roles_release", Origin: "operator", Type: "webhook", Enabled: true, Target: "https://a.example"}
 	changed := before
 	changed.Target = "https://b.example"
-	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: 1}, &before, &changed, true); err != nil {
+	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: objectids.UserIDFromTestNumber(1)}, &before, &changed, true); err != nil {
 		t.Fatalf("write the sink change event: %v", err)
 	}
 }
@@ -110,7 +111,7 @@ func recordDelete(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string) {
 	}
 	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeConfigChanged, Action: auditexport.ActionSinkDeleted, Effect: securityaudit.EffectAllow,
-		PrincipalRef: "user:1", ResourceType: "audit_export_sink", ResourceID: sinkID,
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000001", ResourceType: "audit_export_sink", ResourceID: sinkID,
 	}); err != nil {
 		t.Fatalf("write the sink delete event: %v", err)
 	}
@@ -238,7 +239,7 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 
 	t.Run("with the record the app role disables, enables, releases and deletes", func(t *testing.T) {
 		ctx := subtestContext(t)
-		before := sinkEvents(t, ctx, d.owner, sinkID, "user:1")
+		before := sinkEvents(t, ctx, d.owner, sinkID, "user:00000000-0000-0000-0000-000000000001")
 		var done bool
 		err := pgx.BeginFunc(ctx, d.app, func(tx pgx.Tx) error {
 			recordChange(t, ctx, tx, sinkID, false)
@@ -247,7 +248,7 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 		if err != nil || !done || sinkEnabled(t, ctx, d.owner, sinkID) {
 			t.Fatalf("a recorded disable: %v, %v; want the sink disabled", done, err)
 		}
-		if got := sinkEvents(t, ctx, d.owner, sinkID, "user:1"); got != before+1 {
+		if got := sinkEvents(t, ctx, d.owner, sinkID, "user:00000000-0000-0000-0000-000000000001"); got != before+1 {
 			t.Fatalf("audit events after the disable: %d; want %d", got, before+1)
 		}
 		// Enabling releases nothing and needs no record.

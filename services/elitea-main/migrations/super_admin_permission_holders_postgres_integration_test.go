@@ -43,7 +43,7 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 		pool func(*testing.T) *pgxpool.Pool
 		want []string
 	}{
-		"fresh": {newFreshDatabase, []string{"administration:super_admin"}},
+		"fresh": {newConvertedPool, []string{"administration:super_admin"}},
 		// The legacy platform also granted it to its super_admin and system
 		// roles of the default and developer modes. The guard reads the
 		// administration mode only (adminaccess.Caller.SuperAdmin), and every
@@ -79,10 +79,10 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 
 			// The demotion guard tests the permission: admin does not hold
 			// it, so taking super_admin is refused.
-			var target int
-			queryRow(t, pool, `SELECT id FROM public.auth_core__user WHERE email = 'r013-target@autotest.local'`, &target)
+			var target string
+			queryRow(t, pool, `SELECT id::text FROM public.auth_core__user WHERE email = 'r013-target@autotest.local'`, &target)
 			status, body = postJSON(t, assignmentAPI(t, pool, "r013-admin@autotest.local"),
-				"/admin/auth_users/administration",
+				"/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": target, "role_names": []string{}})
 			if status != http.StatusForbidden || body["code"] != adminaccess.CodeSuperAdminRequired {
 				t.Fatalf("admin demoting a super_admin: %d %v, want 403 %s",
@@ -95,7 +95,7 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 				SELECT id, 'admin.auth.users.super_admin' FROM public.auth_core__role
 				WHERE mode = 'administration' AND name = 'r013_owner'`)
 			status, body = postJSON(t, assignmentAPI(t, pool, "r013-owner@autotest.local"),
-				"/admin/auth_users/administration",
+				"/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": target, "role_names": []string{}})
 			if status != http.StatusOK {
 				t.Fatalf("a holder of the permission under another role name demoting a super_admin: %d %v, want 200",
@@ -105,20 +105,15 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 	}
 }
 
-func newFreshDatabase(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	pool := newEmptyDatabase(t)
-	applyBootstrapSchema(t, pool)
-	applySharedCorpus(t, pool)
-	return pool
-}
-
+// newLegacyDatabase is an installation of the legacy platform after the
+// upgrade: its roles, then the corpus, then the switch.
 func newLegacyDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newEmptyDatabase(t)
 	applyBootstrapSchema(t, pool)
 	loadLegacyRBACMatrix(t, pool)
 	applySharedCorpus(t, pool)
+	switchToGUIDs(t, pool)
 	return pool
 }
 
@@ -166,13 +161,13 @@ func seedSuperAdminCallers(t *testing.T, pool *pgxpool.Pool) {
 		JOIN public.auth_core__role role ON role.name = pair.role_name AND role.mode = 'administration'`)
 }
 
-const centralMatrixPath = "/admin/permissions/administration/administration"
+const centralMatrixPath = "/console/permissions/console/console"
 
 func matrixRouter(t *testing.T, pool *pgxpool.Pool, email string) http.Handler {
 	t.Helper()
-	var id int
-	queryRow(t, pool, fmt.Sprintf(`SELECT id FROM public.auth_core__user WHERE email = '%s'`, email), &id)
-	principal := auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id), CredentialKind: auth.CredentialKindSession}
+	var id string
+	queryRow(t, pool, fmt.Sprintf(`SELECT id::text FROM public.auth_core__user WHERE email = '%s'`, email), &id)
+	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
@@ -180,8 +175,8 @@ func matrixRouter(t *testing.T, pool *pgxpool.Pool, email string) http.Handler {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/permissions/{scope}/{mode}", handler.AdminPermissions)
-	router.Put("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
+	router.Get("/console/permissions/{scope}/{mode}", handler.AdminPermissions)
+	router.Put("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
 	return router
 }
 

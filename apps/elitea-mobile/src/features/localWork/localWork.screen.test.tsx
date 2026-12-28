@@ -13,12 +13,13 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // A desktop "Local work" thread opened on the phone (ADR-0034): the composer works only while the
 // cloud executor runs the thread, and the notice offers Take back (owner) and Erase (owner or a
 // project settings editor).
 
-let mockSelf: number | null = 8;
+let mockSelf: string | null = null;
 jest.mock('@/state/selfIdentity', () => ({
   ...jest.requireActual('@/state/selfIdentity'),
   useSelfUserId: () => mockSelf,
@@ -26,7 +27,7 @@ jest.mock('@/state/selfIdentity', () => ({
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
-  useLocalSearchParams: () => ({ id: '3' }),
+  useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
   router: { replace: jest.fn(), push: (...args: unknown[]) => mockPush(...args) },
 }));
@@ -35,8 +36,8 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }));
 
 const P = CAPTURE.projectId;
-const UUID = CAPTURE.conversationUuid;
-const DETAIL = `/elitea_core/conversation/prompt_lib/${P}/3`;
+const UUID = CAPTURE.conversationId;
+const DETAIL = `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`;
 const HANDOFF = `/elitea_core/workspace_handoff/prompt_lib/${P}/${UUID}`;
 const RECLAIM = `/elitea_core/workspace_handoff_reclaim_request/prompt_lib/${P}/${UUID}`;
 const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;
@@ -60,12 +61,12 @@ let server: FakeServer;
 
 async function open(setup: Setup = {}) {
   const { executor = 'cloud', owner = true, contract = '1.8' } = setup;
-  mockSelf = owner ? 8 : 99;
+  mockSelf = owner ? gid(8) : gid(99);
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
   server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   const groups = conversationDetail13.message_groups.map((g) =>
-    setup.answerRanOn === undefined || g.author_participant_id !== 3 ? g : { ...g, meta: { ...g.meta, executed_by: setup.answerRanOn } },
+    setup.answerRanOn === undefined || g.author_participant_id !== gid(3) ? g : { ...g, meta: { ...g.meta, executed_by: setup.answerRanOn } },
   );
   server.on('GET', DETAIL, {
     status: 200,
@@ -282,7 +283,7 @@ describe('the push and pull-request credential (contract 1.29)', () => {
     mockPush.mockClear();
     await open({ executor: 'cloud', state: 'CLOUD_IDLE', contract: '1.29', credential: { type: 'gitlab', elitea_title: 'work', private: false } });
     await fireEvent.press(await screen.findByRole('button', { name: 'Pushes and pull requests: work (GitLab)' }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/pr-credential', params: { uuid: UUID } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/pr-credential', params: { id: UUID } });
   });
 
   it('offers a choice when none is set', async () => {

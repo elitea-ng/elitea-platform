@@ -6,17 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -36,7 +35,7 @@ import (
 // following the #128 pattern: assert via the storage API and persisted
 // centry.social_users row, not HTTP status alone.
 func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing.T) {
-	pool := newCurrentAvatarPostgresPool(t)
+	pool := newSocialDatabase(t, 7).Pool
 	prepareCurrentAvatarDatabase(t, pool)
 
 	store, err := dbrepos.NewCurrentSocialAvatarRepository(pool)
@@ -75,7 +74,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 
 	t.Run("upload lands the object in storage and fetch round-trips it", func(t *testing.T) {
 		body, contentType := currentAvatarMultipartBody(t, "me.png", []byte("fake-png-bytes"))
-		uploadRequest := currentAvatarIntegrationRequest(http.MethodPut, "/api/v2/social/avatar/7", "11", "10.0.0.8:43120", body)
+		uploadRequest := currentAvatarIntegrationRequest(http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "10.0.0.8:43120", body)
 		uploadRequest.Header.Set("Content-Type", contentType)
 		uploadResponse := httptest.NewRecorder()
 		router.ServeHTTP(uploadResponse, uploadRequest)
@@ -87,13 +86,13 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 			t.Fatalf("decode upload response %q: %v", uploadResponse.Body.String(), err)
 		}
 		url := *uploaded.Avatar
-		if !strings.HasPrefix(url, "/avatars/7/") {
+		if !strings.HasPrefix(url, "/avatars/00000000-0000-0000-0000-000000000007/") {
 			t.Fatalf("unexpected avatar url %q", url)
 		}
 
 		// #128 pattern: assert via the storage API, not just the HTTP 200.
-		filename := strings.TrimPrefix(url, "/avatars/7/")
-		ref, err := storage.NewObjectRef("7", "avatars", filename)
+		filename := strings.TrimPrefix(url, "/avatars/00000000-0000-0000-0000-000000000007/")
+		ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "avatars", filename)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +106,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		}
 
 		// Fetch round-trips the exact URL upload returned.
-		fetchRequest := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/7", "11", "10.0.0.8:43120", nil)
+		fetchRequest := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "10.0.0.8:43120", nil)
 		fetchResponse := httptest.NewRecorder()
 		router.ServeHTTP(fetchResponse, fetchRequest)
 		want := fmt.Sprintf(`{"avatar":%q}`+"\n", url)
@@ -129,7 +128,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 	})
 
 	t.Run("fetch for a user with no avatar returns null, not an error", func(t *testing.T) {
-		request := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/7", "12", "10.0.0.8:43120", nil)
+		request := currentAvatarIntegrationRequest(http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000012", "10.0.0.8:43120", nil)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		const want = `{"avatar":null}` + "\n"
@@ -158,14 +157,14 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 	// entitled. Any difference in outcome is therefore about identity, not about
 	// permission.
 	t.Run("a caller writes only their own avatar row", func(t *testing.T) {
-		before := readStoredAvatar(t, pool, 11)
+		before := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(11))
 		if before == "" {
 			t.Fatal("user 11 has no avatar yet, so this test cannot detect an overwrite")
 		}
 
 		body, contentType := currentAvatarMultipartBody(t, "second.png", []byte("second-user-bytes"))
 		request := currentAvatarIntegrationRequest(
-			http.MethodPut, "/api/v2/social/avatar/7?user_id=11", "14", "10.0.0.8:43120", body)
+			http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007?user_id=00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000014", "10.0.0.8:43120", body)
 		request.Header.Set("Content-Type", contentType)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -178,12 +177,12 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		}
 
 		// The caller's OWN row carries the new URL.
-		if stored := readStoredAvatar(t, pool, 14); stored != *uploaded.Avatar {
+		if stored := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(14)); stored != *uploaded.Avatar {
 			t.Fatalf("user 14's stored avatar=%q, want %q", stored, *uploaded.Avatar)
 		}
 		// The other user's row is untouched, despite the `user_id` field and
 		// the `?user_id=` parameter that both named them.
-		if after := readStoredAvatar(t, pool, 11); after != before {
+		if after := readStoredAvatar(t, pool, objectids.UserIDFromTestNumber(11)); after != before {
 			t.Fatalf("user 11's avatar changed from %q to %q; the route let one caller "+
 				"write another user's record", before, after)
 		}
@@ -195,9 +194,9 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		for _, expectation := range []struct {
 			userID string
 			want   string
-		}{{"11", before}, {"14", *uploaded.Avatar}} {
+		}{{"00000000-0000-0000-0000-000000000011", before}, {"00000000-0000-0000-0000-000000000014", *uploaded.Avatar}} {
 			fetch := currentAvatarIntegrationRequest(
-				http.MethodGet, "/api/v2/social/avatar/7", expectation.userID, "10.0.0.8:43120", nil)
+				http.MethodGet, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", expectation.userID, "10.0.0.8:43120", nil)
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, fetch)
 			want := fmt.Sprintf(`{"avatar":%q}`+"\n", expectation.want)
@@ -216,8 +215,8 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		wantStatus    int
 	}{
 		{name: "authentication required", method: http.MethodGet, withoutHeader: true, wantStatus: http.StatusUnauthorized},
-		{name: "wrong permission on GET", method: http.MethodGet, userID: "13", wantStatus: http.StatusForbidden},
-		{name: "wrong permission on PUT", method: http.MethodPut, userID: "12", wantStatus: http.StatusForbidden},
+		{name: "wrong permission on GET", method: http.MethodGet, userID: "00000000-0000-0000-0000-000000000013", wantStatus: http.StatusForbidden},
+		{name: "wrong permission on PUT", method: http.MethodPut, userID: "00000000-0000-0000-0000-000000000012", wantStatus: http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var body io.Reader
@@ -225,7 +224,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 			if test.method == http.MethodPut {
 				body, contentType = currentAvatarMultipartBody(t, "me.png", []byte("irrelevant"))
 			}
-			request := currentAvatarIntegrationRequest(test.method, "/api/v2/social/avatar/7", test.userID, "10.0.0.8:43120", body)
+			request := currentAvatarIntegrationRequest(test.method, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007", test.userID, "10.0.0.8:43120", body)
 			if contentType != "" {
 				request.Header.Set("Content-Type", contentType)
 			}
@@ -347,76 +346,7 @@ func (f *fakeAvatarObjectStore) AbortMultipart(context.Context, storage.ObjectRe
 }
 func (f *fakeAvatarObjectStore) Capabilities() storage.Capabilities { return storage.Capabilities{} }
 
-func newCurrentAvatarPostgresPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_social_avatar_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated PostgreSQL integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropContext, dropCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(
-			dropContext,
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)",
-		); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
-}
-
-// readStoredAvatar reads one user's persisted avatar URL straight from
-// centry.social_users.
-//
-// The assertion has to read the ROW, not the response body. A handler that
-// answered the caller's own URL while writing somebody else's row would pass an
-// assertion made against the response alone. An absent row reads as the empty
-// string, which is the "no avatar yet" state.
-func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID int) string {
+func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -428,7 +358,7 @@ func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID int) string {
 		return ""
 	}
 	if err != nil {
-		t.Fatalf("read the stored avatar for user %d: %v", userID, err)
+		t.Fatalf("read the stored avatar for user %s: %v", userID, err)
 	}
 	if avatar == nil {
 		return ""
@@ -438,78 +368,23 @@ func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID int) string {
 
 func prepareCurrentAvatarDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO centry.project (id, suspended) VALUES (7, FALSE);
-
-CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
-    email TEXT UNIQUE,
-    name TEXT,
-    last_login TIMESTAMP WITHOUT TIME ZONE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
-    (11, 'uploader@elitea.example', 'Uploader', NULL, FALSE),
-    (12, 'viewer@elitea.example', 'Viewer', NULL, FALSE),
-    (13, 'no-permission@elitea.example', 'No Permission', NULL, FALSE),
-    (14, 'second-uploader@elitea.example', 'Second Uploader', NULL, FALSE);
-
-CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    mode TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    name TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_user_role (
-    id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    UNIQUE (project_id, user_id, role_id)
-);
-CREATE INDEX ix_auth_core__project_user_role_project_id
-    ON public.auth_core__project_user_role (project_id);
-
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 7, 'avatar-uploader'),
-    (102, 7, 'avatar-viewer'),
-    (103, 7, 'no-avatar-permission');
-INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    (7, 101, 'models.social.avatar.get'),
-    (7, 101, 'models.social.avatar.update'),
-    (7, 102, 'models.social.avatar.get'),
-    (7, 103, 'models.social.authors.get');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (7, 11, 101),
-    (7, 12, 102),
-    (7, 13, 103),
-    (7, 14, 101);
-
-CREATE TABLE centry.social_users (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL UNIQUE,
-    avatar VARCHAR
-);`); err != nil {
-		t.Fatalf("prepare current Social avatar database: %v", err)
+	seven := socialProject(7)
+	for _, user := range []struct {
+		id          objectids.UserID
+		email, name string
+	}{
+		{objectids.UserIDFromTestNumber(11), "uploader@elitea.example", "Uploader"},
+		{objectids.UserIDFromTestNumber(12), "viewer@elitea.example", "Viewer"},
+		{objectids.UserIDFromTestNumber(13), "no-permission@elitea.example", "No Permission"},
+		{objectids.UserIDFromTestNumber(14), "second-uploader@elitea.example", "Second Uploader"},
+	} {
+		seedSocialUser(t, pool, user.id, user.email, user.name, false)
 	}
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "avatar-uploader", "models.social.avatar.get", "models.social.avatar.update")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "avatar-viewer", "models.social.avatar.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "no-avatar-permission", "models.social.authors.get")
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(101))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), objectids.RoleIDFromTestNumber(102))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), objectids.RoleIDFromTestNumber(103))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(14), objectids.RoleIDFromTestNumber(101))
 }

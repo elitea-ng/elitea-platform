@@ -21,12 +21,12 @@ describe('getTtsVoices', () => {
     setup();
     let url = '';
     server.use(
-      http.get(`${BASE}/configurations/tts_voices/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/tts_voices/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         url = request.url;
         return HttpResponse.json({ voices: [{ id: 'v1', name: 'Alloy' }] });
       }),
     );
-    const result = await getTtsVoices(7, 'gpt-4o-mini');
+    const result = await getTtsVoices('00000007-0000-4000-8001-000000000000', 'gpt-4o-mini');
     expect(url).toContain('model_name=gpt-4o-mini');
     expect(result).toEqual({ voices: [{ id: 'v1', name: 'Alloy' }] });
   });
@@ -35,18 +35,18 @@ describe('getTtsVoices', () => {
     setup();
     let url = '';
     server.use(
-      http.get(`${BASE}/configurations/tts_voices/7`, ({ request }) => {
+      http.get(`${BASE}/configurations/tts_voices/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         url = request.url;
         return HttpResponse.json({ voices: [] });
       }),
     );
-    await getTtsVoices(7, undefined);
+    await getTtsVoices('00000007-0000-4000-8001-000000000000', undefined);
     expect(url).not.toContain('model_name');
   });
 
   it('defaults to an empty voices array when the response omits the field', async () => {
     setup();
-    server.use(http.get(`${BASE}/configurations/tts_voices/7`, () => HttpResponse.json({})));
-    await expect(getTtsVoices(7, 'x')).resolves.toEqual({ voices: [] });
+    server.use(http.get(`${BASE}/configurations/tts_voices/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
+    await expect(getTtsVoices('00000007-0000-4000-8001-000000000000', 'x')).resolves.toEqual({ voices: [] });
   });
 });

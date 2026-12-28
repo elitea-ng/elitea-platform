@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	otellog "go.opentelemetry.io/otel/log"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -44,11 +46,14 @@ func TestOTLPSinkSendsEnvelopeAsBodyAndFlatAttributes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deny, err := FromSecurityRecord(securityRecord(t, securityaudit.TypeDecision, func(e *securityaudit.SecurityEvent) { e.Effect = securityaudit.EffectDeny }))
+	deny, err := FromSecurityRecord(securityRecord(t, securityaudit.TypeDecision, func(e *securityaudit.SecurityEvent) {
+		e.Effect = securityaudit.EffectDeny
+		*e = e.InProject(uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f"))
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := FromAuditRow(AuditRow{ID: 3, Timestamp: time.Now(), UserID: ptr(int64(1)), EventType: "api", Action: "GET /x"})
+	api := FromAuditRow(AuditRow{ID: 3, Timestamp: time.Now(), UserGUID: ptr(objectids.UserIDFromTestNumber(1)), EventType: "api", Action: "GET /x"})
 	api.DeliverySeq = ptr(int64(9))
 	if err := sink.Send(context.Background(), []Event{deny, api}); err != nil {
 		t.Fatal(err)
@@ -66,7 +71,7 @@ func TestOTLPSinkSendsEnvelopeAsBodyAndFlatAttributes(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"elitea.audit.event_id": deny.EventID, "elitea.audit.source": "security_audit", "elitea.audit.outcome": "deny",
-		"elitea.audit.tenant.project_id": "42", "elitea.audit.ocsf.class_uid": "3003",
+		"elitea.audit.tenant.project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f", "elitea.audit.ocsf.class_uid": "3003",
 	} {
 		if first.Attributes[key] != want {
 			t.Fatalf("attribute %s = %q, want %q", key, first.Attributes[key], want)

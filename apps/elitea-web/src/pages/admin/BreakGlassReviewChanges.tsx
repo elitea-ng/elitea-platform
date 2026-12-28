@@ -14,25 +14,28 @@
  */
 import type { ReactNode } from 'react';
 
-import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { ElevationReviewChange, ElevationReviewChanges } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
-import { formatTimestamp } from './auditFormat';
 import { AdminPager } from './AdminPager';
 import { REVIEW_CHANGES_PAGE_SIZE } from './api/adminBreakGlassReviewApi';
 
-/** The route prefixes of the identity trust writes a sealed elevation exists to make. */
-const TRUST_REPAIR_ROUTES: readonly string[] = ['/api/v2/admin/identity_providers/', '/api/v2/admin/scim_clients/'];
+/**
+ * The route prefixes of the identity trust writes a sealed elevation exists to make. A change row keeps the route
+ * it was written under, so a review of an elevation from before the new address holds the old spelling and a
+ * later one the new: both are matched.
+ */
+const TRUST_REPAIR_ROUTES: readonly string[] = [
+  '/api/v2/console/identity_providers/',
+  '/api/v2/console/scim_clients/',
+  '/api/v2/admin/identity_providers/', // Until 9.x: rows written before the address changed
+  '/api/v2/admin/scim_clients/', // Until 9.x: rows written before the address changed
+];
 
 function isTrustRepair(change: ElevationReviewChange): boolean {
   return TRUST_REPAIR_ROUTES.some((prefix) => change.route.startsWith(prefix));
@@ -55,26 +58,70 @@ function reviewOrder(rows: readonly ElevationReviewChange[], sealed: boolean): E
 function ChangeMarks({ rank }: { readonly rank: Rank }) {
   if (rank === 0) {
     return (
-      <Chip
-        size="small"
-        color="warning"
-        label={t('pages.admin.breakGlass.review.trustRepair', 'Identity trust repaired')}
-        data-testid="break-glass-review-change-trust"
-      />
+      <span data-testid="break-glass-review-change-trust">
+        <StatusChip
+          variant="chip"
+          tone="warning"
+          label={t('pages.admin.breakGlass.review.trustRepair', 'Identity trust repaired')}
+        />
+      </span>
     );
   }
   if (rank === 1) {
     return (
-      <Chip
-        size="small"
-        color="warning"
-        variant="outlined"
-        label={t('pages.admin.breakGlass.review.flagged', 'Flagged')}
-        data-testid="break-glass-review-change-flagged"
-      />
+      <span data-testid="break-glass-review-change-flagged">
+        <StatusChip variant="chip" tone="warning" label={t('pages.admin.breakGlass.review.flagged', 'Flagged')} />
+      </span>
     );
   }
   return null;
+}
+
+function changeColumns(sealed: boolean): GridTableColumn<ElevationReviewChange>[] {
+  return [
+    {
+      field: 'at',
+      label: t('pages.admin.breakGlass.review.column.at', 'When'),
+      width: '11rem',
+      render: (change) => formatDateTime(change.at),
+    },
+    {
+      field: 'action',
+      label: t('pages.admin.breakGlass.review.column.action', 'Action'),
+      width: 'minmax(12rem, 1.6fr)',
+      render: (change) => (
+        <div>
+          <Typography variant="bodyMedium" component="div" data-testid="break-glass-review-change-action">
+            {change.action}
+          </Typography>
+          <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted', overflowWrap: 'anywhere' }}>
+            {`${change.method} ${change.route}`}
+          </Typography>
+        </div>
+      ),
+    },
+    {
+      field: 'target',
+      label: t('pages.admin.breakGlass.review.column.target', 'Target'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (change) =>
+        [change.entity_type, change.entity_name ?? change.entity_id].filter((part) => part !== null).join(' ') || '—',
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.breakGlass.review.column.status', 'Status'),
+      width: '6rem',
+      hideBelow: 640,
+      render: (change) => String(change.status),
+    },
+    {
+      field: 'mark',
+      label: t('pages.admin.breakGlass.review.column.mark', 'Review'),
+      width: 'minmax(9rem, 1fr)',
+      render: (change) => <ChangeMarks rank={rankOf(change, sealed)} />,
+    },
+  ];
 }
 
 export interface BreakGlassReviewChangesProps {
@@ -84,7 +131,12 @@ export interface BreakGlassReviewChangesProps {
   readonly onOffset: (offset: number) => void;
 }
 
-export function BreakGlassReviewChanges({ changes, sealed, offset, onOffset }: BreakGlassReviewChangesProps): ReactNode {
+export function BreakGlassReviewChanges({
+  changes,
+  sealed,
+  offset,
+  onOffset,
+}: BreakGlassReviewChangesProps): ReactNode {
   const rows = reviewOrder(changes.rows, sealed);
   return (
     <Stack spacing={1} component="section" data-testid="break-glass-review-changes">
@@ -98,42 +150,15 @@ export function BreakGlassReviewChanges({ changes, sealed, offset, onOffset }: B
           {t('pages.admin.breakGlass.review.noChanges', 'No administration change was made under this elevation.')}
         </Typography>
       ) : (
-        <TableContainer>
-          <Table size="small" aria-label={t('pages.admin.breakGlass.review.changesLabel', 'Changes under the elevation')}>
-            <TableHead>
-              <TableRow>
-                <TableCell>{t('pages.admin.breakGlass.review.column.at', 'When')}</TableCell>
-                <TableCell>{t('pages.admin.breakGlass.review.column.action', 'Action')}</TableCell>
-                <TableCell>{t('pages.admin.breakGlass.review.column.target', 'Target')}</TableCell>
-                <TableCell>{t('pages.admin.breakGlass.review.column.status', 'Status')}</TableCell>
-                <TableCell>{t('pages.admin.breakGlass.review.column.mark', 'Review')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((change) => (
-                <TableRow key={change.id} data-testid="break-glass-review-change" data-change-id={change.id}>
-                  <TableCell>{formatTimestamp(change.at)}</TableCell>
-                  <TableCell>
-                    <Typography variant="bodyMedium" data-testid="break-glass-review-change-action">
-                      {change.action}
-                    </Typography>
-                    <Typography variant="bodySmall" color="role.text" sx={{ overflowWrap: 'anywhere' }}>
-                      {`${change.method} ${change.route}`}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ overflowWrap: 'anywhere' }}>
-                    {[change.entity_type, change.entity_name ?? change.entity_id].filter((part) => part !== null).join(' ') ||
-                      '—'}
-                  </TableCell>
-                  <TableCell>{change.status}</TableCell>
-                  <TableCell>
-                    <ChangeMarks rank={rankOf(change, sealed)} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <DataTable
+          label={t('pages.admin.breakGlass.review.changesLabel', 'Changes under the elevation')}
+          columns={changeColumns(sealed)}
+          rows={rows}
+          getRowKey={(change) => String(change.id)}
+          getRowTestId={() => 'break-glass-review-change'}
+          getRowData={(change) => ({ 'data-change-id': String(change.id) })}
+          data-testid="break-glass-review-changes-table"
+        />
       )}
       <AdminPager
         offset={offset}

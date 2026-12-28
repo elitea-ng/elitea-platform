@@ -18,6 +18,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+// Projects are named by GUID (ADR-0068).
+const (
+	observabilityProject7  = "00000000-0000-0000-0000-000000000007"
+	observabilityProject42 = "00000000-0000-0000-0000-000000000042"
+	observabilityProject43 = "00000000-0000-0000-0000-000000000043"
+)
+
 // observability.go's instruments are package-level vars created in init(),
 // which runs before any test — against whatever MeterProvider is the OTel
 // global default at that point (a no-op stub, absent an explicit
@@ -135,7 +142,7 @@ var _ ObjectStore = (*observabilityFakeStore)(nil)
 func TestArtifactObservabilityRecordsOperationDurationAndErrorsWithoutProjectOrKeyLabels(t *testing.T) {
 	reader := setupTestMeterProvider(t)
 	backend := t.Name() // unique per test: disambiguates this test's data points within the shared reader.
-	ref, err := NewObjectRef("42", "reports", "q1.csv")
+	ref, err := NewObjectRef(observabilityProject42, "reports", "q1.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -216,7 +223,7 @@ func TestArtifactObservabilityRecordsOperationDurationAndErrorsWithoutProjectOrK
 func TestArtifactObservabilityRecordsBytesInAndBytesOut(t *testing.T) {
 	reader := setupTestMeterProvider(t)
 	backend := t.Name()
-	ref, err := NewObjectRef("42", "reports", "q1.csv")
+	ref, err := NewObjectRef(observabilityProject42, "reports", "q1.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -273,9 +280,9 @@ func sumForBackend(t *testing.T, sum metricdata.Sum[int64], backend string) int6
 
 func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotOnUnrelatedOperations(t *testing.T) {
 	reader := setupTestMeterProvider(t)
-	const projectID int64 = 918_273_645 // unique to this test: a gauge holds one latest value per attribute set, so a shared project_id across tests would make assertions order-dependent.
+	projectID := objectids.ProjectIDFromTestNumber(918_273_645) // unique to this test: a gauge holds one latest value per attribute set, so a shared project_id across tests would make assertions order-dependent.
 
-	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 12_345)
+	RecordProjectByteUsage(context.Background(), projectID, 12_345)
 	if got := gaugeValueForProject(t, reader, projectID); got != 12_345 {
 		t.Fatalf("project_bytes_used after first record = %d, want 12345", got)
 	}
@@ -283,7 +290,7 @@ func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotO
 	// An unrelated storage operation, on a different backend/project entirely,
 	// must not move this project's gauge value.
 	unrelatedBackend := t.Name() + "-unrelated"
-	unrelatedRef, err := NewObjectRef("7", "scratch", "noise.bin")
+	unrelatedRef, err := NewObjectRef(observabilityProject7, "scratch", "noise.bin")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -296,13 +303,13 @@ func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotO
 	}
 
 	// A second explicit call (standing in for the next sweeper tick) does move it.
-	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 99_999)
+	RecordProjectByteUsage(context.Background(), projectID, 99_999)
 	if got := gaugeValueForProject(t, reader, projectID); got != 99_999 {
 		t.Fatalf("project_bytes_used after second record = %d, want 99999", got)
 	}
 }
 
-func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectID int64) int64 {
+func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectID objectids.ProjectID) int64 {
 	t.Helper()
 	m, ok := collectMetric(t, reader, "artifact.storage.project_bytes_used")
 	if !ok {
@@ -314,11 +321,11 @@ func gaugeValueForProject(t *testing.T, reader *sdkmetric.ManualReader, projectI
 	}
 	for _, dp := range gauge.DataPoints {
 		pid, _ := dp.Attributes.Value("project_id")
-		if pid.AsInt64() == projectID {
+		if pid.AsString() == projectID.String() {
 			return dp.Value
 		}
 	}
-	t.Fatalf("artifact.storage.project_bytes_used: no data point for project_id %d", projectID)
+	t.Fatalf("artifact.storage.project_bytes_used: no data point for project_id %s", projectID)
 	return 0
 }
 
@@ -361,9 +368,9 @@ func TestArtifactObservabilityLogsAuditForDeleteAndGrantIssuance(t *testing.T) {
 		ID:    "user-1",
 		Email: "alice@example.com",
 	}, auth.AuthenticationSourceSession)
-	LogAudit(authedCtx, "delete", "reports", "q1.csv", "42", "success")
+	LogAudit(authedCtx, "delete", "reports", "q1.csv", observabilityProject42, "success")
 
-	LogAudit(context.Background(), "grant_issued", "exports", "grant-abc123", "43", "success")
+	LogAudit(context.Background(), "grant_issued", "exports", "grant-abc123", observabilityProject43, "success")
 
 	if len(handler.records) != 2 {
 		t.Fatalf("got %d audit log records, want 2", len(handler.records))
@@ -374,7 +381,7 @@ func TestArtifactObservabilityLogsAuditForDeleteAndGrantIssuance(t *testing.T) {
 		"operation":  "delete",
 		"bucket":     "reports",
 		"key":        "q1.csv",
-		"project_id": "42",
+		"project_id": observabilityProject42,
 		"principal":  "alice@example.com",
 		"outcome":    "success",
 	}
@@ -389,7 +396,7 @@ func TestArtifactObservabilityLogsAuditForDeleteAndGrantIssuance(t *testing.T) {
 		"operation":  "grant_issued",
 		"bucket":     "exports",
 		"key":        "grant-abc123",
-		"project_id": "43",
+		"project_id": observabilityProject43,
 		"principal":  "system",
 		"outcome":    "success",
 	}
@@ -413,7 +420,7 @@ func TestArtifactObservabilityInstrumentedStoreEmitsAuditThroughTheRealWrapper(t
 	slog.SetDefault(slog.New(handler))
 	defer slog.SetDefault(previous)
 
-	ref, err := NewObjectRef("42", "reports", "q1.csv")
+	ref, err := NewObjectRef(observabilityProject42, "reports", "q1.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -430,7 +437,7 @@ func TestArtifactObservabilityInstrumentedStoreEmitsAuditThroughTheRealWrapper(t
 		"operation":  "delete",
 		"bucket":     "reports",
 		"key":        "q1.csv",
-		"project_id": "42",
+		"project_id": observabilityProject42,
 		"outcome":    "failure",
 	}
 	for k, wantV := range want {
@@ -455,11 +462,11 @@ func TestArtifactObservabilityInstrumentedStoreDeleteBatchAuditsEveryRequestedKe
 	slog.SetDefault(slog.New(handler))
 	defer slog.SetDefault(previous)
 
-	refDeleted, err := NewObjectRef("42", "reports", "deleted.csv")
+	refDeleted, err := NewObjectRef(observabilityProject42, "reports", "deleted.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
-	refOmitted, err := NewObjectRef("43", "archive", "omitted.csv")
+	refOmitted, err := NewObjectRef(observabilityProject43, "archive", "omitted.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -478,11 +485,11 @@ func TestArtifactObservabilityInstrumentedStoreDeleteBatchAuditsEveryRequestedKe
 		t.Fatalf("got %d audit records after DeleteBatch, want 2 (one per requested ref)", len(handler.records))
 	}
 	deletedAttrs := handler.attrMap(handler.records[0])
-	if deletedAttrs["bucket"] != "reports" || deletedAttrs["key"] != "deleted.csv" || deletedAttrs["project_id"] != "42" || deletedAttrs["outcome"] != "success" {
+	if deletedAttrs["bucket"] != "reports" || deletedAttrs["key"] != "deleted.csv" || deletedAttrs["project_id"] != observabilityProject42 || deletedAttrs["outcome"] != "success" {
 		t.Errorf("deleted ref audit record = %+v, want bucket=reports key=deleted.csv project_id=42 outcome=success", deletedAttrs)
 	}
 	omittedAttrs := handler.attrMap(handler.records[1])
-	if omittedAttrs["bucket"] != "archive" || omittedAttrs["key"] != "omitted.csv" || omittedAttrs["project_id"] != "43" || omittedAttrs["outcome"] != "failure" {
+	if omittedAttrs["bucket"] != "archive" || omittedAttrs["key"] != "omitted.csv" || omittedAttrs["project_id"] != observabilityProject43 || omittedAttrs["outcome"] != "failure" {
 		t.Errorf("omitted-from-result ref audit record = %+v, want bucket=archive key=omitted.csv project_id=43 outcome=failure (never silently skipped)", omittedAttrs)
 	}
 }

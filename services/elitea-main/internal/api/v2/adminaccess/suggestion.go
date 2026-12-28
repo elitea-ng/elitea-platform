@@ -3,7 +3,7 @@ package adminaccess
 // Which narrow role would cover an administrator's recent actions (ADR-0059
 // decision 4, "What is not automatic"; story R3.16, issue 2620):
 //
-//	GET /api/v2/admin/access/roles/{user_id}/suggestion
+//	GET /api/v2/console/access/roles/{user_id}/suggestion
 //
 // From the person's administration-mode audit rows of the last 90 days, the
 // permissions those actions needed and the smallest set of built-in narrow
@@ -36,16 +36,16 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// SuggestionPath is the route, relative to the /api/v2/admin group.
+// SuggestionPath is the route, relative to the /api/v2/console group.
 const SuggestionPath = "/access/roles/{user_id}/suggestion"
 
 // The bounds of one suggestion.
@@ -68,7 +68,7 @@ type RecentActions struct {
 
 // SuggestionReader reads the recent actions of one person.
 type SuggestionReader interface {
-	RecentActions(ctx context.Context, userID int64, since time.Time, limit int) (RecentActions, error)
+	RecentActions(ctx context.Context, userID objectids.UserID, since time.Time, limit int) (RecentActions, error)
 }
 
 // SuggestionHandler serves the route.
@@ -82,7 +82,7 @@ func NewSuggestionHandler(reader SuggestionReader) *SuggestionHandler {
 	return &SuggestionHandler{reader: reader, now: time.Now}
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares.
+// Register mounts the route on the /api/v2/console router, behind middlewares.
 func (h *SuggestionHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(SuggestionPath, h.Suggest)
 }
@@ -101,7 +101,7 @@ type suggestedActionBody struct {
 }
 
 type suggestionBody struct {
-	UserID        int64                 `json:"user_id"`
+	UserID        objectids.UserID      `json:"user_id"`
 	PeriodDays    int                   `json:"period_days"`
 	Since         time.Time             `json:"since"`
 	RowCap        int                   `json:"row_cap"`
@@ -116,10 +116,10 @@ type suggestionBody struct {
 	Unknown       []suggestedActionBody `json:"unknown"`
 }
 
-// Suggest serves GET /admin/access/roles/{user_id}/suggestion.
+// Suggest serves GET /console/access/roles/{user_id}/suggestion.
 func (h *SuggestionHandler) Suggest(w http.ResponseWriter, r *http.Request) {
-	userID, err := strconv.ParseInt(chi.URLParam(r, "user_id"), 10, 64)
-	if err != nil || userID <= 0 {
+	userID, parsed := objectids.Param[objectids.UserID](chi.URLParam(r, "user_id"))
+	if !parsed {
 		apierr.WriteStatus(w, http.StatusNotFound, "no such user")
 		return
 	}
@@ -185,7 +185,7 @@ func NewPostgresSuggestions(pool registry.Querier) *PostgresSuggestions {
 // RecentActions reads at most limit rows of the person, newest first, and
 // groups them. The predicate is on user_id and the time (ix_audit_events_user_ts,
 // shared 0345), and the inner LIMIT bounds the rows scanned for the grouping.
-func (p *PostgresSuggestions) RecentActions(ctx context.Context, userID int64, since time.Time, limit int) (RecentActions, error) {
+func (p *PostgresSuggestions) RecentActions(ctx context.Context, userID objectids.UserID, since time.Time, limit int) (RecentActions, error) {
 	var found bool
 	if err := p.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`, userID).Scan(&found); err != nil {
@@ -212,7 +212,7 @@ WITH latest AS (
            action, timestamp,
            row_number() OVER (ORDER BY timestamp DESC, id DESC) AS position
     FROM centry.audit_events
-    WHERE user_id = $1
+    WHERE user_guid = $1
       AND timestamp >= $2
       AND acting_roles IS NOT NULL
       AND COALESCE(status_code, 0) NOT IN (401, 403)

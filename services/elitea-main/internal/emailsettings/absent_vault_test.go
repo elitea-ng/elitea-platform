@@ -110,7 +110,7 @@ func TestResolveOverAnUninitialisedVaultKeepsTheStoredLayerAndIsSilent(t *testin
 	// A field the database does not state still comes from the environment.
 	require.Equal(t, "https://chart.acme.example", resolution.Effective.PublicBaseURL)
 	require.Equal(t, 25, resolution.Effective.Port)
-	// What `GET /admin/email/administration` answers as `password_set`.
+	// What `GET /console/email/console` answers as `password_set`.
 	require.False(t, resolution.PasswordSet)
 	require.Equal(t, SourceUnset, resolution.PasswordSource)
 	require.Empty(t, warnings.String(), "an uninitialised vault logged a warning")

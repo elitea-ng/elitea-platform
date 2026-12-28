@@ -7,6 +7,7 @@ import ThreadScreen from '@/app/(app)/c/[id]';
 import { clearLiveTurns } from '@/features/chat/turnController';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
@@ -54,8 +55,8 @@ jest.mock('@/features/chat/attachments/pickers', () => ({
   takePhoto: jest.fn(async () => []),
 }));
 
-const P = 90107;
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const P = gid(90107);
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 const UPLOAD = `/elitea_core/attachments/prompt_lib/${P}/${UUID}`;
 const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;
@@ -63,22 +64,21 @@ const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;
 function installServer(): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
-      uuid: UUID,
+      id: gid(3),
       project_id: String(P),
       name: 'files',
-      created_by: '7',
+      created_by: gid(7),
       is_private: true,
       message_count: 0,
       meta: {},
       created_at: '2026-10-05T07:00:00Z',
       updated_at: '2026-10-05T07:00:00Z',
       participants: [
-        { id: 1, entity_name: 'user', entity_meta: { id: 7 }, entity_settings: {}, meta: {} },
-        { id: 4, entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: MODEL, model_project_id: P } }, meta: { name: 'EliteA' } },
+        { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} },
+        { id: gid(4), entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: MODEL, model_project_id: P } }, meta: { name: 'EliteA' } },
       ],
       message_groups: [],
     },
@@ -97,7 +97,7 @@ async function renderWithQueries(ui: ReactElement) {
 beforeEach(() => {
   __resetSessionForTests();
   clearLiveTurns();
-  mockParams = { id: '3' };
+  mockParams = { id: gid(3) };
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
   mockPickFiles.mockResolvedValue([{ uri: 'file:///picked/notes.md', name: 'notes.md', size: 13, mimeType: 'text/markdown' }]);

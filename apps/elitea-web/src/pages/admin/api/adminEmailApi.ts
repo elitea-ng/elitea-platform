@@ -10,9 +10,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/email.go`.
  *
- *   GET  /admin/email/administration
- *   PUT  /admin/email/administration
- *   POST /admin/email/test/administration
+ *   GET  /console/email/console
+ *   PUT  /console/email/console
+ *   POST /console/email/test/console
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -52,19 +52,13 @@ import {
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** A mail relay is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const EMAIL_URL = `/admin/email/${ADMIN_MODE}`;
-const EMAIL_TEST_URL = `/admin/email/test/${ADMIN_MODE}`;
-
-/**
- * The `managed_surface` value the server declares on the section this editor
- * owns. Exported so the page's registry keys on the SERVER's word rather than
- * on a section id this app chose to recognise.
- */
-export const EMAIL_MANAGED_SURFACE = 'email';
+const EMAIL_URL = `/console/email/${ADMIN_MODE}`;
+const EMAIL_TEST_URL = `/console/email/test/${ADMIN_MODE}`;
 
 /** How the SMTP session is secured. `tls` is the implicit mode on port 465. */
 export type AdminEmailTlsMode = 'none' | 'starttls' | 'tls';
@@ -151,7 +145,7 @@ function withDefaults(body: Partial<AdminEmailState> | undefined): AdminEmailSta
   return { ...DEFAULT_STATE, ...stated };
 }
 
-/** `GET /admin/email/administration`. */
+/** `GET /console/email/console`. */
 export function useAdminEmailSettings(): UseQueryResult<AdminEmailState, Error> {
   return useQuery({
     queryKey: adminEmailKeys.state(),
@@ -177,7 +171,7 @@ export interface AdminEmailDraft {
   readonly password: string | undefined;
 }
 
-/** `PUT /admin/email/administration`. */
+/** `PUT /console/email/console`. */
 export function useSaveAdminEmailSettings(): UseMutationResult<AdminEmailState, Error, AdminEmailDraft> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -210,7 +204,7 @@ export function useSaveAdminEmailSettings(): UseMutationResult<AdminEmailState, 
 }
 
 /**
- * `POST /admin/email/test/administration`.
+ * `POST /console/email/test/console`.
  *
  * The message goes through the same resolution as every other one, so this
  * verifies the SETTINGS rather than the process's environment: pressing it

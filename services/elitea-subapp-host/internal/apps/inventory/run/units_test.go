@@ -224,7 +224,7 @@ func TestTheArtifactFactoryIsNilWithoutBothHalvesOfTheTransport(t *testing.T) {
 		}
 	}
 	client, err := factory(map[string]any{
-		"api_base": "https://elitea.example/llm/v1", "api_key": "bearer", "organization": "7"})
+		"api_base": "https://elitea.example/llm/v1", "api_key": "bearer", "organization": "00000000-0000-0000-0000-000000000007"})
 	if err != nil || client == nil {
 		t.Fatalf("a complete transport produced no client: %v %v", client, err)
 	}

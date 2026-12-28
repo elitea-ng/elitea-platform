@@ -192,11 +192,8 @@ export const getConfigurationStatus = (statusOk: boolean, isShared: boolean): st
  * matches, so an absent or malformed id stays non-editable rather than
  * matching another absent one.
  */
-const normaliseProjectId = (value: unknown): string => {
-  if (typeof value === 'string') return value.trim();
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return '';
-};
+/** A project is a GUID in text; a number (an old payload) names none. */
+const normaliseProjectId = (value: unknown): string => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
 const sameProjectId = (left: unknown, right: unknown): boolean => {
   const leftId = normaliseProjectId(left);
@@ -204,11 +201,9 @@ const sameProjectId = (left: unknown, right: unknown): boolean => {
 };
 
 /**
- * DEFECT this fixes: the comparison was `configuration.project_id ===
- * projectId` with the row's id cast to `string | undefined`. The cast was a
- * lie — the list route answers `"project_id": 2`, a number — so `2 === '2'`
- * was false for EVERY row, every card reported "No edit permissions", and no
- * AI configuration in the project could be opened for editing.
+ * A row is editable in the selected project only when its project id is the
+ * same GUID. The row's id is read as the text the list route answers, and the
+ * comparison ignores the case of the text; a row without one is never editable.
  */
 export const isConfigurationEditable = (configuration: Record<string, unknown>, projectId: string, canEdit: boolean): boolean => {
   if (!sameProjectId(configuration.project_id, projectId)) return false;

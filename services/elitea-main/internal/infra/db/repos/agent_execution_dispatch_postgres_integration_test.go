@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestPostgresAgentDispatchRetainsExactEnvelopeAcrossBusOutageAndACKLoss(t *t
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestPostgresAgentDispatchHeldPublisherStillAppendsDurableWinner(t *testing.
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +209,7 @@ func TestPostgresAgentDispatchNeverRepublishesAClaimedRunningExecutionAfterItsLe
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}

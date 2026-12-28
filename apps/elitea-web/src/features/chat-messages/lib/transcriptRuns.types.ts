@@ -5,8 +5,8 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import type { PipelineStateMeta } from './pipelineStateView';
 
 export interface BriefTraceStepRef {
-  readonly traceStepId: number;
-  readonly traceMessageGroupId: number;
+  readonly traceStepId: string;
+  readonly traceMessageGroupId: string;
 }
 
 export type ExecutionRunStatus = 'running' | 'stopping' | 'needs_you' | 'failed' | 'stopped' | 'completed';
@@ -23,8 +23,8 @@ export interface ExecutionRunStep {
   readonly toolInputs?: unknown;
   readonly toolOutputs?: unknown;
   readonly toolMeta?: Record<string, unknown> | undefined;
-  readonly traceStepId?: number | undefined;
-  readonly traceMessageGroupId?: number | undefined;
+  readonly traceStepId?: string | undefined;
+  readonly traceMessageGroupId?: string | undefined;
   readonly durationLabel?: string | undefined;
   /** A refused tool call's notice (ADR-0058 E6.3), shown on its row. */
   readonly blockedNotice?: BlockedNotice | undefined;

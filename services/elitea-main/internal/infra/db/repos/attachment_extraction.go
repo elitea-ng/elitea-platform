@@ -138,7 +138,7 @@ func (repository *CurrentAttachmentObjectRepository) LoadAttachmentExtractionByD
 	if repository == nil || repository.pool == nil {
 		return storage.AttachmentExtraction{}, false, errors.New("attachment extraction store is unavailable")
 	}
-	if version.ObjectID <= 0 || len(digest) != 32 {
+	if !version.ObjectID.Valid() || len(digest) != 32 {
 		return storage.AttachmentExtraction{}, false, nil
 	}
 	extraction, found, err := scanAttachmentExtraction(repository.pool.QueryRow(
@@ -211,7 +211,7 @@ func (repository *CurrentAttachmentObjectRepository) SaveAttachmentExtraction(
 	if repository == nil || repository.pool == nil {
 		return errors.New("attachment extraction store is unavailable")
 	}
-	if version.ObjectID <= 0 {
+	if !version.ObjectID.Valid() {
 		return errors.New("attachment extraction needs an object version")
 	}
 	if digest != nil && len(digest) != 32 {

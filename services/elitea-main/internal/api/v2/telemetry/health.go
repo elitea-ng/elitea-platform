@@ -2,7 +2,7 @@ package telemetry
 
 // The Client health read (ADR-0058 §12, story E9.12, issue 2704):
 //
-//	GET /api/v2/admin/security_signals/client_health   security.signals.view
+//	GET /api/v2/console/security_signals/client_health   security.signals.view
 //
 // It answers aggregates over the recent window of E9.1c
 // (elitea_runtime.client_telemetry_recent) for the admin console's Client
@@ -32,7 +32,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// HealthPath is the route pattern, relative to /api/v2/admin.
+// HealthPath is the route pattern, relative to /api/v2/console.
 const HealthPath = "/security_signals/client_health"
 
 // PolicyUnknown is a kind's policy while the client_telemetry section
@@ -212,7 +212,7 @@ func View(now time.Time, health repos.ClientHealth, policy map[clienttelemetry.K
 	return out
 }
 
-// Serve answers GET /admin/security_signals/client_health.
+// Serve answers GET /console/security_signals/client_health.
 func (h *Health) Serve(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.cfg.Store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the client health window is not available")

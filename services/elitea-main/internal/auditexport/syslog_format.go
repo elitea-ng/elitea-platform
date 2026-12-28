@@ -334,8 +334,9 @@ func CEFExtensions(e Event) []cefExt {
 		add("cs2", targetText(*e.Target))
 	}
 	if e.Tenant.ProjectID != nil {
-		add("cn1Label", "projectId")
-		add("cn1", e.Tenant.ProjectID.String())
+		// cs1 to cs6 are taken, and a GUID does not fit cn1, so the project
+		// is a vendor key (CEF allows them) with no label.
+		add("eliteaProjectId", e.Tenant.ProjectID.String())
 	}
 	if e.DeliverySeq != nil {
 		add("cn2Label", "deliverySeq")
@@ -400,7 +401,7 @@ func targetText(t Target) string {
 
 // CEFLine writes the CEF:0 line of an event:
 //
-//	CEF:0|Elitea|Elitea AI|elitea.audit.v1|<event_type>|<name>|<severity>|<extensions>
+//	CEF:0|Elitea|Elitea AI|elitea.audit.v2|<event_type>|<name>|<severity>|<extensions>
 //
 // The name is the signal type of a signal, else the action.
 func CEFLine(e Event) string {

@@ -7,9 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +20,7 @@ const maxCurrentIndexScheduleMetadataBytes = 16 << 20
 type currentIndexSchedulePatchQueries interface {
 	LockCurrentIndexScheduleToolkit(
 		context.Context,
-		int32,
+		objectids.ToolkitID,
 	) (sqlcgen.LockCurrentIndexScheduleToolkitRow, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,
@@ -101,9 +100,9 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 	mutation indexscheduleapp.Mutation,
 ) (indexscheduleapp.MutationResult, error) {
 	if repository == nil || repository.projects == nil || ctx == nil ||
-		mutation.ProjectID <= 0 || mutation.ProjectID > math.MaxInt32 ||
-		mutation.ActorUserID <= 0 || mutation.ActorUserID > math.MaxInt32 ||
-		mutation.ToolkitID <= 0 || mutation.ToolkitID > math.MaxInt32 ||
+		!mutation.ProjectID.Valid() ||
+		!mutation.ActorUserID.Valid() ||
+		!mutation.ToolkitID.Valid() ||
 		mutation.IndexMetaID == "" {
 		return indexscheduleapp.MutationResult{}, indexscheduleapp.ErrInvalidRequest
 	}
@@ -123,7 +122,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 			}
 			toolkit, err := queries.LockCurrentIndexScheduleToolkit(
 				ctx,
-				int32(mutation.ToolkitID),
+				mutation.ToolkitID,
 			)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return indexscheduleapp.ErrToolkitNotFound
@@ -170,7 +169,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 			if err != nil {
 				return err
 			}
-			schedules[strconv.FormatInt(effectiveUserID, 10)] = schedule
+			schedules[indexscheduleapp.ScheduleKey(effectiveUserID)] = schedule
 			indexEntry["schedules"] = schedules
 			indexesMeta[mutation.IndexMetaID] = indexEntry
 			meta["indexes_meta"] = indexesMeta
@@ -186,7 +185,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 				ctx,
 				sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams{
 					Meta:      updatedMeta,
-					ToolkitID: int32(mutation.ToolkitID),
+					ToolkitID: mutation.ToolkitID,
 				},
 			)
 			if err != nil || updatedRows != 1 {
@@ -231,9 +230,9 @@ func decodeCurrentScheduleObject(raw []byte) (map[string]any, error) {
 
 func currentScheduleEffectiveUser(
 	settings map[string]any,
-	requestedUserID, actorUserID int64,
+	requestedUserID, actorUserID objectids.UserID,
 	registry bool,
-) (int64, error) {
+) (objectids.UserID, error) {
 	// The registry runtime never reads the retired pgvector_configuration
 	// (application/configurations/retired.go), not even the `private` flag a
 	// toolkit saved before its retirement may still carry.
@@ -242,13 +241,13 @@ func currentScheduleEffectiveUser(
 	}
 	pgvector, ok := settings["pgvector_configuration"].(map[string]any)
 	if !ok || pgvector == nil {
-		return 0, indexscheduleapp.ErrInvalidToolkit
+		return objectids.UserID{}, indexscheduleapp.ErrInvalidToolkit
 	}
 	private, ok := pgvector["private"].(bool)
 	if !ok {
-		return 0, indexscheduleapp.ErrInvalidToolkit
+		return objectids.UserID{}, indexscheduleapp.ErrInvalidToolkit
 	}
-	if requestedUserID == -1 && private {
+	if requestedUserID.IsZero() && private {
 		return actorUserID, nil
 	}
 	return requestedUserID, nil

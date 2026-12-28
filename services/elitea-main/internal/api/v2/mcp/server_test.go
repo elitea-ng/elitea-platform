@@ -10,6 +10,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -117,7 +118,7 @@ func TestInitializeEchoesASupportedProtocolVersion(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
 
 	for _, version := range supportedProtocolVersions {
-		recorder := post(t, router, "/app/7/mcp",
+		recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"`+version+`"}}`)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("initialize status = %d, want 200 (%s)", recorder.Code, recorder.Body.String())
@@ -133,7 +134,7 @@ func TestInitializeEchoesASupportedProtocolVersion(t *testing.T) {
 // decision to stay connected rests on that field being true.
 func TestInitializeNamesTheNewestVersionForAnUnknownRequest(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	recorder := post(t, router, "/app/7/mcp",
+	recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}`)
 	if got := resultOf(t, recorder)["protocolVersion"]; got != supportedProtocolVersions[0] {
 		t.Fatalf("protocolVersion = %v, want %q", got, supportedProtocolVersions[0])
@@ -148,7 +149,7 @@ func TestInitializeNamesTheNewestVersionForAnUnknownRequest(t *testing.T) {
 // declares all of them.
 func TestInitializeDeclaresOnlyImplementedCapabilities(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	recorder := post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
+	recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
 
 	capabilities, ok := resultOf(t, recorder)["capabilities"].(map[string]any)
 	if !ok {
@@ -169,10 +170,10 @@ func TestInitializeDeclaresOnlyImplementedCapabilities(t *testing.T) {
 func TestInitializeNamesTheScope(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
 	for target, want := range map[string]string{
-		"/app/7/mcp":              "ELITEA MCP SERVER",
-		"/app/7/mcp/applications": "ELITEA-APPLICATIONS",
-		"/app/7/mcp/toolkit/42":   "ELITEA-TOOLKIT-42",
-		"/app/7/mcp/agent/42":     "ELITEA-APPLICATION-42",
+		"/app/00000000-0000-0000-0000-000000000007/mcp":                                              "ELITEA MCP SERVER",
+		"/app/00000000-0000-0000-0000-000000000007/mcp/applications":                                 "ELITEA-APPLICATIONS",
+		"/app/00000000-0000-0000-0000-000000000007/mcp/toolkit/00000000-0000-0000-0000-000000000042": "ELITEA-TOOLKIT-" + strings.ToUpper(guidText(42)),
+		"/app/00000000-0000-0000-0000-000000000007/mcp/agent/00000000-0000-0000-0000-000000000042":   "ELITEA-APPLICATION-" + strings.ToUpper(guidText(42)),
 	} {
 		recorder := post(t, router, target, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
 		serverInfo, ok := resultOf(t, recorder)["serverInfo"].(map[string]any)
@@ -192,7 +193,7 @@ func TestInitializeNamesTheScope(t *testing.T) {
 // deliberately departs from the legacy runtime, which answers 200 `{}`.
 func TestNotificationIsAcceptedWithNoBody(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	recorder := post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 
 	if recorder.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202", recorder.Code)
@@ -204,7 +205,7 @@ func TestNotificationIsAcceptedWithNoBody(t *testing.T) {
 
 func TestGetRefusesWithTheSSESentence(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	request := httptest.NewRequest(http.MethodGet, "/app/7/mcp", nil)
+	request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000007/mcp", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 
@@ -222,12 +223,12 @@ func TestGetRefusesWithTheSSESentence(t *testing.T) {
 func TestMalformedAndBatchBodiesAreDistinguished(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
 
-	parseError := errorOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":`))
+	parseError := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":`))
 	if parseError["code"] != float64(codeParseError) {
 		t.Fatalf("malformed JSON code = %v, want %d", parseError["code"], codeParseError)
 	}
 
-	batchError := errorOf(t, post(t, router, "/app/7/mcp", `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`))
+	batchError := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `[{"jsonrpc":"2.0","id":1,"method":"ping"}]`))
 	if batchError["code"] != float64(codeInvalidRequest) {
 		t.Fatalf("batch code = %v, want %d", batchError["code"], codeInvalidRequest)
 	}
@@ -243,7 +244,7 @@ func TestMalformedAndBatchBodiesAreDistinguished(t *testing.T) {
 func TestResponseEchoesTheRequestIDVerbatim(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
 	for _, id := range []string{`"abc"`, `17`, `0`} {
-		recorder := post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":`+id+`,"method":"ping"}`)
+		recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":`+id+`,"method":"ping"}`)
 		var raw struct {
 			ID json.RawMessage `json:"id"`
 		}
@@ -259,7 +260,7 @@ func TestResponseEchoesTheRequestIDVerbatim(t *testing.T) {
 func TestUnsupportedMethodIsMethodNotFound(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
 	for _, method := range []string{"resources/list", "prompts/list", "logging/setLevel", "completion/complete"} {
-		body := errorOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"`+method+`"}`))
+		body := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"`+method+`"}`))
 		if body["code"] != float64(codeMethodNotFound) {
 			t.Fatalf("%s: code = %v, want %d", method, body["code"], codeMethodNotFound)
 		}
@@ -290,16 +291,16 @@ func TestEachURLShapeReachesTheCatalogAsItsOwnScope(t *testing.T) {
 		target string
 		want   scope
 	}{
-		{"/app/7/mcp", scope{kind: scopeAll}},
-		{"/app/7/mcp/applications", scope{kind: scopeCategory, category: "applications"}},
-		{"/app/7/mcp/elitea_core/applications", scope{kind: scopeCategory, category: "elitea_core/applications"}},
-		{"/app/7/mcp/elitea_core/skills", scope{kind: scopeCategory, category: "elitea_core/skills"}},
-		{"/app/7/mcp/toolkits", scope{kind: scopeCategory, category: "toolkits"}},
-		{"/app/7/mcp/secrets", scope{kind: scopeCategory, category: "secrets"}},
-		{"/app/7/mcp/toolkit/42", scope{kind: scopeResource, resourceType: "toolkit", resourceID: 42}},
-		{"/app/7/mcp/agent/42", scope{kind: scopeResource, resourceType: "application", resourceID: 42}},
-		{"/app/7/mcp/pipeline/9", scope{kind: scopeResource, resourceType: "application", resourceID: 9}},
-		{"/app/7/mcp/application/9", scope{kind: scopeResource, resourceType: "application", resourceID: 9}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp", scope{kind: scopeAll}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/applications", scope{kind: scopeCategory, category: "applications"}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/applications", scope{kind: scopeCategory, category: "elitea_core/applications"}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", scope{kind: scopeCategory, category: "elitea_core/skills"}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/toolkits", scope{kind: scopeCategory, category: "toolkits"}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/secrets", scope{kind: scopeCategory, category: "secrets"}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/toolkit/00000000-0000-0000-0000-000000000042", scope{kind: scopeResource, resourceType: "toolkit", resourceID: objectids.ObjectIDFromTestNumber(42)}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/agent/00000000-0000-0000-0000-000000000042", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(42)}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/pipeline/00000000-0000-0000-0000-000000000009", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(9)}},
+		{"/app/00000000-0000-0000-0000-000000000007/mcp/application/00000000-0000-0000-0000-000000000009", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(9)}},
 	}
 	for _, testCase := range cases {
 		source := staticSource()
@@ -323,13 +324,13 @@ func TestCatalogReceivesTheURLProjectSchema(t *testing.T) {
 		return nil, nil
 	}}
 	router := newTestRouter(newTestHandler(t, source))
-	post(t, router, "/app/312/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	post(t, router, "/app/00000000-0000-0000-0000-000000000312/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	// The schema is handed over QUOTED as a PostgreSQL identifier. The
 	// expected value is built the same way the handler builds it, so the test
 	// cannot drift from the quoting.
-	want, err := tenantschema.Quote("312")
+	want, err := tenantschema.Quote(guidText(312))
 	if err != nil {
-		t.Fatalf("Quote(312) failed: %v", err)
+		t.Fatalf("Quote(312 GUID) failed: %v", err)
 	}
 	if seen != want {
 		t.Fatalf("catalog schema = %q, want %q", seen, want)
@@ -349,7 +350,7 @@ func TestOpenAPISectionCategoriesAreRefusedRatherThanReinterpreted(t *testing.T)
 		"artifacts",
 		"api",
 	} {
-		recorder := post(t, router, "/app/7/mcp/"+tag, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+		recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/"+tag, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d, want 400 (%s)", tag, recorder.Code, recorder.Body.String())
 		}
@@ -361,7 +362,7 @@ func TestOpenAPISectionCategoriesAreRefusedRatherThanReinterpreted(t *testing.T)
 
 func TestUnknownEntityTypeNamesTheValidTypes(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	recorder := post(t, router, "/app/7/mcp/widget/42", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/widget/00000000-0000-0000-0000-000000000042", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", recorder.Code)
 	}
@@ -381,7 +382,7 @@ func TestToolsListServesTheCatalogSortedAndOmitsNextCursor(t *testing.T) {
 		Tool{Name: "alpha", Description: "a", InputSchema: agentTaskSchema()},
 	)
 	router := newTestRouter(newTestHandler(t, source))
-	result := resultOf(t, post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 
 	if _, present := result["nextCursor"]; present {
 		t.Fatalf("nextCursor present; a null cursor makes clients paginate into a second request")
@@ -403,7 +404,7 @@ func TestToolsListServesTheCatalogSortedAndOmitsNextCursor(t *testing.T) {
 // valid ListToolsResult and several clients treat it as a protocol error.
 func TestEmptyCatalogSerialisesAsAnEmptyArray(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource()))
-	recorder := post(t, router, "/app/7/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	recorder := post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	if !strings.Contains(recorder.Body.String(), `"tools":[]`) {
 		t.Fatalf("body = %s, want an empty tools array", recorder.Body.String())
 	}
@@ -417,7 +418,7 @@ func TestEmptyCatalogSerialisesAsAnEmptyArray(t *testing.T) {
 // and produced nothing", which is the failure issue 252 asks this not to be.
 func TestCallOfAListedToolReportsExecutionUnavailable(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(Tool{Name: "my_agent"})))
-	result := resultOf(t, post(t, router, "/app/7/mcp",
+	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_agent","arguments":{"task":"hi"}}}`))
 
 	if result["isError"] != true {
@@ -445,7 +446,7 @@ func TestCallOfAnUnlistedToolIsInvalidParams(t *testing.T) {
 	}}
 	router := newTestRouter(newTestHandler(t, source))
 
-	body := errorOf(t, post(t, router, "/app/7/mcp/toolkit/42",
+	body := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/toolkit/00000000-0000-0000-0000-000000000042",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"other_tool"}}`))
 	if body["code"] != float64(codeInvalidParams) {
 		t.Fatalf("code = %v, want %d", body["code"], codeInvalidParams)
@@ -458,7 +459,7 @@ func TestCallOfAnUnlistedToolIsInvalidParams(t *testing.T) {
 func TestCallWithoutANameIsInvalidParams(t *testing.T) {
 	router := newTestRouter(newTestHandler(t, staticSource(Tool{Name: "my_agent"})))
 	for _, params := range []string{`{}`, `{"name":""}`, `{"name":"   "}`} {
-		body := errorOf(t, post(t, router, "/app/7/mcp",
+		body := errorOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+params+`}`))
 		if body["code"] != float64(codeInvalidParams) {
 			t.Fatalf("params %s: code = %v, want %d", params, body["code"], codeInvalidParams)

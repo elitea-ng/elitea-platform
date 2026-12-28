@@ -37,21 +37,21 @@ describe('buildChatBoxPopupsProps hash picker (#6774)', () => {
   it('opens while "#" is being processed and closes through the key handler', () => {
     const { state, stop } = fakeState(true);
     const props = buildChatBoxPopupsProps({
-      state, onChangeParticipant: undefined, existingParticipants: [], projectId: '7',
+      state, onChangeParticipant: undefined, existingParticipants: [], projectId: '00000007-0000-4000-8001-000000000000',
       onSelectUser: vi.fn(), onSelectTool: vi.fn(), onAddParticipant: vi.fn(),
     });
-    expect(props.hashPicker).toMatchObject({ isOpen: true, query: '#rev', projectId: '7' });
+    expect(props.hashPicker).toMatchObject({ isOpen: true, query: '#rev', projectId: '00000007-0000-4000-8001-000000000000' });
     props.hashPicker?.onClose();
     expect(stop).toHaveBeenCalled();
   });
 
   it('stays closed with no "#" query or no attach handler', () => {
     expect(buildChatBoxPopupsProps({
-      state: fakeState(false).state, onChangeParticipant: undefined, existingParticipants: [], projectId: '7',
+      state: fakeState(false).state, onChangeParticipant: undefined, existingParticipants: [], projectId: '00000007-0000-4000-8001-000000000000',
       onSelectUser: vi.fn(), onSelectTool: vi.fn(), onAddParticipant: vi.fn(),
     }).hashPicker?.isOpen).toBe(false);
     expect(buildChatBoxPopupsProps({
-      state: fakeState(true).state, onChangeParticipant: undefined, existingParticipants: [], projectId: '7',
+      state: fakeState(true).state, onChangeParticipant: undefined, existingParticipants: [], projectId: '00000007-0000-4000-8001-000000000000',
       onSelectUser: vi.fn(), onSelectTool: vi.fn(),
     }).hashPicker?.isOpen).toBe(false);
   });
@@ -60,7 +60,7 @@ describe('buildChatBoxPopupsProps hash picker (#6774)', () => {
     const { state, clearHashQuery } = fakeState(true);
     const onAddParticipant = vi.fn();
     const props = buildChatBoxPopupsProps({
-      state, onChangeParticipant: undefined, existingParticipants: [], projectId: '7',
+      state, onChangeParticipant: undefined, existingParticipants: [], projectId: '00000007-0000-4000-8001-000000000000',
       onSelectUser: vi.fn(), onSelectTool: vi.fn(), onAddParticipant,
     });
     const selection = { id: '11', name: 'Reviewer', participantType: 'application' };

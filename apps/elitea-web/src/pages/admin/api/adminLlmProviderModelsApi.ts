@@ -1,6 +1,6 @@
 /**
  * REST client for "what models does this platform provider offer?" —
- * `POST /api/v2/admin/gateway/providers/{id}/models`.
+ * `POST /api/v2/console/gateway/providers/{id}/models`.
  *
  * ## What this replaces
  *
@@ -42,7 +42,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-const PROVIDERS_URL = '/admin/gateway/providers';
+const PROVIDERS_URL = '/console/gateway/providers';
 
 /** One provider's catalogue, as the server reports it. */
 export interface ProviderModelList {
@@ -65,7 +65,7 @@ export interface ProviderModelList {
  */
 const providerModelKeys = {
   /** One provider's catalogue. Scoped by id, so two providers never share a cache entry. */
-  forProvider: (id: number) => ['admin', 'llmProxy', 'providers', id, 'models'] as const,
+  forProvider: (id: string) => ['admin', 'llmProxy', 'providers', id, 'models'] as const,
 };
 
 function normaliseProviderModels(body: Partial<ProviderModelList> | undefined): ProviderModelList {
@@ -78,19 +78,19 @@ function normaliseProviderModels(body: Partial<ProviderModelList> | undefined): 
 }
 
 /**
- * `POST /admin/gateway/providers/{id}/models`.
+ * `POST /console/gateway/providers/{id}/models`.
  *
  * `id` is `undefined` while no provider is being adopted from, and the query is
  * then disabled — a dialog that is closed must not spend a provider round trip.
  */
 export function useAdminLlmProviderModels(
-  id: number | undefined,
+  id: string | undefined,
 ): UseQueryResult<ProviderModelList, Error> {
   return useQuery({
-    // `id ?? -1` is never fetched: `enabled` is false for exactly that case.
+    // `id ?? ''` is never fetched: `enabled` is false for exactly that case.
     // The key still has to be a stable tuple, because react-query builds it
     // before it reads `enabled`.
-    queryKey: providerModelKeys.forProvider(id ?? -1),
+    queryKey: providerModelKeys.forProvider(id ?? ''),
     enabled: id !== undefined,
     retry: false,
     // The catalogue is re-read whenever the dialog is opened again: a provider

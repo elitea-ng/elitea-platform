@@ -9,7 +9,7 @@ import type { Canvas, CanvasEditorPresence } from '../model/types';
  * `{editors, canvas_uuid, message_group_uuid}`, `editor.user_name`).
  */
 export interface CanvasWire {
-  readonly uuid: string;
+  readonly id: string;
   readonly name?: string;
   readonly canvas_type?: string;
   readonly code_language?: string;
@@ -26,7 +26,7 @@ function normaliseEditors(editors: CanvasWire['editors']): CanvasEditorPresence[
 export function normaliseCanvas(wire: CanvasWire): Canvas {
   const editors = normaliseEditors(wire.editors);
   return {
-    uuid: wire.uuid,
+    id: wire.id,
     ...(wire.name !== undefined ? { name: wire.name } : {}),
     ...(wire.canvas_type !== undefined ? { canvasType: wire.canvas_type } : {}),
     ...(wire.code_language !== undefined ? { codeLanguage: wire.code_language } : {}),

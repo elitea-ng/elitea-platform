@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Kill switch` (ADR-0041 decision 1). The three
+ * REST client for `Console › Kill switch` (ADR-0041 decision 1). The three
  * operations are in `v2.yaml` (`listExecutionSuspensions`,
  * `createExecutionSuspension`, `resumeExecutionSuspension`), so the calls
  * come from orval; this module holds the envelope peel and the query keys.
@@ -50,7 +50,7 @@ export function useCreateAdminSuspension() {
             : {
                 ...body,
                 ...reasonFieldsKeepText(
-                  'POST /api/v2/admin/execution_suspensions platform',
+                  'POST /api/v2/console/execution_suspensions platform',
                   reason,
                   body.reason,
                   SUSPENSION_REASON_MAX_BYTES,
@@ -75,7 +75,7 @@ export interface AdminResumeOutcome {
 export function useResumeAdminSuspension() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { readonly id: number; readonly reason: string }): Promise<AdminResumeOutcome> => {
+    mutationFn: async (input: { readonly id: string; readonly reason: string }): Promise<AdminResumeOutcome> => {
       const response = await resumeExecutionSuspension(input.id, input.reason === '' ? {} : { reason: input.reason });
       return { row: suspensionRow(response), approvalRecorded: response.status === 202 };
     },

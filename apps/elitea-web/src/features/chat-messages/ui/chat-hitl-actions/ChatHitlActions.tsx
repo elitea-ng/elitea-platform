@@ -91,6 +91,8 @@ export interface HitlInterrupt {
   readonly action_label?: string;
   readonly tool_args?: unknown;
   readonly policy_message?: string;
+  /** Where the call goes, for example `github: acme/widgets`; the card shows it when the tool has a target. */
+  readonly resolved_target?: string;
   readonly node_name?: string;
   /** Per-interrupt ledger cards only (`lib/fanoutFrames.ts`): the card kind and an auth card's server. */
   readonly ledger_kind?: string;
@@ -196,6 +198,11 @@ function SensitiveToolCard({
       </Box>
       {hitlInterrupt.skill_script_confirmation && (
         <SensitiveSkillProvenance detail={hitlInterrupt.skill_script_confirmation} />
+      )}
+      {hitlInterrupt.resolved_target && (
+        <Typography variant="bodySmall" sx={secondaryTextSx} data-testid="sensitive-action-target">
+          {t('features.chatMessages.hitl.target', 'Goes to: {{target}}', { target: hitlInterrupt.resolved_target })}
+        </Typography>
       )}
       {Boolean(hitlInterrupt.tool_args) && <SensitiveToolParams toolArgs={hitlInterrupt.tool_args} />}
       {hitlInterrupt.policy_message && (

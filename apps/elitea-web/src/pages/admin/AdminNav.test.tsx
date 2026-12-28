@@ -77,11 +77,11 @@ function setOperator(userName = 'ops@example.com'): void {
  * `createAdminRouter()` builds its own browser history (it takes no options —
  * adding a test-only `history` parameter to production code would be a seam
  * nothing else needs), so the location is staged through jsdom's own history
- * first. `basepath` is `/admin/app`, so the staged URL carries that prefix
+ * first. `basepath` is `/console`, so the staged URL carries that prefix
  * exactly as the served SPA does.
  */
 async function mountAdmin(path = '/users'): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -134,7 +134,7 @@ describe('the rendered navigation', () => {
     await mountAdmin('/users');
     await userEvent.click(navItem('projects'));
     expect(await screen.findByTestId('admin-nav-item-projects')).toHaveAttribute('aria-current', 'page');
-    expect(window.location.pathname).toBe('/admin/app/projects');
+    expect(window.location.pathname).toBe('/console/projects');
   });
 
   it('has one divider, above the footer', async () => {
@@ -162,14 +162,16 @@ describe('the rendered navigation', () => {
 describe('collapsed state', () => {
   it('hides the labels but keeps every item reachable', async () => {
     await mountAdmin('/schedules');
-    expect(screen.getByText('Schedules and tasks')).toBeInTheDocument();
+    // Only the menu: the page behind it has the same words as its title, once it has loaded.
+    const menu = within(screen.getByTestId('admin-nav'));
+    expect(menu.getByText('Schedules and tasks')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
 
-    expect(screen.queryByText('Schedules and tasks')).toBeNull();
+    expect(within(screen.getByTestId('admin-nav')).queryByText('Schedules and tasks')).toBeNull();
     // The LINK survives — collapsing must not remove navigation, only its text.
     expect(navItem('schedules-tasks')).toBeInTheDocument();
-    expect(screen.queryByText('Elitea Admin')).toBeNull();
+    expect(screen.queryByText('Elitea Console')).toBeNull();
   });
 
   it('actually narrows the rail', async () => {
@@ -268,7 +270,7 @@ describe('collapsed state', () => {
 
   it('is toggled by the logo button too, as in the reference', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     // Scoped to the nav: "Users" is also the PAGE heading behind it, so an
     // unscoped query would pass whatever the nav did.
     expect(within(nav).getByText('Users')).toBeInTheDocument();
@@ -282,12 +284,12 @@ describe('collapsed state', () => {
 describe('accessibility', () => {
   it('is a navigation landmark with an accessible name', async () => {
     await mountAdmin();
-    expect(screen.getByRole('navigation', { name: 'Admin navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Console navigation' })).toBeInTheDocument();
   });
 
   it('renders items as real links, so a keyboard can reach them', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     const links = within(nav).getAllByRole('link');
     // Every item of every area is a link.
     for (const item of within(nav).getAllByTestId(/^admin-nav-item-/)) expect(links).toContain(item);
@@ -300,16 +302,16 @@ describe('accessibility', () => {
     /*
      * Caught by axe on the running stack, on all ten pages at once.
      * `MuiTypography`'s override maps the `headingSmall` variant to a real
-     * `<h3>`, so the "Elitea Admin" title rendered an h3 above every page's own
+     * `<h3>`, so the "Elitea Console" title rendered an h3 above every page's own
      * `<h5>` — a skipped level, and a `heading-order` violation that persistent
      * chrome inflicts on every screen behind it. Pinned here so the next person
      * who reaches for a heading variant in this nav finds out in the unit suite.
      */
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     // The nav's own h2s: the name of the list of views, and the name of the current view.
     expect(within(nav).queryAllByRole('heading').map((heading) => heading.tagName)).toEqual(['H2', 'H2']);
-    expect(within(nav).getByText('Elitea Admin').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
+    expect(within(nav).getByText('Elitea Console').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
 
   it('names the collapse control by what it will do', async () => {
@@ -325,7 +327,7 @@ describe('accessibility', () => {
 
   it('gives every interactive element a visible focus indicator', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     const focusables = [...within(nav).getAllByRole('link'), screen.getByTestId('admin-nav-collapse-toggle')];
     for (const element of focusables) {
       element.focus();
@@ -447,8 +449,8 @@ describe('user footer', () => {
    * `vite_server_url` (which is what the Go handler injects for a session it
    * did not recognise) must fall back to `/api/v2`, not be used as the base:
    * `''` produces same-origin relative URLs that resolve against the current
-   * PAGE, so `/admin/app/users` would issue its reads against
-   * `/admin/app/admin/auth_users/...`. Four lines to close, so closed here
+   * PAGE, so `/console/users` would issue its reads against
+   * `/console/admin/auth_users/...`. Four lines to close, so closed here
    * rather than left as a note.
    */
   it('falls back to /api/v2 when the handler injected no API base', () => {
@@ -517,7 +519,7 @@ const EXPECTED_VIEWS: Record<string, readonly (readonly [string, number])[]> = {
   super_admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   // The gateway tabs are pages of Models and spend since R3.5a (issue 2535).
-  llm_manager: [['people_projects', 1], ['models_spend', 7]],
+  llm_manager: [['people_projects', 1], ['models_spend', 7], ['agents', 1]],
   // SCIM is a page of its own since R3.6 (issue 2537).
   project_administrator: [['people_projects', 3], ['models_spend', 1]],
   // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
@@ -553,6 +555,8 @@ function unroutedItems(items: readonly AdminConsoleNavItem[]): string[] {
  * of their own plan.
  */
 const LINK_ONLY_ROUTES = ['/plans/$planId', '/plans/$planId/slots/$step'];
+// The old address of the circuit breaker only redirects to Agent rules (#4788).
+const REDIRECT_ONLY_ROUTES = ['/models/circuit-breaker'];
 
 describe('the six labelled areas', () => {
   beforeEach(() => {
@@ -575,7 +579,7 @@ describe('the six labelled areas', () => {
   it('offers every page the router serves', () => {
     const covered = new Set(adminConsoleNavItems().flatMap((entry) => [entry.path, ...(entry.alsoOn ?? [])]));
     const routed = Object.keys(createAdminRouter().routesById).filter(
-      (id) => id !== '__root__' && id !== '/' && !LINK_ONLY_ROUTES.includes(id),
+      (id) => id !== '__root__' && id !== '/' && !LINK_ONLY_ROUTES.includes(id) && !REDIRECT_ONLY_ROUTES.includes(id),
     );
     for (const route of routed) expect([...covered], `route "${route}" belongs to no item`).toContain(route);
   });
@@ -606,7 +610,8 @@ describe('the six labelled areas', () => {
     const served = goldenDocument('super_admin').areas.flatMap((area) => area.items.map((entry) => entry.id));
     const placed = adminConsoleNavItems()
       .filter((entry) => entry.available)
-      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? [])]);
+      // `home:<home>` is a level of the setting list, not an item of the table (#4788).
+      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? []).filter((id) => !id.startsWith('home:'))]);
     expect([...placed].sort()).toEqual([...served].sort());
   });
 
@@ -623,7 +628,7 @@ describe('the six labelled areas', () => {
   // the way back to the app and sign out stay.
   it('shows the emergency_access persona no switcher, and Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
-    window.history.replaceState(null, '', '/admin/app/projects');
+    window.history.replaceState(null, '', '/console/projects');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -636,7 +641,7 @@ describe('the six labelled areas', () => {
     expect(screen.queryByTestId('admin-nav-views')).toBeNull();
   }, testTimeout(30_000));
 
-  // The request e-mail links `/admin/app/break-glass/requests/<id>`
+  // The request e-mail links `/console/break-glass/requests/<id>`
   // (`adminaccess.ElevationApprovalPath`): the link opens the request page,
   // under the Break-glass item.
   it('opens the request page at the link of the request e-mail', async () => {
@@ -675,7 +680,7 @@ describe('the six labelled areas', () => {
     serveDocument(goldenDocument('security_auditor'));
     await mountAdmin('/');
     expect(await screen.findByTestId('admin-home')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/admin/app/');
+    expect(window.location.pathname).toBe('/console/');
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
   }, testTimeout(30_000));
 
@@ -690,7 +695,7 @@ describe('the six labelled areas', () => {
   it('redirects /features to Configuration, replacing the history entry', async () => {
     await mountAdmin('/features');
     expect(await screen.findByTestId('admin-nav-item-configuration')).toHaveAttribute('aria-current', 'page');
-    expect(window.location.pathname).toBe('/admin/app/configuration');
+    expect(window.location.pathname).toBe('/console/configuration');
     expect(screen.queryByTestId('admin-nav-item-features')).toBeNull();
   }, testTimeout(30_000));
 
@@ -741,7 +746,7 @@ describe('the Security area', () => {
     serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
     await mountAdmin('/');
     // Security signals is the area's first item since ADR-0058 E5.3.
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/security/signals'));
     expect(screen.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByTestId('admin-home')).toBeNull();
   }, testTimeout(30_000));
@@ -801,7 +806,7 @@ describe('the Security area', () => {
     await mountAdmin('/security/signals');
     await vi.waitFor(() => expect(securityLabels()).toEqual(SECURITY_LABELS));
     expect(navItem('security-signals')).toHaveAttribute('aria-current', 'page');
-    expect(navItem('security-signals')).toHaveAttribute('href', '/admin/app/security/signals');
+    expect(navItem('security-signals')).toHaveAttribute('href', '/console/security/signals');
     expect(Object.keys(createAdminRouter().routesById)).toEqual(
       expect.arrayContaining(['/security/signals', '/security/signals/', '/security/signals/list', '/security/signals/$signalId']),
     );

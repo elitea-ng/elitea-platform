@@ -8,9 +8,10 @@ import { AGENT_STATE } from '@elitea/client-core/stream';
 import { activityLabel, shownState, type AvatarStates, type ParticipantName } from '@elitea/client-core/conversation';
 
 import { TEAM_COPY } from '@/features/localWork/teamCopy';
+import type { ObjectId } from '@/api/ids';
 
 /** The label of `participantId`'s state, or null when no frame named it or it is idle. */
-export function liveActivityLabel(states: AvatarStates, participantId: number | null, now: number, names: ParticipantName): string | null {
+export function liveActivityLabel(states: AvatarStates, participantId: ObjectId | null, now: number, names: ParticipantName): string | null {
   if (participantId === null) return null;
   const entry = states[participantId];
   if (entry === undefined) return null;

@@ -20,6 +20,7 @@ import {
 } from '@/features/chat/turnController';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => '3F1C2A9E-7B4D-4C8E-9A10-5D6E7F809A1B') }));
@@ -29,7 +30,7 @@ const CONV = '0b6c1f8e-1d2a-4f3b-8c4d-5e6f7a8b9c0d';
 const QID = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
 const EVENTS = '/api/v2/executions/7/exec-1/events';
 
-const request = { projectId: 7, conversationUuid: CONV, participantId: 12, userInput: 'Hi there', questionId: QID };
+const request = { projectId: gid(7), conversationUuid: CONV, participantId: gid(12), userInput: 'Hi there', questionId: QID };
 
 interface Sent {
   url: string;
@@ -97,7 +98,7 @@ beforeEach(() => {
   __resetSessionForTests();
   abortAll();
   clearLiveTurns();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 'tok' });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -117,34 +118,29 @@ describe('question_id and body', () => {
   it('builds the minimal application-contract body without llm_settings or attachments', () => {
     expect(JSON.parse(prepareTurn(request).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
-      project_id: 7,
-      participant_id: 12,
-      conversation_uuid: CONV,
+      participant_id: gid(12),
       question_id: QID,
     });
   });
 
   // DEF-3: a plain model turn (no agent) is the adhoc contract with the model in llm_settings.
-  it('builds a model turn body with llm_settings and participant 0 allowed', () => {
-    const model = { ...request, participantId: 0, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: 90107 } };
+  it('builds a model turn body with llm_settings and no participant needed', () => {
+    const model = { ...request, participantId: null, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) } };
     expect(JSON.parse(prepareTurn(model).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
-      project_id: 7,
-      participant_id: 0,
-      conversation_uuid: CONV,
       question_id: QID,
-      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: 90107, stream: true },
+      llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(90107), stream: true },
     });
     expect(JSON.parse(prepareTurn({ ...model, model: { name: 'm', projectId: null } }).bodyJson).llm_settings).toEqual({
       model_name: 'm',
       stream: true,
     });
     // An agent turn still needs a real participant; a model turn needs a model name.
-    expect(() => prepareTurn({ ...request, participantId: 0 })).toThrow(TurnInputError);
+    expect(() => prepareTurn({ ...request, participantId: null })).toThrow(TurnInputError);
     expect(() => prepareTurn({ ...model, model: { name: ' ', projectId: null } })).toThrow(TurnInputError);
     // The outbox restores the exact bytes and the model.
     const prepared = prepareTurn(model);
-    expect(restorePreparedTurn(prepared.bodyJson)).toEqual({ request: { ...model }, bodyJson: prepared.bodyJson });
+    expect(restorePreparedTurn(prepared.bodyJson, model)).toEqual({ request: { ...model }, bodyJson: prepared.bodyJson });
   });
 
   it('refuses an uppercase question_id, an empty message and an oversize body', () => {
@@ -160,7 +156,7 @@ describe('TurnController', () => {
     const done = h.controller.start();
     await flush();
     expect(h.sent[0].url).toBe(
-      `${ORIGIN}/api/v2/elitea_core/messages/prompt_lib/7/${CONV}?execution_contract=agent.execute.application.v1`,
+      `${ORIGIN}/api/v2/elitea_core/messages/prompt_lib/${gid(7)}/${CONV}?execution_contract=agent.execute.application.v1`,
     );
     expect(h.sent[0].contentType).toBe('application/json');
     expect(h.sent[0].body).toBe(h.controller.bodyJson);
@@ -185,12 +181,12 @@ describe('TurnController', () => {
     await flush();
     const connection = h.stream.connections[0];
     connection.push(
-      'id: 1\nevent: execution.node_event\ndata: {"type":"agent_llm_chunk","content":"Hi","participant_id":12,"addressed_to":[]}\n\n' +
-        'event: execution.node_event\ndata: {"type":"agent_state","participant_id":12,"addressed_to":[],"state":"speaking","response_metadata":{}}\n\n',
+      `id: 1\nevent: execution.node_event\ndata: {"type":"agent_llm_chunk","content":"Hi","participant_id":"${gid(12)}","addressed_to":[]}\n\n` +
+        `event: execution.node_event\ndata: {"type":"agent_state","participant_id":"${gid(12)}","addressed_to":[],"state":"speaking","response_metadata":{}}\n\n`,
     );
     await flush();
     const live = h.controller.getSnapshot();
-    expect(live.avatars?.[12]?.state).toBe('speaking');
+    expect(live.avatars?.[gid(12)]?.state).toBe('speaking');
     expect(live.turn.content).toBe('Hi');
     expect(live.turn.unknownFrames).toBe(0);
     connection.push(loadFixtureText('simple-answer'));
@@ -206,13 +202,13 @@ describe('TurnController', () => {
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     const stream = fakeStreamTransport();
     const controller = new TurnController(
-      prepareTurn({ ...request, participantId: 0, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: null } }),
+      prepareTurn({ ...request, participantId: null, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: null } }),
       { client, transport: stream.transport, appState: null, sleep: async () => {}, random: () => 0.5 },
     );
     void controller.start();
     await flush();
     expect(sent[0].url).toBe(
-      `${ORIGIN}/api/v2/elitea_core/messages/prompt_lib/7/${CONV}?execution_contract=agent.execute.adhoc.v1`,
+      `${ORIGIN}/api/v2/elitea_core/messages/prompt_lib/${gid(7)}/${CONV}?execution_contract=agent.execute.adhoc.v1`,
     );
     expect(JSON.parse(sent[0].body).llm_settings.model_name).toBe('vllm/E2E-MOCK-MODEL');
     controller.detach();
@@ -521,8 +517,8 @@ describe('continuations (A8)', () => {
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     const stream = fakeStreamTransport();
     const onSettle = jest.fn(async () => {});
-    const body = { project_id: 7, conversation_uuid: CONV, message_id: 'resp-1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' };
-    const controller = TurnController.continuation({ projectId: 7, conversationUuid: CONV }, 'agent.continue.hitl.v1', body, {
+    const body = { message_id: 'resp-1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' };
+    const controller = TurnController.continuation({ projectId: gid(7), conversationUuid: CONV }, 'agent.continue.hitl.v1', body, {
       client,
       transport: stream.transport,
       appState: null,
@@ -545,7 +541,7 @@ describe('continuations (A8)', () => {
     const run = h.controller.start();
     await flush();
     expect(h.sent).toHaveLength(1);
-    expect(h.sent[0].url).toBe(`${ORIGIN}/api/v2/elitea_core/continue_predict/prompt_lib/7/${CONV}?execution_contract=agent.continue.hitl.v1`);
+    expect(h.sent[0].url).toBe(`${ORIGIN}/api/v2/elitea_core/continue_predict/prompt_lib/${gid(7)}/${CONV}?execution_contract=agent.continue.hitl.v1`);
     expect(JSON.parse(h.sent[0].body)).toMatchObject({ hitl_action: 'approve', message_id: 'resp-1' });
     expect(h.controller.getSnapshot().continuation).toBe(true);
     h.stream.connections[0].push(loadFixtureText('simple-answer'));

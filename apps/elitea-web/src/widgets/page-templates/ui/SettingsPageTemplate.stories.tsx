@@ -57,9 +57,9 @@ interface Token {
 }
 
 const TOKENS: readonly Token[] = [
-  { id: '1', name: 'Build server', masked: '••••4f2a', project: 'Delivery', expires: '14 Mar 2027' },
-  { id: '2', name: 'Laptop', masked: '••••91c7', project: 'Delivery', expires: 'Never' },
-  { id: '3', name: 'Report script', masked: '••••0b3e', project: 'Research', expires: '2 Feb 2027' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Build server', masked: '••••4f2a', project: 'Delivery', expires: '14 Mar 2027' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Laptop', masked: '••••91c7', project: 'Delivery', expires: 'Never' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Report script', masked: '••••0b3e', project: 'Research', expires: '2 Feb 2027' },
 ];
 
 const COLUMNS: readonly GridTableColumn<Token>[] = [

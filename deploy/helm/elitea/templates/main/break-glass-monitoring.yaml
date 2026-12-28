@@ -38,7 +38,7 @@ spec:
             severity: critical
           annotations:
             summary: "{{ "{{" }} $value {{ "}}" }} break-glass elevation(s) are active"
-            description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+            description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Console > Access, or `elitea-main break-glass end`). See the break-glass runbook."
         # An ended elevation was not reviewed within the review time of its
         # path (the break_glass section: 72 hours online, 24 hours sealed,
         # by default). The reconciler also sends the overdue notices once a
@@ -49,7 +49,7 @@ spec:
             severity: warning
           annotations:
             summary: "{{ "{{" }} $value {{ "}}" }} break-glass review(s) are overdue"
-            description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Admin > Access. See the break-glass runbook."
+            description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Console > Access. See the break-glass runbook."
         # A replica could not read the gauges (the ledger or the review
         # settings). A failed read writes no gauge sample, and max() over no
         # sample does not fire, so without this rule the two above go quiet

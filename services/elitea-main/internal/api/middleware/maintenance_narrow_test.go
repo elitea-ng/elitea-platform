@@ -71,7 +71,7 @@ var (
 	userRoute = request{route: adminsurface.MaintenanceUserRoute,
 		others: []string{"models.applications.applications.list"}}
 	maintenanceRead = request{route: adminsurface.Route{Method: http.MethodGet,
-		Pattern: "/api/v2/admin/maintenance/{mode}"}}
+		Pattern: "/api/v2/console/maintenance/{mode}"}}
 	maintenanceClear = request{
 		route:  adminsurface.Route{Method: http.MethodPut, Pattern: adminaccess.ConfigurationValuesPattern},
 		params: map[string]string{"plugin": "maintenance"},
@@ -119,7 +119,7 @@ func TestMaintenanceManageReadsAndClearsTheWindowAndUsesTheApplication(t *testin
 	t.Parallel()
 	read := maintenanceRead.send(t, true, adminaccess.PlatformMaintenanceManage)
 	if read.Status != http.StatusOK || !strings.Contains(read.Body, `"enabled":true`) {
-		t.Errorf("GET /admin/maintenance during a window, holder of %s: got %d %s, want 200 with enabled true",
+		t.Errorf("GET /console/maintenance during a window, holder of %s: got %d %s, want 200 with enabled true",
 			adminaccess.PlatformMaintenanceManage, read.Status, read.Body)
 	}
 	// The Maintenance section's save. The composed router's pool reaches no
@@ -218,15 +218,16 @@ func TestDuringAWindowANarrowHolderReachesNoRouteOutsideTheSurface(t *testing.T)
 			}
 		}
 	}
-	// A route that picks its gate from {mode} (the secrets routes) keeps a
-	// narrow holder in the administration mode only: the project vault of
-	// the same pattern is outside the surface.
-	vault := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/secrets/secrets/{mode}/{projectID}"}
-	for mode, refused := range map[string]bool{"administration": false, "default": true} {
-		q := request{route: vault, params: map[string]string{"mode": mode}}
+	// The global vault keeps a narrow holder; the project vault beside it is
+	// outside the surface.
+	for pattern, refused := range map[string]bool{
+		"/api/v2/secrets/secrets/console":             false,
+		"/api/v2/secrets/secrets/default/{projectID}": true,
+	} {
+		q := request{route: adminsurface.Route{Method: http.MethodGet, Pattern: pattern}}
 		if got := q.send(t, true, adminaccess.ConfigurationSecretsSecretView); got.Maintenance() != refused {
-			t.Errorf("GET %s in mode %s during a window, holder of only %s: maintenance answer %v, want %v",
-				vault.Pattern, mode, adminaccess.ConfigurationSecretsSecretView, got.Maintenance(), refused)
+			t.Errorf("GET %s during a window, holder of only %s: maintenance answer %v, want %v",
+				pattern, adminaccess.ConfigurationSecretsSecretView, got.Maintenance(), refused)
 		}
 	}
 	// The counts come from the router and the surface, not from a number
@@ -268,7 +269,7 @@ func TestARetiredRuntimePluginsHolderIsRefusedEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, q := range []request{
 		maintenanceRead,
-		{route: adminsurface.Route{Method: http.MethodPut, Pattern: "/api/v2/admin/maintenance/{mode}"}},
+		{route: adminsurface.Route{Method: http.MethodPut, Pattern: "/api/v2/console/maintenance/{mode}"}},
 		maintenanceClear,
 		budgetSave,
 		userRoute,

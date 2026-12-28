@@ -48,20 +48,20 @@ function mock(state: MarketplaceBindingsState, put?: () => Response): void {
         put?.() ??
         HttpResponse.json({
           ...state,
-          bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '12' }],
+          bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }],
           tools_enabled: true,
         })
       );
     }),
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
-      HttpResponse.json({ rows: [{ id: '12', type: 'github', name: 'GitHub (release bot)' }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub (release bot)' }], total: 1 }),
     ),
     http.get('/api/v2/elitea_core/skills/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={queryClient}>
-      <BindingsEditorDialog open onClose={() => undefined} projectId="5" applicationId={88} />
+      <BindingsEditorDialog open onClose={() => undefined} projectId={'00000005-0000-4000-8001-000000000000'} applicationId={'00000088-0000-4000-8001-000000000000'} />
     </QueryClientProvider>,
   );
 }
@@ -81,13 +81,13 @@ describe('BindingsEditorDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save bindings' }));
 
     await waitFor(() =>
-      expect(puts).toEqual([{ bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '12' }] }]),
+      expect(puts).toEqual([{ bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }] }]),
     );
     expect(await within(dialog).findByTestId('bindings-saved')).toBeInTheDocument();
   });
 
   it('starts from what the server holds and can disable a toolkit for now', async () => {
-    mock({ ...STATE, bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '12' }] });
+    mock({ ...STATE, bindings: [{ requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' }] });
     const user = userEvent.setup();
     const dialog = await screen.findByTestId('bindings-editor');
 

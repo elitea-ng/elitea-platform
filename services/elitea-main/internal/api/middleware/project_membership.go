@@ -2,11 +2,10 @@ package middleware
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -16,7 +15,7 @@ import (
 // userID is the owning auth_core__user id, from auth.User.OwningUserID. A
 // token id is never accepted here.
 type ProjectMembershipChecker interface {
-	IsProjectMember(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
+	IsProjectMember(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error)
 }
 
 // projectMemberQuerier is the single query this checker runs. A test supplies
@@ -67,21 +66,21 @@ func NewProjectMembershipWith(queries ProjectMemberQuerier) ProjectMembershipChe
 
 // IsProjectMember reports whether userID may act inside projectID.
 //
-// Both ids are int4 columns. A value that does not fit is not a member. That is
-// a refusal and not a failure: the function returns false with a nil error, so
+// A zero user id and the zero or nil project are not a member. That is a refusal and not
+// a failure: the function returns false with a nil error, so
 // the edge ignores the selector and bills the caller's own project. It must not
 // look like an outage, because the edge treats an outage the same way (ADR-0018,
 // spec-llm-project-scope §5 rows 5 and 6) and a caller learns nothing either
 // way.
-func (m projectMembership) IsProjectMember(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
-	if userID <= 0 || userID > math.MaxInt32 {
+func (m projectMembership) IsProjectMember(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
+	if !userID.Valid() {
 		return false, nil
 	}
-	if projectID <= 0 || projectID > math.MaxInt32 {
+	if !projectID.Valid() {
 		return false, nil
 	}
 	return m.queries.IsCurrentUserProjectMember(ctx, sqlcgen.IsCurrentUserProjectMemberParams{
-		UserID:    int32(userID),
-		ProjectID: int32(projectID),
+		UserID:    &userID,
+		ProjectID: projectID,
 	})
 }

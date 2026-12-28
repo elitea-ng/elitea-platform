@@ -1,5 +1,5 @@
 /**
- * Admin › Models and spend › Models and pricing: the catalogue panel, under
+ * Console › Models and spend › Models and pricing: the catalogue panel, under
  * the read-only guard of `models-pricing`:
  * save and clear-override are guarded, and Add a model price is disabled at
  * `read` (R3.4b, issue 2613).

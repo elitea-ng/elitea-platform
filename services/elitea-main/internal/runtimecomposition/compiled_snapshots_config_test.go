@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/security/securefile"
@@ -76,7 +77,7 @@ func TestCompiledSnapshotProfilesImmutableExactFiniteRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.TenantID = "different"
-	b.ProjectID = 42
+	b.ProjectID = objectids.ProjectIDFromTestNumber(42)
 	b.SourceSHA256 = strings.Repeat("b", 64)
 	b.BasePreparedRequestSHA256 = strings.Repeat("c", 64)
 	if err := profiles.Validate(b, ""); err != nil {

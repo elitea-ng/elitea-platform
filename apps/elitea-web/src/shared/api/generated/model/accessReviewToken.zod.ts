@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const AccessReviewToken = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string().nullable(),
-    owner_id: zod.int(),
+    owner_id: zod.uuid(),
     owner_name: zod.string(),
     owner_email: zod.string(),
     owner_suspended: zod.boolean(),

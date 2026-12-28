@@ -4,32 +4,36 @@ import type { EntityFolder } from '@/shared/api/generated/model';
 
 import { entityIdsInFolder, folderOfEntity, neighboursForStep } from './kinds';
 
-function folder(id: string, ids: number[] = []): EntityFolder {
+const E4 = '00000004-0000-4000-8001-000000000000';
+const E5 = '00000005-0000-4000-8001-000000000000';
+const E9 = '00000009-0000-4000-8001-000000000000';
+
+function folder(id: string, ids: string[] = []): EntityFolder {
   return { id, kind: 'skill', name: `F${id}`, position: 0, item_ids: ids, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
 }
 
 describe('folderOfEntity', () => {
-  it('finds the folder holding the entity, by a numeric or a string id', () => {
-    const folders = [folder('1', [4, 5]), folder('2', [9])];
-    expect(folderOfEntity(folders, 9)?.id).toBe('2');
-    expect(folderOfEntity(folders, '5')?.id).toBe('1');
+  it('finds the folder holding the entity', () => {
+    const folders = [folder('1', [E4, E5]), folder('2', [E9])];
+    expect(folderOfEntity(folders, E9)?.id).toBe('2');
+    expect(folderOfEntity(folders, E5)?.id).toBe('1');
   });
 
   it('answers undefined for an entity at the root', () => {
-    expect(folderOfEntity([folder('1', [4])], 7)).toBeUndefined();
+    expect(folderOfEntity([folder('1', [E4])], E9)).toBeUndefined();
   });
 });
 
 describe('entityIdsInFolder', () => {
   it('is the folder id set, and undefined when no folder is open', () => {
-    const folders = [folder('1', [4, 5])];
-    expect(entityIdsInFolder(folders, '1')).toEqual(new Set([4, 5]));
+    const folders = [folder('1', [E4, E5])];
+    expect(entityIdsInFolder(folders, '1')).toEqual(new Set([E4, E5]));
     expect(entityIdsInFolder(folders, undefined)).toBeUndefined();
     expect(entityIdsInFolder(folders, '')).toBeUndefined();
   });
 
   it('is empty for an id that is not in this list, so a folder of another list shows nothing', () => {
-    expect(entityIdsInFolder([folder('1', [4])], '99')).toEqual(new Set());
+    expect(entityIdsInFolder([folder('1', [E4])], '99')).toEqual(new Set());
   });
 });
 

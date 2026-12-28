@@ -1996,7 +1996,99 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.sandbox_dependency_cache, with TTL expiry, per-project
 	// quota eviction, and fenced two-phase garbage collection. No permission:
 	// access is strictly bound to an active verified execution claim.
-	require.EqualValues(t, 418, Head(shared))
+	//
+	// 419: shared/0419_inbound_webhook_directory.sql, which project owns an
+	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
+	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
+	// No permission.
+	//
+	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
+	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
+	// (ADR-0068, issue 4481), which the cancellation projection turns into
+	// PLATFORM_UPGRADED. The number is taken on the integration branch and is
+	// renumbered when the branch merges. No table, no permission.
+	//
+	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
+	// GUID partitions and what an old chain is closed to (issue 4480). No
+	// permission.
+	//
+	// 433: shared/0433_ledger_guid_chains.sql, the same for the security
+	// signal ledger and the step records of a run: GUID columns, a partition
+	// that may be a GUID, what an old partition is closed to (issue 4480). No
+	// permission.
+	//
+	// 434: shared/0434_notification_held_guid.sql, centry.notification_held for
+	// a project that is a GUID (ADR-0068). No table, no permission.
+	//
+	// 435: shared/0435_object_guid_columns.sql, a uuid column on the other
+	// object tables, seq (the internal order) on the tables read by their
+	// number, and guid and lookup_no on the tokens (ADR-0068, issue 4673).
+	// No permission.
+	//
+	// 436: shared/0436_user_guid_evidence.sql, the GUID of the person beside the
+	// number in the sealed audit and ledger tables, the chain form v6, the
+	// erasure and the legal hold by GUID, and a scope id of 80 characters in the
+	// budget ledger (ADR-0068 Amendment 3, issue 4674). No permission.
+	//
+	// 437: shared/0437_release_guid_and_orphan_erasure.sql, a uuid column on the
+	// objects 0435 left out, the erasure of the events of removed people by GUID
+	// and the order columns of the release tables (ADR-0068, issues 4682 and
+	// 4683). No permission.
+	//
+	// 438: shared/0438_webhook_manage_permission.sql, the permission to see and
+	// manage every webhook of a project, granted to the project role admin
+	// (ADR-0069 decision 12, issue 4554).
+	//
+	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
+	// of private files, the record of destroyed keys and the classes that are
+	// closed to plaintext (ADR-0063, issue 4515). No permission.
+	//
+	// 440: shared/0440_execution_delegated_launches.sql, immutable Main-owned
+	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
+	// backing the orchestrator_launch saved-child scope family (Track D1a).
+	// No permission.
+	//
+	// 441: shared/0441_index_registry_target.sql, the target and the branch an
+	// index run read, kept on the registry row so a scheduled run reads them
+	// again (ADR-0044 amendment 2, issue 4593). No permission.
+	//
+	// 442: shared/0442_webhook_grant_ledger.sql, the ledger reason webhook_grant
+	// and the webhook and the target of the call on a ledger row (ADR-0069
+	// decision 14, issues 4560 and 4588). No permission.
+	//
+	// 443: shared/0443_version_revision_origin.sql, who wrote a draft revision and what
+	// the apply of an agent file recorded (ADR-0070, issue 4565).
+	//
+	// 444: shared/0444_approval_ledger_resolved_target.sql, the target a call goes
+	// to, on the ledger row (ADR-0044 amendment 2, issue 4592). No permission.
+	//
+	// 445: shared/0445_fresh_authentications.sql, the table of the fresh sign-in
+	// primitive: one row per request to sign in again now, completed once and
+	// consumed once, never a browser session (ADR-0064, issue 3835). No permission.
+	//
+	// 446: shared/0446_plan_approvals.sql, the approval of a critical plan from a
+	// client: the person signed in again and approved this content, consumed once
+	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
+	// permission.
+	//
+	// 447: shared/0447_widen_depth6_and_member_path_1024.sql, widen
+	// execution_saved_child_definitions.member_path CHECK to 1024 bytes and
+	// ephemeral_agents_depth CHECK to depths 1 through 6. No permission.
+	//
+	// 448: shared/0448_admin_assistant.sql, the hidden project of the admin
+	// assistant and the 15-minute execution grant of one of its turns, revoked by
+	// triggers in the transaction of the event that ends it (ADR-0064 section 4,
+	// issue 3829). No permission.
+	//
+	// 449: shared/0449_end_sessions_of_the_old_console_mcp_address.sql, ends the
+	// sign-in requests and sessions issued for the console's MCP endpoint at its
+	// previous path, with the reason of the setting that switches it off. No
+	// permission.
+	//
+	// 450: shared/0450_console_assistant_panels.sql, the panel of the console
+	// assistant and the turns it starts (the fifteen minutes count from the
+	// panel's opening). No permission.
+	require.EqualValues(t, 450, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2420,7 +2512,54 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 271: tenant/0271_monitoring_run_reservation.sql, monitoring_runs
 	// .reserved_count and one running run per agent (issue 4131). No
 	// permission.
-	require.EqualValues(t, 271, Head(tenant))
+	//
+	// 272: tenant/0272_inbound_webhooks.sql, inbound_webhooks and
+	// inbound_webhook_deliveries (ADR-0069, issue 4550): a webhook is a resource
+	// of its own with a uuid id, an owner and a state. No permission.
+	//
+	// 273: tenant/0273_chat_tombstone_group_number.sql,
+	// chat_sync_tombstones.group_id, the number of a deleted message group, so
+	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
+	// permission.
+	//
+	// 274: tenant/0274_object_guid_columns.sql, the same for the project
+	// tables (ADR-0068, issue 4673). No permission.
+	//
+	// 275: tenant/0275_chat_order_by_seq.sql, the chat indexes end in seq in
+	// place of id (ADR-0068, issue 4679). No permission.
+	//
+	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
+	// of index_meta and seq of eval_human_scores and monitoring_turn_results
+	// (ADR-0068, issues 4681 and 4680). No permission.
+	//
+	// 277: tenant/0277_inbound_webhook_limits_and_run_version.sql, the limit
+	// of runs that wait for an approval on a webhook, and the version and the
+	// release of each delivery's run (ADR-0069, issue 4557). No permission.
+	//
+	// 278: tenant/0278_inbound_webhook_owner_change.sql, the request to change
+	// the owner of a webhook while it waits for the new owner (ADR-0069
+	// decision 7a, issue 4554). No permission.
+	//
+	// 279: tenant/0279_eval_path_dimensions_by_rule.sql, eval_dimensions.path_rule
+	// and the one-row-per-rule index of the three built-in path dimensions
+	// (issue 4135). No permission.
+	//
+	// 280: tenant/0280_monitoring_analyses.sql, the count of the analyses of chat
+	// history, no text (issue 4130). No permission.
+	//
+	// 281: tenant/0281_eval_not_applicable_and_analysis_attempts.sql, the
+	// not_applicable result status, the digest of the instructions a monitoring
+	// run judged and the state of an analysis slot (issues 4135 and 4130). No
+	// permission.
+	//
+	// 282: tenant/0282_inbound_webhook_grants.sql, the grant of "run without
+	// asking" of a webhook with its counters and project switch, and delivery
+	// keys that live as long as the secret (ADR-0069 decision 14, issues 4559 and
+	// 4560). No permission.
+	//
+	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
+	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
+	require.EqualValues(t, 283, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
@@ -2442,7 +2581,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 19: agentstate/0019_sandbox_skill_outputs.sql, durable cross-replica
 	// staging for inspected /workspace/out skill-script artifacts before
 	// committing Phase::Completed and reaping containers/Pods.
+	// 20: agentstate/0020_project_guid_columns.sql, the project columns become
+	// uuid: the session tables are emptied, the sandbox tables keep their rows
+	// for the upgrade to convert (ADR-0068).
+	// 21: agentstate/0021_checkpoint_writer_run_root_thread.sql, stamps nullable
+	// run_root_thread_id, budget_origin_execution_id, and budget_settled_at plus a
+	// partial index on agent_graph_checkpoint_writers for live origin-scoped
+	// MAX_CHILD_THREADS checks.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 19, Head(agentState))
+	require.EqualValues(t, 21, Head(agentState))
 }

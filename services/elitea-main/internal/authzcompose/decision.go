@@ -27,10 +27,10 @@ import (
 
 // Subject is who asks (AuthZEN subject).
 type Subject struct {
-	// PrincipalRef is the authenticated principal ("user:5").
+	// PrincipalRef is the authenticated principal ("user:<GUID>").
 	PrincipalRef string
 	// UserID is the Elitea user whose RBAC and entity access are evaluated.
-	UserID     int64
+	UserID     objectids.UserID
 	AuthSource auth.AuthenticationSource
 	// CallingApplicationID is the inbound client id (gate D8); optional.
 	CallingApplicationID string
@@ -253,7 +253,7 @@ func (d *Decider) GateNames() []string {
 // a deny whatever the gates answer.
 func inputReasons(r OperationRequest) []ReasonCode {
 	var reasons []ReasonCode
-	if r.Context.TenantProjectID <= 0 {
+	if !r.Context.TenantProjectID.Valid() {
 		reasons = append(reasons, ReasonTenantMissing)
 	}
 	if r.Agent.BindingID == "" {
@@ -274,7 +274,7 @@ func inputReasons(r OperationRequest) []ReasonCode {
 	if r.Action.OperationID == "" {
 		reasons = append(reasons, ReasonOperationMissing)
 	}
-	if r.Resource.ToolkitID <= 0 || r.Resource.CredentialReferenceID == "" || r.Resource.TargetBindingID == "" {
+	if !r.Resource.ToolkitID.Valid() || r.Resource.CredentialReferenceID == "" || r.Resource.TargetBindingID == "" {
 		reasons = append(reasons, ReasonResourceMissing)
 	}
 	return reasons

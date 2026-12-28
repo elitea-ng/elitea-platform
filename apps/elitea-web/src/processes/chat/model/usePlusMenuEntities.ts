@@ -48,6 +48,7 @@ import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailabili
 import { useSelectedProject } from '@/widgets/app-shell';
 
 import { useChatEntityBrowser } from './useChatEntityBrowser';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /** Raw wire row read off `ParticipantEntityItem.data` — the structural subset this mapping needs. */
 interface CandidateWireRow {
@@ -64,9 +65,7 @@ export function toPlusMenuItem(
 ): Readonly<Record<string, unknown>> & { readonly id: string; readonly name: string; readonly participantType: string } {
   const row = item.data as CandidateWireRow;
   const id = typeof row.id === 'string' || typeof row.id === 'number' ? String(row.id) : item.label;
-  const rowProjectId = typeof row.project_id === 'string' || typeof row.project_id === 'number'
-    ? String(row.project_id)
-    : projectId;
+  const rowProjectId = parseObjectId(row.project_id) ?? projectId;
   const rowMeta = typeof row.meta === 'object' && row.meta !== null
     ? row.meta as Readonly<Record<string, unknown>>
     : {};

@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Agent registry` (ADR-0040 decision 1, #1497): the
+ * REST client for `Console › Agent registry` (ADR-0040 decision 1, #1497): the
  * cross-project registry of agents, JSON pages for the table and CSV or JSON
  * for an export. `listAdminAgentRegistry` comes from orval; this module holds
  * the envelope peel, the filters and the two downloads.
@@ -17,7 +17,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
 
 import { fetchAllPages } from '../adminCsv';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 
 /** The table's filters as typed; blank means "any". */
@@ -30,15 +30,14 @@ export type AgentRegistryFilters = {
 
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
-function adminProjectId(value: string): number | undefined {
-  const id = parseObjectId(value.trim());
-  return id === null ? undefined : wireId(id);
+function idFilter(value: string): string | undefined {
+  return parseObjectId(value.trim()) ?? undefined;
 }
 
-/** The query parameters of a filter set; an id that is not a positive integer is left out. */
+/** The query parameters of a filter set; an id that is not valid is left out. */
 function registryParams(filters: AgentRegistryFilters): ListAdminAgentRegistryParams {
-  const ownerId = adminProjectId(filters.ownerId);
-  const projectId = adminProjectId(filters.projectId);
+  const ownerId = idFilter(filters.ownerId);
+  const projectId = idFilter(filters.projectId);
   return {
     ...(filters.tier === '' ? {} : { tier: filters.tier }),
     ...(filters.state === '' ? {} : { state: filters.state }),

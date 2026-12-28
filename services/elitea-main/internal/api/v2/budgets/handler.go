@@ -61,7 +61,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -153,16 +152,16 @@ func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Get("/project_budget/prompt_lib/{projectID}/budget", h.GetProjectBudget)
-	r.Get("/project_budget/administration/{projectID}/budget", h.GetProjectBudgetAdmin)
-	r.Put("/project_budget/administration/{projectID}/budget", h.PutProjectBudget)
-	r.Delete("/project_budget/administration/{projectID}/budget", h.DeleteProjectBudget)
-	r.Get("/project_budgets/administration", h.ListProjectBudgets)
+	r.Get("/project_budget/console/{projectID}/budget", h.GetProjectBudgetAdmin)
+	r.Put("/project_budget/console/{projectID}/budget", h.PutProjectBudget)
+	r.Delete("/project_budget/console/{projectID}/budget", h.DeleteProjectBudget)
+	r.Get("/project_budgets/console", h.ListProjectBudgets)
 	r.Get("/user_budget/prompt_lib/{projectID}/user_budget/{userID}", h.GetUserBudget)
-	r.Get("/user_budget/administration/{projectID}/user_budget/{userID}", h.GetUserBudgetAdmin)
-	r.Put("/user_budget/administration/{projectID}/user_budget/{userID}", h.PutUserBudget)
-	r.Delete("/user_budget/administration/{projectID}/user_budget/{userID}", h.DeleteUserBudget)
+	r.Get("/user_budget/console/{projectID}/user_budget/{userID}", h.GetUserBudgetAdmin)
+	r.Put("/user_budget/console/{projectID}/user_budget/{userID}", h.PutUserBudget)
+	r.Delete("/user_budget/console/{projectID}/user_budget/{userID}", h.DeleteUserBudget)
 	r.Get("/user_budgets/prompt_lib/{projectID}", h.ListUserBudgets)
-	r.Get("/user_budgets/administration/{projectID}", h.ListUserBudgetsAdmin)
+	r.Get("/user_budgets/console/{projectID}", h.ListUserBudgetsAdmin)
 	r.Get("/usage/prompt_lib/{projectID}/usage", h.GetUsage)
 	return r
 }
@@ -223,17 +222,18 @@ func numeric(text *string) *json.Number {
 /* ── request plumbing ──────────────────────────────────────────────────── */
 
 // pathID reads a positive integer path parameter.
-func pathID(r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	return value, err == nil && value > 0
+// projectPath reads the project GUID of the address. A number or other text is
+// not a project, exactly as a GUID that names none.
+func projectPath(r *http.Request) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 }
 
 // callerID is the authenticated user's own id, which the project-scoped reads
 // need in order to answer "is this you, and are you an admin here?".
-func callerID(r *http.Request) (int64, bool) {
+func callerID(r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }
@@ -247,7 +247,7 @@ func callerID(r *http.Request) (int64, bool) {
 // and treated it as "not an admin", which turns a database blip into a 403 on a
 // page the caller is entitled to. Here the error propagates and the caller
 // answers 500.
-func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	isAdmin, err := repos.NewAmountVisibility(h.pool).IsProjectAdmin(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)

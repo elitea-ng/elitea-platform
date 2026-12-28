@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const renderVectorsPath = "../../../../../libs/jsonschema/runtime/v1/fixtures/http-action-render-vectors-v1.json"
@@ -121,8 +123,13 @@ func TestRenderVectors(t *testing.T) {
 	}
 }
 
+func testConfiguration(n uint64) *objectids.ConfigurationID {
+	id := objectids.ConfigurationIDFromTestNumber(n)
+	return &id
+}
+
 func basicRule() Rule {
-	rule := Rule{Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/v1/items/{item}", Method: "POST", QueryNames: []string{"q"}, ConfigurationID: 7, Toolkit: "tracker", Tool: "create_item", Enabled: true}
+	rule := Rule{Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/v1/items/{item}", Method: "POST", QueryNames: []string{"q"}, ConfigurationID: testConfiguration(7), Toolkit: "tracker", Tool: "create_item", Enabled: true}
 	rule.Normalize()
 	return rule
 }

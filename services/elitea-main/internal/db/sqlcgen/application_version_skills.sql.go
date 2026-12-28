@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const copyApplicationVersionSkills = `-- name: CopyApplicationVersionSkills :execrows
@@ -16,15 +18,15 @@ SELECT target.id, mapping.entity_type, mapping.skill_id, mapping.skill_version_i
 FROM application_versions AS source
 JOIN application_versions AS target ON target.application_id = source.application_id
 JOIN entity_skill_mapping AS mapping ON mapping.entity_version_id = source.id
-WHERE source.id = $1::integer
-  AND target.id = $2::text::integer
+WHERE source.id = $1
+  AND target.id = $2
   AND source.id <> target.id
 ORDER BY mapping.id
 `
 
 type CopyApplicationVersionSkillsParams struct {
-	SourceVersionID int32  `db:"source_version_id" json:"source_version_id"`
-	TargetVersionID string `db:"target_version_id" json:"target_version_id"`
+	SourceVersionID objectids.ApplicationVersionID `db:"source_version_id" json:"source_version_id"`
+	TargetVersionID objectids.ApplicationVersionID `db:"target_version_id" json:"target_version_id"`
 }
 
 // The tenant executor installs a transaction-local search_path. These queries
@@ -40,9 +42,9 @@ func (q *Queries) CopyApplicationVersionSkills(ctx context.Context, arg CopyAppl
 const deleteApplicationVersionWithSkills = `-- name: DeleteApplicationVersionWithSkills :one
 WITH deleted AS (
     DELETE FROM application_versions
-    WHERE application_id = $1::text::integer
-      AND id = $2::text::integer
-    RETURNING id, application_id
+    WHERE application_versions.application_id = $1
+      AND application_versions.id = $2
+    RETURNING application_versions.id, application_versions.application_id
 ), deleted_skills AS (
     DELETE FROM entity_skill_mapping
     WHERE entity_version_id IN (SELECT id FROM deleted)
@@ -54,8 +56,8 @@ SELECT count(*)::bigint FROM deleted
 `
 
 type DeleteApplicationVersionWithSkillsParams struct {
-	ApplicationID string `db:"application_id" json:"application_id"`
-	VersionID     string `db:"version_id" json:"version_id"`
+	ApplicationID objectids.ApplicationID        `db:"application_id" json:"application_id"`
+	VersionID     objectids.ApplicationVersionID `db:"version_id" json:"version_id"`
 }
 
 // entity_skill_mapping is polymorphic and has no version FK. Remove only the

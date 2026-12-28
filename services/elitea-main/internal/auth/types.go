@@ -3,10 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ErrPrincipalInactive means the principal store ANSWERED, and the answer is
@@ -131,6 +131,18 @@ type User struct {
 	// sets them, from the session row; empty for every other credential.
 	// Never serialised.
 	CredentialScopes []string `json:"-"`
+	// AssistantGrantID is the execution grant (ADR-0064 section 4) a run
+	// principal acts under when the admin assistant's executor built it: the
+	// id of the grant row, empty for every other principal. Only that
+	// executor sets it, after it resolved the grant credential; it is never
+	// serialised and never read from a request. With it, a `run` principal
+	// holds its person's LIVE standing set for reads; without it a run token
+	// holds no administration set.
+	AssistantGrantID string `json:"-"`
+	// AssistantTurnID is the turn of that grant (the assistant's conversation
+	// turn), which the audit row of each of its calls names. Empty for every
+	// other principal. Never serialised.
+	AssistantTurnID string `json:"-"`
 	// DefaultProjectID is the project an `mcp` session for the model endpoint
 	// bills when a call names none (ADR-0064 A2.8), read from the session row.
 	// It is a claim made at consent, not an entitlement: the /llm edge checks
@@ -160,20 +172,20 @@ func (u User) BoundProjectRefused() bool {
 // OwningUserID returns the database user that owns the authenticated identity.
 // Token IDs are never accepted as author IDs. A fully validated token
 // principal carries the token row in TokenID and its owner in both UserID and
-// the compatibility ID used by legacy handlers.
-func (u User) OwningUserID() (int64, bool) {
+// the compatibility ID used by legacy handlers. The ids are canonical GUID text
+// (ADR-0068); a number, upper case, the nil GUID and any other text name no user.
+func (u User) OwningUserID() (objectids.UserID, bool) {
 	if u.UserID != "" {
-		return positiveID(u.UserID)
+		return validUserID(u.UserID)
 	}
 	if u.TokenID != "" || strings.EqualFold(u.AuthType, "token") {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	return positiveID(u.ID)
+	return validUserID(u.ID)
 }
 
-func positiveID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0
+func validUserID(value string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](value)
 }
 
 func UserFromContext(ctx context.Context) (User, bool) {

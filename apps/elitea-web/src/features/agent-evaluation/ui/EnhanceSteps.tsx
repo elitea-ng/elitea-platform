@@ -21,6 +21,7 @@ import { t } from '@/shared/i18n';
 import { lineDiff } from '@/shared/lib/lineDiff';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { DiffView } from '@/shared/ui/DiffView';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { VersionBase } from '../api/evaluationInsightsApi';
 import { casesMissing, type RunAnalysis } from '../lib/runAnalysis';
@@ -244,7 +245,7 @@ export function CaseStep({ changes, accepted, onToggle }: CaseStepProps): ReactN
       {changes.map((change) => (
         <Box key={change.case_id} sx={itemSx} data-testid={`enhance-case-${change.case_id}`}>
           <Typography variant="labelMedium">
-            {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: change.case_id })}
+            <ShortIds text={t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: change.case_id })} />
           </Typography>
           <Typography variant="bodySmall" color="role.text">
             {change.input}

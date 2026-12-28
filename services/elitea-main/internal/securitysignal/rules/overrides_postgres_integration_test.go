@@ -19,12 +19,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const ruleAuthor = int64(42)
+var ruleAuthor = objectids.UserIDFromTestNumber(42)
 
 // rulesFixture is one replica whose evaluator reads the override cache, the
 // manager that saves through it, and the audit observer that raises
@@ -158,7 +159,7 @@ func TestTheMigrationCreatesTheRulesTableAndAnOverrideTunesTheEvaluator(t *testi
 	if _, err := f.manager.Update(context.Background(), "derived.not_registered", rules.OverrideInput{Enabled: true}, ruleAuthor); !errors.Is(err, rules.ErrUnknownRule) {
 		t.Fatalf("unknown rule: %v", err)
 	}
-	if _, err := f.manager.Update(context.Background(), fixtureRunBurst, rules.OverrideInput{Enabled: true, NotifyRouteID: ptrTo(int64(987654))}, ruleAuthor); !errors.Is(err, rules.ErrNotifyRoute) {
+	if _, err := f.manager.Update(context.Background(), fixtureRunBurst, rules.OverrideInput{Enabled: true, NotifyRouteID: ptrTo(objectids.V4FromTestNumber[objectids.ObjectID](987654))}, ruleAuthor); !errors.Is(err, rules.ErrNotifyRoute) {
 		t.Fatalf("a route that does not exist: %v", err)
 	}
 	if n := configChangedEvents(t, f.pool, rules.ActionRuleUpdated); n != 1 {

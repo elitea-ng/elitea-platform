@@ -44,10 +44,10 @@ import * as zod from "zod";
 
 export const DbActionRule = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     revision: zod.int(),
     name: zod.string(),
-    configuration_id: zod.int(),
+    configuration_id: zod.uuid(),
     dialect: zod.enum(["postgres", "mysql"]),
     database_name: zod.string(),
     mode: zod.enum(["read", "write"]),

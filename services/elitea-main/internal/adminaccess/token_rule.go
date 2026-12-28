@@ -47,15 +47,23 @@ const (
 	TokenAccessScoped = "scoped"
 )
 
-// TokenCaller is what the rule needs to know of a personal access token.
+// TokenCaller is what the rule needs to know of a personal access token, or of
+// an admin MCP session whose step calls the console's route in this process.
 type TokenCaller struct {
 	// Access is the token row's admin_access.
 	Access string
+	// MCP: the caller is an admin MCP session, and MCPRefusal is its rule.
+	// ApprovalConsumed is that rule's one exception: the apply consumed an
+	// approval for this very route.
+	MCP, ApprovalConsumed bool
 }
 
 // TokenRefusal answers the refusal of caller on entry, nil when the token may
 // call it.
 func TokenRefusal(entry Action, caller TokenCaller) *Refusal {
+	if caller.MCP {
+		return MCPRefusal(entry, caller.ApprovalConsumed)
+	}
 	if caller.Access != TokenAccessScoped {
 		// none, or any value that is not scoped (a row an older release
 		// wrote, or no row): the token holds no administration permission and
@@ -95,7 +103,7 @@ type TokenVerdict struct {
 }
 
 // TokenGate applies the rule to the entries a request may be, for one
-// personal access token caller: the answer all of them give; when they
+// caller: the answer all of them give; when they
 // disagree, the handler's, where the classifier says so; and otherwise a
 // refusal, the closed failure. It is the one statement of the middleware's
 // decision, which Admit calls too.
@@ -127,7 +135,10 @@ func TokenGate(entries []Action, caller TokenCaller) TokenVerdict {
 // An `mcp` session is refused on every critical entry whatever the entry's
 // token value. It is refused on an entry that says `token: never` too. The one way in to a critical entry is
 // applying a plan with a valid approval: approvalConsumed is the single
-// exception point, and nothing sets it yet (M3.3 adds the approval path).
+// exception point. The step runner sets it from the approval that the apply
+// consumed (Admit), and the route's own gate sets it from the in-process value
+// of that same approval, for the method and pattern of the step only. It never
+// opens an entry marked console only.
 func MCPRefusal(entry Action, approvalConsumed bool) *Refusal {
 	if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
 		return refusal
@@ -168,11 +179,53 @@ func MCPGate(entries []Action, approvalConsumed bool) *Refusal {
 	return nil
 }
 
+// AssistantGate is the gate of the admin assistant's turn (a `run` principal
+// that names its execution grant, ADR-0064 section 4): it reads and it prepares
+// plans. A plan step changes nothing (it only records what a person may apply
+// later), so it is judged as a client's plan step is (MCPPlanGate: an entry
+// marked console only may not be planned), and only for an entry a declared
+// plan tool may plan (Plannable). Every other entry that changes
+// something is refused whatever the person holds, and so is every entry marked
+// console only. The person applies a plan in the console.
+func AssistantGate(entries []Action, plan bool) *Refusal {
+	if plan {
+		// A plan step that would change something is admitted only for an entry
+		// a declared plan tool may plan: the gate steps of the verbs on plans
+		// (apply, confirm, discard, approve) name none, and are refused here.
+		for _, entry := range entries {
+			if mutating(entry.Method) && !Plannable(entry) {
+				return &Refusal{
+					Code:    CodeTokenCriticalAction,
+					Message: "the console assistant prepares a plan; the person applies it",
+				}
+			}
+		}
+		return MCPPlanGate(entries)
+	}
+	for _, entry := range entries {
+		if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
+			return refusal
+		}
+		if mutating(entry.Method) {
+			return &Refusal{
+				Code:    CodeTokenCriticalAction,
+				Message: "the console assistant prepares a plan; the person applies it",
+			}
+		}
+	}
+	return nil
+}
+
 // MCPPlanGate is the gate of a step that is only being planned: a critical
-// entry may be planned (its apply needs the console approval), but an entry
-// marked console only may not.
+// entry may be planned (its apply needs the console approval), and so may an
+// entry of the identity setup that is marked console only (ConsoleOnlyPlannable:
+// the plan carries the mark, and no client applies it). Any other entry marked
+// console only may not be planned.
 func MCPPlanGate(entries []Action) *Refusal {
 	for _, entry := range entries {
+		if ConsoleOnlyPlannable(entry) {
+			continue
+		}
 		if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
 			return refusal
 		}
@@ -209,7 +262,9 @@ func ContextWithTokenCaller(ctx context.Context, caller TokenCaller) context.Con
 
 // CheckTokenRule is the handler half of the rule: the refusal of the token
 // caller the middleware recorded on ctx, on the entry the handler classified.
-// nil when the request is not a token's, or the token may call the entry.
+// nil when the request is not a token's, or the token may call the entry. An admin
+// MCP session's step is asked here too: which entry its request is, the handler
+// knows only now.
 func CheckTokenRule(ctx context.Context, method, pattern, action string) *Refusal {
 	caller, ok := ctx.Value(tokenCallerKey{}).(TokenCaller)
 	if !ok {

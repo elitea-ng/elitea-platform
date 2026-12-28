@@ -60,7 +60,7 @@ export const PipelineSchedule = zod
       .optional()
       .describe("The text a scheduled run puts in front of the pipeline."),
     author_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "Who a scheduled run executes as. Re-validated at FIRE time, not at save time. Saving the schedule sets it to the caller, so a person cannot retarget somebody else's identity onto a new time.\n",

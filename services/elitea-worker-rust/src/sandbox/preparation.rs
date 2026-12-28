@@ -28,6 +28,23 @@ pub fn is_native_python_preparation_policy(policy_revision: &str) -> bool {
     policy_revision == PYTHON_NATIVE_PREPARATION_POLICY_REVISION
 }
 
+/// Execution policy revision that selects opt-in native Node.js 26.
+pub const NODE_NATIVE_POLICY_REVISION: &str = "node-native-v1";
+/// Preparation policy revision that selects `prepare_node_job.mjs` (rev 2).
+pub const NODE_NATIVE_PREPARATION_POLICY_REVISION: &str = "node-preparation-v1";
+
+/// Whether an execution policy revision selects native Node.js 26 instead of Deno.
+#[must_use]
+pub fn is_native_node_policy(policy_revision: &str) -> bool {
+    policy_revision == NODE_NATIVE_POLICY_REVISION
+}
+
+/// Whether a preparation policy revision selects native Node.js 26 preparation.
+#[must_use]
+pub fn is_native_node_preparation_policy(policy_revision: &str) -> bool {
+    policy_revision == NODE_NATIVE_PREPARATION_POLICY_REVISION
+}
+
 /// Wave 7C-ready canonical dependency specification input (strictly excludes
 /// script `source` body and `timeout_seconds` from the cache key).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -344,6 +361,16 @@ impl PreparationJob {
         } else if self.revision == 2 {
             let network = self.javascript_network();
             let argv = match self.language {
+                Language::JavaScript | Language::TypeScript
+                    if is_native_node_preparation_policy(&self.policy_revision) =>
+                {
+                    vec![
+                        "/usr/local/bin/node",
+                        "--no-addons",
+                        "--disable-proto=throw",
+                        "/opt/elitea-code/prepare_node_job.mjs",
+                    ]
+                }
                 Language::JavaScript | Language::TypeScript => vec![
                     "/usr/local/bin/deno",
                     "run",
@@ -584,6 +611,16 @@ impl PreparationJob {
         {
             return Err(InvalidRequest);
         }
+        if is_native_node_preparation_policy(&policy_revision) {
+            if !matches!(language, Language::JavaScript | Language::TypeScript)
+                || execution_policy_revision != NODE_NATIVE_POLICY_REVISION
+            {
+                return Err(InvalidRequest);
+            }
+            super::request::validate_node_dependencies_manifest(&source)?;
+        } else if is_native_node_policy(&execution_policy_revision) {
+            return Err(InvalidRequest);
+        }
         platform.validate().map_err(|_| InvalidRequest)?;
         PreparedJob::new(
             language,
@@ -631,14 +668,26 @@ impl PreparationJob {
             }
             (Some(_), None) if self.revision == 3 => bundle.is_skill_wheels(),
             (Some(p), Some(b)) => {
+                let kind_ok = if is_native_node_preparation_policy(&self.policy_revision) {
+                    b.record.kind == super::native_bundle::NativeKind::Node
+                        && b.record.payload["profile"]["preparation_image"].as_str()
+                            == Some(self.preparer_image_digest.as_str())
+                        && b.record.payload["profile"]["node_revision"]
+                            .as_str()
+                            .is_some_and(super::node_dependency_bundle::is_node_26_revision)
+                } else if matches!(self.language, Language::JavaScript | Language::TypeScript) {
+                    b.record.kind == super::native_bundle::NativeKind::Deno
+                } else {
+                    b.record.kind == super::native_bundle::NativeKind::Cargo
+                        && b.record.payload["profile"]["preparation_image"].as_str()
+                            == Some(self.preparer_image_digest.as_str())
+                        && b.record.payload["profile"]["rust_revision"]
+                            .as_str()
+                            .is_some_and(super::cargo_dependency_bundle::current_rust_revision)
+                };
                 *p == b.record.platform
                     && self.language == b.record.language
-                    && (self.language != Language::Rust
-                        || b.record.payload["profile"]["preparation_image"].as_str()
-                            == Some(self.preparer_image_digest.as_str())
-                            && b.record.payload["profile"]["rust_revision"]
-                                .as_str()
-                                .is_some_and(super::cargo_dependency_bundle::current_rust_revision))
+                    && kind_ok
                     && self
                         .fingerprint()
                         .is_ok_and(|v| hex(&v) == b.record.preparation_sha256)
@@ -2209,5 +2258,221 @@ pub(crate) mod frozen_lookup_tests {
                 PreparationJob::from_transport(&serde_json::to_vec(&changed).unwrap()).unwrap();
             assert!(!changed.matches_bundle(&bundle), "{field}");
         }
+    }
+}
+
+#[cfg(test)]
+mod node_native_tests {
+    use super::*;
+
+    fn node_job(language: Language, manifest: &str) -> PreparationJob {
+        PreparationJob::new_native(
+            language,
+            manifest.into(),
+            format!("sha256:{}", "a".repeat(64)),
+            NODE_NATIVE_PREPARATION_POLICY_REVISION.into(),
+            60,
+            NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            format!("sha256:{}", "b".repeat(64)),
+            NODE_NATIVE_POLICY_REVISION.into(),
+        )
+        .unwrap()
+    }
+
+    fn node_bundle(
+        request: &PreparationJob,
+        node_revision: &str,
+        mutate: impl FnOnce(&mut serde_json::Value),
+    ) -> DependencyBundle {
+        let prep_sha = hex(&request.fingerprint().unwrap());
+        let decl_sha = hex(digest::digest(&digest::SHA256, request.source.as_bytes()).as_ref());
+        let rec_sha = "e".repeat(64);
+        let arc_sha = "f".repeat(64);
+        let mut value = serde_json::json!({
+            "revision": 2,
+            "kind": "node",
+            "language": request.language,
+            "platform": request.platform,
+            "preparation_sha256": prep_sha,
+            "source_sha256": decl_sha,
+            "execution_image_digest": request.execution_image_digest,
+            "execution_policy_revision": request.execution_policy_revision,
+            "payload": {
+                "revision": 1,
+                "preparation_sha256": prep_sha,
+                "declaration_sha256": decl_sha,
+                "profile": {
+                    "preparation_image": request.preparer_image_digest,
+                    "execution_image": request.execution_image_digest,
+                    "node_revision": node_revision,
+                    "os": "linux",
+                    "arch": "amd64",
+                    "policy_revision": request.execution_policy_revision,
+                },
+                "objects": [
+                    {"role": "record", "name": format!("{rec_sha}.blob"), "bytes": 128, "sha256": rec_sha},
+                    {"role": "archive", "name": format!("{arc_sha}.blob"), "bytes": 256, "sha256": arc_sha},
+                ],
+            },
+        });
+        mutate(&mut value);
+        let content = super::super::native_bundle::canonical(&value).unwrap();
+        let root = hex(digest::digest(&digest::SHA256, &content).as_ref());
+        value["digest"] = root.clone().into();
+        let bytes = super::super::native_bundle::canonical(&value).unwrap();
+        DependencyBundle::parse(&bytes, &root).unwrap()
+    }
+
+    #[test]
+    fn node_preparation_enforces_manifest_policy_and_round_trips() {
+        let job = node_job(Language::TypeScript, r#"["npm:lodash@4.17.21"]"#);
+        let decoded = PreparationJob::from_transport(&job.to_transport().unwrap()).unwrap();
+        assert_eq!(decoded.fingerprint().unwrap(), job.fingerprint().unwrap());
+
+        // Rejects invalid manifest, wrong language, and mismatched execution policy.
+        for (lang, source, prep, exec) in [
+            (
+                Language::JavaScript,
+                "export default 1;",
+                NODE_NATIVE_PREPARATION_POLICY_REVISION,
+                NODE_NATIVE_POLICY_REVISION,
+            ),
+            (
+                Language::JavaScript,
+                r#"["npm:b","npm:a"]"#,
+                NODE_NATIVE_PREPARATION_POLICY_REVISION,
+                NODE_NATIVE_POLICY_REVISION,
+            ),
+            (
+                Language::Rust,
+                "[]",
+                NODE_NATIVE_PREPARATION_POLICY_REVISION,
+                NODE_NATIVE_POLICY_REVISION,
+            ),
+            (
+                Language::JavaScript,
+                "[]",
+                NODE_NATIVE_PREPARATION_POLICY_REVISION,
+                "deno-native-v2",
+            ),
+            (
+                Language::JavaScript,
+                "export default 1;",
+                "javascript-preparation-v1",
+                NODE_NATIVE_POLICY_REVISION,
+            ),
+        ] {
+            assert!(
+                PreparationJob::new_native(
+                    lang,
+                    source.into(),
+                    format!("sha256:{}", "a".repeat(64)),
+                    prep.into(),
+                    60,
+                    NativePlatform {
+                        os: "linux".into(),
+                        arch: "amd64".into(),
+                        abi: "gnu".into(),
+                    },
+                    format!("sha256:{}", "b".repeat(64)),
+                    exec.into(),
+                )
+                .is_err(),
+                "{lang:?} {source} {prep} {exec}"
+            );
+        }
+        // Rejects tampered transport with invalid manifest.
+        let mut wire: serde_json::Value =
+            serde_json::from_slice(&job.to_transport().unwrap()).unwrap();
+        wire["source"] = serde_json::json!(r#"["npm:../escape"]"#);
+        assert!(PreparationJob::from_transport(&serde_json::to_vec(&wire).unwrap()).is_err());
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[test]
+    fn node_manifest_uses_hardened_node_preparer_argv() {
+        use adk_sandbox::workspace::ManifestEntry;
+        let job = node_job(Language::JavaScript, r#"["npm:lodash@4.17.21"]"#);
+        let manifest = job.manifest().unwrap();
+        let runner = manifest
+            .entries
+            .iter()
+            .find_map(|entry| match entry {
+                ManifestEntry::File { path, content } if path == ".elitea-job.json" => {
+                    Some(serde_json::from_slice::<serde_json::Value>(content).unwrap())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let argv: Vec<&str> = runner["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            argv,
+            vec![
+                "/usr/local/bin/node",
+                "--no-addons",
+                "--disable-proto=throw",
+                "/opt/elitea-code/prepare_node_job.mjs",
+            ]
+        );
+    }
+
+    #[test]
+    fn node_matches_bundle_rejects_cross_kind_and_wrong_preparation_image() {
+        // Golden output from node_bundle.mjs::createNodeEnvelope + preparationFingerprint.
+        let golden_job_json = br#"{"revision":2,"language":"typescript","source":"[\"jsr:@std/path@1.0.0\",\"npm:@scope/pkg@>=1.0.0 <2.0.0\"]","preparer_image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","policy_revision":"node-preparation-v1","timeout_seconds":60,"platform":{"os":"linux","arch":"arm64","abi":"gnu"},"execution_image_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","execution_policy_revision":"node-native-v1"}"#;
+        let golden_env_json = br#"{"digest":"4512496d0e009486968e516c5cc303482737a88d053f14a74077a26d0823fdda","execution_image_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","execution_policy_revision":"node-native-v1","kind":"node","language":"typescript","payload":{"declaration_sha256":"5aed8274190202b67f6439862786af49dd3fbd0f5797e96869b028c72ef171f5","objects":[{"bytes":14,"name":"d8560b7658c792bdded69837b055e2ed54708be6123b7bb4cc9fadf261ea091f.blob","role":"record","sha256":"d8560b7658c792bdded69837b055e2ed54708be6123b7bb4cc9fadf261ea091f"},{"bytes":13,"name":"0c982986710a026635603031674053ca851fc0e3ea760094a34f59b84f7f6da6.blob","role":"archive","sha256":"0c982986710a026635603031674053ca851fc0e3ea760094a34f59b84f7f6da6"}],"preparation_sha256":"649c74973a9d45c02d2868616a4a58a183fd3b3fb3007c7632efc4eeb0d9315f","profile":{"arch":"arm64","execution_image":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","node_revision":"26.15.1","os":"linux","policy_revision":"node-native-v1","preparation_image":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"revision":1},"platform":{"abi":"gnu","arch":"arm64","os":"linux"},"preparation_sha256":"649c74973a9d45c02d2868616a4a58a183fd3b3fb3007c7632efc4eeb0d9315f","revision":2,"source_sha256":"5aed8274190202b67f6439862786af49dd3fbd0f5797e96869b028c72ef171f5"}"#;
+        let golden_job = PreparationJob::from_transport(golden_job_json).unwrap();
+        assert_eq!(golden_job.to_transport().unwrap(), golden_job_json);
+        assert_eq!(
+            hex(&golden_job.fingerprint().unwrap()),
+            "649c74973a9d45c02d2868616a4a58a183fd3b3fb3007c7632efc4eeb0d9315f"
+        );
+        let golden_bundle = DependencyBundle::parse(
+            golden_env_json,
+            "4512496d0e009486968e516c5cc303482737a88d053f14a74077a26d0823fdda",
+        )
+        .unwrap();
+        assert_eq!(golden_bundle.record_json(), golden_env_json);
+        assert!(golden_job.matches_bundle(&golden_bundle));
+
+        let request = node_job(Language::JavaScript, r#"["npm:lodash@4.17.21"]"#);
+        let valid = node_bundle(&request, "26.15.1", |_| {});
+        assert!(request.matches_bundle(&valid));
+
+        let wrong_prep = node_bundle(&request, "26.15.1", |v| {
+            v["payload"]["profile"]["preparation_image"] =
+                serde_json::json!(format!("sha256:{}", "c".repeat(64)));
+        });
+        assert!(!request.matches_bundle(&wrong_prep));
+
+        // Cross-kind: Deno preparation job refuses Node bundle; Node refuses Deno bundle.
+        let deno_job = PreparationJob::new_native(
+            Language::JavaScript,
+            r#"["npm:lodash@4.17.21"]"#.into(),
+            format!("sha256:{}", "a".repeat(64)),
+            "javascript-preparation-v1".into(),
+            60,
+            NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            format!("sha256:{}", "b".repeat(64)),
+            "deno-native-v2".into(),
+        )
+        .unwrap();
+        assert!(!deno_job.matches_bundle(&valid));
+        let deno_bundle =
+            DependencyBundle::parse_record(include_bytes!("native-deno-v2.json")).unwrap();
+        assert!(!request.matches_bundle(&deno_bundle));
     }
 }

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ type config struct {
 	// PATKey is the deployment's PAT signing key (raw bytes).
 	PATKey string
 	// Project is the governed fixture project (seed-governed).
-	Project int64
+	Project string
 	// Model is the chat model seed-llm wrote (the offline mock).
 	Model string
 	// Evidence is where canaries.json and state.json go, and where the
@@ -64,6 +65,8 @@ type config struct {
 	// and neither id is ever sent in a body.
 	User, Admin, Approver, Member string
 }
+
+var guidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func env(name, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
@@ -81,9 +84,11 @@ var (
 func loadConfig(t *testing.T, phase string) config {
 	t.Helper()
 	loadOnce.Do(func() {
-		project, err := strconv.ParseInt(env("ELITEA_GOVERNED_PROJECT_ID", "90700"), 10, 64)
-		if err != nil {
-			loadErr = fmt.Errorf("ELITEA_GOVERNED_PROJECT_ID: %w", err)
+		// A project is a GUID (ADR-0068); the default is the test GUID of
+		// 90700 the seed gives the governed fixture project.
+		project := strings.ToLower(env("ELITEA_GOVERNED_PROJECT_ID", "00000000-0000-4000-8000-000000090700"))
+		if !guidPattern.MatchString(project) {
+			loadErr = fmt.Errorf("ELITEA_GOVERNED_PROJECT_ID=%q is not a project GUID", project)
 			return
 		}
 		loaded = config{
@@ -215,7 +220,7 @@ func (cfg config) mainCLI(ctx context.Context, args ...string) (string, string, 
 
 type persona struct {
 	Email  string
-	UserID int64
+	UserID string // GUID
 	token  string
 	origin string
 	http   *http.Client
@@ -224,39 +229,35 @@ type persona struct {
 func (cfg config) persona(ctx context.Context, t *testing.T, email string) *persona {
 	t.Helper()
 	row := cfg.psqlOne(ctx, t, `
-SELECT u.id || ' ' || t.uuid || ' ' || t.id
+SELECT u.id || ' ' || t.uuid || ' ' || t.lookup_no
   FROM public.auth_core__user u
   JOIN public.auth_core__token t ON t.user_id = u.id AND t.uuid IS NOT NULL
    AND t.secret_hash IS NOT NULL
    AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
  WHERE u.email = :'email'
- ORDER BY t.id
+ ORDER BY t.lookup_no
  LIMIT 1;`, map[string]string{"email": email})
 	fields := strings.Fields(row)
 	if len(fields) != 3 {
 		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
 	}
-	idText, uuid, tokenID := fields[0], fields[1], fields[2]
-	id, err := strconv.ParseInt(idText, 10, 64)
-	if err != nil || uuid == "" {
-		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
-	}
+	id, uuid, lookupNo := fields[0], fields[1], fields[2]
 	key, err := os.ReadFile(cfg.PATKey)
 	if err != nil {
 		t.Fatalf("read the PAT signing key: %v", err)
 	}
-	return &persona{Email: email, UserID: id, token: mintPAT(key, tokenID, uuid), origin: cfg.Origin,
+	return &persona{Email: email, UserID: id, token: mintPAT(key, lookupNo, uuid), origin: cfg.Origin,
 		http: &http.Client{Timeout: 60 * time.Second}}
 }
 
-// mintPAT rebuilds the v2 bearer (`elitea_pat_<id>_<secret>`) of a seeded token
+// mintPAT rebuilds the v2 bearer (`elitea_pat_<lookup_no>_<secret>`) of a seeded token
 // row. The stack's seed derives the secret from the deployment's PAT signing
 // key and the row's uuid (deploy/scripts/lib/seed-pat.sh), so no secret is
 // kept anywhere besides the key.
-func mintPAT(key []byte, tokenID, uuid string) string {
+func mintPAT(key []byte, lookupNo, uuid string) string {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte("elitea/seed-pat/v1:" + uuid))
-	return "elitea_pat_" + tokenID + "_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return "elitea_pat_" + lookupNo + "_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // response is one API answer.
@@ -451,13 +452,12 @@ type state struct {
 
 // turnFixture is an agent a later phase can chat with.
 type turnFixture struct {
-	ApplicationID    int64  `json:"application_id"`
-	VersionID        int64  `json:"version_id"`
-	ToolkitID        int64  `json:"toolkit_id"`
+	ApplicationID    string `json:"application_id"`
+	VersionID        string `json:"version_id"`
+	ToolkitID        string `json:"toolkit_id"`
 	CredentialSHA256 string `json:"credential_sha256"`
 	ConversationID   string `json:"conversation_id"`
-	ConversationUUID string `json:"conversation_uuid"`
-	ParticipantID    int64  `json:"participant_id"`
+	ParticipantID    string `json:"participant_id"`
 }
 
 type pausedRun struct {

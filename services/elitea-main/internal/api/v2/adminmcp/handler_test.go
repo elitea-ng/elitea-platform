@@ -39,7 +39,7 @@ func (r *recorder) AccessRefused(refusal accesssignal.Refusal) {
 }
 
 func person(scopes ...string) auth.User {
-	return auth.User{ID: "7", UserID: "7", Email: "a@autotest.local", AuthType: "token", TokenID: "9",
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "a@autotest.local", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000009",
 		NativeClientID: "test.agent", CredentialKind: auth.CredentialKindMCP, CredentialScopes: scopes}
 }
 

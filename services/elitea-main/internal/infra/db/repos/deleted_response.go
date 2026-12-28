@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -46,12 +45,12 @@ var (
 // changes no existing job there, but its replay event and wake rows reference
 // one, which takes a KEY SHARE lock on the job. So a delete locks the job FOR
 // NO KEY UPDATE, which KEY SHARE does not conflict with.
-func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
+func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
 	if err := cancelRunsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids); err != nil {
 		return err
 	}
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY id DESC FOR UPDATE`,
+		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY seq DESC FOR UPDATE`,
 		schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids); err != nil {
 		return fmt.Errorf("conversations: lock the deleted answers: %w", err)
 	}
@@ -69,9 +68,9 @@ func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, group
 // sweep leaves a parked answer alone. The closer of record is the answer's
 // last claim, as in that sweep. No live signal is sent: the delete itself
 // tells the readers.
-func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil // not a tenant id: no ledger row can name it
 	}
 	// Fixtures build tenant tables without the shared schema.
@@ -84,21 +83,21 @@ func closeWaitsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectI
 		return nil
 	}
 	rows, err := transaction.Query(ctx, fmt.Sprintf(`
-SELECT answer.uuid::text, COALESCE((
+SELECT answer.id::text, COALESCE((
          SELECT claim.claim_id
          FROM elitea_runtime.agent_execution_jobs AS binding
          JOIN elitea_runtime.execution_claims AS claim
            ON claim.execution_id = binding.execution_id AND claim.generation = binding.generation
-         WHERE binding.client_message_id = answer.uuid::text
+         WHERE binding.client_message_id = answer.id::text
          ORDER BY claim.claimed_at DESC, claim.claim_id DESC
          LIMIT 1), '')
 FROM %s.chat_message_group AS answer
 WHERE answer.%s = ANY($1)
   AND (EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_responses AS ledger
-               WHERE ledger.root_response_id = answer.uuid AND ledger.project_id = $2)
+               WHERE ledger.root_response_id = answer.id AND ledger.project_id = $2)
     OR EXISTS (SELECT 1 FROM elitea_runtime.approval_ledger AS pause
-               WHERE pause.response_message_id = answer.uuid::text AND pause.project_id = $2))
-ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids, project)
+               WHERE pause.response_message_id = answer.id::text AND pause.project_id = $2))
+ORDER BY answer.seq DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids, project)
 	if err != nil {
 		return fmt.Errorf("conversations: open waits of deleted answers: %w", err)
 	}
@@ -123,7 +122,7 @@ ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitiz
 				return fmt.Errorf("conversations: close the cards of a deleted answer: %w", err)
 			}
 		}
-		if err := closeApprovalPauses(ctx, tx, answer.ResponseID, ApprovalOutcomeCancelled, 0, approvalRunEndedReason); err != nil {
+		if err := closeApprovalPauses(ctx, tx, answer.ResponseID, ApprovalOutcomeCancelled, objectids.UserID{}, approvalRunEndedReason); err != nil {
 			return fmt.Errorf("conversations: close the approvals of a deleted answer: %w", err)
 		}
 	}
@@ -133,9 +132,9 @@ ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitiz
 // cancelRunsOfDeletedGroups asks every live run that writes one of the
 // message groups to stop. The join on the group's task_id leaves an idle
 // compaction out; it writes no message.
-func cancelRunsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids []int64) error {
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+func cancelRunsOfDeletedGroups(ctx context.Context, transaction pgx.Tx, projectID, groupColumn string, ids any) error {
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return nil // not a tenant id: no run can name it
 	}
 	// Fixtures build tenant tables without the shared schema.
@@ -153,7 +152,7 @@ WITH live AS MATERIALIZED (
   FROM %s.chat_message_group AS message_group
   JOIN elitea_runtime.agent_execution_jobs AS agent
     ON agent.execution_id = message_group.task_id
-   AND agent.client_message_id = message_group.uuid::text
+   AND agent.client_message_id = message_group.id::text
    AND agent.client_execution_generation = message_group.meta ->> 'execution_generation'
   JOIN elitea_runtime.execution_jobs AS job
     ON job.execution_id = agent.execution_id AND job.generation = agent.generation
@@ -212,12 +211,12 @@ func responseGone(ctx context.Context, tx sqlExecutor, projectID objectids.Proje
 SELECT CASE
   WHEN NOT EXISTS (
     SELECT 1 FROM %[1]s.chat_message_group AS message_group
-    WHERE message_group.uuid::text = agent.client_message_id) THEN 'deleted'
+    WHERE message_group.id::text = agent.client_message_id) THEN 'deleted'
   WHEN EXISTS (
     SELECT 1 FROM %[1]s.chat_message_group AS message_group
     JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message_group.conversation_id
-    WHERE message_group.uuid::text = agent.client_message_id
-      AND conversation.uuid::text = agent.client_stream_id
+    WHERE message_group.id::text = agent.client_message_id
+      AND conversation.id::text = agent.client_stream_id
       AND (message_group.task_id IS DISTINCT FROM agent.execution_id
         OR message_group.meta->>'execution_generation' IS DISTINCT FROM agent.client_execution_generation)
   ) THEN 'superseded'

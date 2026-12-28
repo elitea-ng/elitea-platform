@@ -105,11 +105,11 @@ describe('resolveFontUrl', () => {
   });
 
   it('anchors ./ paths to an absolute base, so nested admin routes still find the face', () => {
-    expect(resolveFontUrl('./brand/fonts/sora.woff2', '/admin/app/')).toBe('/admin/app/brand/fonts/sora.woff2');
-    expect(fontFaceRule({ family: 'Sora', url: './brand/fonts/sora.woff2' }, '/admin/app/')).toContain('url("/admin/app/brand/fonts/sora.woff2")');
+    expect(resolveFontUrl('./brand/fonts/sora.woff2', '/console/')).toBe('/console/brand/fonts/sora.woff2');
+    expect(fontFaceRule({ family: 'Sora', url: './brand/fonts/sora.woff2' }, '/console/')).toContain('url("/console/brand/fonts/sora.woff2")');
   });
 
   it('leaves root-relative and served asset paths alone', () => {
-    expect(resolveFontUrl('/api/v2/branding/assets/font/abc.woff2', '/admin/app/')).toBe('/api/v2/branding/assets/font/abc.woff2');
+    expect(resolveFontUrl('/api/v2/branding/assets/font/abc.woff2', '/console/')).toBe('/api/v2/branding/assets/font/abc.woff2');
   });
 });

@@ -351,7 +351,7 @@ fn rail_transport(state: Arc<Mutex<Rail>>) -> Arc<Recorded> {
             let attachments = if rail.attachment {
                 vec![
                     json!({"id": 301, "name": "notes.txt", "filename": "notes.txt", "size": 11,
-                            "created_on": 1_700_000_000, "project_id": 5, "case_id": 1}),
+                            "created_on": 1_700_000_000, "project_id": "00000000-0000-0000-0000-000000000005", "case_id": 1}),
                 ]
             } else {
                 Vec::new()

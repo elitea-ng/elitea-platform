@@ -1,0 +1,490 @@
+---
+title: "Security signals"
+description: "How to read the security signal ledger through the API, who may read which signals, and the default notification route that tells the security team about the signals that matter."
+---
+
+Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the console's **Security signals** pages, the [project security view](#the-project-security-view), how to read the ledger through the API, and who gets notified about it.
+
+## In the console
+
+In the console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/console/security/signals`.
+
+### Overview
+
+The Overview covers the 24 hours before you opened it, in one-hour buckets (the defaults of [Counts over time](#counts-over-time)):
+
+- **Last 24 hours**: the open `high` and `critical` signals (not yet reviewed), every signal of the range, and the count of each severity.
+- **Signals over time by category**: one stacked bar per hour, with a segment per category. Each category always has the same colour: `access`, `content`, `platform`, `egress`, `tool`, `device` and `prompt`. Any other category is counted under **Other**, and the line under the chart names those categories. The legend shows each category's count, so the chart does not rely on colour alone.
+- **Top projects**, **Top agents** and **Top sources**: the ten of each with the most signals. A project with no id is shown as **Platform**. The lists show ids and counts only.
+
+A signal marked `false_positive` is not counted (see [Triage](#triage)). If the counts cannot be read, the page says so and offers **Retry**; it never shows an empty chart as if nothing happened.
+
+While the signal store is off (`main.securitySignals.enabled: false`), a banner at the top says that only floor-type signals are recorded, so the counts, rules and notifications of every other signal type are empty. Turn the store on to remove it.
+
+### The posture card
+
+The **Posture** card lists what is wrong with the setup itself: each entry of [the security posture](#the-security-posture), with failures first, then warnings, then what is worth knowing. Each entry shows its severity as an icon and a word, a title, the platform's sentence and its labels (for example `sink:corp_siem · reason:credential_refused`). The table in [The security posture](#the-security-posture) says when each entry appears and what to do about it:
+
+| Card title | `reason` |
+| --- | --- |
+| The signal store is off | `store_disabled` |
+| Content inspection is off | `inspection_disabled` |
+| No prompt-attack detector of medium confidence or above | `no_prompt_attack_detector_medium` |
+| Modalities that are not inspected | `uninspected_modalities` |
+| Trusted proxy CIDRs are missing | `client_keyed_rules_off` |
+| A signal key is missing / is not valid | `key_missing`, `key_invalid` |
+| The reconcile window is clamped / is longer than the request log retention | `reconcile_window_shortened`, `reconcile_window_exceeds_retention` |
+| An export sink receives no signals | `sink_signals_off` |
+| An export sink is paused | `sink_paused` |
+| An export sink is failing | `sink_failing` |
+| No external checkpoint receiver | `no_checkpoint_receiver` |
+| No dedicated security recipient | `no_dedicated_security_recipient` |
+
+An entry this release does not know yet is shown by its `reason`, as worth knowing. A card with no failure and no warning means that no source reports a weakness; **Modalities that are not inspected** is always there, because it is a stated limit. If the posture cannot be read, the card says so and offers **Retry**; it never shows an empty card.
+
+**Access entries.** For someone who also holds `access.roles.view` (or `admin.auth.users` or `modes.users`), the card adds an **Access** section: the checks of the [access posture](/console/users-and-roles#access-posture) that need attention, with their facts and what to do. Someone without that permission, such as a custom role with only `security.signals.view`, sees the card without the Access section. The console does not ask for it at all, so viewing the card never causes a refused request (which would itself be an `access.authz_denied` signal about the viewer). A server that has no access posture route shows the card without the section and no error.
+
+### Client health
+
+The **Client health** card shows the error reports of the web, desktop and mobile apps over the recent window: the reports of each kind with its policy, the last 24 hours as a sparkline, the top errors and the versions. A kind with no report says whether reporting is forbidden, off by default or simply quiet. It shows counts only, never a person or a message. See [The Client health card](/console/enterprise-controls/client-telemetry#the-client-health-card).
+
+### Signals
+
+The **Signals** tab (`/console/security/signals/list`) lists the signals of every project and of the platform, newest first, 50 at a time; **Load older signals** reads the next page and keeps the rows already shown. It reads `GET /api/v2/console/security_signals` (see [Reading signals](#reading-signals)).
+
+The filters are the time range (whole days, in your time zone), the category, the type, the severity, the minimum confidence, the project, the platform (**Platform signals**: only the project's, also the platform's, or only the platform's), the agent, the actor role and the triage state (**Open** is `new` or `acknowledged`). Each change reads the list again; **Show all signals** clears them. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list as if nothing happened.
+
+New signals arrive while the tab is open: **New signals: N** appears above the list, and **Show** reads the list again with them at the top. Only signals your filters would list are counted, as far as the feed tells (project, type, severity and the end of the date range), and the count starts again whenever the list is read. The list never moves under you on its own. The tab follows `GET /api/v2/console/security_signals/stream` (Server-Sent Events): after a signal commits, each frame carries only its id, project, type and severity, and you get a frame only for a signal you may read (every one with `security.signals.view`; with `security.signals.project.view`, the signals of the projects where you hold it, checked again every minute). A frame can be missed (no replay), so the tab also reads the list again when the stream reconnects. The stream needs the live-update plane (NATS); without it, or without access to the stream, the tab reads the list again every two minutes instead. The same two-minute read starts when the stream stays open but cannot carry signals: when the replica serving it has failed to publish a frame and has not published one since, or its connection to the live-update server is down, the stream sends a `security_signal.degraded` frame (`{"reason": "publish_failing"}` or `{"reason": "subscription_down"}`) when it opens and on every 30-second heartbeat, and the tab shows "Live updates are paused. This list reads again every two minutes." until frames flow again. A failure is forgotten after five minutes without one. A replica sees only its own publish failures. A project's own **Security** view does not follow the stream: it reads only its project's routes, so new signals show there when the list is read again.
+
+The columns are when, the signal (its type and the labels below), the severity, the confidence (**Not rated** for a signal with no detector), the project, the **Source**, the **Affected** actor and the triage state, as a chip (filled while the signal is `new`).
+
+Select a row to open the signal's **detail drawer**. The drawer is in the page's address (`?signal=<signal id>`), so you can reload or share it, and a security notification's link (`/console/security/signals/<signal id>`) opens it directly. The drawer shows:
+
+- the labels of what the signal is about (below);
+- the **actor**, as the ledger stores it: a pseudonym or a surrogate for a person, an agent id, or a service. The console never resolves a person;
+- the signal: type, category, severity, confidence, what the control did, the occurrences, whether it is a floor type and whether a rule derived it;
+- where and when: the project, when it occurred and was recorded, the target, and the run, conversation and trace ids;
+- the **provenance**: where the content came from (its kind, toolkit, MCP server, document, host, author surrogate, whether it was the actor's own content and whether a client only stated it), or that the signal names no content source;
+- for a derived signal, its **contributing signals**. Select one to open it in the drawer;
+- the envelope as the ledger chained it: taxonomy version, default severity, detector, labels, first and last seen, the route a refused call named, the reporting service and the digests;
+- the **run evidence**: for a signal that points to a step of a run, a link to that step for someone who holds `runs.evidence.read` (see [Reconstruct an agent run](/console/enterprise-controls/reconstruct-a-run#open-the-evidence-from-a-security-signal)); for a signal with no step, why there is none. The drawer never shows the evidence reference itself: it is used only to open the step;
+- the **triage state**, with the triage form and actions (see [Triage in the console](#triage-in-the-console)); the project view shows the state only;
+- a link to the **Audit Trail**: filtered by the signal's trace id when it has one, otherwise by its project and the hour before and after it.
+
+#### Reading what a signal is about
+
+The actor's **role** decides where the actor is shown:
+
+| Role | Label | Shown under |
+| --- | --- | --- |
+| `subject` | Source: the actor did this | **Source** |
+| `affected` | Affected: the actor's run met this; not the source | **Affected**, never **Source** |
+
+An `affected` actor did not cause the finding: for example, a prompt injection arrived in a document their agent read. Treat them as the person it happened to, not the one who did it.
+
+Two more labels say where the finding came from:
+
+| Label | When |
+| --- | --- |
+| In the actor's own content | The provenance says the content was the actor's own (`self_supplied`), or the signal is a server `content.jailbreak` whose actor is the subject: an attempt in the caller's own turn. |
+| Reported by the desktop app | `origin` is `client_attested`: the desktop app reported it from a local turn. |
+| Reported by the browser or a client app | `origin` is `client`: a browser or another client sent it. |
+
+A signal the server recorded itself (`origin: server`) has no origin label.
+
+### Rules
+
+The **Rules** tab (`/console/security/signals/rules`) lists the [detection rules](#detection-rules), read from `GET /api/v2/console/security_signal_rules`. Each row shows the rule's title and id, what it groups its counts by (a person, a content source or digest, a content author, a sign-in account or client, the whole deployment, the actor of a change, a principal, a run, a guardrail detector or an agent), the signal types it counts, the threshold, the window and the minimum confidence in effect, the severity of the derived signal it writes, whether it is on, and when it last fired in the past seven days. For a rule with a baseline, the threshold reads as the multiple of the baseline and the floor. `derived.admin_membership_spread` is listed like every other rule. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list.
+
+Select a row to open the rule's drawer. It shows the rule's defaults beside the values in effect, and says when a rule only notifies and starts no automatic response.
+
+**Changing a rule** needs `security.signals.manage` (`super_admin` and `admin` hold it; the Security auditor does not). The console shows the editor only to a holder (the capability document's `security_signals_manage` action); anyone who holds `security.signals.view` alone sees the same table and drawer read-only. The editor changes:
+
+- whether the rule is on;
+- the threshold, as a whole number within the rule's bounds;
+- the window, in whole minutes within the rule's bounds;
+- the minimum confidence: `low`, `medium` or `high`.
+
+A field left blank keeps the default, which the field names. A value outside the bounds is marked and cannot be saved. **Save** stays off until you change a field, and stores the whole override; the values the tab does not edit (the baseline multiple, the notification route and the bound [responses](#responses)) are kept as stored. **Reset to default** removes the override; it is greyed out for a rule that has none. No rule has a delete control: a rule is part of the platform release.
+
+**A change that weakens detection says so before you save it.** Turning a rule off, a higher threshold or a shorter window, and a higher minimum confidence each raise a `platform.control_disabled` signal when saved; the drawer names each one before you select **Save**. A reset to defaults that are less strict than the override warns the same way. The server judges the change again when it stores it (see [Detection rules](#detection-rules)), and every change is audited.
+
+**Dry run** in the editor shows what the values in the form would have caught before you save them. Choose a range (the last 7, 14 or 30 days) and select **Dry run**: the drawer shows how many times the rule would have fired and the first ten fires, each with its time, the person or thing it grouped (a person by pseudonym only) and the signals that counted. Nothing is saved and nothing is raised. The drawer says when the read stopped at its limit, and when the count is a lower bound (see [Dry run](#dry-run)). **Dry run** is off while a field holds a value the rule's bounds refuse.
+
+**Automatic responses**, under the editor, bind or unbind the [responses](#responses) of the rule: **Throttle the person** with how long and how many requests a minute, and **Require approval of sensitive tools** with how long. Both are off until you bind them. The section says that a response acts only on the person a signal names as its subject, never on a person named as affected, and starts only when signals the platform recorded itself meet the threshold. **Save responses** stores the rule's override with every other value as stored. A notify-only rule says that it takes no response.
+
+Under the rules table, **Notification routes** lists the [notification routes](#notification-routes) and, for a holder of `security.signals.manage`, edits them (see [Editing routes](#editing-routes)).
+
+### Responses tab
+
+The **Responses** tab (`/console/security/signals/responses`) lists the [responses](#responses) that restrict a person, read from `GET /api/v2/console/security_signal_responses`: the active ones first, then those that ended in the last 7 days. Each row shows the kind, the person by pseudonym (or **Erased**), whether a rule or an operator started it, the request ceiling of a throttle, when it started, when it ends or ended, and its state. **End now** ends an active response at once (`POST .../{response_id}:end`). The list and **End now** need `security.signals.review`, so the console shows the tab only to its holders (the capability document's `security_signals_review` action). An end the platform could not finish yet says it is retried every 30 seconds. If the list cannot be read, the tab says so and offers **Retry**.
+
+### Export
+
+The **Export** tab (`/console/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/console/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/console/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
+
+The tab, its sinks and its actions need `security.export.manage`, which `super_admin` and `admin` hold and the Security auditor does not. The console shows the tab only to a holder (the capability document's `security_export_manage` action). Someone who opens its address without it sees a sentence saying that the permission is missing, never an empty list, and the actions are disabled. Under a break-glass elevation the sink routes refuse every call, so the tab shows the same sentence.
+
+Each sink shows its name, its origin (**Operator** or **Administrator**), its type and a status:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| **Delivering** | The export delivers to the sink and its last delivery is newer than its last failure. | Nothing. |
+| **Failing** | The last recorded failure is newer than the last delivery. Transient failures are retried; permanent ones become dead letters. | Check the receiver and the **Last error**. |
+| **Paused** | The receiver refuses the credential (HTTP 401 or 403, a gRPC `Unauthenticated` or `PermissionDenied`, or a refused token request). The sink keeps its events and retries at the back-off cap; the first delivery that succeeds clears it. | Rotate the credential, then re-drive the dead letters. |
+| **Not delivering** | The sink is disabled, or administrator sinks are switched off by the operator (`main.auditExport.administratorSinks.enabled`). The line under the name says which. | Enable the sink or the switch, if you want it delivered. |
+
+Each sink also shows its **Target**, its **Identity mode** (`identified` or `pseudonymous`), **Last delivered** (written at most once a minute), its **Dead letters** (and how many wait for a requested re-drive) and its **Last error** with its class and time. It also shows its **Lag**, the age of the oldest event it has not received (**Up to date** at the head), and its **Backlog**, how many events wait for it. Both are read with the sink and kept for up to 5 seconds, and only events the relay may send now are counted (an event whose transaction is still open is not waiting yet); `GET /api/v2/console/audit_export/sinks` returns them as `lag_seconds`, `backlog` and, per stream, `backlog_streams`. They are a dash until a relay has given the sink a position, and when they could not be read in time (the sink is still listed). On the security signal stream the backlog is exact apart from one counted record per key rotation; on the audit and run stream it is estimated from the record ids and can overcount. The security audit outbox is not counted: it has its own deliverer.
+
+**Signals off.** A sink that receives no security signals shows a banner: it receives none until its signals switch is turned on, because a receiver opts in to signals. Audit events are not affected. The tab reads this from the `sink_signals_off` entries of [the security posture](#the-security-posture), which apply the whole-feature gate, the environment variable, the sink's own setting and the install default. The banner appears once the posture has been read; if it cannot be read, the banner falls back to the sink's own setting being off. A sinks answer the console cannot read shows an error with **Retry**, never "no sink is configured".
+
+**Send test event** sends one `platform.sink_test` event through the sink itself, with one try, and shows the receiver's answer: **Delivered**, **Refused** or **Failed**, the HTTP status (or that nothing answered) and the platform's sentence. A refused test is never retried or dead-lettered. One test per sink runs every 10 seconds on each replica; a second one sooner is refused with that sentence.
+
+**Re-drive dead letters** is offered for a paused sink and for any sink with dead letters, while the export delivers to it. It marks every dead letter of the sink, and the relay of each stream sends them again at its next pass: the same `event_id` with a new `delivery_seq`. The tab then says how many were marked and how many wait because their stream is not exported. A sink that is not delivering (disabled, or administrator sinks switched off) offers no re-drive: no relay would send its dead letters.
+
+## The project security view
+
+A project administrator sees the signals of their own project in the project's **Settings › Security** (`/app/settings/security`), without the console. The row shows for a member who holds `security.signals.project.view` in the selected project: the project's `admin` role holds it by default. Anyone else does not see the row, and its address returns them to the project's General settings.
+
+The page is the **Signals** tab's list and drawer for the selected project: the same filters (without the project filter), columns and detail. It reads only the project routes (`GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and one signal's detail under it; see [Reading signals](#reading-signals)), so it never shows a platform signal or another project's. The drawer shows a signal's triage state but no triage form or actions: triage is the security team's, in the console. A member who reads run evidence in the project opens a signal's referenced step through the project route.
+
+The page is presentation only: the server refuses each read the caller may not make.
+
+## Reading signals
+
+There are two read surfaces. They return the same shapes.
+
+| Surface | Routes | Permission | What it reads |
+| --- | --- | --- | --- |
+| Admin | `GET /api/v2/console/security_signals` and `GET /api/v2/console/security_signals/{signal_id}` | `security.signals.view`, in the administration mode | Every project and the platform partition. `project_id` (a project GUID) narrows the list to one project. `include_platform=true` adds the platform partition; with no `project_id` it lists only that partition. |
+| Project | `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and `.../{project_id}/{signal_id}` | `security.signals.project.view`, in that project | That project's partition only. A signal from another project, or from the platform partition, answers 404. |
+
+Global and platform administrators, and the built-in Security auditor, hold `security.signals.view`. A project's admin role holds `security.signals.project.view`. See [Security signal permissions](/console/users-and-roles#security-signal-permissions).
+
+The list returns the newest signals first and pages with a cursor: pass a response's `next_cursor` as `cursor` to get the next page. `limit` is 1 to 200, and 50 by default. The filters are:
+
+- `since` and `until`: RFC 3339 times
+- `category` and `type`: for example `prompt` and `prompt.injection`
+- `severity`: one or more of `info`, `low`, `medium`, `high`, `critical`, repeated or separated by commas
+- `min_confidence`: `low`, `medium` or `high`. A signal the server recorded with no detector counts as `high`.
+- `agent_id`: signals where the agent is the target or the actor
+- `actor_role`: `subject` (the actor did it) or `affected` (the actor's run ran into it)
+- `project_id`: admin surface only
+- `triage_state`: `open` (`new` or `acknowledged`), `new`, `acknowledged`, `resolved` or `false_positive` (see [Triage](#triage))
+
+A signal's `signal_id` is the event id of its audit envelope. The detail response returns:
+
+- the signal object exactly as the ledger chained it: the detector, the provenance, the locator and the evidence digests
+- the actor and its role
+- the run, conversation and trace ids, so you can follow the evidence
+- for a signal derived by a correlation rule, the ids of the signals that triggered it, in `contributing_signal_ids`
+
+### Counts over time
+
+`GET /api/v2/console/security_signals/aggregates` (central, `security.signals.view`) and `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/aggregates` (that project only, for its admins) return counts for a time range:
+
+- a series of counts per time bucket, by category and severity
+- the projects, agents and sources with the most signals (the top 10 of each; the sources are counted over the newest 100 000 signals of the range)
+- the number of open `high` and `critical` signals in the range (open: `new` or `acknowledged`)
+
+A signal marked `false_positive` is in none of these counts (see [Triage](#triage)).
+
+The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. Buckets have fixed edges in UTC (a `1d` bucket starts at midnight UTC), so refreshing does not move them. One request may run for at most 15 seconds. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
+
+### Look up a notice reference
+
+When the platform refuses a request, the notice the person sees carries a reference: 32 hexadecimal characters. Many equal refusals in a short time are folded into one window, and each folded refusal still gets its own reference. To see what a reference points at, use `GET /api/v2/console/security_signals/references/{reference}` (central) or `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/references/{reference}` (one project). The answer says what the reference resolved to:
+
+| `resolved_to` | Meaning |
+| --- | --- |
+| `signal` | The refusal is its own signal, returned in `signal`. |
+| `window_summary` | The refusal was folded into a window that has closed. `signal` is the window's summary signal and `window` holds its count and times. |
+| `open_window` | The refusal was folded into a window that is still open. `window` holds the count so far; the summary is written when the window closes. |
+
+An unknown reference, an expired one (its window was deleted by retention) and a reference of another project all get the same `404` answer. A signal's event id is not a reference: the route refuses it with `400` before it looks anything up.
+
+### The security posture
+
+`GET /api/v2/console/security_signals/posture` (central, `security.signals.view`) lists each condition under which the platform detects, records or alerts less than it should. The overview's posture card reads it. A list with no `fail` and no `warn` entry means that no source reports a weakness. The `info` entries are stated limits: `uninspected_modalities` is always present.
+
+Each entry has an `id`, a `source`, a `reason`, a `severity` (`fail`, `warn` or `info`, the same words as the [access posture](/console/users-and-roles#access-posture)), a text key `message_key`, an English `message` and `labels` such as `sink:corp_siem`. The entries:
+
+| `reason` | Severity | When it is present | What to do |
+| --- | --- | --- | --- |
+| `store_disabled` | fail | The signal store is off (`main.securitySignals.enabled: false`). Only floor-type signals are recorded. | Turn the store on. |
+| `inspection_disabled` | fail | No enabled guardrail row has a detector. No content signal is raised. | Configure a guardrail detector. |
+| `no_prompt_attack_detector_medium` | warn | No input detector of `medium` confidence or above fills the prompt-attack slot. The prompt-attack rules and alerts are inactive. | Add a classifier detector for prompt attacks. |
+| `uninspected_modalities` | info | Always: the gateway does not inspect image generation, audio, realtime sessions, and image and file blocks. The labels name them. | Nothing; this is a stated limit. |
+| `client_keyed_rules_off` | warn | No trusted proxy CIDRs are configured, so the rules keyed on the client address are off. The labels name the rules. | Set `global.trustedProxyCidrs`. |
+| `key_missing`, `key_invalid` | fail | A security signal key is missing or cannot be used. The feature that needs it is off. | Supply the key (see [Security signal keys](/deployment/operations#security-signal-keys)). |
+| `reconcile_window_shortened`, `reconcile_window_exceeds_retention` | warn | The reconcile window is under 7 days, or longer than the request-log retention. | See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window). |
+| `sink_signals_off` | info | An enabled export sink receives no security signals: its switch is off, or the export gate `main.securitySignals.exportEnabled` is false. The label `switch:` gives the reason. | Turn the signals on for the sink if your SIEM needs them. |
+| `sink_paused` | fail | The receiver of a sink refuses its credential. The events wait. | Rotate the credential (see [Rotate an export receiver credential](/deployment/operations#rotate-an-export-receiver-credential)). |
+| `sink_failing` | warn | The last recorded failure of a sink is newer than its last success. The label `error_class:` gives the class. | Look at the sink's receiver and the export log. |
+| `no_checkpoint_receiver` | warn | No one outside the database receives the signed chain checkpoints, so tamper evidence against a database writer is missing ([why](/console/audit-trail#tamper-evidence-needs-an-external-receiver)). The label `cause:` says why: `no_sink` (no enabled operator or administrator export sink is served; a project sink does not count, it receives only its own project's checkpoints), `sinks_unhealthy` (every one is paused, or has been failing for at least 15 minutes since its last delivery; a single failed delivery is only `sink_failing`) or `signing_key_missing` (no checkpoint is signed). | Add an export sink, fix the paused or failing one, or mount the signing key. |
+| `no_dedicated_security_recipient` | warn | Only the `super_admin` and `admin` roles give `security.signals.view` to a person who is not suspended. | Assign the Security auditor role, or a custom role with `security.signals.view`, to a person. |
+
+A source that cannot be read (for example, the database does not answer) gives no entry. The route still answers 200, and elitea-main logs the source once when it starts to fail and once when it can be read again. The route is a read: it writes no audit row. A gateway key that is missing is not an entry yet: the gateway has no channel to tell Main; see the gateway's key state metric.
+
+### What a read never shows
+
+The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
+
+## Triage
+
+A signal needs an owner and an outcome. Each signal has a **triage state**: `new` until someone reviews it, then `acknowledged`, `resolved` or `false_positive`. The state is the signal's newest review: every review is kept, and a later one can change the state again. The list and the detail show the state (`triage_state`), and the list filters by it (`triage_state=new`, for example). `triage_state=open` is a filter, not a state: it lists the signals still to deal with, `new` or `acknowledged`.
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `PUT /api/v2/console/security_signals/{signal_id}/review` | `security.signals.review` | Sets the state, with a reason code and an optional note |
+| `POST /api/v2/console/security_signals/{signal_id}/actions/{action}` | `security.signals.review`, and `safety.suspend` for `suspend_agent`, `llm.policy.manage` for `throttle_user` | Runs a response from the signal and records it as a review |
+
+A review names one **reason code**: `expected_activity`, `test_traffic`, `detector_error`, `confirmed_abuse` or `other`. The **note** is optional, at most 500 characters, with no control characters. Write no personal data in it: it is the only free text next to the ledger, and when a person the signal names is erased, the notes on that person's signals are cleared.
+
+The actions:
+
+| Action | What it does |
+| --- | --- |
+| `suspend_agent` | Suspends the signal's agent with the [kill switch](/console/enterprise-controls/runtime-safety), naming the signal in the suspension's reason. It also needs `safety.suspend`: a reviewer without it gets HTTP 403 and nothing is suspended. A signal that names no agent answers HTTP 409, and so does an agent that is already suspended. |
+| `open_user` | Records that the reviewer opened the record of the person the signal names. Opening the record itself is the separate, audited re-identification. A signal that names no person answers HTTP 409. |
+| `false_positive` | Sets the state to `false_positive`. |
+| `throttle_user` | Throttles the person the signal names as its subject, as a manual [response](#responses). It also needs `llm.policy.manage`: a reviewer without it gets HTTP 403 and nothing is written. The body may give `duration_seconds` (60 to 86400, default 3600) and `requests_per_min` (1 to 60, default 5); a value out of bounds answers HTTP 400, and only this action takes them. A signal that names the person as `affected` (the person an injection reached), names no person, or names a person who already has an active throttle answers HTTP 409. The review records the response it started in `response_id`. A retry by the same reviewer from the same signal, while that throttle is active, records the review against it instead. |
+
+An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
+
+**False positives leave the counts.** A signal whose state is `false_positive` is left out of every count of the [overview](#counts-over-time) (the series, the top projects, agents and sources) and out of the **open high-severity** figure. Open means `new` or `acknowledged`: a resolved signal is still counted in the series but is no longer open. A later review that sets another state brings the signal back into the counts.
+
+### Triage in the console
+
+The signal drawer's **Triage** section shows the state and lets a reviewer change it without the API:
+
+1. Choose the state (**Acknowledged**, **Resolved** or **False positive**) and a reason code. The reason is required.
+2. Optionally write a note. The field says, where you type, **Do not enter names, e-mail addresses or other personal data.** A counter shows the characters left; past 500 the note turns red and **Save the state** stays off, so it is never sent.
+3. Select **Save the state**. The drawer and the list read the signal again.
+
+Under the form are three actions. Each asks for a reason code in a confirmation, then calls its route, and the drawer and the list read the signal again:
+
+- **Suspend agent** is off, with the reason shown, when your roles cannot suspend an agent (`safety.suspend`) or the signal names no agent.
+- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. To know whom to look for, resolve the person first with **Resolve** under **Actor** (see [Re-identification](/console/enterprise-controls/data-protection#re-identification)).
+- **Mark as false positive** sets the state; the signal leaves the overview counts.
+
+**Throttle user** caps the LLM requests of the person the signal names. Its confirmation asks for a reason code, how long (15 minutes to 24 hours, the platform maximum) and how many requests a minute, then calls `POST /api/v2/console/security_signals/{signal_id}/actions/throttle_user`. The throttle ends by itself; the **Responses** tab lists it and can end it early. It is off, with the reason shown, when the signal names its person as affected rather than as the one who acted, when it names no person, or when your roles lack `security.signals.review` or `llm.policy.manage` (the capability document's `llm_policy_manage` action). The server refuses the same requests.
+
+Every control is off when your roles can read signals but not triage them (`security.signals.review`). The controls only reflect your roles: the server decides each request, and a refusal (for example HTTP 403 on Suspend agent, or HTTP 409 for an agent already suspended) is shown in the confirmation, never retried. The note is sent in the request body only, never in an address, a notification or a log line.
+
+**Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
+
+## Agentic administration signals
+
+Five types record agentic administration, an AI client acting as an administrator over MCP. They are registered ahead of the endpoint and raised by it, so on a release without the endpoint none occurs. `access.agent_admin_client_authorized` is raised when a person authorizes a new client: `medium` for read scopes, `high` for write or personal-data scopes. `access.agent_admin_refused` is `info` and carries the reason of the refusal. `access.agent_admin_confirmation_declined` is `info`. `access.agent_admin_critical_applied` is `high` and a floor type: its severity cannot be set lower and every platform sink receives it. The rule `derived.agent_admin_refusal_burst` (`medium`) fires when one person's client is refused 10 times within 5 minutes; both values are tunable on the **Rules** tab like every other rule. See [Security signal types](/reference/security-signal-types) for the list.
+
+**`platform.control_disabled` covers two kinds of change.** It is raised for a **detection-weakening** change (detection, recording, export or notification gets weaker) and also for an **access-widening** change: an agentic administration setting turned on or a rate limit raised, with the change kind `agentic_admin_widened`. A save of the [Agentic administration section](/console/agentic-administration) raises it; turning on writes or the client apply of critical plans is one of the changes the section records as critical.
+
+## Detection rules
+
+A **detection rule** watches the raw signals and raises a derived signal (type `derived.*`) when a pattern repeats: for example, several prompt attacks in one run, or failed sign-ins for unusually many accounts. The rules are part of the platform release. An administrator cannot add one or delete one, but can tune each rule or turn it off.
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/console/security_signal_rules` | `security.signals.view` | Lists every rule with its defaults, its stored override, the values in effect, the bounds of each value and when it last fired |
+| `PUT /api/v2/console/security_signal_rules/{rule_id}` | `security.signals.manage` | Stores an override of the rule |
+| `POST /api/v2/console/security_signal_rules/{rule_id}/reset` | `security.signals.manage` | Removes the override: the defaults apply again |
+| `POST /api/v2/console/security_signal_rules/{rule_id}:dry_run` | `security.signals.manage` | Replays a draft of the rule over the stored signals; saves nothing (see [Dry run](#dry-run)) |
+
+There is no delete route. A rule that is turned off is still listed.
+
+Every rule, with its default count, window and minimum confidence, is described on [Audit evidence and retention](/console/enterprise-controls/audit-evidence-and-retention). Among them, `egress_probe` watches one run refused on many outbound hosts, `guardrail_fail_open` one guardrail detector failing open minute after minute, and `secret_exposure` a validated credential in the output of several runs of one agent. What to do when one fires is in the [security signals runbook](/deployment/security-signals-runbook).
+
+An override body names `enabled` (required) and any of these values. A value that is not given keeps the default.
+
+| Field | Bounds | Meaning |
+| --- | --- | --- |
+| `threshold` | 1 to 10000 | How many distinct members (runs, accounts, projects) in one window raise the derived signal |
+| `window_seconds` | 60 to 604800, whole seconds | The length of the counting window. For a rule with a baseline, the window must divide the baseline period. |
+| `min_confidence` | `low`, `medium` or `high` | The lowest confidence of a raw signal that counts |
+| `params.multiple` | 1 to 100 | Only for a rule with a baseline: how many times its usual rate the window must reach |
+| `notify_route_id` | an existing notification route | The route of the rule's derived signals (stored now, used when routing per rule arrives) |
+
+A value outside the bounds is refused with HTTP 400 and nothing is stored. The override row keeps its author's user id for operations; the API does not return it, and when the author's account is deleted the id is cleared in the same transaction (the override stays, and the change stays in the audit trail). Every replica applies a change within 15 seconds, and the replica that stored it applies it at once.
+
+**Each change is audited.** An update or a reset writes one `config.changed` security audit event (actions `config.security_signal_rules.updated` and `config.security_signal_rules.reset`) in the same transaction as the change, with the rule and every changed value as reasons, and an admin audit row. A change that makes a rule detect less raises a `high` [`platform.control_disabled`](/console/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types) signal in the same transaction, one per kind:
+
+| Change | `change:` label |
+| --- | --- |
+| The rule is turned off | `rule_disabled` |
+| A higher threshold, a shorter window or a higher baseline multiple | `rule_threshold_raised` |
+| A higher minimum confidence | `rule_confidence_raised` |
+
+A change that makes a rule detect more (a lower threshold, a longer window, a lower confidence, turning the rule on) raises nothing. A reset is judged the same way, from the values before to the defaults. Under a break-glass elevation the update and the reset are refused.
+
+### Dry run
+
+A dry run answers "what would this rule have caught?" before you change it. The body is a draft as an update would send it (`enabled` is required; `threshold`, `window_seconds`, `min_confidence` and `params.multiple` are each the default when left out), and an optional `since` and `until` (the range of signal times; the last 7 days by default, at most 30):
+
+```json
+{"enabled": true, "threshold": 4, "since": "2026-12-06T09:00:00Z", "until": "2026-12-13T09:00:00Z"}
+```
+
+The stored signals of the rule's types in the range are replayed in the order elitea-main recorded them, through the same grouping and counting code the live rule runs, with counters kept in memory. The answer holds `fires` (how many times the draft would have fired), `matches` (the first ten fires: the time, the window, the group by the kinds of its key, a 16-digit pseudonym of the key, the subject or target as the ledger stores it, and up to 20 contributing signal ids), `scanned` and `effective` (the values replayed). Nothing is written: no counter, fire, override, audit event or `platform.control_disabled` signal. It reads central data only and never resolves a pseudonym to a person. A value outside the rule's bounds, or a range that is empty, reversed or longer than 30 days, is refused with HTTP 400.
+
+**The work is bounded.** It reads at most 50,000 signals, one type at a time in the order they occurred, in a read-only transaction with a 5-second limit per statement, and the replay stops after 10 seconds. When a bound stops it, `truncated` is `true` and `truncated_by` says `rows` or `time`; the answer covers what was counted. Choose a shorter range for a complete answer. Each elitea-main replica runs at most two dry runs at a time; another one is refused with HTTP 503 and a `Retry-After` header.
+
+**What a dry run cannot see.**
+
+- Repeated signals that coalescing folded into a summary have no row of their own. `coalesced` is how many signals the summaries in the range stand for; when it is above 0, `lower_bound` is `true` and the rule would have fired at least `fires` times.
+- The counters start empty at `since`, so a group that was already counting before the range starts from nothing.
+- A rule with a baseline uses only the history inside the range as its baseline.
+- The half of a sign-in rule that counts client key prefixes is not replayed: the prefix is computed when a signal arrives and is not stored.
+
+Under a break-glass elevation the dry run is refused, like every route of `security.signals.manage`.
+
+## Responses
+
+A **response** restricts one person for a bounded time after a detection rule fires, or when a reviewer starts one from a signal. There are two kinds:
+
+| Kind | What it does |
+| --- | --- |
+| `throttle_user` | Writes a user-scoped rate limit entry under Model limits and rules, `{"scope":{"user_ids":[<id>]},"rate_limit":{"requests_per_min":<n>}}`, named `security-signal-response-<id>`. The LLM gateway applies it within its 30-second reload, as any other [user throttle](/console/enterprise-controls/runtime-safety#throttles-per-agent-and-per-user). The end deletes the entry. |
+| `require_approval` | Escalates the [approval policy](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy) of the person's runs: a run admitted while the response is active needs an approval for every tool call of the categories `write`, `delete`, `external_send`, `payment` and `code_execution`, in addition to the categories of its risk tier. `read` is not added. It applies also when the Approval policy section was never saved. A run admitted before the start, or after the end, keeps the policy it was admitted under: a run in flight never changes its policy. It writes no governance entry. |
+
+**Responses are off by default.** A rule starts a response only when its override binds the kind (in the console, the rule drawer's **Automatic responses**; see [Rules](#rules)). A reviewer starts a throttle from a signal with **Throttle user** and ends any response early on the **Responses** tab (see [Responses tab](#responses-tab)). The rule override (`PUT /api/v2/console/security_signal_rules/{rule_id}`, see [Detection rules](#detection-rules)) takes `responses`, an object with the key `throttle_user`, `require_approval` or both:
+
+```json
+{"enabled": true, "responses": {"throttle_user": {"duration_seconds": 1800, "requests_per_min": 5}, "require_approval": {}}}
+```
+
+| Field | Bounds | Default |
+| --- | --- | --- |
+| `duration_seconds` | 60 to 86400 (one day, the platform maximum) | 3600 |
+| `requests_per_min` | 1 to 60, `throttle_user` only | 5 |
+
+A value out of bounds, or an unknown kind, is refused with HTTP 400. An empty `responses` object binds nothing. A change of the bindings is named in the rule change's `config.changed` audit event: the reason `responses:` with the kinds bound after it (for example `responses:throttle_user.require_approval`), or `responses:none` once none is bound. A notify-only rule (`injection_author`, `local_injection`) never starts a response, whatever it binds.
+
+**The guards.** About every 30 seconds elitea-main reads the derived signals stored since its last pass. For a derived signal of a rule that binds a kind, it starts the kind only when all of these hold:
+
+- The derived signal names the person as its **subject**. A person named as `affected` is never restricted, by a rule or by a reviewer.
+- The rule's threshold is met by **server-origin** signals alone, counted from the stored rule counters, not from a flag on the signal. A rule that fired on signals a client reported (`client`, or `client_attested` from a desktop) notifies as before and starts nothing.
+- The person **resolves**: the account exists and is not erased or waiting for erasure.
+- The person has no **active response of the kind**. One derived signal starts each kind at most once.
+- The derived signal is **recent**: one evaluated more than 10 minutes after it fired (a backlog after an outage) is recorded `stale` and starts nothing.
+
+Each evaluation is recorded with its outcome and counted. One replica works at a time under a database lock. A derived signal whose start fails is rolled back alone and recorded `failed`; the signals after it are still evaluated.
+
+**The end.** A response ends at its expiry: the sweep, every 30 seconds, deletes the throttle's governance entry and records the end at `expires_at`, not at the time of the sweep. A response that a rule started also ends when the rule no longer binds the kind or is turned off. Erasing the person ends their responses at once, in the erasure's transaction. An end that fails (the governance entry cannot be deleted) is counted on the response (`end_failures`) and retried by the next sweep. To end one early:
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/console/security_signal_responses` | `security.signals.review` | Lists the active responses and those ended in the last 7 days, newest first, at most 200. `?state=active` lists the active ones only. A response names its person by subject surrogate, never by user id, and by none once the account is erased. |
+| `POST /api/v2/console/security_signal_responses/{response_id}:end` | `security.signals.review` | Ends the response now (`ended_by` `operator`). An ended response answers HTTP 409, an unknown one HTTP 404. Under a break-glass elevation the end is allowed and flagged for the elevation review. |
+
+**Each start and end is recorded.** It writes a [`resource.user_restricted`](/reference/security-signal-types#resources-resource) signal (disposition `throttled` or `approval_required` at the start, `observed` at the end), routed by the notification routes like any other signal, and a security audit event `ai.elitea.security.v1.user.restriction` (action `user.restriction.started` or `user.restriction.ended`) in the change's transaction, with the kind, the cause, the rule, the ceiling and the expiry or the end as reasons. The signal names the person as its subject and the derived signal or the reviewed signal as its related event. Recording the signal never fails the response: a signal that cannot be written is dropped and counted.
+
+**Metrics.** `elitea_security_signal_responses_started_total` by `kind` and `cause`; `elitea_security_signal_responses_ended_total` by `kind` and `ended_by`; `elitea_security_signal_response_evaluations_total` by `outcome`; `elitea_security_signal_response_end_failures_total`; `elitea_security_signal_response_signals_dropped_total`; and the gauge `elitea_security_signal_responses_overdue`, the active responses past their expiry after a sweep. Alert on an overdue count above zero: a throttle that should be off is still on. No series names a person, a rule, a project or a signal.
+
+## Notification routes
+
+A notification route decides who hears about a signal, and through which channels. Every deployment starts with one route: the **default route**. The default route cannot be deleted, and there can never be a second one.
+
+| Setting | Default route |
+| --- | --- |
+| Signals | Every floor type and every derived signal, plus any other signal of `high` severity and at least `medium` confidence |
+| Recipients | Every active user whose administration role grants `security.signals.view`. If nobody holds the Security auditor role, that means the global and platform administrators. |
+| Channels | In-app bell and e-mail |
+| Rate cap | 20 notifications per recipient per hour |
+| Digest hour | 08:00 UTC (used only when the route lists `email_digest`) |
+
+A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_push` is reserved for mobile push delivery (ADR-0046): until that delivery exists, a route that names it is refused, so no route matches a channel that would deliver nothing.
+
+A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications, and neither does a platform principal (a role the built-in record marks unassignable, such as the legacy `system` role). The default route can be edited but not disabled, and it always keeps the floor types and the derived signals. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
+
+**What a recipient may receive** is decided for each signal when it is delivered, not when the route is saved, so it follows role changes. A recipient who holds `security.signals.view` receives every signal the route matches. Any other recipient, such as a named user or the holder of a role without that permission, receives a signal only when it belongs to a project in which they hold `security.signals.project.view` at that moment, and never a signal of the platform partition. This applies to the bell, the e-mail and the digest alike. A signal they may not receive when it is delivered is not sent to them, leaves no delivery record for them, and is not sent later if they gain access. A signal left out when a queued digest is put together (see below) is recorded as suppressed (`not_recipient`). The hourly "more signals" notice names no signal and is unchanged.
+
+### Bell delivery and the rate cap
+
+Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
+
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets only signals of projects they may view (see above), with the signal's project and never a link to the central view.
+
+The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the Security signals pages of the console. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
+
+### Immediate e-mail
+
+For a route that lists the `email` channel, each recipient also gets one e-mail per signal, at most once, sent right after the bell notification is written. It uses the outbound e-mail settings of the deployment (Admin, E-mail) and the brand's product name, colours and logo.
+
+The e-mail holds the same fields as the bell notification and nothing more: the severity, type, category and confidence, the project's name (or "the platform"), the time, and, for a recipient who holds `security.signals.view`, a link to the signal in the console. It never names a person, for any recipient: when the signal is about a person it says only that a person is involved. It holds no matched text, no excerpt and no e-mail address. The recipient's address is read when the e-mail is sent and is not stored with the delivery.
+
+The bell and the e-mail share the rate cap: a signal counts once per recipient, whichever channels the route lists. Over the cap the e-mail is not sent; the bell gets the "more signals" notice as described above.
+
+Each e-mail delivery is recorded before it is sent, so a restart or a second replica never sends it twice. What happens next:
+
+| Outcome | Delivery state |
+| --- | --- |
+| The mail server accepted the message | `sent` |
+| The mail server refused it or could not be reached | Tried again after 1, 2, 4 and 8 minutes; after 5 attempts, `failed`. A failed e-mail never holds back the bell or other e-mails. |
+| The deployment has no outbound e-mail configured | `suppressed` (`not_configured`) |
+| A shadow deployment, which sends no mail | `suppressed` (`shadow`) |
+| The recipient has no e-mail address | `suppressed` (`no_address`) |
+| elitea-main stopped while sending it | `failed`, never sent again: the mail server may already have accepted it |
+
+### Daily digest
+
+For a route that lists the `email_digest` channel, each recipient gets one e-mail a day instead of one per signal. The digest covers the signals the route matched since that recipient's last digest. It is sent at the route's digest hour, a whole hour in UTC (08:00 by default), at the first delivery pass after that hour starts. A day with no new signal sends no digest.
+
+The digest holds counts and a link, and nothing else: the number of signals, how many of each severity, how many of each type (up to 50 types; the rest are counted together as other types), and, for a recipient who holds `security.signals.view`, a link to the signal list in the console. It names no signal, no project, no time of a signal and no person. Like the immediate e-mail, it uses the deployment's outbound e-mail settings and the brand.
+
+The digest is not subject to the route's rate cap: it is one e-mail a day, so a flood of signals makes the counts larger, not the inbox fuller. A route can list both `email` and `email_digest`; each is delivered on its own terms.
+
+Each digest is recorded before it is sent, once per route, recipient and day, so a restart or a second replica never sends it twice, and two passes in the same hour send one digest. A refused send is retried as an immediate e-mail is (after 1, 2, 4 and 8 minutes, then `failed`), and a digest is `suppressed` for the same reasons (`not_configured`, `shadow`, `no_address`). As with the immediate e-mail, a digest whose sending was interrupted is marked `failed` and not sent again; its signals stay in the bell, the console and the ledger.
+
+The route and its recipients are checked when the digest is due, not when the signals arrived. If the route was disabled or no longer lists `email_digest`, its pending digest is not sent (`route_changed`). A person who is no longer a recipient of the route, for example because their role was removed, gets no digest of what arrived before (`not_recipient`). The recipient's access is also checked again for each signal in the digest: a signal of a project whose `security.signals.project.view` the person no longer holds (or, without `security.signals.view`, any platform signal) is left out of the digest and recorded as `not_recipient`. If no signal is left, no digest is sent. Finished digests and their delivery records are deleted after 30 days. The route editor that sets the digest hour arrives with the routes editor in a later release; until then every route uses 08:00 UTC.
+
+### Web push
+
+For a route that lists the `web_push` channel, each recipient who turned on web push in a browser (Settings › Notifications) also gets a browser notice for each signal the route sends to the bell. The notice is written from the bell notification, so it follows the same rate cap: over the cap there is no push for the suppressed signals, and the hour's "more signals" notice is not pushed either.
+
+A push holds exactly three fields: a fixed title chosen from the severity (such as **Critical security signal**), the severity, and a link to the recipient's notifications page. It holds nothing about the signal: no type, no project, no person and no link to the console. A push of `high` or `critical` severity is sent as urgent. A recipient with no browser subscription gets the bell and the other channels only. Web push uses the deployment's existing web push setting and key; when web push is turned off, nothing is pushed.
+
+### Run a pass now and the counters
+
+To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/console/background_jobs/console/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, the deliveries suppressed, under `email` the e-mails queued, sent, retried, failed and suppressed by reason, and under `digest` the digest deliveries queued and digested, the digests recorded, sent, retried, failed and suppressed by reason, and the old digest records deleted.
+
+elitea-main counts the deliveries in three counters: `elitea_security_signal_notifications_delivered_total` by `channel` (`bell`, `email` or `email_digest`) and `kind` (`signal`, `more_signals` or `digest`); `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`, for e-mail and the digest also `not_configured`, `shadow` and `no_address`, and for the digest `route_changed` and `not_recipient`); and `elitea_security_signal_notification_email_failures_total` by `outcome` (`retried` or `failed`), for e-mails and digests together. They carry no route, recipient, project or signal label. Web push sends are counted by the web push dispatcher, as for every other push.
+
+Mobile push delivery arrives in a later release.
+
+### Editing routes
+
+The routes are read and changed through these routes, and in the console under **Notification routes** on the **Rules** tab:
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/console/security_signal_routes` | `security.signals.view` | Lists every route, the default first, and the floor types the default route must keep sending. Named recipients' user ids are answered only to a holder of `security.signals.manage`; a reader gets `user_count` and an empty `user_ids` |
+| `GET /api/v2/console/security_signal_routes/{route_id}` | `security.signals.view` | Reads one route |
+| `POST /api/v2/console/security_signal_routes` | `security.signals.manage` | Adds a route (never a default one) |
+| `PUT /api/v2/console/security_signal_routes/{route_id}` | `security.signals.manage` | Replaces every field of a route |
+| `DELETE /api/v2/console/security_signal_routes/{route_id}` | `security.signals.manage` | Deletes a route that is not the default, with its deliveries and counters |
+
+A route body names every field:
+
+| Field | Values |
+| --- | --- |
+| `name` | 1 to 128 characters |
+| `enabled` | `true` or `false` |
+| `min_severity` | `low`, `medium`, `high` or `critical` |
+| `min_confidence` | `low`, `medium` or `high` |
+| `categories` | up to 32 categories; empty is every category |
+| `project_ids` | up to 256 project GUIDs; the platform partition is `include_platform`. Empty with `include_platform` false is every project and the platform |
+| `include_floor_types` | every floor-type signal matches, whatever its severity and confidence |
+| `include_derived` | every derived signal matches, whatever its severity and confidence |
+| `recipients` | `{"kind": "permission", "permission": ...}`, `{"kind": "roles", "roles": [...]}` or `{"kind": "users", "user_ids": [...]}` |
+| `channels` | at least one of `bell`, `email`, `email_digest` and `web_push` |
+| `rate_cap_per_hour` | 1 to 1000; 20 when left out |
+| `digest_hour_utc` | 0 to 23; left out or `null` keeps the stored hour |
+
+Named users are stored by user id only. The console's form finds people by name or e-mail through the Users list and shows their names; it never stores a name or an address in the route. Naming a recipient never widens what they may read: a holder of `security.signals.view` is told about every signal the route matches, anyone else only about signals of projects where they hold `security.signals.project.view`, and never about platform signals; the form says so under the recipients. A value out of bounds is refused with HTTP 400, naming the field.
+
+**What the default route cannot lose.** A change that would leave a floor type without its route is refused with HTTP 409 and nothing is stored. The default route cannot be deleted or switched off; it must send every floor-type signal; it must keep recipients by permission or by named users, and recipients by permission keep their permission; and it cannot be limited to projects or categories. Widening it (a lower threshold, more channels, a higher rate cap) is accepted. The console's form blocks the same changes before you save, and says why for each.
+
+**Narrowing or removing a route raises a signal.** Deleting a route, switching it off or leaving it with nobody to reach raises a `high` [`platform.control_disabled`](/console/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types) signal with the change kind `route_removed`. Narrowing it raises one with `route_narrowed`: a higher minimum severity or confidence, fewer categories or projects (or a filter added to a route that had none), floor types or derived signals dropped, recipients that no longer cover the ones before (or of another kind), a channel dropped, or a lower rate cap. Widening raises nothing. The console's form warns before you save such a change, and asks before a delete. The signal is raised in the same transaction as the change.
+
+**Each change is audited.** Every create, update and delete writes one `config.changed` security audit event (actions `config.security_signal_routes.created`, `.updated` and `.deleted`) in the change's transaction, naming the route and the fields that changed, never its recipients, and an admin audit row with the route id. Under a break-glass elevation every write is refused.

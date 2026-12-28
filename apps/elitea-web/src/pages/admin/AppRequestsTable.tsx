@@ -2,10 +2,9 @@
  * The queue table for the admin App Requests page (unit A14).
  *
  * Reference: `frontends/admin_ui/frontend/src/pages/AppRequestsPage/AppRequestsPage.jsx`
- * (read-only). A rewrite, not a copy — that component is MUI 7 over a bespoke
- * `GridTable` plus a `useResponsiveColumns` hook that reads `window.innerWidth`
- * once at render; here the columns are MUI X DataGrid `flex` definitions,
- * matching `./AdminProjectsTable` and `./AdminUsersTable`.
+ * (read-only). A rewrite, not a copy: the console's shared `DataTable`
+ * (issue 4789), as `./AdminProjectsTable` and `./AdminUsersTable`. The order
+ * is the server's.
  *
  * ## Two columns the reference gets wrong, corrected here
  *
@@ -31,19 +30,27 @@
  * that does not match either prefix falls through unchanged, which is every
  * `entity_id` this deployment has ever produced before this convention.
  */
+import { memo, useMemo } from 'react';
+
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
-import type { GridColDef, GridRenderCellParams, GridSortModel } from '@mui/x-data-grid';
-import { DataGrid } from '@mui/x-data-grid';
-import { memo, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
+import {
+  DataTable,
+  RowActions,
+  formatDateTime,
+  type DataTableError,
+  type GridTableColumn,
+  type GridTableSort,
+  type RowAction,
+} from '@/shared/ui/grid-table';
+
+import { ProjectRef } from './ProjectRef';
 
 import { useAdminWriteControl } from './adminWriteAccess';
 import type { AppRequestRow, AppRequestStatus } from './api/adminAppRequestsApi';
@@ -58,14 +65,25 @@ export interface AppRequestsTableProps {
   onApprove: ((request: AppRequestRow) => void) | undefined;
   onOpenReject: ((request: AppRequestRow) => void) | undefined;
   /** Ids whose decision is in flight. */
-  pendingIds: ReadonlySet<number>;
+  pendingIds: ReadonlySet<string>;
+  /** The queue could not be read: the reason and the way to ask again. */
+  error?: DataTableError | undefined;
 }
 
-const STATUS_COLOUR: Record<AppRequestStatus, 'warning' | 'success' | 'error'> = {
+const STATUS_TONE: Record<AppRequestStatus, StatusTone> = {
   pending: 'warning',
   approved: 'success',
-  rejected: 'error',
+  rejected: 'danger',
 };
+
+/** "Wikis, ada@example.com": two requests of one kind are told apart by who asked. */
+function requestName(request: {
+  readonly issue_type: string;
+  readonly user_email?: string | null | undefined;
+}): string {
+  const asked = request.user_email;
+  return asked === undefined || asked === null || asked === '' ? request.issue_type : `${request.issue_type}, ${asked}`;
+}
 
 function statusLabel(status: AppRequestStatus): string {
   switch (status) {
@@ -86,8 +104,7 @@ function statusLabel(status: AppRequestStatus): string {
  */
 function formatTimestamp(value: string): string {
   if (!value) return '—';
-  const parsed = new Date(/[Z+]|-\d\d:\d\d$/.test(value) ? value : `${value}Z`);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return formatDateTime(/[Z+]|-\d\d:\d\d$/.test(value) ? value : `${value}Z`);
 }
 
 /**
@@ -124,19 +141,56 @@ function describeEntityId(entityId: string): string {
   return entityId;
 }
 
-function ellipsised(text: string, title?: string): React.ReactElement {
+function Muted({ text, title }: { readonly text: string; readonly title?: string }): React.ReactElement {
   return (
     <Tooltip title={title ?? text} placement="top-start">
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
-        sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        sx={{ color: 'role.textMuted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
       >
         {text || '—'}
       </Typography>
     </Tooltip>
   );
 }
+
+function DescriptionCell({ row }: { readonly row: AppRequestRow }): React.ReactElement {
+  const { description, rejection_comment: reason, created_project_id: projectId } = row;
+  // A Project Request's approval (#871) causes something the six other issue
+  // types never do: a real project. Surfacing the id here is the only place an
+  // operator can see WHICH project one of their approvals created.
+  if (projectId !== undefined) {
+    return (
+      <Box sx={cellColumnSx}>
+        <Muted text={description} />
+        <Typography variant="bodySmall" sx={{ color: 'role.success' }}>
+          {t('pages.admin.appRequests.projectCreatedLabel', 'Project created:')}{' '}
+          <ProjectRef projectId={String(projectId)} />
+        </Typography>
+      </Box>
+    );
+  }
+  if (reason === null || reason === '') return <Muted text={description} />;
+  // A rejection reason has nowhere else to go: the operator's own words would
+  // be invisible the moment the dialog closes.
+  return (
+    <Box sx={cellColumnSx}>
+      <Muted text={description} />
+      <Tooltip title={reason} placement="top-start">
+        <Typography
+          variant="bodySmall"
+          sx={{ color: 'role.danger', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          {t('pages.admin.appRequests.reasonPrefix', 'Reason:')} {reason}
+        </Typography>
+      </Tooltip>
+    </Box>
+  );
+}
+
+const cellColumnSx = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 } as const;
+
+const requestId = (request: AppRequestRow): string => request.id;
 
 export const AppRequestsTable = memo(function AppRequestsTable({
   requests,
@@ -147,214 +201,127 @@ export const AppRequestsTable = memo(function AppRequestsTable({
   onApprove,
   onOpenReject,
   pendingIds,
+  error,
 }: AppRequestsTableProps) {
-  const theme = useTheme();
   // View-only mode (R3.4b, issue 2613): the decisions are disabled, not hidden.
   const viewOnly = useAdminWriteControl().disabled;
 
-  const sortModel: GridSortModel = useMemo(
-    () => (sortField ? [{ field: sortField, sort: sortDirection }] : []),
-    [sortField, sortDirection],
-  );
+  const sort: GridTableSort | undefined = sortField ? { field: sortField, direction: sortDirection } : undefined;
 
-  const columns: GridColDef<AppRequestRow>[] = useMemo(
+  const columns: GridTableColumn<AppRequestRow>[] = useMemo(
     () => [
       {
         field: 'issue_type',
-        headerName: t('pages.admin.appRequests.column.application', 'Application'),
-        flex: 1,
-        minWidth: 150,
+        label: t('pages.admin.appRequests.column.application', 'Application'),
+        width: 'minmax(9rem, 1fr)',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) => (
-          <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
+        render: (request) => (
+          <Box sx={cellColumnSx}>
             <Typography variant="bodyMedium" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {params.row.issue_type || '—'}
+              {request.issue_type || '—'}
             </Typography>
             <Typography
               variant="bodySmall"
-              color="text.secondary"
-              sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}
+              sx={{ color: 'role.textMuted', overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
-              {describeEntityId(params.row.entity_id) || '—'}
+              {describeEntityId(request.entity_id) || '—'}
             </Typography>
           </Box>
         ),
       },
       {
         field: 'user_email',
-        headerName: t('pages.admin.appRequests.column.user', 'Requesting User'),
-        flex: 1,
-        minWidth: 180,
+        label: t('pages.admin.appRequests.column.user', 'Requesting User'),
+        width: 'minmax(10rem, 1fr)',
         // Not on the server's sort allow-list — it is a joined column, not one of
         // this table's own — and an unknown `sort_by` there falls back to
         // `created_at`. A header that silently sorted by something else is worse
         // than one that does not sort.
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) =>
-          ellipsised(params.row.user_email),
+        render: (request) => <Muted text={request.user_email} />,
       },
       {
         field: 'project_id',
-        headerName: t('pages.admin.appRequests.column.project', 'Project'),
-        width: 100,
+        label: t('pages.admin.appRequests.column.project', 'Project'),
+        width: '10rem',
         sortable: true,
+        hideBelow: 900,
+        render: (request) => <ProjectRef projectId={String(request.project_id)} />,
       },
       {
         field: 'description',
-        headerName: t('pages.admin.appRequests.column.description', 'Description'),
-        flex: 1.6,
-        minWidth: 200,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) => {
-          const { description, rejection_comment: reason, created_project_id: projectId } = params.row;
-          // A Project Request's approval (#871) causes something the six
-          // other issue types never do: a real project. Surfacing the id
-          // here is the only place an operator can see WHICH project one
-          // of their approvals created, since nothing else on this page —
-          // or the requester's own status read — names it otherwise.
-          if (projectId !== undefined) {
-            return (
-              <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
-                {ellipsised(description)}
-                <Typography variant="bodySmall" color="success.main">
-                  {t('pages.admin.appRequests.projectCreated', 'Project #{{id}} created', { id: projectId })}
-                </Typography>
-              </Box>
-            );
-          }
-          if (reason === null || reason === '') return ellipsised(description);
-          // A rejection reason has nowhere else to go: the reference page never
-          // renders it back, so the operator's own words are invisible the
-          // moment the dialog closes.
-          return (
-            <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
-              {ellipsised(description)}
-              <Tooltip title={reason} placement="top-start">
-                <Typography
-                  variant="bodySmall"
-                  color="error.main"
-                  sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                >
-                  {t('pages.admin.appRequests.reasonPrefix', 'Reason:')} {reason}
-                </Typography>
-              </Tooltip>
-            </Box>
-          );
-        },
+        label: t('pages.admin.appRequests.column.description', 'Description'),
+        width: 'minmax(11rem, 1.6fr)',
+        hideBelow: 760,
+        render: (request) => <DescriptionCell row={request} />,
       },
       {
         field: 'status',
-        headerName: t('pages.admin.appRequests.column.status', 'Status'),
-        width: 120,
+        label: t('pages.admin.appRequests.column.status', 'Status'),
+        width: '7.5rem',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) => (
-          <Chip
-            size="small"
-            variant="outlined"
-            color={STATUS_COLOUR[params.row.status]}
-            label={statusLabel(params.row.status)}
-          />
+        render: (request) => (
+          <StatusChip variant="chip" tone={STATUS_TONE[request.status]} label={statusLabel(request.status)} />
         ),
       },
       {
         field: 'created_at',
-        headerName: t('pages.admin.appRequests.column.requestedAt', 'Requested At'),
-        width: 180,
+        label: t('pages.admin.appRequests.column.requestedAt', 'Requested At'),
+        width: '11rem',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) => (
-          <Typography variant="bodyMedium" color="text.secondary">
-            {formatTimestamp(params.row.created_at)}
-          </Typography>
-        ),
+        hideBelow: 1000,
+        render: (request) => formatTimestamp(request.created_at),
       },
       {
         field: 'actions',
-        headerName: t('pages.admin.appRequests.column.actions', 'Actions'),
-        width: 110,
-        sortable: false,
-        disableColumnMenu: true,
-        renderCell: (params: GridRenderCellParams<AppRequestRow>) => {
-          const row = params.row;
+        label: t('pages.admin.appRequests.column.actions', 'Actions'),
+        width: '6.5rem',
+        align: 'right',
+        render: (request) => {
           // A decided request has nothing left to decide. The server would
           // accept a second approval, but re-notifying the requester of a
           // decision they already have is not a control worth offering.
-          if (row.status !== 'pending') return null;
-          const busy = viewOnly || pendingIds.has(row.id);
-          const approveLabel = t('pages.admin.appRequests.action.approve', 'Approve request');
-          const rejectLabel = t('pages.admin.appRequests.action.reject', 'Reject request');
-          return (
-            <Box sx={{ display: 'flex', gap: 0.25 }}>
-              {onApprove ? (
-                <Tooltip title={approveLabel}>
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label={`${approveLabel}: ${row.issue_type}`}
-                      disabled={busy}
-                      onClick={() => onApprove(row)}
-                    >
-                      <CheckCircleOutlineIcon fontSize="small" color="success" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              ) : null}
-              {onOpenReject ? (
-                <Tooltip title={rejectLabel}>
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label={`${rejectLabel}: ${row.issue_type}`}
-                      disabled={busy}
-                      onClick={() => onOpenReject(row)}
-                    >
-                      <CancelOutlinedIcon fontSize="small" color="error" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              ) : null}
-            </Box>
-          );
+          if (request.status !== 'pending') return null;
+          const busy = viewOnly || pendingIds.has(request.id);
+          const actions: RowAction[] = [];
+          if (onApprove) {
+            actions.push({
+              kind: 'custom',
+              label: t('pages.admin.appRequests.action.approve', 'Approve request'),
+              icon: <CheckCircleOutlineIcon fontSize="small" color="success" />,
+              disabled: busy,
+              onClick: () => onApprove(request),
+            });
+          }
+          if (onOpenReject) {
+            actions.push({
+              kind: 'custom',
+              label: t('pages.admin.appRequests.action.reject', 'Reject request'),
+              icon: <CancelOutlinedIcon fontSize="small" color="error" />,
+              danger: true,
+              disabled: busy,
+              onClick: () => onOpenReject(request),
+            });
+          }
+          return <RowActions rowName={requestName(request)} actions={actions} />;
         },
       },
     ],
     [onApprove, onOpenReject, pendingIds, viewOnly],
   );
 
-  if (!isLoading && requests.length === 0) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '3rem',
-          color: theme.vars.palette.text.secondary,
-        }}
-      >
-        <Typography variant="bodyMedium">
-          {t('pages.admin.appRequests.emptyAccess', 'No access requests')}
-        </Typography>
-      </Box>
-    );
-  }
-
   return (
-    <DataGrid
-      rows={requests}
+    <DataTable
+      label={t('pages.admin.appRequests.tableLabel', 'Access requests')}
       columns={columns}
-      loading={isLoading}
-      rowHeight={56}
-      hideFooter
-      getRowId={(row: AppRequestRow) => row.id}
-      sortingMode="server"
-      sortModel={sortModel}
-      onSortModelChange={(model: GridSortModel) => {
-        const next = model[0];
-        if (!next?.field) return;
-        onSort(next.field, next.sort === 'desc' ? 'desc' : 'asc');
-      }}
-      sx={{ flex: 1, minHeight: 0, border: 'none' }}
+      rows={requests}
+      getRowKey={requestId}
+      isLoading={isLoading && requests.length === 0}
+      isFetching={isLoading && requests.length > 0}
+      error={error}
+      emptyMessage={t('pages.admin.appRequests.emptyAccess', 'No access requests')}
+      sort={sort}
+      onSort={(field) => onSort(field, field === sortField && sortDirection === 'asc' ? 'desc' : 'asc')}
+      data-testid="admin-app-requests-table"
     />
   );
 });

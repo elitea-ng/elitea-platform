@@ -13,15 +13,15 @@ import (
 
 func TestCurrentDeletedLLMReferenceEffectSkipsRepairWhileBareNameRemainsAvailable(t *testing.T) {
 	projects := &currentDeletedLLMProjectsStub{}
-	catalog := &currentDeletedLLMCatalogStub{responses: map[int32]CurrentModelCatalogResponse{
-		7: {
-			Items: []CurrentModelCatalogItem{{Name: "deleted-model", ProjectID: 1, Shared: true}},
+	catalog := &currentDeletedLLMCatalogStub{responses: map[objectids.ProjectID]CurrentModelCatalogResponse{
+		objectids.ProjectIDFromTestNumber(7): {
+			Items: []CurrentModelCatalogItem{{Name: "deleted-model", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true}},
 		},
 	}}
 	applications := &currentDeletedLLMApplicationsStub{}
-	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, 1)
+	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, objectids.ProjectIDFromTestNumber(1))
 
-	if err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(7)); err != nil {
+	if err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7))); err != nil {
 		t.Fatalf("RepairCurrentDeletedLLMReferences() error = %v", err)
 	}
 	if projects.calls != 0 {
@@ -35,23 +35,23 @@ func TestCurrentDeletedLLMReferenceEffectSkipsRepairWhileBareNameRemainsAvailabl
 func TestCurrentDeletedLLMReferenceEffectReplacesWithCurrentCatalogDefault(t *testing.T) {
 	projects := &currentDeletedLLMProjectsStub{}
 	defaultName := "fallback-model"
-	defaultProjectID := objectids.ProjectID(1)
-	catalog := &currentDeletedLLMCatalogStub{responses: map[int32]CurrentModelCatalogResponse{
-		7: {
+	defaultProjectID := objectids.ProjectIDFromTestNumber(1)
+	catalog := &currentDeletedLLMCatalogStub{responses: map[objectids.ProjectID]CurrentModelCatalogResponse{
+		objectids.ProjectIDFromTestNumber(7): {
 			Items:                 []CurrentModelCatalogItem{{Name: defaultName, ProjectID: defaultProjectID}},
 			DefaultModelName:      &defaultName,
 			DefaultModelProjectID: &defaultProjectID,
 		},
 	}}
 	applications := &currentDeletedLLMApplicationsStub{updated: 3}
-	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, 1)
+	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, objectids.ProjectIDFromTestNumber(1))
 
-	if err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(7)); err != nil {
+	if err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7))); err != nil {
 		t.Fatalf("RepairCurrentDeletedLLMReferences() error = %v", err)
 	}
 	calls := applications.callSnapshot()
 	if len(calls) != 1 || calls[0] != (CurrentDeletedLLMReferenceReplacement{
-		ProjectID:             7,
+		ProjectID:             objectids.ProjectIDFromTestNumber(7),
 		DeletedModelName:      "deleted-model",
 		DefaultModelName:      defaultName,
 		DefaultModelProjectID: defaultProjectID,
@@ -62,25 +62,25 @@ func TestCurrentDeletedLLMReferenceEffectReplacesWithCurrentCatalogDefault(t *te
 }
 
 func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurrency(t *testing.T) {
-	projectIDs := []objectids.ProjectID{10, 9, 8, 7, 6, 5, 4, 3, 2, 2}
+	projectIDs := []objectids.ProjectID{objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(9), objectids.ProjectIDFromTestNumber(8), objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(6), objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(4), objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(2), objectids.ProjectIDFromTestNumber(2)}
 	projects := &currentDeletedLLMProjectsStub{ids: projectIDs}
 	defaultName := "fallback-model"
-	defaultProjectID := objectids.ProjectID(1)
+	defaultProjectID := objectids.ProjectIDFromTestNumber(1)
 	catalog := &currentDeletedLLMCatalogStub{
 		fallback: CurrentModelCatalogResponse{
 			Items:                 []CurrentModelCatalogItem{{Name: defaultName, ProjectID: defaultProjectID}},
 			DefaultModelName:      &defaultName,
 			DefaultModelProjectID: &defaultProjectID,
 		},
-		entered: make(chan int32, len(projectIDs)+1),
+		entered: make(chan objectids.ProjectID, len(projectIDs)+1),
 		release: make(chan struct{}),
 	}
 	applications := &currentDeletedLLMApplicationsStub{}
-	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, 1)
+	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, objectids.ProjectIDFromTestNumber(1))
 
 	done := make(chan error, 1)
 	go func() {
-		done <- effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(1))
+		done <- effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(1)))
 	}()
 
 	for index := 0; index < MaxCurrentDeletedLLMConcurrency; index++ {
@@ -92,7 +92,7 @@ func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurren
 	}
 	select {
 	case projectID := <-catalog.entered:
-		t.Fatalf("project %d started above concurrency bound", projectID)
+		t.Fatalf("project %s started above concurrency bound", projectID)
 	default:
 	}
 	close(catalog.release)
@@ -116,7 +116,7 @@ func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurren
 		t.Fatalf("catalog query count = %d, queries = %#v", len(queries), queries)
 	}
 	for _, query := range queries {
-		if query.Section != CurrentModelSectionLLM || query.PublicProjectID != 1 || !query.IncludeShared {
+		if query.Section != CurrentModelSectionLLM || query.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || !query.IncludeShared {
 			t.Fatalf("catalog query = %#v", query)
 		}
 	}
@@ -124,26 +124,27 @@ func TestCurrentDeletedLLMReferenceEffectPublicDeleteFansOutWithBoundedConcurren
 	if len(calls) != 10 {
 		t.Fatalf("application replacement count = %d, calls = %#v", len(calls), calls)
 	}
-	seen := make(map[int32]struct{}, len(calls))
+	seen := make(map[objectids.ProjectID]struct{}, len(calls))
 	for _, call := range calls {
-		seen[int32(call.ProjectID.Int64())] = struct{}{}
+		seen[call.ProjectID] = struct{}{}
 	}
-	for projectID := int32(1); projectID <= 10; projectID++ {
+	for number := uint64(1); number <= 10; number++ {
+		projectID := objectids.ProjectIDFromTestNumber(number)
 		if _, ok := seen[projectID]; !ok {
-			t.Fatalf("project %d was not repaired: %#v", projectID, calls)
+			t.Fatalf("project %s was not repaired: %#v", projectID, calls)
 		}
 	}
 }
 
 func TestCurrentDeletedLLMReferenceEffectFailsSafelyWhenNoDefaultExists(t *testing.T) {
 	projects := &currentDeletedLLMProjectsStub{}
-	catalog := &currentDeletedLLMCatalogStub{responses: map[int32]CurrentModelCatalogResponse{
-		7: {Items: []CurrentModelCatalogItem{}},
+	catalog := &currentDeletedLLMCatalogStub{responses: map[objectids.ProjectID]CurrentModelCatalogResponse{
+		objectids.ProjectIDFromTestNumber(7): {Items: []CurrentModelCatalogItem{}},
 	}}
 	applications := &currentDeletedLLMApplicationsStub{}
-	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, 1)
+	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, objectids.ProjectIDFromTestNumber(1))
 
-	err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(7))
+	err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7)))
 	if !errors.Is(err, ErrCurrentDeletedLLMDefaultUnavailable) {
 		t.Fatalf("missing-default error = %v", err)
 	}
@@ -162,9 +163,9 @@ func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *
 			projects,
 			&currentDeletedLLMCatalogStub{},
 			&currentDeletedLLMApplicationsStub{},
-			1,
+			objectids.ProjectIDFromTestNumber(1),
 		)
-		err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(1))
+		err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(1)))
 		if !errors.Is(err, ErrCurrentConfigurationLifecycleInternalLimit) {
 			t.Fatalf("project overflow error = %v", err)
 		}
@@ -172,7 +173,7 @@ func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *
 
 	t.Run("application versions", func(t *testing.T) {
 		defaultName := "fallback"
-		defaultProjectID := objectids.ProjectID(1)
+		defaultProjectID := objectids.ProjectIDFromTestNumber(1)
 		effect := currentDeletedLLMReferenceEffectForTest(
 			t,
 			&currentDeletedLLMProjectsStub{},
@@ -182,9 +183,9 @@ func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *
 				DefaultModelProjectID: &defaultProjectID,
 			}},
 			&currentDeletedLLMApplicationsStub{updated: MaxCurrentDeletedLLMApplicationVersions + 1},
-			1,
+			objectids.ProjectIDFromTestNumber(1),
 		)
-		err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(7))
+		err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7)))
 		if !errors.Is(err, ErrCurrentConfigurationLifecycleInternalLimit) {
 			t.Fatalf("application overflow error = %v", err)
 		}
@@ -193,24 +194,24 @@ func TestCurrentDeletedLLMReferenceEffectEnforcesProjectAndApplicationBounds(t *
 
 func TestCurrentDeletedLLMReferenceEffectRedactsDependenciesAndPreservesCancellation(t *testing.T) {
 	projects := &currentDeletedLLMProjectsStub{}
-	catalog := &currentDeletedLLMCatalogStub{errors: map[int32]error{
-		7: errors.New("catalog token=must-not-leak"),
+	catalog := &currentDeletedLLMCatalogStub{errors: map[objectids.ProjectID]error{
+		objectids.ProjectIDFromTestNumber(7): errors.New("catalog token=must-not-leak"),
 	}}
 	effect := currentDeletedLLMReferenceEffectForTest(
 		t,
 		projects,
 		catalog,
 		&currentDeletedLLMApplicationsStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
-	err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(7))
+	err := effect.RepairCurrentDeletedLLMReferences(context.Background(), currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7)))
 	if !errors.Is(err, ErrCurrentConfigurationLifecycleInternalUnavailable) || strings.Contains(err.Error(), "must-not-leak") {
 		t.Fatalf("dependency error = %v", err)
 	}
 
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	err = effect.RepairCurrentDeletedLLMReferences(cancelled, currentDeletedLLMTestEffect(7))
+	err = effect.RepairCurrentDeletedLLMReferences(cancelled, currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7)))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation error = %v", err)
 	}
@@ -221,14 +222,20 @@ func TestCurrentDeletedLLMReferenceEffectRejectsInvalidDependenciesAndEffect(t *
 	applications := &currentDeletedLLMApplicationsStub{}
 	projects := &currentDeletedLLMProjectsStub{}
 	constructors := []func() error{
-		func() error { _, err := NewCurrentDeletedLLMReferenceEffect(nil, catalog, applications, 1); return err },
 		func() error {
-			_, err := NewCurrentDeletedLLMReferenceEffect(projects, nil, applications, 1)
+			_, err := NewCurrentDeletedLLMReferenceEffect(nil, catalog, applications, objectids.ProjectIDFromTestNumber(1))
 			return err
 		},
-		func() error { _, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, nil, 1); return err },
 		func() error {
-			_, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, 0)
+			_, err := NewCurrentDeletedLLMReferenceEffect(projects, nil, applications, objectids.ProjectIDFromTestNumber(1))
+			return err
+		},
+		func() error {
+			_, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, nil, objectids.ProjectIDFromTestNumber(1))
+			return err
+		},
+		func() error {
+			_, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, objectids.ProjectIDFromTestNumber(0))
 			return err
 		},
 	}
@@ -238,8 +245,8 @@ func TestCurrentDeletedLLMReferenceEffectRejectsInvalidDependenciesAndEffect(t *
 		}
 	}
 
-	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, 1)
-	invalid := currentDeletedLLMTestEffect(7)
+	effect := currentDeletedLLMReferenceEffectForTest(t, projects, catalog, applications, objectids.ProjectIDFromTestNumber(1))
+	invalid := currentDeletedLLMTestEffect(objectids.ProjectIDFromTestNumber(7))
 	invalid.ModelName = ""
 	if err := effect.RepairCurrentDeletedLLMReferences(context.Background(), invalid); !errors.Is(err, ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
 		t.Fatalf("invalid effect error = %v", err)
@@ -254,7 +261,7 @@ func currentDeletedLLMReferenceEffectForTest(
 	publicProjectID objectids.ProjectID,
 ) *CurrentDeletedLLMReferenceEffect {
 	t.Helper()
-	effect, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, objectids.ProjectIDFromInt64(int64(publicProjectID)))
+	effect, err := NewCurrentDeletedLLMReferenceEffect(projects, catalog, applications, publicProjectID)
 	if err != nil {
 		t.Fatalf("NewCurrentDeletedLLMReferenceEffect() error = %v", err)
 	}
@@ -266,7 +273,7 @@ func currentDeletedLLMTestEffect(projectID objectids.ProjectID) CurrentDeletedLL
 		EffectID:  "event-1:dependents:deleted-llm",
 		EventID:   "event-1",
 		Revision:  4,
-		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID: projectID,
 		ModelName: "deleted-model",
 	}
 }
@@ -289,11 +296,11 @@ func (s *currentDeletedLLMProjectsStub) ListActiveCurrentProjectIDs(
 
 type currentDeletedLLMCatalogStub struct {
 	mu            sync.Mutex
-	responses     map[int32]CurrentModelCatalogResponse
-	errors        map[int32]error
+	responses     map[objectids.ProjectID]CurrentModelCatalogResponse
+	errors        map[objectids.ProjectID]error
 	fallback      CurrentModelCatalogResponse
 	queries       []CurrentModelCatalogQuery
-	entered       chan int32
+	entered       chan objectids.ProjectID
 	release       chan struct{}
 	active        int
 	maxConcurrent int
@@ -318,7 +325,7 @@ func (s *currentDeletedLLMCatalogStub) Get(
 
 	if s.entered != nil {
 		select {
-		case s.entered <- int32(query.ProjectID.Int64()):
+		case s.entered <- query.ProjectID:
 		case <-ctx.Done():
 			return CurrentModelCatalogResponse{}, ctx.Err()
 		}
@@ -333,10 +340,10 @@ func (s *currentDeletedLLMCatalogStub) Get(
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.errors[int32(query.ProjectID.Int64())]; err != nil {
+	if err := s.errors[query.ProjectID]; err != nil {
 		return CurrentModelCatalogResponse{}, err
 	}
-	if response, ok := s.responses[int32(query.ProjectID.Int64())]; ok {
+	if response, ok := s.responses[query.ProjectID]; ok {
 		return response, nil
 	}
 	return s.fallback, nil

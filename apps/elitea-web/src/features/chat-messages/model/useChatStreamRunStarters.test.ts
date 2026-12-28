@@ -19,7 +19,7 @@ import {
   nonEmptyString,
 } from "./useChatStreamRunStarters";
 
-const URL = "/api/v2/elitea_core/messages/prompt_lib/7/uuid-1";
+const URL = "/api/v2/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1";
 
 function httpError(status: number, body?: unknown): EliteaApiError {
   return new EliteaApiError({ kind: "http", status, url: URL, body });
@@ -68,7 +68,7 @@ describe("classifyStartFailure", () => {
           message: "An administrator stopped this agent.",
           scope: "agent",
           scope_key: "31",
-          suspension_id: 12,
+          suspension_id: '00000012-0000-4000-8001-000000000000',
           blocked_notice: { kind: "suspended", reported: true },
         }),
       ),

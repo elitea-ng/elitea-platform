@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	forwardapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/edgeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,7 +59,7 @@ func TestSuccessMapperFailsClosedForMalformedOrNonBrowserDecision(t *testing.T) 
 			Authentication: forwardapp.Authentication{
 				Type: forwardapp.AuthenticationToken,
 				Principal: auth.User{
-					ID: "7", UserID: "7", TokenID: "42", AuthType: "token",
+					ID: objectids.TokenIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token",
 				},
 				Reference: "-",
 			},
@@ -85,7 +86,7 @@ func TestSuccessMapperFailsClosedForMalformedOrNonBrowserDecision(t *testing.T) 
 		),
 	}
 	mismatch := validSuccessMapperDecision(`{"nameid":"admin"}`)
-	mismatch.Authentication.Principal.UserID = "8"
+	mismatch.Authentication.Principal.UserID = objectids.UserIDFromTestNumber(8).String()
 	tests["mismatched principal"] = mismatch
 	for name, decision := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -127,7 +128,7 @@ func FuzzProviderReferenceNeverPanics(f *testing.F) {
 
 func validSuccessMapperDecision(providerAttributes string) forwardapp.Decision {
 	principal := auth.User{
-		ID: "7", UserID: "7", Email: "admin@example.test", AuthType: "session",
+		ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "admin@example.test", AuthType: "session",
 	}
 	authorization := browserapp.Authorization{
 		Principal: principal, Provider: "form", ProviderAttributes: json.RawMessage(providerAttributes),

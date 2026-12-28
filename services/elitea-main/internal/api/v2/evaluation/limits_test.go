@@ -56,7 +56,7 @@ func spend(repo *fakeRunRepo, caseTokens int64) usageFunc {
 func execute(repo RunRepository, usage UsageReader, judge Judge) {
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "an answer"}, quietLogger()).
 		WithUsage(usage).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 }
 
 // THE RUN LIMIT, "stop". Before the second case the run has spent 60 tokens,
@@ -69,7 +69,7 @@ func TestRunStopsWhenItsTokenLimitIsReached(t *testing.T) {
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 5}, {Score: 3}}}
 	execute(repo, spend(repo.fakeRunRepo, 0), judge)
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusErrored {
 		t.Fatalf("status = %q, want errored", run.Status)
 	}
@@ -95,7 +95,7 @@ func TestRunOnlyReportsWhenItsLimitIsReachedAndTheActionIsReport(t *testing.T) {
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 5}, {Score: 3}}}
 	execute(repo, spend(repo.fakeRunRepo, 0), judge)
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s), want finished", run.Status, run.Error)
 	}
@@ -115,7 +115,7 @@ func TestRunStopsWhenItsCostLimitIsReached(t *testing.T) {
 	repo, _ := limitedRun(RunLimits{CostLimitPerRun: &cost, OnRunLimit: RunLimitActionStop})
 	execute(repo, spend(repo.fakeRunRepo, 0), &scriptedJudge{})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusErrored || !strings.Contains(run.Error, "cost limit") {
 		t.Fatalf("status = %q error = %q, want errored on the cost limit", run.Status, run.Error)
 	}
@@ -136,7 +136,7 @@ func TestCaseLimitSkipsTheJudgeForThatCase(t *testing.T) {
 	if judge.calls != 0 {
 		t.Errorf("the judge was called %d times for cases over their limit", judge.calls)
 	}
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished: a case limit does not stop the run", run.Status)
 	}
@@ -167,7 +167,7 @@ func TestRunWithoutLimitsNeverReadsUsage(t *testing.T) {
 	if calls != 0 {
 		t.Errorf("usage was read %d times for a run with no limits", calls)
 	}
-	if repo.run("1").Status != RunStatusFinished {
+	if repo.run(oid(1)).Status != RunStatusFinished {
 		t.Error("the run did not finish")
 	}
 }
@@ -180,7 +180,7 @@ func TestRunKeepsGoingWhenUsageCannotBeRead(t *testing.T) {
 	repo, _ := limitedRun(RunLimits{TokenLimitPerRun: intPtr(1), TokenLimitPerCase: intPtr(1), OnRunLimit: RunLimitActionStop})
 	execute(repo, usageFunc(func(string) (Usage, error) { return Usage{}, errors.New("no request log") }), &scriptedJudge{})
 
-	if run := repo.run("1"); run.Status != RunStatusFinished {
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s), want finished", run.Status, run.Error)
 	}
 }
@@ -212,7 +212,7 @@ func TestRunLimitCrossedByTheLastCaseIsRecordedAndTheRunFinishes(t *testing.T) {
 	// 100), 120 after the last one.
 	execute(repo, spend(repo.fakeRunRepo, 0), &scriptedJudge{})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s), want finished", run.Status, run.Error)
 	}

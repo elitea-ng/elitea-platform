@@ -21,7 +21,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The MCP toolkit row, as every screen that uses one already holds it. */
 export interface McpConnectionTarget {
-  readonly id?: string | number | undefined;
+  readonly id?: string | undefined;
   readonly type?: string | undefined;
   readonly name?: string | undefined;
   readonly settings?: { readonly url?: string | undefined } | undefined;

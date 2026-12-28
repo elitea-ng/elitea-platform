@@ -25,7 +25,6 @@ const FOLDER_LIST_KEY = ['folder', 'list'] as const;
 interface ForkedConversation {
   /** The numeric id, as a string. The chat's address takes the `uuid`. */
   readonly id: string;
-  readonly uuid: string | undefined;
   readonly name: string;
   readonly source: string | undefined;
 }
@@ -65,7 +64,7 @@ export function useForkConversation({ projectId, toastError }: UseForkConversati
         // The conversations list key starts with its URL; the prefix covers every page and filter.
         void queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey(projectId).slice(0, 1) });
         void queryClient.invalidateQueries({ queryKey: FOLDER_LIST_KEY });
-        return { id: String(row.id), uuid: row.uuid, name: row.name, source: row.source };
+        return { id: row.id, name: row.name, source: row.source };
       } catch (error) {
         toastError(failureMessage(error));
         return undefined;

@@ -1,5 +1,5 @@
 /**
- * The Legal holds section of Admin > Data retention (issue 1495).
+ * The Legal holds section of Console > Data retention (issue 1495).
  *
  * A hold on a project, an agent (the agent's own project and its id) or a
  * user (the conversation owner) suspends every deletion of the conversations
@@ -16,19 +16,15 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { SHORT_ID_LENGTH, ShortIds } from '@/shared/ui/IdText';
+import { DataTable, RowActions, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -39,7 +35,7 @@ import {
   useLegalHolds,
   useReleaseLegalHold,
 } from './api/adminRetentionApi';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 type HoldScope = 'project' | 'agent' | 'user';
 
@@ -61,17 +57,9 @@ function subject(hold: LegalHold): string {
   }
 }
 
-/** A project or agent id as typed: digits or a GUID. */
-function objectIdOf(value: string): number | undefined {
-  const id = parseObjectId(value.trim());
-  return id === null ? undefined : wireId(id);
-}
-
-/** A user id as typed: a number above zero. */
-function userNumberOf(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  return Number(trimmed);
+/** A project or agent id as typed: a GUID. */
+function objectIdOf(value: string): string | undefined {
+  return parseObjectId(value.trim()) ?? undefined;
 }
 
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
@@ -94,7 +82,7 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
     const body: LegalHoldCreate = { scope, reason: reason.trim() };
     const project = objectIdOf(projectId);
     const agent = objectIdOf(agentId);
-    const user = userNumberOf(userId);
+    const user = objectIdOf(userId);
     if (scope === 'project' || scope === 'agent') {
       if (project === undefined) {
         setError(t('pages.admin.retention.holds.error.project', 'Enter a project id.'));
@@ -196,6 +184,15 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
   );
 }
 
+/**
+ * What the operator types to release a hold: the first 8 characters of the id that the hold is on,
+ * as the row shows them. The whole id is 36 characters, which nobody types.
+ */
+function typedTarget(hold: LegalHold): string {
+  const held = { project: hold.project_id, agent: hold.agent_id, user: hold.user_id }[hold.scope];
+  return (held ?? '').slice(0, SHORT_ID_LENGTH);
+}
+
 function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
   const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
@@ -213,14 +210,14 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
   return (
     <AdminDangerousActionDialog
       open
-      action="POST /api/v2/admin/legal_holds/{id}/release"
+      action="POST /api/v2/console/legal_holds/{id}/release"
       title={t('pages.admin.retention.holds.releaseTitle', 'Release the legal hold?')}
       change={t(
         'pages.admin.retention.holds.releaseHelp',
         'Deletion of what this hold covers resumes on the next retention sweep. A released hold cannot be placed again; place a new one if you need it.',
       )}
       reach={hold.scope === 'user' ? { count: 1, unit: 'people' } : { count: 1, unit: 'projects' }}
-      target={subject(hold)}
+      target={typedTarget(hold)}
       confirmLabel={t('pages.admin.retention.holds.release', 'Release')}
       pending={release.isPending}
       locked={locked}
@@ -239,8 +236,67 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
           },
         )
       }
-    />
+    >
+      <Typography variant="bodyMedium">
+        <ShortIds text={subject(hold)} />
+      </Typography>
+    </AdminDangerousActionDialog>
   );
+}
+
+function holdColumns(viewOnly: boolean, onRelease: (hold: LegalHold) => void): GridTableColumn<LegalHold>[] {
+  return [
+    {
+      field: 'subject',
+      label: t('pages.admin.retention.holds.column.subject', 'Covers'),
+      width: 'minmax(10rem, 1.2fr)',
+      render: (hold) => <ShortIds text={subject(hold)} />,
+    },
+    {
+      field: 'reason',
+      label: t('pages.admin.retention.holds.reason', 'Reason'),
+      width: 'minmax(10rem, 1.6fr)',
+      hideBelow: 640,
+      render: (hold) => hold.reason,
+    },
+    {
+      field: 'placed',
+      label: t('pages.admin.retention.holds.column.placed', 'Placed'),
+      width: '11rem',
+      hideBelow: 760,
+      render: (hold) => formatDateTime(hold.created_at),
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.retention.holds.column.status', 'Status'),
+      width: '8rem',
+      render: (hold) =>
+        hold.active
+          ? t('pages.admin.retention.holds.status.active', 'Active')
+          : t('pages.admin.retention.holds.status.released', 'Released'),
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.retention.holds.column.actions', 'Actions'),
+      width: '9rem',
+      align: 'right',
+      render: (hold) =>
+        hold.active ? (
+          <RowActions
+            rowName={subject(hold)}
+            actions={[
+              {
+                kind: 'custom',
+                label: t('pages.admin.retention.holds.release', 'Release'),
+                showLabel: true,
+                disabled: viewOnly,
+                onClick: () => onRelease(hold),
+              },
+            ]}
+          />
+        ) : null,
+    },
+  ];
 }
 
 export function RetentionLegalHolds() {
@@ -261,52 +317,27 @@ export function RetentionLegalHolds() {
           {t('pages.admin.retention.holds.create', 'Place a legal hold')}
         </Button>
       </Box>
-      {holds.isFetching ? <LinearProgress /> : null}
-      {holds.isError ? (
-        <Alert severity="warning" data-testid="admin-legal-holds-unavailable">
-          {retentionFailureReason(holds.error) ??
-            t('pages.admin.retention.holds.error.load', 'Failed to load legal holds.')}
-        </Alert>
-      ) : null}
-      {holds.data && holds.data.length === 0 ? (
-        <Typography variant="bodyMedium" color="text.secondary">
-          {t('pages.admin.retention.holds.empty', 'No legal holds.')}
-        </Typography>
-      ) : null}
-      {holds.data && holds.data.length > 0 ? (
-        <Table size="small" aria-label={t('pages.admin.retention.tab.holds', 'Legal holds')}>
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('pages.admin.retention.holds.column.subject', 'Covers')}</TableCell>
-              <TableCell>{t('pages.admin.retention.holds.reason', 'Reason')}</TableCell>
-              <TableCell>{t('pages.admin.retention.holds.column.placed', 'Placed')}</TableCell>
-              <TableCell>{t('pages.admin.retention.holds.column.status', 'Status')}</TableCell>
-              <TableCell />
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {holds.data.map((hold) => (
-              <TableRow key={hold.id} data-testid={`admin-legal-hold-${hold.id}`}>
-                <TableCell>{subject(hold)}</TableCell>
-                <TableCell>{hold.reason}</TableCell>
-                <TableCell>{new Date(hold.created_at).toLocaleString()}</TableCell>
-                <TableCell>
-                  {hold.active
-                    ? t('pages.admin.retention.holds.status.active', 'Active')
-                    : t('pages.admin.retention.holds.status.released', 'Released')}
-                </TableCell>
-                <TableCell>
-                  {hold.active ? (
-                    <Button size="small" disabled={viewOnly} onClick={() => setReleasing(hold)}>
-                      {t('pages.admin.retention.holds.release', 'Release')}
-                    </Button>
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : null}
+      <DataTable
+        label={t('pages.admin.retention.tab.holds', 'Legal holds')}
+        columns={holdColumns(viewOnly, setReleasing)}
+        rows={holds.data ?? []}
+        isLoading={holds.isLoading}
+        isFetching={holds.isFetching}
+        error={
+          holds.isError
+            ? {
+                message:
+                  retentionFailureReason(holds.error) ??
+                  t('pages.admin.retention.holds.error.load', 'Failed to load legal holds.'),
+                onRetry: () => void holds.refetch(),
+              }
+            : undefined
+        }
+        getRowKey={(hold) => String(hold.id)}
+        getRowTestId={(hold) => `admin-legal-hold-${hold.id}`}
+        emptyMessage={t('pages.admin.retention.holds.empty', 'No legal holds.')}
+        data-testid="admin-legal-holds-table"
+      />
       <CreateHoldDialog open={creating} onClose={() => setCreating(false)} />
       <ReleaseHoldDialog hold={releasing} onClose={() => setReleasing(null)} />
     </Box>

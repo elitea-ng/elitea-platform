@@ -57,10 +57,11 @@ package signalpub
 // outside it.
 
 import (
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -169,7 +170,7 @@ func foldKey(s Signal) string {
 	b.WriteString("#p")
 	b.WriteString(s.ProjectID.String())
 	b.WriteString("#u")
-	b.WriteString(strconv.FormatInt(s.UserID, 10))
+	b.WriteString(s.UserID.String())
 	b.WriteString("#r")
 	b.WriteString(string(s.Route))
 	b.WriteString("#o")
@@ -255,7 +256,7 @@ func (a *Aggregator) addLocked(key string, s Signal, at time.Time) Folded {
 			b.sig.ExecutionID = ""
 		}
 		if b.sig.ApplicationID != s.ApplicationID {
-			b.sig.ApplicationID = 0
+			b.sig.ApplicationID = objectids.ApplicationID{}
 		}
 		if b.sig.Stage != s.Stage {
 			b.sig.Stage = ""

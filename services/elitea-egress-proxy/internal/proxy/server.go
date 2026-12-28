@@ -261,7 +261,7 @@ func (s *Server) log(rec *record) {
 		slog.Int64("duration_ms", s.opts.Now().Sub(rec.start).Milliseconds()),
 	}
 	if rec.executionID != "" {
-		attrs = append(attrs, slog.String("execution_id", rec.executionID), slog.Int64("project_id", rec.projectID.Int64()))
+		attrs = append(attrs, slog.String("execution_id", rec.executionID), slog.String("project_id", rec.projectID.String()))
 	}
 	if rec.reason != "" {
 		attrs = append(attrs, slog.String("reason", rec.reason))

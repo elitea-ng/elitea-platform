@@ -45,8 +45,8 @@ import { AgentTeamMember } from "./agentTeamMember.zod";
 
 export const TeamImportCreated = zod
   .object({
-    id: zod.int(),
-    project_id: zod.int(),
+    id: zod.uuid(),
+    project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     floor_policy: zod.string(),

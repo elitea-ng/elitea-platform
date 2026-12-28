@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/responsepause"
 )
 
@@ -115,8 +116,8 @@ type Querier interface {
 // chat_conversation_reads (tenant/0153). A
 // reader without a marker has read everything before the tenant's
 // chat_conversation_read_baseline().
-func Load(ctx context.Context, q Querier, s string, reader int64, ids []int64) (map[int64]Activity, error) {
-	out := make(map[int64]Activity, len(ids))
+func Load(ctx context.Context, q Querier, s string, reader objectids.UserID, ids []objectids.ConversationID) (map[objectids.ConversationID]Activity, error) {
+	out := make(map[objectids.ConversationID]Activity, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -127,13 +128,13 @@ func Load(ctx context.Context, q Querier, s string, reader int64, ids []int64) (
 		       latest.at,
 		       COALESCE(last_write.at, c.created_at),
 		       COALESCE(answer.at > COALESCE(r.read_at, %[1]s.chat_conversation_read_baseline()), false)
-		         AND $2::bigint > 0
+		         AND $2::uuid <> '00000000-0000-0000-0000-000000000000'::uuid
 		FROM %[1]s.chat_conversations c
 		LEFT JOIN LATERAL (
 		    SELECT g.is_streaming, %[2]s AS paused, COALESCE(g.updated_at, g.created_at) AS at
 		    FROM %[1]s.chat_message_group g
 		    WHERE g.conversation_id = c.id
-		    ORDER BY g.created_at DESC, g.id DESC
+		    ORDER BY g.created_at DESC, g.seq DESC
 		    LIMIT 1) latest ON TRUE
 		LEFT JOIN LATERAL (
 		    SELECT COALESCE(g.updated_at, g.created_at) AS at
@@ -149,14 +150,14 @@ func Load(ctx context.Context, q Querier, s string, reader int64, ids []int64) (
 		                      WHERE p.id = g.author_participant_id AND p.entity_name = 'user')
 		    ORDER BY COALESCE(g.updated_at, g.created_at) DESC
 		    LIMIT 1) answer ON TRUE
-		LEFT JOIN %[1]s.chat_conversation_reads r ON r.conversation_id = c.id AND r.user_id = $2::bigint
-		WHERE c.id = ANY($1::bigint[])`, s, PausedPredicate()), ids, reader)
+		LEFT JOIN %[1]s.chat_conversation_reads r ON r.conversation_id = c.id AND r.user_id = $2::uuid
+		WHERE c.id = ANY($1::uuid[])`, s, PausedPredicate()), ids, reader)
 	if err != nil {
 		return nil, fmt.Errorf("chat activity: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ConversationID
 		var streaming, paused, unread bool
 		var latestAt *time.Time
 		var lastAt time.Time
@@ -185,11 +186,11 @@ func pausedQuery(s string) string {
 		return fmt.Sprintf(`
 		SELECT g.conversation_id
 		FROM %[1]s.chat_message_group g
-		WHERE g.conversation_id = ANY($1::bigint[]) AND %[2]s
+		WHERE g.conversation_id = ANY($1::uuid[]) AND %[2]s
 		  AND NOT EXISTS (
 		      SELECT 1 FROM %[1]s.chat_message_group newer
 		      WHERE newer.conversation_id = g.conversation_id
-		        AND (newer.created_at, newer.id) > (g.created_at, g.id))`, s, predicate)
+		        AND (newer.created_at, newer.seq) > (g.created_at, g.seq))`, s, predicate)
 	}
 	return arm(pausedIndexedArm) + "\n\t\tUNION" + arm(parkedIndexedArm)
 }
@@ -200,8 +201,8 @@ func pausedQuery(s string) string {
 // chat_message_group_parked_idx (tenant/0161), so it is cheap for every
 // conversation of a project: the folder sidebar counts "needs you" per group
 // over rows it does not page in.
-func Paused(ctx context.Context, q Querier, s string, ids []int64) (map[int64]bool, error) {
-	out := map[int64]bool{}
+func Paused(ctx context.Context, q Querier, s string, ids []objectids.ConversationID) (map[objectids.ConversationID]bool, error) {
+	out := map[objectids.ConversationID]bool{}
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -211,7 +212,7 @@ func Paused(ctx context.Context, q Querier, s string, ids []int64) (map[int64]bo
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.ConversationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("chat activity: paused: scan: %w", err)
 		}

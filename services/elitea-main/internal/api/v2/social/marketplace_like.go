@@ -1,9 +1,9 @@
 package social
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -84,16 +84,16 @@ func (h *Handler) admitsMarketplaceLike(r *http.Request) bool {
 	if h.pool == nil {
 		return false
 	}
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 || projectID != publicproject.ID() {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok || projectID != publicproject.ID() {
 		return false
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok || user.ID == "" {
 		return false
 	}
-	userID, err := strconv.ParseInt(user.ID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.ID)
+	if !ok {
 		return false
 	}
 	entityType, entityID := likeTarget(r)
@@ -101,8 +101,8 @@ func (h *Handler) admitsMarketplaceLike(r *http.Request) bool {
 	if !ok {
 		return false
 	}
-	id, err := strconv.ParseInt(entityID, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ObjectID](entityID)
+	if !ok {
 		return false
 	}
 	var admitted bool

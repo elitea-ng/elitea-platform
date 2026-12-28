@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -29,7 +30,7 @@ func TestCodeDefinitionSourceAdapterConsumesProtectedCapturedRoot(t *testing.T) 
 				rows = nil
 			}
 			if name == "different actor" {
-				access.actorID++
+				access.actorID = objectids.UserIDFromTestNumber(987651)
 			}
 			if name == "different node" {
 				node = "nonexistent"

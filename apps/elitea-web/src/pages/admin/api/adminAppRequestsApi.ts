@@ -38,19 +38,20 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
 import type { ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const QUEUE_URL = `/admin/moderation_statuses/${ADMIN_MODE}`;
+const QUEUE_URL = `/console/moderation_statuses/${ADMIN_MODE}`;
 /** The decision endpoint takes the row id in the BODY. The legacy shape. */
-const DECISION_URL = `/admin/moderation_status/${ADMIN_MODE}`;
+const DECISION_URL = `/console/moderation_status/${ADMIN_MODE}`;
 
 /** The three values `status` can hold. The server refuses anything else. */
 export type AppRequestStatus = 'pending' | 'approved' | 'rejected';
 
 /**
- * One row of `GET /admin/moderation_statuses/administration` — one
+ * One row of `GET /console/moderation_statuses/console` — one
  * `centry.moderation_state` row.
  *
  * Every field is a REAL column of that table except `user_email`, which the
@@ -59,8 +60,8 @@ export type AppRequestStatus = 'pending' | 'approved' | 'rejected';
  * is read.
  */
 export interface AppRequestRow {
-  readonly id: number;
-  readonly user_id: number;
+  readonly id: string;
+  readonly user_id: string;
   /** `''` when the requester's account has since been deleted. */
   readonly user_email: string;
   readonly project_id: ProjectId;
@@ -162,7 +163,7 @@ function buildQueueUrl(params: AppRequestsQueryParams): string {
   return `${QUEUE_URL}?${query.toString()}`;
 }
 
-/** `GET /admin/moderation_statuses/administration` — one page of the queue. */
+/** `GET /console/moderation_statuses/console` — one page of the queue. */
 export function useAdminAppRequests(
   params: AppRequestsQueryParams,
 ): UseQueryResult<AppRequestsPage, Error> {
@@ -193,13 +194,13 @@ export function useAdminAppRequests(
  * that it was ever answered; the server refuses it.
  */
 export interface AppRequestDecision {
-  readonly id: number;
+  readonly id: string;
   readonly status: 'approved' | 'rejected';
   /** Required when rejecting, and refused on an approval. */
   readonly rejection_comment?: string;
 }
 
-/** `PUT /admin/moderation_status/administration` — approve or reject one row. */
+/** `PUT /console/moderation_status/console` — approve or reject one row. */
 export function useDecideAppRequest(): UseMutationResult<void, Error, AppRequestDecision> {
   const queryClient = useQueryClient();
   return useMutation({

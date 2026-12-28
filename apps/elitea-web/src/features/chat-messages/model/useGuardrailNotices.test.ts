@@ -21,7 +21,7 @@ const MAPPED = [
 const UNMAPPED = ['MODEL_TIMEOUT', 'OUTPUT_CONTINUATION_EXHAUSTED', 'UNSUPPORTED_CAPABILITY'];
 
 const failedStored = (failureCode: string | undefined, runId = 'run-1'): GuardrailNoticeSource => ({
-  projectId: '3', runId, settled: true, failed: true, failureCode, live: false,
+  projectId: '00000003-0000-4000-8001-000000000000', runId, settled: true, failed: true, failureCode, live: false,
 });
 
 let asked: string[] = [];
@@ -31,7 +31,7 @@ describe('useGuardrailNotices', () => {
     asked = [];
     configureGeneratedClient({ baseUrl: '/api/v2' });
     resetGuardrailNoticeCache();
-    server.use(http.get('/api/v2/elitea_core/guardrail_notices/prompt_lib/3/:runId', ({ params }) => {
+    server.use(http.get('/api/v2/elitea_core/guardrail_notices/prompt_lib/00000003-0000-4000-8001-000000000000/:runId', ({ params }) => {
       asked.push(String(params.runId));
       return HttpResponse.json({ run_id: params.runId, notices: [], blocked_notices: [blockedNoticeExampleValues().BlockedNoticeCapReached] });
     }));
@@ -61,7 +61,7 @@ describe('useGuardrailNotices', () => {
   it('never asks per old row: unmapped failures and old answers ask nothing, one answer asks once', async () => {
     const rows: GuardrailNoticeSource[] = [
       ...UNMAPPED.map((code, i) => failedStored(code, `old-${String(i)}`)),
-      ...Array.from({ length: 20 }, (_, i) => ({ projectId: '3', runId: `ok-${String(i)}`, settled: true, failed: false, failureCode: undefined, live: false })),
+      ...Array.from({ length: 20 }, (_, i) => ({ projectId: '00000003-0000-4000-8001-000000000000', runId: `ok-${String(i)}`, settled: true, failed: false, failureCode: undefined, live: false })),
       failedStored('MODEL_RATE_LIMITED', 'refused'),
       failedStored('MODEL_RATE_LIMITED', 'refused'),
     ];

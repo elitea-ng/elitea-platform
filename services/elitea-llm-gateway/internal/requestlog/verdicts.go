@@ -426,8 +426,8 @@ func (s *Store) insertVerdicts(ctx context.Context, rows []verdictRow, withIDs b
 		}
 		args = append(args,
 			row.occurredAt,
-			nullableID(row.projectID),
-			nullableID(row.userID),
+			nullableProjectID(row.projectID),
+			nullableUserID(row.userID),
 			nullableExecutionID(row.executionID),
 			truncate(row.route, 128),
 			truncate(v.Stage, 16),

@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -59,35 +58,27 @@ func referenceRefusal(code faults.Code) error {
 	return status.Error(codes.FailedPrecondition, code.String()+": "+code.Sentence()+" "+code.Action())
 }
 
-// referencedToolkitID reads a toolkit reference setting: an id, or the
-// object a facade expanded it to (`{"id": …}`). set is false for an unset
-// value (absent, null, empty, zero); a set value that is not a toolkit id
-// reports ok=false with set=true.
-func referencedToolkitID(value any) (id int64, set, ok bool) {
+// referencedToolkitID reads a toolkit reference setting: the toolkit GUID, or
+// the object a facade expanded it to (`{"id": …}`). set is false for an unset
+// value (absent, null, empty); a set value that is not the canonical GUID of
+// a toolkit (an old number, the nil GUID, other text) reports ok=false with
+// set=true.
+func referencedToolkitID(value any) (id objectids.ToolkitID, set, ok bool) {
 	if object, isObject := value.(map[string]any); isObject {
 		value = object["id"]
 	}
-	var text string
 	switch typed := value.(type) {
 	case nil:
-		return 0, false, false
-	case json.Number:
-		text = typed.String()
-	case float64:
-		text = strconv.FormatFloat(typed, 'f', -1, 64)
+		return id, false, false
 	case string:
-		text = strings.TrimSpace(typed)
+		if typed == "" {
+			return id, false, false
+		}
+		id, ok = objectids.Param[objectids.ToolkitID](typed)
+		return id, true, ok
 	default:
-		return 0, true, false
+		return id, true, false
 	}
-	if text == "" || text == "0" {
-		return 0, false, false
-	}
-	parsed, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || parsed <= 0 || parsed > 1<<31-1 {
-		return 0, true, false
-	}
-	return parsed, true, true
 }
 
 // checkReference refuses a call on a toolkit whose pointed-at toolkit is not
@@ -104,10 +95,10 @@ func (s *Server) checkReference(ctx context.Context, projectID objectids.Project
 	if !set {
 		return referenceRefusal(reference.notConfigured)
 	}
-	if own, err := strconv.ParseInt(ownID, 10, 64); !ok || (err == nil && own == target) {
+	if own, isGUID := objectids.Param[objectids.ToolkitID](ownID); !ok || (isGUID && own == target) {
 		return referenceRefusal(reference.unavailable)
 	}
-	path := "/api/v2/elitea_core/tool/prompt_lib/" + projectID.String() + "/" + strconv.FormatInt(target, 10)
+	path := "/api/v2/elitea_core/tool/prompt_lib/" + projectID.String() + "/" + target.String()
 	request, err := platformcall.NewRequest(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return err

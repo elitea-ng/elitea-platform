@@ -23,3 +23,10 @@ var CentryProjectsBaselineSQLCProjection string
 //
 //go:embed artifact_storage_baseline.sql
 var ArtifactStorageBaselineSQLCProjection string
+
+// AdminAssistantProjectFixtureSQL creates the marker table of the admin
+// assistant's hidden project (shared migration 0448) in a database built from
+// the baseline projections only. Apply it after CentryProjectsBaselineSQLCProjection.
+//
+//go:embed admin_assistant_project_fixture.sql
+var AdminAssistantProjectFixtureSQL string

@@ -93,6 +93,7 @@ mod tests {
         AdmitCodeDebugResponseV1, CommitCodeDebugResponseV1,
     };
     use crate::transport::input_content::content_fake::{ContentFake, claim_of};
+    use elitea_object_ids::ProjectId;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -132,7 +133,7 @@ mod tests {
     fn reference() -> CodeDebugArtifactReference {
         CodeDebugArtifactReference {
             schema_version: "elitea.runtime.code-debug-artifact.v1".into(),
-            project_id: 7,
+            project_id: ProjectId::from_test_number(7),
             bucket: "debug".into(),
             name: "visit-1.json".into(),
             media_type: "application/json".into(),
@@ -160,7 +161,7 @@ mod tests {
             generation: 3,
             claim_id: "claim-1",
             fence_token: fence,
-            resource_project_id: "7",
+            resource_project_id: "00000000-0000-0000-0000-000000000007",
         }
     }
     #[tokio::test]

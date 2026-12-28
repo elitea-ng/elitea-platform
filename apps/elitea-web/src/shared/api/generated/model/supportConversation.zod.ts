@@ -43,11 +43,10 @@
 import * as zod from "zod";
 
 export const SupportConversation = zod.object({
-  id: zod.int(),
-  uuid: zod.uuid(),
+  id: zod.uuid(),
   name: zod.string(),
   is_private: zod.boolean().optional(),
-  author_id: zod.int(),
+  author_id: zod.uuid(),
   source: zod.string().describe("Always `support` on this surface."),
   meta: zod.record(zod.string(), zod.unknown()).optional(),
   created_at: zod.iso.datetime({ offset: true }).optional(),

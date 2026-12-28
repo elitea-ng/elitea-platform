@@ -47,7 +47,7 @@ function mount(overrides: { canView?: boolean; canEdit?: boolean } = {}) {
   return renderWithTheme(
     <QueryClientProvider client={client}>
       <ProjectContext
-        projectId="7"
+        projectId={'00000007-0000-4000-8001-000000000000'}
         projectName="Demo"
         canView={overrides.canView ?? true}
         canEdit={overrides.canEdit ?? true}
@@ -305,7 +305,7 @@ describe('Settings › Project Context', () => {
       id: null, content: '', enabled: true, activation_description: null, updated_at: null,
     };
     const savedContext: ProjectContextResponse = {
-      id: 7, content: savedContent, enabled: true, activation_description: null, updated_at: '2026-10-06T09:00:00Z',
+      id: '00000007-0000-4000-8001-000000000000', content: savedContent, enabled: true, activation_description: null, updated_at: '2026-10-06T09:00:00Z',
     };
     const bodies: unknown[] = [];
     let getCalls = 0;

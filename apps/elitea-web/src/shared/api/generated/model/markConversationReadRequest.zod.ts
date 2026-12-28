@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const MarkConversationReadRequest = zod
   .object({
     message_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
-        "The numeric id or the UUID of a message group of the conversation: the caller read the conversation up to and including that message. A number is also accepted.\n",
+        "The id of a message group of the conversation: the caller read the conversation up to and including that message.\n",
       ),
   })
   .describe(

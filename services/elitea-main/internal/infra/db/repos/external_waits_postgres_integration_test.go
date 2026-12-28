@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -33,13 +34,13 @@ type waitHarness struct {
 
 func newWaitHarness(t *testing.T) *waitHarness {
 	t.Helper()
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	waits, err := NewExternalWaitRepository(h.pool, h.repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var conversation string
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`,
+	if err := h.pool.QueryRow(t.Context(), h.sql(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
 		h.conversationID).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func newWaitHarness(t *testing.T) *waitHarness {
 }
 
 func (h *waitHarness) run(response string) conditionwait.RunContext {
-	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: 1, ActorUserID: 8,
+	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: h.project, ActorUserID: objectids.UserIDFromTestNumber(8),
 		ConversationUUID: h.conversation, ResponseMessageID: response}
 }
 
@@ -55,7 +56,7 @@ func (h *waitHarness) insert(response, credentialKey string, maxPerProject int) 
 	h.t.Helper()
 	waitID := uuid.NewString()
 	refusal, err := h.waits.InsertWait(h.t.Context(), conditionwait.NewWait{
-		WaitID: waitID, Run: h.run(response), ToolkitID: 5, ToolkitType: "github", ToolCallID: "call-" + response[:8],
+		WaitID: waitID, Run: h.run(response), ToolkitID: objectids.ToolkitIDFromTestNumber(5), ToolkitType: "github", ToolCallID: "call-" + response[:8],
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: externalwait.Spec{Repository: "owner/name", PRNumber: 7},
 		WaitUntil: time.Now().Add(3 * time.Hour), MaxPerProject: maxPerProject,
 		Target: conditionwait.NewTarget{Provider: "github", Host: "api.github.com", Repository: "owner/name", SHA: waitSHA,
@@ -71,10 +72,10 @@ func (h *waitHarness) insert(response, credentialKey string, maxPerProject int) 
 func (h *waitHarness) arm(response, waitID string) {
 	h.t.Helper()
 	h.bindLiveClaim(response)
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return armExternalWait(h.t.Context(), tx, executionIdentity{ExecutionID: h.executions[response], Generation: 1,
 			ResponseMessageID: response}, "thread-1", externalConditionPause{WaitID: waitID, InterruptID: "wait-" + response[:8],
-			ToolCallID: "call-" + response[:8], ToolName: "wait_for_ci", ToolkitName: "GitHub", ToolkitID: 5,
+			ToolCallID: "call-" + response[:8], ToolName: "wait_for_ci", ToolkitName: "GitHub", ToolkitID: objectids.ToolkitIDFromTestNumber(5),
 			Guardrail: "external_condition"}, []byte(`{"tool_calls":4,"model_turns":2,"records_read":10}`))
 	})
 	if err != nil {
@@ -167,7 +168,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("fan-out claim = %d %v", len(fanout), err)
 	}
 	targets, err := h.waits.ClaimConditionWakes(ctx, 16, time.Minute, 20)
-	if err != nil || len(targets) != 1 || targets[0].Result != string(result) || targets[0].ActorUserID != 8 ||
+	if err != nil || len(targets) != 1 || targets[0].Result != string(result) || targets[0].ActorUserID != objectids.UserIDFromTestNumber(8) ||
 		targets[0].Turn.RunCaps.GetToolCalls() != 4 || targets[0].Turn.ResumedBy != "condition" {
 		t.Fatalf("claim = %+v %v", targets, err)
 	}
@@ -178,10 +179,10 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 	resumed := h.newResponse()
 	h.bindLiveClaim(resumed)
 	resumedExecution := h.executions[resumed]
-	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: 1, ActorUserID: 8, ResponseMessageID: response,
+	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: objectids.UserIDFromTestNumber(8), ResponseMessageID: response,
 		ConditionResume: &agentexecutionapp.ConditionResumeTurn{WaitID: waitID, DecisionRevision: 1, ResumedBy: "condition"}}
 	admitOnce := func() error {
-		return h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+		return h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 			return admitConditionResumeRows(ctx, tx, resumedExecution, turn)
 		})
 	}
@@ -195,7 +196,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("wait %s", state)
 	}
 	var conditionJob, fanoutJob bool
-	err = h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+	err = h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		if conditionJob, err = isConditionResumeExecution(ctx, tx, resumedExecution); err != nil {
 			return err
 		}
@@ -206,7 +207,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("claim gate: condition %v fanout %v %v", conditionJob, fanoutJob, err)
 	}
 	// The resumed run settles: its claim consumes the card.
-	if err := h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return consumeConditionCards(ctx, tx, resumedExecution, 1)
 	}); err != nil {
 		t.Fatal(err)
@@ -288,7 +289,7 @@ func TestPostgresStopAndSuspensionEndWaitsForGood(t *testing.T) {
 	stopped := h.newResponse()
 	stoppedWait, _ := h.insert(stopped, "toolkit:1:5", 25)
 	h.arm(stopped, stoppedWait)
-	if err := h.repo.projects.WithinProjectTx(ctx, 1, interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		_, err := h.repo.CancelAllForResponse(ctx, tx, stopped, domain.Closer{ActorUserID: interruptOwner})
 		return err
 	}); err != nil {
@@ -306,7 +307,7 @@ func TestPostgresStopAndSuspensionEndWaitsForGood(t *testing.T) {
 	}
 	// A project suspension commits while the resume is queued.
 	if err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
-		_, err := cancelWaitsForSuspension(ctx, tx, "project", "", 1, 0)
+		_, err := cancelWaitsForSuspension(ctx, tx, "project", "", h.project, objectids.ApplicationID{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -340,7 +341,7 @@ func TestPostgresConditionLinksSplitPositionFromCount(t *testing.T) {
 	conversation := "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: 1, OwnerUserID: 4711, ConversationUUID: conversation,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(4711), ConversationUUID: conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual",
 			Grant:  unattended.Grant{GrantID: grant, ContinueStepLimit: true},
 			Limits: unattended.Limits{MaxContinuations: 1, Deadline: time.Hour},
@@ -351,7 +352,7 @@ func TestPostgresConditionLinksSplitPositionFromCount(t *testing.T) {
 	link := func(execution string, uncounted bool) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			_, err := continueRunChain(ctx, tx, unattended.ChainContinue{RootExecutionID: root, ExecutionID: execution,
-				Kind: unattended.LinkConditionResume, OwnerUserID: 4711, GrantID: grant, ProjectID: 1,
+				Kind: unattended.LinkConditionResume, OwnerUserID: objectids.UserIDFromTestNumber(4711), GrantID: grant, ProjectID: objectids.ProjectIDFromTestNumber(1),
 				ConversationUUID: conversation, Uncounted: uncounted})
 			return err
 		})
@@ -421,5 +422,43 @@ func TestPostgresRateBudgetMergesAcrossTargets(t *testing.T) {
 	}
 	if budget.PollsUsed != 3 || !budget.BlockedUntil.Equal(until) || budget.Limit != 5000 || budget.Remaining != 4000 {
 		t.Fatalf("budget = %+v", budget)
+	}
+}
+
+// TestPostgresGovernedTargetsAreTheirRunsOwnAndShareTheCredentialsBudget
+// (#4127): two governed runs that use one credential reference are two
+// targets and draw on one hourly budget, and the cheap limits answer before
+// anything is written.
+func TestPostgresGovernedTargetsAreTheirRunsOwnAndShareTheCredentialsBudget(t *testing.T) {
+	h := newWaitHarness(t)
+	ctx := t.Context()
+	first, second := h.newResponse(), h.newResponse()
+	reference := "reference:1:0192f0aa-0000-7000-8000-000000000004"
+	_, refusal := h.insert(first, reference+":run:"+h.executions[first], 25)
+	if refusal != "" {
+		t.Fatalf("first refused %q", refusal)
+	}
+	if _, refusal = h.insert(second, reference+":run:"+h.executions[second], 25); refusal != "" {
+		t.Fatalf("second refused %q", refusal)
+	}
+	if n := h.count(`SELECT count(*) FROM elitea_runtime.external_condition_targets`); n != 2 {
+		t.Fatalf("%d targets for two runs", n)
+	}
+	if n := h.count(`SELECT count(*) FROM elitea_runtime.external_condition_rate_budgets`); n != 1 {
+		t.Fatalf("%d budget rows for one credential reference", n)
+	}
+	budget, err := h.waits.ReadBudget(ctx, reference)
+	if err != nil || budget.PollsUsed != 2 {
+		t.Fatalf("budget %+v %v", budget, err)
+	}
+	// The cheap limits are answered without a write.
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(first), 25); err != nil || got != externalwait.RefusalOneWaitPerResponse {
+		t.Fatalf("a response with a wait = %q %v", got, err)
+	}
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(h.newResponse()), 2); err != nil || got != externalwait.RefusalTooManyWaits {
+		t.Fatalf("a project at its cap = %q %v", got, err)
+	}
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(h.newResponse()), 25); err != nil || got != "" {
+		t.Fatalf("a free response = %q %v", got, err)
 	}
 }

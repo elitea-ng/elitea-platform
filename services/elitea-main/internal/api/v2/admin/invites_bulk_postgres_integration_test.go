@@ -27,6 +27,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -34,13 +35,13 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type bulkInviteResultBody struct {
-	UserID      int64  `json:"user_id"`
-	UserEmail   string `json:"user_email"`
-	ProjectID   int64  `json:"project_id"`
-	ProjectName string `json:"project_name"`
-	Status      string `json:"status"`
-	Outcome     string `json:"outcome"`
-	Msg         string `json:"msg"`
+	UserID      objectids.UserID    `json:"user_id"`
+	UserEmail   string              `json:"user_email"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	ProjectName string              `json:"project_name"`
+	Status      string              `json:"status"`
+	Outcome     string              `json:"outcome"`
+	Msg         string              `json:"msg"`
 }
 
 type bulkInviteSummaryBody struct {
@@ -53,14 +54,14 @@ type bulkInviteSummaryBody struct {
 	Results   []bulkInviteResultBody `json:"results"`
 }
 
-func (b bulkInviteSummaryBody) outcomeFor(t *testing.T, userID, projectID int64) bulkInviteResultBody {
+func (b bulkInviteSummaryBody) outcomeFor(t *testing.T, userID objectids.UserID, projectID objectids.ProjectID) bulkInviteResultBody {
 	t.Helper()
 	for _, result := range b.Results {
 		if result.UserID == userID && result.ProjectID == projectID {
 			return result
 		}
 	}
-	t.Fatalf("no result for user %d in project %d; results = %+v", userID, projectID, b.Results)
+	t.Fatalf("no result for user %s in project %s; results = %+v", userID, projectID, b.Results)
 	return bulkInviteResultBody{}
 }
 
@@ -72,26 +73,26 @@ func bulkInviteRouter(handler *admin.Handler) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			principal := auth.User{ID: "1", UserID: "1"}
+			principal := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/invites_bulk/administration", handler.BulkInviteMembers)
+	router.Post("/console/invites_bulk/console", handler.BulkInviteMembers)
 	return router
 }
 
 // newBulkInviteEnvironment seeds the roles fixture plus three accounts: two
 // ordinary users and one service account, which the legacy loop skips
 // (invites_bulkusers.py:57).
-func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, int64, int64, int64) {
+func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, objectids.UserID, objectids.UserID, objectids.UserID) {
 	t.Helper()
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 
 	ctx := context.Background()
-	newUser := func(email, name string) int64 {
+	newUser := func(email, name string) objectids.UserID {
 		t.Helper()
-		var id int64
+		var id objectids.UserID
 		if err := pool.QueryRow(ctx,
 			`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 			email, name).Scan(&id); err != nil {
@@ -99,7 +100,12 @@ func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, int64, i
 		}
 		return id
 	}
-	first := newUser("bulk-first@autotest.local", "First")
+	// The first is the person who calls: user 1.
+	first := objectids.UserIDFromTestNumber(1)
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bulk-first@autotest.local', 'First')`, first); err != nil {
+		t.Fatal(err)
+	}
 	second := newUser("bulk-second@autotest.local", "Second")
 	// The service account. Both shapes the resolver refuses are present: the
 	// legacy name prefix AND this platform's own `@centry.user` address.
@@ -109,7 +115,7 @@ func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, int64, i
 
 // storedRoleNames reads the membership table directly. This is the assertion a
 // route that answers 200 and writes nothing cannot pass.
-func storedRoleNames(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) []string {
+func storedRoleNames(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT role.name
@@ -138,7 +144,7 @@ ORDER BY role.name`, projectID, userID)
 
 func postBulkInvite(t *testing.T, router chi.Router, body any) (int, bulkInviteSummaryBody) {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodPost, "/admin/invites_bulk/administration", body)
+	recorder := adminDo(t, router, http.MethodPost, "/console/invites_bulk/console", body)
 	if recorder.Code != http.StatusOK {
 		return recorder.Code, bulkInviteSummaryBody{}
 	}
@@ -153,7 +159,7 @@ func TestBulkInviteWritesEveryPairOfTheCrossProduct(t *testing.T) {
 	pool, router, first, second, _ := newBulkInviteEnvironment(t)
 
 	status, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second}, "projects": []int64{1, 2}, "role": "editor",
+		"users": []objectids.UserID{first, second}, "projects": projectsOf(1, 2), "role": "editor",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
@@ -162,16 +168,16 @@ func TestBulkInviteWritesEveryPairOfTheCrossProduct(t *testing.T) {
 		t.Fatalf("summary = %+v, want ok with 4 requested and 4 added", summary)
 	}
 
-	for _, userID := range []int64{first, second} {
-		for _, projectID := range []int64{1, 2} {
+	for _, userID := range []objectids.UserID{first, second} {
+		for _, projectID := range projectsOf(1, 2) {
 			if names := storedRoleNames(t, pool, projectID, userID); len(names) != 1 || names[0] != "editor" {
-				t.Fatalf("user %d holds %v in project %d, want [editor]", userID, names, projectID)
+				t.Fatalf("user %s holds %v in project %s, want [editor]", userID, names, projectID)
 			}
 		}
 	}
 	// The e-mail is carried so a console can render the report without holding
 	// the source list; an empty one would make every row read as "unknown".
-	if result := summary.outcomeFor(t, first, 1); result.UserEmail != "bulk-first@autotest.local" {
+	if result := summary.outcomeFor(t, first, projectOf(1)); result.UserEmail != "bulk-first@autotest.local" {
 		t.Fatalf("result carries user_email %q", result.UserEmail)
 	}
 }
@@ -184,18 +190,18 @@ func TestBulkInviteAddsTheRoleAndKeepsTheOnesAlreadyHeld(t *testing.T) {
 	// project admin to whatever the operator typed. This must not.
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 2, $1, role.id FROM public.auth_core__project_role role
-WHERE role.project_id = 2 AND role.name = 'admin'`, first); err != nil {
+SELECT $2::uuid, $1, role.id FROM public.auth_core__project_role role
+WHERE role.project_id = $2::uuid AND role.name = 'admin'`, first, projectOf(2)); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first}, "projects": []int64{2}, "role": "viewer",
+		"users": []objectids.UserID{first}, "projects": projectsOf(2), "role": "viewer",
 	}); summary.Added != 1 {
 		t.Fatalf("summary = %+v, want one addition", summary)
 	}
 
-	names := storedRoleNames(t, pool, 2, first)
+	names := storedRoleNames(t, pool, projectOf(2), first)
 	if len(names) != 2 || names[0] != "admin" || names[1] != "viewer" {
 		t.Fatalf("stored roles = %v, want [admin viewer] — the existing role must survive", names)
 	}
@@ -208,14 +214,14 @@ WHERE role.project_id = 2 AND role.name = 'admin'`, first); err != nil {
 // named.
 func TestBulkInviteReportsEveryOutcomeOfAMixedBatch(t *testing.T) {
 	pool, router, first, _, service := newBulkInviteEnvironment(t)
-	const missingUser = int64(999001)
-	const missingProject = int64(999002)
+	var missingUser = objectids.UserIDFromTestNumber(999001)
+	missingProject := projectOf(999002)
 
 	status, summary := postBulkInvite(t, router, map[string]any{
 		// project 1 succeeds, project 3 is personal, project 5 has no roles,
 		// and project 999002 does not exist.
-		"users":    []int64{first, service, missingUser},
-		"projects": []int64{1, 3, 5, missingProject},
+		"users":    []objectids.UserID{first, service, missingUser},
+		"projects": append(projectsOf(1, 3, 5), missingProject),
 		"role":     "editor",
 	})
 	if status != http.StatusOK {
@@ -229,19 +235,20 @@ func TestBulkInviteReportsEveryOutcomeOfAMixedBatch(t *testing.T) {
 	}
 
 	for _, expected := range []struct {
-		userID, projectID int64
-		outcome           string
+		userID    objectids.UserID
+		projectID objectids.ProjectID
+		outcome   string
 	}{
-		{first, 1, "added"},
-		{first, 3, "personal_project"},
-		{first, 5, "unknown_role"},
+		{first, projectOf(1), "added"},
+		{first, projectOf(3), "personal_project"},
+		{first, projectOf(5), "unknown_role"},
 		{first, missingProject, "unknown_project"},
-		{service, 1, "system_user"},
-		{missingUser, 1, "unknown_user"},
+		{service, projectOf(1), "system_user"},
+		{missingUser, projectOf(1), "unknown_user"},
 	} {
 		result := summary.outcomeFor(t, expected.userID, expected.projectID)
 		if result.Outcome != expected.outcome {
-			t.Errorf("pair (user %d, project %d) reported %q, want %q (msg %q)",
+			t.Errorf("pair (user %s, project %s) reported %q, want %q (msg %q)",
 				expected.userID, expected.projectID, result.Outcome, expected.outcome, result.Msg)
 		}
 	}
@@ -249,14 +256,17 @@ func TestBulkInviteReportsEveryOutcomeOfAMixedBatch(t *testing.T) {
 	// Only the ONE valid pair was written. A bulk write that also placed the
 	// service account, or wrote into the personal project, would still have
 	// answered the same summary shape.
-	if names := storedRoleNames(t, pool, 1, first); len(names) != 1 || names[0] != "editor" {
-		t.Fatalf("user %d holds %v in project 1, want [editor]", first, names)
+	if names := storedRoleNames(t, pool, projectOf(1), first); len(names) != 1 || names[0] != "editor" {
+		t.Fatalf("user %s holds %v in project 1, want [editor]", first, names)
 	}
-	for _, refused := range []struct{ projectID, userID int64 }{
-		{3, first}, {5, first}, {1, service},
+	for _, refused := range []struct {
+		projectID objectids.ProjectID
+		userID    objectids.UserID
+	}{
+		{projectOf(3), first}, {projectOf(5), first}, {projectOf(1), service},
 	} {
 		if names := storedRoleNames(t, pool, refused.projectID, refused.userID); len(names) != 0 {
-			t.Fatalf("refused pair (user %d, project %d) still wrote %v",
+			t.Fatalf("refused pair (user %s, project %s) still wrote %v",
 				refused.userID, refused.projectID, names)
 		}
 	}
@@ -272,27 +282,27 @@ func TestBulkInviteRefusesARoleTheProjectDoesNotDefine(t *testing.T) {
 	pool, router, first, _, _ := newBulkInviteEnvironment(t)
 
 	_, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first}, "projects": []int64{1, 5}, "role": "editor",
+		"users": []objectids.UserID{first}, "projects": projectsOf(1, 5), "role": "editor",
 	})
 	if summary.OK || summary.Added != 1 || summary.Failed != 1 {
 		t.Fatalf("summary = %+v, want one addition and one failure", summary)
 	}
-	if result := summary.outcomeFor(t, first, 5); result.Outcome != "unknown_role" {
+	if result := summary.outcomeFor(t, first, projectOf(5)); result.Outcome != "unknown_role" {
 		t.Fatalf("project 5 reported %q, want unknown_role", result.Outcome)
 	}
-	if names := storedRoleNames(t, pool, 5, first); len(names) != 0 {
+	if names := storedRoleNames(t, pool, projectOf(5), first); len(names) != 0 {
 		t.Fatalf("project 5 has no editor role, yet %v was written", names)
 	}
 
 	// A role name that exists NOWHERE is the same refusal, with nothing
 	// written anywhere.
 	_, summary = postBulkInvite(t, router, map[string]any{
-		"users": []int64{first}, "projects": []int64{1, 2}, "role": "wizard",
+		"users": []objectids.UserID{first}, "projects": projectsOf(1, 2), "role": "wizard",
 	})
 	if summary.OK || summary.Added != 0 || summary.Failed != 2 {
 		t.Fatalf("summary = %+v, want two failures", summary)
 	}
-	if names := storedRoleNames(t, pool, 2, first); len(names) != 0 {
+	if names := storedRoleNames(t, pool, projectOf(2), first); len(names) != 0 {
 		t.Fatalf("an undefined role wrote %v into project 2", names)
 	}
 }
@@ -308,17 +318,17 @@ func TestBulkInviteRefusesAPersonalProject(t *testing.T) {
 	pool, router, first, second, _ := newBulkInviteEnvironment(t)
 
 	_, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second}, "projects": []int64{3}, "role": "editor",
+		"users": []objectids.UserID{first, second}, "projects": projectsOf(3), "role": "editor",
 	})
 	if summary.OK || summary.Added != 0 || summary.Failed != 2 {
 		t.Fatalf("summary = %+v, want both pairs refused", summary)
 	}
-	for _, userID := range []int64{first, second} {
-		if result := summary.outcomeFor(t, userID, 3); result.Outcome != "personal_project" {
-			t.Fatalf("user %d reported %q, want personal_project", userID, result.Outcome)
+	for _, userID := range []objectids.UserID{first, second} {
+		if result := summary.outcomeFor(t, userID, projectOf(3)); result.Outcome != "personal_project" {
+			t.Fatalf("user %s reported %q, want personal_project", userID, result.Outcome)
 		}
-		if names := storedRoleNames(t, pool, 3, userID); len(names) != 0 {
-			t.Fatalf("user %d was written into the personal project as %v", userID, names)
+		if names := storedRoleNames(t, pool, projectOf(3), userID); len(names) != 0 {
+			t.Fatalf("user %s was written into the personal project as %v", userID, names)
 		}
 	}
 }
@@ -333,18 +343,18 @@ func TestBulkInviteDoesNotMistakeATeamProjectForAPersonalOne(t *testing.T) {
 	// Give project 5 the role it lacks, so the only thing left that could
 	// refuse the pair is the personal-project guard.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES (5, 'editor')`); err != nil {
+		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'editor')`, projectOf(5)); err != nil {
 		t.Fatal(err)
 	}
 
 	_, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first}, "projects": []int64{5}, "role": "editor",
+		"users": []objectids.UserID{first}, "projects": projectsOf(5), "role": "editor",
 	})
-	if result := summary.outcomeFor(t, first, 5); result.Outcome != "added" {
+	if result := summary.outcomeFor(t, first, projectOf(5)); result.Outcome != "added" {
 		t.Fatalf("project 5 (projectAuserB-team) reported %q, want added — it is a shared project",
 			result.Outcome)
 	}
-	if names := storedRoleNames(t, pool, 5, first); len(names) != 1 || names[0] != "editor" {
+	if names := storedRoleNames(t, pool, projectOf(5), first); len(names) != 1 || names[0] != "editor" {
 		t.Fatalf("stored roles in project 5 = %v, want [editor]", names)
 	}
 }
@@ -357,7 +367,7 @@ func TestBulkInviteDoesNotMistakeATeamProjectForAPersonalOne(t *testing.T) {
 func TestBulkInviteIsIdempotentOnASecondRun(t *testing.T) {
 	pool, router, first, second, _ := newBulkInviteEnvironment(t)
 	batch := map[string]any{
-		"users": []int64{first, second}, "projects": []int64{1, 4}, "role": "viewer",
+		"users": []objectids.UserID{first, second}, "projects": projectsOf(1, 4), "role": "viewer",
 	}
 
 	if _, summary := postBulkInvite(t, router, batch); summary.Added != 4 {
@@ -374,10 +384,10 @@ func TestBulkInviteIsIdempotentOnASecondRun(t *testing.T) {
 	}
 	// One role row per pair, not two. ON CONFLICT DO NOTHING is what makes the
 	// re-run safe, and a missing unique constraint would show up here.
-	for _, userID := range []int64{first, second} {
-		for _, projectID := range []int64{1, 4} {
+	for _, userID := range []objectids.UserID{first, second} {
+		for _, projectID := range projectsOf(1, 4) {
 			if names := storedRoleNames(t, pool, projectID, userID); len(names) != 1 {
-				t.Fatalf("user %d holds %v in project %d after two runs, want one row",
+				t.Fatalf("user %s holds %v in project %s after two runs, want one row",
 					userID, names, projectID)
 			}
 		}
@@ -389,7 +399,7 @@ func TestBulkInviteDeduplicatesTheSubmittedIds(t *testing.T) {
 	_, router, first, _, _ := newBulkInviteEnvironment(t)
 
 	_, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, first, first}, "projects": []int64{1, 1}, "role": "editor",
+		"users": []objectids.UserID{first, first, first}, "projects": projectsOf(1, 1), "role": "editor",
 	})
 	if summary.Requested != 1 || summary.Added != 1 || len(summary.Results) != 1 {
 		t.Fatalf("summary = %+v, want one pair after de-duplication", summary)
@@ -402,14 +412,14 @@ func TestBulkInviteRejectsAnIncompleteRequest(t *testing.T) {
 	_, router, first, _, _ := newBulkInviteEnvironment(t)
 
 	for name, body := range map[string]any{
-		"no users":    map[string]any{"projects": []int64{1}, "role": "editor"},
-		"no projects": map[string]any{"users": []int64{first}, "role": "editor"},
-		"no role":     map[string]any{"users": []int64{first}, "projects": []int64{1}},
-		"blank role":  map[string]any{"users": []int64{first}, "projects": []int64{1}, "role": "   "},
-		"zero ids":    map[string]any{"users": []int64{0}, "projects": []int64{1}, "role": "editor"},
+		"no users":    map[string]any{"projects": projectsOf(1), "role": "editor"},
+		"no projects": map[string]any{"users": []objectids.UserID{first}, "role": "editor"},
+		"no role":     map[string]any{"users": []objectids.UserID{first}, "projects": projectsOf(1)},
+		"blank role":  map[string]any{"users": []objectids.UserID{first}, "projects": projectsOf(1), "role": "   "},
+		"zero ids":    map[string]any{"users": []int64{0}, "projects": projectsOf(1), "role": "editor"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			recorder := adminDo(t, router, http.MethodPost, "/admin/invites_bulk/administration", body)
+			recorder := adminDo(t, router, http.MethodPost, "/console/invites_bulk/console", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}

@@ -540,6 +540,8 @@ fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 4] {
     ]
 }
 
+const CODE_WHEELS_CHOWN_CMD: [&str; 4] = ["chown", "-hR", "10001:10001", "/workspace/wheels"];
+
 fn code_wheels_volume_name(identity: &CodeJobIdentity) -> String {
     format!("elitea-code-wheels-{}", identity.job_key)
 }
@@ -855,7 +857,7 @@ impl DockerClient {
             let (_, _, chown_exit) = self
                 .exec_in_container(
                     &hydrator_id,
-                    vec!["chown", "-R", "10001:10001", "/workspace/wheels"],
+                    CODE_WHEELS_CHOWN_CMD.to_vec(),
                     None,
                     None,
                 )
@@ -1538,5 +1540,9 @@ mod tests {
         assert_eq!(hmounts.len(), 1);
         assert_eq!(hmounts[0].target.as_deref(), Some("/workspace/wheels"));
         assert_eq!(hmounts[0].read_only, Some(false));
+        assert_eq!(
+            CODE_WHEELS_CHOWN_CMD,
+            ["chown", "-hR", "10001:10001", "/workspace/wheels"]
+        );
     }
 }

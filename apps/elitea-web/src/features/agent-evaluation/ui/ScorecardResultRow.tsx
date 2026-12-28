@@ -17,6 +17,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { EvalRun, EvalRunResult } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { endedAtLimit, resultReason, scorecardResultAnchor, targetVerdict } from '../lib/scorecardSummary';
 import { HumanScoreCell } from './HumanScoreCell';
@@ -51,6 +52,10 @@ function resultScoreText(result: EvalRunResult): string {
   if (result.status === 'pending_human') {
     return t('features.agentEvaluation.scorecard.pendingHuman', 'Waiting for a human score');
   }
+  // A path group the case has no rule for: nothing to judge, so no score and no gap.
+  if (result.status === 'not_applicable') {
+    return t('features.agentEvaluation.scorecard.notApplicable', 'Not applicable');
+  }
   if (result.status !== 'ok' || result.normalized_score === null || result.normalized_score === undefined) {
     return t('features.agentEvaluation.scorecard.unscored', 'Not scored ({{status}})', {
       status: unscoredCause(result),
@@ -81,10 +86,10 @@ export function ScorecardResultRow(props: ScorecardResultRowProps): ReactNode {
   return (
     <Box id={scorecardResultAnchor(result.id)} tabIndex={-1} sx={rowSx} data-testid={`scorecard-result-${result.id}`}>
       <Typography variant="bodySmall">
-        {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: result.dataset_case_id })}
+        <ShortIds text={t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: result.dataset_case_id })} />
       </Typography>
       <Typography variant="bodySmall" sx={mutedSx} data-testid={`scorecard-result-dimension-${result.id}`}>
-        {dimensionNames.get(result.dimension_id) ?? result.dimension_id}
+        <ShortIds text={dimensionNames.get(result.dimension_id) ?? result.dimension_id} />
       </Typography>
       <Typography variant="bodyMedium">{resultScoreText(result)}</Typography>
       {verdict !== undefined && (

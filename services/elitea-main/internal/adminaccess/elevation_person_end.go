@@ -37,6 +37,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -67,8 +69,8 @@ func EndSessionElevations(ctx context.Context, tx pgx.Tx, appender securityaudit
 // first could deadlock with it; taking the elevation first is the same
 // order. A failure is logged, never returned: a logout is never refused for
 // the ledger's sake (R2.11), and EndSessionElevations runs anyway.
-func LockSessionElevations(ctx context.Context, tx pgx.Tx, sessionHash []byte, userID int64) {
-	if tx == nil || (len(sessionHash) == 0 && userID <= 0) {
+func LockSessionElevations(ctx context.Context, tx pgx.Tx, sessionHash []byte, userID objectids.UserID) {
+	if tx == nil || (len(sessionHash) == 0 && !userID.Valid()) {
 		return
 	}
 	if present, err := relationPresent(ctx, tx, "elitea_auth.admin_elevations"); err != nil || !present {
@@ -101,16 +103,19 @@ FOR UPDATE OF elevation`, sessionHash, userID)
 // identity provider push). It answers how many it ended; a failure is
 // logged, never returned.
 func EndPersonElevations(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender,
-	userID int64, reason string, actorUserID int64, at time.Time,
+	userID objectids.UserID, reason string, actorUserID objectids.UserID, at time.Time,
 ) int {
+	if !userID.Valid() {
+		return 0
+	}
 	return endOpenElevations(ctx, tx, appender, `user_id = $1`, userID,
 		ElevationEnd{Reason: reason, At: at, ActorUserID: actorUserID})
 }
 
 func endOpenElevations(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender,
-	where string, value int64, end ElevationEnd,
+	where string, value any, end ElevationEnd,
 ) int {
-	if tx == nil || value <= 0 {
+	if tx == nil {
 		return 0
 	}
 	if present, err := relationPresent(ctx, tx, "elitea_auth.admin_elevations"); err != nil || !present {
@@ -157,9 +162,9 @@ FOR UPDATE`, value)
 // A credential whose event cannot be written is revoked without it. It
 // answers how many it revoked.
 func RevokePersonSealedCredentials(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender,
-	userID, actorUserID int64, at time.Time,
+	userID, actorUserID objectids.UserID, at time.Time,
 ) (int, error) {
-	if tx == nil || userID <= 0 {
+	if tx == nil || !userID.Valid() {
 		return 0, nil
 	}
 	// A database built without the break-glass tables (a projection fixture)
@@ -208,7 +213,7 @@ type PersonAccessEnd struct {
 	// user_suspended, user_deleted or scim_deactivated.
 	ElevationEnd string
 	// RevokedBy is the acting operator, nil for an identity provider push.
-	RevokedBy *int64
+	RevokedBy *objectids.UserID
 	// Appender writes the events; nil takes the default appender.
 	Appender securityaudit.Appender
 	// At is the time; zero takes the wall clock.
@@ -222,7 +227,7 @@ type PersonAccessEnd struct {
 // revoked, all in the caller's transaction. It answers how many native
 // families it revoked. Only the session revocation and the credential
 // revocation fail it; an elevation end that cannot be recorded never does.
-func RevokePersonAccess(ctx context.Context, tx pgx.Tx, userID int64, end PersonAccessEnd) (int64, error) {
+func RevokePersonAccess(ctx context.Context, tx pgx.Tx, userID objectids.UserID, end PersonAccessEnd) (int64, error) {
 	if !knownElevationEndReason(end.ElevationEnd) {
 		return 0, fmt.Errorf("%w %q", ErrElevationEndReason, end.ElevationEnd)
 	}
@@ -238,7 +243,7 @@ func RevokePersonAccess(ctx context.Context, tx pgx.Tx, userID int64, end Person
 	if at.IsZero() {
 		at = time.Now()
 	}
-	var actor int64
+	var actor objectids.UserID
 	if end.RevokedBy != nil {
 		actor = *end.RevokedBy
 	}
@@ -246,7 +251,25 @@ func RevokePersonAccess(ctx context.Context, tx pgx.Tx, userID int64, end Person
 		return 0, err
 	}
 	EndPersonElevations(ctx, tx, appender, userID, end.ElevationEnd, actor, at)
+	// The open plans of the person end with the person: an administration
+	// client of a suspended account must not apply what it prepared before
+	// (ADR-0064 section 11). Every apply reads the person again; this is the
+	// cleanup, in the same transaction.
+	if err := expirePersonPlans(ctx, tx, userID); err != nil {
+		return 0, err
+	}
 	return families, nil
+}
+
+func expirePersonPlans(ctx context.Context, tx pgx.Tx, userID objectids.UserID) error {
+	present, err := relationPresent(ctx, tx, "elitea_auth.admin_plans")
+	if err != nil || !present {
+		return err
+	}
+	if _, err := planexpiry.ExpireOpen(ctx, tx, planexpiry.PersonSuspended, userID.String()); err != nil {
+		return fmt.Errorf("expire the open plans of the person: %w", err)
+	}
+	return nil
 }
 
 // relationPresent reports whether the table exists. Every deployment has the

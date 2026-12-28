@@ -4,18 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkittargetreport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
@@ -48,7 +52,7 @@ type Handler struct {
 	suggestions ToolkitRegistrySource
 
 	// maintenanceState reads the maintenance window in place of pool for
-	// GET /admin/maintenance/{mode} (WithMaintenanceState); nil reads pool.
+	// GET /console/maintenance/{mode} (WithMaintenanceState); nil reads pool.
 	maintenanceState func(context.Context) (platformconfig.Maintenance, error)
 
 	// The brand-pack resolver the Branding surface reads and invalidates
@@ -70,6 +74,9 @@ type Handler struct {
 	// approvalPolicy is the cached approval policy a save drops
 	// (approval_policy.go).
 	approvalPolicy SectionInvalidator
+	// webhookGrants ends the webhook grants a save of approvals.webhook_grants
+	// no longer allows (approvals_webhook_grants.go).
+	webhookGrants WebhookGrantLapser
 	// contentControls is the cached content controls (ADR-0043) a save of
 	// ai_disclosure, platform_preamble or approval_policy drops
 	// (content_controls.go).
@@ -128,6 +135,10 @@ type Handler struct {
 	// is. It never degrades to an in-memory decision: a control that accepts a
 	// decision and forgets it leaves the operator believing a type is off.
 	toolkitTypePolicy ToolkitTypePolicyStore
+	// The toolkit target report (toolkit_target_report.go). Both nil unless
+	// WithToolkitTargetReport is applied, and the route answers 503 while so.
+	targetReportGate   *connectorapproval.Gate
+	targetReportSource toolkittargetreport.Source
 	// The platform's own background jobs behind `Admin › Tasks`
 	// (background_jobs.go). Nil unless WithBackgroundJobs is applied, and the
 	// routes answer 503 while it is — never an empty list, which would read
@@ -186,7 +197,7 @@ func WithMemoryUserJournal(journal MemoryUserJournal) Option {
 // transaction that deletes the accounts (securitysignal.Eraser, ADR-0058
 // E0.7d1). An error rolls the whole delete back.
 type SignalEraser interface {
-	EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (securitysignal.Erasure, error)
+	EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (securitysignal.Erasure, error)
 }
 
 // WithSignalEraser wires the eraser the account delete calls. Unwired,
@@ -204,7 +215,7 @@ func WithSignalEraser(eraser SignalEraser) Option {
 // transaction that deletes the accounts (notify.RecipientEraser, ADR-0058
 // E5.6a). An error rolls the whole delete back.
 type RouteRecipientEraser interface {
-	EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []int64) error
+	EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) error
 }
 
 // WithRouteRecipientEraser wires the route step of the account delete.
@@ -231,7 +242,7 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 }
 
 // WithToolkitRegistry supplies the toolkit registry behind
-// `GET /admin/plugin_config_suggestions/{mode}/{key}` — see config_suggestions.go.
+// `GET /console/plugin_config_suggestions/{mode}/{key}` — see config_suggestions.go.
 // Unassigned, the two toolkit sources report that this deployment cannot
 // enumerate them, rather than answering an empty list.
 func WithToolkitRegistry(source ToolkitRegistrySource) Option {
@@ -262,8 +273,8 @@ func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
 	return handler
 }
 
-// SystemInfo answers `GET /admin/system_info/{mode}` and its ungated
-// `GET /admin/system_info/prompt_lib` sibling (issue #892, option (a) of the
+// SystemInfo answers `GET /console/system_info/{mode}` and its ungated
+// `GET /console/system_info/prompt_lib` sibling (issue #892, option (a) of the
 // two the issue named).
 //
 // # Why this used to be a permanent 501
@@ -401,7 +412,7 @@ func (h *Handler) PluginConfigSchemas(w http.ResponseWriter, r *http.Request) {
 // all. Unit A14 replaces them with a real read and a real write over
 // `centry.moderation_state` — see internal/api/v2/moderation/requests.go.
 
-// Maintenance reports the resolved maintenance state, `GET /admin/maintenance/{mode}`.
+// Maintenance reports the resolved maintenance state, `GET /console/maintenance/{mode}`.
 //
 // # History, because both previous answers were wrong in different ways
 //

@@ -41,6 +41,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -50,8 +51,8 @@ import (
 
 type routeGroupProjectResolver struct{}
 
-func (routeGroupProjectResolver) PersonalProjectID(context.Context, string) (int, error) {
-	return 1, nil
+func (routeGroupProjectResolver) PersonalProjectID(context.Context, string) (objectids.ProjectID, error) {
+	return testProject1, nil
 }
 
 func TestEveryRouteGroupAcceptsABearerToken(t *testing.T) {
@@ -82,15 +83,15 @@ func TestEveryRouteGroupAcceptsABearerToken(t *testing.T) {
 		group, method, path string
 	}{
 		// C2: the two calls the regression cleanup could not make with a PAT.
-		{"/api/v2 group: administration project delete", http.MethodDelete, "/api/v2/projects/project/administration/8"},
-		{"/api/v2 group: administration role drop", http.MethodPost, "/api/v2/admin/auth_users/administration"},
+		{"/api/v2 group: administration project delete", http.MethodDelete, "/api/v2/projects/project/console/8"},
+		{"/api/v2 group: administration role drop", http.MethodPost, "/api/v2/console/auth_users/console"},
 		// The call the same PAT passed, as the control C2 was measured against.
 		{"/api/v2 group: social author", http.MethodGet, "/api/v2/social/author/"},
-		{"artifact group", http.MethodGet, "/api/v2/artifacts/buckets/1"},
+		{"artifact group", http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001"},
 		{"/llm group", http.MethodGet, "/llm/v1/models"},
 		// F2: the runtime routes compose their own AuthConfig from the group's.
-		{"runtime routes: execution events", http.MethodGet, "/api/v2/executions/6/c878ec191be8ebb35feb4315a65f695f/events"},
-		{"runtime routes: configuration validation", http.MethodPost, "/api/v2/configurations/validation/6/revision-1"},
+		{"runtime routes: execution events", http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000006/c878ec191be8ebb35feb4315a65f695f/events"},
+		{"runtime routes: configuration validation", http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000006/revision-1"},
 	} {
 		t.Run(route.group, func(t *testing.T) {
 			for _, credential := range []struct {
@@ -139,10 +140,10 @@ func (r credentialKindResolver) ResolvePermissions(
 		*r.seen = append(*r.seen, principal)
 	}
 	if mode != auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	}
 	return auth.PermissionResolution{
-		UserID:              1,
+		UserID:              objectids.UserIDFromTestNumber(1),
 		Permissions:         legacyrbac.AdministrationSet(principal.CredentialKind, r.access[principal.TokenID], r.owner),
 		ElevationSessionRef: principal.Credential().ElevationSessionRef(),
 	}, nil
@@ -167,23 +168,23 @@ var credentialKindAdminSet = []string{
 // sessions"; R1.2a) keeps exactly the names of the two in-application checks,
 // the maintenance bypass (adminaccess.AdmitsDuringMaintenance) and Marketplace
 // moderation (eliteacore.PublishedAgentsListPermission), and no
-// administration route admits it: GET /admin/identity_providers/administration
+// administration route admits it: GET /console/identity_providers/console
 // accepts identity.sso.view, the native session's owner holds it, and the
 // answer is still 403. A scoped token of the same owner, through the same router, is
 // admitted. internal/api/middleware (maintenance) and
 // internal/api/v2/eliteacore (moderation) prove the two checks pass for it.
 func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 	native := auth.User{
-		ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop",
+		ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token", NativeClientID: "desktop",
 		// What nativeauth.AccessValidator sets; the middleware derives the
 		// kind from NativeClientID either way.
 		CredentialKind: auth.CredentialKindNative,
 	}
-	scoped := auth.User{ID: "1", UserID: "1", TokenID: "6", AuthType: "token", CredentialKind: auth.CredentialKindToken}
-	none := auth.User{ID: "1", UserID: "1", TokenID: "7", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	scoped := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000006", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	none := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	access := map[string]legacyrbac.TokenAdminAccess{
-		"6": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
-		"7": {Access: legacyrbac.TokenAdminAccessNone},
+		"00000000-0000-0000-0000-000000000006": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
+		"00000000-0000-0000-0000-000000000007": {Access: legacyrbac.TokenAdminAccessNone},
 	}
 
 	serve := func(principal auth.User, method, path string) (*httptest.ResponseRecorder, []auth.User) {
@@ -200,7 +201,7 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 		return response, seen
 	}
 
-	response, seen := serve(native, http.MethodGet, "/api/v2/auth/permissions/administration")
+	response, seen := serve(native, http.MethodGet, "/api/v2/auth/permissions/console")
 	if response.Code != http.StatusOK {
 		t.Fatalf("the native session's own administration list answered %d (%s)",
 			response.Code, response.Body.String())
@@ -225,7 +226,7 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 		t.Fatalf("the resolver was asked about %+v, want a native credential", seen)
 	}
 
-	const identityProviders = "/api/v2/admin/identity_providers/administration"
+	const identityProviders = "/api/v2/console/identity_providers/console"
 	if response, _ := serve(native, http.MethodGet, identityProviders); response.Code != http.StatusForbidden {
 		t.Fatalf("a native session of an admin got %d on %s, want 403", response.Code, identityProviders)
 	}

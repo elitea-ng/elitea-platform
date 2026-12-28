@@ -1,5 +1,5 @@
 /**
- * The revoke confirmation of Admin › Credential inventory (ADR-0044 decision
+ * The revoke confirmation of Console › Credential inventory (ADR-0044 decision
  * 5, #1501), in the one dangerous-action dialog (ADR-0059 R3.8b, issue 2614).
  * The reason the administrator gives is recorded on the security audit event,
  * and a refusal (the credential was already gone, or is flagged only) stays
@@ -32,7 +32,7 @@ export function CredentialRevokeDialog({ row, onClose }: CredentialRevokeDialogP
   return (
     <AdminDangerousActionDialog
       open
-      action="POST /api/v2/admin/credential_inventory/revoke"
+      action="POST /api/v2/console/credential_inventory/revoke"
       title={t('pages.admin.credentialInventory.revokeTitle', 'Revoke credential')}
       change={t(
         'pages.admin.credentialInventory.revokeBody',

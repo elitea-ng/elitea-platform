@@ -22,6 +22,8 @@ package repos
 import (
 	"context"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
@@ -34,7 +36,7 @@ func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
 	// (agent_chat_baseline.sql), so every listed row must attribute — the
 	// pointer field exists for the 001_initial tenant shape, where the
 	// column is nullable and an absent author must read as "states none".
-	resp, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())
+	resp, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())
 	if err != nil {
 		t.Fatalf("list messages: %v", err)
 	}
@@ -47,7 +49,7 @@ func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
 		}
 		var entityName string
 		if err := pool.QueryRow(ctx,
-			`SELECT entity_name FROM p_1.chat_participants WHERE id = $1`,
+			`SELECT entity_name FROM p_00000000000000000000000000000001.chat_participants WHERE id = $1`,
 			*m.AuthorParticipantID).Scan(&entityName); err != nil {
 			t.Errorf("author_participant_id %d resolves no participant row: %v", *m.AuthorParticipantID, err)
 		}
@@ -68,8 +70,8 @@ func TestListParticipantsResolvesUserDisplayNames(t *testing.T) {
 
 	var conversationID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'author identity', 7, 'agent', now() AT TIME ZONE 'UTC')
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+VALUES (gen_random_uuid(), 'author identity', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -78,7 +80,7 @@ RETURNING id::text`).Scan(&conversationID); err != nil {
 	// 001_initial shape, the way the legacy-table fixtures do elsewhere.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS auth_core__user (
-    id SERIAL PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE,
     name TEXT,
     last_login TIMESTAMP,
@@ -88,22 +90,22 @@ CREATE TABLE IF NOT EXISTS auth_core__user (
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO auth_core__user (id, email, name)
-VALUES (4207, 'alice@example.test', 'Alice Author')
+VALUES ('00000000-0000-0000-0000-000000004207', 'alice@example.test', 'Alice Author')
 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`); err != nil {
 		t.Fatalf("seed auth user: %v", err)
 	}
 
-	seedParticipant := func(entityMeta, meta string) int {
+	seedParticipant := func(entityMeta, meta string) objectids.ParticipantID {
 		t.Helper()
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     VALUES (gen_random_uuid(), 'user', $1::jsonb, $2::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
-    SELECT $3::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
+    SELECT $3::uuid, participant.id, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
@@ -115,15 +117,15 @@ SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err !=
 	// lookup), a socket-era row that already carries its name (must be kept),
 	// and an id the auth table no longer holds (must stay bare — the reader
 	// renders its own "no longer available" state for it).
-	resolved := seedParticipant(`{"id": 4207}`, `{}`)
-	kept := seedParticipant(`{"id": 4207}`, `{"user_name": "Stored Name"}`)
-	departed := seedParticipant(`{"id": 999999999}`, `{}`)
+	resolved := seedParticipant(`{"id": "00000000-0000-0000-0000-000000004207"}`, `{}`)
+	kept := seedParticipant(`{"id": "00000000-0000-0000-0000-000000004207"}`, `{"user_name": "Stored Name"}`)
+	departed := seedParticipant(`{"id": "00000000-0000-0000-0000-000999999999"}`, `{}`)
 
-	items, err := repo.ListParticipants(ctx, "1", conversationID)
+	items, err := repo.ListParticipants(ctx, "00000000-0000-0000-0000-000000000001", conversationID)
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}
-	names := map[int]any{}
+	names := map[objectids.ParticipantID]any{}
 	for _, p := range items {
 		names[p.ID] = p.Meta["user_name"]
 	}

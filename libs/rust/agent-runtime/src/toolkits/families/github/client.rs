@@ -36,6 +36,7 @@ use super::commits::{
     commit_response_sha, finish_commit_changes, project_commit_comparison, project_commit_list,
 };
 use super::config::GitHubToolkitConfig;
+use super::issue_comments::{COMMENT_WINDOW, attach_comments, needs_next_page, window_page};
 use super::projects::{
     MAX_PROJECT_ITEMS, MAX_PROJECT_RESPONSE_BYTES, project_project_issues, project_query_payload,
     project_search_payload,
@@ -56,6 +57,8 @@ use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 const MAX_FILE_RESPONSE_BYTES: usize = 2 * 1_024 * 1_024;
 const MAX_FILE_BYTES: usize = 1_024 * 1_024;
 const MAX_ISSUES: usize = 100;
+/// One page of an issue's comments: 30 comments of up to 128 KiB each.
+const MAX_COMMENT_PAGE_BYTES: usize = 4 * 1_024 * 1_024;
 /// `get_workflow_runs`' `limit`: the SDK's `ge=1, le=100`, default 10.
 pub(in crate::toolkits) const MAX_WORKFLOW_RUNS: usize = 100;
 pub(in crate::toolkits) const DEFAULT_WORKFLOW_RUNS: usize = 10;
@@ -275,6 +278,7 @@ pub(crate) trait GitHubApi: Send + Sync {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
+        repository: Option<&str>,
     ) -> Result<Value, GitHubListingError>;
 
     async fn list_open_issues(&self, repository: Option<&str>) -> Result<Value, GitHubClientError>;
@@ -282,6 +286,7 @@ pub(crate) trait GitHubApi: Send + Sync {
     async fn get_issue(
         &self,
         issue_number: u64,
+        comments_offset: usize,
         repository: Option<&str>,
     ) -> Result<Value, GitHubClientError>;
 
@@ -553,12 +558,25 @@ impl GitHubApi for GitHubClient {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
+        repository: Option<&str>,
     ) -> Result<Value, GitHubListingError> {
-        let (owner, repository) = validate_repository(self.rest.config().repository())?;
+        let configured = self.rest.config().repository();
+        let named = repository.unwrap_or(configured);
+        let (owner, repository) = validate_repository(named)?;
+        // The configured branches belong to the configured repository: a
+        // call that names another one lists that repository at its own
+        // default branch, as `read_file` reads it.
+        let other_repository = !named.eq_ignore_ascii_case(configured);
         let active = self.active_branch();
-        let reference = match scope {
-            GitHubFileScope::BaseBranch => self.rest.config().base_branch(),
-            GitHubFileScope::ActiveBranch => active.as_str(),
+        let foreign_branch;
+        let reference = if other_repository {
+            foreign_branch = self.default_branch(owner, repository).await?;
+            foreign_branch.as_str()
+        } else {
+            match scope {
+                GitHubFileScope::BaseBranch => self.rest.config().base_branch(),
+                GitHubFileScope::ActiveBranch => active.as_str(),
+            }
         };
         let directory = normalize_directory_path(directory_path.unwrap_or(""))?;
         let root = self
@@ -601,6 +619,7 @@ impl GitHubApi for GitHubClient {
     async fn get_issue(
         &self,
         issue_number: u64,
+        comments_offset: usize,
         repository: Option<&str>,
     ) -> Result<Value, GitHubClientError> {
         if issue_number == 0 || i64::try_from(issue_number).is_err() {
@@ -618,7 +637,36 @@ impl GitHubApi for GitHubClient {
                 MAX_RESPONSE_BYTES,
             )
             .await?;
-        project_issue_detail(&response)
+        let detail = project_issue_detail(&response)?;
+        let (page, in_page) = window_page(comments_offset);
+        let empty = json!([]);
+        let (first, next) = if detail.get("comments").and_then(Value::as_u64) == Some(0) {
+            (empty, None)
+        } else {
+            let path = [
+                "repos",
+                owner,
+                repository,
+                "issues",
+                &issue_number,
+                "comments",
+            ];
+            let first = self.comment_page(&path, page).await?;
+            let next = if needs_next_page(&first, in_page) {
+                Some(self.comment_page(&path, page + 1).await?)
+            } else {
+                None
+            };
+            (first, next)
+        };
+        let with_window = attach_comments(
+            detail,
+            &first,
+            next.as_ref(),
+            comments_offset,
+            MAX_ISSUE_OUTPUT_CHARS,
+        )?;
+        bounded_issue_output(with_window)
     }
 
     async fn search_issues(
@@ -1091,6 +1139,48 @@ impl GitHubApi for GitHubClient {
 }
 
 impl GitHubClient {
+    /// One page of an issue's comments, [`COMMENT_WINDOW`] to the page.
+    async fn comment_page(&self, path: &[&str], page: usize) -> Result<Value, GitHubClientError> {
+        self.rest
+            .get_json(
+                GitHubRequestKind::Repository,
+                path,
+                &[
+                    ("per_page", COMMENT_WINDOW.to_string()),
+                    ("page", page.to_string()),
+                ],
+                MAX_COMMENT_PAGE_BYTES,
+            )
+            .await
+    }
+
+    /// The default branch of a repository other than the configured one.
+    async fn default_branch(
+        &self,
+        owner: &str,
+        repository: &str,
+    ) -> Result<String, GitHubClientError> {
+        let response = self
+            .rest
+            .get_json(
+                GitHubRequestKind::Repository,
+                &["repos", owner, repository],
+                &[],
+                MAX_RESPONSE_BYTES,
+            )
+            .await?;
+        response
+            .get("default_branch")
+            .and_then(Value::as_str)
+            .filter(|branch| {
+                !branch.is_empty()
+                    && branch.len() <= MAX_BRANCH_BYTES
+                    && !branch.chars().any(|c| c.is_ascii_control())
+            })
+            .map(ToOwned::to_owned)
+            .ok_or_else(invalid_response)
+    }
+
     /// The numeric ID of the workflow `workflow` names (an ID or a file
     /// name), or `None` when the repository has no such workflow.
     async fn resolve_workflow(

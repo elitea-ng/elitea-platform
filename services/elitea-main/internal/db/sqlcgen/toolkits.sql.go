@@ -7,6 +7,9 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const currentFolderAccessState = `-- name: CurrentFolderAccessState :one
@@ -43,7 +46,7 @@ SELECT toolkit.id,
        toolkit.shared_id,
        toolkit.meta
 FROM elitea_tools AS toolkit
-WHERE toolkit.id = $1::integer
+WHERE toolkit.id = $1
   AND NOT EXISTS (
       SELECT 1
       FROM social_folder_items AS item
@@ -51,15 +54,15 @@ WHERE toolkit.id = $1::integer
         ON access.folder_id = item.folder_id
       WHERE item.entity IN ('toolkit', 'mcp')
         AND item.entity_id = toolkit.id
-        AND access.user_id = $2::integer
+        AND access.user_id = $2::uuid
         AND access.access_level = 'no_access'
   )
 LIMIT 1
 `
 
 type GetCurrentMCPToolkitVisibleToActorParams struct {
-	ToolkitID int32 `db:"toolkit_id" json:"toolkit_id"`
-	ActorID   int32 `db:"actor_id" json:"actor_id"`
+	ToolkitID objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	ActorID   pgtype.UUID         `db:"actor_id" json:"actor_id"`
 }
 
 // Current-platform folder access is a restrictive overlay on project RBAC.
@@ -98,13 +101,13 @@ SELECT id,
        shared_id,
        meta
 FROM elitea_tools
-WHERE id = $1::integer
+WHERE id = $1
 LIMIT 1
 `
 
 // The unqualified table name is intentional. This query runs only inside an
 // authorized project transaction whose local search_path is p_<project_id>.
-func (q *Queries) GetCurrentToolkit(ctx context.Context, toolkitID int32) (EliteaTool, error) {
+func (q *Queries) GetCurrentToolkit(ctx context.Context, toolkitID objectids.ToolkitID) (EliteaTool, error) {
 	row := q.db.QueryRow(ctx, getCurrentToolkit, toolkitID)
 	var i EliteaTool
 	err := row.Scan(

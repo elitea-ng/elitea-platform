@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const DelegationReviewCaller = zod
   .object({
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     name: zod.string(),
     pending: zod.int().describe("Grants awaiting a first approval."),
     stale: zod.int().describe("Grants whose callee changed after approval."),

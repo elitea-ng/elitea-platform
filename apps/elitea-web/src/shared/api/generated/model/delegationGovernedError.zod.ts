@@ -52,7 +52,7 @@ export const DelegationGovernedError = zod
         "`DELEGATION_GOVERNED` when the grant is approved through its change request.",
       ),
     change_request_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The change request to approve."),
   })

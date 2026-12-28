@@ -63,7 +63,7 @@ interface TurnContinuedPayload {
    */
   kind?: ContinuationKind;
   /** Kinds `floor` and `hand`: the agent that answers next, and where it runs. */
-  participant_id?: number;
+  participant_id?: string;
   agent_name?: string;
   executor?: AgentExecutor;
   /** Kind `hand`: the hand-off Main queued. */
@@ -149,9 +149,9 @@ export type UnattendedEvent =
   /** On a turn whose `done` named a `floor_next` (ADR-0050 decision 7f): that agent does not answer (`floor_turn_superseded`: a newer message took the floor). */
   | { kind: 'floor_stopped'; payload: FloorStoppedPayload }
   /** The answering agent's avatar state changed (ADR-0061 decision 4b): the `agent_state` frame's shape, derived by the host. */
-  | { kind: 'agent_state'; payload: { participant_id: number; state: string; activity?: unknown } }
+  | { kind: 'agent_state'; payload: { participant_id: string; state: string; activity?: unknown } }
   /** The agents still to answer the routed message, after a Skip (ADR-0061 decision 2c); the host keeps the order. */
-  | { kind: 'exchange'; payload: { remaining: number[]; queue?: ExchangeQueueItem[] | null } }
+  | { kind: 'exchange'; payload: { remaining: string[]; queue?: ExchangeQueueItem[] | null } }
   /** Agents talking to each other (ADR-0061 decision 3, `teamTalkIpc.ts`): a hand-off, a consult. */
   | TeamTalkEvent;
 
@@ -171,7 +171,7 @@ interface FloorStoppedPayload {
  * agent the person's message addressed.
  */
 export interface ExchangeQueueItem {
-  participant_id: number;
+  participant_id: string;
   hand_id?: string;
 }
 
@@ -192,18 +192,18 @@ export interface UnattendedStatusFields {
 /** What `done` adds when the message goes to another agent next (ADR-0050 decision 7f). */
 export interface FloorDoneFields {
   /** The message's next agent, started once this turn's commit lands. */
-  floor_next?: { participant_id: number; agent_name: string; position?: number; hand_id?: string };
+  floor_next?: { participant_id: string; agent_name: string; position?: number; hand_id?: string };
 }
 
 /** `status` `running`'s `floor`: this turn's agent of the message's order (`position` from 0 of `targets` agents). */
 export interface TurnFloorStatus {
   position: number;
   targets: number;
-  participant_id: number;
+  participant_id: string;
   agent_name: string;
   executor: AgentExecutor;
   /** The agents still to answer the message after this one, skips removed (ADR-0061 decision 2c); absent from an older host. */
-  exchange?: number[];
+  exchange?: string[];
   /** The same agents with the hand-off that queued each; `null` or absent from a host without hand-offs. */
   queue?: ExchangeQueueItem[] | null;
 }

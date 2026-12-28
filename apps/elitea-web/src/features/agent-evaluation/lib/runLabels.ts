@@ -4,7 +4,7 @@ import { t } from '@/shared/i18n';
 
 /** A version of the agent, as the editor lists them. */
 export interface VersionName {
-  readonly id: string | number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -22,7 +22,7 @@ export interface RunLabels {
   readonly version: string;
 }
 
-function nameOf(rows: readonly { readonly id: string | number; readonly name: string }[] | undefined, id: string): string {
+function nameOf(rows: readonly { readonly id: string; readonly name: string }[] | undefined, id: string): string {
   // A deleted or unreadable row still has its number.
   return rows?.find((row) => String(row.id) === id)?.name ?? `#${id}`;
 }

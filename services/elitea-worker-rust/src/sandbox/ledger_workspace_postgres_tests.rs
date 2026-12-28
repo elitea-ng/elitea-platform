@@ -1,6 +1,7 @@
 //! Required-mode disposable PG18 fixture; authored source, never runtime acceptance.
 use super::*;
 use crate::state::postgres_session_tests::IsolatedPostgres;
+use elitea_object_ids::ProjectId;
 use std::time::Duration;
 
 async fn database(install_workspace: bool) -> IsolatedPostgres {
@@ -48,6 +49,7 @@ async fn database(install_workspace: bool) -> IsolatedPostgres {
     ] {
         sqlx::raw_sql(source).execute(&database.pool).await.unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     if install_workspace {
         sqlx::raw_sql(include_str!(
             "../../../../libs/proto/contracts/code-workspace-runtime-receipt-v1.sql"
@@ -80,7 +82,13 @@ async fn postgres_workspace_original_receipt_survives_terminal_container_removal
  {
     let db = database(true).await;
     let ledger = JobLedger::new(db.pool.clone());
-    let scope = JobScope::new("workspace-fixture".into(), 7, [1; 32], [2; 32]).unwrap();
+    let scope = JobScope::new(
+        "workspace-fixture".into(),
+        ProjectId::from_test_number(7),
+        [1; 32],
+        [2; 32],
+    )
+    .unwrap();
     ledger.reserve(&scope).await.unwrap();
     let first = ledger
         .claim(&scope, "first-owner".into(), 60)
@@ -158,7 +166,13 @@ async fn postgres_workspace_original_receipt_survives_terminal_container_removal
 async fn postgres_workspace_legacy_schema_has_no_inferred_cleanup_provenance() {
     let db = database(false).await;
     let ledger = JobLedger::new(db.pool.clone());
-    let scope = JobScope::new("workspace-fixture".into(), 7, [1; 32], [2; 32]).unwrap();
+    let scope = JobScope::new(
+        "workspace-fixture".into(),
+        ProjectId::from_test_number(7),
+        [1; 32],
+        [2; 32],
+    )
+    .unwrap();
     ledger.reserve(&scope).await.unwrap();
     assert!(
         ledger

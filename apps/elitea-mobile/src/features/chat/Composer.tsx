@@ -24,6 +24,7 @@ import { addressedTo, type AddressableAgent } from '@elitea/client-core/conversa
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { DictationPanel } from '@/features/speech/DictationPanel';
 import { dictationProblemText, joinDictation, useDictation } from '@/features/speech/dictation';
+import type { ObjectId } from '@/api/ids';
 
 /** What the composer hands over on send. */
 export interface ComposerSend {
@@ -34,7 +35,7 @@ export interface ComposerSend {
    * ADR-0050 7c: the conversation's agents the text mentions (`@Name` / `#Name`), picked ones
    * first in the order picked; absent when it addresses no one (the floor decides).
    */
-  addressedTo?: number[];
+  addressedTo?: ObjectId[];
 }
 
 /** The answer to a pick from an outside source (`#` agent, `~` skill, `/` tool). */

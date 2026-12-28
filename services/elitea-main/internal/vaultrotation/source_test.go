@@ -106,8 +106,12 @@ func TestEveryVaultsealLabelIsRotatedOrStateless(t *testing.T) {
 	aliasConst := regexp.MustCompile(`(?m)^\s*(?:const\s+)?([a-z][A-Za-z]*)\s*=\s*([A-Z][A-Za-z]*)\s*$`)
 	calls := 0
 	goSources(t, root, func(rel, text string) {
-		if rel == "internal/vaultseal/seal.go" || rel == "internal/vaultrotation/rotate.go" {
-			return // the helper itself, and the rotation's loop over Tables
+		if rel == "internal/vaultseal/seal.go" || rel == "internal/vaultrotation/rotate.go" ||
+			rel == "cmd/elitea-migrate/switch_secrets.go" {
+			// the helper itself, the rotation's loop over Tables, and the
+			// switch step that opens a sealer for the label of each store it
+			// seals again (the label is an argument there, not a constant)
+			return
 		}
 		consts := map[string]string{}
 		for _, m := range stringConst.FindAllStringSubmatch(text, -1) {

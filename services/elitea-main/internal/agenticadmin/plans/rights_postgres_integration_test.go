@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -69,7 +70,7 @@ func rolePaths() []pathCase {
 			if err != nil {
 				h.t.Fatal(err)
 			}
-			if _, err := store.ReplaceGroupMembers(context.Background(), binding.ID, []int{int(p.UserID)}); err != nil {
+			if _, err := store.ReplaceGroupMembers(context.Background(), binding.ID, []objectids.UserID{p.UserID}); err != nil {
 				h.t.Fatal(err)
 			}
 		}, plans.CodeStaleStandingSet},

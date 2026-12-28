@@ -44,7 +44,7 @@ import { create } from 'zustand';
 
 import { likeApplication, likeEntity, unlikeApplication, unlikeEntity } from '@/shared/api/generated/social/social';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { hasId } from '@elitea/client-core/ids';
 
 /* ── Store ──────────────────────────────────────────────────────────── */
 
@@ -142,7 +142,7 @@ export function useCardLike({
     // Optimistic update — reverted below if the server call fails.
     useLikeStore.getState().setEntry(storeKey, { liked: newLiked, count: newCount, baseLiked: initialLiked, baseCount: initialCount });
 
-    const numericApplicationId = wireId(applicationId);
+    const numericApplicationId = applicationId;
     try {
       if (!hasId(applicationId)) {
         throw new TypeError(

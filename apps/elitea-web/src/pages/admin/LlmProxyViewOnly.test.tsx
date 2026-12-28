@@ -1,5 +1,5 @@
 /**
- * Admin › LLM Proxy tabs in read-only mode (R3.4b, issue 2613): the providers
+ * Console › LLM Proxy tabs in read-only mode (R3.4b, issue 2613): the providers
  * & models tab (providers, platform models and the platform default model) at
  * the read level of `providers-models`, and tool prices at the read level of
  * `tool-prices`. Each tab is its own console item, so the editor wraps each
@@ -19,8 +19,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const PROVIDER = {
-  id: 4,
-  uuid: 'uuid-4',
+  id: '00000004-0000-4000-8001-000000000000',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -34,8 +33,7 @@ const PROVIDER = {
 };
 
 const MODEL = {
-  id: 11,
-  uuid: 'uuid-11',
+  id: '00000011-0000-4000-8001-000000000000',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
   section: 'llm',
@@ -53,27 +51,27 @@ const MODEL = {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   server.use(
-    http.get('*/admin/gateway/providers', () =>
-      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: 1, provider_types: ['open_ai'] }),
+    http.get('*/console/gateway/providers', () =>
+      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: '00000001-0000-4000-8001-000000000000', provider_types: ['open_ai'] }),
     ),
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items: [MODEL],
         total: 1,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: ['llm_model'],
         credential_names: ['platform-openai'],
       }),
     ),
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({
         model_name: 'gpt-4o',
-        model_project_id: 1,
+        model_project_id: '00000001-0000-4000-8001-000000000000',
         available: true,
         candidates: [{ name: 'gpt-4o', display_name: 'gpt-4o' }],
       }),
     ),
-    http.get('*/admin/gateway/metered-prices', () =>
+    http.get('*/console/gateway/metered-prices', () =>
       HttpResponse.json({
         currency: 'USD',
         prices: [
@@ -88,7 +86,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › LLM Proxy › view only', () => {
+describe('Console › LLM Proxy › view only', () => {
   it('disables providers, platform models and the default model at the read level', async () => {
     serveConsoleLevel('read', 'providers-models');
     renderAdminRoute(
@@ -102,8 +100,8 @@ describe('Admin › LLM Proxy › view only', () => {
     expect(await findViewOnlyNotice()).toHaveAttribute('data-item-id', 'providers-models');
     await waitFor(() => expect(screen.getByTestId('llm-providers-add')).toBeDisabled());
     expect(screen.getByTestId('platform-models-add')).toBeDisabled();
-    expect(screen.getByTestId('admin-provider-check-4')).toBeDisabled();
-    expect(screen.getByTestId('admin-provider-adopt-4')).toBeDisabled();
+    expect(screen.getByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000')).toBeDisabled();
+    expect(screen.getByTestId('admin-provider-adopt-00000004-0000-4000-8001-000000000000')).toBeDisabled();
     expect(screen.getByTestId('platform-default-model-clear')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
   });
@@ -118,7 +116,7 @@ describe('Admin › LLM Proxy › view only', () => {
 
     await screen.findByTestId('llm-providers-table');
     await waitFor(() => expect(screen.getByTestId('llm-providers-add')).toBeEnabled());
-    expect(screen.getByTestId('admin-provider-check-4')).toBeEnabled();
+    expect(screen.getByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000')).toBeEnabled();
     expect(screen.queryByTestId('admin-view-only')).not.toBeInTheDocument();
   });
 

@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const MicrosoftLoginStartRequest = zod.object({
-  project_id: zod.int(),
+  project_id: zod.uuid(),
   credential_id: zod
     .string()
     .describe("The uuid of a saved Microsoft credential in the project."),

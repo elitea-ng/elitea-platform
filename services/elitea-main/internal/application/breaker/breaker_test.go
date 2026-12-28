@@ -159,7 +159,7 @@ func TestEvaluate(t *testing.T) {
 	high := settings.Tiers[agentlifecycle.TierHigh]
 	high.Rules.SpendPerHourUSD, high.Rules.RunsPerHour = 10, 100
 	settings.Tiers[agentlifecycle.TierHigh] = high
-	key := AgentKey{ProjectID: 3, ApplicationID: 9}
+	key := AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)}
 
 	// Exactly 50 % of 20 is not "more than 50 %".
 	if _, ok := Evaluate(settings, Observation{Key: key, Tier: agentlifecycle.TierLow, Outcomes: outcomes(10, 20)}); ok {
@@ -201,8 +201,8 @@ func TestEvaluate(t *testing.T) {
 	if !ok || trip.Rule != RuleRunsPerHour || trip.WindowSeconds != 3600 {
 		t.Fatalf("runs trip = %+v ok=%v", trip, ok)
 	}
-	reasons := strings.Join(trip.AuditReasons(42), " ")
-	for _, want := range []string{"rule:runs_per_hour", "observed:101", "threshold:100", "suspension:42", "tier:high"} {
+	reasons := strings.Join(trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](42)), " ")
+	for _, want := range []string{"rule:runs_per_hour", "observed:101", "threshold:100", "suspension:" + objectids.V4FromTestNumber[objectids.ObjectID](42).String(), "tier:high"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("audit reasons %q lack %q", reasons, want)
 		}
@@ -221,9 +221,9 @@ type fakeStore struct {
 	observed     []AgentKey
 	trips        []Trip
 	notified     int
-	nextID       int64
+	nextID       uint64
 	held         []HeldAgent
-	resumed      []int64
+	resumed      []objectids.ObjectID
 }
 
 func (f *fakeStore) IngestRuns(context.Context, time.Duration) ([]AgentKey, error) {
@@ -247,7 +247,7 @@ func (f *fakeStore) Observe(_ context.Context, key AgentKey, _ int) (Observation
 func (f *fakeStore) Trip(_ context.Context, trip Trip) (safety.Suspension, error) {
 	f.trips = append(f.trips, trip)
 	f.nextID++
-	return safety.Suspension{ID: f.nextID, Source: safety.SourceBreaker}, nil
+	return safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](f.nextID), Source: safety.SourceBreaker}, nil
 }
 func (f *fakeStore) NotifyTrip(context.Context, Trip, safety.Suspension) (int, error) {
 	f.notified++
@@ -262,13 +262,13 @@ func (f *fakeStore) ObserveWindow(_ context.Context, key AgentKey, _ int) (Obser
 	o.Key = key
 	return o, nil
 }
-func (f *fakeStore) Resume(_ context.Context, id int64, _ string) error {
+func (f *fakeStore) Resume(_ context.Context, id objectids.ObjectID, _ string) error {
 	f.resumed = append(f.resumed, id)
 	return nil
 }
 
 func TestPassTripsNotifiesAndCounts(t *testing.T) {
-	failing, healthy := AgentKey{1, 10}, AgentKey{1, 11}
+	failing, healthy := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(10)}, AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(11)}
 	store := &fakeStore{
 		touched: []AgentKey{failing, healthy},
 		observations: map[AgentKey]Observation{
@@ -277,9 +277,9 @@ func TestPassTripsNotifiesAndCounts(t *testing.T) {
 		},
 	}
 	metrics := NewMetrics()
-	var notified []int64
+	var notified []objectids.ObjectID
 	pass := &Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil },
-		Notify: func(id int64) { notified = append(notified, id) }, Metrics: metrics}
+		Notify: func(id objectids.ObjectID) { notified = append(notified, id) }, Metrics: metrics}
 	summary, err := pass.Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func TestPassTripsNotifiesAndCounts(t *testing.T) {
 }
 
 func TestPassDisabledDoesNothing(t *testing.T) {
-	store := &fakeStore{touched: []AgentKey{{1, 1}}}
+	store := &fakeStore{touched: []AgentKey{{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(1)}}}
 	settings := DefaultSettings()
 	settings.Enabled = false
 	summary, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }}).Run(t.Context())
@@ -329,11 +329,11 @@ func TestPassStormLimit(t *testing.T) {
 	settings.Tiers[agentlifecycle.TierLow] = low
 	store := &fakeStore{observations: map[AgentKey]Observation{}, spend: map[AgentKey]float64{}}
 	for i := range 3 {
-		key := AgentKey{1, objectids.ApplicationIDFromInt64(int64(20 + i))}
+		key := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(20 + i))}
 		store.touched = append(store.touched, key)
 		store.observations[key] = Observation{Tier: agentlifecycle.TierLow, Outcomes: outcomes(20, 20)}
 	}
-	spender := AgentKey{2, 30}
+	spender := AgentKey{objectids.ProjectIDFromTestNumber(2), objectids.ApplicationIDFromTestNumber(30)}
 	store.spend[spender] = 5
 	store.observations[spender] = Observation{Tier: agentlifecycle.TierLow}
 	metrics := NewMetrics()
@@ -383,7 +383,7 @@ func TestMetricsActiveGauge(t *testing.T) {
 // by spend, and their spend reaches the evaluation.
 func TestPassSpendCandidates(t *testing.T) {
 	// No tier limit and no override: no spend read, nobody observed.
-	store := &fakeStore{spend: map[AgentKey]float64{{1, 1}: 50}}
+	store := &fakeStore{spend: map[AgentKey]float64{{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(1)}: 50}}
 	if _, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil }}).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +393,7 @@ func TestPassSpendCandidates(t *testing.T) {
 
 	// An override sets a limit: one read for all agents, and only the
 	// agent the store answers is observed and tripped.
-	over := AgentKey{1, 2}
+	over := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(2)}
 	store = &fakeStore{anyOverride: true, spend: map[AgentKey]float64{over: 3},
 		observations: map[AgentKey]Observation{over: {Tier: agentlifecycle.TierLow, Override: Override{SpendPerHourUSD: ptr(2.0)}}}}
 	summary, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil }}).Run(t.Context())
@@ -424,23 +424,23 @@ func TestPassSpendCandidates(t *testing.T) {
 // A suspension whose window, without the platform's refusals, no longer
 // trips is lifted by the pass; one that still trips stays (#2152).
 func TestPassResumesAnAgentWhoseWindowNoLongerTrips(t *testing.T) {
-	cleared, stillBad := AgentKey{1, 20}, AgentKey{1, 21}
+	cleared, stillBad := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(20)}, AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(21)}
 	store := &fakeStore{
-		held: []HeldAgent{{Key: cleared, SuspensionID: 7, Rule: RuleErrorRate}, {Key: stillBad, SuspensionID: 8, Rule: RuleErrorRate}},
+		held: []HeldAgent{{Key: cleared, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](7), Rule: RuleErrorRate}, {Key: stillBad, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](8), Rule: RuleErrorRate}},
 		observations: map[AgentKey]Observation{
 			// Two runs are left once the refusals are out: under the window.
 			cleared:  {Suspended: true, Outcomes: []string{StateFailed, StateSucceeded}},
 			stillBad: {Suspended: true, Outcomes: failedOutcomes(20)},
 		},
 	}
-	var notified []int64
+	var notified []objectids.ObjectID
 	pass := &Pass{Store: store, Settings: func(context.Context) (Settings, error) { return DefaultSettings(), nil },
-		Notify: func(id int64) { notified = append(notified, id) }}
+		Notify: func(id objectids.ObjectID) { notified = append(notified, id) }}
 	summary, err := pass.Run(t.Context())
 	if err != nil || summary.Recovered != 1 {
 		t.Fatalf("summary = %s, %v", summary.String(), err)
 	}
-	if len(store.resumed) != 1 || store.resumed[0] != 7 || len(notified) != 1 || notified[0] != 7 {
+	if len(store.resumed) != 1 || store.resumed[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) || len(notified) != 1 || notified[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) {
 		t.Fatalf("resumed = %v, notified = %v, want only suspension 7", store.resumed, notified)
 	}
 }
@@ -479,7 +479,7 @@ func withBlockRate(percent int, tiers ...agentlifecycle.Tier) Settings {
 // trips; exactly P %, or a window that is not full, does not.
 func TestEvaluateGuardrailBlockRate(t *testing.T) {
 	settings := withBlockRate(50, agentlifecycle.TierHigh)
-	key := AgentKey{ProjectID: 3, ApplicationID: 9}
+	key := AgentKey{ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)}
 	at := func(blocked, total int) (Trip, bool) {
 		states, flags := blockedRuns(blocked, total)
 		return Evaluate(settings, Observation{Key: key, Tier: agentlifecycle.TierHigh, Outcomes: states, Blocked: flags})
@@ -506,7 +506,7 @@ func TestEvaluateGuardrailBlockRate(t *testing.T) {
 	if _, hasFailed := detail["failed_runs"]; hasFailed {
 		t.Errorf("a block-rate detail names failed runs: %v", detail)
 	}
-	reasons := strings.Join(trip.AuditReasons(5), " ")
+	reasons := strings.Join(trip.AuditReasons(objectids.V4FromTestNumber[objectids.ObjectID](5)), " ")
 	for _, want := range []string{"rule:guardrail_block_rate", "observed:55", "threshold:50", "window_runs:20", "blocked_runs:11"} {
 		if !strings.Contains(reasons, want) {
 			t.Errorf("audit reasons %q lack %q", reasons, want)
@@ -588,7 +588,7 @@ func TestPassStormLimitCoversGuardrailBlockRate(t *testing.T) {
 	store := &fakeStore{observations: map[AgentKey]Observation{}}
 	states, flags := blockedRuns(20, 20)
 	for i := range 3 {
-		key := AgentKey{1, objectids.ApplicationIDFromInt64(int64(40 + i))}
+		key := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(40 + i))}
 		store.touched = append(store.touched, key)
 		store.observations[key] = Observation{Tier: agentlifecycle.TierLow, Outcomes: states, Blocked: flags}
 	}
@@ -618,12 +618,12 @@ func TestPassStormLimitCoversGuardrailBlockRate(t *testing.T) {
 // its window no longer trips; an error_rate one whose window now trips the
 // block rate stays too.
 func TestRecoveryNeverResumesABlockRateSuspension(t *testing.T) {
-	blockRate, errorRateNowBlocked := AgentKey{1, 50}, AgentKey{1, 51}
+	blockRate, errorRateNowBlocked := AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(50)}, AgentKey{objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(51)}
 	states, flags := blockedRuns(20, 20)
 	store := &fakeStore{
 		held: []HeldAgent{
-			{Key: blockRate, SuspensionID: 30, Rule: RuleGuardrailBlockRate},
-			{Key: errorRateNowBlocked, SuspensionID: 31, Rule: RuleErrorRate},
+			{Key: blockRate, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](30), Rule: RuleGuardrailBlockRate},
+			{Key: errorRateNowBlocked, SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](31), Rule: RuleErrorRate},
 		},
 		observations: map[AgentKey]Observation{
 			blockRate:           {Suspended: true, Outcomes: []string{StateSucceeded}},

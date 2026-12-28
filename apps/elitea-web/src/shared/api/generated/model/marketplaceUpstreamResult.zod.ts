@@ -44,18 +44,18 @@ import * as zod from "zod";
 
 export const MarketplaceUpstreamResult = zod
   .object({
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     draft_version_id: zod
-      .string()
+      .uuid()
       .describe("The new draft of the fork that holds the merge."),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     applied: zod
       .boolean()
       .describe(
         "The fork's origin moved to the version (a low-tier fork, recorded as approved by the person who merged).",
       ),
     awaiting_approval: zod.boolean(),
-    change_request_id: zod.string().optional(),
+    change_request_id: zod.uuid().optional(),
   })
   .describe(
     "What the merge wrote (internal/api/v2/eliteacore/marketplace_upstream.go).\n",

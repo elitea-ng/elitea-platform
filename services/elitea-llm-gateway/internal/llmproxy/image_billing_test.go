@@ -95,7 +95,7 @@ func serveImage(t *testing.T, h *Handler, body string, headers map[string]string
 	recorder := requestlog.New(sink, discardLogger())
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -266,7 +266,7 @@ func TestImageAdmission_RefusesAtTheMemberCeiling(t *testing.T) {
 	router.imgResp = imageResponse(1)
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, &imageCalc{unit: estimate, priced: true}))
 
-	rec, _ := serveImage(t, h, `{"model":"openai/dall-e-3","prompt":"p"}`, map[string]string{headerUserID: "7"})
+	rec, _ := serveImage(t, h, `{"model":"openai/dall-e-3","prompt":"p"}`, map[string]string{headerUserID: uid(7)})
 	assertBudgetRefusal(t, rec, budgetCodeMember, budgetScopeFieldMember)
 	if router.imageCalled() {
 		t.Fatal("the provider was called after a member refusal")
@@ -341,7 +341,7 @@ func TestImageBilling_EditAndVariationUseTheSamePricing(t *testing.T) {
 			)
 			req := httptest.NewRequest(http.MethodPost, path, body)
 			req.Header.Set("Content-Type", ct)
-			req.Header.Set(headerProjectID, "42")
+			req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 			rec := httptest.NewRecorder()
 			h.route().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {

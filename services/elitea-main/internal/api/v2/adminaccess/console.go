@@ -1,8 +1,8 @@
 // Package adminaccess serves the console capability document (ADR-0059
 // decision 6, story R3.1a):
 //
-//	GET /api/v2/admin/console
-//	GET /api/v2/admin/console/items/{item_id}
+//	GET /api/v2/console/capabilities
+//	GET /api/v2/console/capabilities/items/{item_id}
 //
 // The first answers, for the caller, the areas and items of the console they
 // can open, each at `read` or `write`, their administration roles and their
@@ -34,16 +34,17 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
-	ConsolePath = "/console"
-	ItemPath    = "/console/items/{item_id}"
+	ConsolePath = "/capabilities"
+	ItemPath    = "/capabilities/items/{item_id}"
 )
 
 // Role is an administration role, by name.
@@ -66,7 +67,7 @@ type GrantingRole struct {
 // RoleReader reads administration roles. *PostgresRoles is the production one.
 type RoleReader interface {
 	// HeldRoles are the administration roles the user holds.
-	HeldRoles(ctx context.Context, userID int64) ([]Role, error)
+	HeldRoles(ctx context.Context, userID objectids.UserID) ([]Role, error)
 	// GrantingRoles are the administration roles that hold any of names.
 	GrantingRoles(ctx context.Context, names []string) ([]GrantingRole, error)
 }
@@ -85,7 +86,7 @@ type Elevation struct {
 // *PostgresElevationReader reads the ledger of R2.1 (story R3.10a, issue
 // 2541).
 type ElevationReader interface {
-	ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error)
+	ActiveElevation(ctx context.Context, userID objectids.UserID, sessionRef int64, now time.Time) (*Elevation, error)
 }
 
 // NoElevation is the ElevationReader of a composition without a database: no
@@ -93,7 +94,7 @@ type ElevationReader interface {
 type NoElevation struct{}
 
 // ActiveElevation answers none.
-func (NoElevation) ActiveElevation(context.Context, int64, int64, time.Time) (*Elevation, error) {
+func (NoElevation) ActiveElevation(context.Context, objectids.UserID, int64, time.Time) (*Elevation, error) {
 	return nil, nil
 }
 
@@ -103,6 +104,15 @@ type Handler struct {
 	roles      RoleReader
 	elevations ElevationReader
 	now        func() time.Time
+	assistant  func(context.Context, auth.User) bool
+}
+
+// WithAssistantAvailability sets the function that says whether the console
+// assistant is available to a caller: the assistant's own admission. Without
+// it the document says false.
+func (h *Handler) WithAssistantAvailability(available func(context.Context, auth.User) bool) *Handler {
+	h.assistant = available
+	return h
 }
 
 // NewHandler returns the handler. A nil resolver or role reader answers 503;
@@ -123,7 +133,7 @@ func (h *Handler) WithClock(now func() time.Time) *Handler {
 	return h
 }
 
-// Register mounts the routes on the /api/v2/admin router, behind
+// Register mounts the routes on the /api/v2/console router, behind
 // middlewares.
 func (h *Handler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(ConsolePath, h.Console)
@@ -140,6 +150,11 @@ type documentBody struct {
 	Actions   []string       `json:"actions"`
 	Roles     []roleBody     `json:"roles"`
 	Elevation *elevationBody `json:"elevation"`
+	// AssistantAvailable is true when the caller's browser session could open
+	// the console assistant now but for the age of its sign-in. It is decided
+	// by the assistant's own admission (adminassistant.Handler.Available), not
+	// by a copy of its rules; a failure to decide is false.
+	AssistantAvailable bool `json:"assistant_available"`
 }
 
 type areaBody struct {
@@ -213,7 +228,7 @@ func role(r Role) roleBody {
 	return body
 }
 
-/* ── GET /admin/console ────────────────────────────────────────────────── */
+/* ── GET /console/capabilities ────────────────────────────────────────────────── */
 
 // Console answers the capability document of the caller.
 func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
@@ -275,8 +290,10 @@ func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error
 		}
 		body.Areas = append(body.Areas, out)
 	}
-	body.Actions = registry.ConsoleActionsHeld(held)
-	if resolution.UserID > 0 {
+	// A sealed session cannot call the elevation routes, so the document
+	// does not offer their actions (the console then polls none of them).
+	body.Actions = registry.ConsoleActionsHeldBy(held, user.Credential().IsSealed())
+	if resolution.UserID.Valid() {
 		// The roles are the ones the resolution acted with
 		// (PermissionResolution.Roles), from the same query as the areas: a
 		// personal access token that acts with none lists none, not its
@@ -311,6 +328,9 @@ func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error
 			}
 		}
 	}
+	if h.assistant != nil {
+		body.AssistantAvailable = h.assistant(ctx, user)
+	}
 	return body, nil
 }
 
@@ -335,7 +355,7 @@ func (e *DocumentError) Error() string {
 
 func (e *DocumentError) Unwrap() error { return e.Cause }
 
-/* ── GET /admin/console/items/{item_id} ────────────────────────────────── */
+/* ── GET /console/capabilities/items/{item_id} ────────────────────────────────── */
 
 // Item answers one item and the roles that grant it.
 func (h *Handler) Item(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +401,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, message string, e
 	if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
 		return
 	}
-	slog.ErrorContext(r.Context(), "admin console: "+message, "error", err, "path", r.URL.Path)
+	slog.ErrorContext(r.Context(), "console: "+message, "error", err, "path", r.URL.Path)
 	apierr.WriteStatus(w, http.StatusInternalServerError, message)
 }
 

@@ -103,7 +103,7 @@ func NewWorkerSignals(db TxBeginner, ingester *Ingester) *WorkerSignals {
 const workerClaimSQL = `
 SELECT c.workload_identity, c.workload_session_id, c.producer_id, c.lease_epoch, c.fence_token,
        (c.released_at IS NULL AND c.lease_expires_at > clock_timestamp()) AS live,
-       j.resource_project_id::bigint
+       j.resource_project_id
   FROM elitea_runtime.execution_claims c
   JOIN elitea_runtime.execution_jobs j
     ON j.execution_id = c.execution_id AND j.generation = c.generation
@@ -209,7 +209,7 @@ func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID objectids.Projec
 	in := Input{
 		EventID:       WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID),
 		Time:          s.OccurredAt,
-		ProjectID:     max(projectID, 0),
+		ProjectID:     projectID,
 		Actor:         InputActor{Type: "system", ID: WorkerSourceService, Role: "subject"},
 		ExecutionID:   s.ExecutionID,
 		Attribution:   attribution,
@@ -260,7 +260,7 @@ func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal, projectID objectids
 	return Input{
 		EventID:       uuid.NewSHA1(workerSignalNamespace, []byte("dropped\x00"+WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID))).String(),
 		Time:          at,
-		ProjectID:     max(projectID, 0),
+		ProjectID:     projectID,
 		Actor:         InputActor{Type: "system", ID: WorkerSourceService, Role: "subject"},
 		ExecutionID:   s.ExecutionID,
 		Attribution:   attribution,

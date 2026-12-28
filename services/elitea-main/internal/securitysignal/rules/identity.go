@@ -198,8 +198,8 @@ func foreignEntity(e securitysignal.Entry) string {
 			return "entity:" + rest
 		}
 	}
-	if e.ProjectID > 0 {
-		return "project:" + strconv.FormatInt(e.ProjectID.Int64(), 10)
+	if e.ProjectID.Valid() {
+		return "project:" + e.ProjectID.String()
 	}
 	return ""
 }

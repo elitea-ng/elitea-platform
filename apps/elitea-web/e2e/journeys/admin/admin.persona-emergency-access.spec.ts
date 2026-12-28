@@ -35,11 +35,11 @@ interface OwnRequest {
 /** Denies a waiting request and ends an active one, as the approver. */
 async function settle(approver: APIRequestContext, request: OwnRequest['request']): Promise<void> {
   if (request?.state === 'requested') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/deny`, {
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/deny`, {
       data: { reason_code: 'standing_access_suffices' },
     });
   } else if (request?.state === 'active') {
-    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/end`);
+    await approver.post(`${API_BASE}/console/access/elevations/${request.id}/end`);
   }
 }
 
@@ -49,13 +49,13 @@ test('the emergency persona lands on the request form and files an elevation req
   const approver = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.personas.admin });
   let open: OwnRequest['request'] = null;
   try {
-    const mineUrl = `${API_BASE}/admin/access/elevations/mine`;
+    const mineUrl = `${API_BASE}/console/access/elevations/mine`;
     const before = await page.request.get(mineUrl);
     expect(before.status(), await before.text()).toBe(200);
     await settle(approver, ((await before.json()) as OwnRequest).request);
 
     /* ── Home ────────────────────────────────────────────────────────── */
-    await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('admin-home-runbook')).toBeVisible();
     const form = page.getByTestId('break-glass-request-form');
@@ -66,7 +66,7 @@ test('the emergency persona lands on the request form and files an elevation req
     await page.getByTestId('break-glass-ticket').fill('E2E-2618');
     await page.getByTestId('break-glass-duration').fill('15');
     const [asked] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith('/admin/access/elevations') && r.request().method() === 'POST'),
+      page.waitForResponse((r) => r.url().endsWith('/console/access/elevations') && r.request().method() === 'POST'),
       page.getByTestId('break-glass-request-submit').click(),
     ]);
     expect(asked.status(), await asked.text()).toBe(201);
@@ -82,7 +82,7 @@ test('the emergency persona lands on the request form and files an elevation req
 
     /* ── the refusal ─────────────────────────────────────────────────── */
     await expectTypedUrlRefused(page, '/users', 'users', 'Platform administrator');
-    await expectForbidden(page.request, 'GET', `${API_BASE}/admin/access/elevations?limit=1`);
+    await expectForbidden(page.request, 'GET', `${API_BASE}/console/access/elevations?limit=1`);
   } finally {
     await settle(approver, open).catch(() => undefined);
     await approver.dispose();

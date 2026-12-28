@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -281,7 +280,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	}
 	// Select one stable version for list metadata. Filters match the whole application.
 	join := fmt.Sprintf(` JOIN LATERAL (SELECT v.meta, v.agent_type, v.author_id FROM %s.application_versions v
- WHERE v.application_id=a.id ORDER BY v.id ASC LIMIT 1) av ON TRUE`, s)
+ WHERE v.application_id=a.id ORDER BY v.created_at ASC, v.id ASC LIMIT 1) av ON TRUE`, s)
 	args := []any{}
 	// A system application (the evaluation code scorer) is nobody's to list.
 	conditions := []string{"NOT " + systemApplicationSQL("a")}
@@ -294,9 +293,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		conditions = append(conditions, operator+" "+applicationHasPipelineVersionSQL(s, "a"))
 	}
 	if len(req.IDs) > 0 {
-		conditions = append(conditions, "a.id=ANY("+bind(req.IDs)+"::integer[])")
+		conditions = append(conditions, "a.id=ANY("+bind(req.IDs)+"::uuid[])")
 	}
-	if req.AuthorID > 0 {
+	if req.AuthorID.Valid() {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.application_versions fv WHERE fv.application_id=a.id AND fv.author_id=%s)", s, bind(req.AuthorID)))
 	}
 	if len(req.Statuses) > 0 {
@@ -315,10 +314,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// `folder_id` narrows the list to ONE project folder (migration 0247). The
 	// item rows carry the kind, so a folder id of the other list matches nothing.
 	if req.FolderID != "" {
-		if !isNumericRowID(req.FolderID) {
-			return empty, apierr.BadRequest("folder_id must be a folder id")
-		}
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::integer)", s, bind(kinds), bind(req.FolderID)))
+		// A text that is not a GUID stays the nil GUID, which no folder has.
+		folder, _ := folderRowID(req.FolderID)
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::uuid)", s, bind(kinds), bind(folder)))
 	}
 	if req.Pinned {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pp WHERE pp.entity_id=a.id AND pp.entity_kind=ANY(%s::text[]) AND pp.user_id=%s)", s, bind(kinds), bind(access.ActorID)))
@@ -351,12 +349,14 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// writes NAMES into its `tags[]` search param, and a name is what the row
 	// carries back. Both are accepted so neither caller needs a lookup.
 	for _, tag := range splitTagFilter(req.Tags) {
-		args = append(args, tag)
+		// A token that is not a GUID names no tag by id; the nil GUID matches none.
+		tagID, _ := objectids.Param[objectids.ObjectID](tag)
+		args = append(args, tag, tagID)
 		conditions = append(conditions, fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM %[1]s.application_versions ftv
 			JOIN %[1]s.application_version_tag_association fta ON fta.version_id = ftv.id
 			JOIN %[1]s.tags ft ON ft.id = fta.tag_id
-			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id::text = $%[2]d))`, s, len(args)))
+			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id = $%[3]d))`, s, len(args)-1, len(args)))
 	}
 	// The agent's PUBLISH state, computed per application.
 	//
@@ -386,15 +386,15 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	installedSQL := "(COALESCE(av.meta->>'origin_kind', '') = 'installed')"
 	originExpr := "CASE WHEN " + installedSQL + " THEN 'installed' WHEN " + forkedSQL + " THEN 'forked' ELSE 'own' END"
 	// A newer hireable version of the listing the agent came from. The CASE
-	// keeps the casts away from rows whose origin ids are not numbers.
-	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9]{1,18}$'
-		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9]{1,18}$' THEN EXISTS (
+	// keeps the casts away from rows whose origin ids are not GUIDs.
+	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
 			SELECT 1 FROM elitea_marketplace.listing_versions cv
-			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::bigint
+			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::uuid
 			  AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
 			  AND (cv.published_at, cv.version_id) > (
 				SELECT pv.published_at, pv.version_id FROM elitea_marketplace.listing_versions pv
-				WHERE pv.listing_id = cv.listing_id AND pv.version_id = (av.meta->>'origin_version_id')::bigint))
+				WHERE pv.listing_id = cv.listing_id AND pv.version_id = (av.meta->>'origin_version_id')::uuid))
 		ELSE false END)`
 	// A database that has not run shared 0250 has no listings to compare with,
 	// and a statement that names a missing table fails at parse time even when
@@ -418,10 +418,11 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	if err != nil {
 		return empty, err
 	}
-	if projectNumber, convErr := strconv.ParseInt(req.ProjectID, 10, 64); hasRegistry && convErr == nil {
+	if registryProject, convErr := objectids.ParseProjectID(req.ProjectID); hasRegistry && convErr == nil && registryProject.Valid() {
+		// The text is a parsed GUID, so it carries nothing but hex digits and dashes.
 		probation := fmt.Sprintf(`FROM elitea_lifecycle.agent_registry reg
-			WHERE reg.tenant_project_id = %d AND reg.application_id = a.id
-			  AND reg.auto_hired_at IS NOT NULL AND reg.probation_reviewed_at IS NULL`, projectNumber)
+			WHERE reg.tenant_project_id = '%s'::uuid AND reg.application_id = a.id
+			  AND reg.auto_hired_at IS NOT NULL AND reg.probation_reviewed_at IS NULL`, registryProject.String())
 		probationOnSQL = "EXISTS (SELECT 1 " + probation + ")"
 		probationUntilSQL = `COALESCE((SELECT to_char(reg.probation_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ` + probation + `), '')`
 	}
@@ -518,13 +519,13 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			WHERE tv.application_id = a.id), '{}')`, s)
 	query := fmt.Sprintf(`
 		SELECT a.id, a.name, COALESCE(a.description, ''), COALESCE(a.icon, ''),
-			a.owner_id, a.created_at, a.updated_at,
+			a.owner_id, a.created_at, a.updated_at, `+applicationKeySQL("a")+`,
 			COALESCE(a.meta, '{}'::jsonb)::text,
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
-			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, 0),
-			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
+			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, '00000000-0000-0000-0000-000000000000'::uuid),
+			COALESCE(av.author_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
 			`+probationOnSQL+`, `+probationUntilSQL+`
@@ -556,7 +557,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			app            applications.Application
 			metaStr        string
 			versionMetaStr string
-			authorID       int
+			authorID       objectids.UserID
 			authorEmail    string
 			authorName     string
 			onProbation    bool
@@ -566,7 +567,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		)
 		if err := rows.Scan(
 			&app.ID, &app.Name, &app.Description, &app.Icon,
-			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
+			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 			&metaStr, &versionMetaStr, &app.AgentType,
 			&personaRole, &avatarPackStr, &app.HasSwarm, &app.DefaultVersionID,
 			&authorID, &authorEmail, &authorName,
@@ -625,9 +626,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		// whose account was deleted stays on the row with an empty name and
 		// email, the same shape the detail read answers. The list card then
 		// reads "Deleted user" instead of showing no author at all (#6702).
-		if authorID > 0 {
+		if authorID.Valid() {
 			app.Authors = append(app.Authors, applications.Author{
-				ID: strconv.Itoa(authorID), Email: authorEmail, Name: authorName,
+				ID: authorID.String(), Email: authorEmail, Name: authorName,
 			})
 		}
 		items = append(items, app)
@@ -655,13 +656,20 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 }
 
 const applicationColumns = `id, name, COALESCE(description, ''), COALESCE(icon, ''),
-	owner_id, created_at, updated_at, COALESCE(uuid::text, '')`
+	owner_id, created_at, updated_at, to_jsonb(applications) ->> 'key'`
+
+// applicationKeySQL reads the agent key (tenant 0283) through the row's JSON
+// form, so it also holds on a tenant fixture whose applications table has no
+// such column: the key is then absent.
+func applicationKeySQL(alias string) string {
+	return "to_jsonb(" + alias + ") ->> 'key'"
+}
 
 func scanApplication(row rowScanner, projectID string) (applications.Application, error) {
 	var app applications.Application
 	if err := row.Scan(
 		&app.ID, &app.Name, &app.Description, &app.Icon,
-		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.UUID,
+		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 	); err != nil {
 		return applications.Application{}, err
 	}
@@ -727,7 +735,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	if err != nil {
 		return applications.Application{}, err
 	}
-	if req.AuthorID <= 0 {
+	if !req.AuthorID.ID().Valid() {
 		return applications.Application{}, apierr.Unauthorized("an authenticated owner is required to create an application")
 	}
 	// `applications.owner_id` is the owning PROJECT and not the caller (#533).
@@ -755,7 +763,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 		VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 		RETURNING `+applicationColumns, s)
 	app, err := scanApplication(
-		tx.QueryRow(ctx, query, req.Name, req.Description, req.Icon, ownerID.Int64()),
+		tx.QueryRow(ctx, query, req.Name, req.Description, req.Icon, ownerID.ID()),
 		req.ProjectID,
 	)
 	if err != nil {
@@ -764,8 +772,8 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 
 	if req.InitialVersion != nil {
 		version := *req.InitialVersion
-		if version.AuthorID <= 0 {
-			version.AuthorID = req.AuthorID.Int64()
+		if !version.AuthorID.Valid() {
+			version.AuthorID = req.AuthorID.ID()
 		}
 		created, err := insertVersion(ctx, tx, s, app.ID, version)
 		if err != nil {
@@ -776,9 +784,9 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 
 	// ADR-0040 decision 1: a new agent has a registry record from its
 	// creation, tier low, its author as the owner.
-	if projectID, perr := strconv.ParseInt(req.ProjectID, 10, 64); perr == nil {
-		if applicationID, aerr := strconv.ParseInt(app.ID, 10, 64); aerr == nil {
-			if err := EnsureRegistryTx(ctx, tx, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), req.AuthorID.Int64()); err != nil {
+	if projectID, ok := guidText[objectids.ProjectID](req.ProjectID); ok {
+		if applicationID, ok := guidText[objectids.ApplicationID](app.ID); ok {
+			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.ID()); err != nil {
 				return applications.Application{}, err
 			}
 		}
@@ -958,9 +966,9 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	if hasOrphans {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.agent_memory_orphans (application_id)
-SELECT $1::bigint
-WHERE EXISTS (SELECT 1 FROM %[1]s.agent_memory_entries WHERE application_id = $1::bigint)
-   OR EXISTS (SELECT 1 FROM %[1]s.agent_memory_subject_optouts WHERE application_id = $1::bigint)
+SELECT $1::uuid
+WHERE EXISTS (SELECT 1 FROM %[1]s.agent_memory_entries WHERE application_id = $1::uuid)
+   OR EXISTS (SELECT 1 FROM %[1]s.agent_memory_subject_optouts WHERE application_id = $1::uuid)
 ON CONFLICT (application_id) DO NOTHING`, s), applicationID); err != nil {
 			return fmt.Errorf("applications: delete: record the agent's memory orphan: %w", err)
 		}
@@ -980,9 +988,9 @@ const embeddedCopyDepth = 6
 func embeddedCopiesOf(ctx context.Context, tx pgx.Tx, s, applicationID string) ([]string, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 WITH RECURSIVE copies (app_id, depth) AS (
-    SELECT $1::bigint, 0
+    SELECT $1::uuid, 0
     UNION
-    SELECT child_version.application_id::bigint, copies.depth + 1
+    SELECT child_version.application_id, copies.depth + 1
     FROM copies
     JOIN %[1]s.application_versions AS parent_version ON parent_version.application_id = copies.app_id
     JOIN %[1]s.entity_tool_mapping AS mapping
@@ -998,7 +1006,7 @@ WITH RECURSIVE copies (app_id, depth) AS (
 )
 SELECT doomed.app_id::text
 FROM doomed
-WHERE doomed.depth > 0 AND doomed.app_id <> $1::bigint
+WHERE doomed.depth > 0 AND doomed.app_id <> $1::uuid
   AND NOT EXISTS (
     SELECT 1
     FROM %[1]s.elitea_tools AS tool
@@ -1060,7 +1068,7 @@ RETURNING tool.id`, s), applicationID)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 DELETE FROM %[1]s.elitea_tools AS tool
 WHERE tool.id = ANY($1)
-  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), rawIDs(toolIDs)); err != nil {
+  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), toolIDs); err != nil {
 		return fmt.Errorf("applications: delete orphaned sub-agent references: %w", err)
 	}
 	return nil
@@ -1145,7 +1153,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 	if err := rejectDerivedConfig(v.Config); err != nil {
 		return applications.Version{}, err
 	}
-	if v.AuthorID <= 0 {
+	if !v.AuthorID.Valid() {
 		return applications.Version{}, apierr.Unauthorized("an authenticated author is required to create a version")
 	}
 	// A new version of an installed agent would let its definition drift
@@ -1153,7 +1161,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 	if marketplace.IsInstalledApplication(ctx, r.pool, s, applicationID) {
 		return applications.Version{}, apierr.Conflict(marketplace.ReadOnlyMessage)
 	}
-	if v.CopySkillsFromVersionID <= 0 && v.CopyToolsFromVersionID <= 0 {
+	if !v.CopySkillsFromVersionID.Valid() && !v.CopyToolsFromVersionID.Valid() {
 		return insertVersion(ctx, r.pool, s, applicationID, v)
 	}
 	project, err := parseProjectID(projectID)
@@ -1167,24 +1175,24 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 		if err != nil {
 			return err
 		}
-		if v.CopySkillsFromVersionID > 0 {
+		if v.CopySkillsFromVersionID.Valid() {
 			if _, err = sqlcgen.New(tx).CopyApplicationVersionSkills(ctx, sqlcgen.CopyApplicationVersionSkillsParams{
-				SourceVersionID: int32(v.CopySkillsFromVersionID.Int64()),
-				TargetVersionID: created.ID,
+				SourceVersionID: objectids.ApplicationVersionID(v.CopySkillsFromVersionID),
+				TargetVersionID: mustGUIDText[objectids.ApplicationVersionID](created.ID),
 			}); err != nil {
 				return err
 			}
 			// A version made from a PUBLISHED one is a draft: it follows the
 			// live skills, not the copies frozen at the publish (#3714).
-			targetID, convErr := strconv.ParseInt(created.ID, 10, 64)
-			if convErr != nil {
-				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
+			targetID, ok := guidText[objectids.ApplicationVersionID](created.ID)
+			if !ok {
+				return fmt.Errorf("applications: create version: id %q is not a GUID", created.ID)
 			}
-			if err := ThawSkillAttachmentsTx(ctx, tx, s, objectids.ApplicationVersionIDFromInt64(targetID)); err != nil {
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, targetID); err != nil {
 				return err
 			}
 		}
-		if v.CopyToolsFromVersionID > 0 {
+		if v.CopyToolsFromVersionID.Valid() {
 			if err := r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID); err != nil {
 				return err
 			}
@@ -1211,12 +1219,12 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 // a version that did not exist before this transaction, so there are no
 // ancestors to walk. A refusal rolls the whole create back.
 func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, applicationID, versionID string) error {
-	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
-	verID, verErr := strconv.ParseInt(versionID, 10, 64)
-	if appErr != nil || verErr != nil {
+	appID, appOK := guidText[objectids.ApplicationID](applicationID)
+	verID, verOK := guidText[objectids.ApplicationVersionID](versionID)
+	if !appOK || !verOK {
 		return apierr.NotFound("version not found")
 	}
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
+	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
 	err := applicationcomposition.Check(ctx, NewCompositionSource(tx, schema), root, nil)
 	if refusal := applicationcomposition.Refusal(err); refusal != nil {
 		return refusal
@@ -1252,7 +1260,7 @@ func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, sche
 		FROM %s.application_versions AS source
 		JOIN %s.application_versions AS target ON target.application_id = source.application_id
 		JOIN %s.entity_tool_mapping AS mapping ON mapping.entity_version_id = source.id
-		WHERE source.id = $1::integer AND target.id = $2::text::integer AND source.id <> target.id`,
+		WHERE source.id = $1::uuid AND target.id = $2::uuid AND source.id <> target.id`,
 		schema, columns, values, schema, schema, schema), sourceVersionID, targetVersionID)
 	return err
 }
@@ -1536,6 +1544,17 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		return applications.Version{}, apierr.BadRequest("Published version can not be updated. Unpublish first.")
 	}
 
+	// A save that names the instructions it read is refused when they are not
+	// the stored ones any more. `before` was read under the version's row lock,
+	// in this transaction, so nothing can change them between the check and the
+	// write: a newer edit is never overwritten.
+	stored, _ := before["instructions"].(string)
+	if !applications.InstructionsMatchDigest(stored, v.ExpectedInstructionsSHA256) {
+		return applications.Version{}, &apierr.APIError{
+			Status: http.StatusConflict, Code: "version_instructions_changed", Message: applications.InstructionsChangedMessage,
+		}
+	}
+
 	args = append(args, applicationID, versionID)
 	// …and the owning agent's `updated_at`, for the reason insertVersion
 	// stamps it: a version save IS the save a user made to the agent.
@@ -1571,9 +1590,9 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		return applications.Version{}, fmt.Errorf("applications: update version: %w", err)
 	}
 	project, _ := parseProjectID(projectID)
-	application, _ := strconv.ParseInt(applicationID, 10, 64)
-	version, _ := strconv.ParseInt(versionID, 10, 64)
-	if err := appendVersionRevision(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application), objectids.ApplicationVersionIDFromInt64(version), before, after, v.EditorID); err != nil {
+	application := mustGUIDText[objectids.ApplicationID](applicationID)
+	version := mustGUIDText[objectids.ApplicationVersionID](versionID)
+	if err := appendVersionRevision(ctx, q, project, application, version, before, after, v.EditorID); err != nil {
 		return applications.Version{}, fmt.Errorf("applications: update version: %w", err)
 	}
 	return ver, nil
@@ -1645,11 +1664,12 @@ func checkHTTPActionOperationsForSchema(ctx context.Context, q querier, schema, 
 }
 
 func checkHTTPActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.HTTPNodeOperation) error {
-	projectID, ok := tenantschema.ProjectID(schema)
-	if !ok {
+	projectText, ok := tenantschema.ProjectID(schema)
+	projectID, valid := guidText[objectids.ProjectID](projectText)
+	if !ok || !valid {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkHTTPActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
+	return checkHTTPActionOperationRefsForProject(ctx, q, projectID, ops)
 }
 
 func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.HTTPNodeOperation) error {
@@ -1698,11 +1718,12 @@ func checkDBActionOperationsForSchema(ctx context.Context, q querier, schema, in
 }
 
 func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.DBNodeOperation) error {
-	projectID, ok := tenantschema.ProjectID(schema)
-	if !ok {
+	projectText, ok := tenantschema.ProjectID(schema)
+	projectID, valid := guidText[objectids.ProjectID](projectText)
+	if !ok || !valid {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkDBActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
+	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)
 }
 
 func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.DBNodeOperation) error {
@@ -1741,7 +1762,7 @@ func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projec
 // a version (the internal MCP update and instruction patch), inside their
 // transaction: a refusal is an *apierr.APIError (applicationcomposition.Refusal).
 func CheckVersionComposition(ctx context.Context, q relationReader, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, agentType, instructions string, instructionsWritten bool) error {
-	return checkVersionComposition(ctx, q, schema, strconv.FormatInt(applicationID.Int64(), 10), strconv.FormatInt(versionID.Int64(), 10),
+	return checkVersionComposition(ctx, q, schema, applicationID.String(), versionID.String(),
 		agentType, instructions, instructionsWritten)
 }
 
@@ -1753,13 +1774,13 @@ func CheckVersionComposition(ctx context.Context, q relationReader, schema strin
 // instructionsWritten says whether instructions is the body's new text or the
 // stored text of a kind switch.
 func checkVersionComposition(ctx context.Context, q relationReader, schema, applicationID, versionID, agentType, instructions string, instructionsWritten bool) error {
-	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
-	verID, verErr := strconv.ParseInt(versionID, 10, 64)
-	if appErr != nil || verErr != nil {
+	appID, appOK := guidText[objectids.ApplicationID](applicationID)
+	verID, verOK := guidText[objectids.ApplicationVersionID](versionID)
+	if !appOK || !verOK {
 		return apierr.NotFound("version not found")
 	}
 	source := NewCompositionSource(q, schema)
-	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
+	id := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
 	stored, ok, err := source.Version(ctx, id)
 	if err != nil {
 		return fmt.Errorf("applications: update version: %w", err)
@@ -1848,8 +1869,8 @@ func (r *ApplicationsRepo) DeleteVersion(ctx context.Context, projectID, applica
 	err = tenant.NewExecutor(r.pool).WithinTx(ctx, tenant.Project{ID: project}, pgx.TxOptions{}, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
 		count, err = sqlcgen.New(tx).DeleteApplicationVersionWithSkills(ctx, sqlcgen.DeleteApplicationVersionWithSkillsParams{
-			ApplicationID: applicationID,
-			VersionID:     versionID,
+			ApplicationID: mustGUIDText[objectids.ApplicationID](applicationID),
+			VersionID:     mustGUIDText[objectids.ApplicationVersionID](versionID),
 		})
 		return err
 	})
@@ -1933,7 +1954,7 @@ func (r *ApplicationsRepo) BatchReplaceVersion(ctx context.Context, projectID, o
 
 	var bothExist bool
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COUNT(*) = 2 FROM %s.application_versions WHERE id = ANY($1::int[])`, s),
+		`SELECT COUNT(*) = 2 FROM %s.application_versions WHERE id = ANY($1::uuid[])`, s),
 		[]string{oldVersionID, newVersionID}).Scan(&bothExist); err != nil {
 		return fmt.Errorf("applications: batch replace version: %w", err)
 	}
@@ -1963,7 +1984,8 @@ func applicationListSort(schema, sortBy string) string {
 	case "name":
 		return "LOWER(a.name)"
 	case "id":
-		return "a.id"
+		// A GUID carries no order of creation: the oldest first is the creation time.
+		return "a.created_at"
 	case "updated_at":
 		return "a.updated_at"
 	case "author", "authors":
@@ -2003,11 +2025,11 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 	var ids []applicationcomposition.Identity
 	var indexes []int
 	for i := range items {
-		appID, err := strconv.ParseInt(items[i].ID, 10, 64)
-		if err != nil || items[i].DefaultVersionID <= 0 {
+		appID, ok := guidText[objectids.ApplicationID](items[i].ID)
+		if !ok || !items[i].DefaultVersionID.Valid() {
 			continue
 		}
-		ids = append(ids, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: items[i].DefaultVersionID})
+		ids = append(ids, applicationcomposition.Identity{ApplicationID: appID, VersionID: items[i].DefaultVersionID})
 		indexes = append(indexes, i)
 	}
 	if len(ids) == 0 {
@@ -2042,7 +2064,7 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 func cardVersionJoin(schema string) string {
 	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.id, cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
  WHERE cv.application_id=a.id
- ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.id ASC
+ ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.created_at ASC, cv.id ASC
  LIMIT 1) dv ON TRUE`, schema)
 }
 
@@ -2182,4 +2204,16 @@ func nonNotFound(err error) error {
 // whose applications table has no meta column.
 func NotSystemApplicationSQL(alias string) string {
 	return "COALESCE(to_jsonb(" + alias + ") -> 'meta' ->> 'system', '') = ''"
+}
+
+// CheckDraftComposition runs, for the text of a pipeline that is a draft of a
+// saved version, the composition check the save runs (cycles and depth over
+// the version and every version that attaches it). A refusal is an
+// *apierr.APIError; any other error is a failed read.
+func CheckDraftComposition(ctx context.Context, q relationReader, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+	schema, err := tenantschema.Quote(projectID)
+	if err != nil {
+		return apierr.NotFound("version not found")
+	}
+	return CheckVersionComposition(ctx, q, schema, applicationID, versionID, pipelineAgentType, instructions, true)
 }

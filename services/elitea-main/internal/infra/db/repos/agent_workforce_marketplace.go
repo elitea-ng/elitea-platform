@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -39,7 +38,8 @@ var _ storage.MarketplaceWorkforceSink = (*AgentWorkforce)(nil)
 var errLadderOnly = agentworkforce.Refuse(agentworkforce.StateConflictCode,
 	"This is a Marketplace proposal: the owner, comment and appeal steps are the ladder's. Approve or reject it.")
 
-// toolID reads a listing or version id the model wrote as a number or a string.
+// toolID reads a listing or version id the model wrote. A number is read as its
+// text, which is no id, so the answer says that the id is not valid.
 type toolID string
 
 func (id *toolID) UnmarshalJSON(raw []byte) error {
@@ -56,12 +56,18 @@ func (id *toolID) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-func (id toolID) int64() int64 {
-	value, err := strconv.ParseInt(string(id), 10, 64)
-	if err != nil || value <= 0 {
-		return 0
-	}
-	return value
+// listing reads a listing id: the canonical text of a GUID, as
+// marketplace_search shows it. Anything else is no listing.
+func (id toolID) listing() objectids.ListingID {
+	listing, _ := objectids.Param[objectids.ListingID](string(id))
+	return listing
+}
+
+// object reads a version id: the canonical text of a GUID, as the listing
+// tools show it. Anything else (a number, upper case, the nil GUID) is no
+// version.
+func (id toolID) object() (objectids.ObjectID, bool) {
+	return objectids.Param[objectids.ObjectID](string(id))
 }
 
 func strictArguments(raw json.RawMessage, target any) error {
@@ -233,12 +239,16 @@ func (s *AgentWorkforce) toolListing(ctx context.Context, run storage.ProposeDis
 		ListingID toolID `json:"listing_id"`
 		Version   toolID `json:"version"`
 	}
-	if err := strictArguments(raw, &args); err != nil || args.ListingID.int64() == 0 {
+	if err := strictArguments(raw, &args); err != nil || !args.ListingID.listing().Valid() {
 		return toolResult(agentworkforce.OutcomeInvalid, "listing_id is a listing id from marketplace_search; version is optional."), nil
 	}
-	listingID, versionID := args.ListingID.int64(), args.Version.int64()
-	if args.Version != "" && versionID == 0 {
-		return toolResult(agentworkforce.OutcomeInvalid, "version is a version id of the listing."), nil
+	listingID := args.ListingID.listing()
+	var versionID objectids.ObjectID
+	if args.Version != "" {
+		var ok bool
+		if versionID, ok = args.Version.object(); !ok {
+			return toolResult(agentworkforce.OutcomeInvalid, "version is a version id of the listing."), nil
+		}
 	}
 	detail, err := marketplace.Get(ctx, s.pool, marketplace.GetParams{ListingID: listingID, ProjectID: run.ProjectID, UserID: run.ActorID})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -247,11 +257,11 @@ func (s *AgentWorkforce) toolListing(ctx context.Context, run storage.ProposeDis
 	if err != nil {
 		return nil, err
 	}
-	if versionID > 0 {
+	if versionID.Valid() {
 		// A version of another listing, or a wrong id, is not an empty feedback.
 		known := false
 		for _, version := range detail.Versions {
-			known = known || version.ID == strconv.FormatInt(versionID, 10)
+			known = known || version.ID == versionID.String()
 		}
 		if !known {
 			return toolResult(agentworkforce.OutcomeUnknownListing, "No such version of the listing."), nil
@@ -352,30 +362,34 @@ const maxBindingHints = 32
 
 // currentVersionID answers the newest version a hire may use: the version the
 // listing page marks current.
-func currentVersionID(ctx context.Context, q marketplace.DB, listingID int64) (int64, error) {
-	var versionID objectids.ApplicationVersionID
+func currentVersionID(ctx context.Context, q marketplace.DB, listingID objectids.ListingID) (objectids.ObjectID, error) {
+	var versionID objectids.ObjectID
 	err := q.QueryRow(ctx, `
 SELECT version_id FROM elitea_marketplace.listing_versions
 WHERE listing_id = $1 AND withdrawn_at IS NULL AND state <> 'yanked'
 ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.ObjectID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("agent workforce: read the current version: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("agent workforce: read the current version: %w", err)
 	}
-	return versionID.Int64(), nil
+	return versionID, nil
 }
 
 func (s *AgentWorkforce) toolProposeHire(ctx context.Context, run storage.ProposeDismissalRun, raw json.RawMessage) (map[string]any, error) {
 	var args proposeHireArguments
 	invalid := toolResult(agentworkforce.OutcomeInvalid,
 		"Arguments: listing_id, version (optional), mode (install or fork), bindings_hint (optional [{requirement_key, toolkit_id}]) and rationale.")
-	if err := strictArguments(raw, &args); err != nil || args.ListingID.int64() == 0 {
+	if err := strictArguments(raw, &args); err != nil || !args.ListingID.listing().Valid() {
 		return invalid, nil
 	}
-	if args.Version != "" && args.Version.int64() == 0 {
-		return invalid, nil
+	var versionID objectids.ObjectID
+	if args.Version != "" {
+		var ok bool
+		if versionID, ok = args.Version.object(); !ok {
+			return invalid, nil
+		}
 	}
 	if args.Mode != marketplace.ModeInstall && args.Mode != marketplace.ModeFork {
 		return toolResult(agentworkforce.OutcomeInvalid, "mode is install or fork."), nil
@@ -389,11 +403,11 @@ func (s *AgentWorkforce) toolProposeHire(ctx context.Context, run storage.Propos
 		return invalid, nil
 	}
 	for _, hint := range args.BindingsHint {
-		if strings.TrimSpace(hint.RequirementKey) == "" || len(hint.RequirementKey) > 128 || hint.ToolkitID <= 0 {
+		if strings.TrimSpace(hint.RequirementKey) == "" || len(hint.RequirementKey) > 128 || !hint.ToolkitID.Valid() {
 			return invalid, nil
 		}
 	}
-	listingID, versionID := args.ListingID.int64(), args.Version.int64()
+	listingID := args.ListingID.listing()
 	detail, err := marketplace.Get(ctx, s.pool, marketplace.GetParams{ListingID: listingID, ProjectID: run.ProjectID, UserID: run.ActorID})
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return toolResult(agentworkforce.OutcomeUnknownListing, "No such listing."), nil
@@ -404,7 +418,7 @@ func (s *AgentWorkforce) toolProposeHire(ctx context.Context, run storage.Propos
 	if detail.Listing.Kind != marketplace.KindAgent {
 		return toolResult(agentworkforce.OutcomeInvalid, "Only an agent listing is hired."), nil
 	}
-	if versionID == 0 {
+	if versionID.IsZero() {
 		if versionID, err = currentVersionID(ctx, s.pool, listingID); err != nil {
 			return nil, err
 		}
@@ -462,9 +476,9 @@ RETURNING `+workforceProposalColumns, run.ProjectID, run.ApplicationID, run.Exec
 		if err != nil {
 			return fmt.Errorf("agent workforce: store the hire proposal: %w", err)
 		}
-		return s.append(ctx, tx, run.ProjectID, "agent.workforce.proposed", "agent:"+strconv.FormatInt(run.ApplicationID.Int64(), 10),
-			proposalRef(proposal.ID), run.ExecutionID, "kind:hire_listing", "listing:"+strconv.FormatInt(listingID, 10),
-			"version:"+strconv.FormatInt(versionID, 10), "mode:"+args.Mode, "evidence:"+digest)
+		return s.append(ctx, tx, run.ProjectID, "agent.workforce.proposed", "agent:"+run.ApplicationID.String(),
+			proposalRef(proposal.ID), run.ExecutionID, "kind:hire_listing", "listing:"+listingID.String(),
+			"version:"+versionID.String(), "mode:"+args.Mode, "evidence:"+digest)
 	})
 	if errors.Is(err, errOpenProposal) {
 		return outcome, nil
@@ -478,7 +492,7 @@ RETURNING `+workforceProposalColumns, run.ProjectID, run.ApplicationID, run.Exec
 	s.notifyHire(ctx, proposal, version.ListingName)
 	result := toolResult(agentworkforce.OutcomeProposed,
 		"Proposed. An agent manager opens the hire wizard filled in from it and hires; nothing is created until a person clicks Hire. Tell the person you proposed it and why.")
-	result["proposal_id"] = strconv.FormatInt(proposal.ID, 10)
+	result["proposal_id"] = proposal.ID.String()
 	return result, nil
 }
 
@@ -523,7 +537,7 @@ func (s *AgentWorkforce) notifyHire(ctx context.Context, proposal WorkforcePropo
 				quoted(listingName, 120)),
 			"project_id": proposal.ProjectID, "proposal_id": proposal.ID, "kind": proposal.Kind, "event": "proposed",
 		}
-		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%d", proposal.ID, id),
+		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%s-proposed-%s", proposal.ID, id),
 			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }
@@ -545,7 +559,7 @@ func reportStage(ctx context.Context, q lifecycleQuerier, projectID objectids.Pr
 SELECT stage, status FROM elitea_lifecycle.agent_workforce_proposals
 WHERE project_id = $1 AND application_id = $2 AND kind IN ('dismiss', 'demote') AND status IN ('proposed', 'asked_owner', 'approved')
   AND (status <> 'approved' OR (decided_at > now() - interval '30 days' AND COALESCE(appeal_state, '') <> 'granted'))
-ORDER BY (status = 'approved'), created_at DESC, id DESC LIMIT 1`, projectID, applicationID).Scan(&stage, &status)
+ORDER BY (status = 'approved'), created_at DESC, seq DESC LIMIT 1`, projectID, applicationID).Scan(&stage, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}
@@ -557,7 +571,7 @@ ORDER BY (status = 'approved'), created_at DESC, id DESC LIMIT 1`, projectID, ap
 
 func (s *AgentWorkforce) toolSuggestFeedback(ctx context.Context, run storage.ProposeDismissalRun, raw json.RawMessage) (map[string]any, error) {
 	var args suggestFeedbackArguments
-	if err := strictArguments(raw, &args); err != nil || args.HiredAgentID <= 0 {
+	if err := strictArguments(raw, &args); err != nil || !args.HiredAgentID.Valid() {
 		return toolResult(agentworkforce.OutcomeInvalid,
 			"Arguments: hired_agent_id (the installed or forked agent), outcome (kept, demoted or dismissed) and text."), nil
 	}
@@ -581,8 +595,8 @@ func (s *AgentWorkforce) toolSuggestFeedback(ctx context.Context, run storage.Pr
 	)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var (
-			listingID   int64
-			versionID   objectids.ApplicationVersionID
+			listingID   objectids.ListingID
+			versionID   objectids.ObjectID
 			installedAt time.Time
 		)
 		err := tx.QueryRow(ctx, `
@@ -602,7 +616,7 @@ WHERE i.project_id = $1 AND i.entity_kind = 'agent' AND i.entity_id = $2`, run.P
 		if err != nil {
 			return err
 		}
-		if objectids.ProjectIDFromInt64(source) == run.ProjectID {
+		if source == run.ProjectID {
 			outcome = toolResult(agentworkforce.OutcomeOwnListing,
 				"This project published the listing: a workforce manager does not report on its own project's listing.")
 			return nil
@@ -666,9 +680,9 @@ RETURNING `+workforceProposalColumns, run.ProjectID, args.HiredAgentID, stage, r
 		if err != nil {
 			return fmt.Errorf("agent workforce: store the report proposal: %w", err)
 		}
-		return s.append(ctx, tx, run.ProjectID, "agent.workforce.proposed", "agent:"+strconv.FormatInt(run.ApplicationID.Int64(), 10),
+		return s.append(ctx, tx, run.ProjectID, "agent.workforce.proposed", "agent:"+run.ApplicationID.String(),
 			proposalRef(proposal.ID), run.ExecutionID, "kind:feedback_report", "stage:"+stage,
-			"listing:"+strconv.FormatInt(listingID, 10), "agent:"+strconv.FormatInt(args.HiredAgentID.Int64(), 10), "evidence:"+digest)
+			"listing:"+listingID.String(), "agent:"+args.HiredAgentID.String(), "evidence:"+digest)
 	})
 	if errors.Is(err, errOpenProposal) {
 		return outcome, nil
@@ -686,7 +700,7 @@ RETURNING `+workforceProposalColumns, run.ProjectID, args.HiredAgentID, stage, r
 	}
 	result := toolResult(agentworkforce.OutcomeProposed,
 		"Drafted. It is published to the listing only after a person who manages agents approves it, or by the project's auto_feedback policy when the stage is applied. Tell the person you drafted it.")
-	result["proposal_id"] = strconv.FormatInt(proposal.ID, 10)
+	result["proposal_id"] = proposal.ID.String()
 	return result, nil
 }
 
@@ -699,7 +713,7 @@ func stageInEffect(agent WorkforceAgent, stage string) bool {
 	case agentworkforce.StageWatch:
 		return agent.UnderReview
 	case agentworkforce.StageSuspend:
-		return agent.SuspensionID > 0
+		return agent.SuspensionID != nil
 	case agentworkforce.StageRetire, agentworkforce.StageDelete:
 		return agent.State != agentworkforce.StateActive
 	}
@@ -708,11 +722,11 @@ func stageInEffect(agent WorkforceAgent, stage string) bool {
 
 // marketplaceListingSource answers who published the listing and from which
 // project.
-func marketplaceListingSource(ctx context.Context, q lifecycleQuerier, listingID int64) (publisher *int64, source int64, err error) {
+func marketplaceListingSource(ctx context.Context, q lifecycleQuerier, listingID objectids.ListingID) (publisher *objectids.UserID, source objectids.ProjectID, err error) {
 	err = q.QueryRow(ctx, `SELECT publisher_id, source_project_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&publisher, &source)
 	if err != nil {
-		return nil, 0, fmt.Errorf("agent workforce: read the listing: %w", err)
+		return nil, objectids.ProjectID{}, fmt.Errorf("agent workforce: read the listing: %w", err)
 	}
 	return publisher, source, nil
 }
@@ -744,7 +758,7 @@ func reportScorecard(ctx context.Context, q lifecycleQuerier, projectID objectid
 
 /* ── deciding a Marketplace proposal ───────────────────────────────────── */
 
-func (s *AgentWorkforce) proposalKind(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (string, error) {
+func (s *AgentWorkforce) proposalKind(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID) (string, error) {
 	var kind string
 	err := s.pool.QueryRow(ctx, `SELECT kind FROM elitea_lifecycle.agent_workforce_proposals WHERE project_id = $1 AND id = $2`,
 		projectID, proposalID).Scan(&kind)
@@ -791,7 +805,7 @@ func (s *AgentWorkforce) approveMarketplace(ctx context.Context, decision Decisi
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.StateConflictCode,
 			"A hire proposal is approved by hiring: open it from the inbox and finish the hire wizard.")
 	}
-	if !decision.Actor.Manager || decision.Actor.UserID <= 0 {
+	if !decision.Actor.Manager || !decision.Actor.UserID.Valid() {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager publishes a workforce report.")
 	}
@@ -803,7 +817,7 @@ func (s *AgentWorkforce) approveMarketplace(ctx context.Context, decision Decisi
 			return reportRefusal(err)
 		}
 		return s.append(ctx, tx, decision.ProjectID, "agent.workforce.approved", personRef(decision.Actor.UserID),
-			proposalRef(decision.ProposalID), "", "kind:feedback_report", "feedback:"+strconv.FormatInt(feedbackID, 10))
+			proposalRef(decision.ProposalID), "", "kind:feedback_report", "feedback:"+feedbackID.String())
 	})
 	if err != nil {
 		return WorkforceProposal{}, err
@@ -814,12 +828,12 @@ func (s *AgentWorkforce) approveMarketplace(ctx context.Context, decision Decisi
 // PublishReport publishes a drafted report with the text the person edited. It
 // is the marketplace route's call: a report publishes only from its own
 // proposal, approved by a person who manages agents.
-func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.ProjectID, proposalID int64, actor WorkforceActor, text *string) (WorkforceProposal, int64, error) {
-	if !actor.Manager || actor.UserID <= 0 {
-		return WorkforceProposal{}, 0, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
+func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, actor WorkforceActor, text *string) (WorkforceProposal, objectids.ObjectID, error) {
+	if !actor.Manager || !actor.UserID.Valid() {
+		return WorkforceProposal{}, objectids.ObjectID{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager publishes a workforce report.")
 	}
-	var feedbackID int64
+	var feedbackID objectids.ObjectID
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var err error
 		feedbackID, err = marketplace.PublishReportProposal(ctx, tx, marketplace.PublishReportInput{
@@ -829,10 +843,10 @@ func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.
 			return reportRefusal(err)
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.approved", personRef(actor.UserID), proposalRef(proposalID), "",
-			"kind:feedback_report", "feedback:"+strconv.FormatInt(feedbackID, 10))
+			"kind:feedback_report", "feedback:"+feedbackID.String())
 	})
 	if err != nil {
-		return WorkforceProposal{}, 0, err
+		return WorkforceProposal{}, objectids.ObjectID{}, err
 	}
 	proposal, err := s.GetProposal(ctx, projectID, proposalID)
 	return proposal, feedbackID, err
@@ -841,7 +855,7 @@ func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.
 // rejectMarketplace discards a Marketplace proposal: a hire the person does
 // not want, or a report they will not publish.
 func (s *AgentWorkforce) rejectMarketplace(ctx context.Context, decision Decision, note string) (WorkforceProposal, error) {
-	if !decision.Actor.Manager || decision.Actor.UserID <= 0 {
+	if !decision.Actor.Manager || !decision.Actor.UserID.Valid() {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager decides a Marketplace proposal.")
 	}
@@ -871,8 +885,8 @@ WHERE project_id = $1 AND id = $2`, decision.ProjectID, proposal.ID, decision.Ac
 
 // discardReports rejects the reports drafted for a ladder stage whose proposal
 // was rejected: the stage did not happen, so there is nothing to report.
-func discardReports(ctx context.Context, tx pgx.Tx, ladder WorkforceProposal, userID int64) error {
-	if ladder.ApplicationID <= 0 {
+func discardReports(ctx context.Context, tx pgx.Tx, ladder WorkforceProposal, userID objectids.UserID) error {
+	if !ladder.ApplicationID.Valid() {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `
@@ -891,21 +905,21 @@ WHERE project_id = $1 AND application_id = $2 AND kind = 'feedback_report' AND s
 // recorded is the person who turned the policy on. A failure is logged and
 // leaves the report for a person: it never fails the stage.
 func (s *AgentWorkforce) publishAutoReports(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, stage string) {
-	if applicationID <= 0 || stage == "" {
+	if !applicationID.Valid() || stage == "" {
 		return
 	}
 	policy, err := readPolicy(ctx, s.pool, projectID)
-	if err != nil || !policy.AutoFeedbackEnabled || policy.AutoFeedbackBy == nil || *policy.AutoFeedbackBy <= 0 {
+	if err != nil || !policy.AutoFeedbackEnabled || policy.AutoFeedbackBy == nil || !policy.AutoFeedbackBy.Valid() {
 		return
 	}
 	rows, err := s.pool.Query(ctx, `
 SELECT id FROM elitea_lifecycle.agent_workforce_proposals
 WHERE project_id = $1 AND application_id = $2 AND kind = 'feedback_report' AND stage = $3
-  AND status IN ('proposed', 'asked_owner') ORDER BY id`, projectID, applicationID, stage)
+  AND status IN ('proposed', 'asked_owner') ORDER BY seq`, projectID, applicationID, stage)
 	if err != nil {
 		return
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ObjectID])
 	if err != nil {
 		return
 	}
@@ -918,7 +932,7 @@ WHERE project_id = $1 AND application_id = $2 AND kind = 'feedback_report' AND s
 				return err
 			}
 			return s.append(ctx, tx, projectID, "agent.workforce.policy_applied", marketplace.PolicyAutoFeedback, proposalRef(id), "",
-				"kind:feedback_report", "feedback:"+strconv.FormatInt(feedbackID, 10), "approver:"+personRef(*policy.AutoFeedbackBy))
+				"kind:feedback_report", "feedback:"+feedbackID.String(), "approver:"+personRef(*policy.AutoFeedbackBy))
 		})
 		if err != nil {
 			slog.WarnContext(ctx, "agent workforce: the auto_feedback report stays for a person", "proposal_id", id, "error", err)
@@ -938,10 +952,10 @@ type ListingBinding struct {
 // ListingHireRequest is an automatic hire of a listing version.
 type ListingHireRequest struct {
 	ProjectID objectids.ProjectID
-	ListingID int64
-	VersionID objectids.ApplicationVersionID
+	ListingID objectids.ListingID
+	VersionID objectids.ObjectID
 	// ActorUserID is the person the policy acts for (the one who set it).
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Mode        string
 	Bindings    []ListingBinding
 }
@@ -971,17 +985,18 @@ func (s *AgentWorkforce) WithListingHirer(hirer ListingHirer) *AgentWorkforce {
 }
 
 type listingCandidate struct {
-	id, listingID int64
-	versionID     objectids.ApplicationVersionID
-	mode          string
-	hints         []bindingHint
+	id        objectids.ObjectID
+	listingID objectids.ListingID
+	versionID objectids.ObjectID
+	mode      string
+	hints     []bindingHint
 }
 
 // autoHireListingsPass hires the open hire proposals that pass every
 // condition of ADR-0051 decision 6, oldest first, until the project holds
 // max_auto_hired automatic hires nobody kept.
 func (s *AgentWorkforce) autoHireListingsPass(ctx context.Context, policy WorkforcePolicy, summary *PolicySummary) error {
-	if s.hirer == nil || policy.AutoHireBy == nil || *policy.AutoHireBy <= 0 {
+	if s.hirer == nil || policy.AutoHireBy == nil || !policy.AutoHireBy.Valid() {
 		return nil
 	}
 	open := policy.OpenAutoHired
@@ -992,7 +1007,7 @@ func (s *AgentWorkforce) autoHireListingsPass(ctx context.Context, policy Workfo
 SELECT id, listing_id, listing_version_id, payload
 FROM elitea_lifecycle.agent_workforce_proposals
 WHERE project_id = $1 AND kind = 'hire_listing' AND status IN ('proposed', 'asked_owner')
-ORDER BY created_at, id`, policy.ProjectID)
+ORDER BY created_at, seq`, policy.ProjectID)
 	if err != nil {
 		return fmt.Errorf("agent workforce: list the open hire proposals: %w", err)
 	}
@@ -1001,8 +1016,12 @@ ORDER BY created_at, id`, policy.ProjectID)
 			c       listingCandidate
 			payload []byte
 		)
-		if err := row.Scan(&c.id, &c.listingID, &c.versionID, &payload); err != nil {
+		var version *objectids.ObjectID
+		if err := row.Scan(&c.id, &c.listingID, &version, &payload); err != nil {
 			return c, err
+		}
+		if version != nil {
+			c.versionID = *version
 		}
 		var decoded struct {
 			Mode         string        `json:"mode"`
@@ -1040,13 +1059,13 @@ ORDER BY created_at, id`, policy.ProjectID)
 // type, else the project's first toolkit of the type. It answers the types
 // that no toolkit can serve.
 func (s *AgentWorkforce) listingBindings(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, reqs marketplace.Requirements, hints []bindingHint) ([]ListingBinding, []string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, nil, err
 	}
-	byKey := map[string]int64{}
+	byKey := map[string]objectids.ToolkitID{}
 	for _, hint := range hints {
-		byKey[hint.RequirementKey] = hint.ToolkitID.Int64()
+		byKey[hint.RequirementKey] = hint.ToolkitID
 	}
 	var (
 		bindings []ListingBinding
@@ -1057,19 +1076,19 @@ func (s *AgentWorkforce) listingBindings(ctx context.Context, q lifecycleQuerier
 			continue
 		}
 		var id objectids.ToolkitID
-		if hinted := byKey[item.Key]; hinted > 0 {
+		if hinted := byKey[item.Key]; hinted.Valid() {
 			err = q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = $1 AND type = $2`, schema), hinted, item.Type).Scan(&id)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, nil, fmt.Errorf("agent workforce: check a binding hint: %w", err)
 			}
 		}
-		if id == 0 {
-			err = q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE type = $1 ORDER BY id LIMIT 1`, schema), item.Type).Scan(&id)
+		if id.IsZero() {
+			err = q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE type = $1 ORDER BY created_at, id LIMIT 1`, schema), item.Type).Scan(&id)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, nil, fmt.Errorf("agent workforce: find a toolkit to bind: %w", err)
 			}
 		}
-		if id == 0 {
+		if id.IsZero() {
 			unbound = append(unbound, item.Type)
 			continue
 		}
@@ -1079,7 +1098,7 @@ func (s *AgentWorkforce) listingBindings(ctx context.Context, q lifecycleQuerier
 }
 
 func (s *AgentWorkforce) tryHireListing(ctx context.Context, policy WorkforcePolicy, candidate listingCandidate, open int) (bool, error) {
-	version, err := marketplace.LoadVersion(ctx, s.pool, candidate.listingID, candidate.versionID.Int64())
+	version, err := marketplace.LoadVersion(ctx, s.pool, candidate.listingID, candidate.versionID)
 	if errors.Is(err, marketplace.ErrNotFound) || (err == nil && (!version.Hireable() || version.ListingKind != marketplace.KindAgent)) {
 		return false, nil
 	}
@@ -1090,7 +1109,7 @@ func (s *AgentWorkforce) tryHireListing(ctx context.Context, policy WorkforcePol
 	if err != nil {
 		return false, err
 	}
-	reviews, avg, err := marketplace.VersionReviewStats(ctx, s.pool, candidate.listingID, candidate.versionID.Int64())
+	reviews, avg, err := marketplace.VersionReviewStats(ctx, s.pool, candidate.listingID, candidate.versionID)
 	if err != nil {
 		return false, err
 	}
@@ -1103,7 +1122,7 @@ func (s *AgentWorkforce) tryHireListing(ctx context.Context, policy WorkforcePol
 SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.agent_automatic_actions
                WHERE project_id = $1 AND kind = 'auto_hire' AND status = 'undone'
                  AND evidence ->> 'listing_id' = $2 AND decided_at > $3)`,
-		policy.ProjectID, strconv.FormatInt(candidate.listingID, 10), s.now().UTC().Add(-agentworkforce.SuppressAfterObjection)).Scan(&undone); err != nil {
+		policy.ProjectID, candidate.listingID.String(), s.now().UTC().Add(-agentworkforce.SuppressAfterObjection)).Scan(&undone); err != nil {
 		return false, fmt.Errorf("agent workforce: read the undone listing hires: %w", err)
 	}
 	evidence := agentworkforce.ListingHireEvidence{
@@ -1159,9 +1178,9 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, result.
 			return fmt.Errorf("agent workforce: put the hire on probation: %w", err)
 		}
 		if tag.RowsAffected() != 1 {
-			return fmt.Errorf("agent workforce: the hire of proposal %d has no registry row", candidate.id)
+			return fmt.Errorf("agent workforce: the hire of proposal %s has no registry row", candidate.id)
 		}
-		if err := marketplace.SettleHireProposalTx(ctx, tx, policy.ProjectID, candidate.id, candidate.listingID, candidate.versionID.Int64(), *policy.AutoHireBy,
+		if err := marketplace.SettleHireProposalTx(ctx, tx, policy.ProjectID, candidate.id, candidate.listingID, candidate.versionID, *policy.AutoHireBy,
 			map[string]any{"application_id": result.ApplicationID, "version_id": candidate.versionID, "mode": marketplace.ModeInstall, "automatic": true}); err != nil {
 			return err
 		}
@@ -1172,13 +1191,13 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, result.
 			"probation_until": until,
 		}
 		action, err := s.insertAction(ctx, tx, policy.ProjectID, result.ApplicationID, agentworkforce.ActionAutoHire,
-			agentworkforce.RuleAutoHire, "", 0, agentworkforce.ActionApplied, &until, record, true)
+			agentworkforce.RuleAutoHire, "", objectids.ObjectID{}, agentworkforce.ActionApplied, &until, record, true)
 		if err != nil {
 			return err
 		}
 		action.ApplicationName = version.ListingName
 		if err := s.append(ctx, tx, policy.ProjectID, "agent.workforce.auto_hired", policyRef(agentworkforce.RuleAutoHire),
-			actionRef(action.ID), "", "agent:"+strconv.FormatInt(result.ApplicationID.Int64(), 10), "listing:"+strconv.FormatInt(candidate.listingID, 10),
+			actionRef(action.ID), "", "agent:"+result.ApplicationID.String(), "listing:"+candidate.listingID.String(),
 			"evidence:"+action.EvidenceDigest); err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"os"
 	"strings"
@@ -51,7 +52,7 @@ func workspaceAuthorityIntent(t *testing.T, s *CodeOwnerGrantSigner, job CodePre
 	t.Helper()
 	activation := strings.Repeat("1", 64)
 	dispatch := strings.Repeat("a", 64)
-	return code.IntentClaims{Schema: "elitea.sandbox.original-code-intent.v1", Purpose: "whole_code_execute", TenantID: "7", ProjectID: 7, ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("2", 64), ActivationID: activation, NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, NodeDigest: strings.Repeat("3", 64), DispatchActivation: dispatch, JobKey: code.JobKey("0123456789abcdef0123456789abcdef", dispatch), RequestDigest: job.Fingerprint, SupervisorAudience: "spiffe://elitea/supervisor/one", SubmitterWorkloadIdentity: "spiffe://elitea/worker/one", Language: job.Language, PreparedSHA256: job.PreparedSHA256, SourceSHA256: code.Digest([]byte(job.Source)), InputSHA256: code.Digest(job.Input), IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
+	return code.IntentClaims{Schema: "elitea.sandbox.original-code-intent.v1", Purpose: "whole_code_execute", TenantID: "7", ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, ClaimID: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSHA256: strings.Repeat("2", 64), ActivationID: activation, NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, NodeDigest: strings.Repeat("3", 64), DispatchActivation: dispatch, JobKey: code.JobKey("0123456789abcdef0123456789abcdef", dispatch), RequestDigest: job.Fingerprint, SupervisorAudience: "spiffe://elitea/supervisor/one", SubmitterWorkloadIdentity: "spiffe://elitea/worker/one", Language: job.Language, PreparedSHA256: job.PreparedSHA256, SourceSHA256: code.Digest([]byte(job.Source)), InputSHA256: code.Digest(job.Input), IssuedAtMillis: 1000, ExpiresAtMillis: 21000}
 }
 func TestCodeWorkspacePlainReadSealsJointIntentGrantAndActualTLSPeer(t *testing.T) {
 	signer, _, _ := codeGrantFixture(t)
@@ -66,7 +67,7 @@ func TestCodeWorkspacePlainReadSealsJointIntentGrantAndActualTLSPeer(t *testing.
 			c := intent
 			rawPrepared := bytes.Clone(prepared)
 			connection := workspaceAuthorityTLS(t, c.SupervisorAudience)
-			grantClaims := &runtimev1.SandboxJobGrantClaimsV1{Revision: 1, TenantId: c.TenantID, ProjectId: int32(c.ProjectID), ExecutionId: c.ExecutionID, Generation: c.OriginalGeneration, ActivationId: c.DispatchActivation, RequestDigest: digestCodeBytes(c.RequestDigest), SubmitterWorkloadIdentity: c.SubmitterWorkloadIdentity, Audience: c.SupervisorAudience, IssuedAtUnixMillis: c.IssuedAtMillis, ExpiresAtUnixMillis: c.ExpiresAtMillis}
+			grantClaims := &runtimev1.SandboxJobGrantClaimsV1{Revision: 1, TenantId: c.TenantID, ProjectId: c.ProjectID.String(), ExecutionId: c.ExecutionID, Generation: c.OriginalGeneration, ActivationId: c.DispatchActivation, RequestDigest: digestCodeBytes(c.RequestDigest), SubmitterWorkloadIdentity: c.SubmitterWorkloadIdentity, Audience: c.SupervisorAudience, IssuedAtUnixMillis: c.IssuedAtMillis, ExpiresAtUnixMillis: c.ExpiresAtMillis}
 			switch name {
 			case "changed exact input":
 				rawPrepared = bytes.Replace(rawPrepared, []byte("9007199254740993"), []byte("9007199254740994"), 1)
@@ -126,7 +127,7 @@ func TestCodeWorkspaceCompileAccessHasDistinctRoleAndExactPreparedFingerprint(t 
 	for _, name := range []string{"compile", "missing access", "raw SHA substitution", "access on Read", "access on Execute", "unknown access", "bad current claim", "bad revision", "descriptor on Compile", "intent on Compile"} {
 		t.Run(name, func(t *testing.T) {
 			access := &runtimev1.OriginalCodeVisitAccessV1{OriginalVisit: proto.Clone(ref).(*runtimev1.OriginalCodeVisitRefV1), ClaimId: "23456789abcdef0123456789abcdef01", ClaimAttempt: 2, LeaseEpoch: 3, FenceSha256: bytes.Repeat([]byte{7}, 32)}
-			claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: "7", ProjectId: 7, ExecutionId: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationId: "compile-activation", RequestDigest: bytes.Repeat([]byte{8}, 32), SubmitterWorkloadIdentity: "spiffe://elitea/worker/one", Audience: "spiffe://elitea/supervisor/one", IssuedAtUnixMillis: 1000, ExpiresAtUnixMillis: 21000, Purpose: runtimev1.RustCompiledSnapshotPurposeV1_RUST_COMPILED_SNAPSHOT_PURPOSE_V1_COMPILE, BasePreparedRequestSha256: digestCodeBytes(job.Fingerprint), SnapshotKeySha256: bytes.Repeat([]byte{9}, 32), OriginalCodeVisitAccess: access}
+			claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: "7", ProjectId: objectids.ProjectIDFromTestNumber(7).String(), ExecutionId: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationId: "compile-activation", RequestDigest: bytes.Repeat([]byte{8}, 32), SubmitterWorkloadIdentity: "spiffe://elitea/worker/one", Audience: "spiffe://elitea/supervisor/one", IssuedAtUnixMillis: 1000, ExpiresAtUnixMillis: 21000, Purpose: runtimev1.RustCompiledSnapshotPurposeV1_RUST_COMPILED_SNAPSHOT_PURPOSE_V1_COMPILE, BasePreparedRequestSha256: digestCodeBytes(job.Fingerprint), SnapshotKeySha256: bytes.Repeat([]byte{9}, 32), OriginalCodeVisitAccess: access}
 			var intentJSON []byte
 			switch name {
 			case "missing access":

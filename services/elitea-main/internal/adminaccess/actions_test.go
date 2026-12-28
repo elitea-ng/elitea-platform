@@ -50,8 +50,8 @@ func TestActionTableBuilds(t *testing.T) {
 func TestActionForTakesTheRequestPattern(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ method, walked, request string }{
-		{http.MethodPut, "/api/v2/admin/gateway/*/budget-alerts", "/api/v2/admin/gateway/budget-alerts"},
-		{http.MethodPost, "/api/v2/admin/gateway/providers/", "/api/v2/admin/gateway/providers"},
+		{http.MethodPut, "/api/v2/console/gateway/*/budget-alerts", "/api/v2/console/gateway/budget-alerts"},
+		{http.MethodPost, "/api/v2/console/gateway/providers/", "/api/v2/console/gateway/providers"},
 	} {
 		if got := adminaccess.RoutePattern(c.walked); got != c.request {
 			t.Errorf("RoutePattern(%q) = %q, want %q", c.walked, got, c.request)
@@ -76,7 +76,7 @@ func TestActionForRequestIsTheAdministrationModeOnly(t *testing.T) {
 	if _, ok := adminaccess.ActionForRequest(false, http.MethodDelete, pattern, ""); ok {
 		t.Error("the default-mode project delete has an entry; only the administration mode is on the surface")
 	}
-	if _, ok := adminaccess.ActionForRequest(false, http.MethodPut, "/api/v2/admin/branding/administration", ""); !ok {
+	if _, ok := adminaccess.ActionForRequest(false, http.MethodPut, "/api/v2/console/branding/console", ""); !ok {
 		t.Error("a pattern without {mode} lost its entry in ActionForRequest")
 	}
 }

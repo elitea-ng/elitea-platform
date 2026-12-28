@@ -47,10 +47,10 @@ export const SetSkillRelationBody = zod.object({
     .boolean()
     .describe("true attaches, false detaches. Non-boolean values are refused."),
   entity_version_id: zod
-    .int()
+    .uuid()
     .describe("The agent VERSION the relation belongs to."),
   skill_version_id: zod
-    .int()
+    .uuid()
     .optional()
     .describe(
       "The skill version to attach; required when has_relation is true.",

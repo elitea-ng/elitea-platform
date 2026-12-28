@@ -1,8 +1,9 @@
 import { marketplaceProposalsOf, probationOf, proposalsErrorText, proposalTitle } from '@/api/queries/workforce';
 import { ApiError } from '@/api/errors';
+import { gid } from '@/test/ids';
 
 const hire = {
-  id: 9,
+  id: gid(9),
   kind: 'hire_listing',
   status: 'proposed',
   stage: '',
@@ -10,7 +11,7 @@ const hire = {
   payload: { listing_name: 'PR Reader', version_name: 'v2.3', mode: 'install' },
 };
 const report = {
-  id: 10,
+  id: gid(10),
   kind: 'feedback_report',
   status: 'asked_owner',
   stage: 'retire',
@@ -24,13 +25,13 @@ describe('workforce proposals', () => {
       rows: [
         hire,
         report,
-        { ...hire, id: 11, status: 'approved' },
-        { ...hire, id: 12, kind: 'dismiss' },
+        { ...hire, id: gid(11), status: 'approved' },
+        { ...hire, id: gid(12), kind: 'dismiss' },
         { id: 'x' },
         'nope',
       ],
     });
-    expect(rows.map((row) => row.id)).toEqual([9, 10]);
+    expect(rows.map((row) => row.id)).toEqual([gid(9), gid(10)]);
     expect(rows[0]).toMatchObject({ kind: 'hire_listing', mode: 'install', versionName: 'v2.3' });
     expect(rows[1]).toMatchObject({ kind: 'feedback_report', outcome: 'dismissed', stage: 'retire' });
   });

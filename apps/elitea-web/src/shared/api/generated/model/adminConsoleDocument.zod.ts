@@ -104,6 +104,11 @@ export const AdminConsoleDocument = zod
     elevation: zod
       .union([AdminConsoleElevation, zod.null()])
       .describe("The active elevation, null when there is none."),
+    assistant_available: zod
+      .boolean()
+      .describe(
+        "True when the console assistant could be opened by this browser session now, but for the age of its sign-in: both switches are on, the hidden project is ready, a model resolves, and the caller holds a standing administration set with no elevation running, in a browser session that is not sealed. It is decided by the same function as the opening of a panel (adminassistant Availability), and is false when that cannot be decided; it never fails the document.\n",
+      ),
   })
   .describe(
     "NOTE(W2): internal/api/v2/adminaccess/console.go:135 — the console capability document (ADR-0059 decision 6). It names areas, items, levels, actions and roles, never a permission and never a person.\n",

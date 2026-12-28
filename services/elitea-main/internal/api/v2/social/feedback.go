@@ -41,20 +41,20 @@ var ErrInvalidCurrentFeedbackCreateRoute = errors.New("invalid current feedback-
 type CurrentFeedbackCreator interface {
 	CreateCurrentFeedback(
 		ctx context.Context,
-		userID int64,
+		userID objectids.UserID,
 		projectID objectids.ProjectID,
 		description string,
 		rating int,
 		referrer *string,
 		userAgent string,
-	) (int64, error)
+	) (objectids.ObjectID, error)
 }
 
 // CurrentFeedbackLister is the listing side of the same shared table.
 type CurrentFeedbackLister interface {
 	ListCurrentFeedback(
 		ctx context.Context,
-		callerID int64,
+		callerID objectids.UserID,
 		projectID objectids.ProjectID,
 		ownOnly bool,
 		page repos.FeedbackPage,
@@ -111,7 +111,7 @@ type currentFeedbackCreateRequest struct {
 }
 
 type currentFeedbackCreateResponse struct {
-	ID int64 `json:"id"`
+	ID objectids.ObjectID `json:"id"`
 }
 
 func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, request *http.Request) {
@@ -167,7 +167,7 @@ func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, reques
 	id, err := handler.creator.CreateCurrentFeedback(
 		request.Context(),
 		userID,
-		objectids.ProjectIDFromInt64(projectID),
+		projectID,
 		*body.Description,
 		*body.Rating,
 		referrer,
@@ -186,22 +186,16 @@ func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, reques
 }
 
 func currentFeedbackProjectID(request *http.Request) (string, bool) {
-	value := chi.URLParam(request, "projectID")
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	return value, err == nil && projectID > 0 && strconv.FormatInt(projectID, 10) == value
+	projectID, ok := currentFeedbackProjectNumber(request)
+	return projectID.String(), ok
 }
 
 func writeCurrentFeedbackError(writer http.ResponseWriter, status int, message string) {
 	writeJSON(writer, status, map[string]string{"error": message})
 }
 
-func currentFeedbackProjectNumber(request *http.Request) (int64, bool) {
-	value, ok := currentFeedbackProjectID(request)
-	if !ok {
-		return 0, false
-	}
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	return projectID, err == nil
+func currentFeedbackProjectNumber(request *http.Request) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 }
 
 const (
@@ -280,7 +274,7 @@ func (handler *currentFeedbackHandler) list(writer http.ResponseWriter, request 
 	}
 
 	list, err := handler.lister.ListCurrentFeedback(
-		request.Context(), userID, objectids.ProjectIDFromInt64(projectID), projectID == int64(publicproject.ID()), page)
+		request.Context(), userID, projectID, projectID == publicproject.ID(), page)
 	if errors.Is(err, repos.ErrSocialFeedbackForbidden) {
 		writeCurrentFeedbackError(writer, http.StatusForbidden, "forbidden")
 		return

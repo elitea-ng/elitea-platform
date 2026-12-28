@@ -51,7 +51,7 @@ const DocsPath = "/docs/"
 const DefaultProductName = "Elitea AI"
 
 // postureRoute is the route of the posture view of read_access.
-const postureRoute = "/api/v2/admin/access/posture"
+const postureRoute = "/api/v2/console/access/posture"
 
 const (
 	mimeJSON     = "application/json"

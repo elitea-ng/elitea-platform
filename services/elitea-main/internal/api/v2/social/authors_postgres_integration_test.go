@@ -2,14 +2,13 @@ package social_test
 
 import (
 	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -19,12 +18,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testing.T) {
-	pool := newCurrentAuthorsPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareCurrentAuthorsDatabase(t, pool)
 
 	repository, err := dbrepos.NewCurrentSocialAuthorsRepository(pool)
@@ -50,19 +48,19 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		CurrentSocialAuthors: route,
 	})
 
-	const wantProjectSeven = `[{"id":11,"email":"admin@elitea.example","name":"Admin","last_login":"Mon, 27 Jul 2026 11:12:13 GMT","suspended":false,"avatar":"avatar-admin"},{"id":12,"email":"editor@elitea.example","name":"Editor","last_login":null,"suspended":false,"avatar":null},{"id":13,"email":"viewer@elitea.example","name":"Viewer","last_login":null,"suspended":false,"avatar":"avatar-viewer"},{"id":14,"email":"wrong-permission@elitea.example","name":"Wrong Permission","last_login":null,"suspended":false,"avatar":null},{"id":15,"email":"suspended@elitea.example","name":"Suspended Member","last_login":null,"suspended":true,"avatar":null},{"id":17,"email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
+	const wantProjectSeven = `[{"id":"00000000-0000-0000-0000-000000000011","email":"admin@elitea.example","name":"Admin","last_login":"Mon, 27 Jul 2026 11:12:13 GMT","suspended":false,"avatar":"avatar-admin"},{"id":"00000000-0000-0000-0000-000000000012","email":"editor@elitea.example","name":"Editor","last_login":null,"suspended":false,"avatar":null},{"id":"00000000-0000-0000-0000-000000000015","email":"suspended@elitea.example","name":"Suspended Member","last_login":null,"suspended":true,"avatar":null},{"id":"00000000-0000-0000-0000-000000000013","email":"viewer@elitea.example","name":"Viewer","last_login":null,"suspended":false,"avatar":"avatar-viewer"},{"id":"00000000-0000-0000-0000-000000000014","email":"wrong-permission@elitea.example","name":"Wrong Permission","last_login":null,"suspended":false,"avatar":null},{"id":"00000000-0000-0000-0000-000000000017","email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
 	for _, caller := range []struct {
 		role   string
 		userID string
 	}{
-		{role: "admin", userID: "11"},
-		{role: "editor", userID: "12"},
-		{role: "viewer", userID: "13"},
+		{role: "admin", userID: "00000000-0000-0000-0000-000000000011"},
+		{role: "editor", userID: "00000000-0000-0000-0000-000000000012"},
+		{role: "viewer", userID: "00000000-0000-0000-0000-000000000013"},
 	} {
 		t.Run(caller.role+" role receives exact current array", func(t *testing.T) {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, currentAuthorsIntegrationRequest(
-				"/api/v2/social/authors/default/7?limit=5&sort_by=name",
+				"/api/v2/social/authors/default/00000000-0000-0000-0000-000000000007?limit=5&sort_by=name",
 				caller.userID,
 				"10.0.0.8:43120",
 			))
@@ -75,11 +73,11 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 	t.Run("direct alias and tenant isolation", func(t *testing.T) {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, currentAuthorsIntegrationRequest(
-			"/api/v2/social/authors/8",
-			"18",
+			"/api/v2/social/authors/00000000-0000-0000-0000-000000000008",
+			"00000000-0000-0000-0000-000000000018",
 			"10.0.0.8:43120",
 		))
-		const want = `[{"id":18,"email":"tenant-eight-canary@elitea.example","name":"Tenant Eight","last_login":null,"suspended":false,"avatar":"tenant-eight-avatar"}]` + "\n"
+		const want = `[{"id":"00000000-0000-0000-0000-000000000018","email":"tenant-eight-canary@elitea.example","name":"Tenant Eight","last_login":null,"suspended":false,"avatar":"tenant-eight-avatar"}]` + "\n"
 		if response.Code != http.StatusOK || response.Body.String() != want ||
 			strings.Contains(response.Body.String(), "admin@elitea.example") {
 			t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
@@ -97,7 +95,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 	}{
 		{
 			name:          "authentication required",
-			target:        "/api/v2/social/authors/7",
+			target:        "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
 			remote:        "10.0.0.8:43120",
 			withoutHeader: true,
 			wantStatus:    http.StatusUnauthorized,
@@ -107,36 +105,36 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 			// X-Auth-*/X-Elitea-* identity naming the project's admin, with
 			// no credential, is an unauthenticated request.
 			name:       "forged X-Auth identity without a session",
-			target:     "/api/v2/social/authors/7",
+			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
 			remote:     "192.0.2.9:443",
 			forged:     true,
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "wrong permission",
-			target:     "/api/v2/social/authors/7",
-			userID:     "14",
+			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
+			userID:     "00000000-0000-0000-0000-000000000014",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended principal",
-			target:     "/api/v2/social/authors/7",
-			userID:     "15",
+			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
+			userID:     "00000000-0000-0000-0000-000000000015",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "cross-project membership",
-			target:     "/api/v2/social/authors/8",
-			userID:     "11",
+			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000008",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
-			target:     "/api/v2/social/authors/9",
-			userID:     "19",
+			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000009",
+			userID:     "00000000-0000-0000-0000-000000000019",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -147,7 +145,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 				request.Header.Del("Cookie")
 			}
 			if test.forged {
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -191,8 +189,8 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, currentAuthorsIntegrationRequest(
-			"/api/v2/social/authors/7",
-			"14",
+			"/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
+			"00000000-0000-0000-0000-000000000014",
 			"10.0.0.8:43120",
 		))
 		if response.Code != http.StatusForbidden {
@@ -214,167 +212,57 @@ func currentAuthorsIntegrationRequest(
 	return request
 }
 
-func newCurrentAuthorsPostgresPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_social_authors_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated PostgreSQL integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropContext, dropCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(
-			dropContext,
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)",
-		); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
-}
-
 func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	seven, eight, nine := socialProject(7), socialProject(8), socialProject(9)
+	suspendProject(t, pool, nine)
+	for _, user := range []struct {
+		id        objectids.UserID
+		email     any
+		name      any
+		suspended bool
+	}{
+		{objectids.UserIDFromTestNumber(11), "admin@elitea.example", "Admin", false},
+		{objectids.UserIDFromTestNumber(12), "editor@elitea.example", "Editor", false},
+		{objectids.UserIDFromTestNumber(13), "viewer@elitea.example", "Viewer", false},
+		{objectids.UserIDFromTestNumber(14), "wrong-permission@elitea.example", "Wrong Permission", false},
+		{objectids.UserIDFromTestNumber(15), "suspended@elitea.example", "Suspended Member", true},
+		{objectids.UserIDFromTestNumber(16), "system_user_" + seven.String() + "@centry.user", "Project System", false},
+		{objectids.UserIDFromTestNumber(17), nil, nil, false},
+		{objectids.UserIDFromTestNumber(18), "tenant-eight-canary@elitea.example", "Tenant Eight", false},
+		{objectids.UserIDFromTestNumber(19), "suspended-project-canary@elitea.example", "Suspended Project", false},
+	} {
+		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET last_login = TIMESTAMP '2026-07-27 11:12:13' WHERE id = '00000000-0000-0000-0000-000000000011'`); err != nil {
+		t.Fatalf("seed last login: %v", err)
+	}
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "admin", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "editor", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "viewer", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(104), "without-author-permission", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(201), "admin", "models.social.authors.get")
+	seedProjectRole(t, pool, nine, objectids.RoleIDFromTestNumber(301), "admin", "models.social.authors.get")
+	for _, grant := range []struct {
+		project objectids.ProjectID
+		user    objectids.UserID
+		role    objectids.RoleID
+	}{
+		{seven, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(102)}, {seven, objectids.UserIDFromTestNumber(12), objectids.RoleIDFromTestNumber(102)}, {seven, objectids.UserIDFromTestNumber(13), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(14), objectids.RoleIDFromTestNumber(104)},
+		{seven, objectids.UserIDFromTestNumber(15), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(16), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(17), objectids.RoleIDFromTestNumber(103)}, {eight, objectids.UserIDFromTestNumber(18), objectids.RoleIDFromTestNumber(201)}, {nine, objectids.UserIDFromTestNumber(19), objectids.RoleIDFromTestNumber(301)},
+	} {
+		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
+	}
 	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO centry.project (id, suspended) VALUES
-    (7, FALSE),
-    (8, FALSE),
-    (9, TRUE);
-
-CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
-    email TEXT UNIQUE,
-    name TEXT,
-    last_login TIMESTAMP WITHOUT TIME ZONE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
-    (11, 'admin@elitea.example', 'Admin', TIMESTAMP '2026-07-27 11:12:13', FALSE),
-    (12, 'editor@elitea.example', 'Editor', NULL, FALSE),
-    (13, 'viewer@elitea.example', 'Viewer', NULL, FALSE),
-    (14, 'wrong-permission@elitea.example', 'Wrong Permission', NULL, FALSE),
-    (15, 'suspended@elitea.example', 'Suspended Member', NULL, TRUE),
-    (16, 'system_user_7@centry.user', 'Project System', NULL, FALSE),
-    (17, NULL, NULL, NULL, FALSE),
-    (18, 'tenant-eight-canary@elitea.example', 'Tenant Eight', NULL, FALSE),
-    (19, 'suspended-project-canary@elitea.example', 'Suspended Project', NULL, FALSE);
-
-CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    mode TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    name TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_user_role (
-    id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    UNIQUE (project_id, user_id, role_id)
-);
-CREATE INDEX ix_auth_core__project_user_role_project_id
-    ON public.auth_core__project_user_role (project_id);
-
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 7, 'admin'),
-    (102, 7, 'editor'),
-    (103, 7, 'viewer'),
-    (104, 7, 'without-author-permission'),
-    (201, 8, 'admin'),
-    (301, 9, 'admin');
-INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    (7, 101, 'models.social.authors.get'),
-    (7, 102, 'models.social.authors.get'),
-    (7, 103, 'models.social.authors.get'),
-    (7, 104, 'models.social.feedbacks.create'),
-    (8, 201, 'models.social.authors.get'),
-    (9, 301, 'models.social.authors.get');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (7, 11, 101),
-    (7, 11, 102),
-    (7, 12, 102),
-    (7, 13, 103),
-    (7, 14, 104),
-    (7, 15, 103),
-    (7, 16, 103),
-    (7, 17, 103),
-    (8, 18, 201),
-    (9, 19, 301);
-
-CREATE TABLE centry.social_users (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL UNIQUE,
-    avatar VARCHAR
-);
 INSERT INTO centry.social_users (user_id, avatar) VALUES
-    (11, 'avatar-admin'),
-    (13, 'avatar-viewer'),
-    (16, 'system-avatar'),
-    (18, 'tenant-eight-avatar'),
-    (99, 'social-only-canary');`); err != nil {
+    ('00000000-0000-0000-0000-000000000011', 'avatar-admin'),
+    ('00000000-0000-0000-0000-000000000013', 'avatar-viewer'),
+    ('00000000-0000-0000-0000-000000000016', 'system-avatar'),
+    ('00000000-0000-0000-0000-000000000018', 'tenant-eight-avatar'),
+    ('00000000-0000-0000-0000-000000000099', 'social-only-canary')
+ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 		t.Fatalf("prepare current Social authors database: %v", err)
 	}
 }

@@ -26,7 +26,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-const SECTION = `${API_BASE}/admin/plugin_config_values/administration/security_signals`;
+const SECTION = `${API_BASE}/console/plugin_config_values/console/security_signals`;
 const RECEIVER = 'http://oidc.localhost:8099/in';
 /** Plain http needs the sink's own egress allowlist to name its host. */
 const RECEIVER_HOST = 'oidc.localhost';

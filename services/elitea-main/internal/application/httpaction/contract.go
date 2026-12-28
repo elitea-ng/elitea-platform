@@ -19,6 +19,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/http/httpguts"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Schema is the Worker-to-Main invocation (http-action-invocation.schema.json,
@@ -86,7 +88,7 @@ type Header struct {
 	Value string `json:"value"`
 }
 type CredentialReference struct {
-	ConfigurationID int32 `json:"configuration_id"`
+	ConfigurationID objectids.ConfigurationID `json:"configuration_id"`
 }
 type Artifact struct {
 	Reference        string `json:"reference"`
@@ -288,7 +290,7 @@ func (r *Request) Validate() error {
 	if r.TimeoutMS > 30000 {
 		return ErrInvalid
 	}
-	if r.Credential != nil && r.Credential.ConfigurationID <= 0 {
+	if r.Credential != nil && !r.Credential.ConfigurationID.Valid() {
 		return ErrInvalid
 	}
 	if len(r.Headers) > 32 {

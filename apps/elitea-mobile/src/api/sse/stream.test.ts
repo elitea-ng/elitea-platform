@@ -5,6 +5,7 @@ import { ResumableStream, backoffDelay, type ResumableStreamOptions, type Stream
 import { abortAll, inFlightCount } from '@/lib/abortRegistry';
 import { __resetSessionForTests, getSession, setCredential, setSession } from '@/state/session';
 import { fakeStreamTransport, type ScriptedAnswer } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -69,7 +70,7 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   __resetSessionForTests();
   abortAll();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 'tok' });
 });
 

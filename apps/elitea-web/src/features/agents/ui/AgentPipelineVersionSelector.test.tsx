@@ -11,9 +11,9 @@ import { AgentPipelineVersionSelector } from './AgentPipelineVersionSelector';
 // Noon UTC so a local-timezone test runner never crosses a day boundary and
 // renders a different calendar date than the UTC one written here.
 const versions: readonly AgentPipelineVersionOption[] = [
-  { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
-  { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z' },
-  { id: 3, name: 'v0', created_at: '2026-01-15T12:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'v0', created_at: '2026-01-15T12:00:00Z' },
 ];
 
 /** Mirrors `formatVersionDisplayText`'s date formatting exactly, so assertions aren't hard-coded against one timezone. */
@@ -28,7 +28,7 @@ describe('AgentPipelineVersionSelector', () => {
   it('shows the latest ("base") version label when the selected version is the latest', () => {
     const { getByText } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -39,7 +39,7 @@ describe('AgentPipelineVersionSelector', () => {
   it('shows the formatted name + date for a non-latest selected version', () => {
     const { getByText } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -50,7 +50,7 @@ describe('AgentPipelineVersionSelector', () => {
   it('shows "Invalid version" and a warning icon when applicationVersionId does not match any version', () => {
     const { getByText, container } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={999}
+        applicationVersionId={'00000999-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -63,7 +63,7 @@ describe('AgentPipelineVersionSelector', () => {
     const { getByText, queryByText } = renderWithTheme(
       <AgentPipelineVersionSelector
         applicationVersionId={undefined}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -88,7 +88,7 @@ describe('AgentPipelineVersionSelector', () => {
     const onSelectVersion = vi.fn();
     const { getByTestId, getAllByRole, getByText } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={onSelectVersion}
       />,
@@ -107,7 +107,7 @@ describe('AgentPipelineVersionSelector', () => {
     expect(items[2]).toContain('base');
 
     await user.click(getByText(`v1 – ${formatDate('2026-02-01T12:00:00Z')}`));
-    expect(onSelectVersion).toHaveBeenCalledWith(expect.objectContaining({ id: 2, name: 'v1' }));
+    expect(onSelectVersion).toHaveBeenCalledWith(expect.objectContaining({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' }));
   });
 
   /**
@@ -116,16 +116,16 @@ describe('AgentPipelineVersionSelector', () => {
    */
   describe('search (issue 940/A11)', () => {
     const versionsWithAuthors: readonly AgentPipelineVersionOption[] = [
-      { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
-      { id: 2, name: 'Production-v1', created_at: '2026-02-01T12:00:00Z', author: { name: 'Alice Smith', email: 'alice@example.com' } },
-      { id: 3, name: 'staging-v2', created_at: '2026-01-15T12:00:00Z', author: { name: 'Bob Jones', email: 'bob@example.com' } },
-      { id: 4, name: 'dev-test', created_at: '2026-01-20T12:00:00Z', author: { name: 'Alice Johnson', email: 'alice.j@example.com' } },
+      { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'Production-v1', created_at: '2026-02-01T12:00:00Z', author: { name: 'Alice Smith', email: 'alice@example.com' } },
+      { id: '00000003-0000-4000-8001-000000000000', name: 'staging-v2', created_at: '2026-01-15T12:00:00Z', author: { name: 'Bob Jones', email: 'bob@example.com' } },
+      { id: '00000004-0000-4000-8001-000000000000', name: 'dev-test', created_at: '2026-01-20T12:00:00Z', author: { name: 'Alice Johnson', email: 'alice.j@example.com' } },
     ];
 
     async function openMenu(user: ReturnType<typeof userEvent.setup>, versionsToRender: readonly AgentPipelineVersionOption[] = versionsWithAuthors) {
       const utils = renderWithTheme(
         <AgentPipelineVersionSelector
-          applicationVersionId={1}
+          applicationVersionId={'00000001-0000-4000-8001-000000000000'}
           versions={versionsToRender}
           onSelectVersion={vi.fn()}
         />,
@@ -206,7 +206,7 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const { getByTestId, queryByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         disabled
         onSelectVersion={vi.fn()}
@@ -220,7 +220,7 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const { getByTestId, queryByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         isSwitchingVersion
         onSelectVersion={vi.fn()}
@@ -235,13 +235,13 @@ describe('AgentPipelineVersionSelector', () => {
   it('gives the version list its own scrollable region so overflowing versions stay reachable', async () => {
     const user = userEvent.setup();
     const manyVersions: readonly AgentPipelineVersionOption[] = Array.from({ length: 20 }, (_, i) => ({
-      id: i + 1,
+      id: `${String(i + 1).padStart(8, '0')}-0000-4000-8001-000000000000`,
       name: `v${i}`,
       created_at: `2026-01-${String((i % 28) + 1).padStart(2, '0')}T12:00:00Z`,
     }));
     const { getByTestId, getByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={manyVersions}
         onSelectVersion={vi.fn()}
       />,
@@ -265,7 +265,7 @@ describe('AgentPipelineVersionSelector', () => {
     const onRefreshVersions = vi.fn();
     const { getByTestId, getByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onRefreshVersions={onRefreshVersions}
@@ -285,7 +285,7 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const { getByTestId, queryByTestId } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -300,7 +300,7 @@ describe('AgentPipelineVersionSelector', () => {
     const onSetDefaultVersion = vi.fn();
     const { getByTestId, queryByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={onSetDefaultVersion}
@@ -310,7 +310,7 @@ describe('AgentPipelineVersionSelector', () => {
     await user.click(getByTestId('agent-version-set-default'));
 
     expect(onSetDefaultVersion).toHaveBeenCalledTimes(1);
-    expect(onSetDefaultVersion.mock.calls[0]?.[0]).toMatchObject({ id: 2, name: 'v1' });
+    expect(onSetDefaultVersion.mock.calls[0]?.[0]).toMatchObject({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' });
     // The caller answers with a modal; a menu left open behind it stacks a
     // second focus trap.
     expect(queryByRole('menu')).not.toBeInTheDocument();
@@ -320,9 +320,9 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const { getByTestId, getByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={vi.fn()}
       />,
@@ -338,9 +338,9 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const { getByTestId, getByRole, getAllByTestId } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={vi.fn()}
       />,
@@ -359,9 +359,9 @@ describe('AgentPipelineVersionSelector', () => {
     const onSelectVersion = vi.fn();
     const { getByTestId, getByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         onSelectVersion={onSelectVersion}
         onSetDefaultVersion={onSetDefaultVersion}
       />,
@@ -371,14 +371,14 @@ describe('AgentPipelineVersionSelector', () => {
     await user.click(within(row).getByTestId('agent-version-row-set-default'));
 
     expect(onSetDefaultVersion).toHaveBeenCalledTimes(1);
-    expect(onSetDefaultVersion.mock.calls[0]?.[0]).toMatchObject({ id: 3, name: 'v0' });
+    expect(onSetDefaultVersion.mock.calls[0]?.[0]).toMatchObject({ id: '00000003-0000-4000-8001-000000000000', name: 'v0' });
     expect(onSelectVersion).not.toHaveBeenCalled();
   });
 
   it('offers no per-row pin without a handler, and none on a published version (#3894)', async () => {
     const user = userEvent.setup();
     const none = renderWithTheme(
-      <AgentPipelineVersionSelector applicationVersionId={1} versions={versions} defaultVersionId={2} onSelectVersion={vi.fn()} />,
+      <AgentPipelineVersionSelector applicationVersionId={'00000001-0000-4000-8001-000000000000'} versions={versions} defaultVersionId={'00000002-0000-4000-8001-000000000000'} onSelectVersion={vi.fn()} />,
     );
     await user.click(none.getByTestId('version-selector-trigger'));
     expect(none.queryByTestId('agent-version-row-set-default')).toBeNull();
@@ -386,12 +386,12 @@ describe('AgentPipelineVersionSelector', () => {
 
     const published = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={[
-          { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
-          { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', status: 'published' },
+          { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' },
+          { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', status: 'published' },
         ]}
-        defaultVersionId={1}
+        defaultVersionId={'00000001-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={vi.fn()}
       />,
@@ -404,7 +404,7 @@ describe('AgentPipelineVersionSelector', () => {
     const user = userEvent.setup();
     const base = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={vi.fn()}
@@ -415,12 +415,12 @@ describe('AgentPipelineVersionSelector', () => {
     base.unmount();
 
     const publishedVersions: readonly AgentPipelineVersionOption[] = [
-      { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
-      { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', status: 'published' },
+      { id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'v1', created_at: '2026-02-01T12:00:00Z', status: 'published' },
     ];
     const published = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={publishedVersions}
         onSelectVersion={vi.fn()}
         onSetDefaultVersion={vi.fn()}
@@ -442,7 +442,7 @@ describe('AgentPipelineVersionSelector — delete item', () => {
     const user = userEvent.setup();
     const { getByTestId, queryByTestId } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
       />,
@@ -456,7 +456,7 @@ describe('AgentPipelineVersionSelector — delete item', () => {
     const onDeleteVersion = vi.fn();
     const { getByTestId, queryByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onDeleteVersion={onDeleteVersion}
@@ -466,7 +466,7 @@ describe('AgentPipelineVersionSelector — delete item', () => {
     await user.click(getByTestId('agent-version-delete'));
 
     expect(onDeleteVersion).toHaveBeenCalledTimes(1);
-    expect(onDeleteVersion.mock.calls[0]?.[0]).toMatchObject({ id: 2, name: 'v1' });
+    expect(onDeleteVersion.mock.calls[0]?.[0]).toMatchObject({ id: '00000002-0000-4000-8001-000000000000', name: 'v1' });
     // The caller answers with a confirm dialog; a menu left open behind it
     // stacks a second focus trap.
     expect(queryByRole('menu')).not.toBeInTheDocument();
@@ -477,7 +477,7 @@ describe('AgentPipelineVersionSelector — delete item', () => {
     const onDeleteVersion = vi.fn();
     const { getByTestId, getByRole } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onDeleteVersion={onDeleteVersion}
@@ -493,14 +493,14 @@ describe('AgentPipelineVersionSelector — delete item', () => {
 
     await user.click(getByTestId('version-selector-trigger'));
     await user.click(getByTestId('agent-version-delete'));
-    expect(onDeleteVersion.mock.calls[0]?.[0]).toMatchObject({ id: 2 });
+    expect(onDeleteVersion.mock.calls[0]?.[0]).toMatchObject({ id: '00000002-0000-4000-8001-000000000000' });
   });
 
   it('refuses "base" and refuses the recorded default — lib/versionDeletion', async () => {
     const user = userEvent.setup();
     const base = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={1}
+        applicationVersionId={'00000001-0000-4000-8001-000000000000'}
         versions={versions}
         onSelectVersion={vi.fn()}
         onDeleteVersion={vi.fn()}
@@ -512,9 +512,9 @@ describe('AgentPipelineVersionSelector — delete item', () => {
 
     const isDefault = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
-        defaultVersionId={2}
+        defaultVersionId={'00000002-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         onDeleteVersion={vi.fn()}
       />,
@@ -531,9 +531,9 @@ describe('AgentPipelineVersionSelector — delete item', () => {
     const user = userEvent.setup();
     const { getByTestId } = renderWithTheme(
       <AgentPipelineVersionSelector
-        applicationVersionId={2}
+        applicationVersionId={'00000002-0000-4000-8001-000000000000'}
         versions={versions}
-        defaultVersionId={3}
+        defaultVersionId={'00000003-0000-4000-8001-000000000000'}
         onSelectVersion={vi.fn()}
         onDeleteVersion={vi.fn()}
       />,

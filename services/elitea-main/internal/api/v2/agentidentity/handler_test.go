@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -19,7 +20,7 @@ import (
 )
 
 type grants struct {
-	userID      int64
+	userID      objectids.UserID
 	permissions []string
 }
 
@@ -64,7 +65,7 @@ func (f *fakeService) RepinBinding(ctx context.Context, id, by string,
 		return agentidentity.AgentIdentityBinding{}, f.err
 	}
 	current := f.binding()
-	current.TenantProjectID, current.ApplicationID, current.ApplicationVersionID = 7, 3, 4
+	current.TenantProjectID, current.ApplicationID, current.ApplicationVersionID = objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
 	digest, err := digestOf(ctx, current)
 	if err != nil {
 		return agentidentity.AgentIdentityBinding{}, err
@@ -93,7 +94,7 @@ func newRouter(t *testing.T, service Service, permissions ...string) http.Handle
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := grants{userID: 42, permissions: permissions}
+	resolver := grants{userID: objectids.UserIDFromTestNumber(42), permissions: permissions}
 	gate := func(required ...string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, required...)
 	}
@@ -103,7 +104,7 @@ func newRouter(t *testing.T, service Service, permissions ...string) http.Handle
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7"})))
 		})
 	})
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.With(gate(PermissionBindingsManage, PermissionBindingsApprove)).Get("/agent_identities", h.ListBindings)
 		r.With(gate(PermissionBindingsManage)).Post("/agent_identities", h.CreateBinding)
 		r.With(gate(PermissionBindingsApprove)).Post("/agent_identities/{id}:approve", h.ApproveBinding)
@@ -130,17 +131,17 @@ const bindingID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 
 func TestEveryRouteRefusesACallerWithoutItsPermission(t *testing.T) {
 	routes := []struct{ method, path, allowedBy string }{
-		{http.MethodGet, "/api/v2/admin/agent_identities", PermissionBindingsManage},
-		{http.MethodPost, "/api/v2/admin/agent_identities", PermissionBindingsManage},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":approve", PermissionBindingsApprove},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":suspend", PermissionBindingsManage},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":revoke", PermissionBindingsManage},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":repin", PermissionBindingsManage},
-		{http.MethodGet, "/api/v2/admin/mandates", PermissionMandatesManage},
-		{http.MethodPost, "/api/v2/admin/mandates", PermissionMandatesManage},
-		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":approve", PermissionMandatesApprove},
-		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":suspend", PermissionMandatesManage},
-		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":revoke", PermissionMandatesManage},
+		{http.MethodGet, "/api/v2/console/agent_identities", PermissionBindingsManage},
+		{http.MethodPost, "/api/v2/console/agent_identities", PermissionBindingsManage},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":approve", PermissionBindingsApprove},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":suspend", PermissionBindingsManage},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":revoke", PermissionBindingsManage},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":repin", PermissionBindingsManage},
+		{http.MethodGet, "/api/v2/console/mandates", PermissionMandatesManage},
+		{http.MethodPost, "/api/v2/console/mandates", PermissionMandatesManage},
+		{http.MethodPost, "/api/v2/console/mandates/" + bindingID + ":approve", PermissionMandatesApprove},
+		{http.MethodPost, "/api/v2/console/mandates/" + bindingID + ":suspend", PermissionMandatesManage},
+		{http.MethodPost, "/api/v2/console/mandates/" + bindingID + ":revoke", PermissionMandatesManage},
 	}
 	// A project member's ordinary grants, and the sibling family's grants.
 	member := newRouter(t, &fakeService{}, "models.applications.applications.view", "models.chat.messages.create")
@@ -170,16 +171,16 @@ func TestColonVerbRoutesReachTheirOwnAction(t *testing.T) {
 	router := newRouter(t, service, PermissionBindingsManage, PermissionBindingsApprove, PermissionMandatesManage, PermissionMandatesApprove)
 	for _, verb := range []string{"approve", "suspend", "revoke"} {
 		for _, family := range []string{"agent_identities", "mandates"} {
-			response := serve(router, http.MethodPost, "/api/v2/admin/"+family+"/"+bindingID+":"+verb, "")
+			response := serve(router, http.MethodPost, "/api/v2/console/"+family+"/"+bindingID+":"+verb, "")
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s %s = %d: %s", family, verb, response.Code, response.Body.String())
 			}
-			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "42" {
+			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 				t.Errorf("%s %s reached id=%q action=%q actor=%q", family, verb, service.lastID, service.lastAction, service.lastActor)
 			}
 		}
 	}
-	if got := serve(router, http.MethodPost, "/api/v2/admin/agent_identities/"+bindingID+":delete", "").Code; got != http.StatusNotFound && got != http.StatusMethodNotAllowed {
+	if got := serve(router, http.MethodPost, "/api/v2/console/agent_identities/"+bindingID+":delete", "").Code; got != http.StatusNotFound && got != http.StatusMethodNotAllowed {
 		t.Errorf("an unknown verb = %d, want 404/405", got)
 	}
 }
@@ -200,7 +201,7 @@ func TestTypedErrorsMapToSafeStatuses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		router := newRouter(t, &fakeService{err: tc.err}, PermissionBindingsApprove)
-		response := serve(router, http.MethodPost, "/api/v2/admin/agent_identities/"+bindingID+":approve", "")
+		response := serve(router, http.MethodPost, "/api/v2/console/agent_identities/"+bindingID+":approve", "")
 		if response.Code != tc.want {
 			t.Errorf("%v = %d, want %d", tc.err, response.Code, tc.want)
 		}
@@ -218,8 +219,8 @@ func TestTypedErrorsMapToSafeStatuses(t *testing.T) {
 	}
 	for _, tc := range mandateCases {
 		router := newRouter(t, &fakeService{err: tc.err}, PermissionMandatesManage)
-		body := `{"tenant_project_id":7,"kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`
-		if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != tc.want {
+		body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`
+		if got := serve(router, http.MethodPost, "/api/v2/console/mandates", body).Code; got != tc.want {
 			t.Errorf("%v = %d, want %d", tc.err, got, tc.want)
 		}
 	}
@@ -229,9 +230,9 @@ func TestCreateBindingDecodesStrictly(t *testing.T) {
 	service := &fakeService{}
 	router := newRouter(t, service, PermissionBindingsManage)
 	digest := strings.Repeat("ab", 32)
-	ok := serve(router, http.MethodPost, "/api/v2/admin/agent_identities",
-		`{"tenant_project_id":7,"application_id":1,"application_version_id":2,"definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
-	if ok.Code != http.StatusCreated || service.lastActor != "42" {
+	ok := serve(router, http.MethodPost, "/api/v2/console/agent_identities",
+		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
+	if ok.Code != http.StatusCreated || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("create = %d actor %q: %s", ok.Code, service.lastActor, ok.Body.String())
 	}
 	var view map[string]any
@@ -243,7 +244,7 @@ func TestCreateBindingDecodesStrictly(t *testing.T) {
 		`{"definition_digest":"` + digest + `","token":"x"}`,
 		`not json`,
 	} {
-		if got := serve(router, http.MethodPost, "/api/v2/admin/agent_identities", body).Code; got != http.StatusBadRequest {
+		if got := serve(router, http.MethodPost, "/api/v2/console/agent_identities", body).Code; got != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", body, got)
 		}
 	}
@@ -268,15 +269,15 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 		serve        http.HandlerFunc
 		body         string
 	}{
-		{http.MethodPost, "/api/v2/admin/agent_identities", h.CreateBinding,
-			`{"tenant_project_id":7,"application_id":1,"application_version_id":2,"definition_digest":"` + strings.Repeat("ab", 32) + `","mode":"dedicated_agent"}`},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":approve", h.ApproveBinding, ""},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":revoke", h.RevokeBinding, ""},
-		{http.MethodPost, "/api/v2/admin/agent_identities/" + bindingID + ":repin", h.RepinBinding, ""},
-		{http.MethodPost, "/api/v2/admin/mandates", h.CreateMandate,
-			`{"tenant_project_id":7,"kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`},
-		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":approve", h.ApproveMandate, ""},
-		{http.MethodPost, "/api/v2/admin/mandates/" + bindingID + ":suspend", h.SuspendMandate, ""},
+		{http.MethodPost, "/api/v2/console/agent_identities", h.CreateBinding,
+			`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"` + strings.Repeat("ab", 32) + `","mode":"dedicated_agent"}`},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":approve", h.ApproveBinding, ""},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":revoke", h.RevokeBinding, ""},
+		{http.MethodPost, "/api/v2/console/agent_identities/" + bindingID + ":repin", h.RepinBinding, ""},
+		{http.MethodPost, "/api/v2/console/mandates", h.CreateMandate,
+			`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"autonomous","agent_binding_id":"` + bindingID + `","operation_scopes":["a"]}`},
+		{http.MethodPost, "/api/v2/console/mandates/" + bindingID + ":approve", h.ApproveMandate, ""},
+		{http.MethodPost, "/api/v2/console/mandates/" + bindingID + ":suspend", h.SuspendMandate, ""},
 	}
 	for _, route := range routes {
 		for _, tc := range []struct {
@@ -286,7 +287,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 		}{
 			{"no user", nil, http.StatusUnauthorized},
 			{"compatibility id only", &auth.User{ID: "token-7"}, http.StatusForbidden},
-			{"blank user id", &auth.User{ID: "42", UserID: "  "}, http.StatusForbidden},
+			{"blank user id", &auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "  "}, http.StatusForbidden},
 		} {
 			service := &fakeService{}
 			h.service = service
@@ -308,9 +309,9 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 
 func TestDelegationNotUsableIsAConflict(t *testing.T) {
 	router := newRouter(t, &fakeService{err: mandate.ErrDelegationNotUsable}, PermissionMandatesManage)
-	body := `{"tenant_project_id":7,"kind":"delegated_background","agent_binding_id":"` + bindingID +
-		`","subject_user_id":5,"delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
-	if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != http.StatusConflict {
+	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"delegated_background","agent_binding_id":"` + bindingID +
+		`","subject_user_id":"00000000-0000-0000-0000-000000000005","delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
+	if got := serve(router, http.MethodPost, "/api/v2/console/mandates", body).Code; got != http.StatusConflict {
 		t.Fatalf("ErrDelegationNotUsable = %d, want 409", got)
 	}
 }

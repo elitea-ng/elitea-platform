@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
@@ -54,7 +55,7 @@ WHERE input_bundle_id = 'bundle-' || $1 AND entry_id = 'request'`, "tk-legacy-gi
 
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"},
-		Reason: "token leak", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: "token leak", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
 		t.Fatal(err)

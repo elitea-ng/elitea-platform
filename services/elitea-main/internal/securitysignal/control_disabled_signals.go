@@ -20,9 +20,9 @@ package securitysignal
 // failed or rolled back by its signal.
 
 import (
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -45,15 +45,15 @@ func DeriveControlDisabledSignals(e securityaudit.SecurityEvent) []Input {
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
-		if e.ResourceType == ResourceTypeExportSink && e.TenantProjectID > 0 {
+		if e.ResourceType == ResourceTypeExportSink && e.Project().Valid() {
 			// A project sink narrowed or deleted (E4.13a): the signal is in
 			// the platform partition and names the project.
-			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID.Int64(), 10))
+			labels = append(labels, LabelProject+e.Project().String())
 		}
 		out = append(out, Input{
 			EventID:        signalEventID(e.ID+"\x00"+change, TypeControlDisabled),
 			Time:           e.Time,
-			ProjectID:      e.TenantProjectID,
+			ProjectID:      e.Project(),
 			Actor:          configActor(e),
 			TraceID:        e.CorrelationID,
 			Type:           TypeControlDisabled,
@@ -69,7 +69,7 @@ func DeriveControlDisabledSignals(e securityaudit.SecurityEvent) []Input {
 // principal "user:<id>", else unknown.
 func configActor(e securityaudit.SecurityEvent) InputActor {
 	if id, ok := strings.CutPrefix(e.PrincipalRef, "user:"); ok {
-		if userID, err := strconv.ParseInt(id, 10, 64); err == nil && userID > 0 {
+		if userID, err := objectids.ParseUserID(id); err == nil && userID.Valid() {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}

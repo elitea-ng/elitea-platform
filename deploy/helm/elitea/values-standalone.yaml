@@ -230,13 +230,14 @@ main:
     # lists that project's configurations and propagates the failure, so a
     # missing id fails every agent turn rather than yielding an empty set.
     #
-    # "1" matches the compose stack's seeded project. Change it to your own
-    # public project, and set the SAME value in
+    # The GUID of the public project (ADR-0068). The value below is an example
+    # that names no real project: replace it with the GUID of your own public
+    # project (SELECT id, name FROM centry.project ORDER BY name), and set the SAME value in
     # this file's `llmGateway:` block, where the key has the same
     # name. The gateway reads the public project to serve shared models (issue
     # #316); the two services must name one project or the gateway serves a
     # different model set from the one the UI offers.
-    ELITEA_AI_PROJECT_ID: "1"
+    ELITEA_AI_PROJECT_ID: "00000000-0000-4000-8000-000000000001"
 
     # The project-information route. The prototype handler that answers this path
     # while the flag is off never counts teammates and always reports a null

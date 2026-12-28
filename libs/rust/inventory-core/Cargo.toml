@@ -38,6 +38,8 @@ sha2 = "0.11.1"
 # The current-thread runtime of the synchronous `ingest_tree`, and document
 # extraction off the caller's threads.
 tokio = { version = "1.54.1", features = ["rt"] }
+# The fixed ids of `GraphKey::LOCAL` and the conformance keys (a const GUID).
+uuid = { version = "1.29.0", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["macros", "rt"] }

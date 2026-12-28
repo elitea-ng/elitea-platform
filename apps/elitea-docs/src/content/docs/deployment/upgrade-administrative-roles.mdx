@@ -19,7 +19,7 @@ This page names no release. The changes arrived over several releases; read the 
 - Replace every `inherit` token with a `scoped` one, and send a reason with every dangerous administration action your scripts make. Both end on the upgrade, with no notice period.
 - Make sure at least one trusted, active account holds `super_admin`, and know who can run `kubectl exec` in the `elitea-main` Deployment: that is who can run `elitea-main admin-role` when no administrator can act.
 - List the automation that calls administration routes with a personal access token, and the scripts that change the roles of the account they sign in as. Both are affected below.
-- Check that your identity provider can prove a recent sign-in: an OIDC provider that honours `max_age` and returns `auth_time`, or a SAML provider that honours `ForceAuthn`. Critical actions and token scopes need it. See [Recent authentication](/admin/authentication#recent-authentication).
+- Check that your identity provider can prove a recent sign-in: an OIDC provider that honours `max_age` and returns `auth_time`, or a SAML provider that honours `ForceAuthn`. Critical actions and token scopes need it. See [Recent authentication](/console/authentication#recent-authentication).
 
 ## New tokens have no administration rights
 
@@ -57,7 +57,7 @@ Stories: R3.8a ([#2539](https://github.com/elitea-ng/elitea-platform/blob/main/d
 
 **Who is affected.** Deployments that edited the set of `admin` (or of another built-in role) before the upgrade: the edited set stays, and can no longer be edited in the console.
 
-**What to do.** For a different set, create a custom role. To put a built-in set back to Elitea's, run `elitea-main admin-role reset <role>`. Rename a custom role that took a built-in name. The [per-role pages](/admin/roles/global-administrator) say what each role can and cannot do.
+**What to do.** For a different set, create a custom role. To put a built-in set back to Elitea's, run `elitea-main admin-role reset <role>`. Rename a custom role that took a built-in name. The [per-role pages](/console/roles/global-administrator) say what each role can and cannot do.
 
 Stories: R0.7 ([#2496](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2496-built-in-administrative-roles.md)), R0.8a ([#2497](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2497-role-rules-not-yourself-seeded-only.md)), R0.12a ([#2501](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2501-admin-role-operator-command.md)).
 
@@ -97,7 +97,7 @@ Stories: R0.2 ([#2491](https://github.com/elitea-ng/elitea-platform/blob/main/do
 
 **Who is affected.** Administrators of a deployment that still had the old navigation, and scripts that read the removed setting or the permission list from the admin page.
 
-**What to do.** Tell your administrators that every page keeps its address under the six areas. A script reads the capability document, `GET /api/v2/admin/console`, instead. See [Six labelled areas](/admin/overview#six-labelled-areas).
+**What to do.** Tell your administrators that every page keeps its address under the six areas. A script reads the capability document, `GET /api/v2/console/capabilities`, instead. See [Six labelled areas](/console/overview#six-labelled-areas).
 
 Stories: R3.2 ([#2532](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2532-admin-console-areas-flag.md)), R4.9 ([#2623](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2623-admin-console-old-navigation-removed.md)); the pages that moved: R3.5a ([#2535](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2535-llm-gateway-pages-moved.md)), R3.6 ([#2537](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2537-identity-and-client-pages-moved.md)), R3.7 ([#2538](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2538-configuration-page-by-area.md)).
 
@@ -147,7 +147,7 @@ Stories: R0.12b ([#2589](https://github.com/elitea-ng/elitea-platform/blob/main/
 
 **Who is affected.** Custom roles that hold a legacy name, and automation that grants one.
 
-**What to do.** Review each custom role the migration widened and remove what the role does not need. Grant narrow names in new roles. See [The two legacy permissions are removed](/admin/users-and-roles#the-two-legacy-permissions-are-removed).
+**What to do.** Review each custom role the migration widened and remove what the role does not need. Grant narrow names in new roles. See [The two legacy permissions are removed](/console/users-and-roles#the-two-legacy-permissions-are-removed).
 
 Stories: R0.14a ([#2503](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2503-legacy-permissions-no-new-grants.md)), R0.15 ([#2552](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2552-agent-governance-permission-pair.md)), R4.5 ([#2551](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md)).
 
@@ -174,7 +174,7 @@ These changes add features rather than take anything away, but an operator shoul
 - **The last administrator** cannot be demoted, suspended, deleted or deprovisioned on any path; only `elitea-main admin-role revoke --override-last-administrator` overrides it ([#2500](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2500-last-administrator-rule.md)).
 - **Several roles per person.** The Users listing returns `admin_roles` and no longer the single `admin_role` ([#2586](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2586-users-listing-drops-admin-role.md)).
 - **Security audit events.** Every change of who holds what is an `admin.access.changed` event, and every break-glass step an `admin.elevation` event, in the audit export ([#2509](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2509-admin-access-changed-security-event.md), [#2517](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2517-admin-elevation-security-event.md)).
-- **Break-glass** is available, with approval required by default. It needs outbound e-mail or the notice webhook to tell people, HTTPS for the sealed sign-in page, and `global.trustedProxyCidrs` behind an ingress. Read [Break-glass access](/admin/break-glass#for-operators) and the [posture checks](/admin/break-glass#posture-checks) ([#2519](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2519-break-glass-access-notices.md), [#2600](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2600-sealed-break-glass-sign-in.md), [#2601](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2601-sealed-source-range-chart-key.md), [#2607](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2607-break-glass-posture-checks.md)).
+- **Break-glass** is available, with approval required by default. It needs outbound e-mail or the notice webhook to tell people, HTTPS for the sealed sign-in page, and `global.trustedProxyCidrs` behind an ingress. Read [Break-glass access](/console/break-glass#for-operators) and the [posture checks](/console/break-glass#posture-checks) ([#2519](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2519-break-glass-access-notices.md), [#2600](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2600-sealed-break-glass-sign-in.md), [#2601](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2601-sealed-source-range-chart-key.md), [#2607](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2607-break-glass-posture-checks.md)).
 - **Form sign-in beside single sign-on** records every administrator's Form sign-in, and a break-glass setting can refuse it administration ([#2529](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2529-form-admin-sign-in-beside-sso.md)).
 - **Administration roles from directory groups.** A global administrator can bind a SCIM group to a narrow built-in role ([#2550](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2550-administration-roles-from-scim-groups.md)).
 
@@ -182,7 +182,7 @@ These changes add features rather than take anything away, but an operator shoul
 
 1. Read the **Posture** tab of Access, and clear every `fail` check.
 2. Turn on **Six labelled areas** when your administrators are ready.
-3. Move people from `admin` to the narrow roles they need: the **Administrators** tab of Access suggests them. See the role pages: [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator), [LLM manager](/admin/roles/llm-manager), [Project administrator](/admin/roles/project-administrator), [Security auditor](/admin/roles/security-auditor) and [Emergency access](/admin/roles/emergency-access).
+3. Move people from `admin` to the narrow roles they need: the **Administrators** tab of Access suggests them. See the role pages: [Global administrator](/console/roles/global-administrator), [Platform administrator](/console/roles/platform-administrator), [LLM manager](/console/roles/llm-manager), [Project administrator](/console/roles/project-administrator), [Security auditor](/console/roles/security-auditor) and [Emergency access](/console/roles/emergency-access).
 4. Give the Security auditor role to someone who will not use break-glass, and the Emergency access role to the people who need administrator access only in an incident.
 5. Review the custom roles that held a legacy name: they now hold the full narrow set; narrow them if you need less.
 

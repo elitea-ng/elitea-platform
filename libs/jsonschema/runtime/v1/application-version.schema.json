@@ -8,9 +8,27 @@
   "required": ["schema_version", "project_id", "application_id", "version_id", "version_details"],
   "properties": {
     "schema_version": {"const": "elitea.runtime.application-version.v1"},
-    "project_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
-    "application_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
-    "version_id": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "project_id": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {"const": "00000000-0000-0000-0000-000000000000"}
+    },
+    "application_id": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {"const": "00000000-0000-0000-0000-000000000000"}
+    },
+    "version_id": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {"const": "00000000-0000-0000-0000-000000000000"}
+    },
     "version_details": {"type": "object", "minProperties": 1},
     "frozen_definition_sha256": {
       "type": "string",

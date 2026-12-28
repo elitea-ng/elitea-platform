@@ -7,15 +7,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 type Tag struct {
-	ID               int    `json:"id"`
-	Name             string `json:"name"`
-	Data             any    `json:"data"`
-	ApplicationCount *int   `json:"application_count,omitempty"`
-	SkillCount       *int   `json:"skill_count,omitempty"`
+	ID               objectids.ObjectID `json:"id"`
+	Name             string             `json:"name"`
+	Data             any                `json:"data"`
+	ApplicationCount *int               `json:"application_count,omitempty"`
+	SkillCount       *int               `json:"skill_count,omitempty"`
 }
 type Page[T any] struct {
 	Total int `json:"total"`
@@ -25,9 +26,9 @@ type Filters struct {
 	tagSort, tagOrder    string
 	Coverage             string
 	Query, Search        string
-	AuthorID             int64
+	AuthorID             objectids.UserID
 	Statuses             []string
-	Tags                 []int64
+	Tags                 []objectids.ObjectID
 	Limit, Offset        int
 	MyLiked              bool
 	TrendStart, TrendEnd *time.Time
@@ -59,8 +60,8 @@ func Parse(values url.Values) (Filters, error) {
 		return f, err
 	}
 	if raw := values.Get("author_id"); raw != "" {
-		f.AuthorID, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || f.AuthorID <= 0 {
+		f.AuthorID, err = objectids.ParseUserID(raw)
+		if err != nil || !f.AuthorID.Valid() {
 			return f, apierr.BadRequest("invalid author_id")
 		}
 	}
@@ -79,10 +80,10 @@ func Parse(values url.Values) (Filters, error) {
 	if len(values["tags[]"]) > 100 {
 		return f, apierr.BadRequest("too many tags")
 	}
-	seenTags := map[int64]bool{}
+	seenTags := map[objectids.ObjectID]bool{}
 	for _, raw := range values["tags[]"] {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
+		id, ok := objectids.Param[objectids.ObjectID](raw)
+		if !ok {
 			return f, apierr.BadRequest("invalid tag id")
 		}
 		if !seenTags[id] {

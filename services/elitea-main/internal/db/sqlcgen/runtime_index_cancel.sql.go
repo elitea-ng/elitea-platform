@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const requestCurrentIndexIngestCancellation = `-- name: RequestCurrentIndexIngestCancellation :one
@@ -18,16 +20,16 @@ WITH transitioned AS MATERIALIZED (
       -- The current distributed-monolith tenant canonical identity is the
       -- project ID. Bind cancellation to the same tenant as its authenticated
       -- project route rather than treating a project ID as tenant authority.
-      AND job.tenant_id = ($2::integer)::text
-      AND job.resource_project_id = $2::integer
-      AND job.projection_project_id = $2::integer
+      AND job.tenant_id = job.resource_project_id::text
+      AND job.resource_project_id = $2
+      AND job.projection_project_id = $2
       AND job.capability_id = 'index.ingest.v1'
       AND job.desired_state = 'RUNNING'
       AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')
       AND ingest.execution_id = job.execution_id
       AND ingest.generation = job.generation
       AND ingest.capability_id = job.capability_id
-      AND ingest.toolkit_id = $3::integer
+      AND ingest.toolkit_id = $3
       AND ingest.index_name = $4::text
     RETURNING job.execution_id,
               job.generation
@@ -51,10 +53,10 @@ SELECT EXISTS (SELECT 1 FROM transitioned) AS transitioned
 `
 
 type RequestCurrentIndexIngestCancellationParams struct {
-	ExecutionID       string `db:"execution_id" json:"execution_id"`
-	ResourceProjectID int32  `db:"resource_project_id" json:"resource_project_id"`
-	ToolkitID         int32  `db:"toolkit_id" json:"toolkit_id"`
-	IndexName         string `db:"index_name" json:"index_name"`
+	ExecutionID       string              `db:"execution_id" json:"execution_id"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ToolkitID         objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName         string              `db:"index_name" json:"index_name"`
 }
 
 func (q *Queries) RequestCurrentIndexIngestCancellation(ctx context.Context, arg RequestCurrentIndexIngestCancellationParams) (bool, error) {

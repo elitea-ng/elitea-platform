@@ -51,9 +51,19 @@ const (
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
 	"PlanSlots": "seals the secrets that wait for a plan; the slot routes are mounted without it and answer 503",
+	"FreshSignIn": "the fresh sign-in the approval page of a critical plan starts (ADR-0064, issue 3836); the approval routes " +
+		"are mounted without it and answer 503",
+	"FreshSessions": "the browser sessions a request presents, for the approval page; read with FreshSignIn",
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
+	"AdminAssistant": "the slot the console assistant's tool executor is put in once the admin MCP tools are built " +
+		"(ADR-0064 section 4, issue 3830): it is read by the internal gRPC service only, never by a route, and the " +
+		"assistant refuses every tool that writes",
+	"ConsoleAssistantCancel": "stops a run whose turn could not be bound (ADR-0064 section 4): called by the panel's start " +
+		"route after its own admission, and it makes no administration decision",
+	"ConsoleAssistantModels": "the model catalogue the panel's start route and the capability document check a model " +
+		"against (ADR-0064 section 4); read after the panel's own admission, and no administration decision",
 	"ProjectImageModels": "the image model a project holds, read by the runtime capabilities answer after its default-mode " +
 		"project gate admitted the caller (issue 4233); a read of the catalogue, no administration decision",
 	"AllowProjectOwnLLMs": "the deployment's project-own-LLM policy, a value the runtime capabilities answer states " +

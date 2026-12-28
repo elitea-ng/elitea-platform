@@ -22,7 +22,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -33,7 +32,7 @@ import (
 // in a project. A refusal is false; an error is a failure to decide, and
 // fails the page (it is read again on the next pass).
 type ProjectViews interface {
-	HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
+	HoldsProjectView(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error)
 }
 
 // ResolverProjectViews answers through a permission resolver in the
@@ -45,13 +44,13 @@ type ResolverProjectViews struct {
 }
 
 // HoldsProjectView implements ProjectViews.
-func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
-	if r.Resolver == nil || userID <= 0 || projectID <= 0 {
+func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
+	if r.Resolver == nil || !userID.Valid() || !projectID.Valid() {
 		return false, nil
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	res, err := r.Resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault,
-		strconv.FormatInt(projectID.Int64(), 10))
+		projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}
@@ -73,11 +72,14 @@ func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID int64
 type DenyProjectViews struct{}
 
 // HoldsProjectView implements ProjectViews.
-func (DenyProjectViews) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
+func (DenyProjectViews) HoldsProjectView(context.Context, objectids.UserID, objectids.ProjectID) (bool, error) {
 	return false, nil
 }
 
-type viewKey struct{ user, project int64 }
+type viewKey struct {
+	user    objectids.UserID
+	project objectids.ProjectID
+}
 
 // viewCache answers ProjectViews for the dispatcher, each (user, project)
 // answer kept for one pass (RunOnce resets it), so a pass's pages and its
@@ -106,11 +108,11 @@ func (c *viewCache) reset() {
 	c.mu.Unlock()
 }
 
-func (c *viewCache) holds(ctx context.Context, user int64, project objectids.ProjectID) bool {
+func (c *viewCache) holds(ctx context.Context, user objectids.UserID, project objectids.ProjectID) bool {
 	if c == nil || c.views == nil {
 		return false
 	}
-	key := viewKey{user, project.Int64()}
+	key := viewKey{user, project}
 	c.mu.Lock()
 	held, ok := c.held[key]
 	c.mu.Unlock()
@@ -133,16 +135,16 @@ func (c *viewCache) holds(ctx context.Context, user int64, project objectids.Pro
 // fold.
 type recipientScope struct {
 	views   *viewCache
-	central map[int64]bool
+	central map[objectids.UserID]bool
 }
 
 // allows reports whether user may receive a signal of projectID (0 is the
 // platform partition).
-func (s recipientScope) allows(ctx context.Context, user int64, projectID objectids.ProjectID) bool {
+func (s recipientScope) allows(ctx context.Context, user objectids.UserID, projectID objectids.ProjectID) bool {
 	if s.central[user] {
 		return true
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return false
 	}
 	return s.views.holds(ctx, user, projectID)

@@ -50,7 +50,7 @@ import { ModalMessage } from './ModalMessage';
  * "unrendered source" fallback has no remaining job.
  */
 interface StyledShowContextModalMessage {
-  readonly id: string | number;
+  readonly id: string;
   readonly role: string;
   readonly content: string;
 }

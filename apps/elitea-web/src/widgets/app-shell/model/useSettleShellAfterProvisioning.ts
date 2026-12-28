@@ -5,7 +5,7 @@
  * ## The race
  *
  * On a fresh install the browser asks for everything at mount. The project
- * list (`GET /projects/project/default/{publicProjectId}`) and the permission
+ * list (`GET /projects/project/default`) and the permission
  * list (`GET /auth/permissions/prompt_lib/{projectId}`) are answered against a
  * user who has no personal project yet, so both come back empty.
  * `GET /social/author` is the one request that PROVISIONS, and it names the
@@ -77,7 +77,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import type { Project } from '@/entities/project';
 import { getListProjectsQueryKey } from '@/shared/api/generated/applications/applications';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { hasId } from '@elitea/client-core/ids';
 
 /**
  * `getPermissionListQueryKey` builds `['/auth/permissions/prompt_lib/{id}']`,
@@ -136,7 +136,7 @@ export function useSettleShellAfterProvisioning({
     settledFor.current = personalProjectId;
 
     if (hasId(publicProjectId)) {
-      void queryClient.resetQueries({ queryKey: getListProjectsQueryKey(wireId(publicProjectId)) });
+      void queryClient.resetQueries({ queryKey: getListProjectsQueryKey() });
     }
     resetPermissionFamily();
   }, [personalProjectId, publicProjectId, projects, projectsLoading, queryClient, resetPermissionFamily]);

@@ -1,7 +1,6 @@
 """The Inventory legacy-v4 descriptor is generated from legacy-v3.
 
-The host serves a byte copy of legacy-v4 (services/elitea-subapp-host/
-internal/apps/inventory/descriptor.json). legacy-v4 adds `get_index_status`
+legacy-v4 is frozen: the host serves legacy-v5, which is built from it. It adds `get_index_status`
 to the `inventory_search` family, right after `get_entity_content`, and
 changes nothing else.
 """
@@ -24,7 +23,7 @@ def _document(revision: str) -> dict:
     )
 
 
-def test_the_generator_agrees_with_both_committed_copies() -> None:
+def test_the_generator_agrees_with_the_committed_fixture() -> None:
     result = subprocess.run(
         [sys.executable, str(TOOL), "--check"], capture_output=True, text=True
     )

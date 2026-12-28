@@ -121,10 +121,10 @@ type fakeVector struct {
 	vectorv1.UnimplementedVectorServiceServer
 	mu         sync.Mutex
 	deletes    []*vectorv1.DeleteRequest
-	drops      []int64
+	drops      []string
 	identities []string
 	delete     func(*vectorv1.DeleteRequest) (*vectorv1.DeleteResponse, error)
-	drop       func(int64) (*vectorv1.DropProjectResponse, error)
+	drop       func(string) (*vectorv1.DropProjectResponse, error)
 }
 
 func (f *fakeVector) record(ctx context.Context) {
@@ -156,6 +156,9 @@ func (f *fakeVector) DropProject(ctx context.Context, request *vectorv1.DropProj
 	}
 	return f.drop(request.GetProjectId())
 }
+
+// testProject is the project every call of this file names.
+var testProject = objectids.ProjectIDFromTestNumber(7)
 
 // serve starts the fake behind mutual TLS and returns its address.
 func serve(t *testing.T, p *pki, vector *fakeVector) string {
@@ -197,7 +200,7 @@ func TestDeleteIndexVectorsIsAWholeNamespaceDeleteOverMutualTLS(t *testing.T) {
 		t.Fatal("a real client must not report itself deferred: the sweeper would idle for ever")
 	}
 
-	err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+	err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 	if err != nil {
 		t.Fatalf("DeleteIndexVectors: %v", err)
 	}
@@ -206,8 +209,8 @@ func TestDeleteIndexVectorsIsAWholeNamespaceDeleteOverMutualTLS(t *testing.T) {
 	}
 	request := vector.deletes[0]
 	switch {
-	case request.GetProjectId() != 7:
-		t.Errorf("project_id = %d, want 7 (an administrator must name the project)", request.GetProjectId())
+	case request.GetProjectId() != testProject.String():
+		t.Errorf("project_id = %s, want %s (an administrator must name the project)", request.GetProjectId(), testProject)
 	case request.GetNamespace().GetSource() != vectorv1.Source_SOURCE_TOOLKIT_INDEX:
 		t.Errorf("source = %v, want TOOLKIT_INDEX", request.GetNamespace().GetSource())
 	case request.GetNamespace().GetNamespaceId() != indexID:
@@ -228,10 +231,10 @@ func TestDeleteIndexVectorsRefusesBadInputBeforeTheWire(t *testing.T) {
 	vector := &fakeVector{}
 	client := newClient(t, p, serve(t, p, vector))
 	for _, namespace := range []indexingapp.IndexVectorNamespace{
-		{ProjectID: 0, IndexID: indexID},
-		{ProjectID: 7, IndexID: "not-a-uuid"},
-		{ProjectID: 7, IndexID: strings.ToUpper(indexID)},
-		{ProjectID: 7, IndexID: ""},
+		{ProjectID: objectids.ProjectID{}, IndexID: indexID},
+		{ProjectID: testProject, IndexID: "not-a-uuid"},
+		{ProjectID: testProject, IndexID: strings.ToUpper(indexID)},
+		{ProjectID: testProject, IndexID: ""},
 	} {
 		err := client.DeleteIndexVectors(context.Background(), namespace)
 		if !errors.Is(err, vectorclient.ErrConfig) {
@@ -251,7 +254,7 @@ func TestDeleteIndexVectorsReportsAFailureAndNamesARefusal(t *testing.T) {
 		return nil, status.Error(code, "as told")
 	}}
 	client := newClient(t, p, serve(t, p, vector))
-	namespace := indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID}
+	namespace := indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID}
 
 	code = codes.Unavailable
 	err := client.DeleteIndexVectors(context.Background(), namespace)
@@ -288,7 +291,7 @@ func TestAnUnreachableTargetFailsFastWithinTheRouteBudget(t *testing.T) {
 	client := newClient(t, p, target) // 5s call timeouts
 
 	started := time.Now()
-	err = client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+	err = client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 	if err == nil || errors.Is(err, platformops.ErrNotAllowed) || !strings.Contains(err.Error(), "Unavailable") {
 		t.Fatalf("err = %v, want an UNAVAILABLE failure", err)
 	}
@@ -296,7 +299,7 @@ func TestAnUnreachableTargetFailsFastWithinTheRouteBudget(t *testing.T) {
 		t.Fatalf("the call took %v against a closed port; it must fail fast", elapsed)
 	}
 	started = time.Now()
-	if _, err := client.DeleteProjectData(context.Background(), 7); !errors.Is(err, platformops.ErrRetryLater) {
+	if _, err := client.DeleteProjectData(context.Background(), testProject); !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("drop err = %v, want retry-later", err)
 	} else if elapsed := time.Since(started); elapsed > 3*time.Second {
 		t.Fatalf("the drop took %v against a closed port; it must fail fast", elapsed)
@@ -305,7 +308,7 @@ func TestAnUnreachableTargetFailsFastWithinTheRouteBudget(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	started = time.Now()
-	_ = client.DeleteIndexVectors(ctx, indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+	_ = client.DeleteIndexVectors(ctx, indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Fatalf("a 200ms caller bound took %v", elapsed)
 	}
@@ -338,7 +341,7 @@ func TestRotatedMaterialIsPickedUpWithoutANewClient(t *testing.T) {
 	server := start(old, listener)
 
 	client := newClient(t, old, addr)
-	if err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID}); err != nil {
+	if err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID}); err != nil {
 		t.Fatalf("before the rotation: %v", err)
 	}
 
@@ -353,7 +356,7 @@ func TestRotatedMaterialIsPickedUpWithoutANewClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	start(fresh, relistened)
-	err = client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+	err = client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 	if err == nil || len(vector.deletes) != deletesBefore {
 		t.Fatalf("the old material was accepted by a rotated server: err=%v deletes=%d", err, len(vector.deletes)-deletesBefore)
 	}
@@ -373,7 +376,7 @@ func TestRotatedMaterialIsPickedUpWithoutANewClient(t *testing.T) {
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+		err := client.DeleteIndexVectors(context.Background(), indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 		if err == nil {
 			break
 		}
@@ -397,7 +400,7 @@ func TestDeleteIndexVectorsReturnsTheCallersCancellation(t *testing.T) {
 	client := newClient(t, p, serve(t, p, vector))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	err := client.DeleteIndexVectors(ctx, indexingapp.IndexVectorNamespace{ProjectID: 7, IndexID: indexID})
+	err := client.DeleteIndexVectors(ctx, indexingapp.IndexVectorNamespace{ProjectID: testProject, IndexID: indexID})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want the caller's deadline", err)
 	}
@@ -412,15 +415,15 @@ func TestDeleteProjectDataIsDropProjectOverMutualTLS(t *testing.T) {
 		t.Fatalf("App = %q, want the provisioner's %q", vectorclient.App, projectprovisioning.AppVector)
 	}
 
-	summary, err := client.DeleteProjectData(context.Background(), 7)
+	summary, err := client.DeleteProjectData(context.Background(), testProject)
 	if err != nil {
 		t.Fatalf("DeleteProjectData: %v", err)
 	}
 	if summary != "dropped the project's vectors in 3 collection(s)" {
 		t.Errorf("summary = %q", summary)
 	}
-	if len(vector.drops) != 1 || vector.drops[0] != 7 {
-		t.Errorf("the store saw drops %v, want [7]", vector.drops)
+	if len(vector.drops) != 1 || vector.drops[0] != testProject.String() {
+		t.Errorf("the store saw drops %v, want [%s]", vector.drops, testProject)
 	}
 }
 
@@ -428,7 +431,7 @@ func TestDeleteProjectDataClassifiesTheStatusForTheJournal(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
 	var code codes.Code
-	vector := &fakeVector{drop: func(int64) (*vectorv1.DropProjectResponse, error) {
+	vector := &fakeVector{drop: func(string) (*vectorv1.DropProjectResponse, error) {
 		return nil, status.Error(code, "as told")
 	}}
 	client := newClient(t, p, serve(t, p, vector))
@@ -448,7 +451,7 @@ func TestDeleteProjectDataClassifiesTheStatusForTheJournal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		code = tc.code
-		_, err := client.DeleteProjectData(context.Background(), 7)
+		_, err := client.DeleteProjectData(context.Background(), testProject)
 		if !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
 		}
@@ -459,7 +462,7 @@ func TestDeleteProjectDataClassifiesTheStatusForTheJournal(t *testing.T) {
 	// INTERNAL and the rest are plain failures: not retry-later, not refused,
 	// not unsupported. The journal retries them.
 	code = codes.Internal
-	_, err := client.DeleteProjectData(context.Background(), 7)
+	_, err := client.DeleteProjectData(context.Background(), testProject)
 	if err == nil || errors.Is(err, platformops.ErrRetryLater) || errors.Is(err, platformops.ErrNotAllowed) ||
 		errors.Is(err, platformops.ErrNotSupported) || errors.Is(err, platformops.ErrConfig) {
 		t.Fatalf("INTERNAL must be a plain failure, got %v", err)
@@ -467,13 +470,13 @@ func TestDeleteProjectDataClassifiesTheStatusForTheJournal(t *testing.T) {
 	// UNIMPLEMENTED is a plain failure too: DropProject is in the contract, an
 	// elitea-vector that does not serve it is broken, not "keeps nothing".
 	code = codes.Unimplemented
-	if _, err := client.DeleteProjectData(context.Background(), 7); errors.Is(err, platformops.ErrNotSupported) {
+	if _, err := client.DeleteProjectData(context.Background(), testProject); errors.Is(err, platformops.ErrNotSupported) {
 		t.Fatalf("UNIMPLEMENTED must not close the step as unsupported, got %v", err)
 	}
 	// Invalid ids never reach the wire.
-	for _, projectID := range []objectids.ProjectID{0, -1, 1 << 31} {
+	for _, projectID := range []objectids.ProjectID{{}} {
 		if _, err := client.DeleteProjectData(context.Background(), projectID); !errors.Is(err, platformops.ErrConfig) {
-			t.Errorf("project %d: err = %v, want ErrConfig", projectID, err)
+			t.Errorf("project %s: err = %v, want ErrConfig", projectID, err)
 		}
 	}
 	if len(vector.drops) != len(cases)+2 {
@@ -502,7 +505,7 @@ func TestAServerThatRejectsTheClientCertificateIsNotAllowed(t *testing.T) {
 	t.Cleanup(server.Stop)
 
 	client := newClient(t, p, listener.Addr().String())
-	_, err = client.DeleteProjectData(context.Background(), 7)
+	_, err = client.DeleteProjectData(context.Background(), testProject)
 	if !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("a failed handshake must be retry-later, got %v", err)
 	}

@@ -19,31 +19,26 @@ package admin_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/patexpiry"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const (
-	patExpiryOwnerID     = 9101 // the token owner: the only person who may be told
-	patExpiryBystanderID = 9102 // a second user, who must be told nothing (ELITEA-0756)
-	patExpiryProjectID   = 9100
-)
+// patExpiryOwnerID is the token owner: the only person who may be told.
+var patExpiryOwnerID = objectids.UserIDFromTestNumber(9101)
+
+// patExpiryBystanderID is a second user, who must be told nothing (ELITEA-0756).
+var patExpiryBystanderID = objectids.UserIDFromTestNumber(9102)
 
 type patExpiryRunResult struct {
 	Examined int `json:"examined"`
@@ -52,7 +47,7 @@ type patExpiryRunResult struct {
 }
 
 type patExpiryNotificationRow struct {
-	UserID    int64
+	UserID    objectids.UserID
 	EventType string
 	Meta      map[string]any
 }
@@ -74,19 +69,19 @@ type patExpiryNotificationRow struct {
 //	                        its own owner and to nobody else.
 const patExpiryFixtureSQL = `
 INSERT INTO auth_core__user (id, email, name) VALUES
-    (9101, 'pat-owner@autotest.local', 'PAT Owner'),
-    (9102, 'pat-bystander@autotest.local', 'PAT Bystander');
-INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (9100, 'pat expiry fixture', 9101, true);
+    ('00000000-0000-0000-0000-000000009101', 'pat-owner@autotest.local', 'PAT Owner'),
+    ('00000000-0000-0000-0000-000000009102', 'pat-bystander@autotest.local', 'PAT Bystander');
+INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+VALUES ('00000000-0000-0000-0000-000000009100', 'pat expiry fixture', '00000000-0000-0000-0000-000000009101', '{}', true);
 INSERT INTO auth_core__token (id, uuid, expires, user_id, name) VALUES
-    (9001, '00000000-0000-4000-8000-000000009001', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', 9101, 'ci-deploy-key'),
-    (9002, '00000000-0000-4000-8000-000000009002', (NOW() AT TIME ZONE 'UTC') + INTERVAL '12 hours', 9101, 'short-lived'),
-    (9003, '00000000-0000-4000-8000-000000009003', NULL,                       9101, 'never-expires'),
-    (9004, '00000000-0000-4000-8000-000000009004', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', 9102, 'bystander-key');
+    ('00000000-0000-0000-0000-000000009001', '00000000-0000-0000-0000-000000009001', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', '00000000-0000-0000-0000-000000009101', 'ci-deploy-key'),
+    ('00000000-0000-0000-0000-000000009002', '00000000-0000-0000-0000-000000009002', (NOW() AT TIME ZONE 'UTC') + INTERVAL '12 hours', '00000000-0000-0000-0000-000000009101', 'short-lived'),
+    ('00000000-0000-0000-0000-000000009003', '00000000-0000-0000-0000-000000009003', NULL,                       '00000000-0000-0000-0000-000000009101', 'never-expires'),
+    ('00000000-0000-0000-0000-000000009004', '00000000-0000-0000-0000-000000009004', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', '00000000-0000-0000-0000-000000009102', 'bystander-key');
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
-    (9001, NOW() - INTERVAL '40 days'),
-    (9002, NOW()),
-    (9004, NOW() - INTERVAL '40 days');
+    ('00000000-0000-0000-0000-000000009001', NOW() - INTERVAL '40 days'),
+    ('00000000-0000-0000-0000-000000009002', NOW()),
+    ('00000000-0000-0000-0000-000000009004', NOW() - INTERVAL '40 days');
 `
 
 func seedPATExpiryFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -101,7 +96,7 @@ func seedPATExpiryFixture(t *testing.T, pool *pgxpool.Pool) {
 // of surfacing later as "nothing was produced".
 func runPATExpiryPass(t *testing.T, handler *admin.Handler, within string) patExpiryRunResult {
 	t.Helper()
-	url := "/admin/background_jobs/administration/pat_expiry_notices:run"
+	url := "/console/background_jobs/console/pat_expiry_notices:run"
 	if within != "" {
 		url += "?within=" + within
 	}
@@ -124,7 +119,7 @@ func readPATExpiryNotifications(t *testing.T, pool *pgxpool.Pool) []patExpiryNot
 SELECT user_id, event_type, meta
 FROM centry.notifications
 WHERE event_type = $1
-ORDER BY id`, repos.PATExpiryNotificationEventType)
+ORDER BY seq`, repos.PATExpiryNotificationEventType)
 	if err != nil {
 		t.Fatalf("read the produced notifications: %v", err)
 	}
@@ -183,10 +178,10 @@ func TestPATExpiryNoticeAnnouncesOneTokenToItsOwnerOnly(t *testing.T) {
 		t.Fatalf("%d notification rows, want 2: %+v", len(produced), produced)
 	}
 
-	byUser := map[int64]patExpiryNotificationRow{}
+	byUser := map[objectids.UserID]patExpiryNotificationRow{}
 	for _, row := range produced {
 		if _, duplicate := byUser[row.UserID]; duplicate {
-			t.Fatalf("user %d got two notifications from one pass", row.UserID)
+			t.Fatalf("user %s got two notifications from one pass", row.UserID)
 		}
 		byUser[row.UserID] = row
 	}
@@ -299,7 +294,7 @@ func TestPATExpiryNoticeProductionWindowExcludesADistantExpiry(t *testing.T) {
 	// The same tokens, moved to within a day, ARE announced — otherwise the
 	// assertion above would pass for a pass that can never find anything.
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE auth_core__token SET expires = (NOW() AT TIME ZONE 'UTC') + INTERVAL '3 hours' WHERE id = 9001`); err != nil {
+		`UPDATE auth_core__token SET expires = (NOW() AT TIME ZONE 'UTC') + INTERVAL '3 hours' WHERE id = '00000000-0000-0000-0000-000000009001'`); err != nil {
 		t.Fatalf("move the token inside the window: %v", err)
 	}
 	if result := runPATExpiryPass(t, handler, ""); result.Produced != 1 {
@@ -318,7 +313,7 @@ func TestPATExpiryRunNowRefusesAnUnparseableWindow(t *testing.T) {
 	for _, within := range []string{"soon", "0s", "-4h", "9000h"} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost,
-			"/admin/background_jobs/administration/pat_expiry_notices:run?within="+within, nil)
+			"/console/background_jobs/console/pat_expiry_notices:run?within="+within, nil)
 		handler.RunPATExpiryNotices(recorder, request)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("within=%q status = %d, want 400 (body %s)", within, recorder.Code, recorder.Body.String())
@@ -333,7 +328,7 @@ func TestPATExpiryRunNowSaysSoWhenItHasNoProducer(t *testing.T) {
 	handler := admin.NewHandler(nil)
 	recorder := httptest.NewRecorder()
 	handler.RunPATExpiryNotices(recorder,
-		httptest.NewRequest(http.MethodPost, "/admin/background_jobs/administration/pat_expiry_notices:run", nil))
+		httptest.NewRequest(http.MethodPost, "/console/background_jobs/console/pat_expiry_notices:run", nil))
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -348,65 +343,12 @@ func TestPATExpiryRunNowSaysSoWhenItHasNoProducer(t *testing.T) {
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
-// newPATExpiryCorpusPool builds a throwaway database holding what a deployed
-// installation holds: the bootstrap schema plus every ledgered shared
-// migration, applied by the runner elitea-migrate uses. No hand-written CREATE
-// TABLE — 0125's guarded foreign key onto the legacy-owned auth_core__token is
-// one of the things under test, and a hand-made table would not have it.
+// newPATExpiryCorpusPool is a private converted database: the whole migration
+// history, applied by the runner elitea-migrate uses, and the conversion. No
+// hand-written CREATE TABLE — 0125's guarded foreign key onto the legacy-owned
+// auth_core__token is one of the things under test, and a hand-made table would
+// not have it.
 func newPATExpiryCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_pat_expiry_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

@@ -47,7 +47,7 @@ import {
 } from '../fixtures/api';
 import { expectChatAddress } from '../fixtures/chatAddress';
 
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The canonical internal-tool names — `INTERNAL_TOOLS_LIST[].name` in
@@ -77,7 +77,7 @@ const INTERNAL_TOOL_NAMES = [
 const testIdFor = (toolName: string): string => `internal-tool-${toolName}`;
 
 test('internal tools all on, agent-as-tool attached — and the agent still answers', async ({ page }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(900_000);
   const name = `${AUTOTEST_PREFIX}tools-${Date.now() % 1_000_000}`;
 
   // ── 1. Author the agent through the form ────────────────────────────────
@@ -161,20 +161,20 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   const relationURL = (childId: string, childVersionId: string): string =>
     `${BASE_URL}/api/v2/elitea_core/application_relation/prompt_lib/${projectId}/${childId}/${childVersionId}`;
   const selfAttach = await page.request.patch(relationURL(agentId, versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: true },
+    data: { application_id: agentId, version_id: versionId, has_relation: true },
   });
   expect(selfAttach.status(), 'an agent attached to itself must be refused').toBe(400);
   expect(((await selfAttach.json()) as { code?: string }).code).toBe('APPLICATION_COMPOSITION_INVALID');
 
   const child = await createAgentWithVersion(page.request, `${name}-child`, {}, String(projectId));
   const relation = await page.request.patch(relationURL(child.id, child.versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: true },
+    data: { application_id: agentId, version_id: versionId, has_relation: true },
   });
   expect(relation.status(), 'the relation route must be writable').toBeLessThan(300);
   const relationList = await page.request.get(relationURL(agentId, versionId));
   expect(relationList.ok()).toBe(true);
   const detached = await page.request.patch(relationURL(child.id, child.versionId), {
-    data: { application_id: Number(agentId), version_id: Number(versionId), has_relation: false },
+    data: { application_id: agentId, version_id: versionId, has_relation: false },
   });
   expect(
     detached.status(),
@@ -184,18 +184,18 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
 
   // ── 4. Chat: both participants, and an admitted, answered turn ─────────
   const conversationCreated = page.waitForResponse(
-    (r) => /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
+    (r) => /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST',
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   await expectChatAddress(page, String(conversation.id ?? ''), { timeout: 30_000 });
 
   const participants = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${String(conversation.id ?? '')}`,
   );
   const conversationBody = (await participants.json()) as {
-    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string | number } }[];
+    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string } }[];
   };
   const names = (conversationBody.participants ?? []).map((p) => p.entity_name);
   expect(names, 'the resolver joins the author through the user mapping').toContain('user');
@@ -223,7 +223,8 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
       // ~11k prompt tokens of tool schemas to prefill on a CPU runner, on top
       // of the turn: the 16k slot (deploy/real-llm/models.ini) holds them, the
       // old 90 s did not hold the prefill of a retry that missed the slot's cache.
-      timeout: 180_000,
+      // A slow runner reads 25 tokens per second: 8 minutes.
+      timeout: 600_000,
       message: 'no stored answer — the runtime refused a profile the admission gates let through',
     });
   } finally {

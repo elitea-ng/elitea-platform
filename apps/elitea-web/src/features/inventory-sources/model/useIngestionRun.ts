@@ -40,7 +40,6 @@ import {
   type InvocationPoll,
 } from '@/entities/provider-run';
 
-import { sourceRowId } from '../lib/sourceRowId';
 
 /** How often a running ingestion is polled. Slower than a read: it is minutes long. */
 const INGESTION_POLL_INTERVAL_MS = 2000;
@@ -135,7 +134,7 @@ export function useIngestionRun(
       void inventoryInvocations
         .start(target, INVENTORY_FAMILY, toolRef.current, {
           // A number: the facade reads the source as a row id (issue 3901).
-          toolkit_id: sourceRowId(sourceToolkitId),
+          toolkit_id: sourceToolkitId,
           // Sent only when true. The provider's merge takes a tool argument
           // over a configured one ONLY when it is truthy, so `false` would be
           // ignored anyway — and sending it invites the reader of this call to

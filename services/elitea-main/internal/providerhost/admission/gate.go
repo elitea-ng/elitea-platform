@@ -31,7 +31,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -170,10 +169,10 @@ func (g *Gate) Allow(r *http.Request) (bool, string) {
 	if g.cfg.ProviderID != nil {
 		providerID = g.cfg.ProviderID()
 	}
-	if g.cfg.Store == nil || g.cfg.ProjectID <= 0 || providerID == "" {
+	if g.cfg.Store == nil || !g.cfg.ProjectID.Valid() || providerID == "" {
 		return true, ""
 	}
-	key := strconv.FormatInt(g.cfg.ProjectID.Int64(), 10) + "/" + providerID
+	key := g.cfg.ProjectID.String() + "/" + providerID
 	now := g.cfg.Clock()
 
 	g.mu.Lock()

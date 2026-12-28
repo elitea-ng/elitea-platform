@@ -21,7 +21,7 @@ export type AdminAccess = 'granted' | 'denied' | 'unauthenticated' | 'unavailabl
 interface AdminUiConfig {
   readonly vite_server_url?: string;
   readonly vite_base_uri?: string;
-  readonly user_id?: string | number;
+  readonly user_id?: string;
   readonly user_name?: string;
   readonly user_email?: string;
   /**

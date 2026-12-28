@@ -1,7 +1,7 @@
 package gateway
 
 // llm_proxy_usage.go — the platform-wide usage report,
-// `GET /api/v2/admin/gateway/usage`.
+// `GET /api/v2/console/gateway/usage`.
 //
 // ## What this is, and which LiteLLM screen it replaces
 //
@@ -212,6 +212,8 @@ const usageProjectsSQL = `
 	  FROM gateway.llm_usage_events e
 	  LEFT JOIN centry.project p ON p.id = e.project_id
 	 WHERE e.occurred_at >= now() - $1::interval
+	   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_project AS hidden_project
+	                    WHERE hidden_project.project_guid = e.project_id)
 	 GROUP BY e.project_id, p.name
 	 ORDER BY 7 DESC, e.project_id
 	 LIMIT $2 OFFSET $3`
@@ -250,9 +252,11 @@ const (
 	   GROUP BY provider, model, operation, unit) g`
 	usageProjectsCountSQL = `
 	SELECT count(*) FROM (
-	  SELECT 1 FROM gateway.llm_usage_events
-	   WHERE occurred_at >= now() - $1::interval
-	   GROUP BY project_id) g`
+	  SELECT 1 FROM gateway.llm_usage_events e
+	   WHERE e.occurred_at >= now() - $1::interval
+	     AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_project AS hidden_project
+	                      WHERE hidden_project.project_guid = e.project_id)
+	   GROUP BY e.project_id) g`
 	usageMembersCountSQL = `
 	SELECT count(*) FROM (
 	  SELECT 1 FROM gateway.llm_usage_events
@@ -471,7 +475,7 @@ func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
 		&slice.ReasoningTokens); err != nil {
 		return UsageSlice{}, err
 	}
-	id := strconv.FormatInt(projectID.Int64(), 10)
+	id := projectID.String()
 	slice.Key = "project:" + id
 	// An unresolvable id renders AS the id rather than as a blank cell or an
 	// invented "(deleted)": the row's spend is real, and the id is the only
@@ -485,7 +489,7 @@ func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
 }
 
 func scanUsageMember(scan func(...any) error) (UsageSlice, error) {
-	var userID int64
+	var userID objectids.UserID
 	var name string
 	var slice UsageSlice
 	if err := scan(&userID, &name, &slice.Requests, &slice.PromptTokens,
@@ -493,7 +497,7 @@ func scanUsageMember(scan func(...any) error) (UsageSlice, error) {
 		&slice.ReasoningTokens); err != nil {
 		return UsageSlice{}, err
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	slice.Key = "member:" + id
 	slice.Label = name
 	if slice.Label == "" {

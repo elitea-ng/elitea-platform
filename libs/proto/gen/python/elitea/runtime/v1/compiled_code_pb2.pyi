@@ -46,7 +46,7 @@ class RustCompiledSnapshotBindingV1(_message.Message):
     revision: int
     reuse_policy: str
     tenant_id: str
-    project_id: int
+    project_id: str
     base_prepared_request_sha256: bytes
     source_sha256: bytes
     compilation_image_digest: str
@@ -62,7 +62,7 @@ class RustCompiledSnapshotBindingV1(_message.Message):
     adapter_sha256: bytes
     wrapper_sha256: bytes
     compiler_flags_sha256: bytes
-    def __init__(self, revision: _Optional[int] = ..., reuse_policy: _Optional[str] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[int] = ..., base_prepared_request_sha256: _Optional[bytes] = ..., source_sha256: _Optional[bytes] = ..., compilation_image_digest: _Optional[str] = ..., execution_image_digest: _Optional[str] = ..., platform: _Optional[str] = ..., target: _Optional[str] = ..., policy_revision: _Optional[str] = ..., cargo_manifest_sha256: _Optional[bytes] = ..., cargo_lock_sha256: _Optional[bytes] = ..., cargo_config_sha256: _Optional[bytes] = ..., vendor_sha256: _Optional[bytes] = ..., toolchain_sha256: _Optional[bytes] = ..., adapter_sha256: _Optional[bytes] = ..., wrapper_sha256: _Optional[bytes] = ..., compiler_flags_sha256: _Optional[bytes] = ...) -> None: ...
+    def __init__(self, revision: _Optional[int] = ..., reuse_policy: _Optional[str] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[str] = ..., base_prepared_request_sha256: _Optional[bytes] = ..., source_sha256: _Optional[bytes] = ..., compilation_image_digest: _Optional[str] = ..., execution_image_digest: _Optional[str] = ..., platform: _Optional[str] = ..., target: _Optional[str] = ..., policy_revision: _Optional[str] = ..., cargo_manifest_sha256: _Optional[bytes] = ..., cargo_lock_sha256: _Optional[bytes] = ..., cargo_config_sha256: _Optional[bytes] = ..., vendor_sha256: _Optional[bytes] = ..., toolchain_sha256: _Optional[bytes] = ..., adapter_sha256: _Optional[bytes] = ..., wrapper_sha256: _Optional[bytes] = ..., compiler_flags_sha256: _Optional[bytes] = ...) -> None: ...
 
 class RustCompiledSnapshotDescriptorV1(_message.Message):
     __slots__ = ("revision", "binding", "snapshot_key_sha256", "executable_sha256", "executable_bytes")
@@ -138,7 +138,7 @@ class RustCompiledSnapshotGrantClaimsV1(_message.Message):
     ORIGINAL_CODE_VISIT_ACCESS_FIELD_NUMBER: _ClassVar[int]
     revision: int
     tenant_id: str
-    project_id: int
+    project_id: str
     execution_id: str
     activation_id: str
     request_digest: bytes
@@ -156,7 +156,7 @@ class RustCompiledSnapshotGrantClaimsV1(_message.Message):
     compilation_request_digest: bytes
     compilation_lease_epoch: int
     original_code_visit_access: OriginalCodeVisitAccessV1
-    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[int] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., purpose: _Optional[_Union[RustCompiledSnapshotPurposeV1, str]] = ..., base_prepared_request_sha256: _Optional[bytes] = ..., snapshot_key_sha256: _Optional[bytes] = ..., descriptor_sha256: _Optional[bytes] = ..., compilation_job_key: _Optional[bytes] = ..., compilation_runtime_id: _Optional[str] = ..., compilation_request_digest: _Optional[bytes] = ..., compilation_lease_epoch: _Optional[int] = ..., original_code_visit_access: _Optional[_Union[OriginalCodeVisitAccessV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[str] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., purpose: _Optional[_Union[RustCompiledSnapshotPurposeV1, str]] = ..., base_prepared_request_sha256: _Optional[bytes] = ..., snapshot_key_sha256: _Optional[bytes] = ..., descriptor_sha256: _Optional[bytes] = ..., compilation_job_key: _Optional[bytes] = ..., compilation_runtime_id: _Optional[str] = ..., compilation_request_digest: _Optional[bytes] = ..., compilation_lease_epoch: _Optional[int] = ..., original_code_visit_access: _Optional[_Union[OriginalCodeVisitAccessV1, _Mapping]] = ...) -> None: ...
 
 class AuthorizeRustCompiledSnapshotRequestV1(_message.Message):
     __slots__ = ("identity", "fence", "signed_command", "activation_id", "audience", "purpose", "prepared_job_json", "binding_json", "compilation_job_key", "selected_descriptor_sha256", "original_code_visit")

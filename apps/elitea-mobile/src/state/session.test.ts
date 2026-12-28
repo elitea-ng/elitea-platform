@@ -8,6 +8,7 @@ import {
   setSession,
   subscribeSession,
 } from './session';
+import { gid } from '@/test/ids';
 
 beforeEach(() => __resetSessionForTests());
 
@@ -33,7 +34,7 @@ describe('session store', () => {
   });
 
   it('reset clears the credential but keeps hydrated', () => {
-    setSession({ hydrated: true, serverOrigin: 'https://a.example', projectId: 3 });
+    setSession({ hydrated: true, serverOrigin: 'https://a.example', projectId: gid(3) });
     setCredential({ kind: 'pat', token: 't' });
     resetSession({ endReason: 'user_logout', lastOriginHint: null });
     expect(getSession()).toEqual({ ...INITIAL_SESSION, hydrated: true, endReason: 'user_logout' });

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const CATALOGUE = fileURLToPath(new URL('../src/content/docs/admin/enterprise-controls/overview.mdx', import.meta.url));
+const CATALOGUE = fileURLToPath(new URL('../src/content/docs/console/enterprise-controls/overview.mdx', import.meta.url));
 const STATUSES = ['Available', 'Partial', 'Planned'];
 
 const rows = readFileSync(CATALOGUE, 'utf8')

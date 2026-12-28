@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SecuritySignalResponse = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     kind: zod.enum(["throttle_user", "require_approval"]),
     state: zod.enum(["active", "ended"]),
     cause: zod.enum(["rule", "manual"]),

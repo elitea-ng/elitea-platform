@@ -54,7 +54,7 @@ type SettleView struct {
 	Cancelled bool
 	// ParticipantID is the agent the settled run answered as; 0 when not
 	// recorded.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// ConditionWait is true when the run paused on wait_for_ci and its only
 	// open card is the external_condition card (ADR-0045 Amendment 1, A1.2).
 	ConditionWait bool
@@ -199,7 +199,7 @@ func (h *Hook) Settle(ctx context.Context, executionID string, outcome execution
 // check when the chain has one. A check that an infrastructure error stopped
 // ends the chain completed ("not checked"); only a continuation's start
 // error stays for a replay.
-func (h *Hook) finish(ctx context.Context, chain unattended.Chain, participant int64) error {
+func (h *Hook) finish(ctx context.Context, chain unattended.Chain, participant objectids.ParticipantID) error {
 	if h.floor != nil {
 		pending, err := h.floor.PendingFloorTurns(ctx, chain.ProjectID, chain.ConversationUUID, chain.ExecutionID)
 		if err != nil {
@@ -295,12 +295,12 @@ func (h *Hook) continueOutputLimit(ctx context.Context, chain unattended.Chain) 
 // participant is the agent of the settled run: in a multi-agent message's
 // chain (ADR-0050 decision 7c) a later link answers as another agent than
 // the root, and its continuation goes to it. 0 keeps the chain's start.
-func (h *Hook) startNext(ctx context.Context, chain unattended.Chain, participant int64, kind, questionID, text string) error {
+func (h *Hook) startNext(ctx context.Context, chain unattended.Chain, participant objectids.ParticipantID, kind, questionID, text string) error {
 	if chain.Grant.Start == nil || text == "" {
 		return unattended.Refused("unattended", "", unattended.RefusedInvalid)
 	}
 	start := *chain.Grant.Start
-	if participant > 0 && start.Contract == agentexecution.CloudStartContractApplication {
+	if participant.Valid() && start.Contract == agentexecution.CloudStartContractApplication {
 		start.ParticipantID = participant
 	}
 	continuation := &agentexecution.UnattendedContinuation{Chain: chain, Kind: kind}

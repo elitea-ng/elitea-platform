@@ -22,9 +22,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Backend ids. A SecretRef names exactly one of them.
@@ -96,7 +97,7 @@ func ValidWorkloadScope(scope string) bool { return workloadScopePattern.MatchSt
 // decision, so it needs none.
 func (sc StoreContext) Validate(op Op) error {
 	switch {
-	case sc.TenantProjectID <= 0:
+	case !sc.TenantProjectID.Valid():
 		return Errorf(ErrInvalidRequest, op, "tenant project is required")
 	case !boundedIDPattern.MatchString(sc.CredentialRefID):
 		return Errorf(ErrInvalidRequest, op, "credential reference id is required")

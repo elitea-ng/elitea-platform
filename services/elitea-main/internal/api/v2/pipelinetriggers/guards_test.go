@@ -34,10 +34,19 @@ func TestTheSecretCompareIsConstantTimeAndFixedWidth(t *testing.T) {
 		t.Fatalf("read inbound.go: %v", err)
 	}
 	text := string(source)
-	if !strings.Contains(text, "subtle.ConstantTimeCompare(secretDigest(presented), trigger.TokenHash)") {
+	// The compare moved to bearerAccepted (webhook_rotate.go) with the overlap
+	// of a rotation: the current digest, then the previous one, always both.
+	rotateSource, err := os.ReadFile("webhook_rotate.go")
+	if err != nil {
+		t.Fatalf("read webhook_rotate.go: %v", err)
+	}
+	if !strings.Contains(text, "bearerAccepted(secretDigest(presented), trigger, time.Now())") ||
+		!strings.Contains(string(rotateSource), "subtle.ConstantTimeCompare(presented, trigger.TokenHash)") ||
+		!strings.Contains(string(rotateSource), "subtle.ConstantTimeCompare(presented, previousHash)") {
 		t.Fatal("the inbound compare is no longer subtle.ConstantTimeCompare over the two digests. " +
 			"An `==` or bytes.Equal here leaks the correct secret one byte at a time.")
 	}
+	text += string(rotateSource)
 	// A variable-time compare of the two digests, in any of the shapes Go
 	// offers. `presented == ""` is NOT on this list and must not be: refusing a
 	// request that carried no credential at all is not a compare against a
@@ -67,15 +76,9 @@ func TestTheSecretCompareIsConstantTimeAndFixedWidth(t *testing.T) {
 // above describes, asserted directly.
 func TestMintedCredentialsVerifyAgainstTheirOwnDigest(t *testing.T) {
 	for range 32 {
-		tokenID, secret, hash, err := newCredential(defaultAuthMode())
+		secret, hash, err := newSecret(defaultAuthMode())
 		if err != nil {
 			t.Fatalf("mint: %v", err)
-		}
-		if len(tokenID) != tokenIDBytes*2 {
-			t.Fatalf("token id is %d characters, want %d hex characters", len(tokenID), tokenIDBytes*2)
-		}
-		if secret == tokenID || strings.Contains(secret, tokenID) {
-			t.Fatal("the secret is derived from the public token id")
 		}
 		if len(hash) != 32 {
 			t.Fatalf("stored digest is %d bytes; the column CHECK requires 32", len(hash))
@@ -83,24 +86,6 @@ func TestMintedCredentialsVerifyAgainstTheirOwnDigest(t *testing.T) {
 		if string(secretDigest(secret)) != string(hash) {
 			t.Fatal("a freshly minted secret does not hash to the digest stored beside it")
 		}
-	}
-}
-
-// TestVaultNamesAreUniquePerCredential. Two triggers sharing one vault entry
-// would make the second save overwrite the first's secret, and the first would
-// then authenticate with the wrong credential.
-func TestVaultNamesAreUniquePerCredential(t *testing.T) {
-	seen := map[string]bool{}
-	for range 64 {
-		tokenID, _, _, err := newCredential(defaultAuthMode())
-		if err != nil {
-			t.Fatalf("mint: %v", err)
-		}
-		name := vaultSecretName(tokenID)
-		if seen[name] {
-			t.Fatalf("vault name %q was derived twice", name)
-		}
-		seen[name] = true
 	}
 }
 

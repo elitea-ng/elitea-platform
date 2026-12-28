@@ -17,6 +17,7 @@ use super::runtime_context::ClaimScopedEliteaContext;
 use crate::agents::assembly::{OrdinaryModelProvider, SummaryModelProfile};
 use crate::agents::runtime::NativeAgentAssemblyError;
 use crate::agents::session::{BoundOrdinaryAgentModel, DurableModelCompletion};
+use elitea_object_ids::ProjectId;
 
 pub(crate) use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation as ModelInvocation,
@@ -104,6 +105,16 @@ impl ModelFacade {
         Self { gateway }
     }
 
+    /// A test facade whose platform channel is a fake listener.
+    #[cfg(test)]
+    pub(crate) fn with_platform_channel_for_test(
+        mut self,
+        channel: tonic::transport::Channel,
+    ) -> Self {
+        self.gateway = self.gateway.with_platform_channel_for_test(channel);
+        self
+    }
+
     /// The channel to elitea-main's platform listener the model calls ride
     /// (`None` over a test transport): the artifact store and the internal
     /// tools are served there too (#1359 U5).
@@ -135,7 +146,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
     ) -> Result<BoundModelFacade, ModelFacadeError> {
         let primary = match adapter {
@@ -160,7 +171,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
         summary: Option<&SummaryModelProfile>,
     ) -> Result<BoundModelFacade, ModelFacadeError> {

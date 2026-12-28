@@ -47,7 +47,7 @@ export const listMandatesParamsLimitMax = 200;
 export const listMandatesParamsOffsetMin = 0;
 
 export const ListMandatesParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
+  tenant_project_id: zod.uuid().optional(),
   state: zod.string().optional(),
   limit: zod.int().min(1).max(listMandatesParamsLimitMax).optional(),
   offset: zod.int().min(listMandatesParamsOffsetMin).optional(),

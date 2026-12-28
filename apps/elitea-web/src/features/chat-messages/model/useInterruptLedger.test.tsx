@@ -41,7 +41,7 @@ function harness(initial: readonly ChatMessage[]) {
   const attachWake = vi.fn(() => true);
   const setChatHistory = (update: (previous: readonly ChatMessage[]) => readonly ChatMessage[]): void => { history = update(history); };
   const view = renderHook((messages: readonly ChatMessage[]) => useInterruptLedger({
-    projectId: 7, conversationUuid: CONVERSATION, messages, setChatHistory, attachWake,
+    projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: CONVERSATION, messages, setChatHistory, attachWake,
   }), { initialProps: history });
   return { attachWake, read: () => history, rerender: () => view.rerender(history), view };
 }
@@ -74,18 +74,18 @@ afterEach(() => {
 describe('useInterruptLedger', () => {
   it('listens on the project plane only while the view holds ledger work', async () => {
     installList();
-    renderHook(() => useInterruptLedger({ projectId: 7, conversationUuid: CONVERSATION, messages: [], setChatHistory: () => undefined, attachWake: () => true }));
+    renderHook(() => useInterruptLedger({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: CONVERSATION, messages: [], setChatHistory: () => undefined, attachWake: () => true }));
     expect(registry.getOpen()).toHaveLength(0);
     harness(withCard());
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
   });
 
   it('rides the tab\'s one project stream: two ledgers and the conversation list share a connection', async () => {
     installList();
     harness(withCard());
     harness(withCard());
-    const list = renderHook(() => useSharedEventSource('/api/v2/events/prompt_lib/7', 'conversation_activity', { conversation_activity: () => undefined }));
+    const list = renderHook(() => useSharedEventSource('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000', 'conversation_activity', { conversation_activity: () => undefined }));
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     list.unmount();
     expect(registry.getOpen()).toHaveLength(1);
@@ -135,7 +135,7 @@ describe('useInterruptLedger', () => {
     await waitFor(() => expect(cardsOf(read())).toHaveLength(2));
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     act(() => { registry.emit('open'); });
-    expect(calls).toEqual([`7/${RESPONSE}`]);
+    expect(calls).toEqual([`00000007-0000-4000-8001-000000000000/${RESPONSE}`]);
     act(() => { registry.emit('open'); });
     await waitFor(() => expect(calls).toHaveLength(2));
     act(() => { registry.emit('open'); });
@@ -147,7 +147,7 @@ describe('useInterruptLedger', () => {
     const reloaded: readonly ChatMessage[] = [{ id: RESPONSE, role: 'assistant', name: 'Pipeline', content: '', createdAt: '2026-10-19T00:00:00Z', fanoutParked: true }];
     const { read } = harness(reloaded);
     await waitFor(() => expect(cardsOf(read())).toHaveLength(2));
-    expect(calls).toEqual([`7/${RESPONSE}`]);
+    expect(calls).toEqual([`00000007-0000-4000-8001-000000000000/${RESPONSE}`]);
     expect(cardsOf(read()).map((entry) => [entry.interrupt_id, Boolean(entry.hidden)])).toEqual([['hitl:sensitive:0001', true], ['ask:7f3a9c01', false]]);
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });

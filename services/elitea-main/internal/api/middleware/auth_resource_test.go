@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -55,7 +56,7 @@ func resourceRequest(header, value string) *http.Request {
 }
 
 func mcpUser(scopes ...string) auth.User {
-	return auth.User{ID: "31", UserID: "31", TokenID: "5", AuthType: "token", NativeClientID: "coding.client",
+	return auth.User{ID: objectids.TokenIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token", NativeClientID: "coding.client",
 		CredentialKind: auth.CredentialKindMCP, CredentialScopes: scopes}
 }
 
@@ -151,7 +152,7 @@ func TestResourceTokenWithNoAudienceCarriesOn(t *testing.T) {
 	}}
 	cfg := resourceConfig(tokens)
 	cfg.Validator = sigTokens(func(context.Context, string) (auth.User, error) {
-		return auth.User{ID: "31", UserID: "31", TokenID: "5", AuthType: "token", NativeClientID: "dev.elitea.app"}, nil
+		return auth.User{ID: objectids.TokenIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token", NativeClientID: "dev.elitea.app"}, nil
 	})
 	recorder, seen := resourceAuth(cfg, resourceRequest("Authorization", "Bearer elnat_x"))
 	if recorder.Code != http.StatusOK || seen == nil || seen.CredentialKind != auth.CredentialKindNative {
@@ -193,8 +194,8 @@ func TestResourceTokenRefusalsFollowTheCause(t *testing.T) {
 // composition error, and the request is refused.
 func TestResourceTokenOfAnotherKindOfPrincipalIsRefused(t *testing.T) {
 	for name, user := range map[string]auth.User{
-		"a personal access token": {ID: "31", UserID: "31", TokenID: "5", CredentialKind: auth.CredentialKindToken, NativeClientID: "c"},
-		"an mcp principal with no client": {ID: "31", UserID: "31", TokenID: "5", CredentialKind: auth.CredentialKindMCP,
+		"a personal access token": {ID: objectids.TokenIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), CredentialKind: auth.CredentialKindToken, NativeClientID: "c"},
+		"an mcp principal with no client": {ID: objectids.TokenIDFromTestNumber(31).String(), UserID: objectids.UserIDFromTestNumber(31).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), CredentialKind: auth.CredentialKindMCP,
 			CredentialScopes: []string{"llm.invoke"}},
 	} {
 		recorder, seen := resourceAuth(resourceConfig(resourceTokens(user, nil, []string{"llm.invoke"})), resourceRequest("Authorization", "Bearer elnat_x"))

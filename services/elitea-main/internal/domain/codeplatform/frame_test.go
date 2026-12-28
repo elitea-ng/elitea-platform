@@ -73,3 +73,34 @@ func TestCodeFrameBoundsBeforeCloneAndSerialization(t *testing.T) {
 		}
 	}
 }
+
+// An application, version or toolkit in a resource is a canonical lower-case
+// GUID that is not the nil GUID (ADR-0068): a number, upper case, text and the
+// nil GUID are refused, as the Code runner's own adapters refuse them.
+func TestCodeFrameResourceIDsAreGUIDs(t *testing.T) {
+	const good = "00000000-0000-0000-0000-000000000031"
+	revision := strings.Repeat("b", 64)
+	build := func(operation, resource string) []byte {
+		return frame(`{"revision":1,"sequence":1,"operation":"`+operation+`","resource":`+resource+`,"arguments":{}}`, nil)
+	}
+	for name, raw := range map[string][]byte{
+		"application":         build("application_get", `{"kind":"application","id":"`+good+`"}`),
+		"application version": build("application_version_get", `{"kind":"application_version","application_id":"`+good+`","version_id":"`+good+`"}`),
+		"toolkit":             build("toolkit_call", `{"kind":"toolkit","id":"`+good+`","revision":"`+revision+`","tool":"run"}`),
+	} {
+		if _, err := DecodeRequest(raw); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, id := range []string{"31", "", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-00000000003A", "0000000000000000000000000000000031", good + " "} {
+		for name, raw := range map[string][]byte{
+			"application":         build("application_get", `{"kind":"application","id":"`+id+`"}`),
+			"application version": build("application_version_get", `{"kind":"application_version","application_id":"`+good+`","version_id":"`+id+`"}`),
+			"toolkit":             build("toolkit_call", `{"kind":"toolkit","id":"`+id+`","revision":"`+revision+`","tool":"run"}`),
+		} {
+			if _, err := DecodeRequest(raw); err == nil {
+				t.Errorf("%s: id %q accepted", name, id)
+			}
+		}
+	}
+}

@@ -48,7 +48,7 @@ export const ConnectorInventoryConnector = zod.object({
   target: zod.string(),
   toolkit_type: zod.string(),
   project_ids: zod
-    .array(zod.int())
+    .array(zod.uuid())
     .describe("The projects whose toolkits use the connector."),
 });
 

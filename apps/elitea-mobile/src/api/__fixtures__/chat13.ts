@@ -2,15 +2,17 @@
  * Client contract 1.3 chat shapes, CAPTURED 2026-10-06 from the mobile-wave
  * stack (elitea-platform main 22403f640, Python worker, mock LLM echoing the
  * prompt as `MOCK: …`) as Alice (user 8) in her personal project 90501. The
- * bodies are verbatim; only the variable names are ours. The 1.3 branch
+ * bodies are verbatim, except that the ids of projects, chats, agents, versions and toolkits are
+ * GUIDs from the contract's examples (contract 2.0); only the variable names are ours. The 1.3 branch
  * (507a13b0c) tags these routes `client` without changing their bodies.
  */
 
+import { gid, AGENT, OTHER_AGENT, PROJECT, THIRD_AGENT, TOOLKIT, VERSION } from '@/test/ids';
+
 export const CAPTURE = {
-  "projectId": 90501,
-  "conversationId": "3",
-  "conversationUuid": "9bb96505-d0fb-4473-be67-4884de5047d3",
-  "agentParticipantId": 3,
+  "projectId": PROJECT,
+  "conversationId": "9bb96505-d0fb-4473-be67-4884de5047d3",
+  "agentParticipantId": gid(3),
   "questionUuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "answerUuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
 } as const;
@@ -18,10 +20,10 @@ export const CAPTURE = {
 /** The conversation's participants (getConversation). */
 export const participants13 = [
   {
-    "id": 1,
+    "id": gid(1),
     "entity_name": "user",
     "entity_meta": {
-      "id": 8
+      "id": gid(8)
     },
     "entity_settings": {},
     "meta": {
@@ -29,7 +31,7 @@ export const participants13 = [
     }
   },
   {
-    "id": 2,
+    "id": gid(2),
     "entity_name": "dummy",
     "entity_meta": {},
     "entity_settings": {},
@@ -38,21 +40,21 @@ export const participants13 = [
     }
   },
   {
-    "id": 3,
+    "id": gid(3),
     "entity_name": "application",
     "entity_meta": {
-      "id": "1",
+      "id": AGENT,
       "name": "Elitea Tool Agent",
-      "project_id": 90501
+      "project_id": PROJECT
     },
     "entity_settings": {
-      "version_id": 1
+      "version_id": VERSION
     },
     "meta": {
       "name": "Elitea Tool Agent",
       "tools": [
         {
-          "id": 1,
+          "id": TOOLKIT,
           "name": "Elitea Mock Tools personal",
           "selected_tools": [],
           "toolkit_name": "Elitea Mock Tools personal",
@@ -67,14 +69,14 @@ export const participants13 = [
 
 /** The question group, and the answer before and after a regeneration (getConversation, `sort_order=desc`). */
 export const questionGroup = {
-  "author_participant_id": 1,
+  "author_participant_id": gid(1),
   "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
   "created_at": "2026-10-06 20:58:51.243422",
-  "id": 5,
+  "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "is_streaming": false,
   "message_items": [
     {
-      "id": 5,
+      "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "item_details": {
         "content": "Show me code:\n```python\nprint('hi')\n```\nthanks"
       },
@@ -83,18 +85,17 @@ export const questionGroup = {
     }
   ],
   "meta": {},
-  "sent_to_id": 3,
-  "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
+  "sent_to_id": gid(3)
 };
 export const answerGroupBefore = {
-  "author_participant_id": 3,
+  "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": 6,
+  "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
   "is_streaming": false,
   "message_items": [
     {
-      "id": 7,
+      "id": gid(7),
       "item_details": {
         "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
       },
@@ -111,21 +112,20 @@ export const answerGroupBefore = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": 5,
+  "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
-  "updated_at": "2026-10-06 20:58:53.608451",
-  "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+  "updated_at": "2026-10-06 20:58:53.608451"
 };
-/** After regenerateChatMessage: same uuid, a new task_id and item, `meta.execution_generation` = the regeneration_id. */
+/** After regenerateChatMessage: same id, a new task_id and item, `meta.execution_generation` = the regeneration_id. */
 export const answerGroupAfterRegenerate = {
-  "author_participant_id": 3,
+  "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": 6,
+  "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
   "is_streaming": false,
   "message_items": [
     {
-      "id": 13,
+      "id": gid(13),
       "item_details": {
         "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
       },
@@ -142,10 +142,9 @@ export const answerGroupAfterRegenerate = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": 5,
+  "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "task_id": "dda3ca511b5c6509eec676daf7fd529d",
-  "updated_at": "2026-10-06 21:00:26.740144",
-  "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+  "updated_at": "2026-10-06 21:00:26.740144"
 };
 export const REGENERATION_ID = "f59416e1-c2ef-436a-8108-674c616d3dcf";
 
@@ -204,7 +203,7 @@ export const recommendationsPersonal = {
   "applications": [
     {
       "description": "Calls the mock tool; every call needs your approval (HITL).",
-      "id": "1",
+      "id": AGENT,
       "likes": 0,
       "name": "Elitea Tool Agent"
     }
@@ -215,19 +214,19 @@ export const recommendationsTeam = {
   "applications": [
     {
       "description": "Friendly team helper agent.",
-      "id": "2",
+      "id": OTHER_AGENT,
       "likes": 0,
       "name": "Elitea Helper"
     },
     {
       "description": "Calls the mock tool; every call needs your approval (HITL).",
-      "id": "1",
+      "id": AGENT,
       "likes": 0,
       "name": "Elitea Ops Agent"
     },
     {
       "description": "Elitea Concierge: a public agent anyone can find in Discover.",
-      "id": "5",
+      "id": THIRD_AGENT,
       "likes": 0,
       "name": "Elitea Concierge"
     }
@@ -243,23 +242,23 @@ export const cancelNotActive = {
 /** getConversation (`messages_limit=50&sort_order=desc`) after the first answer: the question and the answer with a code block. */
 export const conversationDetail13 = {
   "created_at": "2026-10-06T20:58:51.18841Z",
-  "created_by": "8",
+  "created_by": gid(8),
   "description": "",
   "folder_id": null,
-  "id": "3",
+  "id": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "instructions": "",
   "is_private": true,
   "message_count": 2,
   "message_groups": [
     {
-      "author_participant_id": 3,
+      "author_participant_id": gid(3),
       "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
       "created_at": "2026-10-06 20:58:52.243555",
-      "id": 6,
+      "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
       "is_streaming": false,
       "message_items": [
         {
-          "id": 7,
+          "id": gid(7),
           "item_details": {
             "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
           },
@@ -276,20 +275,19 @@ export const conversationDetail13 = {
         "references": [],
         "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
       },
-      "reply_to_id": 5,
+      "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
-      "updated_at": "2026-10-06 20:58:53.608451",
-      "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+      "updated_at": "2026-10-06 20:58:53.608451"
     },
     {
-      "author_participant_id": 1,
+      "author_participant_id": gid(1),
       "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
       "created_at": "2026-10-06 20:58:51.243422",
-      "id": 5,
+      "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "is_streaming": false,
       "message_items": [
         {
-          "id": 5,
+          "id": gid(5),
           "item_details": {
             "content": "Show me code:\n```python\nprint('hi')\n```\nthanks"
           },
@@ -298,8 +296,7 @@ export const conversationDetail13 = {
         }
       ],
       "meta": {},
-      "sent_to_id": 3,
-      "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
+      "sent_to_id": gid(3)
     }
   ],
   "meta": {
@@ -317,23 +314,23 @@ export const conversationDetail13 = {
     },
     "single_participant": {
       "entity_meta": {
-        "id": 1,
+        "id": AGENT,
         "name": "Elitea Tool Agent",
-        "project_id": 90501
+        "project_id": PROJECT
       },
       "entity_name": "application",
       "entity_settings": {
-        "version_id": 1
+        "version_id": VERSION
       }
     }
   },
   "name": "Quick wins capture",
   "participants": [
     {
-      "id": 1,
+      "id": gid(1),
       "entity_name": "user",
       "entity_meta": {
-        "id": 8
+        "id": gid(8)
       },
       "entity_settings": {},
       "meta": {
@@ -341,7 +338,7 @@ export const conversationDetail13 = {
       }
     },
     {
-      "id": 2,
+      "id": gid(2),
       "entity_name": "dummy",
       "entity_meta": {},
       "entity_settings": {},
@@ -350,21 +347,21 @@ export const conversationDetail13 = {
       }
     },
     {
-      "id": 3,
+      "id": gid(3),
       "entity_name": "application",
       "entity_meta": {
-        "id": "1",
+        "id": AGENT,
         "name": "Elitea Tool Agent",
-        "project_id": 90501
+        "project_id": PROJECT
       },
       "entity_settings": {
-        "version_id": 1
+        "version_id": VERSION
       },
       "meta": {
         "name": "Elitea Tool Agent",
         "tools": [
           {
-            "id": 1,
+            "id": TOOLKIT,
             "name": "Elitea Mock Tools personal",
             "selected_tools": [],
             "toolkit_name": "Elitea Mock Tools personal",
@@ -376,8 +373,7 @@ export const conversationDetail13 = {
       }
     }
   ],
-  "project_id": "90501",
+  "project_id": PROJECT,
   "source": "elitea",
-  "updated_at": "2026-10-06T20:58:51.239141Z",
-  "uuid": "9bb96505-d0fb-4473-be67-4884de5047d3"
+  "updated_at": "2026-10-06T20:58:51.239141Z"
 };

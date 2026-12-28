@@ -22,7 +22,7 @@
  *    has one, and the drop behaviour is what happens without it.
  */
 export interface RailTag {
-  readonly id: string | number;
+  readonly id: string;
   /** What a selection holds and the filter sends. */
   readonly name: string;
   /** What the chip shows, when it differs from `name` (a toolkit type's display word, issue 3956). */

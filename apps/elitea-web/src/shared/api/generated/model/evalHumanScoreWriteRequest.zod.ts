@@ -46,8 +46,8 @@ export const evalHumanScoreWriteRequestNoteMax = 2000;
 
 export const EvalHumanScoreWriteRequest = zod
   .object({
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
+    dataset_case_id: zod.uuid(),
+    dimension_id: zod.uuid(),
     score: zod.number(),
     note: zod.string().max(evalHumanScoreWriteRequestNoteMax).optional(),
   })

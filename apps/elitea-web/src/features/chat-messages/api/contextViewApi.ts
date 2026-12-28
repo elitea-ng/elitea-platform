@@ -11,12 +11,13 @@
  * `forbidden`, anything else `unavailable`. The ids are checked before they
  * reach the path.
  */
+import { isObjectId } from '@elitea/client-core/ids';
+
 import { getMessageContextView } from '@/shared/api/generated/chat/chat';
 import type { MessageContextView } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 
 const MESSAGE_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
-const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 
 export type ContextViewOutcome =
   | { readonly kind: 'view'; readonly view: MessageContextView }
@@ -36,7 +37,7 @@ function outcomeOfError(error: unknown): ContextViewOutcome {
 
 /* manifest: chat.getMessageContextView */
 export async function fetchMessageContextView(projectId: string, messageId: string): Promise<ContextViewOutcome> {
-  if (!PROJECT_ID.test(projectId) || !MESSAGE_ID.test(messageId)) return { kind: 'not_recorded' };
+  if (!isObjectId(projectId) || !MESSAGE_ID.test(messageId)) return { kind: 'not_recorded' };
   try {
     const envelope = await getMessageContextView(projectId, messageId);
     return { kind: 'view', view: (envelope as unknown as { readonly data: MessageContextView }).data };

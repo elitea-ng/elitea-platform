@@ -4,7 +4,8 @@ import type { Theme } from '@mui/material/styles';
 
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
 
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { cardSx, iconWellSx, ResourceCard, titleSx } from './ResourceCard';
 
@@ -43,7 +44,7 @@ describe('iconWellSx', () => {
 
 describe('titleSx', () => {
   it('uses the strong text colour and is not tracked uppercase', () => {
-    expect(resolve(titleSx.color)).toBe(theme.vars.palette.text.secondary);
+    expect(resolve(titleSx.color)).toBe(theme.vars.palette.role.text);
     expect(titleSx.textTransform).toBe('none');
     expect(titleSx.fontWeight).toBe(700);
   });
@@ -53,21 +54,52 @@ const TITLE = 'Documentation';
 const DESCRIPTION = 'API reference, guides, and platform concepts';
 const EMPTY = 'No links yet.';
 
+const parentOf = (element: HTMLElement) => element.parentElement as HTMLElement;
+const paddingOf = (style: CSSStyleDeclaration) => [
+  style.paddingTop,
+  style.paddingRight,
+  style.paddingBottom,
+  style.paddingLeft,
+];
+
+function renderCard() {
+  return renderWithTheme(
+    <ResourceCard
+      title={TITLE}
+      description={DESCRIPTION}
+      tourTargetId="doc-card"
+      icon={<span>icon</span>}
+    >
+      <span>{EMPTY}</span>
+    </ResourceCard>,
+  );
+}
+
 describe('ResourceCard', () => {
   it('renders title as a heading, description, and children', () => {
-    const { getByText, getByRole } = renderWithTheme(
-      <ResourceCard
-        title={TITLE}
-        description={DESCRIPTION}
-        tourTargetId="doc-card"
-        icon={<span>icon</span>}
-      >
-        <span>{EMPTY}</span>
-      </ResourceCard>,
-    );
+    const { getByText, getByRole } = renderCard();
 
     expect(getByRole('heading', { name: TITLE })).toBeInTheDocument();
     expect(getByText(DESCRIPTION)).toBeInTheDocument();
     expect(getByText(EMPTY)).toBeInTheDocument();
+  });
+
+  it('paints the title in the text role and the description in the muted text role', () => {
+    const { getByText, getByRole } = renderCard();
+    expect(rulesOf(getByRole('heading', { name: TITLE }))).toContain('color: var(--el-palette-role-text)');
+    expect(rulesOf(getByText(DESCRIPTION))).toContain('color: var(--el-palette-role-textMuted)');
+  });
+
+  it('spaces the header and the body on the spacing scale', () => {
+    const { getByText, getByRole } = renderCard();
+    const headerText = parentOf(getByRole('heading', { name: TITLE }));
+    expect(getComputedStyle(headerText).gap).toBe(spacingStep(0.5));
+
+    const header = getComputedStyle(parentOf(headerText));
+    expect(header.gap).toBe(spacingStep(2));
+    expect(paddingOf(header)).toEqual([spacingStep(1.5), spacingStep(2), spacingStep(1.5), spacingStep(2)]);
+
+    const body = getComputedStyle(parentOf(getByText(EMPTY)));
+    expect(paddingOf(body)).toEqual([spacingStep(1.5), spacingStep(3), spacingStep(1.5), spacingStep(3)]);
   });
 });

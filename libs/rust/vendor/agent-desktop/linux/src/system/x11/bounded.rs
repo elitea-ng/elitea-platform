@@ -151,7 +151,7 @@ impl ReaderPool {
         };
         if self
             .active
-            .fetch_update(Ordering::Acquire, Ordering::Relaxed, |active| {
+            .try_update(Ordering::Acquire, Ordering::Relaxed, |active| {
                 (active < self.limit).then_some(active + 1)
             })
             .is_err()

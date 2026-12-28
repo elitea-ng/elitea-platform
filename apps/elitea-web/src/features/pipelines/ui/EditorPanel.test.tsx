@@ -97,7 +97,7 @@ afterEach(() => {
 
 function renderEditorPanel(
   props: Partial<ComponentProps<typeof EditorPanel>> = {},
-  path = '/pipelines/latest/1',
+  path = '/pipelines/latest/00000001-0000-4000-8001-000000000000',
   ref?: React.Ref<EditorPanelHandle>,
 ) {
   const rootRoute = createRootRoute({
@@ -254,7 +254,7 @@ describe('EditorPanel', () => {
 
   it('exposes onRcvAgentEvent/deleteAllRunNodes/fitView/onStopRun/hasRunsInProgress on the imperative ref, and none of them throw even though the flow pane failed to load', async () => {
     const ref = createRef<EditorPanelHandle>();
-    renderEditorPanel({}, '/pipelines/latest/1', ref);
+    renderEditorPanel({}, '/pipelines/latest/00000001-0000-4000-8001-000000000000', ref);
 
     await waitFor(() => expect(ref.current).not.toBeNull());
     expect(() => ref.current?.onRcvAgentEvent({})).not.toThrow();

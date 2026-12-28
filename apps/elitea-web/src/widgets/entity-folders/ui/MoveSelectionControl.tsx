@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
@@ -41,7 +43,7 @@ export function MoveSelectionControl({ projectId, kind, permissions, ids, onSett
     // A row already where it is stays put (it would only be re-topped). Each move lands at the top of the folder, so the last move
     // goes on top: send them in reverse and the folder reads in the order the rows were selected.
     const pending = ids
-      .map(Number)
+      .flatMap((id) => parseObjectId(id) ?? [])
       .filter((id) => (folderOfEntity(folders, id)?.id ?? null) !== folderId)
       .reverse();
     if (pending.length === 0) {
@@ -51,7 +53,7 @@ export function MoveSelectionControl({ projectId, kind, permissions, ids, onSett
     setBusy(true);
     void moveMany(pending, folderId)
       .then(({ failed }) => {
-        onSettled({ failed: failed.map(String) });
+        onSettled({ failed: [...failed] });
       })
       .finally(() => {
         setBusy(false);

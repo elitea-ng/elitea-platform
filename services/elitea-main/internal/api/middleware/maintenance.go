@@ -43,7 +43,7 @@ package middleware
 //   - `/api/v2/auth/**` and `/api/v2/scim/**` — a maintenance window must not
 //     lock out the sign-in an administrator needs in order to end it. This is
 //     the same reason splash.py carried `splash_auth_allowlist`.
-//   - `/api/v2/admin/**` — the admin surface itself. It is NOT open: every route
+//   - `/api/v2/console/**` — the admin surface itself. It is NOT open: every route
 //     under it carries its own permission gate, so a non-admin who reaches it
 //     gets 403 from the gate rather than 503 from here. Skipping it costs
 //     nothing and removes the ordering hazard of a maintenance switch that can
@@ -120,6 +120,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -138,7 +139,7 @@ const maintenanceLoadTimeout = 3 * time.Second
 var maintenanceAllowlist = []string{
 	"/api/v2/auth",
 	"/api/v2/scim",
-	"/api/v2/admin",
+	consoleaddr.APIPrefix,
 	"/api/v2/elitea_core/platform_settings",
 }
 
@@ -363,7 +364,7 @@ func MaintenanceExempt(path string) bool { return maintenanceExempt(path) }
 // maintenanceExempt matches a path against the allowlist on SEGMENT boundaries.
 //
 // `strings.HasPrefix` alone would exempt `/api/v2/administration_of_secrets`
-// because it starts with `/api/v2/admin`. A prefix match on a URL path is the
+// because it starts with `/api/v2/console`. A prefix match on a URL path is the
 // classic way an allowlist grows a hole that no test names, so the boundary is
 // checked explicitly: the path must equal the prefix or continue with `/`.
 func maintenanceExempt(path string) bool {

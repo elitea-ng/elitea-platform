@@ -104,7 +104,8 @@ impl Route {
 pub struct ModelRequest {
     /// The bearer (`authorization: Bearer <token>`), never logged.
     pub bearer: String,
-    /// The billing project selector (`X-Project-Id` over HTTP).
+    /// The billing project selector (`X-Project-Id` over HTTP): the project GUID
+    /// in canonical text, passed on as it came.
     pub project_id: Option<String>,
     /// The run the spend is attributed to (`X-Elitea-Execution-Id`).
     pub execution_id: Option<String>,
@@ -669,7 +670,10 @@ mod tests {
     fn the_bearer_is_read_and_never_shown() {
         let mut headers = HeaderMap::new();
         headers.insert("authorization", HeaderValue::from_static("Bearer tok-123"));
-        headers.insert("x-project-id", HeaderValue::from_static("7"));
+        headers.insert(
+            "x-project-id",
+            HeaderValue::from_static("00000000-0000-0000-0000-000000000007"),
+        );
         headers.insert("x-elitea-execution-id", HeaderValue::from_static("exec"));
         headers.append("anthropic-beta", HeaderValue::from_static("a"));
         headers.append("anthropic-beta", HeaderValue::from_static("b"));
@@ -677,7 +681,10 @@ mod tests {
             panic!("refused");
         };
         assert_eq!(request.bearer, "tok-123");
-        assert_eq!(request.project_id.as_deref(), Some("7"));
+        assert_eq!(
+            request.project_id.as_deref(),
+            Some("00000000-0000-0000-0000-000000000007")
+        );
         assert_eq!(request.execution_id.as_deref(), Some("exec"));
         assert_eq!(request.support_ref.as_deref(), Some("exec"));
         assert_eq!(request.anthropic_beta, ["a", "b"]);

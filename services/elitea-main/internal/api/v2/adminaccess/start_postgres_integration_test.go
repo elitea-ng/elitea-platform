@@ -18,7 +18,6 @@ package adminaccess_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -30,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -66,7 +66,7 @@ func realAppender(t *testing.T) securityaudit.Appender {
 
 // freshSession is the person's browser session, signed in a minute before
 // now through OIDC, as apimw.Auth puts it on the context.
-func freshSession(id, ref int64, now time.Time) auth.User {
+func freshSession(id objectids.UserID, ref int64, now time.Time) auth.User {
 	user := sessionOf(id, ref)
 	user.BrowserSessionProvider = browsersession.ProviderOIDC
 	user.BrowserSessionAuthenticationProven = true
@@ -89,7 +89,7 @@ func send(t *testing.T, h http.Handler, user auth.User, method, path, body strin
 // approvedBy requests an elevation for a new person with the request role
 // and has approverID approve it; it answers the person, the session and the
 // request id.
-func (l *ledgerHarness) approvedBy(t *testing.T, h http.Handler, approverID, approverRef int64) (int64, int64, uuid.UUID) {
+func (l *ledgerHarness) approvedBy(t *testing.T, h http.Handler, approverID objectids.UserID, approverRef int64) (objectids.UserID, int64, uuid.UUID) {
 	t.Helper()
 	person, ref := seedAccount(t, l.pool, registry.RoleEmergencyAccess)
 	// The session lives around the harness clock, whichever clock it is.
@@ -120,7 +120,7 @@ FROM elitea_auth.admin_access_notices WHERE elevation_id = $1 AND kind = $2`, id
 	return rows, unsent
 }
 
-func elevatedPermissions(t *testing.T, pool *pgxpool.Pool, userID, ref int64) []string {
+func elevatedPermissions(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, ref int64) []string {
 	t.Helper()
 	principal := sessionOf(userID, ref)
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(t.Context(), principal,
@@ -154,7 +154,7 @@ func TestTheStartAndTheEndOnPostgreSQL(t *testing.T) {
 
 	// The level is the approver's, and reaches the resolution of the
 	// session: admin.auth.users.super_admin only at the super_admin level.
-	for approverID, want := range map[int64]struct {
+	for approverID, want := range map[objectids.UserID]struct {
 		ref   int64
 		level string
 		super bool
@@ -268,7 +268,7 @@ func TestARefusedStartWritesNothing(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
 VALUES ($1, $2, 'oidc', $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '2 days', 0)
-RETURNING ref`, fmt.Sprintf("%032x", uuid.New()), person, l.now).Scan(&otherRef); err != nil {
+RETURNING ref`, uuid.New().String(), person, l.now).Scan(&otherRef); err != nil {
 		t.Fatal(err)
 	}
 	rec = send(t, h, freshSession(person, otherRef, l.now), http.MethodPost, startPath(id), "")
@@ -293,7 +293,7 @@ RETURNING ref`, fmt.Sprintf("%032x", uuid.New()), person, l.now).Scan(&otherRef)
 	// cannot start. With approval still off, the same kind of request starts.
 	l.settings.ApprovalRequested = false
 	l.settings.ApprovalOffEffectiveFrom = l.now.Add(-time.Hour)
-	selfApproved := func() (int64, int64, uuid.UUID) {
+	selfApproved := func() (objectids.UserID, int64, uuid.UUID) {
 		t.Helper()
 		person, ref := seedAccount(t, pool, registry.RoleEmergencyAccess)
 		if _, err := pool.Exec(t.Context(), `

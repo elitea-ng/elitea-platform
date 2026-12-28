@@ -41,11 +41,10 @@ func preparedApprovalCommand(t *testing.T, resolver ApprovalPolicyResolver) (*ru
 	return command, nil
 }
 
-// ADR-0041 decision 5 rollout gate: while no administrator saved the
-// approval_policy section the resolver answers nil, and the signed command is
-// the command a producer without a resolver signs (no field 68), so a worker
-// from an earlier release still accepts it. After the save the command
-// carries the policy. A resolver error signs nothing.
+// ADR-0041 decision 5: a resolver that answers nil (it does so for a command
+// that is not an agent execution) leaves the signed command as the command a
+// producer without a resolver signs (no field 68). A policy the resolver
+// answers is signed on the command. A resolver error signs nothing.
 //
 // The commands are compared decoded, never as bytes: map entries encode in a
 // random order and the deadline comes from the wall clock. The deadline is

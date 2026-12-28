@@ -64,7 +64,7 @@ export const AdminRoleRefusal = zod
       .optional()
       .describe("The permissions the caller lacks, or would gain."),
     project_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The project of a `role_self_escalation` refusal."),
     ways_in: zod

@@ -1,5 +1,5 @@
 import type { VersionSummary } from './types';
-import { wireId, wireIdOrNone } from '@elitea/client-core/ids';
+import { idOrNone } from '@elitea/client-core/ids';
 
 /**
  * apps/elitea-ui/src/[fsd]/entities/version/lib/constants/version.constants.js:1
@@ -30,7 +30,7 @@ export function selectDefaultVersion<V extends { readonly id: string; readonly n
 }
 
 /**
- * The numeric id of the version an agent RUNS when nothing pins one, read off
+ * The id of the version an agent RUNS when nothing pins one, read off
  * a raw agent detail's `versions` and `meta.default_version_id`: the ONE rule
  * (`selectDefaultVersion`: the recorded default, else `base`), then the first
  * version that has a usable id. The desktop host's `default_version_of`
@@ -39,20 +39,20 @@ export function selectDefaultVersion<V extends { readonly id: string; readonly n
  * run different versions (issue 1941). `is_default` is not read: the server
  * derives it from `meta.default_version_id`.
  *
- * `undefined` when no version has a positive integer id.
+ * `undefined` when no version has an id.
  */
 export function defaultRunVersionId(
   versions: readonly { readonly id?: unknown; readonly name?: unknown }[],
   defaultVersionId: unknown,
-): number | undefined {
+): string | undefined {
   const usable = versions.flatMap((version) => {
-    const id = wireIdOrNone(version.id);
-    return id !== undefined ? [{ id: String(id), name: typeof version.name === 'string' ? version.name : '' }] : [];
+    const id = idOrNone(version.id);
+    return id !== undefined ? [{ id, name: typeof version.name === 'string' ? version.name : '' }] : [];
   });
-  const wanted = wireIdOrNone(defaultVersionId);
+  const wanted = idOrNone(defaultVersionId);
   const picked =
-    selectDefaultVersion(usable, wanted === undefined ? undefined : String(wanted)) ?? usable[0];
-  return picked === undefined ? undefined : wireId(picked.id);
+    selectDefaultVersion(usable, wanted) ?? usable[0];
+  return picked === undefined ? undefined : picked.id;
 }
 
 /**
@@ -91,9 +91,8 @@ export function isSetDefaultDisabled(version: VersionSummary, defaultVersionId: 
 
 /**
  * apps/elitea-ui/src/[fsd]/entities/version/lib/hooks/
- * useIsVersionNotFound.hooks.js:3-11 — string-compared id lookup (ids may
- * arrive from a route param as a string against a numeric-serialized-as-
- * string version id).
+ * useIsVersionNotFound.hooks.js:3-11 — string-compared id lookup (an id may
+ * arrive from a route param as text against the version's own id).
  */
 export function isVersionNotFound(versionId: string, versions: readonly VersionSummary[]): boolean {
   return !versions.some((version) => String(version.id) === String(versionId));

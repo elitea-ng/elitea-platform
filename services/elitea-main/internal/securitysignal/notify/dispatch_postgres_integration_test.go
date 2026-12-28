@@ -60,7 +60,7 @@ type signalSpec struct {
 	severity   securitysignal.Severity
 	confidence securitysignal.Confidence
 	// personUserID, when set, makes the actor that person (by surrogate).
-	personUserID int64
+	personUserID objectids.UserID
 }
 
 // appendSignal appends one committed ledger row and returns its event id.
@@ -71,7 +71,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 	category, _, _ := strings.Cut(s.typ, ".")
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		actor := securitysignal.Actor{Type: "system", ID: "elitea-main"}
-		if s.personUserID > 0 {
+		if s.personUserID.Valid() {
 			surrogate, err := securitysignal.SurrogateFor(ctx, tx, s.personUserID)
 			if err != nil {
 				return err
@@ -83,7 +83,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 			detector = &securitysignal.SignalDetector{Component: "elitea-llm-gateway", Name: "fixture", Type: "pattern"}
 		}
 		_, err := securitysignal.NewAppender(nil).Append(ctx, tx, securitysignal.Entry{
-			EventID: eventID, Time: passHour, ProjectID: objectids.ProjectIDFromInt64(s.project), Actor: actor,
+			EventID: eventID, Time: passHour, ProjectID: objectids.ProjectIDFromTestNumber(uint64(s.project)), Actor: actor,
 			Signal: securitysignal.Signal{
 				Type: s.typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,
 				Severity: s.severity, Confidence: s.confidence, Detector: detector, Origin: securitysignal.OriginServer,
@@ -99,8 +99,8 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 
 // bellRow is one stored security_signal notification.
 type bellRow struct {
-	userID    int64
-	projectID *int64
+	userID    objectids.UserID
+	projectID *objectids.ProjectID
 	meta      map[string]any
 	raw       string
 }
@@ -108,8 +108,8 @@ type bellRow struct {
 func bellRows(t *testing.T, pool *pgxpool.Pool, where string, args ...any) []bellRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id::bigint, project_id::bigint, meta::text FROM centry.notifications
- WHERE event_type = 'security_signal' AND `+where+` ORDER BY id`, args...)
+SELECT user_id, project_id, meta::text FROM centry.notifications
+ WHERE event_type = 'security_signal' AND `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,12 +126,12 @@ SELECT user_id::bigint, project_id::bigint, meta::text FROM centry.notifications
 	return out
 }
 
-func recipientsOf(rows []bellRow) []int64 {
-	var out []int64
+func recipientsOf(rows []bellRow) []objectids.UserID {
+	var out []objectids.UserID
 	for _, r := range rows {
 		out = append(out, r.userID)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.UserID.Compare)
 	return out
 }
 
@@ -147,7 +147,7 @@ SELECT count(*) FROM public.auth_core__user_role ur JOIN public.auth_core__role 
 WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatal("the fixture has a Security auditor")
 	}
-	want := sorted(existing, []int64{superAdmin, admin})
+	want := sorted(existing, []objectids.UserID{superAdmin, admin})
 
 	high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
 	low := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "low"})
@@ -179,12 +179,12 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatalf("the high signal reached %v, want each of %v once", got, want)
 	}
 	for _, r := range rows {
-		if r.projectID == nil || *r.projectID != 7 {
+		if r.projectID == nil || *r.projectID != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("row of a project 7 signal has project_id %v", r.projectID)
 		}
 		m := r.meta
 		if m["kind"] != notify.MetaKindSignal || m["signal_type"] != "content.prompt_injection" || m["severity"] != "high" ||
-			m["confidence"] != "medium" || m["category"] != "content" || m["project_id"] != float64(7) || m["scope"] != notify.ScopeCentral {
+			m["confidence"] != "medium" || m["category"] != "content" || m["project_id"] != objectids.ProjectIDFromTestNumber(7).String() || m["scope"] != notify.ScopeCentral {
 			t.Fatalf("meta %s", r.raw)
 		}
 		if m["link"] != "/security/signals/"+high+"?scope=central" {
@@ -243,7 +243,7 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	member := createUser(t, pool, "bell-member@autotest.local", false)
 	if _, err := notify.NewStore(pool).CreateRoute(context.Background(), notify.Route{
 		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
-		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{member}},
+		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{member}},
 		Channels: []notify.Channel{notify.ChannelBell}, RateCapPerHour: 20,
 	}); err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	platform3 := appendSignal(t, pool, signalSpec{project: 0, typ: "platform.control_disabled", severity: "high"})
 	runOnce(t, newDispatcher(t, pool, 0))
 	if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, project, member); len(rows) != 1 ||
-		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project=9" {
+		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project="+objectids.ProjectIDFromTestNumber(9).String() {
 		t.Fatalf("the project user's row: %+v", rows)
 	}
 	// The signal of 9 skipped before the grant is not back-filled as a
@@ -353,7 +353,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	member := createUser(t, pool, "bell-member-reader@autotest.local", false)
 	if _, err := notify.NewStore(pool).CreateRoute(ctx, notify.Route{
 		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
-		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{member}},
+		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{member}},
 		Channels: []notify.Channel{notify.ChannelBell}, RateCapPerHour: 20,
 	}); err != nil {
 		t.Fatal(err)
@@ -362,7 +362,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	// The member may view project 7, where the signals are (scope.go).
 	grantProjectView(t, pool, member, 7)
 
-	people := map[string]int64{}
+	people := map[string]objectids.UserID{}
 	for _, name := range []string{"live", "pending", "erased"} {
 		people[name] = createUser(t, pool, fmt.Sprintf("bell-subject-%s@autotest.local", name), false)
 	}
@@ -421,7 +421,7 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	var erasure securitysignal.Erasure
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		erasure, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{people["live"]})
+		erasure, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{people["live"]})
 		return err
 	}); err != nil {
 		t.Fatalf("erase the live person: %v", err)

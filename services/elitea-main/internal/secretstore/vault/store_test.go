@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"net/http"
 	"strings"
@@ -27,7 +28,7 @@ const (
 
 func sc() secretstore.StoreContext {
 	return secretstore.StoreContext{
-		TenantProjectID: 7, CredentialRefID: "cref-1", DecisionID: "dec-1",
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), CredentialRefID: "cref-1", DecisionID: "dec-1",
 		WorkloadScope: "agent-runtime", PolicyRevisionID: "2026-10-r1",
 	}
 }

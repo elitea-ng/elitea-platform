@@ -94,9 +94,11 @@ use crate::storage::dense::{self, DenseIndex, Space};
 use crate::storage::rows::{IndexEdge, IndexNode, collapse_edges};
 use crate::storage::text::{BRANCH_FTS, FTS_B, FTS_K1};
 use crate::storage::{ProjectScope, Result, StorageError, WikiKey};
+use elitea_object_ids::ProjectId;
 use serde_json::Value;
 use sqlx::Connection;
 use sqlx::postgres::{PgConnection, PgPool};
+use sqlx::types::Uuid;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -461,7 +463,7 @@ impl BuildSpace {
     ///
     /// [`StorageError::Database`].
     pub async fn reconcile_owner(&self) -> Result<u64> {
-        let removed: Vec<(String, i32, String)> = sqlx::query_as(
+        let removed: Vec<(String, Uuid, String)> = sqlx::query_as(
             "DELETE FROM deepwiki_build.builds \
              WHERE owner = $1 AND boot_id IS DISTINCT FROM $2 \
              RETURNING build_id, project_id, wiki_id",
@@ -484,7 +486,7 @@ impl BuildSpace {
     ///
     /// [`StorageError::Database`].
     pub async fn sweep(&self, stale_after: Duration) -> Result<u64> {
-        let removed: Vec<(String, i32, String)> = sqlx::query_as(
+        let removed: Vec<(String, Uuid, String)> = sqlx::query_as(
             "DELETE FROM deepwiki_build.builds WHERE build_id IN ( \
                  SELECT build_id FROM deepwiki_build.builds \
                  WHERE heartbeat_at < now() - make_interval(secs => $1) \
@@ -504,16 +506,16 @@ impl BuildSpace {
 /// elitea-vector. They are never searched (no reader names them); this
 /// records them in `wiki_stale_generations`, which the project's next
 /// holder of a bearer deletes. Best effort: a failure is logged.
-async fn record_orphaned_generations(pool: &PgPool, by: &str, removed: &[(String, i32, String)]) {
+async fn record_orphaned_generations(pool: &PgPool, by: &str, removed: &[(String, Uuid, String)]) {
     for (build, project, wiki) in removed {
         tracing::info!(
             by,
             build = %build,
-            project,
+            project = %project,
             wiki = %wiki,
             "removed an abandoned build; its vector generation is deleted by the project's next publish"
         );
-        let Some(scope) = crate::storage::ProjectScope::new(*project) else {
+        let Some(scope) = crate::storage::ProjectScope::new(ProjectId::from_uuid(*project)) else {
             continue;
         };
         if let Err(error) =
@@ -583,7 +585,7 @@ pub async fn sweep_stale_generations(
                    AND w.active_generation = s.generation) \
              ORDER BY s.recorded_at, s.wiki_id, s.generation LIMIT $2",
         )
-        .bind(project.id())
+        .bind(project.uuid())
         .bind(i64::try_from(STALE_ROUND).unwrap_or(i64::MAX))
         .fetch_all(pool)
         .await?;
@@ -625,12 +627,12 @@ pub async fn sweep_stale_generations_logged(
     match sweep_stale_generations(pool, store, project).await {
         Ok(0) => {}
         Ok(deleted) => tracing::info!(
-            project = project.id(),
+            project = %project.id(),
             deleted,
             "deleted the project's stale vector generations"
         ),
         Err(error) => {
-            tracing::warn!(project = project.id(), %error, "could not delete the project's stale vector generations; the next publish retries");
+            tracing::warn!(project = %project.id(), %error, "could not delete the project's stale vector generations; the next publish retries");
         }
     }
 }
@@ -1013,7 +1015,7 @@ pub async fn delete_build(pool: &PgPool, build_id: &str) -> Result<Option<WikiKe
         ],
     )
     .await?;
-    let deleted: Option<(i32, String)> = sqlx::query_as(
+    let deleted: Option<(Uuid, String)> = sqlx::query_as(
         "DELETE FROM deepwiki_build.builds WHERE build_id = $1 RETURNING project_id, wiki_id",
     )
     .bind(build_id)
@@ -1021,7 +1023,8 @@ pub async fn delete_build(pool: &PgPool, build_id: &str) -> Result<Option<WikiKe
     .await?;
     tx.commit().await?;
     Ok(deleted.and_then(|(project, wiki)| {
-        crate::storage::ProjectScope::new(project).map(|scope| WikiKey::new(scope, wiki))
+        crate::storage::ProjectScope::new(ProjectId::from_uuid(project))
+            .map(|scope| WikiKey::new(scope, wiki))
     }))
 }
 
@@ -1820,7 +1823,7 @@ async fn enter_publish(
 ) -> Result<()> {
     apply_settings(&mut *tx, &settings.session_settings()).await?;
 
-    let locked: Option<(i32, String)> = sqlx::query_as(
+    let locked: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT project_id, wiki_id FROM deepwiki_build.builds WHERE build_id = $1 FOR UPDATE",
     )
     .bind(build)

@@ -9,4 +9,4 @@ The **Administrators** tab of Access can now download an access review: who hold
 - Elevations show the reason code, the ticket and the review outcome. The reason text, review notes and token values are never in the file.
 - Every export is recorded in the audit trail with its period, its sets and the row count of each.
 
-See [Export an access review](/admin/users-and-roles#export-an-access-review).
+See [Export an access review](/console/users-and-roles#export-an-access-review).

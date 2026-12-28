@@ -1,5 +1,5 @@
 /**
- * Admin > Data retention (ADR-0042 decision 4, issue 1495).
+ * Console > Data retention (ADR-0042 decision 4, issue 1495).
  *
  * Two sections:
  *
@@ -13,7 +13,6 @@
  */
 import { useState } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Tab from '@mui/material/Tab';
@@ -21,6 +20,7 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable } from '@/shared/ui/grid-table';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
@@ -34,11 +34,21 @@ type RetentionTab = 'policies' | 'holds';
 function PoliciesSection() {
   const policies = useRetentionPolicies();
   if (policies.isError) {
+    // The table's own error, with "Try again": a failed read is never an empty list.
     return (
-      <Alert severity="warning" data-testid="admin-retention-unavailable">
-        {retentionFailureReason(policies.error) ??
-          t('pages.admin.retention.error.load', 'Failed to load the retention policy.')}
-      </Alert>
+      <DataTable
+        label={t('pages.admin.retention.tab.policies', 'Retention policy')}
+        columns={[]}
+        rows={[]}
+        getRowKey={() => ''}
+        error={{
+          message:
+            retentionFailureReason(policies.error) ??
+            t('pages.admin.retention.error.load', 'Failed to load the retention policy.'),
+          onRetry: () => void policies.refetch(),
+        }}
+        data-testid="admin-retention-unavailable"
+      />
     );
   }
   if (!policies.data) {

@@ -514,7 +514,7 @@ func TestAQuestionWithoutACallbackGrantSkipsTheSync(t *testing.T) {
 		return store, nil
 	}
 	// The facade's project-only block (material.Unsettled).
-	request := fixtureRequest("", map[string]any{"organization": "7"})
+	request := fixtureRequest("", map[string]any{"organization": "00000000-0000-0000-0000-000000000007"})
 	request["parameters"] = map[string]any{"question": "How is the registry stored?"}
 	body, _, err := invokeWithEvents(t, runner, spi.Family{Name: "main"}, "ask", request, "")
 	if err != nil {

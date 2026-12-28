@@ -1,0 +1,21 @@
+# The upgrade job reads the vault key ring the way elitea-main does. Add this file
+# after docker-compose.vault-keyring.yml on the standalone-full stack, the only one
+# that has the job (the development stack has none, so a service of this name
+# would not be valid there):
+#
+#   podman compose -f deploy/docker-compose.standalone-full.yml \
+#     -f deploy/docker-compose.vault-keyring.yml \
+#     -f deploy/docker-compose.vault-keyring-upgrade.yml up -d
+#
+# The upgrade opens every stored secret and vault before it moves them, and its
+# self-check starts the new server with the job's environment. Without the key ring
+# the job would stop at its first step: the key is in the file, not in
+# SECRETS_MASTER_KEY. deploy/tests/vault-keyring-upgrade-test.sh holds the two
+# files together.
+services:
+  elitea-upgrade:
+    environment:
+      ELITEA_VAULT_KEYRING_FILE: /etc/elitea/vault-keyring/keyring.json
+      SECRETS_MASTER_KEY: ""
+    volumes:
+      - ./.vault-keyring:/etc/elitea/vault-keyring:ro

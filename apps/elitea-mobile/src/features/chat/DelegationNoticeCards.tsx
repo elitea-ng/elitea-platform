@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { offersReview, type DelegationNotice } from '@elitea/client-core/stream';
 
+import { parseObjectId } from '@/api/ids';
 import { useDesign } from '@/design/DesignProvider';
 import { delegationAskText, delegationNoticeText, delegationReviewHref } from '@/features/chat/delegationNotices';
 import { Button, GlassSurface, Icon, Text } from '@/ui';
@@ -18,7 +19,7 @@ export function DelegationNoticeCards({ notices }: { notices: readonly Delegatio
   return (
     <View style={styles.list}>
       {notices.map((notice) => {
-        const callerId = offersReview(notice) ? notice.callerId : undefined;
+        const callerId = offersReview(notice) ? (parseObjectId(notice.callerId) ?? undefined) : undefined;
         const ask = notice.canReview === false && notice.reason !== 'principal' && notice.reason !== 'depth' ? delegationAskText(notice) : null;
         return (
           <GlassSurface key={notice.id} radius={design.radius.md} style={styles.card} testID={`delegation-notice-${notice.id}`}>

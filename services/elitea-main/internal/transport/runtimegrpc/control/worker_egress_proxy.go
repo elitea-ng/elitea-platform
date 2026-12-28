@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -234,11 +233,11 @@ func workerEgressTokenScope(policy *runtimev1.WorkerEgressPolicyV1) (bool, []str
 }
 
 func commandProjectID(command *runtimev1.WorkerCommandV1) (objectids.ProjectID, error) {
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if err != nil || projectID <= 0 {
-		return 0, errors.New("the command names no project")
+	projectID, ok := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !ok {
+		return objectids.ProjectID{}, errors.New("the command names no project")
 	}
-	return objectids.ProjectIDFromInt64(projectID), nil
+	return projectID, nil
 }
 
 // renewEgressProxy re-issues a live claim's egress proxy run token on lease

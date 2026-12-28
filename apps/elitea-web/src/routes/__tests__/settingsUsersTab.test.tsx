@@ -33,7 +33,7 @@ import { server } from '../../test/setup';
 
 const BASE = 'http://elitea.test/api/v2';
 /** Neither of the two projects below, so nothing here is the public project. */
-const PUBLIC_PROJECT_ID = '11';
+const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -45,13 +45,13 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
  * genuine personal project belonging to somebody else's account.
  */
 const PROJECTS = [
-  { id: 1, name: 'Default Project', owner_id: 1, suspended: false, create_success: true },
-  { id: 7, name: 'project_user_7', owner_id: 7, suspended: false, create_success: true },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'project_user_00000007-0000-4000-8001-000000000000', owner_id: '00000007-0000-4000-8001-000000000000', suspended: false, create_success: true },
 ];
 
 function authFor(personalProjectId: string): AuthContext {
   return {
-    getUser: () => ({ id: '1', personal_project_id: personalProjectId }),
+    getUser: () => ({ id: '00000001-0000-4000-8001-000000000000', personal_project_id: personalProjectId }),
     getSelectedProjectId: () => undefined,
   };
 }
@@ -77,7 +77,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_PUBLIC_PROJECT_ID', PUBLIC_PROJECT_ID);
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () =>
+    http.get(`${BASE}/projects/project/default`, () =>
       HttpResponse.json(PROJECTS),
     ),
   );
@@ -93,8 +93,8 @@ afterEach(() => {
 
 describe('Settings › the Users tab and the personal-project gate', () => {
   it('keeps Users reachable in a SHARED project the server named as personal', async () => {
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Default Project' } });
-    const router = mountUsersTab(authFor('1'));
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Default Project' } });
+    const router = mountUsersTab(authFor('00000001-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Users' })).toBeInTheDocument();
@@ -118,8 +118,8 @@ describe('Settings › the Users tab and the personal-project gate', () => {
    * `queryByRole(...)` alone would pass against a gate that never fires.
    */
   it('still hides Users, and redirects away, in a real personal project', async () => {
-    useSelectedProjectStore.setState({ project: { id: '7', name: 'Private' } });
-    const router = mountUsersTab(authFor('7'));
+    useSelectedProjectStore.setState({ project: { id: '00000007-0000-4000-8001-000000000000', name: 'Private' } });
+    const router = mountUsersTab(authFor('00000007-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/project-general');

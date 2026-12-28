@@ -19,17 +19,21 @@ import { renderWithTheme } from "@/shared/ui/lib/testTheme";
 
 import { server } from "../../../test/setup";
 import { RunHistoryPanel } from "./RunHistoryPanel";
+import { guid } from '@/test/guid';
 
 const identity = {
   revision: 1 as const,
-  actor_id: "1",
-  project_id: "1",
-  application_id: "9",
-  application_version_id: "12",
+  actor_id: guid(1),
+  project_id: '00000001-0000-4000-8001-000000000000',
+  application_id: '00000009-0000-4000-8001-000000000000',
+  application_version_id: '00000012-0000-4000-8001-000000000000',
 };
+const PROJECT = "00000001-0000-4000-8001-000000000000";
+const cid = (n: number): string => `${String(n).padStart(8, "0")}-0000-4000-8001-000000000000`;
+const cnum = (id: string | readonly string[] | undefined): number => Number(String(id).slice(0, 8));
 function context(id = 42): ConversationSummary {
   return {
-    id,
+    id: cid(id),
     name: `Saved Test ${id}`,
     created_at: "2026-10-02T15:00:00Z",
     updated_at: "2026-10-02T15:00:00Z",
@@ -45,7 +49,7 @@ function run(index = 0): EditorTestRun {
     execution_id: `run-${index}`,
     execution_generation: `generation-${index}`,
     response_message_id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-    response_message_group_id: 100 + index,
+    response_message_group_id: guid(100 + index),
     trace_available: true,
     question_id: "30000000-0000-4000-8000-000000000001",
     admitted_at: "2026-10-02T15:00:00Z",
@@ -57,7 +61,7 @@ function run(index = 0): EditorTestRun {
     input_reference: {
       bundle_id: "bundle",
       entry_id: "entry",
-      immutable_version: "1",
+      immutable_version: "00000001-0000-4000-8001-000000000000",
       content_digest: "a".repeat(64),
     },
   };
@@ -69,7 +73,7 @@ function detail(
   hasMore = false,
 ): object {
   return {
-    id: String(id),
+    id: cid(id),
     source: "editor_test",
     is_private: true,
     name: `Saved Test ${id}`,
@@ -77,10 +81,10 @@ function detail(
     editor_test_runs: { rows, limit: 50, offset, has_more: hasMore },
   };
 }
-function trace(id: number, group: number, label: string): MessageTraceStep {
+function trace(id: string, group: number, label: string): MessageTraceStep {
   return {
     id,
-    message_group_id: group,
+    message_group_id: guid(group),
     kind: "tool_call",
     tool_name: label,
     is_error: false,
@@ -89,9 +93,9 @@ function trace(id: number, group: number, label: string): MessageTraceStep {
 function panel(): ReactElement {
   return (
     <RunHistoryPanel
-      projectId="1"
+      projectId={PROJECT}
       entityName="application"
-      entityId="9"
+      entityId="00000009-0000-4000-8001-000000000000"
       editorTest
       onClose={vi.fn()}
     />
@@ -108,7 +112,7 @@ function renderPanel(ui = panel()): ReturnType<typeof renderWithTheme> {
 }
 function listing(rows = [context()], total = rows.length): void {
   server.use(
-    http.get("/api/v2/elitea_core/conversations/prompt_lib/1", () =>
+    http.get(`/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`, () =>
       HttpResponse.json({ total, rows }),
     ),
   );
@@ -125,14 +129,14 @@ describe("editor Test receipt History", () => {
     let rows = [run()];
     server.use(
       http.get(
-        "/api/v2/elitea_core/conversations/prompt_lib/1",
+        `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`,
         ({ request }) => {
           requests.push(request);
           return HttpResponse.json({ total: 1, rows: [context()] });
         },
       ),
       http.get(
-        "/api/v2/elitea_core/conversation/prompt_lib/1/42",
+        `/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`,
         ({ request }) => {
           requests.push(request);
           return HttpResponse.json(detail(42, rows));
@@ -194,16 +198,16 @@ describe("editor Test receipt History", () => {
     const listReads: URL[] = [];
     server.use(
       http.get(
-        "/api/v2/elitea_core/conversations/prompt_lib/1",
+        `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`,
         ({ request }) => {
           listReads.push(new URL(request.url));
           return HttpResponse.json({ total: contexts.length, rows: contexts });
         },
       ),
       http.get(
-        "/api/v2/elitea_core/conversation/prompt_lib/1/:id",
+        `/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/:id`,
         ({ params }) => {
-          const id = Number(params["id"]);
+          const id = cnum(params["id"]);
           return HttpResponse.json(detail(id, [run(id)]));
         },
       ),
@@ -245,28 +249,28 @@ describe("editor Test receipt History", () => {
       phase: "RUNNING" as const,
     };
     server.use(
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json(detail(42, [completed, active])),
       ),
       http.get(
-        "/api/v2/elitea_core/message_traces/prompt_lib/1/42",
+        `/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`,
         ({ request }) => {
           reads.push(new URL(request.url));
           return HttpResponse.json({
             total: 2,
             rows: [
-              trace(1, 100, "original-tool"),
-              trace(2, 101, "other-run-tool"),
+              trace('00000001-0000-4000-8001-000000000000', 100, "original-tool"),
+              trace('00000002-0000-4000-8001-000000000000', 101, "other-run-tool"),
             ],
           });
         },
       ),
       http.get(
-        "/api/v2/elitea_core/message_trace/prompt_lib/1/1",
+        `/api/v2/elitea_core/message_trace/prompt_lib/${PROJECT}/${cid(1)}`,
         ({ request }) => {
           reads.push(new URL(request.url));
           return HttpResponse.json({
-            ...trace(1, 100, "original-tool"),
+            ...trace('00000001-0000-4000-8001-000000000000', 100, "original-tool"),
             text: "original detail",
           });
         },
@@ -283,7 +287,7 @@ describe("editor Test receipt History", () => {
     expect(screen.queryByText("other-run-tool")).not.toBeInTheDocument();
     expect(reads).toHaveLength(2);
     for (const url of reads) {
-      expect(url.searchParams.get("message_group_id")).toBe("100");
+      expect(url.searchParams.get("message_group_id")).toBe(guid(100));
       expect(url.searchParams.get("execution_id")).toBe(completed.execution_id);
       expect(url.searchParams.get("execution_generation")).toBe(
         completed.execution_generation,
@@ -302,10 +306,10 @@ describe("editor Test receipt History", () => {
     delete older.trace_available;
     delete older.response_message_group_id;
     server.use(
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json(detail(42, [older])),
       ),
-      http.get("/api/v2/elitea_core/message_traces/prompt_lib/1/42", () => {
+      http.get(`/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`, () => {
         traces++;
         return HttpResponse.json({ rows: [], total: 0 });
       }),
@@ -322,7 +326,7 @@ describe("editor Test receipt History", () => {
     listing();
     server.use(
       http.get(
-        "/api/v2/elitea_core/conversation/prompt_lib/1/42",
+        `/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`,
         ({ request }) => {
           const offset = Number(
             new URL(request.url).searchParams.get("runs_offset"),
@@ -339,9 +343,9 @@ describe("editor Test receipt History", () => {
           );
         },
       ),
-      http.get("/api/v2/elitea_core/message_traces/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json({
-          rows: [trace(1, 100, "first-page-tool")],
+          rows: [trace('00000001-0000-4000-8001-000000000000', 100, "first-page-tool")],
           total: 1,
         }),
       ),
@@ -384,9 +388,9 @@ describe("editor Test receipt History", () => {
   });
 
   it.each([
-    { application_version_id: "13" },
-    { project_id: "2" },
-    { actor_id: "999" },
+    { application_version_id: '00000013-0000-4000-8001-000000000000' },
+    { project_id: '00000002-0000-4000-8001-000000000000' },
+    { actor_id: guid(999) },
   ])(
     "rejects changed Test scope %j instead of rendering its durable runs",
     async (changed) => {
@@ -396,7 +400,7 @@ describe("editor Test receipt History", () => {
         meta: { is_hidden: true, editor_test: { ...identity, ...changed } },
       };
       server.use(
-        http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+        http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
           HttpResponse.json(wrong),
         ),
       );
@@ -413,7 +417,7 @@ describe("editor Test receipt History", () => {
     async (isPrivate) => {
       listing();
       server.use(
-        http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+        http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
           HttpResponse.json({ ...detail(42, [run()]), is_private: isPrivate }),
         ),
       );
@@ -433,13 +437,13 @@ describe("editor Test receipt History", () => {
       release = resolve;
     });
     server.use(
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", async () => {
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, async () => {
         initialRequested = true;
         await pending;
         initialReturned = true;
         return HttpResponse.json(detail(42, [run(0)]));
       }),
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/43", () =>
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(43)}`, () =>
         HttpResponse.json(detail(43, [run(3)])),
       ),
     );
@@ -460,18 +464,18 @@ describe("editor Test receipt History", () => {
   it("shows the runs as a table with date, status, version and duration columns (#3894)", async () => {
     listing();
     server.use(
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json(detail(42, [run(0)])),
       ),
     );
     renderPanel(
       <RunHistoryPanel
-        projectId="1"
+        projectId={PROJECT}
         entityName="application"
-        entityId="9"
+        entityId="00000009-0000-4000-8001-000000000000"
         editorTest
         onClose={vi.fn()}
-        versions={[{ id: "12", name: "v-shallow" }]}
+        versions={[{ id: "00000012-0000-4000-8001-000000000000", name: "v-shallow" }]}
       />,
     );
     const row = await screen.findByTestId("editor-test-run-history-row");
@@ -488,7 +492,7 @@ describe("editor Test receipt History", () => {
     const offsets: string[] = [];
     server.use(
       http.get(
-        "/api/v2/elitea_core/conversations/prompt_lib/1",
+        `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`,
         ({ request }) => {
           const offset = Number(
             new URL(request.url).searchParams.get("offset"),
@@ -502,9 +506,9 @@ describe("editor Test receipt History", () => {
         },
       ),
       http.get(
-        "/api/v2/elitea_core/conversation/prompt_lib/1/:id",
+        `/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/:id`,
         ({ params }) => {
-          const id = Number(params["id"]);
+          const id = cnum(params["id"]);
           return HttpResponse.json(detail(id, [run(id)]));
         },
       ),
@@ -538,25 +542,24 @@ describe("editor Test receipt History", () => {
     const user = userEvent.setup();
     listing();
     const failed = { ...run(1), state: "FAILED", question_id: "30000000-0000-4000-8000-000000000002" };
-    const text = (id: number, uuid: string, role: string, content: string): object => ({
+    const text = (id: string, role: string, content: string): object => ({
       id,
-      uuid,
       role,
       message_items: [{ item_type: "text_message", item_details: { content } }],
     });
     server.use(
-      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json({
           ...detail(42, [failed, run(0)]),
           message_groups: [
-            text(1, run(0).question_id, "user", "first question"),
-            text(100, run(0).response_message_id, "assistant", "first answer"),
-            text(2, failed.question_id, "user", "second question"),
-            text(101, failed.response_message_id, "assistant", "second answer"),
+            text(run(0).question_id, "user", "first question"),
+            text(run(0).response_message_id, "assistant", "first answer"),
+            text(failed.question_id, "user", "second question"),
+            text(failed.response_message_id, "assistant", "second answer"),
           ],
         }),
       ),
-      http.get("/api/v2/elitea_core/message_traces/prompt_lib/1/42", () =>
+      http.get(`/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json({ rows: [], total: 0 }),
       ),
     );
@@ -586,7 +589,7 @@ describe("editor Test receipt History", () => {
     };
     server.use(
       http.get(
-        "/api/v2/elitea_core/conversations/prompt_lib/1",
+        `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`,
         ({ request }) => {
           const url = new URL(request.url);
           reads.push(url);
@@ -599,11 +602,11 @@ describe("editor Test receipt History", () => {
     renderWithTheme(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <RunHistoryPanel
-          projectId="1"
+          projectId={PROJECT}
           entityName="application"
-          entityId="9"
+          entityId="00000009-0000-4000-8001-000000000000"
           editorTest
-          versions={[{ id: "11", name: "v1" }, { id: "12", name: "v2" }]}
+          versions={[{ id: "11", name: "v1" }, { id: "00000012-0000-4000-8001-000000000000", name: "v2" }]}
           onClose={vi.fn()}
         />
       </QueryClientProvider>,
@@ -621,12 +624,12 @@ describe("editor Test receipt History", () => {
     const last = reads.at(-1)!;
     expect(last.searchParams.get("trigger")).toBe("schedule");
     expect(last.searchParams.has("source")).toBe(false);
-    expect(last.searchParams.get("entity_meta_id")).toBe("9");
+    expect(last.searchParams.get("entity_meta_id")).toBe("00000009-0000-4000-8001-000000000000");
     expect(last.searchParams.get("offset")).toBe("0");
 
     await user.click(within(screen.getByTestId("run-history-filters")).getAllByRole("combobox")[1]!);
     await user.click(await screen.findByRole("option", { name: "v2" }));
-    await waitFor(() => expect(reads.at(-1)!.searchParams.get("version_id")).toBe("12"));
+    await waitFor(() => expect(reads.at(-1)!.searchParams.get("version_id")).toBe("00000012-0000-4000-8001-000000000000"));
     expect(reads.at(-1)!.searchParams.get("trigger")).toBe("schedule");
   });
 });

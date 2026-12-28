@@ -9,6 +9,8 @@ import (
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type registryWriterStub struct {
@@ -40,13 +42,13 @@ func (s *registryWriterStub) VerifyRegistryManualStop(_ context.Context, stop Re
 func registrySubmit() (SubmitRequest, AdmissionOutcome) {
 	request := SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "7", ResourceProjectID: "7", ProjectionProjectID: "7", ActorID: "11",
+			TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000011",
 		},
 		CorrelationID: "corr-1",
-		ToolkitID:     19,
+		ToolkitID:     objectids.ToolkitIDFromTestNumber(19),
 		Initiator:     executiondomain.IndexIngestInitiatorUser,
 		Inputs: AuthoritativeInputs{
-			ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"github","settings":{}}`),
+			ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{}}`),
 			ToolParameters:       json.RawMessage(`{"index_name":"docs","progress_step":10}`),
 		},
 	}
@@ -76,10 +78,59 @@ func TestRegistryInitializerWritesTheAdmittedRunWithoutAPgvectorTarget(t *testin
 		t.Fatalf("runs = %+v", writer.runs)
 	}
 	run := writer.runs[0]
-	if run.ProjectID != 7 || run.ToolkitID != 19 || run.IndexName != "docs" || run.MetaID != "meta-1" ||
+	if run.ProjectID != objectids.ProjectIDFromTestNumber(7) || run.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || run.IndexName != "docs" || run.MetaID != "meta-1" ||
 		run.ExecutionID != "exec-1" || run.Generation != 1 || run.IndexGeneration != 3 || run.CorrelationID != "corr-1" ||
 		string(run.Configuration) != `{"index_name":"docs","progress_step":10}` {
 		t.Fatalf("run = %+v", run)
+	}
+}
+
+// The run stores what it reads: the repository or project of the toolkit as
+// frozen for the run, and the branch (ADR-0044 amendment 2). A toolkit type
+// with no targets stores none.
+func TestRegistryInitializerStoresTheTargetAndBranchTheRunReads(t *testing.T) {
+	cases := []struct {
+		name       string
+		toolkit    string
+		parameters string
+		target     string
+		branch     string
+	}{
+		{"a repository and the toolkit's branch",
+			`{"type":"github","settings":{"repository":"https://github.com/acme/widgets.git","active_branch":"main"}}`,
+			`{"index_name":"docs"}`, "acme/widgets", "main"},
+		{"the branch of the run beats the toolkit's",
+			`{"type":"github","settings":{"repository":"acme/widgets","active_branch":"main"}}`,
+			`{"index_name":"docs","branch":"release"}`, "acme/widgets", "release"},
+		{"a project of Azure DevOps Boards",
+			`{"type":"ado_boards","settings":{"project":"Fabrikam Fiber"}}`,
+			`{"index_name":"docs"}`, "Fabrikam Fiber", ""},
+		{"a qTest project number",
+			`{"type":"qtest","settings":{"qtest_project_id":4711}}`,
+			`{"index_name":"docs"}`, "4711", ""},
+		{"a toolkit with no default stores none",
+			`{"type":"github","settings":{}}`, `{"index_name":"docs"}`, "", ""},
+		{"a type with no targets stores none",
+			`{"type":"jira","settings":{"project":"X","branch":"b"}}`,
+			`{"index_name":"docs","branch":"b"}`, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			writer := &registryWriterStub{}
+			initializer, err := NewRegistryIndexMetaInitializer(writer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, outcome := registrySubmit()
+			request.Inputs.ToolkitConfiguration = json.RawMessage(c.toolkit)
+			request.Inputs.ToolParameters = json.RawMessage(c.parameters)
+			if err := initializer.MaterializeInitialIndexMeta(context.Background(), request, outcome); err != nil {
+				t.Fatal(err)
+			}
+			if got := writer.runs[0]; got.Target != c.target || got.TargetBranch != c.branch {
+				t.Fatalf("target=%q branch=%q, want %q and %q", got.Target, got.TargetBranch, c.target, c.branch)
+			}
+		})
 	}
 }
 
@@ -135,9 +186,9 @@ func (s bindingsStub) LoadCurrentIndexMetaTerminalBinding(context.Context, strin
 
 func registryBinding() CurrentIndexMetaTerminalBinding {
 	return CurrentIndexMetaTerminalBinding{
-		ResourceProjectID: 7, ActorUserID: 11, ToolkitID: 19, IndexName: "docs",
+		ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: "docs",
 		MetaID: "meta-1", ExecutionID: "exec-1", Generation: 1, IndexGeneration: 3,
-		ToolkitConfiguration: json.RawMessage(`{"id":19}`),
+		ToolkitConfiguration: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000019"}`),
 	}
 }
 
@@ -157,7 +208,7 @@ func TestRegistryTerminalizerAppliesTheBindingWithoutRedeemingTheToolkit(t *test
 		t.Fatalf("terminals = %+v", writer.terminals)
 	}
 	got := writer.terminals[0]
-	if got.ProjectID != 7 || got.IndexName != "docs" || got.ToolkitID != 19 || got.MetaID != "meta-1" ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.IndexName != "docs" || got.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || got.MetaID != "meta-1" ||
 		got.IndexGeneration != 3 || got.State != CurrentIndexMetaFailed || got.SafeError != "worker lost" {
 		t.Fatalf("terminal = %+v", got)
 	}
@@ -186,7 +237,7 @@ func TestRegistryManualStopCleanerKeepsTheIndexVectorsAndOnlyVerifiesTheStop(t *
 	if err := cleaner.Cleanup(context.Background(), CurrentManualStopCleanupRequest{ExecutionID: "exec-1", Generation: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if len(writer.stops) != 1 || writer.stops[0].IndexName != "docs" || writer.stops[0].ProjectID != 7 {
+	if len(writer.stops) != 1 || writer.stops[0].IndexName != "docs" || writer.stops[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("stops = %+v", writer.stops)
 	}
 

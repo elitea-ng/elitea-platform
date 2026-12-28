@@ -289,10 +289,10 @@ func checkBreakGlassApprovalOff(ctx context.Context, s PostureSources) (PostureF
 	case BreakGlassApprovalOffScheduled:
 		finding.Text = "Break-glass approval is scheduled to go off at " + approval.OffEffectiveFrom.Format(time.RFC3339) +
 			": from then on a request starts at the admin level without a second person. Switch approval on " +
-			"again in Configuration, Break-glass, to cancel it."
+			"again in Security › Break-glass, to cancel it."
 	case BreakGlassApprovalOff:
 		finding.Text = "Break-glass approval is off: a request starts at the admin level without a second person. " +
-			"Switch approval on in Configuration, Break-glass."
+			"Switch approval on in Security › Break-glass."
 	default:
 		return PostureFinding{}, fmt.Errorf("unknown break-glass approval state %q", approval.State)
 	}
@@ -390,7 +390,7 @@ FROM public.auth_core__user AS account
 WHERE account.suspended IS NOT TRUE
   AND `+standingHolder("$1")+`
   AND (NOT $2::boolean OR NOT `+administratorRoleHolder+`)
-ORDER BY account.id`, permission, outsideAdministrators)
+ORDER BY account.seq`, permission, outsideAdministrators)
 	if err != nil {
 		return nil, fmt.Errorf("read the holders of %s: %w", permission, err)
 	}

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SocialTrendingAuthor = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
     email: zod.string(),
     avatar: zod.string(),

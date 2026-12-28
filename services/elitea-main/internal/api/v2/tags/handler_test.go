@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -47,7 +48,7 @@ func (m *mockRepo) Create(_ context.Context, _ string, tag handler.Tag) (handler
 	m.created = &tag
 	// A real repository answers the STORED row, whose id the database chose.
 	stored := tag
-	stored.ID = 77
+	stored.ID = objectids.ObjectIDFromTestNumber(77)
 	return stored, nil
 }
 
@@ -73,8 +74,8 @@ func setupTagsRouter(repo handler.Repository) *chi.Mux {
 func TestTagList_Success(t *testing.T) {
 	repo := &mockRepo{
 		tags: []handler.Tag{
-			{ID: 1, Name: "go"},
-			{ID: 2, Name: "python"},
+			{ID: objectids.ObjectIDFromTestNumber(1), Name: "go"},
+			{ID: objectids.ObjectIDFromTestNumber(2), Name: "python"},
 		},
 	}
 	r := setupTagsRouter(repo)
@@ -144,7 +145,7 @@ func TestTagList_RepoError(t *testing.T) {
 func TestTagCreate_StoresTheTagAndAnswersTheStoredRow(t *testing.T) {
 	repo := &mockRepo{}
 
-	payload, _ := json.Marshal(handler.Tag{Name: "new-tag", Data: map[string]any{"color": "blue"}})
+	payload := []byte(`{"name":"new-tag","data":{"color":"blue"}}`)
 
 	testRouter := chi.NewRouter()
 	h := handler.NewHandler(repo)
@@ -171,8 +172,8 @@ func TestTagCreate_StoresTheTagAndAnswersTheStoredRow(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&tag); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	if tag.ID != 77 {
-		t.Errorf("response id = %d, want the id the store chose (77) — an id of 0 addresses nothing", tag.ID)
+	if tag.ID != objectids.ObjectIDFromTestNumber(77) {
+		t.Errorf("response id = %s, want the id the store chose (77)", tag.ID)
 	}
 	if tag.Name != "new-tag" {
 		t.Errorf("expected name 'new-tag', got %q", tag.Name)
@@ -288,7 +289,7 @@ func TestTagList_NoCoverageMeansEveryTagInTheProject(t *testing.T) {
 // exactly like a project with no tags — a misspelt filter and an empty project
 // must not be the same answer.
 func TestTagList_UnknownCoverageIsRefused(t *testing.T) {
-	repo := &mockRepo{tags: []handler.Tag{{ID: 1, Name: "go"}}}
+	repo := &mockRepo{tags: []handler.Tag{{ID: objectids.ObjectIDFromTestNumber(1), Name: "go"}}}
 	r := setupTagsRouter(repo)
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/1/tags/?entity_coverage=agents", nil)
 	rec := httptest.NewRecorder()

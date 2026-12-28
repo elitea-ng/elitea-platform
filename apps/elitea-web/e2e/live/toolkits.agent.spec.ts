@@ -46,9 +46,9 @@ import {
 const provider = LIVE_TOOLKIT_PROVIDERS.github;
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
-const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/(\d+)\/([^/?]+)/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
+const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)/;
 
 /**
  * Author an agent, attach the live toolkit to it through the agent page's own

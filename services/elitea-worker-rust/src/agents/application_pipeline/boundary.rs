@@ -660,6 +660,7 @@ pub(crate) mod tests {
         Checkpoint, Checkpointer, ExecutionConfig, MemoryCheckpointer, NodeContext, State,
     };
     use adk_rust::{Content, Part, ToolConfirmationRequest};
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
     use serde_json::json;
     use tokio::sync::Mutex;
 
@@ -668,8 +669,8 @@ pub(crate) mod tests {
     }
     fn revision(id: u64, definition: &PipelineDefinition) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
-            application_id: id,
-            version_id: 7,
+            application_id: ApplicationId::from_test_number(u128::from(id)),
+            version_id: ApplicationVersionId::from_test_number(7),
             definition_digest: definition.definition_digest(),
         }
     }

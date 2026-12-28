@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use adk_runner::SessionEventRefresh as _;
 use adk_rust::session::{AppendEventRequest, CreateRequest, GetRequest, SessionService};
 use adk_rust::{AdkIdentity, Content, Event, LlmRequest};
+use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 use sqlx::Row as _;
 
@@ -427,8 +428,8 @@ FROM elitea_runtime.agent_session_events WHERE event_id = 'anchor'
 /// The ten scope binds of the fixture's session.
 pub(super) fn authority_binds() -> (
     &'static str,
-    i32,
-    i32,
+    uuid::Uuid,
+    uuid::Uuid,
     &'static str,
     &'static str,
     [u8; 32],
@@ -439,8 +440,8 @@ pub(super) fn authority_binds() -> (
 ) {
     (
         "tenant-1",
-        1,
-        2,
+        ProjectId::from_test_number(1).as_uuid(),
+        ProjectId::from_test_number(2).as_uuid(),
         "agent.execute.application.v1",
         "adk-session.2.0.0.v1",
         [0x11; 32],

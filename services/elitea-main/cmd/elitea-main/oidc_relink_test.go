@@ -17,14 +17,15 @@ func TestOIDCRelinkRefusesBadInvocationsBeforeConnecting(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no user":                 {[]string{"--clear"}, "--user is required"},
-		"no operation":            {[]string{"--user", "7"}, "exactly one of --sub or --clear"},
-		"both operations":         {[]string{"--user", "7", "--sub", "s", "--clear"}, "exactly one of --sub or --clear"},
-		"operator without apply":  {[]string{"--user", "7", "--clear", "--operator", "1"}, "--operator only applies"},
-		"apply without operator":  {[]string{"--user", "7", "--clear", "--apply"}, "--apply needs --operator"},
-		"non-numeric operator":    {[]string{"--user", "7", "--clear", "--apply", "--operator", "admin"}, "numeric user id"},
-		"positional argument":     {[]string{"--user", "7", "--clear", "extra"}, ""},
-		"unknown flag is refused": {[]string{"--user", "7", "--clear", "--force"}, "flag provided but not defined"},
+		"no user":                   {[]string{"--clear"}, "--user is required"},
+		"no operation":              {[]string{"--user", "7"}, "exactly one of --sub or --clear"},
+		"both operations":           {[]string{"--user", "7", "--sub", "s", "--clear"}, "exactly one of --sub or --clear"},
+		"operator without apply":    {[]string{"--user", "7", "--clear", "--operator", "1"}, "--operator only applies"},
+		"apply without operator":    {[]string{"--user", "7", "--clear", "--apply"}, "--apply needs --operator"},
+		"an operator by name":       {[]string{"--user", "7", "--clear", "--apply", "--operator", "admin"}, "the GUID of a user"},
+		"an old number as operator": {[]string{"--user", "7", "--clear", "--apply", "--operator", "7"}, "the GUID of a user"},
+		"positional argument":       {[]string{"--user", "7", "--clear", "extra"}, ""},
+		"unknown flag is refused":   {[]string{"--user", "7", "--clear", "--force"}, "flag provided but not defined"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -61,8 +62,8 @@ func TestOIDCRelinkAcceptsAPlanAndAnApply(t *testing.T) {
 	if !ok || req.Apply || req.NewSubject != "new" || req.OldSubject != "old" || req.User != "a@example.com" {
 		t.Fatalf("plan request = %+v, ok = %v, stderr = %s", req, ok, stderr.String())
 	}
-	req, ok = parseOIDCRelinkArgs([]string{"--user", "7", "--clear", "--apply", "--operator", "007"}, &stderr)
-	if !ok || !req.Apply || !req.Clear || req.Operator != "7" {
+	req, ok = parseOIDCRelinkArgs([]string{"--user", "7", "--clear", "--apply", "--operator", "00000000-0000-0000-0000-000000000007"}, &stderr)
+	if !ok || !req.Apply || !req.Clear || req.Operator != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("apply request = %+v, ok = %v, stderr = %s", req, ok, stderr.String())
 	}
 }

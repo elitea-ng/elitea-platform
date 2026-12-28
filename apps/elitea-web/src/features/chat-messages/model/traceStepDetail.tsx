@@ -42,7 +42,7 @@ export interface TraceStepDetail {
 }
 
 /** @public Fetches one persisted step's heavy columns. */
-export type TraceStepLoader = (stepId: number, messageGroupId: number) => Promise<TraceStepDetail>;
+export type TraceStepLoader = (stepId: string, messageGroupId: string) => Promise<TraceStepDetail>;
 
 /**
  * @public Exported so a test can stand a fake loader over the modal without a
@@ -94,11 +94,11 @@ export function TraceStepDetailProvider({ projectId, children }: TraceStepDetail
  * error over the transcript: the row itself is still true.
  */
 export function useTraceStepDetail(
-  step: { readonly traceStepId?: number; readonly traceMessageGroupId?: number } | undefined,
+  step: { readonly traceStepId?: string; readonly traceMessageGroupId?: string } | undefined,
   active: boolean,
 ): TraceStepDetail | undefined {
   const load = useContext(TraceStepDetailContext);
-  const [detail, setDetail] = useState<{ readonly stepId: number; readonly value: TraceStepDetail } | undefined>(
+  const [detail, setDetail] = useState<{ readonly stepId: string; readonly value: TraceStepDetail } | undefined>(
     undefined,
   );
   const stepId = step?.traceStepId;

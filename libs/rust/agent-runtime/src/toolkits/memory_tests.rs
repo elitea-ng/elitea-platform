@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use adk_core::{ReadonlyContext, Toolset};
 use adk_tool::SimpleToolContext;
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use super::families::index_tools::{
@@ -23,7 +24,7 @@ use super::policy::ToolAdmissionPolicy;
 use super::sdk_conformance;
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolSnapshot};
 
-type Recorded = (MemoryToolName, String, Value, MemoryScope, u64);
+type Recorded = (MemoryToolName, String, Value, MemoryScope, ToolkitId);
 
 struct MemoryHost {
     serves: bool,
@@ -83,7 +84,7 @@ fn settings(value: Value) -> Map<String, Value> {
 
 fn memory_tool(settings: &Value) -> Value {
     json!({
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "memory",
         "toolkit_name": "notes",
         "settings": settings
@@ -195,7 +196,7 @@ async fn selected_tools_follow_the_sdk_rule() {
     ] {
         let toolset = build_memory_toolset(
             "notes",
-            Some(7),
+            Some(ToolkitId::from_test_number(7)),
             &settings(json!({"namespace": "n", "selected_tools": selected})),
             &policy(),
             &authority,
@@ -209,7 +210,7 @@ async fn selected_tools_follow_the_sdk_rule() {
     assert!(
         build_memory_toolset(
             "notes",
-            Some(7),
+            Some(ToolkitId::from_test_number(7)),
             &settings(json!({"selected_tools": "manage_memory"})),
             &policy(),
             &authority,
@@ -223,7 +224,7 @@ async fn a_call_reaches_the_host_with_its_namespace_and_a_failure_is_the_result_
     let (authority, host) = lend(true, false);
     let toolset = build_memory_toolset(
         "notes",
-        Some(7),
+        Some(ToolkitId::from_test_number(7)),
         &settings(json!({"namespace": "team-a"})),
         &policy(),
         &authority,
@@ -251,11 +252,21 @@ async fn a_call_reaches_the_host_with_its_namespace_and_a_failure_is_the_result_
     assert_eq!(recorded[0].0, MemoryToolName::ManageMemory);
     assert_eq!(recorded[0].1, "team-a");
     assert_eq!(recorded[0].2["content"], "likes tea");
-    assert_eq!(recorded[0].4, 7, "the host is told which toolkit");
+    assert_eq!(
+        recorded[0].4,
+        ToolkitId::from_test_number(7),
+        "the host is told which toolkit"
+    );
 
     let (failing, _) = lend(true, true);
-    let toolset =
-        build_memory_toolset("notes", Some(7), &Map::new(), &policy(), &failing).expect("toolset");
+    let toolset = build_memory_toolset(
+        "notes",
+        Some(ToolkitId::from_test_number(7)),
+        &Map::new(),
+        &policy(),
+        &failing,
+    )
+    .expect("toolset");
     let tools = toolset
         .tools(Arc::clone(&context) as Arc<dyn ReadonlyContext>)
         .await
@@ -358,7 +369,7 @@ async fn materialization_serves_memory_only_under_an_authority_that_serves_it() 
         .expect("get");
     let recorded = host.calls.lock().expect("calls").clone();
     assert_eq!(recorded[0].1, "default");
-    assert_eq!(recorded[0].4, 7);
+    assert_eq!(recorded[0].4, ToolkitId::from_test_number(7));
 }
 
 #[tokio::test]
@@ -377,7 +388,7 @@ async fn the_memory_scope_setting_decides_the_scope_and_the_schema() {
         let (authority, host) = lend(true, false);
         let toolset = build_memory_toolset(
             "notes",
-            Some(7),
+            Some(ToolkitId::from_test_number(7)),
             &settings(setting.clone()),
             &policy(),
             &authority,
@@ -416,7 +427,7 @@ async fn the_memory_scope_setting_decides_the_scope_and_the_schema() {
         assert!(
             build_memory_toolset(
                 "notes",
-                Some(7),
+                Some(ToolkitId::from_test_number(7)),
                 &settings(bad.clone()),
                 &policy(),
                 &authority

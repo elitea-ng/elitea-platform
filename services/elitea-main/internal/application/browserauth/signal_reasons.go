@@ -19,6 +19,7 @@ package browserauth
 import (
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -125,7 +126,7 @@ type SignInFailure struct {
 	// UserID is the account that authenticated and was then refused (a
 	// suspended account after a valid password or a valid assertion): the
 	// signal's actor. 0 when none.
-	UserID int64
+	UserID objectids.UserID
 	// AccountIdentifier is the CONFIGURED email of the account the attempt
 	// named without authenticating (a Form user whose login matched and
 	// whose password did not). The signal names that person as its target,
@@ -147,8 +148,8 @@ func RecordSignInFailure(request *http.Request, plane SignInPlane, failure SignI
 		Reason: string(failure.Reason),
 		Plane:  string(plane),
 	}
-	if failure.UserID > 0 {
-		refusal.UserID = failure.UserID
+	if failure.UserID.Valid() {
+		refusal.UserGUID = failure.UserID
 	} else {
 		refusal.AccountIdentifier = failure.AccountIdentifier
 	}

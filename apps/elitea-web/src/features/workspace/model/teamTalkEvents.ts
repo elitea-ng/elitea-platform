@@ -27,7 +27,7 @@ interface TeamTalkView {
   /** The turn's side rows, in order (absent: none). */
   sideTalk?: SideTalkItem[];
   /** The turn's agent, for a consult's caller name. */
-  agent?: { name: string; participantId: number } | undefined;
+  agent?: { name: string; participantId: string } | undefined;
 }
 
 type TalkEvent = Extract<AgentEvent, TeamTalkEvent>;
@@ -36,7 +36,7 @@ export function isTeamTalkEvent(event: AgentEvent): event is TalkEvent {
   return event.kind === 'floor_handed' || event.kind === 'consult_started' || event.kind === 'consult_finished';
 }
 
-function callerName(view: TeamTalkView, caller: number): string {
+function callerName(view: TeamTalkView, caller: string): string {
   return view.agent?.participantId === caller ? view.agent.name : '';
 }
 

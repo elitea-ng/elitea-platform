@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
@@ -162,14 +163,14 @@ func entitledResolver() permissionResolverFunc {
 		_ string,
 		_ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: allWebhookPermissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: allWebhookPermissions}, nil
 	}
 }
 
 // withTestUser stands in for apimw.Auth, which router.go wraps this mount in.
 func withTestUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 	})
 }
 
@@ -205,7 +206,7 @@ func TestEveryWebhookRouteIsGated(t *testing.T) {
 		if projectID != "proj-1" {
 			t.Errorf("resolver called for project %q, want the {projectID} of the mount", projectID)
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	})
 	r := webhookRouter(&mockWebhookRepo{}, resolver)
 
@@ -250,7 +251,7 @@ func TestEachWebhookRouteNeedsItsOwnPermission(t *testing.T) {
 				_ string,
 				_ string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 1, Permissions: []string{held}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{held}}, nil
 			})
 			r := webhookRouter(&mockWebhookRepo{}, resolver)
 

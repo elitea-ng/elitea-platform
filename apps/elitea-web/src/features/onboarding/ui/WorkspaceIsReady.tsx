@@ -37,7 +37,7 @@ const WorkspaceIsReady = memo<WorkspaceIsReadyProps>(({ onJumpIn }) => {
         sx={{
           width: '100%',
           height: '100%',
-          backgroundColor: 'background.default',
+          backgroundColor: 'role.bg',
           borderRadius: 'calc(2.75rem - 1px)',
           boxSizing: 'border-box' as const,
           display: 'flex',
@@ -95,13 +95,13 @@ const styles = {
     width: '2rem',
   },
   title: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
   leftPart: {
     display: 'flex',
     flexDirection: 'row' as const,
     alignItems: 'center',
-    gap: '0.75rem',
+    gap: 1.5,
   },
   button: {
     marginTop: 'auto',

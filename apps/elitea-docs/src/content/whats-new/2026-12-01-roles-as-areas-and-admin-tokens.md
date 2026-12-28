@@ -10,4 +10,4 @@ The Access page has four more tabs:
 - **Tokens** lists the personal access tokens that carry administration access, scoped or with all of their owner's access, with the owner, the scopes, the expiry and when each was last used. It never shows a token value.
 - **Break-glass account** shows the reserved break-glass account, which no other page lists, and the sealed credentials (metadata only), to holders of `access.breakglass.manage`. Each view of the credential list is recorded in the security audit.
 
-A **Posture** tab shows the access posture checks to holders of `access.roles.view`. See [The Access page](/admin/users-and-roles#the-access-page).
+A **Posture** tab shows the access posture checks to holders of `access.roles.view`. See [The Access page](/console/users-and-roles#the-access-page).

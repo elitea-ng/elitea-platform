@@ -6,7 +6,7 @@ package admin_test
 // tests below are written against the three ways this endpoint could lie —
 //
 //  1. Reporting a save that did not happen. Every write is followed by a
-//     RE-READ through the product's own `GET /admin/permissions/{scope}/{mode}`,
+//     RE-READ through the product's own `GET /console/permissions/{scope}/{mode}`,
 //     and where the read could paper over a miss (the inherited-matrix case) by
 //     SQL as well. A 200 asserts nothing on its own; the pre-A14 build had no
 //     route here at all, and #130/#180 show what the easy wrong fix looks like.
@@ -25,9 +25,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -37,10 +35,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -116,9 +115,9 @@ func rolesRouter(handler *admin.Handler, gate func(http.Handler) http.Handler, p
 	if gate == nil {
 		gate = func(next http.Handler) http.Handler { return next }
 	}
-	router.With(gate).Get("/admin/permissions/{scope}/{mode}", handler.AdminPermissions)
-	router.With(gate).Put("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
-	router.With(gate).Post("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSync)
+	router.With(gate).Get("/console/permissions/{scope}/{mode}", handler.AdminPermissions)
+	router.With(gate).Put("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
+	router.With(gate).Post("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSync)
 	return router
 }
 
@@ -126,7 +125,7 @@ func rolesRouter(handler *admin.Handler, gate func(http.Handler) http.Handler, p
 // is the assertion an unwired or no-op write cannot pass.
 func readMatrix(t *testing.T, router chi.Router, scope, mode string) permissionMatrixBody {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/"+scope+"/"+mode, nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/"+urlSegment(scope)+"/"+urlSegment(mode), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET %s/%s status = %d, want 200 (body %s)", scope, mode, recorder.Code, recorder.Body.String())
 	}
@@ -176,7 +175,7 @@ ORDER BY 1`, mode, role)
 	return collectStrings(t, rows)
 }
 
-func projectGrantsSQL(t *testing.T, pool *pgxpool.Pool, projectID int, role string) []string {
+func projectGrantsSQL(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, role string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT override.permission
@@ -209,107 +208,23 @@ func collectStrings(t *testing.T, rows pgx.Rows) []string {
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
 
-// Fixture project ids. `publicProjectID` is what AI_PROJECT_ID is pointed at.
-const (
-	publicProjectID   = 1
-	sharedProjectID   = 2
-	personalProjectID = 3
-	supportProjectID  = 4
+// Fixture project ids, GUIDs from test numbers. `publicProjectID` is what
+// AI_PROJECT_ID is pointed at.
+var (
+	publicProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](1)
+	sharedProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](2)
+	personalProjectID = objectids.V4FromTestNumber[objectids.ProjectID](3)
+	supportProjectID  = objectids.V4FromTestNumber[objectids.ProjectID](4)
 	// wildcardNameProjectID is a SHARED project whose name matches the personal
 	// project pattern only when `_` is read as a wildcard.
-	wildcardNameProjectID = 5
+	wildcardNameProjectID = objectids.V4FromTestNumber[objectids.ProjectID](5)
 )
 
 func newRolesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_admin_roles_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	for _, projection := range []string{
-		dbschema.AuthCoreBaselineSQLCProjection,
-		dbschema.CentryProjectsBaselineSQLCProjection,
-	} {
-		if _, err := pool.Exec(ctx, projection); err != nil {
-			t.Fatalf("apply baseline projection: %v", err)
-		}
-	}
-	// elitea_auth.admin_role_seeds is the record of the built-in roles that
-	// the roles API reads (shared 0263). It is created EMPTY, with the DDL of
-	// the migration itself, so no fixture role is built-in unless a test
-	// seeds it (roles_builtin_lock_test.go).
-	if _, err := pool.Exec(ctx, adminRoleSeedsDDL(t)); err != nil {
-		t.Fatalf("create elitea_auth.admin_role_seeds: %v", err)
-	}
-	// centry.platform_config carries the support project id the support scope
-	// resolves. No baseline projection holds it, so it is created here the same
-	// way internal/api/v2/eliteacore's platform-flags test creates it. Without
-	// the table the support scope reads an ERROR rather than an empty store,
-	// which is a different answer — and a fixture that cannot tell those two
-	// apart cannot test either one.
-	if _, err := pool.Exec(ctx, `
-		CREATE TABLE centry.platform_config (
-			section    text NOT NULL,
-			key        text NOT NULL,
-			value      jsonb NOT NULL,
-			updated_at timestamptz NOT NULL DEFAULT now(),
-			updated_by text,
-			PRIMARY KEY (section, key)
-		);`); err != nil {
-		t.Fatalf("create centry.platform_config: %v", err)
-	}
-	applySecurityAuditOutbox(t, ctx, pool)
-	return pool
+	// The roles, the people and the projects are the test's own: no fixture role
+	// is built-in unless a test seeds elitea_auth.admin_role_seeds.
+	return dbtest.NewBare(t).Pool
 }
 
 // prepareRolesFixture seeds a deployment small enough to reason about exactly.
@@ -318,7 +233,7 @@ func newRolesPool(t *testing.T) *pgxpool.Pool {
 //	central `administration`: super_admin, admin, editor, viewer with a few grants
 //	project 1 (public)     : roles, NO overrides  → inherits central default
 //	project 2 (shared)     : roles + its own overrides
-//	project 3 (personal)   : named `project_user_9`, must be skipped by sync
+//	project 3 (personal)   : named `project_user_00000000-0000-0000-0000-000000000009`, must be skipped by sync
 //	project 4 (support)    : roles, NO overrides
 //
 // `models.orphan.permission` is granted to a PROJECT role and to no central role
@@ -330,11 +245,37 @@ func prepareRolesFixture(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	for _, statement := range rolesFixtureStatements() {
+		statement = fixtureProjects.Replace(statement)
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
 }
+
+// projectOf is the fixture project with that number, a version 4 GUID as a
+// project of a deployment is (the security audit refuses an event of any other): the roles fixture names
+// its projects 1 to 5 (and the user-permission tests a sixth), and a project
+// that does not exist is any other number.
+func projectOf(number uint64) objectids.ProjectID {
+	return objectids.V4FromTestNumber[objectids.ProjectID](number)
+}
+
+// projectsOf is projectOf for a request body's list of projects.
+func projectsOf(numbers ...uint64) []objectids.ProjectID {
+	ids := make([]objectids.ProjectID, 0, len(numbers))
+	for _, number := range numbers {
+		ids = append(ids, projectOf(number))
+	}
+	return ids
+}
+
+// fixtureProjects puts the GUIDs of the fixture projects into a statement: the
+// statements name them as {{public}}, {{shared}}, {{personal}}, {{support}} and
+// {{wildcard}}.
+var fixtureProjects = strings.NewReplacer(
+	"{{public}}", publicProjectID.String(), "{{shared}}", sharedProjectID.String(),
+	"{{personal}}", personalProjectID.String(), "{{support}}", supportProjectID.String(),
+	"{{wildcard}}", wildcardNameProjectID.String())
 
 func rolesFixtureStatements() []string {
 	return []string{
@@ -387,33 +328,33 @@ func rolesFixtureStatements() []string {
 			WHERE role.mode = 'administration' AND role.name = 'admin'`,
 
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			(1, 'promptlib_public', 1, '{}', true),
-			(2, 'a14-shared',       1, '{}', true),
-			(3, 'project_user_9',   1, '{}', true),
-			(4, 'a14-support',      1, '{}', true),
+			('{{public}}', 'promptlib_public', '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{shared}}', 'a14-shared',       '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{personal}}', 'project_user_00000000-0000-0000-0000-000000000009',   '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{support}}', 'a14-support',      '00000000-0000-0000-0000-000000000001', '{}', true),
 			-- A SHARED project whose name matches 'project_user_%' only if the
 			-- underscores are treated as SQL wildcards. It must be synced.
-			(5, 'projectAuserB-team', 1, '{}', true)`,
+			('{{wildcard}}', 'projectAuserB-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 
 		// Project 5 deliberately gets NO roles: the sync has to create them.
 		`INSERT INTO public.auth_core__project_role (project_id, name)
 			SELECT project.id, role.name
 			FROM centry.project project,
 			     (VALUES ('system'), ('admin'), ('editor'), ('viewer')) AS role(name)
-			WHERE project.id <> 5`,
+			WHERE project.id <> '{{wildcard}}'`,
 
 		// Project 2 has its OWN overrides — deliberately different from central,
 		// so a handler that fell back to central would be caught.
 		`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.gamma.delete'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = 2 AND role.name = 'admin'`,
+			WHERE role.project_id = '{{shared}}' AND role.name = 'admin'`,
 		// Granted to a project role and to NO central role. The catalogue must
 		// still list it — otherwise it can never be granted centrally again.
 		`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, 'models.orphan.permission'
 			FROM public.auth_core__project_role role
-			WHERE role.project_id = 2 AND role.name = 'editor'`,
+			WHERE role.project_id = '{{shared}}' AND role.name = 'editor'`,
 		// A stale grant on the personal project, to prove the sync leaves it alone.
 		// It is on the SAME role and permission project 2's admin override uses,
 		// so a project-scoped write that forgot its `project_id` predicate would
@@ -422,7 +363,7 @@ func rolesFixtureStatements() []string {
 			SELECT role.project_id, role.id, permission
 			FROM public.auth_core__project_role role,
 			     (VALUES ('models.gamma.delete')) AS grants(permission)
-			WHERE role.project_id = 3 AND role.name IN ('viewer', 'admin')`,
+			WHERE role.project_id = '{{personal}}' AND role.name IN ('viewer', 'admin')`,
 	}
 }
 
@@ -431,7 +372,7 @@ func newRolesEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	return pool, rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: "1", UserID: "1"})
+	return pool, rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 }
 
 /* ── read ──────────────────────────────────────────────────────────────── */
@@ -499,14 +440,14 @@ func TestPermissionMatrixReadsAProjectsOwnOverrides(t *testing.T) {
 		t.Fatalf("matrix leaked the CENTRAL grant models.beta.edit into an overridden project")
 	}
 	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) != 1 || got[0] != "models.gamma.delete" {
-		t.Fatalf("fixture drifted: project %d admin grants = %v", sharedProjectID, got)
+		t.Fatalf("fixture drifted: project %s admin grants = %v", sharedProjectID, got)
 	}
 }
 
 func TestPermissionMatrixRejectsAnUnknownScope(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/wat/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/wat/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("GET unknown scope status = %d, want 404 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -516,7 +457,7 @@ func TestSupportScopeReportsThatItIsNotConfigured(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 	t.Setenv("SUPPORT_PROJECT_ID", "")
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/support/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/support/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("support GET status = %d, want 404 when SUPPORT_PROJECT_ID is unset", recorder.Code)
 	}
@@ -554,10 +495,10 @@ func TestSupportScopePrefersTheStoredProjectOverTheEnvironment(t *testing.T) {
 
 	matrix := readMatrix(t, router, "support", "default")
 	if matrix.granted(t, "models.gamma.delete", "admin") {
-		t.Fatalf("support scope read the ENVIRONMENT project %d, not the stored one", sharedProjectID)
+		t.Fatalf("support scope read the ENVIRONMENT project %s, not the stored one", sharedProjectID)
 	}
 	if !matrix.granted(t, "models.alpha.view", "viewer") {
-		t.Fatalf("support scope did not read the stored project %d", supportProjectID)
+		t.Fatalf("support scope did not read the stored project %s", supportProjectID)
 	}
 }
 
@@ -584,7 +525,7 @@ func TestSupportScopeStillNamesTheVariableWithNoPlatformConfigTable(t *testing.T
 		t.Fatalf("drop centry.platform_config: %v", err)
 	}
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/support/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/support/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("support GET status = %d, want 404 with no platform_config table (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -610,24 +551,28 @@ func TestSupportScopeUsesTheEnvironmentWithNoPlatformConfigTable(t *testing.T) {
 
 // storeSupportProjectID writes the key the admin Features page and the support
 // bootstrapper both write.
-func storeSupportProjectID(t *testing.T, pool *pgxpool.Pool, projectID int) {
+func storeSupportProjectID(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) {
 	t.Helper()
+	stored, err := json.Marshal(projectID)
+	if err != nil {
+		t.Fatalf("encode the support project id: %v", err)
+	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ($1, $2, $3::text::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
 		platformconfig.SectionSupportAssistant,
 		platformconfig.KeySupportProjectID,
-		fmt.Sprint(projectID)); err != nil {
+		string(stored)); err != nil {
 		t.Fatalf("store support project id: %v", err)
 	}
 }
 
 func TestPublicScopeRefusesAProjectThatDoesNotExist(t *testing.T) {
 	_, router := newRolesEnvironment(t)
-	t.Setenv("AI_PROJECT_ID", "9999")
+	t.Setenv("AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(9999).String())
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/public/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/public/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for a mis-set AI_PROJECT_ID (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -645,7 +590,7 @@ func TestPermissionMatrixSaveGrantsAndRevokes(t *testing.T) {
 		}
 
 		body := setCell(t, before, "models.orphan.permission", "editor", true)
-		if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+		if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
 
@@ -669,7 +614,7 @@ func TestPermissionMatrixSaveGrantsAndRevokes(t *testing.T) {
 		}
 
 		body := setCell(t, before, "models.beta.edit", "admin", false)
-		if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+		if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
 
@@ -704,7 +649,7 @@ func TestPermissionMatrixSaveNeverWritesTheSystemRole(t *testing.T) {
 	// the server is the gate, and a caller who bypasses the UI must not be able
 	// to strip the platform's own role.
 	body := setCell(t, before, "models.gamma.delete", "system", false)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -720,7 +665,7 @@ func TestPermissionMatrixSaveNeverWritesTheSystemRole(t *testing.T) {
 	// the insert.
 	granting := setCell(t, readMatrix(t, router, "administration", "default"),
 		"models.orphan.permission", "system", true)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", granting); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", granting); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if readMatrix(t, router, "administration", "default").granted(t, "models.orphan.permission", "system") {
@@ -750,7 +695,7 @@ func TestPermissionMatrixSaveOnlyRevokesWhatTheBodyCarried(t *testing.T) {
 	partial["editor"] = false
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/permissions/administration/default", []permissionRow{partial})
+		"/console/permissions/console/default", []permissionRow{partial})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -779,7 +724,7 @@ func TestPermissionMatrixSaveRejectsUnknownNames(t *testing.T) {
 	}
 	for label, body := range cases {
 		t.Run(label, func(t *testing.T) {
-			recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body)
+			recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("PUT status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -797,7 +742,7 @@ func TestPermissionMatrixSaveIsIdempotent(t *testing.T) {
 	baseline := grantsSQL(t, pool, "default", "admin")
 
 	matrix := readMatrix(t, router, "administration", "default")
-	recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", matrix.Rows)
+	recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", matrix.Rows)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200", recorder.Code)
 	}
@@ -830,7 +775,7 @@ func TestSavingAnInheritedMatrixMaterialisesAllOfIt(t *testing.T) {
 
 	before := readMatrix(t, router, "public", "default")
 	if got := projectGrantsSQL(t, pool, publicProjectID, "admin"); len(got) != 0 {
-		t.Fatalf("fixture project %d already has overrides: %v", publicProjectID, got)
+		t.Fatalf("fixture project %s already has overrides: %v", publicProjectID, got)
 	}
 	inheritedAdminGrants := []string{}
 	for _, row := range before.Rows {
@@ -844,7 +789,7 @@ func TestSavingAnInheritedMatrixMaterialisesAllOfIt(t *testing.T) {
 
 	// Toggle ONE unrelated cell and save.
 	body := setCell(t, before, "models.gamma.delete", "viewer", true)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/public/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/public/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -871,7 +816,7 @@ func TestSavingAnOverriddenProjectDiffsAgainstItsOwnRows(t *testing.T) {
 
 	before := readMatrix(t, router, "public", "default")
 	body := setCell(t, before, "models.gamma.delete", "admin", false)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/public/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/public/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -879,7 +824,7 @@ func TestSavingAnOverriddenProjectDiffsAgainstItsOwnRows(t *testing.T) {
 		t.Fatalf("re-read still shows the revoked project override")
 	}
 	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) != 0 {
-		t.Fatalf("project %d admin overrides after revoke = %v, want none", sharedProjectID, got)
+		t.Fatalf("project %s admin overrides after revoke = %v, want none", sharedProjectID, got)
 	}
 	// The OTHER project must not have been touched — the write is keyed on
 	// project_id, and a missing predicate would edit every project at once. The
@@ -902,12 +847,12 @@ func TestSyncPushesTheCentralMatrixOntoSharedProjectsOnly(t *testing.T) {
 	// as something to add. A sync that only ever adds leaves privileges the
 	// operator believes they removed.
 	central := readMatrix(t, router, "administration", "default")
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, central, "models.beta.view", "editor", false)); recorder.Code != http.StatusOK {
 		t.Fatalf("setup PUT status = %d", recorder.Code)
 	}
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/administration/default", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/default", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST sync status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -946,11 +891,42 @@ func TestSyncPushesTheCentralMatrixOntoSharedProjectsOnly(t *testing.T) {
 	}
 }
 
+// The hidden project of the admin assistant (ADR-0064 section 4) is no project
+// of the deployment: the sync gives it no role and no permission.
+func TestSyncLeavesTheHiddenProjectOfTheAssistantAlone(t *testing.T) {
+	pool, router := newRolesEnvironment(t)
+	hidden := projectOf(40)
+	for _, statement := range []string{
+		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		 VALUES ($1, 'hidden-assistant-project', '00000000-0000-0000-0000-000000000001', '{}', true)`,
+		`INSERT INTO elitea_auth.admin_assistant_project (project_guid, ready_at) VALUES ($1, now())`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement, hidden); err != nil {
+			t.Fatalf("seed the hidden project: %v", err)
+		}
+	}
+	if recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
+		t.Fatalf("POST sync status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	var roles int
+	if err := pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, hidden).Scan(&roles); err != nil {
+		t.Fatal(err)
+	}
+	if roles != 0 {
+		t.Fatalf("the sync gave the hidden project %d roles", roles)
+	}
+	// A shared project of the same sync is still synced: the filter is the hidden project only.
+	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) == 0 {
+		t.Fatal("the sync touched no shared project")
+	}
+}
+
 func TestSyncIsRefusedForEveryModeButDefault(t *testing.T) {
 	pool, router := newRolesEnvironment(t)
 	baseline := projectGrantsSQL(t, pool, sharedProjectID, "admin")
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/administration/administration", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/console", nil)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST sync in administration mode status = %d, want 400", recorder.Code)
 	}
@@ -962,7 +938,7 @@ func TestSyncIsRefusedForEveryModeButDefault(t *testing.T) {
 func TestSyncIsRefusedForProjectScopes(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/public/default", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/public/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("POST sync on the public scope status = %d, want 404", recorder.Code)
 	}
@@ -983,10 +959,10 @@ func TestPermissionMatrixRefusesACallerWithoutTheEditPermission(t *testing.T) {
 		auth.PermissionModeAdministration,
 		"configuration.roles.permissions.edit",
 	)
-	guarded := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), viewerGate, &auth.User{ID: "1", UserID: "1"})
+	guarded := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), viewerGate, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	// A second, ungated router is used only to READ the matrix back, so the
 	// assertion "nothing moved" does not depend on the gate under test.
-	open := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: "1", UserID: "1"})
+	open := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
 	before := readMatrix(t, open, "administration", "default")
 	body := setCell(t, before, "models.alpha.view", "viewer", false)
@@ -998,7 +974,7 @@ func TestPermissionMatrixRefusesACallerWithoutTheEditPermission(t *testing.T) {
 		{http.MethodPut, body},
 		{http.MethodPost, nil},
 	} {
-		recorder := adminDo(t, guarded, attempt.method, "/admin/permissions/administration/default", attempt.body)
+		recorder := adminDo(t, guarded, attempt.method, "/console/permissions/console/default", attempt.body)
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("%s as a viewer status = %d, want 403 (body %s)",
 				attempt.method, recorder.Code, recorder.Body.String())
@@ -1023,9 +999,9 @@ func TestPermissionMatrixReadIsGated(t *testing.T) {
 		auth.PermissionModeAdministration,
 		"configuration.roles.permissions.view",
 	)
-	router := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), gate, &auth.User{ID: "1", UserID: "1"})
+	router := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), gate, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/administration/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/console/default", nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("GET without the view permission status = %d, want 403", recorder.Code)
 	}

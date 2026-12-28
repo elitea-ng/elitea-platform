@@ -15,11 +15,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -31,11 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The plaintext secrets of the tests: none may appear in any answer.
@@ -77,36 +75,7 @@ func (r *sinkRecorder) actions() []string {
 
 func newSinkRoutesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL integration test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	require.NoError(t, err)
-	name := fmt.Sprintf("elitea_sinkroutes_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-	config, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	config.ConnConfig.Database = name
-	config.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	require.NoError(t, db.RunMigrations(ctx, pool))
-	require.NoError(t, migrate.New(pool, migrations.Files).ApplyShared(ctx))
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // sinkRoutes is the routes over the real services, a session user and the
@@ -117,7 +86,7 @@ type sinkRoutes struct {
 	recorder *sinkRecorder
 	enabled  bool
 	now      time.Time
-	user     int64
+	user     objectids.UserID
 }
 
 func newSinkRoutes(t *testing.T) *sinkRoutes {
@@ -151,7 +120,7 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 	return h
 }
 
-func sinkRouter(handler *admin.Handler, user int64) chi.Router {
+func sinkRouter(handler *admin.Handler, user objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -217,9 +186,9 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	pseudonym := fmt.Sprintf(`{"keys":[{"id":"pk-1","secret":%q,"created":"2026-12-01T00:00:00Z"}]}`, sinkPseudonymText)
 	code, hook := h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
 	  "name":"corp_hook","type":"webhook","target":"https://siem.acme.example/in","auth_mode":"static_header_hmac",
-	  "identity_mode":"pseudonymous","filter":{"min_severity":"high","projects":[7]},
+	  "identity_mode":"pseudonymous","filter":{"min_severity":"high","projects":["%s"]},
 	  "secrets":{"hmac_keys":%s,"static_headers":%s,"pseudonym_key":%s}}`,
-		jsonString(sinkHMACDocument()), jsonString(`{"X-Api-Key":"`+sinkHeaderValue+`"}`), jsonString(pseudonym)))
+		projectOf(7), jsonString(sinkHMACDocument()), jsonString(`{"X-Api-Key":"`+sinkHeaderValue+`"}`), jsonString(pseudonym)))
 	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
 	hookID := hook["id"].(string)
 	require.Equal(t, "pseudonymous", hook["identity_mode"])
@@ -255,7 +224,7 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	require.Equal(t, "pseudonymous", updated["identity_mode"])
 	require.Equal(t, "medium", updated["filter"].(map[string]any)["min_severity"])
 	// A field of the filter that the update did not send is kept.
-	require.Equal(t, []any{float64(7)}, updated["filter"].(map[string]any)["projects"])
+	require.Equal(t, []any{projectOf(7).String()}, updated["filter"].(map[string]any)["projects"])
 
 	// A refusal names the secret, never the value.
 	code, refused := h.do(t, &bodies, http.MethodPut, "/audit_export/sinks/"+hookID,
@@ -589,7 +558,7 @@ func TestAuditExportSinkOAuth2AndSyslogRoundTrip(t *testing.T) {
 
 // Without the services every route answers 503 sink_store_unavailable.
 func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
-	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), 7)
+	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), objectids.UserIDFromTestNumber(7))
 	const sink = "/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
 	for _, rt := range [][2]string{
 		{http.MethodGet, admin.AuditExportSinksPath}, {http.MethodPost, admin.AuditExportSinksPath},

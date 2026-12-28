@@ -30,8 +30,8 @@ import { renderAdminRoute } from './__tests__/testRouter';
 const OK_ROW = {
   id: '1002',
   occurred_at: '2026-08-24T10:00:00Z',
-  project_id: 7,
-  user_id: 42,
+  project_id: '00000007-0000-4000-8001-000000000000',
+  user_id: '00000042-0000-4000-8001-000000000000',
   route: '/llm/v1/chat/completions',
   method: 'POST',
   status: 200,
@@ -58,7 +58,7 @@ const REFUSED_ROW = {
 const SUMMARY = { requests: 412, failed: 37, median_ms: 890, p95_ms: 4200 };
 
 function useLogs(body: Record<string, unknown>): void {
-  server.use(http.get('*/admin/gateway/logs', () => HttpResponse.json(body)));
+  server.use(http.get('*/console/gateway/logs', () => HttpResponse.json(body)));
 }
 
 function page(items: unknown[], extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -88,7 +88,12 @@ describe('LlmProxyLogsPanel', () => {
   });
 
   it('shows the client session of a call that has one', async () => {
-    useLogs(page([{ ...OK_ROW, client_session: 'pi-session-1' }, { ...REFUSED_ROW, client_session: '' }]));
+    useLogs(
+      page([
+        { ...OK_ROW, client_session: 'pi-session-1' },
+        { ...REFUSED_ROW, client_session: '' },
+      ]),
+    );
     renderAdminRoute(<LlmProxyLogsPanel />);
 
     await screen.findByTestId('llm-logs-table');
@@ -116,16 +121,14 @@ describe('LlmProxyLogsPanel', () => {
 
     // Stated once and plainly, so nobody goes looking for a request body that
     // the schema has no column for.
-    expect(await screen.findByTestId('llm-logs-no-payload')).toHaveTextContent(
-      'never recorded',
-    );
+    expect(await screen.findByTestId('llm-logs-no-payload')).toHaveTextContent('never recorded');
   });
 
   it('does not claim the window is empty when the read failed', async () => {
     useLogs(page([], { error: 'read the request log: query timeout' }));
     renderAdminRoute(<LlmProxyLogsPanel />);
 
-    expect(await screen.findByTestId('llm-logs-error')).toHaveTextContent('query timeout');
+    expect(await screen.findByTestId('llm-logs-table-error')).toHaveTextContent('query timeout');
     expect(screen.queryByTestId('llm-logs-empty')).toBeNull();
   });
 
@@ -154,7 +157,7 @@ describe('LlmProxyLogsPanel', () => {
   it('sends every filter to the server', async () => {
     const queries: URLSearchParams[] = [];
     server.use(
-      http.get('*/admin/gateway/logs', ({ request }) => {
+      http.get('*/console/gateway/logs', ({ request }) => {
         queries.push(new URL(request.url).searchParams);
         return HttpResponse.json(page([OK_ROW]));
       }),

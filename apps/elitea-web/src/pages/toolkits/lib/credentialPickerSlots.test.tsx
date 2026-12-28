@@ -50,7 +50,7 @@ function fieldContext(overrides: Record<string, unknown> = {}) {
     disabled: false,
     error: false,
     helperText: undefined,
-    value: { id: 3 },
+    value: { id: '00000003-0000-4000-8001-000000000000' },
     onChange: vi.fn(),
     specifiedProjectId: undefined,
     ...overrides,
@@ -75,9 +75,9 @@ describe('useToolkitCredentialPickerSlot', () => {
   it('lets the field\'s own project win, as a string', () => {
     // The context carries a NUMBER here in the live app. A picker handed 42
     // instead of "42" reads no credentials and reports nothing.
-    const props = (toolkitSlot('7')(fieldContext({ specifiedProjectId: 42 })) as ReactElement)
+    const props = (toolkitSlot('7')(fieldContext({ specifiedProjectId: '00000042-0000-4000-8001-000000000000' })) as ReactElement)
       .props as PickerProps;
-    expect(props.projectId).toBe('42');
+    expect(props.projectId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('carries the schema\'s own section and configuration types', () => {
@@ -113,8 +113,8 @@ describe('useToolkitCredentialPickerSlot', () => {
     const onChange = vi.fn();
     const props = (toolkitSlot('7')(fieldContext({ onChange })) as ReactElement).props as PickerProps;
     // The picker calls back with a second argument the toolkit form reads.
-    props.onChange({ id: 9 }, { name: 'chosen' });
-    expect(onChange).toHaveBeenCalledWith({ id: 9 }, { name: 'chosen' });
+    props.onChange({ id: '00000009-0000-4000-8001-000000000000' }, { name: 'chosen' });
+    expect(onChange).toHaveBeenCalledWith({ id: '00000009-0000-4000-8001-000000000000' }, { name: 'chosen' });
   });
 });
 
@@ -127,7 +127,7 @@ describe('useScheduleCredentialsSelectSlot', () => {
     const onChange = vi.fn();
     const props = (
       scheduleSlot('7')({
-        value: { id: 4 },
+        value: { id: '00000004-0000-4000-8001-000000000000' },
         onChange,
         label: 'Credential',
         configurationTypes: ['confluence'],
@@ -153,8 +153,8 @@ describe('useScheduleCredentialsSelectSlot', () => {
     // The modal's onChange takes ONE argument; the picker offers two. The
     // second is dropped here on purpose rather than forwarded into a callback
     // that does not declare it.
-    props.onChange({ id: 5 }, { name: 'ignored' });
-    expect(onChange).toHaveBeenCalledWith({ id: 5 });
+    props.onChange({ id: '00000005-0000-4000-8001-000000000000' }, { name: 'ignored' });
+    expect(onChange).toHaveBeenCalledWith({ id: '00000005-0000-4000-8001-000000000000' });
   });
 
   it('keeps a stable slot identity while the project does not change', () => {

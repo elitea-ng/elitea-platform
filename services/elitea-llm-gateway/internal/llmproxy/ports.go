@@ -26,8 +26,8 @@ import (
 // satisfies it; tests inject a stub so no live NATS is needed.
 type BudgetChecker interface {
 	// CheckBudget performs the pre-flight budget check. projectID is the
-	// numeric Elitea project ID; scope + scopeID identify the budget tier
-	// (typically "project" + numeric project ID string). periodStartUnix is
+	// Elitea project GUID; scope + scopeID identify the budget tier
+	// (typically "project" + the project GUID text). periodStartUnix is
 	// the current billing-period start in Unix seconds. reqCostNano is the
 	// pre-estimated request cost (0 is valid for a pure admission check).
 	CheckBudget(ctx context.Context, projectID objectids.ProjectID, scope, scopeID string, periodStartUnix, reqCostNano int64) (failmode.Decision, error)

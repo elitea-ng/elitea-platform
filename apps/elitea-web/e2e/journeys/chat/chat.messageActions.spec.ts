@@ -118,7 +118,7 @@ async function sendFirstMessage(
   expect(response.status(), 'the send must create the conversation').toBe(201);
 
   const body = (await response.json()) as { id?: string };
-  expect(body.id).toMatch(/^\d+$/);
+  expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   return body.id as string;
 }
 

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SkillVersion = zod
   .object({
-    id: zod.string().optional(),
+    id: zod.uuid().optional(),
     name: zod
       .string()
       .describe(
@@ -60,7 +60,7 @@ export const SkillVersion = zod
       ),
     created_at: zod.iso.datetime({ offset: true }).optional(),
     parent_version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "The version this one was cloned from (createSkillVersion) or restored from (restoreSkillVersion). Absent when the row has no recorded ancestor.",

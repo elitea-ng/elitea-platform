@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+
 import { REQUEST_STATUS, applicationCatalog } from '../../lib/constants';
 import { buildCatalogApplication } from '../../model/catalog';
 import type { CatalogApplication } from '../../model/types';
@@ -105,5 +107,22 @@ describe('ApplicationCatalogCard', () => {
     renderCard({ isFetchingStatus: true });
     expect(screen.queryByRole('button', { name: 'Request Access' })).not.toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('spaces the parts of the card on the spacing scale', () => {
+    renderCard();
+    const header = screen.getByText('Wikis').parentElement as HTMLElement;
+    const descriptions = screen.getByText('Use it to:').parentElement?.parentElement as HTMLElement;
+    // jsdom keeps the theme's calc(): 12 and 16 px in comfortable density, 9 and 12 in compact.
+    expect(getComputedStyle(header).marginBottom).toBe(spacingStep(1.5));
+    expect(getComputedStyle(descriptions).marginBottom).toBe(spacingStep(2));
+  });
+
+  it('paints the three descriptions in the text role', () => {
+    renderCard();
+    const colours = ['Use it to:', 'Includes:', 'Best for:'].map(
+      (label) => getComputedStyle(screen.getByText(label).parentElement as HTMLElement).color,
+    );
+    expect(colours).toEqual(Array(3).fill('var(--el-palette-role-text)'));
   });
 });

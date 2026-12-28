@@ -10,6 +10,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -28,7 +29,7 @@ var tracingConfigurationTypeFallback = map[string]struct{}{
 // TracingAccess answers whether a user manages tracing in a project: a
 // project administrator, or the owner inside their own personal project.
 type TracingAccess interface {
-	CanManageTracing(context.Context, int64, int64) (bool, error)
+	CanManageTracing(context.Context, objectids.ProjectID, objectids.UserID) (bool, error)
 }
 
 type tracingAccessChecker = TracingAccess
@@ -51,22 +52,21 @@ func NewPostgresTracingAccess(db sqlcgen.DBTX) TracingAccess {
 	return postgresTracingAccessChecker{queries: sqlcgen.New(db)}
 }
 
-// CanManageTracing implements TracingAccess, whose project is still a number
-// (#4465); the first line gives it its type.
+// CanManageTracing implements TracingAccess.
 func (checker postgresTracingAccessChecker) CanManageTracing(
 	ctx context.Context,
-	project int64,
-	userID int64,
+	projectID objectids.ProjectID,
+	userID objectids.UserID,
 ) (bool, error) {
-	projectID := objectids.ProjectIDFromInt64(project)
-	if checker.queries == nil || projectID <= 0 || userID <= 0 {
+	if checker.queries == nil || !projectID.Valid() || !userID.Valid() {
 		return false, errors.New("tracing access context is unavailable")
 	}
 	return checker.queries.CanManageCurrentTracingConfiguration(
 		ctx,
 		sqlcgen.CanManageCurrentTracingConfigurationParams{
-			ProjectID: projectID.Int64(),
-			UserID:    userID,
+			ProjectID:   projectID,
+			UserID:      &userID,
+			ProjectName: personalproject.Name(userID),
 		},
 	)
 }
@@ -119,7 +119,7 @@ func (rule TracingRule) actorCanManage(ctx context.Context, projectID objectids.
 	if !ok || rule.access == nil {
 		return false
 	}
-	allowed, err := rule.access.CanManageTracing(ctx, projectID.Int64(), userID)
+	allowed, err := rule.access.CanManageTracing(ctx, projectID, userID)
 	if err != nil {
 		slog.WarnContext(ctx, "configuration tracing access check failed",
 			"project_id", projectID, "user_id", userID, "err", err)
@@ -202,7 +202,7 @@ func (h *Handler) filterAvailableTracingTypes(
 	projectID objectids.ProjectID,
 	entries []configurationapp.CurrentAvailableConfigurationType,
 ) []configurationapp.CurrentAvailableConfigurationType {
-	if projectID <= 0 || h.actorCanManageTracing(ctx, projectID) {
+	if !projectID.Valid() || h.actorCanManageTracing(ctx, projectID) {
 		return entries
 	}
 	filtered := make([]configurationapp.CurrentAvailableConfigurationType, 0, len(entries))
@@ -214,22 +214,22 @@ func (h *Handler) filterAvailableTracingTypes(
 	return filtered
 }
 
-func availableProjectID(raw string) int64 {
-	projectID, err := objectids.ParseProjectID(strings.TrimSpace(raw))
-	if err != nil || projectID <= 0 {
-		return 0
+func availableProjectID(raw string) objectids.ProjectID {
+	projectID, ok := objectids.Param[objectids.ProjectID](strings.TrimSpace(raw))
+	if !ok {
+		return objectids.ProjectID{}
 	}
-	return projectID.Int64()
+	return projectID
 }
 
 func (h *Handler) storedConfigurationType(
 	ctx context.Context,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (string, error) {
 	var typeName string
 	err := h.pool.QueryRow(ctx,
-		"SELECT type FROM "+schema+".configuration WHERE "+configurationIDColumn(configID)+" = $1",
+		"SELECT type FROM "+schema+".configuration WHERE id = $1",
 		configID,
 	).Scan(&typeName)
 	if err != nil {

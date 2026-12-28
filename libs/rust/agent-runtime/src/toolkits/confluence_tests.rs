@@ -1112,10 +1112,10 @@ async fn a_refused_setting_is_named_in_the_run_notice() {
     let mut plain_http = server_settings();
     plain_http["confluence_configuration"]["base_url"] = json!("http://wiki.example.test");
     let version = json!({"tools": [
-        {"id": 1, "type": "confluence", "toolkit_name": "wiki",
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "confluence", "toolkit_name": "wiki",
          "settings": with(server_settings(), "verify_ssl", json!(false))},
-        {"id": 2, "type": "confluence", "toolkit_name": "old wiki", "settings": plain_http},
-        {"id": 3, "type": "confluence", "toolkit_name": "served", "settings": server_settings()}
+        {"id": "00000000-0000-0000-0000-000000000002", "type": "confluence", "toolkit_name": "old wiki", "settings": plain_http},
+        {"id": "00000000-0000-0000-0000-000000000003", "type": "confluence", "toolkit_name": "served", "settings": server_settings()}
     ]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("Confluence snapshot")

@@ -47,7 +47,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [{ id: 'm1', role: 'assistant' }] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [{ id: 'm1', role: 'assistant' }] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -67,7 +67,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true }] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [{ id: 'm1', role: 'assistant', isStreaming: true }] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -94,7 +94,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: history },
         setChatHistory,
@@ -107,7 +107,7 @@ describe('usePipelineChatStreaming', () => {
       await result.current.onDeleteMessage('m1');
     });
 
-    expect(deleteMessage).toHaveBeenCalledWith({ conversationId: 1, projectId: 'p1', id: 'm1' });
+    expect(deleteMessage).toHaveBeenCalledWith({ conversationId: '00000001-0000-4000-8001-000000000000', projectId: 'p1', id: 'm1' });
     expect(history).toEqual([]);
     expect(onInfo).toHaveBeenCalledWith('The message has been deleted');
   });
@@ -135,7 +135,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: history },
         setChatHistory,
@@ -164,7 +164,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory,
@@ -194,7 +194,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -223,7 +223,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -256,7 +256,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: history },
         setChatHistory,
@@ -283,7 +283,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -311,7 +311,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -347,7 +347,7 @@ describe('usePipelineChatStreaming', () => {
           pipelineName: 'My Pipeline',
           pipelineVersionDetails: undefined,
           pipelineParticipant: null,
-          activeConversation: { id: 1, chat_history: [] },
+          activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
           activeParticipantId: undefined,
           chatHistoryRef: { current: history },
           setChatHistory,
@@ -391,7 +391,7 @@ describe('usePipelineChatStreaming', () => {
           pipelineName: 'My Pipeline',
           pipelineVersionDetails: undefined,
           pipelineParticipant: null,
-          activeConversation: { id: 1, chat_history: [] },
+          activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
           activeParticipantId: undefined,
           chatHistoryRef: { current: history },
           setChatHistory,
@@ -428,7 +428,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [{ id: 'm1', role: 'assistant' }] },
         setChatHistory: () => {},
@@ -457,7 +457,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -487,7 +487,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -515,7 +515,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: undefined,
         pipelineVersionDetails: undefined,
         pipelineParticipant: null,
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: undefined,
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -548,7 +548,7 @@ describe('usePipelineChatStreaming', () => {
           pipelineName: 'My Pipeline',
           pipelineVersionDetails: undefined,
           pipelineParticipant: null,
-          activeConversation: { id: 1, chat_history: [] },
+          activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
           activeParticipantId: undefined,
           chatHistoryRef: { current: [{ id: 'm1', role: 'assistant', isStreaming: true, task_id: 't1' }] },
           setChatHistory: () => {},
@@ -563,7 +563,7 @@ describe('usePipelineChatStreaming', () => {
       });
 
       expect(stopChatTask).toHaveBeenCalledWith({ projectId: 'p1', messageGroupUuid: 'm1' });
-      expect(deleteAllMessages).toHaveBeenCalledWith({ projectId: 'p1', conversationId: 1 });
+      expect(deleteAllMessages).toHaveBeenCalledWith({ projectId: 'p1', conversationId: '00000001-0000-4000-8001-000000000000' });
     } finally {
       vi.useRealTimers();
     }
@@ -583,7 +583,7 @@ describe('usePipelineChatStreaming', () => {
         pipelineName: 'My Pipeline',
         pipelineVersionDetails: { welcome_message: 'Hi' },
         pipelineParticipant: { id: '2', entityName: 'application', entityMeta: {}, entitySettings: {} },
-        activeConversation: { id: 1, chat_history: [] },
+        activeConversation: { id: '00000001-0000-4000-8001-000000000000', chat_history: [] },
         activeParticipantId: '2',
         chatHistoryRef: { current: [] },
         setChatHistory: () => {},
@@ -596,7 +596,7 @@ describe('usePipelineChatStreaming', () => {
       await result.current.onDeleteAllMessages();
     });
 
-    expect(deleteAllMessages).toHaveBeenCalledWith({ projectId: 'p1', conversationId: 1 });
+    expect(deleteAllMessages).toHaveBeenCalledWith({ projectId: 'p1', conversationId: '00000001-0000-4000-8001-000000000000' });
     await waitFor(() => expect(setActiveConversation).toHaveBeenCalled());
     const freshConversation = setActiveConversation.mock.calls[0]?.[0];
     expect(freshConversation).toMatchObject({ isNew: true, isPipelineChat: true, source: 'pipeline' });

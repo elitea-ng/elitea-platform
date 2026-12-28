@@ -1,10 +1,11 @@
 //! Worker-owned identities for durable stop delivery. Never stores code or grants.
+use elitea_object_ids::ProjectId;
 use sqlx::{PgPool, Row};
 
 #[derive(Clone)]
 pub(crate) struct DispatchScope {
     tenant: String,
-    project: i32,
+    project: ProjectId,
     execution: String,
     generation: i64,
 }
@@ -15,10 +16,10 @@ impl DispatchScope {
     ) -> Result<Self, DispatchError> {
         let project = identity
             .resource_project_id
-            .parse::<i32>()
+            .parse::<ProjectId>()
             .map_err(|_| DispatchError::Invalid)?;
         let generation = i64::try_from(identity.generation).map_err(|_| DispatchError::Invalid)?;
-        if project <= 0
+        if !project.is_valid()
             || generation <= 0
             || identity.tenant_id.is_empty()
             || identity.tenant_id.len() > 256
@@ -82,7 +83,7 @@ impl DispatchJournal {
         Ok(sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND activation_id=$4)",
         )
-        .bind(&scope.tenant).bind(scope.project).bind(&scope.execution)
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution)
         .bind(activation.as_slice()).fetch_one(&self.pool).await?)
     }
 
@@ -98,7 +99,7 @@ impl DispatchJournal {
         Ok(sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND activation_id=$4 AND NOT submission_pending)",
         )
-        .bind(&scope.tenant).bind(scope.project).bind(&scope.execution)
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution)
         .bind(activation.as_slice()).fetch_one(&self.pool).await?)
     }
 
@@ -115,7 +116,7 @@ impl DispatchJournal {
         let found: Vec<Vec<u8>> = sqlx::query_scalar(
             "SELECT DISTINCT activation_id FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND activation_id = ANY($4::bytea[])",
         )
-        .bind(&scope.tenant).bind(scope.project).bind(&scope.execution)
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution)
         .bind(&ids).fetch_all(&self.pool).await?;
         Ok(activations
             .iter()
@@ -137,7 +138,7 @@ impl DispatchJournal {
         };
         let rows = sqlx::query(query)
             .bind(&scope.tenant)
-            .bind(scope.project)
+            .bind(scope.project.as_uuid())
             .bind(&scope.execution)
             .bind(activation.as_slice())
             .fetch_all(&self.pool)
@@ -196,7 +197,7 @@ impl DispatchJournal {
             let (audience, descriptor) = (audience.as_str(), descriptor.as_slice());
             let mut tx = pool.begin().await?;
             let rows=sqlx::query("SELECT request_digest,audience,compiled_descriptor_json FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND activation_id=$4 FOR UPDATE")
-                .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(activation.as_slice()).fetch_all(&mut *tx).await?;
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(activation.as_slice()).fetch_all(&mut *tx).await?;
             if rows.is_empty() {
                 return Err(DispatchError::Conflict);
             }
@@ -212,7 +213,7 @@ impl DispatchJournal {
                 }
             }
             sqlx::query("UPDATE elitea_runtime.sandbox_dispatches SET compiled_descriptor_json=$5 WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND activation_id=$4 AND compiled_descriptor_json IS NULL")
-                .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(activation.as_slice()).bind(descriptor).execute(&mut *tx).await?;
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(activation.as_slice()).bind(descriptor).execute(&mut *tx).await?;
             tx.commit().await?;
             Ok(())
         })
@@ -224,7 +225,7 @@ impl DispatchJournal {
         scope: &DispatchScope,
     ) -> Result<Vec<PendingDispatch>, DispatchError> {
         let rows = sqlx::query("SELECT activation_id,request_digest,audience FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND generation=$4 AND NOT resolved ORDER BY activation_id LIMIT 32")
-            .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation).fetch_all(&self.pool).await?;
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation).fetch_all(&self.pool).await?;
         rows.into_iter()
             .map(|row| {
                 let activation: Vec<u8> = row.try_get("activation_id")?;
@@ -280,7 +281,7 @@ impl DispatchJournal {
         audience: &str,
     ) -> Result<(), DispatchError> {
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_dispatches SET submission_pending=FALSE WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND generation=$4 AND activation_id=$5 AND request_digest=$6 AND audience=$7")
-            .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
             .bind(activation.as_slice()).bind(digest.as_slice()).bind(audience)
             .execute(&self.pool).await?.rows_affected();
         if count != 1 {
@@ -307,17 +308,17 @@ impl DispatchJournal {
         }
         if submission_pending {
             sqlx::query("INSERT INTO elitea_runtime.sandbox_dispatches (tenant_id,project_id,execution_id,generation,activation_id,request_digest,audience,submission_pending) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE) ON CONFLICT DO NOTHING")
-                .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
                 .bind(activation.as_slice()).bind(digest.as_slice()).bind(audience)
                 .execute(&self.pool).await?;
         } else {
             sqlx::query("INSERT INTO elitea_runtime.sandbox_dispatches (tenant_id,project_id,execution_id,generation,activation_id,request_digest,audience) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING")
-                .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+                .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
                 .bind(activation.as_slice()).bind(digest.as_slice()).bind(audience)
                 .execute(&self.pool).await?;
         }
         let row = sqlx::query("SELECT request_digest,audience FROM elitea_runtime.sandbox_dispatches WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND generation=$4 AND activation_id=$5")
-            .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
             .bind(activation.as_slice()).fetch_one(&self.pool).await?;
         let stored: Vec<u8> = row.try_get("request_digest")?;
         let target: String = row.try_get("audience")?;
@@ -336,7 +337,7 @@ impl DispatchJournal {
         audience: &str,
     ) -> Result<(), DispatchError> {
         let count = sqlx::query("UPDATE elitea_runtime.sandbox_dispatches SET resolved=TRUE WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND generation=$4 AND activation_id=$5 AND request_digest=$6 AND audience=$7")
-            .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
             .bind(activation.as_slice()).bind(digest.as_slice()).bind(audience)
             .execute(&self.pool).await?.rows_affected();
         if count != 1 {
@@ -357,7 +358,7 @@ impl DispatchJournal {
         detail: &str,
     ) -> Result<(), DispatchError> {
         sqlx::query("INSERT INTO elitea_runtime.sandbox_run_failure_details (tenant_id,project_id,execution_id,generation,failure_detail) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (tenant_id,project_id,execution_id,generation) DO UPDATE SET failure_detail=EXCLUDED.failure_detail, recorded_at=clock_timestamp()")
-            .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+            .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
             .bind(detail)
             .execute(&self.pool).await?;
         Ok(())
@@ -371,7 +372,7 @@ impl DispatchJournal {
         Ok(sqlx::query_scalar::<_, String>(
             "SELECT failure_detail FROM elitea_runtime.sandbox_run_failure_details WHERE tenant_id=$1 AND project_id=$2 AND execution_id=$3 AND generation=$4",
         )
-        .bind(&scope.tenant).bind(scope.project).bind(&scope.execution).bind(scope.generation)
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(&scope.execution).bind(scope.generation)
         .fetch_optional(&self.pool).await?)
     }
 }

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -46,7 +47,7 @@ func triggerEgressMain(ctx context.Context, env Env) ([]string, error) {
 		egress.WithResolver(journeyResolver{}), egress.WithRefusalObserver(observe))
 	planted := "https://" + url.UserPassword(m.Secret, m.SecretText()).String() + "@hooks.example/" +
 		url.PathEscape(m.PromptText()) + "?token=" + url.QueryEscape(m.SecretText()) + "#" + url.QueryEscape(m.ToolResultText())
-	ctx = egress.WithProject(ctx, 7)
+	ctx = egress.WithProject(ctx, Project)
 	for _, destination := range []string{
 		planted,
 		"ftp://hooks.example/" + url.PathEscape(m.ToolResultText()),
@@ -59,7 +60,7 @@ func triggerEgressMain(ctx context.Context, env Env) ([]string, error) {
 	_ = g.WithSurface(egress.SurfaceDBAction).ValidateHostPort(ctx, m.SecretText(), 5432)
 	var inputs []securitysignal.Input
 	for _, r := range refusals {
-		if in, ok := securitysignal.EgressRefusalInput(r, 0, time.Now()); ok {
+		if in, ok := securitysignal.EgressRefusalInput(r, objectids.UserID{}, time.Now()); ok {
 			inputs = append(inputs, in)
 		}
 	}

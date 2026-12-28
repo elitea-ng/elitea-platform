@@ -1,8 +1,8 @@
 package pipelinetriggers
 
-// The inbound trigger — issue 192.
+// The inbound call of a webhook — issues 192 and 4552.
 //
-//	POST /api/v2/pipeline_trigger/{projectID}/{tokenID}
+//	POST /api/v2/hooks/{webhookID}
 //
 // Mounted on the ROOT mux, ABOVE the Auth group, exactly where the anonymous
 // shared-chat routes, the branding bootstrap and the public icon routes are
@@ -11,6 +11,10 @@ package pipelinetriggers
 // second, weaker copy of the routing table, and the first time the two
 // disagreed the exemption would win. internal/api/router.go states the same
 // rule at the shared-chat mount.
+//
+// The address of the old per-version trigger, /api/v2/pipeline_trigger/..., is
+// not served by this file any more: it always answers one refusal
+// (old_address.go).
 //
 // The four authorization rules this file implements are stated once, in the
 // package doc, and are not restated here. What follows is what the WIRE looks
@@ -24,8 +28,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"crypto/subtle"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -41,29 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-// InboundPath is the route pattern. It is exported so the router registers the
-// same string the audit row records, rather than two copies that can drift.
-const InboundPath = "/api/v2/pipeline_trigger/{projectID}/{tokenID}"
-
-// InboundProviderPath is the same route with the provider SUFFIX a preset
-// mints (#970) — `/github` today.
-//
-// It exists because a sender's configuration screen is given ONE url and must
-// be able to keep it: GitHub's webhook form takes a payload URL, and the URL
-// this service hands out for a GitHub-preset trigger ends in `/github`. chi
-// will not match that against the bare pattern, so it is a second
-// registration of the same handler rather than a wildcard — a wildcard would
-// also match `/anything`, and a URL that is not the one we minted must not
-// quietly work.
-//
-// The segment is DECORATION. It never selects the validation: the stored
-// `auth_mode` does. What the handler does with it is check it against the
-// stored provider, so a `/github` suffix on a bearer trigger is refused
-// instead of being ignored.
-const InboundProviderPath = InboundPath + "/{provider}"
 
 // TriggerTokenHeader is the preferred way to present the secret.
 //
@@ -72,7 +52,7 @@ const InboundProviderPath = InboundPath + "/{provider}"
 // (WebhookTokenHeader), then `?token=`. The query parameter is LAST and is documented as the
 // least safe: a URL is written to proxy and browser logs, and a credential in
 // one outlives the request. It is accepted at all because a large share of
-// webhook senders cannot set a header, and a trigger nobody can call is not a
+// webhook senders cannot set a header, and a webhook nobody can call is not a
 // feature. This handler never logs the raw target.
 const TriggerTokenHeader = "X-Elitea-Trigger-Token" //nolint:gosec // header NAME, not a credential
 
@@ -85,7 +65,7 @@ const WebhookTokenHeader = "X-Webhook-Token" //nolint:gosec // header NAME, not 
 const TriggerTokenQueryParam = "token" //nolint:gosec // parameter NAME, not a credential
 
 // maxInboundBody bounds a custom BEARER call's body, and every settings body.
-// A provider trigger's body is the provider's payload and gets the larger cap
+// A provider webhook's body is the provider's payload and gets the larger cap
 // (inboundBodyWithinCap).
 //
 // 64 KiB is generous for what this route reads out of a body: one `input`
@@ -102,27 +82,16 @@ const maxInboundBody = int64(64 * 1024)
 // as its delivery maximum, and an ordinary push with many commits, or a
 // pull_request event carrying a long description, passes 64 KiB without being
 // unusual at all. Under the old single cap those deliveries were answered 413
-// BEFORE the trigger row was even looked up: GitHub marked the delivery
-// failed, and the pipeline could never run.
+// BEFORE the webhook row was even looked up: GitHub marked the delivery
+// failed, and the target could never run.
 //
 // 1 MiB rather than GitHub's own 25 MB. This is read into memory by an
 // UNAUTHENTICATED caller — the credential check needs the bytes, so the read
 // necessarily comes first — and the value is a bound on that exposure, not an
 // attempt to accept everything a sender might produce. It covers the events a
-// pipeline trigger is actually wired to; a 25 MB delivery is still refused,
+// webhook is actually wired to; a 25 MB delivery is still refused,
 // and refused with a 413 that says the body is too large.
 const maxSignedInboundBody = int64(1024 * 1024)
-
-// refusal is the ONE answer to every unusable credential.
-//
-// Unknown project, unknown token id, wrong secret, revoked trigger, deleted
-// version, creator without permission — all of them, one status and one
-// sentence. A refusal that named which one it was would be an oracle for
-// enumerating a deployment's pipelines and for probing which credentials still
-// exist. The cost is stated rather than hidden: an operator debugging their own
-// webhook gets no detail from the response, and has to read the audit row,
-// which records the same request with the reason attached.
-const refusal = "this trigger cannot be used"
 
 // inboundBody is the accepted request body. Everything else in it is ignored.
 //
@@ -141,84 +110,26 @@ type inboundBody struct {
 	Variables json.RawMessage `json:"variables"`
 }
 
-// Trigger admits one inbound run.
-func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
-	started := time.Now()
-	projectIDText := chi.URLParam(r, "projectID")
-	tokenID := chi.URLParam(r, "tokenID")
+// inboundCall is one authenticated-by-lookup call, after the webhook it names
+// has been read (webhook_inbound.go).
+type inboundCall struct {
+	schema    string
+	projectID objectids.ProjectID
+	trigger   triggerRow
+	raw       []byte
+	body      inboundBody
+	record    func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string)
+	// refusalText is the body of the single refusal: the route's own sentence.
+	refusalText string
+	// note is the list of deliveries of a webhook.
+	note *webhookDeliveryNote
+}
 
-	// The audit row's entity type is the trigger's KIND once the row is
-	// read, so an agent's webhook calls are not listed as pipeline calls.
-	entityType := TargetKindPipeline
-	record := func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string) {
-		h.recordInbound(r, started, status, entityType, projectID, userID, versionID, reason)
-	}
-
-	if h.pool == nil {
-		record(http.StatusServiceUnavailable, 0, 0, 0, "no database on this deployment")
-		writeError(w, http.StatusServiceUnavailable, "triggers are not available on this deployment")
-		return
-	}
-	schema, err := tenantschema.Quote(projectIDText)
-	if err != nil {
-		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
-		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	}
-	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || !projectID.Valid() {
-		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
-		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	}
-
-	// THE RAW BODY IS READ ONCE, FIRST, AND KEPT.
-	//
-	// A signature is computed over the bytes the sender signed, so the body
-	// cannot be decoded and then re-read: `http.Request.Body` is a stream and
-	// a second read of it yields nothing, which would make every signature
-	// verify against an empty body — the one failure that would make a wrong
-	// signature LOOK right for an empty payload. Reading it once, keeping the
-	// bytes, and decoding the same bytes afterwards is what makes the check
-	// replay-safe.
-	//
-	// It also moved AHEAD of the credential read, which #970 changed
-	// deliberately: a signing trigger presents no bearer secret at all, so the
-	// old "no credential presented" early refusal would have refused every
-	// GitHub call before the row that says so was even looked up.
-	raw, err := readInboundRaw(r)
-	if err != nil {
-		record(http.StatusRequestEntityTooLarge, projectID, 0, 0, "body too large")
-		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
-		return
-	}
-	body := decodeInboundBody(raw)
-
-	trigger, err := h.triggerByTokenID(r.Context(), schema, tokenID)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		// An unknown project and an unknown trigger both end here, after the
-		// same statements (triggerByTokenID).
-		//
-		// The compare below is skipped, which is the one place this handler's
-		// duration differs by cause. It is unavoidable — there is no stored
-		// digest to compare against — and it is not an oracle for the SECRET,
-		// only for whether a 32-hex token id exists at all, which an attacker
-		// would have to guess 128 bits to reach.
-		record(http.StatusUnauthorized, projectID, 0, 0, "no such trigger")
-		// The platform partition: no row resolved the project.
-		signalRefusalPresented(r, SignalReasonTriggerUnknown)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	case err != nil:
-		h.log().Error("pipelinetriggers: inbound lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, projectID, 0, 0, "trigger lookup failed")
-		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-		return
-	}
-	entityType = auditEntityType(trigger.TargetKind)
+// serveInbound runs a call from the provider suffix to the answer.
+func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inboundCall) {
+	schema, projectID, trigger, raw, body := call.schema, call.projectID, call.trigger, call.raw, call.body
+	record, refusalText := call.record, call.refusalText
+	isWebhook := trigger.WebhookID != ""
 
 	// The URL SUFFIX, checked against the stored provider (#970). A suffix the
 	// row does not carry is refused rather than ignored: the sender was given
@@ -232,30 +143,19 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		if credentialPresented(r, trigger) {
 			signalRefusal(r, projectID, SignalReasonProviderMismatch)
 		}
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	}
-
-	// THE BEARER CAP, now that the row says which mode this is. See
-	// `maxSignedInboundBody`: the read above is deliberately larger than a
-	// bearer call is allowed, so the refusal moves here rather than
-	// disappearing.
-	if !inboundBodyWithinCap(trigger, raw) {
-		record(http.StatusRequestEntityTooLarge, projectID, trigger.CreatedBy, trigger.VersionID,
-			"body too large")
-		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	}
 
 	// EITHER a constant-time digest compare of the bearer secret, or a
 	// constant-time HMAC compare over the raw body — whichever the STORED row
 	// says. Both are one refusal, and neither runs the other's path: a signing
-	// trigger does not accept the bearer secret, for the reason authmode.go
+	// webhook does not accept the bearer secret, for the reason authmode.go
 	// states.
 	//
 	// The revoked check comes AFTER it deliberately: checking revocation first
 	// would answer a caller holding a wrong secret faster for a revoked
-	// trigger than for a live one.
+	// webhook than for a live one.
 	authorized, unavailable := h.inboundCredentialAccepted(r, trigger, raw)
 	if unavailable != "" {
 		h.log().Error("pipelinetriggers: inbound credential check failed", "reason", unavailable)
@@ -268,14 +168,42 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		if credentialPresented(r, trigger) {
 			signalRefusal(r, projectID, SignalReasonSecretInvalid)
 		}
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
+		return
+	}
+	// From here the sender holds the right secret. A webhook writes one row of
+	// its delivery list for every outcome below (webhook_inbound.go).
+	call.note.authenticated(raw, r.Header, modeSigns(trigger.AuthMode))
+	if isWebhook && !inboundBodyWithinCap(trigger, raw) {
+		record(http.StatusRequestEntityTooLarge, projectID, trigger.CreatedBy, trigger.VersionID,
+			"body too large")
+		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
 	if trigger.RevokedAt != nil {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID, "trigger is revoked")
 		signalRefusal(r, projectID, SignalReasonTriggerRevoked)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
+	}
+	if isWebhook {
+		// A webhook that is paused, suspended or waiting for its new owner to
+		// accept runs nothing, and the sender learns only the single refusal.
+		if trigger.State != webhookStateActive {
+			record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
+				"the webhook is "+trigger.State)
+			signalRefusal(r, projectID, SignalReasonWebhookNotRunning)
+			writeError(w, http.StatusUnauthorized, refusalText)
+			return
+		}
+		if !webhookKindServed(trigger.TargetKind) {
+			// The credential was accepted, so naming the cause is no oracle.
+			record(http.StatusNotImplemented, projectID, trigger.CreatedBy, trigger.VersionID,
+				"this kind of webhook does not run on this release")
+			writeCodedError(w, http.StatusNotImplemented, "webhook_kind_not_served",
+				"this kind of webhook does not run on this release")
+			return
+		}
 	}
 
 	// WHICH DELIVERIES ARE A RUN AT ALL (controls.go). A GitHub `ping` never
@@ -287,6 +215,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// either provider, so this is a cost and noise control, not a security
 	// boundary; the credential above is the boundary.
 	event := deliveryEvent(trigger, r.Header)
+	call.note.sawEvent(event)
 	if reason := ignoredEventReason(trigger, event); reason != "" {
 		record(http.StatusNoContent, projectID, trigger.CreatedBy, trigger.VersionID, reason)
 		w.WriteHeader(http.StatusNoContent)
@@ -332,9 +261,17 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 			authority = &admitted.Authority
 		}
 	}
+	// A WEBHOOK NEVER HAS MORE AUTHORITY THAN ITS OWNER HAS NOW (ADR-0069
+	// decision 7). The owner's permission is read before the delivery is
+	// claimed, so a refused call occupies no key. The first delivery that
+	// finds the owner without access suspends the webhook, and it stays
+	// suspended when the member comes back.
+	if isWebhook && !h.webhookOwnerMayRun(w, r, call) {
+		return
+	}
 	deliveryKey := signedDeliveryKey(trigger, r.Header, raw)
 	if deliveryKey != "" {
-		state, previous, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)
+		state, previous, claimErr := h.claimDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, trigger.KeysForSecretLife)
 		switch {
 		case claimErr != nil:
 			// Fail CLOSED. Admitting without the claim is exactly the
@@ -356,9 +293,10 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 			// caller has proved it holds this exact signed delivery, so
 			// handing back the run it started is no disclosure.
 			versionID := previous.VersionID
-			if versionID == 0 {
+			if versionID.IsZero() {
 				versionID = trigger.VersionID
 			}
+			call.note.repeated()
 			record(http.StatusAccepted, projectID, trigger.CreatedBy, trigger.VersionID,
 				"a repeated delivery; answered with the run it already started")
 			writeAccepted(w, projectID, runOutcome{
@@ -385,13 +323,19 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		Variables:     variables,
 		TriggerID:     trigger.ID,
 		TriggerKind:   storedTargetKind(trigger),
-		Authority:     authority,
-		Resolution:    resolution,
+		WebhookID:     trigger.WebhookID,
+		// A webhook has its own limits (webhook_limits.go).
+		WebhookOverrides: trigger.Limits,
+		// A webhook keeps its own action at an approval (approvals.go).
+		OnApprovalRequired: trigger.OnApprovalRequired,
+		Authority:          authority,
+		Resolution:         resolution,
 	}
 	if authority != nil {
 		request.MandateTarget = triggerMandateTarget(projectID, trigger)
 	}
 	var outcome runOutcome
+	var err error
 	if trigger.TargetKind == TargetKindWorkspaceThread {
 		// A cloud turn on the handed-off thread (workspacethread.go). Each
 		// call is a new question; a signed delivery that repeats is answered
@@ -408,8 +352,9 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if status, body, refused := agentworkforce.HTTPRefusal(err); refused {
-		// A retired agent (ADR-0050 decision 5g): the trigger was revoked at
-		// retirement; a run that still arrives is refused the same way.
+		// A retired agent (ADR-0050 decision 5g): retirement does not revoke the
+		// webhook, so a delivery still arrives and is refused here, with the
+		// answer of the retirement.
 		code, _ := body["code"].(string)
 		record(status, projectID, trigger.CreatedBy, trigger.VersionID, code)
 		writeJSON(w, status, body)
@@ -450,19 +395,29 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger creator is no longer a participant of the workspace thread")
 		signalRefusal(r, projectID, SignalReasonCreatorNotParticipant)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
+		return
+	case errors.Is(err, ErrRunForbidden) && isWebhook:
+		// The permission was read just before (webhookOwnerMayRun), so this is
+		// a mandate subject who lost access, or a read that failed between the
+		// two. The two are not told apart here, so the webhook is not
+		// suspended on this answer; the next delivery decides.
+		call.note.ownerAccess()
+		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID, reasonOwnerAccess)
+		signalRefusal(r, projectID, SignalReasonOwnerAccessLost)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	case errors.Is(err, ErrRunForbidden):
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger creator no longer holds "+RunPermission)
 		signalRefusal(r, projectID, SignalReasonCreatorPermissionRevoked)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	case errors.Is(err, ErrVersionNotRunnable):
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the version is gone")
 		signalRefusal(r, projectID, SignalReasonVersionGone)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	case errors.Is(err, ErrTriggerKindChanged):
 		// The one refusal: the credential is not usable for what the
@@ -470,15 +425,14 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the version is no longer the kind this trigger was issued for; rotate the trigger to re-issue it")
 		signalRefusal(r, projectID, SignalReasonKindChanged)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	case errors.Is(err, ErrRunLimited):
 		// The credential was accepted, so naming the limit is no oracle.
 		record(http.StatusTooManyRequests, projectID, trigger.CreatedBy, trigger.VersionID,
-			"the agent run limit for this trigger is reached")
+			runLimitAuditText(err))
 		w.Header().Set("Retry-After", agentTriggerRetryAfterSeconds)
-		writeError(w, http.StatusTooManyRequests,
-			"this trigger has started too many agent runs recently, or too many are still running; retry later")
+		writeError(w, http.StatusTooManyRequests, runLimitSenderText(err))
 		return
 	case errors.Is(err, ErrInputTooLarge):
 		record(http.StatusBadRequest, projectID, trigger.CreatedBy, trigger.VersionID, "input too large")
@@ -517,7 +471,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the workspace thread is gone, or it is no longer handed off")
 		signalRefusal(r, projectID, SignalReasonThreadGone)
-		writeError(w, http.StatusUnauthorized, refusal)
+		writeError(w, http.StatusUnauthorized, refusalText)
 		return
 	case errors.Is(err, handoffcontinue.ErrThreadVersion):
 		record(http.StatusForbidden, projectID, trigger.CreatedBy, trigger.VersionID, runmandate.CodeMandateScopeMismatch)
@@ -551,7 +505,10 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.stampTriggerUse(r.Context(), schema, trigger.ID, outcome.ExecutionID)
+	call.note.ranAs(outcome)
+	if id, ok := parseWebhookID(trigger.WebhookID); ok {
+		h.stampWebhookUse(r.Context(), schema, id, outcome.ExecutionID)
+	}
 	record(http.StatusAccepted, projectID, trigger.CreatedBy, trigger.VersionID,
 		admittedNote(outcome.InputSource, variablesNote))
 
@@ -588,13 +545,18 @@ func admittedNote(inputSource, variablesNote string) string {
 // writeAccepted is the 202 body, for an admitted run and for a repeated
 // delivery answered with the run its first copy admitted.
 func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome runOutcome) {
-	writeJSON(w, http.StatusAccepted, map[string]any{
+	body := map[string]any{
 		"execution_id":    outcome.ExecutionID,
 		"conversation_id": outcome.ConversationUUID,
 		"project_id":      projectID,
 		"version_id":      outcome.VersionID,
 		"events_url":      EventsURL(projectID, outcome.ExecutionID),
-	})
+	}
+	// The release the run executes, when it executes one (ADR-0069 decision 8).
+	if outcome.ReleaseID.Valid() {
+		body["release_id"] = outcome.ReleaseID
+	}
+	writeJSON(w, http.StatusAccepted, body)
 }
 
 // EventsURL is the durable event stream for one execution — the same path the
@@ -602,7 +564,7 @@ func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome
 // built here rather than being hardcoded in the spec description so that the
 // two cannot drift.
 func EventsURL(projectID objectids.ProjectID, executionID string) string {
-	return fmt.Sprintf("/api/v2/executions/%d/%s/events", projectID, executionID)
+	return fmt.Sprintf("/api/v2/executions/%s/%s/events", projectID, executionID)
 }
 
 // presentedSecret reads the credential from the five accepted carriers.
@@ -645,7 +607,7 @@ func (h *Handler) inboundCredentialAccepted(
 		if presented == "" {
 			return false, ""
 		}
-		return subtle.ConstantTimeCompare(secretDigest(presented), trigger.TokenHash) == 1, ""
+		return bearerAccepted(secretDigest(presented), trigger, time.Now()), ""
 	}
 
 	// A SIGNATURE CANNOT BE CHECKED AGAINST A DIGEST, so this is the one
@@ -670,10 +632,25 @@ func (h *Handler) inboundCredentialAccepted(
 	if err != nil {
 		return false, "the stored credential for this trigger could not be read"
 	}
-	if trigger.AuthMode == AuthModeStandardWebhooks {
-		return standardWebhooksSignatureMatches(r.Header, raw, secret, time.Now()), ""
+	now := time.Now()
+	signedBy := func(key string) bool {
+		if trigger.AuthMode == AuthModeStandardWebhooks {
+			return standardWebhooksSignatureMatches(r.Header, raw, key, now)
+		}
+		return signatureMatches(presented, raw, key)
 	}
-	return signatureMatches(presented, raw, secret), ""
+	if signedBy(secret) {
+		return true, ""
+	}
+	// The previous secret of a rotation is tried only inside its window, and
+	// only after the current one failed. A previous secret that cannot be
+	// read is no match: the current secret decides the 503 above.
+	if previousSecretValid(trigger, now) {
+		if previous, err := h.vault.LookupAdminHiddenSecret(r.Context(), trigger.PreviousSecretName); err == nil {
+			return signedBy(previous), ""
+		}
+	}
+	return false, ""
 }
 
 // readInboundRaw reads at most maxSignedInboundBody bytes and returns them.
@@ -774,13 +751,13 @@ func bodyVariables(body inboundBody) map[string]json.RawMessage {
 // string, and a credential written into a table the admin page renders would
 // outlive every rotation.
 func (h *Handler) recordInbound(
-	r *http.Request, started time.Time, status int, entityType string,
-	projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string,
+	r *http.Request, started time.Time, route string, status int, entityType string,
+	projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string,
 ) {
 	if h == nil || h.recorder == nil {
 		return
 	}
-	action := "POST " + InboundPath
+	action := "POST " + route
 	if reason != "" {
 		action += " — " + reason
 	}
@@ -791,20 +768,20 @@ func (h *Handler) recordInbound(
 		EventType:  audit.EventTypeAPI,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
-		HTTPRoute:  InboundPath,
+		HTTPRoute:  route,
 		StatusCode: &statusCode,
 		DurationMS: &elapsed,
 		IsError:    status >= http.StatusBadRequest,
 		EntityType: entityType,
 	}
-	if projectID > 0 {
-		event.ProjectID = audit.ID(projectID)
+	if projectID.Valid() {
+		event.ProjectID = &projectID
 	}
-	if userID > 0 {
-		event.UserID = audit.ID(userID)
+	if userID.Valid() {
+		event.UserGUID = audit.UserGUID(userID)
 	}
-	if versionID > 0 {
-		event.EntityID = audit.ID(versionID.Int64())
+	if versionID.Valid() {
+		event.EntityGUID = audit.GUID(versionID)
 	}
 	h.recorder.Record(r.Context(), event)
 }

@@ -13,7 +13,7 @@ import type {
 import { applicationErrorMessage } from '../lib/errorMessage';
 
 import { useApplicationsStore } from './applicationsStore';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useSaveVersion.js`.
@@ -167,8 +167,8 @@ export function useSaveVersion(onSaveTools?: () => Promise<boolean>): UseSaveVer
       try {
         const versionOptions = getUpdateApplicationVersionQueryOptions(
           input.projectId,
-          wireId(input.applicationId),
-          wireId(input.versionId),
+          input.applicationId,
+          input.versionId,
           input.version,
           // A write is never answered from cache. The app-wide `staleTime` is
           // 30 s and this call runs through `queryClient.query`, which serves a
@@ -190,7 +190,7 @@ export function useSaveVersion(onSaveTools?: () => Promise<boolean>): UseSaveVer
           ...(input.applicationDescription !== undefined ? { description: input.applicationDescription } : {}),
           ...(input.applicationIcon !== undefined ? { icon: input.applicationIcon } : {}),
         };
-        const appOptions = getEditApplicationQueryOptions(input.projectId, wireId(input.applicationId), body, NO_CACHE);
+        const appOptions = getEditApplicationQueryOptions(input.projectId, input.applicationId, body, NO_CACHE);
         const appResponse = await queryClient.query(appOptions);
         const application = (appResponse as { data: ApplicationUpdatedResponse }).data;
 

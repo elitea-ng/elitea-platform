@@ -3,8 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -155,7 +153,7 @@ type RuntimeSkillSink interface {
 	UpsertRuntimeSkillByName(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		name string,
 		description string,
 		instructions string,
@@ -204,9 +202,9 @@ func NewRuntimeEntityBuilderService(
 func (service *RuntimeEntityBuilderService) authorizeProject(
 	ctx context.Context,
 	claim ContentClaim,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	authorization, err := service.authorizeBuilder(ctx, claim)
-	return authorization.ResourceProjectID.Int64(), err
+	return authorization.ResourceProjectID, err
 }
 
 func (service *RuntimeEntityBuilderService) authorizeBuilder(
@@ -226,7 +224,7 @@ func (service *RuntimeEntityBuilderService) authorizeBuilder(
 		}
 		return RuntimeContextAuthorization{}, runtimeContextUnavailable(runtimeContextStageClaimAuthorize)
 	}
-	if authorization.ResourceProjectID <= 0 || authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeContextAuthorization{}, runtimeContextUnavailable(runtimeContextStageProjectIdentity)
 	}
 	return authorization, nil
@@ -262,9 +260,9 @@ func (service *RuntimeEntityBuilderService) WriteSkill(
 	if err != nil {
 		return RuntimeSkillWriteContext{}, err
 	}
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 ||
-		strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() ||
+		actorID.String() != authorization.ActorID {
 		return RuntimeSkillWriteContext{}, runtimeContextUnavailable(runtimeContextStageExecutionActor)
 	}
 	projectID := authorization.ResourceProjectID
@@ -318,7 +316,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if err != nil {
 		return RuntimeProjectContextWriteContext{}, err
 	}
-	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID))
+	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, projectID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
@@ -338,7 +336,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if request.Enabled != nil {
 		enabled = *request.Enabled
 	}
-	if err := service.projectContext.WriteRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID), content, enabled); err != nil {
+	if err := service.projectContext.WriteRuntimeProjectContext(ctx, projectID, content, enabled); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
 		}
@@ -348,7 +346,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	}
 	return RuntimeProjectContextWriteContext{
 		SchemaVersion: RuntimeProjectContextWriteSchemaVersion,
-		ProjectID:     objectids.ProjectIDFromInt64(projectID),
+		ProjectID:     projectID,
 		ContentBytes:  len(content),
 		Enabled:       enabled,
 		Created:       !existing.Found,

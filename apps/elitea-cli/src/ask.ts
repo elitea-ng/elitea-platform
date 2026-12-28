@@ -1,5 +1,5 @@
 /** `elitea ask` and `elitea resume`: ask an agent and follow the run, resuming a lost stream. */
-import { parseObjectId, type ObjectId } from "./core/ids.ts";
+import { isOldNumberId, parseObjectId, type ObjectId } from "./core/ids.ts";
 import { ApiError } from "./core/api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, createConversation, newQuestionId, sendQuestion, webLink } from "./core/ask.ts";
 import { safeLine, safeText } from "./core/safe-text.ts";
@@ -24,7 +24,11 @@ function timeoutOf(value: string | undefined): number {
 function agentOf(value: string | undefined): ObjectId {
   const id = parseObjectId(value);
   if (id === null) {
-    throw new UsageError("elitea ask <agent> <question>: the agent is its id (see the agent's page in the web app).");
+    throw new UsageError(
+      isOldNumberId(value)
+        ? `elitea ask <agent> <question>: ${value} is an old agent number, which the platform no longer accepts. Use the agent's GUID (see the agent's page in the web app).`
+        : "elitea ask <agent> <question>: the agent is its id, a GUID (see the agent's page in the web app).",
+    );
   }
   return id;
 }
@@ -53,7 +57,7 @@ function waitsFor(outcome: TurnOutcome): string {
 
 /** The command that reads the answer later; the run goes on without this terminal. */
 function resumeCommand(ref: TurnRef, connection: Connection): string {
-  return `elitea resume ${ref.conversationUuid} ${ref.messageId} --project ${ref.projectId}${connection.named ? ` --url ${connection.origin}` : ""}`;
+  return `elitea resume ${ref.conversationId} ${ref.messageId} --project ${ref.projectId}${connection.named ? ` --url ${connection.origin}` : ""}`;
 }
 
 /** Prints what a run came to. The answer is the only thing on standard output; the rest is for the person. */
@@ -99,7 +103,7 @@ export function report(rt: Runtime, outcome: TurnOutcome, connection: Connection
       state: outcome.state,
       answer: outcome.state === "answered" ? answer : answer || undefined,
       ...(reason ? { reason } : {}),
-      conversation: ref.conversationUuid,
+      conversation: ref.conversationId,
       answer_id: ref.messageId,
       execution_id: ref.executionId,
       project_id: ref.projectId,
@@ -149,7 +153,7 @@ export async function resume(rt: Runtime, options: { url?: string; project?: str
   const timeoutMs = timeoutOf(options.timeout);
   const connection = await connect(rt, options.url);
   const { project } = await resolveProject(rt, connection, options.project);
-  const place = { projectId: project.id, conversationUuid: conversation.toLowerCase(), messageId: answer.toLowerCase() };
+  const place = { projectId: project.id, conversationId: conversation.toLowerCase(), messageId: answer.toLowerCase() };
   const known = await readAnswer(connection.api, place, rt.signal);
   if (known.state === "missing") {
     throw new ApiError("not-found", `No such answer in the project ${safeLine(project.name, 80)} (#${project.id}). If the run was started in another project, name it with --project.`);

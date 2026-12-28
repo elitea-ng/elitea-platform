@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -45,7 +46,7 @@ var callersOwnSet = []string{"models.applications.view", "secret.caller.only", "
 
 func holding(perms ...string) permissionResolverFunc {
 	return func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: perms}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: perms}, nil
 	}
 }
 
@@ -65,7 +66,7 @@ func serveSignals(t *testing.T, sink accesssignal.Sink, pattern, path string, ga
 	router.With(gate).Get(pattern, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{
-		ID: "42", UserID: "42", Roles: []string{"secret_role_name"},
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Roles: []string{"secret_role_name"},
 	}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -103,17 +104,17 @@ func assertNoPrivateFields(t *testing.T, r accesssignal.Refusal, urlIDs ...strin
 
 func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) {
 	sink := &recordingSink{}
-	rec := serveSignals(t, sink, "/api/v2/admin/auth_users/{mode}", "/api/v2/admin/auth_users/administration",
+	rec := serveSignals(t, sink, "/api/v2/console/auth_users/{mode}", "/api/v2/console/auth_users/console",
 		middleware.RequireCentralPermissions(holding(callersOwnSet...), auth.PermissionModeAdministration,
 			"admin.auth.users.view", "configuration.users.users.view"))
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "insufficient permissions") {
 		t.Fatalf("answer = %d %q, want the unchanged 403", rec.Code, rec.Body.String())
 	}
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != 0 || r.UserID != 42 {
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v, want authz_denied in the platform partition for user 42", r)
 	}
-	if r.Route != "/api/v2/admin/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
+	if r.Route != "/api/v2/console/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
 		t.Fatalf("route/mode = %q/%q", r.Route, r.Mode)
 	}
 	if !slices.Equal(r.Permissions, []string{"admin.auth.users.view", "configuration.users.users.view"}) {
@@ -127,30 +128,30 @@ func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) 
 
 func TestProjectRouteRefusalIsInTheProjectsPartition(t *testing.T) {
 	sink := &recordingSink{}
-	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/apps", "/api/v2/projects/77/apps",
+	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/apps", "/api/v2/projects/"+pid(77).String()+"/apps",
 		middleware.RequireResolvedPermissions(holding(callersOwnSet...), "default", "models.applications.edit"))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	r := onlyRefusal(t, sink)
-	if r.ProjectID != 77 || r.Route != "/api/v2/projects/{projectID}/apps" || r.Mode != "default" {
+	if r.ProjectID != pid(77) || r.Route != "/api/v2/projects/{projectID}/apps" || r.Mode != "default" {
 		t.Fatalf("refusal = %+v, want project 77 with the template", r)
 	}
 	if !slices.Equal(r.Permissions, []string{"models.applications.edit"}) {
 		t.Fatalf("permissions = %v", r.Permissions)
 	}
-	assertNoPrivateFields(t, r, "77")
+	assertNoPrivateFields(t, r, pid(77).String())
 }
 
 func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 	sink := &recordingSink{}
-	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/apps", "/api/v2/projects/5/apps",
+	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/apps", "/api/v2/projects/"+pid(5).String()+"/apps",
 		middleware.RequireResolvedPermissions(denying(auth.ErrPermissionDenied), "default", "models.applications.edit"))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	r := onlyRefusal(t, sink)
-	if r.ProjectID != 5 || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserID != 42 {
+	if r.ProjectID != pid(5) || r.Code != middleware.AuthzReasonPrincipalDenied || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }
@@ -158,7 +159,7 @@ func TestResolverDenialIsOneAuthzDenied(t *testing.T) {
 func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 	sink := &recordingSink{}
 	resolver := membershipResolverFunc(func(context.Context, auth.User, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: callersOwnSet}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: callersOwnSet}, nil
 	})
 	rec := serveSignals(t, sink, "/api/v2/projects", "/api/v2/projects",
 		middleware.RequireResolvedMembershipPermissions(resolver, "default", "projects.projects.view"))
@@ -167,7 +168,7 @@ func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 	}
 	r := onlyRefusal(t, sink)
 	// The membership gate names no project: the platform partition.
-	if r.ProjectID != 0 || r.Route != "/api/v2/projects" || !slices.Equal(r.Permissions, []string{"projects.projects.view"}) {
+	if r.ProjectID.Valid() || r.Route != "/api/v2/projects" || !slices.Equal(r.Permissions, []string{"projects.projects.view"}) {
 		t.Fatalf("refusal = %+v", r)
 	}
 	assertNoPrivateFields(t, r)
@@ -175,15 +176,15 @@ func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 
 func TestPersonalProjectGateRefusalIsInTheProjectsPartition(t *testing.T) {
 	sink := &recordingSink{}
-	notPersonal := func(context.Context, string, int64) (bool, error) { return false, nil }
-	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/settings", "/api/v2/projects/9/settings",
+	notPersonal := func(context.Context, string, objectids.UserID) (bool, error) { return false, nil }
+	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/settings", "/api/v2/projects/"+pid(9).String()+"/settings",
 		middleware.RequireResolvedPermissionOrPersonalProject(holding("projects.settings.view"), "default",
 			notPersonal, "projects.settings.view", "projects.settings.edit"))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	r := onlyRefusal(t, sink)
-	if r.ProjectID != 9 || !slices.Equal(r.Permissions, []string{"projects.settings.edit"}) {
+	if r.ProjectID != pid(9) || !slices.Equal(r.Permissions, []string{"projects.settings.edit"}) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }
@@ -194,19 +195,19 @@ func TestGateFaultsAndResolverFailuresEmitNothing(t *testing.T) {
 		gate          func(http.Handler) http.Handler
 		status        int
 	}{
-		"no resolver": {"/api/v2/admin/x", "/api/v2/admin/x",
+		"no resolver": {"/api/v2/console/x", "/api/v2/console/x",
 			middleware.RequireCentralPermissions(nil, auth.PermissionModeAdministration, "a.b"), http.StatusForbidden},
 		"no project id": {"/api/v2/apps", "/api/v2/apps",
 			middleware.RequireResolvedPermissions(holding(), "default", "a.b"), http.StatusForbidden},
 		"invalid project id": {"/api/v2/apps", "/api/v2/apps",
 			middleware.RequireResolvedPermissionsForProject(holding(), "default", middleware.ProjectIDFromQuery("project_id"), "a.b"), http.StatusForbidden},
-		"unclassified resolver error": {"/api/v2/projects/{projectID}/apps", "/api/v2/projects/3/apps",
+		"unclassified resolver error": {"/api/v2/projects/{projectID}/apps", "/api/v2/projects/" + pid(3).String() + "/apps",
 			middleware.RequireResolvedPermissions(denying(errors.New("pool exhausted")), "default", "a.b"), http.StatusInternalServerError},
 		"membership without resolver": {"/api/v2/projects", "/api/v2/projects",
 			middleware.RequireResolvedMembershipPermissions(nil, "default", "a.b"), http.StatusForbidden},
 		"personal project check failure": {"/api/v2/projects/{projectID}/s", "/api/v2/projects/3/s",
 			middleware.RequireResolvedPermissionOrPersonalProject(holding("p.view"), "default",
-				func(context.Context, string, int64) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
+				func(context.Context, string, objectids.UserID) (bool, error) { return false, errors.New("db down") }, "p.view", "p.edit"),
 			http.StatusInternalServerError},
 	}
 	for name, tc := range cases {
@@ -225,7 +226,7 @@ func TestGateFaultsAndResolverFailuresEmitNothing(t *testing.T) {
 
 func TestAdmittedRequestEmitsNothing(t *testing.T) {
 	sink := &recordingSink{}
-	rec := serveSignals(t, sink, "/api/v2/admin/x", "/api/v2/admin/x",
+	rec := serveSignals(t, sink, "/api/v2/console/x", "/api/v2/console/x",
 		middleware.RequireCentralPermissions(holding("admin.auth.users.view"), auth.PermissionModeAdministration, "admin.auth.users.view"))
 	if rec.Code != http.StatusNoContent || len(sink.all()) != 0 {
 		t.Fatalf("status %d, signals %+v", rec.Code, sink.all())
@@ -259,16 +260,16 @@ func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 	sink := &recordingSink{}
 	router := chi.NewRouter()
 	router.Use(accesssignal.Middleware(sink, nil))
-	router.Get("/api/v2/admin/things/{projectID}", func(w http.ResponseWriter, r *http.Request) {
+	router.Get("/api/v2/console/things/{projectID}", func(w http.ResponseWriter, r *http.Request) {
 		middleware.SignalAuthzDenied(r, auth.PermissionModeAdministration, "admin.things.manage")
 		w.WriteHeader(http.StatusForbidden)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/things/12", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/console/things/"+pid(12).String(), nil)
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	r := onlyRefusal(t, sink)
-	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != 12 || r.UserID != 7 ||
-		r.Route != "/api/v2/admin/things/{projectID}" || !slices.Equal(r.Permissions, []string{"admin.things.manage"}) ||
+	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID != pid(12) || r.UserGUID != objectids.UserIDFromTestNumber(7) ||
+		r.Route != "/api/v2/console/things/{projectID}" || !slices.Equal(r.Permissions, []string{"admin.things.manage"}) ||
 		r.Code != middleware.AuthzReasonInHandler {
 		t.Fatalf("refusal = %+v", r)
 	}
@@ -283,15 +284,15 @@ func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
 	admin.Get("/auth_users/{mode}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	router := chi.NewRouter()
 	router.Use(accesssignal.Middleware(sink, nil))
-	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))
+	router.Route("/api/v2", func(r chi.Router) { r.Mount("/console", admin) })
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/console/auth_users/console", nil)
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	if r := onlyRefusal(t, sink); r.Route != "/api/v2/admin/auth_users/{mode}" {
+	if r := onlyRefusal(t, sink); r.Route != "/api/v2/console/auth_users/{mode}" {
 		t.Fatalf("route = %q, want the full template", r.Route)
 	}
 }

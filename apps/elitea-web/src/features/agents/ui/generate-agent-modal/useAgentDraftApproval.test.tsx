@@ -36,14 +36,14 @@ describe('useAgentDraftApproval', () => {
   it('creates the application and returns the server response', async () => {
     server.use(
       getCreateApplicationMockHandler({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         name: 'My Agent',
         description: 'desc',
         type: 'interface',
         icon: '',
         owner_id: 'u1',
         created_at: '2026-01-01T00:00:00Z',
-        version_details: { id: '7', application_id: '42', name: 'base', status: 'draft' },
+        version_details: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
       }),
     );
     const { result } = renderHook(() => useAgentDraftApproval({ projectId: 'p1' }), { wrapper: createWrapper() });
@@ -54,7 +54,7 @@ describe('useAgentDraftApproval', () => {
       response = await result.current.approve(draft, { selectedAgentIds: new Set(), selectedPipelineIds: new Set() });
     });
 
-    expect(response).toEqual(expect.objectContaining({ id: '42', name: 'My Agent' }));
+    expect(response).toEqual(expect.objectContaining({ id: '00000042-0000-4000-8001-000000000000', name: 'My Agent' }));
     expect(result.current.isApproving).toBe(false);
   });
 
@@ -63,12 +63,12 @@ describe('useAgentDraftApproval', () => {
     server.use(
       getCreateApplicationMockHandler(async (info) => {
         bodies.push(await info.request.json());
-        return { id: '42', name: 'A', description: '', type: 'interface', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' };
+        return { id: '00000042-0000-4000-8001-000000000000', name: 'A', description: '', type: 'interface', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' };
       }),
     );
     const { result } = renderHook(() => useAgentDraftApproval({ projectId: 'p1' }), { wrapper: createWrapper() });
     const soul = { schema: 'elitea.soul/v1', display_name: 'Mira', role: 'Incident lead' };
-    const selection = { selectedAgentIds: new Set<number | string>(), selectedPipelineIds: new Set<number | string>() };
+    const selection = { selectedAgentIds: new Set<string>(), selectedPipelineIds: new Set<string>() };
     await act(async () => {
       await result.current.approve({ ...EMPTY_AGENT_DRAFT, name: 'A', soul }, selection);
       await result.current.approve({ ...EMPTY_AGENT_DRAFT, name: 'A' }, selection);
@@ -83,7 +83,7 @@ describe('useAgentDraftApproval', () => {
       getCreateApplicationMockHandler(async (info) => {
         capturedBody = await info.request.json();
         return {
-          id: '42',
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'My Agent',
           description: '',
           type: 'interface',
@@ -122,57 +122,57 @@ describe('useAgentDraftApproval', () => {
   it('associates a selected suggested agent via updateApplicationRelation', async () => {
     server.use(
       getCreateApplicationMockHandler({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         name: 'My Agent',
         description: '',
         type: 'interface',
         icon: '',
         owner_id: 'u1',
         created_at: '2026-01-01T00:00:00Z',
-        version_details: { id: '7', application_id: '42', name: 'base', status: 'draft' },
+        version_details: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
       }),
       getGetApplicationMockHandler({
-        id: '10',
+        id: '00000010-0000-4000-8001-000000000000',
         name: 'Sub Agent',
         description: '',
         icon: '',
         owner_id: 'u1',
         created_at: '2026-01-01T00:00:00Z',
         versions: [],
-        version_details: { id: '11', application_id: '10', name: 'base', status: 'draft' },
+        version_details: { id: '11', application_id: '00000010-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
       }),
     );
     let relationCall: { params: unknown; body: unknown } | undefined;
     server.use(
       getUpdateApplicationRelationMockHandler(async (info) => {
         relationCall = { params: info.params, body: await info.request.json() };
-        return { application_id: '42', version_id: '7', has_relation: true };
+        return { application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000007-0000-4000-8001-000000000000', has_relation: true };
       }),
     );
     const { result } = renderHook(() => useAgentDraftApproval({ projectId: 'p1' }), { wrapper: createWrapper() });
 
     const draft: AgentDraft = {
       ...EMPTY_AGENT_DRAFT,
-      suggested_agents: [{ id: 10, name: 'Sub Agent' }],
+      suggested_agents: [{ id: '00000010-0000-4000-8001-000000000000', name: 'Sub Agent' }],
     };
     await act(async () => {
-      await result.current.approve(draft, { selectedAgentIds: new Set([10]), selectedPipelineIds: new Set() });
+      await result.current.approve(draft, { selectedAgentIds: new Set(['00000010-0000-4000-8001-000000000000']), selectedPipelineIds: new Set() });
     });
 
-    expect(relationCall?.body).toEqual({ application_id: 42, version_id: 7, has_relation: true });
+    expect(relationCall?.body).toEqual({ application_id: '00000042-0000-4000-8001-000000000000', version_id: '00000007-0000-4000-8001-000000000000', has_relation: true });
   });
 
   it('warns (does not throw) when a selected association fails', async () => {
     server.use(
       getCreateApplicationMockHandler({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         name: 'My Agent',
         description: '',
         type: 'interface',
         icon: '',
         owner_id: 'u1',
         created_at: '2026-01-01T00:00:00Z',
-        version_details: { id: '7', application_id: '42', name: 'base', status: 'draft' },
+        version_details: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
       }),
       http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () =>
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
@@ -185,10 +185,10 @@ describe('useAgentDraftApproval', () => {
 
     const draft: AgentDraft = {
       ...EMPTY_AGENT_DRAFT,
-      suggested_agents: [{ id: 10, name: 'Sub Agent' }],
+      suggested_agents: [{ id: '00000010-0000-4000-8001-000000000000', name: 'Sub Agent' }],
     };
     await act(async () => {
-      await result.current.approve(draft, { selectedAgentIds: new Set([10]), selectedPipelineIds: new Set() });
+      await result.current.approve(draft, { selectedAgentIds: new Set(['00000010-0000-4000-8001-000000000000']), selectedPipelineIds: new Set() });
     });
 
     // The warning carries the server's own sentence from the `{"error": ...}` body,
@@ -202,14 +202,14 @@ describe('useAgentDraftApproval', () => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     server.use(
       getCreateApplicationMockHandler({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         name: 'My Agent',
         description: '',
         type: 'interface',
         icon: '',
         owner_id: 'u1',
         created_at: '2026-01-01T00:00:00Z',
-        version_details: { id: '7', application_id: '42', name: 'base', status: 'draft' },
+        version_details: { id: '00000007-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'base', status: 'draft' },
       }),
       http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () =>
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
@@ -217,9 +217,9 @@ describe('useAgentDraftApproval', () => {
     );
     const { result } = renderHook(() => useAgentDraftApproval({ projectId: 'p1' }), { wrapper: createWrapper() });
 
-    const draft: AgentDraft = { ...EMPTY_AGENT_DRAFT, suggested_agents: [{ id: 10, name: 'Sub Agent' }] };
+    const draft: AgentDraft = { ...EMPTY_AGENT_DRAFT, suggested_agents: [{ id: '00000010-0000-4000-8001-000000000000', name: 'Sub Agent' }] };
     await act(async () => {
-      await result.current.approve(draft, { selectedAgentIds: new Set([10]), selectedPipelineIds: new Set() });
+      await result.current.approve(draft, { selectedAgentIds: new Set(['00000010-0000-4000-8001-000000000000']), selectedPipelineIds: new Set() });
     });
 
     expect(consoleWarn).toHaveBeenCalled();

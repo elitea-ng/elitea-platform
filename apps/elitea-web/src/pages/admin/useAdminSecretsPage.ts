@@ -25,7 +25,7 @@
  * ## Search, sort and pagination are client-side
  *
  * As in the reference — and necessarily so: the listing endpoint is
- * `GET /secrets/secrets/administration/0` with no parameters at all, in the
+ * `GET /secrets/secrets/console` with no parameters at all, in the
  * legacy runtime and in `internal/api/v2/secrets/admin.go` alike. A global
  * vault holds tens of entries, not thousands, so the whole set is one response.
  */
@@ -76,6 +76,8 @@ export interface AdminSecretsPageState {
   readonly allNames: ReadonlySet<string>;
   readonly isFetching: boolean;
   readonly isError: boolean;
+  /** Asks for the list again after a failure. */
+  readonly onRetry: () => void;
   /** The server's own words when the listing was refused or unavailable. */
   readonly unavailableReason: string | undefined;
 
@@ -187,8 +189,7 @@ export function useAdminSecretsPage(): AdminSecretsPageState {
           },
           onError: (error) =>
             setSaveError(
-              adminSecretFailureReason(error) ??
-                t('pages.admin.secrets.error.save', 'Failed to save the secret.'),
+              adminSecretFailureReason(error) ?? t('pages.admin.secrets.error.save', 'Failed to save the secret.'),
             ),
         },
       );
@@ -222,6 +223,7 @@ export function useAdminSecretsPage(): AdminSecretsPageState {
     allNames,
     isFetching: listQuery.isFetching,
     isError: listQuery.isError,
+    onRetry: () => void listQuery.refetch(),
     unavailableReason: adminSecretFailureReason(listQuery.error),
 
     dialogOpen,

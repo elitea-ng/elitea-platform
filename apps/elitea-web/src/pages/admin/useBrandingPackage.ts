@@ -1,5 +1,5 @@
 /**
- * State and handlers for the branding package controls on Admin › Branding
+ * State and handlers for the branding package controls on Console › Branding
  * (ADR-0024 WP9): download, import with a dry run, and the kept versions.
  *
  * Kept beside `useAdminBrandingPage.ts` rather than inside it: the page hook

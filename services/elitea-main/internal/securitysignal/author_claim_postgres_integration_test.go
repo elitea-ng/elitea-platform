@@ -7,9 +7,7 @@ package securitysignal
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
-	"strconv"
 	"testing"
 	"time"
 
@@ -18,39 +16,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
-
-// groupUUIDOf is the uuid of a seeded message group.
-func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) string {
-	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
-	var u string
-	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE id = $1`, schema), groupID).Scan(&u); err != nil {
-		t.Fatalf("group uuid: %v", err)
-	}
-	return u
-}
-
-// groupOfAttachment is the message group an attachment item hangs on.
-func groupOfAttachment(t *testing.T, pool *pgxpool.Pool, projectID, attachmentID int64) int64 {
-	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
-	var id int64
-	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT message_group_id FROM %s.chat_message_items WHERE id = $1`, schema), attachmentID).Scan(&id); err != nil {
-		t.Fatalf("attachment group: %v", err)
-	}
-	return id
-}
 
 // claimWire is a gateway prompt-attack signal of user, as the gateway
 // publishes it: a self-supplied jailbreak when claim, else an injection
 // with the reader affected.
-func claimWire(t *testing.T, user int64, record string, claim bool) Input {
+func claimWire(t *testing.T, user objectids.UserID, record string, claim bool) Input {
 	t.Helper()
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 	}
 	prov := map[string]any{"kind": "attachment", "source_record_id": record, "document_id": record}
@@ -77,12 +54,12 @@ func claimWire(t *testing.T, user int64, record string, claim bool) Input {
 // skillClaimWire is claimWire for an untrusted skill version: the record
 // is the decimal skill_version id in the run's project, where the snapshot
 // was read (project_skills.go).
-func skillClaimWire(t *testing.T, user int64, record string) Input {
+func skillClaimWire(t *testing.T, user objectids.UserID, record string) Input {
 	t.Helper()
 	w := map[string]any{
 		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
 		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
-		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"project_id": "00000000-0000-0000-0000-000000000007", "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
 		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
 		"type": guardrailoutcome.SignalJailbreak, "actor_role": "subject",
 		"labels":     []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection"},
@@ -106,7 +83,7 @@ func TestASkillClaimIsVerifiedInTheRunsProject(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
-	version := strconv.FormatInt(records.skillVersion, 10)
+	version := records.skillVersion
 	row, _ := ingestOne(t, pool, ing, skillClaimWire(t, authorUploaderUserID, version))
 	if c := canonicalOf(t, row); c.Signal.Type != TypeJailbreak || c.Actor.Role != "subject" {
 		t.Fatalf("the skill's author: %s %+v", c.Signal.Type, c.Actor)
@@ -130,7 +107,7 @@ func claimCounts(t *testing.T, ing *Ingester) map[string]float64 {
 func TestAVerifiedAuthorClaimIsTheAuthorsJailbreak(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
-	own := groupUUIDOf(t, pool, 7, groupOfAttachment(t, pool, 7, records.ownAttachment))
+	own := records.ownAttachment.String()
 	ing := newTestIngester()
 	row, _ := ingestOne(t, pool, ing, claimWire(t, authorActorUserID, own, true))
 	c := canonicalOf(t, row)
@@ -159,8 +136,8 @@ func TestAVerifiedAuthorClaimIsTheAuthorsJailbreak(t *testing.T) {
 func TestAForgedAuthorClaimIsRefusedAndNamesNobody(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
-	other := groupUUIDOf(t, pool, 7, groupOfAttachment(t, pool, 7, records.otherAttachment))
-	agent := groupUUIDOf(t, pool, 7, records.agentMessage)
+	other := records.otherAttachment.String()
+	agent := records.agentMessage.String()
 	ing := newTestIngester()
 	cases := []struct {
 		name, record, reason string
@@ -168,7 +145,7 @@ func TestAForgedAuthorClaimIsRefusedAndNamesNobody(t *testing.T) {
 		{"another person's attachment", other, AuthorClaimNotAuthor},
 		{"a record that does not exist", uuid.NewString(), AuthorClaimUnverifiable},
 		{"a message an agent sent", agent, AuthorClaimUnverifiable},
-		{"another person's attachment by its old decimal id", strconv.FormatInt(records.otherAttachment, 10), AuthorClaimNotAuthor},
+		{"a record named by a number", "1", AuthorClaimUnverifiable},
 	}
 	reader := surrogateOrIssue(t, pool, authorActorUserID)
 	uploader := surrogateOrIssue(t, pool, authorUploaderUserID)
@@ -194,7 +171,7 @@ func TestAForgedAuthorClaimIsRefusedAndNamesNobody(t *testing.T) {
 		}
 	}
 	got := claimCounts(t, ing)
-	if got[`reason="not_author"`] != 2 || got[`reason="unverifiable"`] != 2 || got[`reason="mark_missing"`] != 0 {
+	if got[`reason="not_author"`] != 1 || got[`reason="unverifiable"`] != 3 || got[`reason="mark_missing"`] != 0 {
 		t.Fatalf("counter %v", got)
 	}
 	// Refused claims moved no repeated_prompt_attack material: no
@@ -211,7 +188,7 @@ func TestAReconciledSelfSuppliedVerdictIsUnverifiable(t *testing.T) {
 	seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
 	w, ok := verdictWire(reconcileRow{
-		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: 7, userID: authorActorUserID,
+		id: 1, at: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), eventID: uuid.NewString(), projectID: objectids.ProjectIDFromTestNumber(uint64(7)), userID: authorActorUserID,
 		executionID: "run-r", detectorType: "http", outcome: "blocked", stage: "input",
 		labels: []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection", "slot:prompt_injection"},
 	})
@@ -241,8 +218,8 @@ func TestAReconciledSelfSuppliedVerdictIsUnverifiable(t *testing.T) {
 func TestAMissingMarkIsCountedNotRetyped(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
-	own := groupUUIDOf(t, pool, 7, groupOfAttachment(t, pool, 7, records.ownAttachment))
-	other := groupUUIDOf(t, pool, 7, groupOfAttachment(t, pool, 7, records.otherAttachment))
+	own := records.ownAttachment.String()
+	other := records.otherAttachment.String()
 	ing := newTestIngester()
 	row, _ := ingestOne(t, pool, ing, claimWire(t, authorActorUserID, own, false))
 	if c := canonicalOf(t, row); c.Signal.Type != TypePromptInjection || c.Actor.Role != "affected" {
@@ -275,7 +252,7 @@ func TestARedeliveredRefusalIsCountedOnce(t *testing.T) {
 
 // surrogateOrIssue is the person's surrogate, issuing it when the test has
 // not stored a signal of theirs yet.
-func surrogateOrIssue(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOrIssue(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {

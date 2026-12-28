@@ -135,7 +135,7 @@ describe('ToolkitEditor', () => {
   it('edit mode: fetches the real toolkit detail by id and shows its name as the title', async () => {
     server.use(
       http.get('/api/v2/elitea_core/tool/prompt_lib/:projectId/:toolkitId', () =>
-        HttpResponse.json({ id: 'tk-1', type: 'github', name: 'My GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }),
+        HttpResponse.json({ id: 'tk-1', type: 'github', name: 'My GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
@@ -147,7 +147,7 @@ describe('ToolkitEditor', () => {
   it('edit mode: calls onCloseToolkitEditor and deps.onEditorClosed when the shell closes', async () => {
     server.use(
       http.get('/api/v2/elitea_core/tool/prompt_lib/:projectId/:toolkitId', () =>
-        HttpResponse.json({ id: 'tk-1', type: 'github', name: '', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }),
+        HttpResponse.json({ id: 'tk-1', type: 'github', name: '', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
     );

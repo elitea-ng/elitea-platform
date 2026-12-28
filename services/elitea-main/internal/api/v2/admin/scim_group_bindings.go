@@ -44,10 +44,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -140,7 +141,7 @@ func (h *Handler) bindingWriteCheck(
 					return errBindingModeRequired
 				}
 			} else {
-				pairs = append(pairs, bindingPair{projectID: objectids.ProjectIDFromInt64(int64(current.ProjectID)), roleName: current.RoleName})
+				pairs = append(pairs, bindingPair{projectID: current.ProjectID, roleName: current.RoleName})
 			}
 		}
 		if refusal := checkBindingPairs(ctx, tx, reloaded, pairs); refusal != nil {
@@ -161,7 +162,7 @@ func checkBindingPairs(
 	}
 	unreadable := adminaccess.Unresolved("the binding could not be read, so the change was refused")
 	for _, pair := range pairs {
-		var roleID int
+		var roleID objectids.RoleID
 		err := q.QueryRow(ctx,
 			`SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
 			pair.projectID, pair.roleName).Scan(&roleID)
@@ -172,7 +173,7 @@ func checkBindingPairs(
 		case err != nil:
 			return unreadable
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []int{roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []objectids.RoleID{roleID})
 		if err != nil {
 			return unreadable
 		}
@@ -184,7 +185,7 @@ func checkBindingPairs(
 			refusal := adminaccess.NotHeld(
 				"a group binding assigns its role, so you can bind, move or remove only a role whose "+
 					"permissions you all hold in its project", pair.roleName, missing)
-			refusal.ProjectID = objectids.ProjectIDFromInt64(int64(pair.projectID))
+			refusal.ProjectID = pair.projectID
 			return refusal
 		}
 	}
@@ -201,8 +202,8 @@ type SCIMGroupBindingStore interface {
 	ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]scimdirectory.Group, int, error)
 	ProjectRoleNames(ctx context.Context, projectID objectids.ProjectID) ([]string, error)
 	CreateBindingChecked(ctx context.Context, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
-	UpdateBindingChecked(ctx context.Context, id int64, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
-	DeleteBindingChecked(ctx context.Context, id int64, actor int64, check scimdirectory.BindingCheck) error
+	UpdateBindingChecked(ctx context.Context, id objectids.ScimGroupID, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
+	DeleteBindingChecked(ctx context.Context, id objectids.ScimGroupID, actor objectids.UserID, check scimdirectory.BindingCheck) error
 }
 
 // WithSCIMGroupBindings supplies the binding store. Without it every route here
@@ -255,7 +256,7 @@ func (b scimGroupBindingBody) administration() bool {
 	return b.Mode == scimdirectory.BindingModeAdministration
 }
 
-func (b scimGroupBindingBody) spec(actor int64) scimdirectory.BindingSpec {
+func (b scimGroupBindingBody) spec(actor objectids.UserID) scimdirectory.BindingSpec {
 	return scimdirectory.BindingSpec{
 		DisplayName: b.DisplayName, Mode: b.Mode, ProjectID: b.ProjectID,
 		RoleName: b.RoleName, ActorUserID: actor,
@@ -275,41 +276,45 @@ type scimGroupBindingView struct {
 	ExternalID  string `json:"external_id,omitempty"`
 	// Mode is `project` or `administration`. An administration binding has
 	// project_id 0 and no project_name.
-	Mode        string              `json:"mode"`
-	ProjectID   objectids.ProjectID `json:"project_id"`
-	ProjectName string              `json:"project_name,omitempty"`
-	RoleName    string              `json:"role_name"`
+	Mode string `json:"mode"`
+	// ProjectID is null for an administration binding: it names no project.
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	ProjectName string               `json:"project_name,omitempty"`
+	RoleName    string               `json:"role_name"`
 	Members     []struct {
-		UserID      int    `json:"user_id"`
-		UserName    string `json:"user_name"`
-		DisplayName string `json:"display_name,omitempty"`
-		Granted     bool   `json:"granted"`
+		UserID      objectids.UserID `json:"user_id"`
+		UserName    string           `json:"user_name"`
+		DisplayName string           `json:"display_name,omitempty"`
+		Granted     bool             `json:"granted"`
 	} `json:"members"`
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 	view := scimGroupBindingView{
-		ID:          strconv.FormatInt(group.ID, 10),
+		ID:          group.ID.String(),
 		DisplayName: group.DisplayName,
 		ExternalID:  group.ExternalID,
 		Mode:        group.Mode,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(group.ProjectID)),
 		ProjectName: group.ProjectName,
 		RoleName:    group.RoleName,
 	}
+	if group.ProjectID.Valid() {
+		project := group.ProjectID
+		view.ProjectID = &project
+	}
 	view.Members = make([]struct {
-		UserID      int    `json:"user_id"`
-		UserName    string `json:"user_name"`
-		DisplayName string `json:"display_name,omitempty"`
-		Granted     bool   `json:"granted"`
+		UserID      objectids.UserID `json:"user_id"`
+		UserName    string           `json:"user_name"`
+		DisplayName string           `json:"display_name,omitempty"`
+		Granted     bool             `json:"granted"`
 	}, 0, len(group.Members))
 	for _, member := range group.Members {
 		view.Members = append(view.Members, struct {
-			UserID      int    `json:"user_id"`
-			UserName    string `json:"user_name"`
-			DisplayName string `json:"display_name,omitempty"`
-			Granted     bool   `json:"granted"`
+			UserID      objectids.UserID `json:"user_id"`
+			UserName    string           `json:"user_name"`
+			DisplayName string           `json:"display_name,omitempty"`
+			Granted     bool             `json:"granted"`
 		}{
 			UserID: member.UserID, UserName: member.UserName,
 			DisplayName: member.DisplayName, Granted: member.Granted,
@@ -330,7 +335,7 @@ func (h *Handler) scimGroupBindingsReady(w http.ResponseWriter) bool {
 	return false
 }
 
-// SCIMGroupBindingList answers `GET /admin/scim_group_bindings/administration`.
+// SCIMGroupBindingList answers `GET /console/scim_group_bindings/console`.
 //
 // `limit` and `offset` page it, and the response carries `total`, `limit` and
 // `offset` so the caller can tell a full listing from a page of one.
@@ -377,9 +382,9 @@ func scimGroupBindingPaging(r *http.Request) (limit, offset int) {
 }
 
 // SCIMGroupBindingProjectRoles answers
-// `GET /admin/scim_group_bindings/administration/project_roles/{projectID}`.
+// `GET /console/scim_group_bindings/console/project_roles/{projectID}`.
 //
-// # Why this exists beside `/admin/roles/{mode}/{projectID}`
+// # Why this exists beside `/console/roles/{mode}/{projectID}`
 //
 // That listing answers a HARDCODED admin/editor/viewer when a project carries
 // no role rows (internal/api/v2/eliteacore/handler.go). It is a reasonable
@@ -392,12 +397,12 @@ func (h *Handler) SCIMGroupBindingProjectRoles(w http.ResponseWriter, r *http.Re
 	if !h.scimGroupBindingsReady(w) {
 		return
 	}
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project"})
 		return
 	}
-	roles, err := h.scimGroupBindings.ProjectRoleNames(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
+	roles, err := h.scimGroupBindings.ProjectRoleNames(r.Context(), projectID)
 	if err != nil {
 		var unknownProject scimdirectory.UnknownProjectError
 		if errors.As(err, &unknownProject) {
@@ -411,7 +416,7 @@ func (h *Handler) SCIMGroupBindingProjectRoles(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"roles": roles, "total": len(roles)})
 }
 
-// SCIMGroupBindingCreate answers `POST /admin/scim_group_bindings/administration`.
+// SCIMGroupBindingCreate answers `POST /console/scim_group_bindings/console`.
 func (h *Handler) SCIMGroupBindingCreate(w http.ResponseWriter, r *http.Request) {
 	if !h.scimGroupBindingsReady(w) {
 		return
@@ -432,7 +437,7 @@ func (h *Handler) SCIMGroupBindingCreate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusCreated, map[string]any{"binding": scimGroupBindingToView(group)})
 }
 
-// SCIMGroupBindingSave answers `PUT /admin/scim_group_bindings/administration/{id}`.
+// SCIMGroupBindingSave answers `PUT /console/scim_group_bindings/console/{id}`.
 //
 // A binding whose project or role changes MOVES the access it granted: the
 // store revokes under the old pair and re-grants under the new one in one
@@ -462,7 +467,7 @@ func (h *Handler) SCIMGroupBindingSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"binding": scimGroupBindingToView(group)})
 }
 
-// SCIMGroupBindingDelete answers `DELETE /admin/scim_group_bindings/administration/{id}`.
+// SCIMGroupBindingDelete answers `DELETE /console/scim_group_bindings/console/{id}`.
 //
 // It withdraws every membership the group granted and removes the binding. The
 // project is untouched: deleting a project is a decision taken on the admin
@@ -486,11 +491,11 @@ func (h *Handler) SCIMGroupBindingDelete(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func scimGroupBindingID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
+func scimGroupBindingID(w http.ResponseWriter, r *http.Request) (objectids.ScimGroupID, bool) {
+	id, parsed := objectids.Param[objectids.ScimGroupID](chi.URLParam(r, "id"))
+	if !parsed {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such group binding"})
-		return 0, false
+		return objectids.ScimGroupID{}, false
 	}
 	return id, true
 }
@@ -515,7 +520,7 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 			"error": "mode must be project or administration",
 		})
 		return scimGroupBindingBody{}, false
-	case body.administration() && body.ProjectID != 0:
+	case body.administration() && !body.ProjectID.IsZero():
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "an administration binding names no project: leave project_id out",
 		})
@@ -525,7 +530,7 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 			"error": "a group name is required: it is what an identity provider's push is matched on",
 		})
 		return scimGroupBindingBody{}, false
-	case !body.administration() && body.ProjectID <= 0:
+	case !body.administration() && !body.ProjectID.Valid():
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "a project is required: a group push never creates one",
 		})
@@ -577,11 +582,11 @@ func writeSCIMGroupBindingFailure(w http.ResponseWriter, r *http.Request, err er
 		writeBindingRefusal(w, r, roleNotBindable(notBindable.RoleName, notBindable.Reason))
 	case errors.As(err, &unknownProject):
 		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "no project " + strconv.Itoa(int(unknownProject.ProjectID.Int64())) + " exists",
+			"error": "no project " + unknownProject.ProjectID.String() + " exists",
 		})
 	case errors.As(err, &roleMissing):
 		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "project " + strconv.Itoa(int(roleMissing.ProjectID.Int64())) + " has no role " +
+			"error": "project " + roleMissing.ProjectID.String() + " has no role " +
 				strconv.Quote(roleMissing.RoleName) +
 				"; a project is provisioned with admin, editor, viewer and system",
 		})

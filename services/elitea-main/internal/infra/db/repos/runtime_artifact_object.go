@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +71,7 @@ func (repository *CurrentRuntimeArtifactRepository) AttachmentBucket(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (string, error) {
-	if repository == nil || repository.objects == nil || projectID <= 0 {
+	if repository == nil || repository.objects == nil || !projectID.Valid() {
 		return "", errors.New("current runtime artifact repository is unavailable")
 	}
 	policy, err := repository.objects.GetProjectStoragePolicy(ctx, projectID)
@@ -99,7 +98,7 @@ const maxAttachmentListingPages = 20
 func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	prefix string,
 	limit int32,
@@ -115,7 +114,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 	if err := storage.ValidateKeyPrefix(prefix); err != nil {
 		return nil, false, storage.ErrContentRejected
 	}
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID.Int64(), 10), bucket)
+	bucketRef, err := storage.NewBucketRef(projectID.String(), bucket)
 	if err != nil {
 		return nil, false, nil
 	}
@@ -187,7 +186,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	need string,
 ) (BucketRow, error) {
@@ -195,7 +194,7 @@ func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 		repository.permissions == nil || repository.store == nil || ctx == nil {
 		return BucketRow{}, errors.New("current runtime artifact repository is unavailable")
 	}
-	if projectID <= 0 || actorID <= 0 || bucket == "" {
+	if !projectID.Valid() || !actorID.Valid() || bucket == "" {
 		return BucketRow{}, storage.ErrContentNotFound
 	}
 	// The hidden workspace bucket (ADR-0034 decision 3) is absent, before the
@@ -269,7 +268,7 @@ var _ storage.AttachmentListingSource = (*CurrentRuntimeArtifactRepository)(nil)
 func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	prefix string,
 	recursive bool,
@@ -283,7 +282,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 	if err := storage.ValidateKeyPrefix(prefix); err != nil {
 		return nil, false, storage.ErrContentRejected
 	}
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID.Int64(), 10), bucket)
+	bucketRef, err := storage.NewBucketRef(projectID.String(), bucket)
 	if err != nil {
 		return nil, false, storage.ErrContentNotFound
 	}
@@ -332,7 +331,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 	maxBytes int64,
@@ -364,7 +363,7 @@ func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 			}, nil
 		}
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket, name)
 	if err != nil {
 		return storage.RuntimeArtifactContentRecord{}, storage.ErrContentNotFound
 	}
@@ -426,7 +425,7 @@ func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 	content []byte,
@@ -447,7 +446,7 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 	if policy.MaxObjectBytes != nil && int64(len(content)) > *policy.MaxObjectBytes {
 		return storage.RuntimeArtifactRecord{}, storage.ErrContentRejected
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket, name)
 	if err != nil {
 		return storage.RuntimeArtifactRecord{}, storage.ErrContentRejected
 	}
@@ -515,7 +514,7 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	bucket string,
 	name string,
 ) (bool, error) {
@@ -525,7 +524,7 @@ func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	if err != nil {
 		return false, err
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
+	ref, err := storage.NewObjectRef(projectID.String(), bucket, name)
 	if err != nil {
 		return false, storage.ErrContentNotFound
 	}
@@ -555,7 +554,7 @@ func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 // wildcards, so the prefix alone could match a neighbour.
 func (repository *CurrentRuntimeArtifactRepository) objectRow(
 	ctx context.Context,
-	bucketID int64,
+	bucketID objectids.BucketID,
 	name string,
 ) (ObjectRow, bool, error) {
 	rows, err := repository.objects.ListObjects(ctx, bucketID, name)

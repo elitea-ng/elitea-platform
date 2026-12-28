@@ -72,13 +72,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/responsepause"
@@ -103,21 +104,26 @@ var forkLeafTables = []string{"chat_messages_text", "chat_messages_context", "ch
 
 // forkSource is the source conversation.
 type forkSource struct {
-	id                      int64
+	id objectids.ConversationID
+	// uuid is the same id as text: the chat has one identifier, and the
+	// attachment objects are named by it.
 	uuid                    string
 	name                    string
 	source                  string
 	meta                    []byte
 	instructions            *string
-	folderID                *int64
-	attachmentParticipantID *int64
+	folderID                *objectids.FolderID
+	attachmentParticipantID *objectids.ParticipantID
 }
 
 // forkPoint is the last message group the fork cuts at.
 type forkPoint struct {
-	id        int64
+	id objectids.MessageID
+	// uuid is the same id as text.
 	uuid      string
 	createdAt time.Time
+	// seq orders the messages of the same time.
+	seq int64
 }
 
 // forkPlan is what one fork copies: the source, the fork point (nil when
@@ -125,7 +131,7 @@ type forkPoint struct {
 type forkPlan struct {
 	src    forkSource
 	point  *forkPoint
-	groups []int64
+	groups []objectids.MessageID
 }
 
 // forkQuerier is the read half of a pool or a transaction.
@@ -151,6 +157,8 @@ func (r *ConversationsRepo) ForkConversation(ctx context.Context, projectID, con
 	newUUID := request.NewUUID
 	if newUUID == "" {
 		newUUID = uuid.NewString()
+	} else if _, ok := objectids.Param[objectids.ConversationID](newUUID); !ok {
+		return conversations.ForkResult{}, apierr.BadRequest("the new conversation id must be a GUID")
 	}
 	ctx, cancel := context.WithTimeout(ctx, conversationForkTimeout)
 	defer cancel()
@@ -261,9 +269,9 @@ func (r *ConversationsRepo) ForkConversation(ctx context.Context, projectID, con
 	if name == "" {
 		name = defaultForkName(src.name)
 	}
-	var newID int64
+	var newID objectids.ConversationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_conversations
-		(uuid, name, author_id, is_private, meta, source, instructions, folder_id, attachment_participant_id, created_at)
+		(id, name, author_id, is_private, meta, source, instructions, folder_id, attachment_participant_id, created_at)
 		VALUES ($1::uuid, $2, $3, TRUE, $4::jsonb, $5, $6,
 		        (SELECT f.id FROM %[1]s.chat_conversation_folders f WHERE f.id = $7 AND f.owner_id = $3),
 		        $8, now() AT TIME ZONE 'UTC')
@@ -317,7 +325,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 	visible, args := access.Predicate(s, "c", 2, chatauthority.Detail)
 	var plan forkPlan
 	src := &plan.src
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.uuid::text, c.name, COALESCE(c.source, 'elitea'), c.meta,
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, c.name, COALESCE(c.source, 'elitea'), c.meta,
 		c.instructions, c.folder_id, c.attachment_participant_id
 		FROM %s.chat_conversations c WHERE %s AND %s%s`, s, identity, visible, locking),
 		append([]any{conversationID}, args...)...).
@@ -347,7 +355,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 
 // markForkRead writes the forker's read marker of the new conversation, up to
 // its newest copied message group.
-func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID, actorID int64) error {
+func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID objectids.ConversationID, actorID objectids.UserID) error {
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, s+".chat_conversation_reads").Scan(&exists); err != nil {
 		return fmt.Errorf("conversations: fork: probe reads: %w", err)
@@ -359,7 +367,7 @@ func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID, actorID int64
 		(conversation_id, user_id, read_at, last_read_message_id)
 		VALUES ($1, $2, clock_timestamp() AT TIME ZONE 'UTC',
 		        (SELECT g.id FROM %[1]s.chat_message_group g WHERE g.conversation_id = $1
-		          ORDER BY g.created_at DESC, g.id DESC LIMIT 1))
+		          ORDER BY g.created_at DESC, g.seq DESC LIMIT 1))
 		ON CONFLICT (conversation_id, user_id) DO NOTHING`, s), newID, actorID); err != nil {
 		return fmt.Errorf("conversations: fork: mark read: %w", err)
 	}
@@ -371,18 +379,16 @@ func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID, actorID int64
 // messages). A group that is streaming or holds a pending pause is
 // ErrForkPointUnsettled. With lock, it is locked FOR KEY SHARE against a
 // delete.
-func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID int64, messageID string, lock bool) (*forkPoint, error) {
-	where := "TRUE ORDER BY g.created_at DESC, g.id DESC LIMIT 1"
+func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID objectids.ConversationID, messageID string, lock bool) (*forkPoint, error) {
+	where := "TRUE ORDER BY g.created_at DESC, g.seq DESC LIMIT 1"
 	args := []any{sourceID}
 	if messageID != "" {
-		if isNumericRowID(messageID) {
-			where = "g.id = $2::bigint"
-		} else if _, err := uuid.Parse(messageID); err == nil {
-			where = "g.uuid = $2::uuid"
-		} else {
+		id, ok := objectids.Param[objectids.MessageID](messageID)
+		if !ok {
 			return nil, apierr.NotFound("message not found")
 		}
-		args = append(args, messageID)
+		where = "g.id = $2"
+		args = append(args, id)
 	}
 	locking := ""
 	if lock {
@@ -390,10 +396,10 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID int
 	}
 	var point forkPoint
 	var unsettled bool
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, g.uuid::text, g.created_at,
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, g.id::text, g.created_at, g.seq,
 		g.is_streaming OR g.meta ?| $%d::text[]
 		FROM %s.chat_message_group g WHERE g.conversation_id = $1 AND %s%s`, len(args)+1, s, where, locking),
-		append(args, forkPauseKeys)...).Scan(&point.id, &point.uuid, &point.createdAt, &unsettled)
+		append(args, forkPauseKeys)...).Scan(&point.id, &point.uuid, &point.createdAt, &point.seq, &unsettled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if messageID == "" {
 			return nil, nil
@@ -414,21 +420,21 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID int
 // replies to a copied group or is a swarm child of one, whenever it was
 // written. Such a later group that is still streaming or paused makes the
 // fork point ErrForkPointUnsettled: its answer is not finished.
-func forkGroups(ctx context.Context, q forkQuerier, s string, sourceID int64, point *forkPoint) ([]int64, error) {
-	var groups []int64
+func forkGroups(ctx context.Context, q forkQuerier, s string, sourceID objectids.ConversationID, point *forkPoint) ([]objectids.MessageID, error) {
+	var groups []objectids.MessageID
 	var unsettled bool
 	if err := q.QueryRow(ctx, fmt.Sprintf(`WITH RECURSIVE copied AS (
-		  SELECT g.id, g.uuid FROM %[1]s.chat_message_group g
-		  WHERE g.conversation_id = $1 AND (g.created_at, g.id) <= ($2::timestamp, $3::integer)
+		  SELECT g.id FROM %[1]s.chat_message_group g
+		  WHERE g.conversation_id = $1 AND (g.created_at, g.seq) <= ($2::timestamp, $3::bigint)
 		  UNION
-		  SELECT later.id, later.uuid FROM %[1]s.chat_message_group later
-		  JOIN copied ON later.reply_to_id = copied.id OR later.meta->>'parent_message_id' = copied.uuid::text
+		  SELECT later.id FROM %[1]s.chat_message_group later
+		  JOIN copied ON later.reply_to_id = copied.id OR later.meta->>'parent_message_id' = copied.id::text
 		  WHERE later.conversation_id = $1
 		)
-		SELECT COALESCE(array_agg(g.id ORDER BY g.created_at, g.id), '{}'),
-		       COALESCE(bool_or((g.created_at, g.id) > ($2::timestamp, $3::integer) AND (g.is_streaming OR g.meta ?| $4::text[])), FALSE)
+		SELECT COALESCE(array_agg(g.id ORDER BY g.created_at, g.seq), '{}'),
+		       COALESCE(bool_or((g.created_at, g.seq) > ($2::timestamp, $3::bigint) AND (g.is_streaming OR g.meta ?| $4::text[])), FALSE)
 		FROM copied JOIN %[1]s.chat_message_group g ON g.id = copied.id`, s),
-		sourceID, point.createdAt, point.id, forkPauseKeys).Scan(&groups, &unsettled); err != nil {
+		sourceID, point.createdAt, point.seq, forkPauseKeys).Scan(&groups, &unsettled); err != nil {
 		return nil, fmt.Errorf("conversations: fork: read groups: %w", err)
 	}
 	if unsettled {
@@ -464,7 +470,7 @@ func forkTables(ctx context.Context, q forkQuerier, s string) (map[string][]stri
 
 // forkAttachmentCopies lists the objects the fork copies: the attachment
 // rows of the copied groups whose name carries the source prefix.
-func forkAttachmentCopies(ctx context.Context, q forkQuerier, s string, groups []int64, sourceUUID, newUUID string) ([]conversations.AttachmentCopy, error) {
+func forkAttachmentCopies(ctx context.Context, q forkQuerier, s string, groups []objectids.MessageID, sourceUUID, newUUID string) ([]conversations.AttachmentCopy, error) {
 	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT DISTINCT a.bucket, a.name
 		FROM %[1]s.chat_message_items i JOIN %[1]s.chat_messages_attachment a ON a.id = i.id
 		WHERE i.message_group_id = ANY($1) AND i.item_type = 'attachment_message'
@@ -499,10 +505,9 @@ func forkMeta(src forkSource, point *forkPoint, options map[string]any) ([]byte,
 	// The source's create id is the source's (#3077): a create with it must
 	// replay the source, never the fork.
 	delete(meta, conversations.ClientRequestIDMetaKey)
-	marker := map[string]any{"conversation_id": src.id, "conversation_uuid": src.uuid}
+	marker := map[string]any{"conversation_id": src.id}
 	if point != nil {
 		marker["message_id"] = point.id
-		marker["message_uuid"] = point.uuid
 	}
 	for key, value := range options {
 		marker[key] = value
@@ -534,14 +539,14 @@ func defaultForkName(source string) string {
 // default dummy participant are then made sure of, as Create does. Another
 // member is not mapped (a mapping is access, chatauthority.Predicate); the
 // groups they wrote keep their participant row as the author.
-func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID, actorID int64) error {
+func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID objectids.ConversationID, actorID objectids.UserID) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_participant_mapping
 		(conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1, m.participant_id, m.entity_settings, m.created_at
 		FROM %[1]s.chat_participant_mapping m JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		WHERE m.conversation_id = $2 AND (p.entity_name <> 'user' OR p.entity_meta->>'id' = $3)
 		ORDER BY m.id
-		ON CONFLICT (participant_id, conversation_id) DO NOTHING`, s), newID, sourceID, strconv.FormatInt(actorID, 10)); err != nil {
+		ON CONFLICT (participant_id, conversation_id) DO NOTHING`, s), newID, sourceID, actorID.String()); err != nil {
 		return fmt.Errorf("conversations: fork: participants: %w", err)
 	}
 	for _, body := range []map[string]any{
@@ -557,13 +562,13 @@ func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID,
 
 // forkMessages copies the groups, their items, the item payloads and the
 // trace steps. It returns the groups' source-to-copy UUID map.
-func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]string, groups []int64, newID int64, sourceUUID, newUUID string) (map[string]string, error) {
+func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]string, groups []objectids.MessageID, newID objectids.ConversationID, sourceUUID, newUUID string) (map[string]string, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`WITH src AS MATERIALIZED (
 		  SELECT o.id AS old_id, gen_random_uuid() AS new_uuid, o.ord
-		  FROM unnest($2::integer[]) WITH ORDINALITY AS o(id, ord)
+		  FROM unnest($2::uuid[]) WITH ORDINALITY AS o(id, ord)
 		), ins AS (
 		  INSERT INTO %[1]s.chat_message_group
-		    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, updated_at, task_id,
+		    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, updated_at, task_id,
 		     author_kind, addressed_to, visibility, cause)
 		  SELECT src.new_uuid, g.author_participant_id, $1, g.sent_to_id, g.meta - $3::text[], FALSE,
 		         g.created_at, g.updated_at, NULL,
@@ -572,20 +577,20 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		         g.author_kind, g.addressed_to, g.visibility, g.cause
 		  FROM src JOIN %[1]s.chat_message_group g ON g.id = src.old_id
 		  ORDER BY src.ord
-		  RETURNING id, uuid
+		  RETURNING id
 		)
-		SELECT src.old_id, ins.id, g.uuid::text, ins.uuid::text
-		FROM src JOIN ins ON ins.uuid = src.new_uuid JOIN %[1]s.chat_message_group g ON g.id = src.old_id
+		SELECT src.old_id, ins.id, g.id::text, ins.id::text
+		FROM src JOIN ins ON ins.id = src.new_uuid JOIN %[1]s.chat_message_group g ON g.id = src.old_id
 		ORDER BY src.ord`, s),
 		newID, groups, forkPauseKeys)
 	if err != nil {
 		return nil, fmt.Errorf("conversations: fork: message groups: %w", err)
 	}
-	var oldGroups, newGroups []int64
+	var oldGroups, newGroups []objectids.MessageID
 	var oldUUIDs, newUUIDs []string
 	messageUUIDs := map[string]string{}
 	for rows.Next() {
-		var oldID, newGroupID int64
+		var oldID, newGroupID objectids.MessageID
 		var oldUUID, newGroupUUID string
 		if err := rows.Scan(&oldID, &newGroupID, &oldUUID, &newGroupUUID); err != nil {
 			rows.Close()
@@ -600,9 +605,9 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		return nil, fmt.Errorf("conversations: fork: message groups: %w", err)
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %[1]s.chat_message_group n SET reply_to_id = target.new_id
-		FROM unnest($1::integer[], $2::integer[]) AS m(old_id, new_id)
+		FROM unnest($1::uuid[], $2::uuid[]) AS m(old_id, new_id)
 		JOIN %[1]s.chat_message_group o ON o.id = m.old_id
-		JOIN unnest($1::integer[], $2::integer[]) AS target(old_id, new_id) ON target.old_id = o.reply_to_id
+		JOIN unnest($1::uuid[], $2::uuid[]) AS target(old_id, new_id) ON target.old_id = o.reply_to_id
 		WHERE n.id = m.new_id`, s), oldGroups, newGroups); err != nil {
 		return nil, fmt.Errorf("conversations: fork: reply links: %w", err)
 	}
@@ -616,20 +621,20 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 	}
 
 	oldItems, newItems, err := scanIDPairs(tx.Query(ctx, fmt.Sprintf(`WITH gm AS (
-		  SELECT * FROM unnest($1::integer[], $2::integer[]) AS gm(old_id, new_id)
+		  SELECT * FROM unnest($1::uuid[], $2::uuid[]) AS gm(old_id, new_id)
 		), src AS MATERIALIZED (
 		  SELECT i.id AS old_id, gen_random_uuid() AS new_uuid, gm.new_id AS new_group
 		  FROM %[1]s.chat_message_items i JOIN gm ON gm.old_id = i.message_group_id
 		), ins AS (
-		  INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, created_at, updated_at, message_group_id)
+		  INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, created_at, updated_at, message_group_id)
 		  SELECT src.new_uuid, i.item_type, i.order_index,
 		         CASE WHEN i.item_type = 'attachment_message' THEN replace(i.meta::text, $3, $4)::jsonb ELSE i.meta END,
 		         i.created_at, i.updated_at, src.new_group
 		  FROM src JOIN %[1]s.chat_message_items i ON i.id = src.old_id
-		  ORDER BY src.new_group, i.order_index, i.id
-		  RETURNING id, uuid
+		  ORDER BY src.new_group, i.order_index, i.seq
+		  RETURNING id
 		)
-		SELECT src.old_id, ins.id FROM src JOIN ins ON ins.uuid = src.new_uuid`, s),
+		SELECT src.old_id, ins.id FROM src JOIN ins ON ins.id = src.new_uuid`, s),
 		oldGroups, newGroups, sourceUUID, newUUID))
 	if err != nil {
 		return nil, fmt.Errorf("conversations: fork: message items: %w", err)
@@ -639,7 +644,7 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 		table, mapColumn, order string
 		exclude                 []string
 		overrides               map[string]string
-		old, new                []int64
+		old, new                []pgtype.UUID
 		extra                   []any
 	}
 	attachmentName := `CASE WHEN starts_with(src.name, $3 || '/') THEN $4 || substr(src.name, length($3) + 1) ELSE src.name END`
@@ -650,8 +655,8 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 			overrides: map[string]string{"name": attachmentName, "content": `replace(src.content::text, $3, $4)::json`},
 			extra:     []any{sourceUUID, newUUID}},
 		{table: "chat_messages_canvas", mapColumn: "id", old: oldItems, new: newItems},
-		{table: "chat_canvas_versions", mapColumn: "canvas_item_id", order: "src.created_at, src.id", exclude: []string{"id"}, old: oldItems, new: newItems},
-		{table: "chat_message_trace_step", mapColumn: "message_group_id", order: "src.id", exclude: []string{"id"}, old: oldGroups, new: newGroups},
+		{table: "chat_canvas_versions", mapColumn: "canvas_item_id", order: "src.created_at, src.seq", exclude: []string{"id", "uuid"}, old: oldItems, new: newItems},
+		{table: "chat_message_trace_step", mapColumn: "message_group_id", order: "src.seq", exclude: []string{"id", "uuid"}, old: objectids.PGs(oldGroups), new: objectids.PGs(newGroups)},
 	}
 	for _, l := range leaves {
 		columns, present := tables[l.table]
@@ -671,8 +676,9 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 // more columns than this repository declares keeps them; exclude names
 // columns left to their defaults, and overrides replaces a column's
 // expression (alias src; $3 onward are extra).
-func copyForkLeaf(ctx context.Context, tx pgx.Tx, s, table, mapColumn, order string, columns, exclude []string, overrides map[string]string, oldIDs, newIDs []int64, extra ...any) error {
-	skip := map[string]bool{mapColumn: true}
+func copyForkLeaf(ctx context.Context, tx pgx.Tx, s, table, mapColumn, order string, columns, exclude []string, overrides map[string]string, oldIDs, newIDs []pgtype.UUID, extra ...any) error {
+	// seq is the place of a row in its own table: a copy takes the next one.
+	skip := map[string]bool{mapColumn: true, "seq": true}
 	for _, column := range exclude {
 		skip[column] = true
 	}
@@ -694,7 +700,7 @@ func copyForkLeaf(ctx context.Context, tx pgx.Tx, s, table, mapColumn, order str
 		orderBy = " ORDER BY " + order
 	}
 	query := fmt.Sprintf(`INSERT INTO %[1]s.%[2]s (%[3]s)
-		SELECT %[4]s FROM unnest($1::integer[], $2::integer[]) AS m(old_id, new_id)
+		SELECT %[4]s FROM unnest($1::uuid[], $2::uuid[]) AS m(old_id, new_id)
 		JOIN %[1]s.%[2]s src ON src.%[5]s = m.old_id%[6]s`,
 		s, pgx.Identifier{table}.Sanitize(), strings.Join(targets, ", "), strings.Join(values, ", "),
 		pgx.Identifier{mapColumn}.Sanitize(), orderBy)
@@ -705,14 +711,14 @@ func copyForkLeaf(ctx context.Context, tx pgx.Tx, s, table, mapColumn, order str
 }
 
 // scanIDPairs reads (old id, new id) rows into two parallel slices.
-func scanIDPairs(rows pgx.Rows, err error) ([]int64, []int64, error) {
+func scanIDPairs(rows pgx.Rows, err error) ([]pgtype.UUID, []pgtype.UUID, error) {
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
-	var oldIDs, newIDs []int64
+	var oldIDs, newIDs []pgtype.UUID
 	for rows.Next() {
-		var oldID, newID int64
+		var oldID, newID pgtype.UUID
 		if err := rows.Scan(&oldID, &newID); err != nil {
 			return nil, nil, err
 		}
@@ -724,8 +730,8 @@ func scanIDPairs(rows pgx.Rows, err error) ([]int64, []int64, error) {
 
 // ForkSourceName reads the source conversation's name when the caller can
 // see it under the detail rule.
-func (r *ConversationsRepo) ForkSourceName(ctx context.Context, projectID string, sourceID int64) (string, bool, error) {
-	if r.pool == nil || sourceID <= 0 {
+func (r *ConversationsRepo) ForkSourceName(ctx context.Context, projectID string, sourceID objectids.ConversationID) (string, bool, error) {
+	if r.pool == nil || sourceID.IsZero() {
 		return "", false, nil
 	}
 	s, err := tenantSchema(projectID)

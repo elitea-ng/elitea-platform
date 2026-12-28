@@ -1,13 +1,10 @@
 package nativeauth_test
 
 // The PostgreSQL harness for the native authorization tests: a throwaway
-// database holding what a real deployment holds — the bootstrap schema
-// (001_initial.sql) plus the whole shared migration corpus, 0141 included — so
-// every query runs against the real tables, foreign keys and checks.
-//
-// The corpus is applied ONCE per package run into a template database; each
-// test clones it (CREATE DATABASE ... TEMPLATE), which is what keeps a dozen
-// row-state tests affordable.
+// database holding what a real deployment holds — the converted (GUID) catalog
+// of dbtest: the bootstrap schema plus the whole shared migration corpus, 0141
+// included, then the conversion — so every query runs against the real
+// tables, foreign keys and checks.
 
 import (
 	"context"
@@ -16,24 +13,19 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -42,131 +34,24 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	testDatabaseEnv = "ELITEA_TEST_DATABASE_URL"
-	testOrigin      = "https://elitea.example.test"
-	testClientID    = "dev.elitea.conformance"
-	testRedirect    = "dev.elitea.conformance:/oauth/callback"
-	testSecret      = "native-auth-test-session-secret"
-	testVerifier    = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-	testChallenge   = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	testOrigin    = "https://elitea.example.test"
+	testClientID  = "dev.elitea.conformance"
+	testRedirect  = "dev.elitea.conformance:/oauth/callback"
+	testSecret    = "native-auth-test-session-secret"
+	testVerifier  = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	testChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 )
 
-var (
-	templateOnce sync.Once
-	templateName string
-	templateErr  error
-)
-
-func adminPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(testDatabaseEnv))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the native authorization PostgreSQL tests", testDatabaseEnv)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", testDatabaseEnv, err)
-	}
-	config.MaxConns = 2
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	return pool
-}
-
-func buildTemplate(t *testing.T, admin *pgxpool.Pool) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	name := fmt.Sprintf("elitea_native_tpl_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
-		return "", err
-	}
-	config := admin.Config().Copy()
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return "", err
-	}
-	defer pool.Close()
-	initial, err := os.ReadFile(filepath.Join("..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		return "", err
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		return "", fmt.Errorf("apply 001_initial.sql: %w", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		return "", fmt.Errorf("apply shared migrations: %w", err)
-	}
-	// The naive-clock probe the dbtest template installs, so every clone
-	// refuses a session-local stamp in a `timestamp` WITHOUT time zone column.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		return "", err
-	}
-	return name, nil
-}
-
-// newPool clones the template into a database owned by this test.
+// newPool is a private converted (GUID) database for the test: a copy of the
+// template of internal/infra/db/dbtest, which holds what a fresh install holds
+// (the bootstrap schema, the shared corpus 0141 included, the conversion).
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	admin := adminPool(t)
-	templateOnce.Do(func() { templateName, templateErr = buildTemplate(t, admin) })
-	if templateErr != nil {
-		admin.Close()
-		t.Fatalf("build the template database: %v", templateErr)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	name := fmt.Sprintf("elitea_native_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+quoted+" TEMPLATE "+pgx.Identifier{templateName}.Sanitize()); err != nil {
-		admin.Close()
-		t.Fatalf("clone the template database: %v", err)
-	}
-	config := admin.Config().Copy()
-	config.ConnConfig.Database = name
-	config.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		admin.Close()
-		t.Fatalf("open the test database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), time.Minute)
-		defer dropCancel()
-		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-		admin.Close()
-	})
-	return pool
-}
-
-// TestMain drops the template after the package's tests.
-func TestMain(m *testing.M) {
-	code := m.Run()
-	if templateName != "" {
-		if databaseURL := testpg.DSN(os.Getenv(testDatabaseEnv)); databaseURL != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			if pool, err := pgxpool.New(ctx, databaseURL); err == nil {
-				_, _ = pool.Exec(ctx, "DROP DATABASE "+pgx.Identifier{templateName}.Sanitize()+" WITH (FORCE)")
-				pool.Close()
-			}
-			cancel()
-		}
-	}
-	os.Exit(code)
+	return dbtest.New(t).Pool
 }
 
 /* ── the stack under test ───────────────────────────────────────────────── */
@@ -289,8 +174,8 @@ func newStack(t *testing.T, options ...stackOption) *stack {
 	authenticated.With(s.handler.RegisteredOnly).Delete(nativeapi.DevicesPath+"/{deviceID}", s.handler.RevokeDevice)
 	authenticated.With(s.handler.RegisteredOnly).Put(nativeapi.AssemblerKeyPath, s.handler.RegisterAssemblerKey)
 	authenticated.With(s.handler.RegisteredOnly).Get(nativeapi.AssemblerKeyPath, s.handler.GetAssemblerKey)
-	authenticated.Get("/api/v2/admin/native_devices/administration", s.handler.AdminListDevices)
-	authenticated.Delete("/api/v2/admin/native_devices/administration/{deviceID}", s.handler.AdminRevokeDevice)
+	authenticated.Get("/api/v2/console/native_devices/console", s.handler.AdminListDevices)
+	authenticated.Delete("/api/v2/console/native_devices/console/{deviceID}", s.handler.AdminRevokeDevice)
 	// A project route behind the group's minimum-version gate, composed as
 	// router.go composes it: Auth, then ClientVersion.
 	router.With(apimw.Auth(authConfig), apimw.ClientVersion(apimw.ClientVersionConfig{
@@ -320,9 +205,9 @@ func (s *stack) advance(d time.Duration) {
 	s.now = s.now.Add(d)
 }
 
-func (s *stack) seedUser(email string) int64 {
+func (s *stack) seedUser(email string) objectids.UserID {
 	s.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := s.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		s.t.Fatalf("seed user: %v", err)
@@ -332,9 +217,9 @@ func (s *stack) seedUser(email string) int64 {
 
 // sessionCookie mints the legacy signed `elitea_session` cookie the real Auth
 // middleware verifies with SessionSecret.
-func sessionCookie(userID int64, email string) *http.Cookie {
+func sessionCookie(userID objectids.UserID, email string) *http.Cookie {
 	payload, _ := json.Marshal(map[string]any{
-		"uid": strconv.FormatInt(userID, 10), "email": email, "exp": time.Now().Add(time.Hour).Unix(),
+		"uid": userID.String(), "email": email, "exp": time.Now().Add(time.Hour).Unix(),
 	})
 	encoded := base64.RawURLEncoding.EncodeToString(payload)
 	mac := hmac.New(sha256.New, []byte(testSecret))
@@ -408,14 +293,14 @@ var (
 
 // signIn runs authorize -> continue (signed in) -> consent -> allow and
 // returns the code from the app redirect.
-func (s *stack) signIn(userID int64, email string) string {
+func (s *stack) signIn(userID objectids.UserID, email string) string {
 	s.t.Helper()
 	return s.signInWith(userID, email, nil)
 }
 
 // signInWith is signIn with authorize parameters overridden (another
 // client_id and redirect_uri, a client_version).
-func (s *stack) signInWith(userID int64, email string, overrides map[string]string) string {
+func (s *stack) signInWith(userID objectids.UserID, email string, overrides map[string]string) string {
 	s.t.Helper()
 	start := s.do(http.MethodGet, authorizeQuery(overrides), nil)
 	if start.Code != http.StatusFound {
@@ -502,7 +387,7 @@ func (s *stack) whoami(accessToken string) *httptest.ResponseRecorder {
 type familyState struct {
 	revokedAt     *time.Time
 	revokeReason  *string
-	tokenID       *int64
+	tokenID       *objectids.TokenID
 	accessTokens  int
 	refreshTokens int
 }
@@ -523,9 +408,9 @@ func (s *stack) family(deviceID string) familyState {
 	return state
 }
 
-func (s *stack) anchorOf(deviceID string) int64 {
+func (s *stack) anchorOf(deviceID string) objectids.UserID {
 	s.t.Helper()
-	var anchor *int64
+	var anchor *objectids.UserID
 	if err := s.pool.QueryRow(context.Background(),
 		`SELECT token_id FROM elitea_auth.native_sessions WHERE id = $1`, deviceID).Scan(&anchor); err != nil || anchor == nil {
 		s.t.Fatalf("anchor of %s: %v", deviceID, err)
@@ -533,7 +418,7 @@ func (s *stack) anchorOf(deviceID string) int64 {
 	return *anchor
 }
 
-func (s *stack) anchorExists(anchor int64) bool {
+func (s *stack) anchorExists(anchor objectids.UserID) bool {
 	var exists bool
 	_ = s.pool.QueryRow(context.Background(),
 		`SELECT EXISTS (SELECT 1 FROM public.auth_core__token WHERE id = $1)`, anchor).Scan(&exists)
@@ -547,7 +432,7 @@ func reason(state familyState) string {
 	return *state.revokeReason
 }
 
-func strconvFormat(v int64) string { return strconv.FormatInt(v, 10) }
+func strconvFormat(v objectids.UserID) string { return v.String() }
 
 // newBareRouter mounts a handler without the stack's whoami route.
 func newBareRouter(handler *nativeapi.Handler) http.Handler {

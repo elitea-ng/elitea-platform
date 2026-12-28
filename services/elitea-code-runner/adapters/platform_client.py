@@ -266,10 +266,9 @@ def decode_frame(frame, *, reply=False):
 
 
 def _id(value):
-    if isinstance(value, bool):
-        raise PlatformError("invalid_resource")
-    value = str(value)
-    if not re.fullmatch(r"[1-9][0-9]{0,9}", value) or int(value) > 2147483647:
+    # An object id is the canonical GUID text: lower case, with dashes, and
+    # not the all-zero GUID. A number or any other text is refused.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value) or value == "00000000-0000-0000-0000-000000000000":
         raise PlatformError("invalid_resource")
     return value
 

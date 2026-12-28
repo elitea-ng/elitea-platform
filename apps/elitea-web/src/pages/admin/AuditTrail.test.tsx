@@ -107,21 +107,21 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Audit Trail', () => {
+describe('Console › Audit Trail', () => {
   // ADR-0058 E5.4a (issue 2406): the signal drawer links here by trace id,
   // or by project and window; the page starts with those filters.
   it('starts with the trace id, project and window a link carries', async () => {
     window.history.replaceState(
       null,
       '',
-      '/admin/app/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=7&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
+      '/console/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=00000007-0000-4000-8001-000000000000&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
     );
     try {
       renderAdminRoute(<AdminAuditTrail />);
       await waitFor(() => expect(lastRequestTo('audit_traces')).toBeDefined());
       const query = lastRequestTo('audit_traces')!.url.searchParams;
       expect(query.get('trace_id')).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
-      expect(query.get('project_id')).toBe('7');
+      expect(query.get('project_id')).toBe('00000007-0000-4000-8001-000000000000');
       expect(query.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
       expect(query.get('date_to')).toBe('2026-12-07T10:45:00.000Z');
     } finally {
@@ -219,7 +219,7 @@ describe('Admin › Audit Trail', () => {
     // ADR-0058 E11.1a: the server resolves the email from the account when it
     // reads the row, so a user id with no email is a deleted account. It must
     // not render as the blank of a row that names nobody. The contract example
-    // carries one such row (user 31); a row that names nobody is the first
+    // carries one such row (user …0031); a row that names nobody is the first
     // example row with its user removed.
     server.use(
       getListAuditSpansMockHandler(({ request }) => {
@@ -234,7 +234,7 @@ describe('Admin › Audit Trail', () => {
     await switchToSpans(user);
 
     const table = screen.getByRole('table', { name: 'Audit events' });
-    expect(within(table).getByText('Deleted user (ID: 31)')).toBeInTheDocument();
+    expect(within(table).getByText('Deleted user (ID: 00000000…)')).toBeInTheDocument();
     // A span with no user id at all is a dash, not a deleted user and not the
     // email the example row carried.
     const rows = screen.getAllByTestId('audit-span-row');
@@ -246,7 +246,7 @@ describe('Admin › Audit Trail', () => {
   it('renders a trace whose account no longer exists as a deleted user with the id', async () => {
     renderAdminRoute(<AdminAuditTrail />);
 
-    expect(await screen.findByText('Deleted user (ID: 31)')).toBeInTheDocument();
+    expect(await screen.findByText('Deleted user (ID: 00000000…)')).toBeInTheDocument();
   });
 
   it('expands a trace by fetching only that trace’s spans', async () => {
@@ -373,7 +373,7 @@ describe('Admin › Audit Trail', () => {
     renderAdminRoute(<AdminAuditTrail />);
     await screen.findByText('legal_hold.create');
 
-    await user.type(screen.getByLabelText('Project'), '42');
+    await user.type(screen.getByLabelText('Project'), '00000042-0000-4000-8001-000000000000');
 
     // Typing alone must not re-query: this is the largest table in the product
     // and one scan per keystroke is the reason the reference page has an Apply
@@ -384,7 +384,7 @@ describe('Admin › Audit Trail', () => {
     await user.click(screen.getByRole('button', { name: 'Apply' }));
 
     await waitFor(() =>
-      expect(lastRequestTo('audit_traces')?.url.searchParams.get('project_id')).toBe('42'),
+      expect(lastRequestTo('audit_traces')?.url.searchParams.get('project_id')).toBe('00000042-0000-4000-8001-000000000000'),
     );
   });
 
@@ -414,7 +414,7 @@ describe('Admin › Audit Trail', () => {
 
   it('reports a failed read instead of rendering it as an empty trail', async () => {
     server.use(
-      http.get('*/elitea_core/audit_traces/administration', () =>
+      http.get('*/elitea_core/audit_traces/console', () =>
         HttpResponse.json({ error: 'failed to query audit traces' }, { status: 500 }),
       ),
     );
@@ -539,7 +539,7 @@ describe('Admin › Audit Trail', () => {
 
 const EXPORT_CSV = 'id,timestamp,user_id,user_email\n91,2026-03-04T10:00:00Z,7,ada@autotest.local\n';
 
-describe('Admin › Audit Trail › Export', () => {
+describe('Console › Audit Trail › Export', () => {
   let downloads: { blob: Blob; filename: string }[];
   let exportBody: string;
   let exportHeaders: Record<string, string>;
@@ -562,7 +562,7 @@ describe('Admin › Audit Trail › Export', () => {
       if (pending !== undefined) downloads.push({ blob: pending, filename: this.download });
     });
     server.use(
-      http.get('*/elitea_core/audit_export/administration', ({ request }) => {
+      http.get('*/elitea_core/audit_export/console', ({ request }) => {
         record(request, 'audit_export');
         return new HttpResponse(exportBody, {
           headers: {

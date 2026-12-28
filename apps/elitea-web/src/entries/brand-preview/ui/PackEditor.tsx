@@ -1,7 +1,7 @@
 /**
  * A small editor for the scalar fields a designer iterates on most
  * (ADR-0024 WP9). Every change rebuilds the pack object, and the preview
- * derives from it live. The admin console is the real editor; this one
+ * derives from it live. The console is the real editor; this one
  * exists so a package can be tuned with no Elitea running.
  */
 import Box from '@mui/material/Box';
@@ -47,7 +47,7 @@ function HueField({ pack, basePack, updatePack }: PackEditorProps) {
             width: '2.5rem',
             height: '2.5rem',
             padding: 0,
-            border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+            border: `0.0625rem solid ${theme.vars.palette.role.border}`,
             borderRadius: theme.vars.shape.radiusSm,
             background: 'transparent',
             cursor: 'pointer',

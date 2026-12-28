@@ -7,12 +7,13 @@
  */
 import { useState } from 'react';
 
+import { sameId } from '@elitea/client-core/ids';
+
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 
-import { wireId } from '@elitea/client-core/ids';
 
 import type { ChatTemplate, ChatTemplateParticipant } from '@/entities/chat-template';
 import { useChatTemplateMutations } from '@/entities/chat-template';
@@ -36,7 +37,7 @@ export interface ChatTemplateDialogProps {
   readonly onClose: () => void;
 }
 
-const sameParticipant = (a: { kind: string; id: number }, b: { kind: string; id: number }): boolean => a.kind === b.kind && a.id === b.id;
+const sameParticipant = (a: { kind: string; id: string }, b: { kind: string; id: string }): boolean => a.kind === b.kind && sameId(a.id, b.id);
 
 export function ChatTemplateDialog({ projectId, template, onClose }: ChatTemplateDialogProps) {
   const [name, setName] = useState(template?.name ?? '');
@@ -50,7 +51,7 @@ export function ChatTemplateDialog({ projectId, template, onClose }: ChatTemplat
     setParticipants((held) =>
       held.some((entry) => sameParticipant(entry, candidate))
         ? held.filter((entry) => !sameParticipant(entry, candidate))
-        : [...held, { kind: candidate.kind, id: candidate.id, project_id: wireId(projectId), name: candidate.name }],
+        : [...held, { kind: candidate.kind, id: candidate.id, project_id: projectId, name: candidate.name }],
     );
   };
   const save = (): void => {

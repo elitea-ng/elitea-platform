@@ -5,19 +5,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 func testResumeCursor(now time.Time) resumeCursor {
-	return resumeCursor{StreamID: "stream-1", ProjectID: 2, ActorID: 7, RequestID: json.RawMessage(`"call-17"`), ExecutionID: "execution-1", ResponseMessageID: "message-1", ApplicationID: 20, ApplicationVersionID: 30, ToolName: "agent", ExpiresAt: now.Add(time.Hour).Unix()}
+	return resumeCursor{StreamID: "stream-1", ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: objectids.UserIDFromTestNumber(7), RequestID: json.RawMessage(`"call-17"`), ExecutionID: "execution-1", ResponseMessageID: "message-1", ApplicationID: objectids.ApplicationIDFromTestNumber(20), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(30), ToolName: "agent", ExpiresAt: now.Add(time.Hour).Unix()}
 }
 
 func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
@@ -69,17 +71,17 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	for _, test := range []struct {
 		name         string
-		actor        int64
+		actor        objectids.UserID
 		path, accept string
 		removed      bool
 		want         int
 	}{
-		{"completed", 7, "/app/2/mcp", "text/event-stream", false, 204},
-		{"different actor", 8, "/app/2/mcp", "text/event-stream", false, 403},
-		{"different project", 7, "/app/3/mcp", "text/event-stream", false, 404},
-		{"different scope", 7, "/app/2/mcp/applications", "text/event-stream", false, 404},
-		{"removed export", 7, "/app/2/mcp", "text/event-stream", true, 403},
-		{"wrong accept", 7, "/app/2/mcp", "application/json", false, 406},
+		{"completed", objectids.UserIDFromTestNumber(7), "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", false, 204},
+		{"different actor", objectids.UserIDFromTestNumber(8), "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", false, 403},
+		{"different project", objectids.UserIDFromTestNumber(7), "/app/00000000-0000-0000-0000-000000000003/mcp", "text/event-stream", false, 404},
+		{"different scope", objectids.UserIDFromTestNumber(7), "/app/00000000-0000-0000-0000-000000000002/mcp/applications", "text/event-stream", false, 404},
+		{"removed export", objectids.UserIDFromTestNumber(7), "/app/00000000-0000-0000-0000-000000000002/mcp", "text/event-stream", true, 403},
+		{"wrong accept", objectids.UserIDFromTestNumber(7), "/app/00000000-0000-0000-0000-000000000002/mcp", "application/json", false, 406},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cursor := testResumeCursor(time.Now())
@@ -92,7 +94,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 				if test.removed {
 					return nil, nil
 				}
-				return []Tool{{Name: "agent", applicationID: 20, applicationVersionID: 30}}, nil
+				return []Tool{{Name: "agent", applicationID: objectids.ApplicationIDFromTestNumber(20), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(30)}}, nil
 			}}
 			start := &recordingStart{}
 			permissions := allowRuns()
@@ -100,7 +102,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 			handler := NewHandler(nil, nil, start, permissions, WithResumeCursorCodec(codec))
 			handler.source = source
 			request := httptest.NewRequest(http.MethodGet, test.path, nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			request.Header.Set("Accept", test.accept)
 			request.Header.Set("Last-Event-ID", encoded)
 			response := httptest.NewRecorder()
@@ -181,10 +183,10 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 	for _, transient := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "temporary storage error"}[transient], func(t *testing.T) {
 			cursor := testResumeCursor(time.Now())
-			cursor.ApplicationID = 0
-			cursor.ApplicationVersionID = 0
+			cursor.ApplicationID = objectids.ApplicationIDFromTestNumber(0)
+			cursor.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(0)
 			cursor.ResponseMessageID = ""
-			cursor.ToolkitID = 31
+			cursor.ToolkitID = objectids.ToolkitIDFromTestNumber(31)
 			cursor.ToolkitResult = &toolkitexecutionapp.ReadToolResultReference{ExecutionID: cursor.ExecutionID, ToolkitType: "mcp", ToolkitName: "echo", ToolName: "echo_marker"}
 			encoded, err := codec.seal(cursor, time.Now())
 			if err != nil {
@@ -196,10 +198,10 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 			}
 			handler := NewHandler(nil, nil, nil, allowRuns(), WithResumeCursorCodec(codec), WithToolkitExecuteRead(service))
 			handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
-				return []Tool{{Name: cursor.ToolName, toolkitID: 31, toolkitToolName: "echo_marker"}}, nil
+				return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 			}}
-			request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			request.Header.Set("Accept", "text/event-stream")
 			request.Header.Set("Last-Event-ID", encoded)
 			response := httptest.NewRecorder()
@@ -227,10 +229,10 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 
 	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	cursor := testResumeCursor(time.Now())
-	cursor.ApplicationID = 0
-	cursor.ApplicationVersionID = 0
+	cursor.ApplicationID = objectids.ApplicationIDFromTestNumber(0)
+	cursor.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(0)
 	cursor.ResponseMessageID = ""
-	cursor.ToolkitID = 31
+	cursor.ToolkitID = objectids.ToolkitIDFromTestNumber(31)
 	cursor.ToolkitResult = &toolkitexecutionapp.ReadToolResultReference{ExecutionID: cursor.ExecutionID, ToolkitType: "mcp", ToolkitName: "echo", ToolName: "echo_marker"}
 	encoded, err := codec.seal(cursor, time.Now())
 	if err != nil {
@@ -239,10 +241,10 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 	service := &resumeToolkitStub{delay: 150 * time.Millisecond}
 	handler := NewHandler(nil, nil, nil, allowRuns(), WithResumeCursorCodec(codec), WithToolkitExecuteRead(service))
 	handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
-		return []Tool{{Name: cursor.ToolName, toolkitID: 31, toolkitToolName: "echo_marker"}}, nil
+		return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 	}}
-	request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Last-Event-ID", encoded)
 	response := httptest.NewRecorder()

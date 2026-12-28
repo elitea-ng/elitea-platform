@@ -47,7 +47,7 @@ func triggerWorkerToolSignals(ctx context.Context, env Env) ([]string, error) {
 	}
 	inputs := make([]securitysignal.Input, 0, len(frames))
 	for _, s := range frames {
-		in, err := securitysignal.DeriveWorkerSignal(s, 7, securitysignal.AttributionStaleLease)
+		in, err := securitysignal.DeriveWorkerSignal(s, Project, securitysignal.AttributionStaleLease)
 		if err != nil {
 			return nil, err
 		}

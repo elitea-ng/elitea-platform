@@ -18,7 +18,7 @@ func signalEvent(typ, category, severity string, project *objectids.ProjectID) a
 }
 
 func TestFilterAlwaysAdmitsFloorTypes(t *testing.T) {
-	project := objectids.ProjectID(4)
+	project := objectids.ProjectIDFromTestNumber(4)
 	floor := signalEvent(securitysignal.TypeControlDisabled, "platform", "high", nil)
 	breakGlass := signalEvent(securitysignal.TypeBreakGlassActivated, "access", "critical", nil)
 	ordinary := signalEvent("platform.sink_test", "platform", "info", nil)
@@ -27,8 +27,8 @@ func TestFilterAlwaysAdmitsFloorTypes(t *testing.T) {
 		"excludes platform":       {Categories: []string{"content"}},
 		"minimum above":           {MinSeverity: securitysignal.SeverityCritical},
 		"other sources only":      {Sources: []auditexport.Source{auditexport.SourceSecurityAudit}},
-		"another project only":    {Projects: []int64{9}},
-		"every narrowing at once": {Sources: []auditexport.Source{auditexport.SourceRunStep}, MinSeverity: securitysignal.SeverityCritical, Categories: []string{"content"}, Projects: []int64{9}},
+		"another project only":    {Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}},
+		"every narrowing at once": {Sources: []auditexport.Source{auditexport.SourceRunStep}, MinSeverity: securitysignal.SeverityCritical, Categories: []string{"content"}, Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}},
 	} {
 		if !f.Admits(floor) || !f.Admits(breakGlass) {
 			t.Errorf("%s: a floor-type signal was filtered out", name)
@@ -40,7 +40,7 @@ func TestFilterAlwaysAdmitsFloorTypes(t *testing.T) {
 	if !(auditexport.Filter{}).Admits(ordinary) || !(auditexport.Filter{}).Admits(other) {
 		t.Error("the zero filter refused an event")
 	}
-	f := auditexport.Filter{Categories: []string{"access"}, MinSeverity: securitysignal.SeverityLow, Projects: []int64{4}}
+	f := auditexport.Filter{Categories: []string{"access"}, MinSeverity: securitysignal.SeverityLow, Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(4)}}
 	if !f.Admits(other) {
 		t.Error("a matching signal was refused")
 	}
@@ -58,7 +58,7 @@ func TestFilterAlwaysAdmitsCheckpoints(t *testing.T) {
 		t.Fatalf("auditexport.EventTypeCheckpoint %q, ocsf.CheckpointType %q", auditexport.EventTypeCheckpoint, ocsf.CheckpointType)
 	}
 	cp := auditexport.Event{Source: auditexport.SourceSecurityAudit, EventType: auditexport.EventTypeCheckpoint}
-	if !(auditexport.Filter{Sources: []auditexport.Source{auditexport.SourceRunStep}, Projects: []int64{1}}).Admits(cp) {
+	if !(auditexport.Filter{Sources: []auditexport.Source{auditexport.SourceRunStep}, Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}}).Admits(cp) {
 		t.Fatal("a checkpoint was filtered out")
 	}
 }
@@ -72,7 +72,7 @@ func TestPersistedDefaultFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := auditexport.FilterOf(stored)
-	project := objectids.ProjectID(3)
+	project := objectids.ProjectIDFromTestNumber(3)
 	cases := []struct {
 		name  string
 		event auditexport.Event
@@ -113,7 +113,7 @@ func TestFloorTypesPassEveryPersistedFilter(t *testing.T) {
 		{Sources: []string{"admin_audit"}},
 		{MinSeverity: "critical"},
 		{Categories: []string{"content"}},
-		{Projects: []int64{99}},
+		{Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(99)}},
 		{Types: []string{"content.prompt_injection"}},
 	}
 	// Every combination of the columns above.
@@ -149,7 +149,7 @@ func TestFloorTypesPassEveryPersistedFilter(t *testing.T) {
 	if len(floors) == 0 {
 		t.Fatal("the registry holds no floor type")
 	}
-	project := objectids.ProjectID(4)
+	project := objectids.ProjectIDFromTestNumber(4)
 	for _, typ := range floors {
 		for _, p := range []*objectids.ProjectID{nil, &project} {
 			e := signalEvent(typ, "platform", "info", p)
@@ -168,7 +168,7 @@ func TestCheckFilterRefusesBadValues(t *testing.T) {
 		"source":        {Sources: []string{"approval"}},
 		"category":      {Categories: []string{"Content!"}},
 		"type":          {Types: []string{"content prompt"}},
-		"project":       {Projects: []int64{0}},
+		"project":       {Projects: []objectids.ProjectID{{}}},
 		"content level": {ContentLevel: "verbatim"},
 	} {
 		if err := auditexport.CheckFilter(&f); err == nil {

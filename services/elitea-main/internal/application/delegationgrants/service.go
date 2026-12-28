@@ -25,18 +25,18 @@ const MaxClosureDepth = 4
 
 // Store is the grant storage.
 type Store interface {
-	ProposeGrant(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, calleeVersionID objectids.ApplicationVersionID, requested dg.GrantSet, origin dg.Origin, governed bool, proposedBy int64) (dg.Grant, error)
-	Approve(ctx context.Context, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error)
-	Revoke(ctx context.Context, projectID objectids.ProjectID, id, actor int64) (dg.Grant, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (dg.Grant, error)
+	ProposeGrant(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, calleeVersionID objectids.ApplicationVersionID, requested dg.GrantSet, origin dg.Origin, governed bool, proposedBy objectids.UserID) (dg.Grant, error)
+	Approve(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
+	Revoke(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) (dg.Grant, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID) (dg.Grant, error)
 	ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID objectids.ApplicationID, includeHistory bool) ([]dg.Grant, error)
 	ActiveForEdge(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge) (dg.Grant, bool, error)
 	// ReapproveStale replaces a stale grant with one for what its callee holds
 	// now, approved by approver; the old grant stays as superseded.
-	ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error)
+	ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
 	// RequestReapproval records the change request that re-approves a stale
 	// grant (kind delegation), unless one is open.
-	RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id, proposer int64) (bool, error)
+	RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, proposer objectids.UserID) (bool, error)
 }
 
 // Callees reads what a version holds now.
@@ -49,12 +49,12 @@ type Callees interface {
 
 // Changes reads the change request of a governed grant.
 type Changes interface {
-	DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID int64) (agentlifecycle.ChangeRequest, bool, error)
+	DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID objectids.ObjectID) (agentlifecycle.ChangeRequest, bool, error)
 }
 
 // Access resolves what a person holds access to in a project.
 type Access interface {
-	AccessFor(ctx context.Context, projectID objectids.ProjectID, userID int64) (dg.Access, error)
+	AccessFor(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (dg.Access, error)
 }
 
 // Service is the delegation grant use case.
@@ -66,7 +66,7 @@ type Service struct {
 	governed func(context.Context) bool
 	// driftCheck runs the drift check of a caller's edges before they are read
 	// (WithDriftCheck); nil reads the grants as stored.
-	driftCheck func(ctx context.Context, projectID objectids.ProjectID, callerID int64)
+	driftCheck func(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID)
 	// secondApprover reports whether an approval in the project needs a second
 	// approver now (repos.SecondApproverRequired); nil reads the grant's stamp.
 	secondApprover func(ctx context.Context, projectID objectids.ProjectID) bool
@@ -83,7 +83,7 @@ func (s *Service) WithSecondApprover(rule func(ctx context.Context, projectID ob
 // WithDriftCheck composes the drift check run when a caller's grants are read,
 // so an editor who opens them sees drift that no write path caught (a callee
 // changed by a path that does not run the check). It never fails the read.
-func (s *Service) WithDriftCheck(check func(ctx context.Context, projectID objectids.ProjectID, callerID int64)) *Service {
+func (s *Service) WithDriftCheck(check func(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID)) *Service {
 	s.driftCheck = check
 	return s
 }
@@ -96,8 +96,9 @@ func New(grants Store, callees Callees, changes Changes, access Access, governed
 	return &Service{grants: grants, callees: callees, changes: changes, access: access, governed: governed}, nil
 }
 
-func (s *Service) checkDrift(ctx context.Context, projectID objectids.ProjectID, callerID int64) {
-	if s.driftCheck != nil {
+func (s *Service) checkDrift(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID) {
+	// The zero id is no agent: the check would read it as "every caller".
+	if s.driftCheck != nil && callerID.Valid() {
 		s.driftCheck(ctx, projectID, callerID)
 	}
 }
@@ -111,7 +112,7 @@ type View struct {
 	RequestedItems []dg.Item
 	// ChangeRequestID is the change request that approves a governed grant, 0
 	// when the grant is not governed.
-	ChangeRequestID int64
+	ChangeRequestID objectids.ObjectID
 	ChangeState     agentlifecycle.ChangeState
 	// SecondApproverRequired is true when approving this grant needs a person
 	// other than its proposer: the grant was stamped so, or the rule applies
@@ -140,15 +141,28 @@ func (s *Service) view(ctx context.Context, grant dg.Grant) (View, error) {
 	return v, nil
 }
 
+// ApprovalMode says how a grant of a project is approved now: under the
+// governed profile through a change request that another person decides, and
+// otherwise directly, unless the project needs a second person (a person
+// cannot then approve a grant they proposed). The team import's setup step
+// reads it to tell the person what the approval will do. An unreadable
+// second-approver rule reads as required, the closed side.
+func (s *Service) ApprovalMode(ctx context.Context, projectID objectids.ProjectID) (governed, secondApprover bool) {
+	if s.governed(ctx) {
+		return true, false
+	}
+	return false, s.secondApprover != nil && s.secondApprover(ctx, projectID)
+}
+
 // ProposeRequest asks for the grant of one edge.
 type ProposeRequest struct {
 	ProjectID       objectids.ProjectID
-	CallerID        int64
-	CalleeID        int64
+	CallerID        objectids.ApplicationID
+	CalleeID        objectids.ApplicationID
 	CalleeVersionID objectids.ApplicationVersionID
 	EdgeKind        dg.EdgeKind
 	Origin          dg.Origin
-	Actor           int64
+	Actor           objectids.UserID
 }
 
 // Propose records the pending grant of an edge from what the callee version
@@ -160,10 +174,10 @@ func (s *Service) Propose(ctx context.Context, req ProposeRequest) (View, error)
 	if req.Origin == "" {
 		req.Origin = dg.OriginAttach
 	}
-	if _, err := s.callees.ApplicationName(ctx, req.ProjectID, objectids.ApplicationIDFromInt64(req.CallerID)); err != nil {
+	if _, err := s.callees.ApplicationName(ctx, req.ProjectID, req.CallerID); err != nil {
 		return View{}, err
 	}
-	callee, err := s.callees.Snapshot(ctx, req.ProjectID, objectids.ApplicationIDFromInt64(req.CalleeID), req.CalleeVersionID)
+	callee, err := s.callees.Snapshot(ctx, req.ProjectID, req.CalleeID, req.CalleeVersionID)
 	if err != nil {
 		return View{}, err
 	}
@@ -182,7 +196,7 @@ func (s *Service) Propose(ctx context.Context, req ProposeRequest) (View, error)
 }
 
 // Get reads one grant of the caller.
-func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, callerID, grantID int64) (View, error) {
+func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID) (View, error) {
 	s.checkDrift(ctx, projectID, callerID)
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
@@ -195,9 +209,9 @@ func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, caller
 }
 
 // List lists the grants of the caller's edges.
-func (s *Service) List(ctx context.Context, projectID objectids.ProjectID, callerID int64, history bool) ([]View, error) {
+func (s *Service) List(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, history bool) ([]View, error) {
 	s.checkDrift(ctx, projectID, callerID)
-	grants, err := s.grants.ListForCaller(ctx, projectID, objectids.ApplicationIDFromInt64(callerID), history)
+	grants, err := s.grants.ListForCaller(ctx, projectID, callerID, history)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +229,7 @@ func (s *Service) List(ctx context.Context, projectID objectids.ProjectID, calle
 // Approve approves a pending grant of the caller. choose lists the items the
 // approver keeps (nil keeps all); the approver's own access limits it. A
 // governed grant is refused with dg.ErrGoverned: its change request approves.
-func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, callerID, grantID, approver int64, choose []dg.Item) (View, error) {
+func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, approver objectids.UserID, choose []dg.Item) (View, error) {
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
 		return View{}, err
@@ -264,7 +278,7 @@ func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, ca
 // Revoke ends an active grant of the caller. A governed grant is revoked by
 // rejecting or withdrawing its change request while that is open, and here
 // once it is decided.
-func (s *Service) Revoke(ctx context.Context, projectID objectids.ProjectID, callerID, grantID, actor int64) (View, error) {
+func (s *Service) Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, actor objectids.UserID) (View, error) {
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
 		return View{}, err
@@ -312,11 +326,11 @@ type ClosureNode struct {
 // PreviewRequest asks for the preview of one edge.
 type PreviewRequest struct {
 	ProjectID       objectids.ProjectID
-	CallerID        int64
-	CalleeID        int64
+	CallerID        objectids.ApplicationID
+	CalleeID        objectids.ApplicationID
 	CalleeVersionID objectids.ApplicationVersionID
 	EdgeKind        dg.EdgeKind
-	Actor           int64
+	Actor           objectids.UserID
 }
 
 // Preview answers "what will X be able to use" for the attach dialog.
@@ -324,7 +338,7 @@ func (s *Service) Preview(ctx context.Context, req PreviewRequest) (Preview, err
 	if !req.EdgeKind.Valid() {
 		return Preview{}, fmt.Errorf("%w: unknown edge kind %q", dg.ErrInvalid, req.EdgeKind)
 	}
-	callee, err := s.callees.Snapshot(ctx, req.ProjectID, objectids.ApplicationIDFromInt64(req.CalleeID), req.CalleeVersionID)
+	callee, err := s.callees.Snapshot(ctx, req.ProjectID, req.CalleeID, req.CalleeVersionID)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -372,12 +386,12 @@ func (s *Service) Preview(ctx context.Context, req PreviewRequest) (Preview, err
 // MaxClosureDepth, once per agent.
 func (s *Service) closure(ctx context.Context, projectID objectids.ProjectID, callee dg.Callee) ([]ClosureNode, error) {
 	nodes := []ClosureNode{{ApplicationID: callee.ApplicationID, Name: callee.Name, Depth: 0, Items: callee.Set.Items()}}
-	seen := map[int64]bool{callee.ApplicationID.Int64(): true}
-	frontier := []int64{callee.ApplicationID.Int64()}
+	seen := map[objectids.ApplicationID]bool{callee.ApplicationID: true}
+	frontier := []objectids.ApplicationID{callee.ApplicationID}
 	for depth := 1; depth <= MaxClosureDepth && len(frontier) > 0; depth++ {
-		var next []int64
+		var next []objectids.ApplicationID
 		for _, caller := range frontier {
-			grants, err := s.grants.ListForCaller(ctx, projectID, objectids.ApplicationIDFromInt64(caller), false)
+			grants, err := s.grants.ListForCaller(ctx, projectID, caller, false)
 			if err != nil {
 				return nil, err
 			}
@@ -387,12 +401,12 @@ func (s *Service) closure(ctx context.Context, projectID objectids.ProjectID, ca
 				}
 				seen[grant.Edge.CalleeEntityID] = true
 				next = append(next, grant.Edge.CalleeEntityID)
-				name, err := s.callees.ApplicationName(ctx, projectID, objectids.ApplicationIDFromInt64(grant.Edge.CalleeEntityID))
+				name, err := s.callees.ApplicationName(ctx, projectID, grant.Edge.CalleeEntityID)
 				if err != nil && !errors.Is(err, dg.ErrCalleeNotFound) {
 					return nil, err
 				}
 				nodes = append(nodes, ClosureNode{
-					ApplicationID: objectids.ApplicationIDFromInt64(grant.Edge.CalleeEntityID), Name: name, Depth: depth, Items: grant.GrantSet.Items(),
+					ApplicationID: grant.Edge.CalleeEntityID, Name: name, Depth: depth, Items: grant.GrantSet.Items(),
 				})
 			}
 		}

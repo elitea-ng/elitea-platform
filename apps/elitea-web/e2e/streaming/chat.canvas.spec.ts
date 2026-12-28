@@ -93,8 +93,8 @@ import type { Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { describeRefusal, expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
 
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -108,7 +108,7 @@ function uniqueToken(tag: string): string {
 
 /** One canvas, as the create and read routes answer it. */
 interface CanvasDocument {
-  readonly uuid: string;
+  readonly id: string;
   readonly content: string;
 }
 
@@ -129,7 +129,7 @@ async function readCanvasFromTranscript(
           ? (version as { canvas_content?: unknown }).canvas_content
           : undefined;
       return {
-        uuid: typeof details['uuid'] === 'string' ? details['uuid'] : '',
+        id: typeof details['id'] === 'string' ? details['id'] : '',
         content: typeof content === 'string' ? content : '',
       };
     }
@@ -173,7 +173,7 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);
@@ -195,7 +195,7 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
     const textItem = answer?.items.find((item) => item.itemType === 'text_message');
     expect(textItem, 'the stored answer must carry a text item').toBeDefined();
     const messageItemId = textItem?.id ?? '';
-    expect(messageItemId, 'the create route splits ONE item, named by its id').toMatch(/^\d+$/);
+    expect(messageItemId, 'the create route splits ONE item, named by its id').toMatch(/^[0-9a-f-]{36}$/);
     const storedText = typeof textItem?.details['content'] === 'string' ? String(textItem.details['content']) : '';
     const startsAt = storedText.indexOf(CODE_BODY);
     expect(startsAt, 'the mock model echoes the prompt, so the fenced code must be in the stored answer').toBeGreaterThan(-1);
@@ -206,8 +206,8 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
       `${BASE_URL}/api/v2/elitea_core/canvases/prompt_lib/${projectId}`,
       {
         data: {
-          message_group_id: Number(answer?.id),
-          message_item_id: Number(messageItemId),
+          message_group_id: answer?.id,
+          message_item_id: messageItemId,
           name: 'Edit code',
           canvas_type: 'code',
           code_language: 'python',
@@ -220,7 +220,7 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
       createCanvas.status(),
       `the canvas was not created: ${await describeRefusal(createCanvas)} ${(await createCanvas.text()).slice(0, 300)}`,
     ).toBe(200);
-    const canvasUuid = ((await createCanvas.json()) as { uuid?: string }).uuid ?? '';
+    const canvasUuid = ((await createCanvas.json()) as { id?: string }).id ?? '';
     expect(canvasUuid, 'the create must answer the canvas uuid the client addresses it by').not.toBe('');
 
     // The conversation READ must be able to see it. This is the projection a
@@ -266,7 +266,7 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
 
     const afterReload = await readCanvasFromTranscript(page, projectId, conversationId);
     expect(afterReload?.content, 'the edit must outlive the session that made it').toBe(edited);
-    expect(afterReload?.uuid, 'the canvas keeps its identity across the edit').toBe(canvasUuid);
+    expect(afterReload?.id, 'the canvas keeps its identity across the edit').toBe(canvasUuid);
   } finally {
     await page.request.delete(`${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`);
   }
@@ -316,7 +316,7 @@ async function seedAnswer(page: Page, token: string, prompt: string): Promise<Se
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);
@@ -385,8 +385,8 @@ async function carveCanvas(
 
   const response = await page.request.post(`${BASE_URL}/api/v2/elitea_core/canvases/prompt_lib/${seed.projectId}`, {
     data: {
-      message_group_id: Number(seed.groupId),
-      message_item_id: Number(textItem?.id),
+      message_group_id: seed.groupId,
+      message_item_id: textItem?.id,
       name: canvas.name,
       canvas_type: canvas.canvasType,
       code_language: canvas.codeLanguage,
@@ -398,7 +398,7 @@ async function carveCanvas(
     response.status(),
     `the canvas was not created: ${await describeRefusal(response)} ${(await response.text()).slice(0, 300)}`,
   ).toBe(200);
-  const uuid = ((await response.json()) as { uuid?: string }).uuid ?? '';
+  const uuid = ((await response.json()) as { id?: string }).id ?? '';
   expect(uuid, 'the create must answer the canvas uuid the client addresses it by').not.toBe('');
   return uuid;
 }
@@ -408,7 +408,7 @@ async function storedCanvasContent(page: Page, seed: SeededAnswer, canvasUuid: s
   const groups = await readStoredMessageGroups(page, seed.projectId, seed.conversationId);
   for (const group of groups) {
     for (const item of group.items) {
-      if (item.itemType !== 'canvas_message' || item.details['uuid'] !== canvasUuid) continue;
+      if (item.itemType !== 'canvas_message' || item.details['id'] !== canvasUuid) continue;
       const version = item.details['latest_version'];
       const content = typeof version === 'object' && version !== null ? (version as { canvas_content?: unknown }).canvas_content : undefined;
       return typeof content === 'string' ? content : '';

@@ -35,6 +35,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type testPKI struct {
@@ -156,13 +158,13 @@ func dial(t *testing.T, addr string, pki *testPKI, cert *tls.Certificate) subapp
 	return subappv1.NewPlatformOperationsClient(conn)
 }
 
-func deleteProject(client subappv1.PlatformOperationsClient, project int32) (*subappv1.DeleteProjectResponse, error) {
+func deleteProject(client subappv1.PlatformOperationsClient, project string) (*subappv1.DeleteProjectResponse, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return client.DeleteProject(ctx, &subappv1.DeleteProjectRequest{ProjectId: project})
 }
 
-const enginePerWiki = `{"result": {"success": true, "project_id": 17, "wikis": ["acme--a--main", "acme--b--main"],
+const enginePerWiki = `{"result": {"success": true, "project_id": "00000000-0000-0000-0000-000000000017", "wikis": ["acme--a--main", "acme--b--main"],
  "per_wiki": [{"wiki_id": "acme--a--main", "nodes": 5, "edges": 4, "embeddings": 5, "statistics": 9, "sections": 6},
               {"wiki_id": "acme--b--main", "nodes": 2, "edges": 1, "embeddings": 2, "statistics": 3}],
  "rows": {"nodes": 7, "edges": 5, "embeddings": 7, "statistics": 12, "sections": 6}, "builds": 1, "live_builds": 2}}`
@@ -173,11 +175,11 @@ func TestProjectDeprovisioningIsAGRPCServiceAuthorisedByTheMainCertificate(t *te
 	addr, _ := platformHost(t, sidecar, pki, "elitea-main")
 	main := pki.client(t, "elitea-main")
 
-	got, err := deleteProject(dial(t, addr, pki, &main), 17)
+	got, err := deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000000017")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.GetProjectId() != 17 || got.GetLiveBuilds() != 2 || got.GetStaleBuildsRemoved() != 1 || len(got.GetErrors()) != 0 {
+	if got.GetProjectId() != "00000000-0000-0000-0000-000000000017" || got.GetLiveBuilds() != 2 || got.GetStaleBuildsRemoved() != 1 || len(got.GetErrors()) != 0 {
 		t.Fatalf("%v", got)
 	}
 	// Two builds with a live heartbeat were left alone: incomplete, and
@@ -202,7 +204,7 @@ func TestProjectDeprovisioningIsAGRPCServiceAuthorisedByTheMainCertificate(t *te
 	call := sidecar.requests[0]
 	sidecar.mu.Unlock()
 	arguments, _ := call["arguments"].(map[string]any)
-	if call["tool"] != "delete_project_wikis" || arguments[run.ProjectArgument] != "17" {
+	if call["tool"] != "delete_project_wikis" || arguments[run.ProjectArgument] != "00000000-0000-0000-0000-000000000017" {
 		t.Fatalf("the engine was called as %v", call)
 	}
 }
@@ -218,7 +220,7 @@ func TestDeepWikiAnswersDeleteToolkitUnimplemented(t *testing.T) {
 	main, other := pki.client(t, "elitea-main"), pki.client(t, "somebody-else")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	request := &subappv1.DeleteToolkitRequest{ProjectId: 17, ToolkitId: 3}
+	request := &subappv1.DeleteToolkitRequest{ProjectId: "00000000-0000-0000-0000-000000000017", ToolkitId: "00000000-0000-0000-0000-000000000003"}
 	if _, err := dial(t, addr, pki, &main).DeleteToolkit(ctx, request); status.Code(err) != codes.Unimplemented {
 		t.Fatalf("an authorised caller got %v, want Unimplemented", err)
 	}
@@ -236,11 +238,11 @@ func TestTheAllowlistMatchesADNSSANToo(t *testing.T) {
 	pki := newPKI(t, "platform ca")
 	addr, _ := platformHost(t, sidecar, pki, "elitea-main.elitea.svc")
 	bySAN := pki.leaf(t, "something-else", []string{"elitea-main.elitea.svc"}, x509.ExtKeyUsageClientAuth)
-	if _, err := deleteProject(dial(t, addr, pki, &bySAN), 17); err != nil {
+	if _, err := deleteProject(dial(t, addr, pki, &bySAN), "00000000-0000-0000-0000-000000000017"); err != nil {
 		t.Fatal(err)
 	}
 	byCN := pki.client(t, "elitea-main")
-	if _, err := deleteProject(dial(t, addr, pki, &byCN), 17); status.Code(err) != codes.PermissionDenied {
+	if _, err := deleteProject(dial(t, addr, pki, &byCN), "00000000-0000-0000-0000-000000000017"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a common name not on the list got %v", err)
 	}
 }
@@ -252,14 +254,14 @@ func TestOnlyTheMainCertificateMayDeleteAProject(t *testing.T) {
 
 	// A certificate from the right CA but another service: PermissionDenied.
 	facade := pki.client(t, "elitea-facade")
-	if _, err := deleteProject(dial(t, addr, pki, &facade), 17); status.Code(err) != codes.PermissionDenied {
+	if _, err := deleteProject(dial(t, addr, pki, &facade), "00000000-0000-0000-0000-000000000017"); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("another platform service got %v", err)
 	}
 	// ... even when the call carries the old inferences: a signed identity
 	// with a project and NO user, or a user session, in the metadata.
 	signed := map[string]string{}
 	header := httptest.NewRequest("POST", "/", nil).Header
-	spi.SignHeaders(header, spi.Identity{ProjectID: "17"}, []byte(identitySecret))
+	spi.SignHeaders(header, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000017"}, []byte(identitySecret))
 	for k := range header {
 		signed[strings.ToLower(k)] = header.Get(k)
 	}
@@ -269,18 +271,18 @@ func TestOnlyTheMainCertificateMayDeleteAProject(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(metadataContext(pairs...), 10*time.Second)
 	defer cancel()
-	_, err := dial(t, addr, pki, &facade).DeleteProject(ctx, &subappv1.DeleteProjectRequest{ProjectId: 17})
+	_, err := dial(t, addr, pki, &facade).DeleteProject(ctx, &subappv1.DeleteProjectRequest{ProjectId: "00000000-0000-0000-0000-000000000017"})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("a signed call with no user id got %v", err)
 	}
 	// No client certificate: the handshake fails, the call never arrives.
-	if _, err := deleteProject(dial(t, addr, pki, nil), 17); err == nil {
+	if _, err := deleteProject(dial(t, addr, pki, nil), "00000000-0000-0000-0000-000000000017"); err == nil {
 		t.Fatal("a call with no client certificate was accepted")
 	}
 	// The right name from a CA the host does not trust: the handshake fails.
 	foreign := newPKI(t, "foreign ca")
 	impostor := foreign.client(t, "elitea-main")
-	if _, err := deleteProject(dial(t, addr, pki, &impostor), 17); err == nil {
+	if _, err := deleteProject(dial(t, addr, pki, &impostor), "00000000-0000-0000-0000-000000000017"); err == nil {
 		t.Fatal("a certificate from another CA was accepted")
 	}
 	// A cleartext client cannot speak to the TLS listener at all.
@@ -289,7 +291,7 @@ func TestOnlyTheMainCertificateMayDeleteAProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err := deleteProject(subappv1.NewPlatformOperationsClient(conn), 17); err == nil {
+	if _, err := deleteProject(subappv1.NewPlatformOperationsClient(conn), "00000000-0000-0000-0000-000000000017"); err == nil {
 		t.Fatal("a cleartext call was accepted")
 	}
 	if n := engineCalls(sidecar); n != 0 {
@@ -331,9 +333,9 @@ func TestTheProjectInTheRequestIsValidated(t *testing.T) {
 	addr, _ := platformHost(t, sidecar, pki, "elitea-main")
 	main := pki.client(t, "elitea-main")
 	client := dial(t, addr, pki, &main)
-	for _, project := range []int32{0, -4} {
+	for _, project := range []string{"", "0", "-4", "not a guid", "00000000-0000-0000-0000-000000000000", "0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B"} {
 		if _, err := deleteProject(client, project); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("project %d: %v", project, err)
+			t.Errorf("project %q: %v", project, err)
 		}
 	}
 	if n := engineCalls(sidecar); n != 0 {
@@ -349,7 +351,7 @@ func TestTheEnginesBusyAnswerIsRetryable(t *testing.T) {
 	pki := newPKI(t, "platform ca")
 	addr, _ := platformHost(t, sidecar, pki, "elitea-main")
 	main := pki.client(t, "elitea-main")
-	_, err := deleteProject(dial(t, addr, pki, &main), 17)
+	_, err := deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000000017")
 	if status.Code(err) != codes.Aborted || !strings.Contains(err.Error(), "is held") {
 		t.Fatalf("coded busy: %v", err)
 	}
@@ -360,16 +362,16 @@ func TestTheEnginesBusyAnswerIsRetryable(t *testing.T) {
 	}
 	// Rollout fallback: no code, the previous release's wording.
 	answer(`{"error": {"message": "Deleting the project's wiki indexes failed: wiki acme--a--main is being published (its lock was not released within 30s); retry the deletion", "error_type": "RuntimeError"}}`)
-	if _, err := deleteProject(dial(t, addr, pki, &main), 17); status.Code(err) != codes.Aborted || !strings.Contains(err.Error(), "being published") {
+	if _, err := deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000000017"); status.Code(err) != codes.Aborted || !strings.Contains(err.Error(), "being published") {
 		t.Fatalf("legacy wording: %v", err)
 	}
 	// The wording under some OTHER code is not busy.
 	answer(`{"error": {"message": "wiki acme--a--main is being published", "error_type": "RuntimeError", "code": "toolkit_deleted"}}`)
-	if _, err := deleteProject(dial(t, addr, pki, &main), 17); status.Code(err) != codes.Internal {
+	if _, err := deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000000017"); status.Code(err) != codes.Internal {
 		t.Fatalf("another code: %v", err)
 	}
 	answer(`{"error": {"message": "the index database refused it", "error_type": "RuntimeError"}}`)
-	if _, err := deleteProject(dial(t, addr, pki, &main), 17); status.Code(err) != codes.Internal {
+	if _, err := deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000000017"); status.Code(err) != codes.Internal {
 		t.Fatalf("%v", err)
 	}
 }
@@ -387,7 +389,7 @@ func slowGeneration(lines int) []string {
 	return append(out, `{"result": {"success": true, "result": "done", "wiki_id": "acme--e2e-service--main"}}`)
 }
 
-// startGeneration runs generate_wiki for project 90200 (the test transport's
+// startGeneration runs generate_wiki for project 00000000-0000-0000-0000-000000090200 (the test transport's
 // organization) of acme/e2e-service on main through the manager, and waits
 // until the engine has the request.
 func startGeneration(t *testing.T, runner *run.Runner, manager *spi.Manager, sidecar *fakeSidecar, request map[string]any) *spi.Invocation {
@@ -431,7 +433,7 @@ func slowEngine(sidecar *fakeSidecar) { sidecar.pause = 20 * time.Millisecond }
 func TestDeletingAProjectStopsItsRunningGenerationsFirst(t *testing.T) {
 	runner, manager, sidecar := generationRig(t)
 	slowEngine(sidecar)
-	other := fixtureRequest("GO", map[string]any{"api_base": "http://elitea-main:8080/llm/v1", "api_key": "minted", "organization": "555"})
+	other := fixtureRequest("GO", map[string]any{"api_base": "http://elitea-main:8080/llm/v1", "api_key": "minted", "organization": "00000000-0000-0000-0000-000000000555"})
 	mine := startGeneration(t, runner, manager, sidecar, fixtureRequest("GO", transport))
 	theirs := startGeneration(t, runner, manager, sidecar, other)
 
@@ -440,7 +442,7 @@ func TestDeletingAProjectStopsItsRunningGenerationsFirst(t *testing.T) {
 	sidecar.mu.Lock()
 	sidecar.byTool["delete_project_wikis"] = []string{`{"result": {"success": true, "wikis": ["acme--e2e-service--main"], "builds": 0, "live_builds": 0}}`}
 	sidecar.mu.Unlock()
-	got, err := runner.DeleteProject(t.Context(), 90200)
+	got, err := runner.DeleteProject(t.Context(), objectids.ProjectIDFromTestNumber(90200))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +504,7 @@ func TestADeletionIsRefusedWhileAGenerationWillNotStop(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // the labels are set at the start of Invoke
 
 	before := engineCalls(sidecar)
-	_, err = runner.DeleteProject(t.Context(), 90200)
+	_, err = runner.DeleteProject(t.Context(), objectids.ProjectIDFromTestNumber(90200))
 	if err == nil || !strings.Contains(err.Error(), "a generation is still running; retry") {
 		t.Fatalf("%v", err)
 	}
@@ -524,7 +526,7 @@ func TestADeletionIsRefusedWhileAGenerationWillNotStop(t *testing.T) {
 	sidecar.mu.Lock()
 	sidecar.byTool["delete_project_wikis"] = []string{`{"result": {"success": true, "wikis": []}}`}
 	sidecar.mu.Unlock()
-	if _, err := runner.DeleteProject(t.Context(), 90200); err != nil {
+	if _, err := runner.DeleteProject(t.Context(), objectids.ProjectIDFromTestNumber(90200)); err != nil {
 		t.Fatalf("after the generation ended: %v", err)
 	}
 	_ = invocation
@@ -556,7 +558,7 @@ func TestTheGRPCDeletionIsRefusedWithAPreconditionWhileAGenerationRuns(t *testin
 	}
 	time.Sleep(50 * time.Millisecond)
 	main := pki.client(t, "elitea-main")
-	_, err = deleteProject(dial(t, addr, pki, &main), 90200)
+	_, err = deleteProject(dial(t, addr, pki, &main), "00000000-0000-0000-0000-000000090200")
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "a generation is still running; retry") {
 		t.Fatalf("%v", err)
 	}

@@ -21,9 +21,9 @@ import { CODE_EXAMPLE_TYPES } from './codeExamples';
 import { useCodePreview } from './useCodePreview';
 
 /** The project the user works in. */
-const WORKING_PROJECT_ID = '77';
+const WORKING_PROJECT_ID = '00000077-0000-4000-8001-000000000000';
 /** The project that owns the model — the public project for a shared model. */
-const MODEL_PROJECT_ID = '424242';
+const MODEL_PROJECT_ID = '00424242-0000-4000-8001-000000000000';
 
 const model = {
   name: 'gpt-4o-mini',
@@ -33,9 +33,9 @@ const model = {
 };
 
 const EXPECTED_HEADER_TEXT: Record<string, string> = {
-  [CODE_EXAMPLE_TYPES.CURL]: '-H "X-Project-Id: 77"',
-  [CODE_EXAMPLE_TYPES.NODEJS]: "defaultHeaders: { 'X-Project-Id': '77' }",
-  [CODE_EXAMPLE_TYPES.PYTHON]: 'default_headers={"X-Project-Id": "77"}',
+  [CODE_EXAMPLE_TYPES.CURL]: '-H "X-Project-Id: 00000077-0000-4000-8001-000000000000"',
+  [CODE_EXAMPLE_TYPES.NODEJS]: "defaultHeaders: { 'X-Project-Id': '00000077-0000-4000-8001-000000000000' }",
+  [CODE_EXAMPLE_TYPES.PYTHON]: 'default_headers={"X-Project-Id": "00000077-0000-4000-8001-000000000000"}',
 };
 
 const ALL_LANGUAGES = [

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { fanoutFixture } from '../../__tests__/fanoutFixtures';
+import { delegatedAuthToolkitCard, DELEGATED_AUTH_TOOLKIT_ID } from '../../__tests__/fanoutFixtures';
 import { cardToInterrupt, readInterruptCard } from '../../lib/fanoutFrames';
 import { normalizeHitlInterrupt } from '../../lib/hitlInterrupts';
 import { staticPauseBinding } from '../../lib/staticPipelinePause';
@@ -174,7 +174,7 @@ describe('ApplicationAnswer approvals placement', () => {
 
 describe('a fan-out sign-in card (FU-250)', () => {
   const ledgerCard = (actions?: readonly string[]) => {
-    const raw = fanoutFixture<Record<string, unknown>>('fanout-interrupt-card-v1.delegated-auth-toolkit');
+    const raw = delegatedAuthToolkitCard();
     const card = readInterruptCard(actions ? { ...raw, available_actions: actions } : raw);
     if (!card) throw new Error('the bound sign-in card fixture is invalid');
     return cardToInterrupt(card);
@@ -196,7 +196,7 @@ describe('a fan-out sign-in card (FU-250)', () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'sign in 17' }));
+    fireEvent.click(screen.getByRole('button', { name: `sign in ${DELEGATED_AUTH_TOOLKIT_ID}` }));
     expect(onHitlResume).toHaveBeenCalledWith(expect.objectContaining({ action: 'authorize', credentialRef: 'grant-reference' }));
   });
 

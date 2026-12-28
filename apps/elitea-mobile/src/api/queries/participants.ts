@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { fetchAgentVersion } from '@/api/queries/agents';
-import { type ObjectId, wireId } from '@/api/ids';
+import { isObjectId, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Conversation participants from mobile (client contract 1.1):
@@ -49,9 +48,6 @@ function failureOf(status: number): ParticipantError {
   return new ParticipantError('failed', status);
 }
 
-/** The participant row id must be a positive integer before it goes in a path. */
-const RowId = z.number().int().positive();
-
 /** Adds participants; answers the rows of this request (an existing one comes back as is). */
 export async function addParticipants(
   projectId: ObjectId,
@@ -61,7 +57,7 @@ export async function addParticipants(
 ): Promise<Participant[]> {
   if (items.length === 0 || items.length > 100) throw new ParticipantError('invalid');
   const { data, response } = await client.POST('/elitea_core/participants/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: items,
   });
   if (!response.ok) throw failureOf(response.status);
@@ -94,13 +90,13 @@ export async function addAgentParticipant(
     [
       {
         entity_name: 'application',
-        entity_meta: { id: wireId(agent.id), project_id: wireId(agentProject), name: agent.name },
-        entity_settings: { version_id: wireId(version.versionId) },
+        entity_meta: { id: agent.id, project_id: agentProject, name: agent.name },
+        entity_settings: { version_id: version.versionId },
       },
     ],
     client,
   );
-  if (!row || !RowId.safeParse(row.id).success) throw new ParticipantError('failed');
+  if (!row || !isObjectId(row.id)) throw new ParticipantError('failed');
   return row;
 }
 
@@ -108,10 +104,10 @@ export async function addAgentParticipant(
 export async function addPersonParticipant(
   projectId: ObjectId,
   conversationId: string,
-  person: { userId: number; name: string },
+  person: { userId: ObjectId; name: string },
   client: ApiClient = sessionApiClient(),
 ): Promise<Participant> {
-  if (!Number.isSafeInteger(person.userId) || person.userId <= 0) throw new ParticipantError('invalid');
+  if (!isObjectId(person.userId)) throw new ParticipantError('invalid');
   const [row] = await addParticipants(
     projectId,
     conversationId,
@@ -125,18 +121,18 @@ export async function addPersonParticipant(
 export async function removeParticipant(
   projectId: ObjectId,
   conversationId: string,
-  participantId: number,
+  participantId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
-  if (!RowId.safeParse(participantId).success) throw new ParticipantError('invalid');
+  if (!isObjectId(participantId)) throw new ParticipantError('invalid');
   const { response } = await client.DELETE('/elitea_core/participant/prompt_lib/{project_id}/{conversation_id}/{participant_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId, participant_id: participantId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId, participant_id: participantId } },
   });
   if (!response.ok && response.status !== 404) throw failureOf(response.status);
 }
 
 export interface CandidatePage {
-  rows: { userId: number; name: string; email: string | null; alreadyParticipant: boolean }[];
+  rows: { userId: ObjectId; name: string; email: string | null; alreadyParticipant: boolean }[];
   nextCursor: string | null;
 }
 
@@ -155,7 +151,7 @@ export async function fetchParticipantCandidates(
 ): Promise<CandidatePage | null> {
   const { data, response } = await client.GET('/elitea_core/participant_candidates/prompt_lib/{project_id}/{conversation_id}', {
     params: {
-      path: { project_id: String(projectId), conversation_id: conversationId },
+      path: { project_id: projectId, conversation_id: conversationId },
       query: { type: 'user', limit: 20, ...(q.trim() ? { q: q.trim().slice(0, 100) } : {}), ...(cursor ? { cursor } : {}) },
     },
     signal,
@@ -165,10 +161,10 @@ export async function fetchParticipantCandidates(
     throw failureOf(response.status);
   }
   const rows = (Array.isArray(data?.rows) ? data.rows : [])
-    .filter((r) => Number.isSafeInteger(r?.user_id) && r.user_id > 0)
+    .filter((r) => isObjectId(r?.user_id))
     .map((r) => ({
       userId: r.user_id,
-      name: typeof r.name === 'string' && r.name.trim() !== '' ? r.name.trim() : `User ${r.user_id}`,
+      name: typeof r.name === 'string' && r.name.trim() !== '' ? r.name.trim() : 'A person without a name',
       email: typeof r.email === 'string' && r.email !== '' ? r.email : null,
       alreadyParticipant: r.already_participant === true,
     }));
@@ -182,7 +178,7 @@ export const ADD_BATCH_SIZE = 100;
 
 export interface TeamCandidates {
   /** The project members who are not in the conversation yet. */
-  people: { userId: number; name: string }[];
+  people: { userId: ObjectId; name: string }[];
   /** False when the walk stopped at `WHOLE_TEAM_MAX_PAGES` with more pages left. */
   complete: boolean;
 }
@@ -199,7 +195,7 @@ export async function fetchTeamCandidates(
   signal?: AbortSignal,
   maxPages: number = WHOLE_TEAM_MAX_PAGES,
 ): Promise<TeamCandidates | null> {
-  const people = new Map<number, { userId: number; name: string }>();
+  const people = new Map<ObjectId, { userId: ObjectId; name: string }>();
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page += 1) {
     let got: CandidatePage | null;
@@ -229,7 +225,7 @@ export interface TeamAddResult {
 export async function addPeopleInBatches(
   projectId: ObjectId,
   conversationId: string,
-  people: readonly { userId: number; name: string }[],
+  people: readonly { userId: ObjectId; name: string }[],
   onProgress?: (done: number, total: number) => void,
   client: ApiClient = sessionApiClient(),
 ): Promise<TeamAddResult> {
@@ -267,20 +263,20 @@ export function wholeTeamOutcomeText(result: TeamAddResult, total: number, compl
 
 export function useParticipantCandidates(projectId: ObjectId | null, conversationId: string | null, q: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates', conversationId ?? '', q.trim()],
+    queryKey: [...queryKeys.projectRoot(projectId), 'candidates', conversationId ?? '', q.trim()],
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchParticipantCandidates(projectId as number, conversationId as string, q, null, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchParticipantCandidates(requireId(projectId), conversationId as string, q, null, sessionApiClient(), signal),
   });
 }
 
 /** The "Whole team" snapshot: everyone not in the conversation yet. Read only while the people list shows with no search. */
 export function useTeamCandidates(projectId: ObjectId | null, conversationId: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates-all', conversationId ?? ''],
+    queryKey: [...queryKeys.projectRoot(projectId), 'candidates-all', conversationId ?? ''],
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
     staleTime: 0,
-    queryFn: ({ signal }) => fetchTeamCandidates(projectId as number, conversationId as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchTeamCandidates(requireId(projectId), conversationId as string, sessionApiClient(), signal),
   });
 }

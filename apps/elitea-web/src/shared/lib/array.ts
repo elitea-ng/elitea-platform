@@ -62,7 +62,7 @@ export interface VersionAuthorLike {
   readonly author?: {
     readonly name?: string;
     readonly avatar?: string;
-    readonly id?: string | number;
+    readonly id?: string;
   };
 }
 

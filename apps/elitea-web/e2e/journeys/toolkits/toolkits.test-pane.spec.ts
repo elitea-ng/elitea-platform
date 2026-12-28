@@ -37,7 +37,7 @@ import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/ap
 import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** The synchronous run route the pane presses Run onto. */
-const TEST_TOOL_RE = /\/elitea_core\/test_tool\/prompt_lib\/(\d+)\/([^/?]+)/;
+const TEST_TOOL_RE = /\/elitea_core\/test_tool\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)/;
 
 /** Every settled outcome the result panel can carry — `running` is not one of them. */
 const SETTLED_STATUSES = ['ok', 'toolError', 'unsupportedToolkit', 'unknownTool', 'timeout', 'failure'];
@@ -68,7 +68,7 @@ test('J17b: the toolkit editor offers a Test settings pane that runs one tool an
     data: { name, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } },
   });
   expect(created.status(), `creating the artifact toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   createdIds.push(toolkitId);
 
@@ -81,7 +81,7 @@ test('J17b: the toolkit editor offers a Test settings pane that runs one tool an
       async () => {
         const list = await page.request.get(`${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`);
         if (!list.ok()) return false;
-        const rows = ((await list.json()) as { rows?: readonly { id?: string | number }[] }).rows ?? [];
+        const rows = ((await list.json()) as { rows?: readonly { id?: string }[] }).rows ?? [];
         return rows.some((row) => String(row.id) === toolkitId);
       },
       { timeout: 60_000, message: 'the created toolkit never appeared in the collection the editor reads' },
@@ -162,7 +162,7 @@ test('elitea_issues: #4028 — clearing a filled test-tool field does not leave 
     data: { name, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['create_file'] } },
   });
   expect(created.status(), `creating the artifact toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   createdIds.push(toolkitId);
 
@@ -171,7 +171,7 @@ test('elitea_issues: #4028 — clearing a filled test-tool field does not leave 
       async () => {
         const list = await page.request.get(`${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`);
         if (!list.ok()) return false;
-        const rows = ((await list.json()) as { rows?: readonly { id?: string | number }[] }).rows ?? [];
+        const rows = ((await list.json()) as { rows?: readonly { id?: string }[] }).rows ?? [];
         return rows.some((row) => String(row.id) === toolkitId);
       },
       { timeout: 60_000, message: 'the created toolkit never appeared in the collection the editor reads' },

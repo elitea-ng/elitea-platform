@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 )
@@ -28,21 +29,21 @@ func storedInternalTools(t *testing.T, router *chi.Mux, path string) []any {
 
 func TestHandlerPostgres_NoSandboxSwitchIsStoredWithoutASandbox(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	t.Cleanup(func() { internaltools.SetSandboxAvailable(true) })
 
 	// With a sandbox the switch is stored.
 	body := createBodyWithFullMeta("autotest_sandbox_switch")
 	body["versions"].([]any)[0].(map[string]any)["meta"].(map[string]any)["internal_tools"] = []any{"planner", "pyodide"}
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", body)
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	applicationID, _ := created["id"].(string)
 	details, _ := created["version_details"].(map[string]any)
 	versionID, _ := details["id"].(string)
-	path := "/version/prompt_lib/1/" + applicationID + "/" + versionID
+	path := "/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + applicationID + "/" + versionID
 	if tools := storedInternalTools(t, router, path); len(tools) != 2 {
 		t.Fatalf("with a sandbox: internal_tools = %v, want both names", tools)
 	}
@@ -59,7 +60,7 @@ func TestHandlerPostgres_NoSandboxSwitchIsStoredWithoutASandbox(t *testing.T) {
 	}
 
 	// And a create names no switch at all.
-	createdWithout, withoutBody := do(t, router, http.MethodPost, "/applications/prompt_lib/1", func() map[string]any {
+	createdWithout, withoutBody := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", func() map[string]any {
 		b := createBodyWithFullMeta("autotest_sandbox_switch_create")
 		b["versions"].([]any)[0].(map[string]any)["meta"].(map[string]any)["internal_tools"] = []any{"pyodide"}
 		return b
@@ -70,7 +71,7 @@ func TestHandlerPostgres_NoSandboxSwitchIsStoredWithoutASandbox(t *testing.T) {
 	id2, _ := withoutBody["id"].(string)
 	d2, _ := withoutBody["version_details"].(map[string]any)
 	v2, _ := d2["id"].(string)
-	if tools := storedInternalTools(t, router, "/version/prompt_lib/1/"+id2+"/"+v2); len(tools) != 0 {
+	if tools := storedInternalTools(t, router, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+id2+"/"+v2); len(tools) != 0 {
 		t.Fatalf("a create without a sandbox stored %v", tools)
 	}
 }

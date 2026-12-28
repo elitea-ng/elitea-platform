@@ -10,4 +10,4 @@ date: 2026-12-01
 - The auditor does not see **Data retention**. **Credential inventory** stays in **Agents and governance**.
 - A person whose roles open only this area lands on it.
 
-See [Admin console overview](/admin/overview#the-security-area).
+See [Admin console overview](/console/overview#the-security-area).

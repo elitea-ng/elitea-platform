@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const MicrosoftLoginRedeemRequest = zod.object({
-  project_id: zod.int(),
+  project_id: zod.uuid(),
   handoff: zod
     .string()
     .describe(

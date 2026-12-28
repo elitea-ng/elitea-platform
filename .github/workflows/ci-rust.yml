@@ -72,7 +72,7 @@ jobs:
       # tier), so they fail in minutes and before this job's build.
 
       - name: Run all targets and features
-        run: cargo test --locked --all-targets --all-features
+        run: cargo test --locked --no-fail-fast --all-targets --all-features
 
       # build.rs reads the compiler release that native bundles record
       # (`rust_revision`); cargo never runs a build script's own tests, so
@@ -242,7 +242,7 @@ jobs:
           ELITEA_REQUIRE_POSTGRES_RECEIPT_TESTS: "1"
           ELITEA_TEST_DATABASE_GUARD: "disposable-pg18"
           ELITEA_REQUIRE_NATS_SECURE_TEST: "1"
-        run: cargo test --locked --all-targets --features sandbox-supervisor
+        run: cargo test --locked --no-fail-fast --all-targets --features sandbox-supervisor
 
       # The worker image's own feature set (none): the code every deployment
       # runs, compiled as it ships. 96 `sandbox-supervisor` gates change what
@@ -597,7 +597,7 @@ jobs:
           # A throwaway key pair and one token for example.com (test tool;
           # production tokens are minted by elitea-main).
           go run ./libs/go/egresslib/cmd/egress-test-token -keys-dir "$keys" \
-            -execution ci-proxy-proof -project 1 -allow example.com -ttl 30m > "${RUNNER_TEMP}/egress-token"
+            -execution ci-proxy-proof -project 00000000-0000-0000-0000-000000000001 -allow example.com -ttl 30m > "${RUNNER_TEMP}/egress-token"
           chmod 0644 "$keys/test.pem"
           docker build -f services/elitea-egress-proxy/Containerfile -t elitea-egress-proxy:ci .
           docker run -d --name egress-proxy --network bridge \

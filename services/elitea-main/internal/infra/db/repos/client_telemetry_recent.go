@@ -23,6 +23,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The bounds of the window (ADR-0058 E9.1c).
@@ -48,7 +50,7 @@ type ClientTelemetryRecentEntry struct {
 	Message          string
 	Route            string
 	SupportReference string
-	UserID           int64
+	UserID           objectids.UserID
 }
 
 // ClientTelemetryRecentDB is the part of a pool the window writes with.
@@ -100,7 +102,7 @@ func (r *ClientTelemetryRecent) Insert(ctx context.Context, entry ClientTelemetr
 	if r == nil || r.db == nil {
 		return 0, ErrNoClientTelemetryDB
 	}
-	if entry.UserID <= 0 {
+	if !entry.UserID.Valid() {
 		return 0, fmt.Errorf("client telemetry window: %w", ErrInvalidClientTelemetryUser)
 	}
 	receivedAt := entry.ReceivedAt
@@ -136,7 +138,7 @@ var ErrInvalidClientTelemetryUser = errors.New("the entry names no user")
 // ClearUsers deletes every entry of the given users in tx, the account
 // delete's transaction (securitysignal.TelemetryWindowCleaner). Ids that are
 // not positive are ignored; no row is not an error.
-func (r *ClientTelemetryRecent) ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) error {
+func (r *ClientTelemetryRecent) ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) error {
 	if tx == nil {
 		return errors.New("client telemetry window: no transaction")
 	}
@@ -146,10 +148,10 @@ func (r *ClientTelemetryRecent) ClearUsers(ctx context.Context, tx pgx.Tx, userI
 
 // ClearClientTelemetryUsers deletes the users' entries with execer and
 // answers how many rows went.
-func ClearClientTelemetryUsers(ctx context.Context, execer ClientTelemetryEraseExecer, userIDs []int64) (int64, error) {
-	ids := make([]int64, 0, len(userIDs))
+func ClearClientTelemetryUsers(ctx context.Context, execer ClientTelemetryEraseExecer, userIDs []objectids.UserID) (int64, error) {
+	ids := make([]objectids.UserID, 0, len(userIDs))
 	for _, id := range userIDs {
-		if id > 0 {
+		if id.Valid() {
 			ids = append(ids, id)
 		}
 	}
@@ -157,7 +159,7 @@ func ClearClientTelemetryUsers(ctx context.Context, execer ClientTelemetryEraseE
 		return 0, nil
 	}
 	tag, err := execer.Exec(ctx,
-		`DELETE FROM elitea_runtime.client_telemetry_recent WHERE user_id = ANY($1::bigint[])`, ids)
+		`DELETE FROM elitea_runtime.client_telemetry_recent WHERE user_id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return 0, fmt.Errorf("client telemetry window: clear users: %w", err)
 	}

@@ -58,27 +58,42 @@ func (reference Reference) Validate() error {
 	return nil
 }
 
+// DelegatedLaunchRef binds an orchestrator_launch scope to its immutable
+// Main-owned execution_delegated_launches receipt.
+type DelegatedLaunchRef struct {
+	LaunchID     string `json:"launch_id"`
+	DigestSHA256 string `json:"digest_sha256"`
+}
+
+func (ref DelegatedLaunchRef) Validate() error {
+	if !ValidDigest(ref.LaunchID) || !ValidDigest(ref.DigestSHA256) {
+		return ErrDenied
+	}
+	return nil
+}
+
 // OriginalFamily is registered once by the authenticated actual factory call.
 // Every later consumer reads it from Main; request strings cannot recreate it.
 type OriginalFamily struct {
-	Kind                   string   `json:"kind"`
-	ParentThreadID         string   `json:"parent_thread_id"`
-	ChildThreadID          string   `json:"child_thread_id"`
-	NodeID                 string   `json:"node_id"`
-	OwnedNodeID            string   `json:"owned_node_id"`
-	GraphStep              uint64   `json:"graph_step"`
-	Ordinal                uint32   `json:"ordinal"`
-	OriginalInvocationID   string   `json:"original_invocation_id"`
-	OriginalCallID         string   `json:"original_call_id"`
-	OriginalBatchSHA256    string   `json:"original_batch_sha256"`
-	OriginalLineageWireB64 string   `json:"original_lineage_wire_b64"`
-	ConfigSHA256           string   `json:"config_sha256"`
-	InputSHA256            string   `json:"input_sha256"`
-	WorkerSHA256           string   `json:"worker_sha256"`
-	SourceSHA256           string   `json:"source_sha256"`
-	BranchesSHA256         string   `json:"branches_sha256"`
-	CatalogSHA256          string   `json:"catalog_sha256"`
-	AdmittedThreads        []string `json:"admitted_threads"`
+	Kind                   string              `json:"kind"`
+	ParentThreadID         string              `json:"parent_thread_id"`
+	ChildThreadID          string              `json:"child_thread_id"`
+	NodeID                 string              `json:"node_id"`
+	OwnedNodeID            string              `json:"owned_node_id"`
+	GraphStep              uint64              `json:"graph_step"`
+	Ordinal                uint32              `json:"ordinal"`
+	OriginalInvocationID   string              `json:"original_invocation_id"`
+	OriginalCallID         string              `json:"original_call_id"`
+	OriginalBatchSHA256    string              `json:"original_batch_sha256"`
+	OriginalLineageWireB64 string              `json:"original_lineage_wire_b64"`
+	ConfigSHA256           string              `json:"config_sha256"`
+	InputSHA256            string              `json:"input_sha256"`
+	WorkerSHA256           string              `json:"worker_sha256"`
+	SourceSHA256           string              `json:"source_sha256"`
+	BranchesSHA256         string              `json:"branches_sha256"`
+	CatalogSHA256          string              `json:"catalog_sha256"`
+	AdmittedThreads        []string            `json:"admitted_threads"`
+	DelegatedLaunch        *DelegatedLaunchRef `json:"delegated_launch,omitempty"`
 }
 
 func (family OriginalFamily) Validate() error {
@@ -99,16 +114,24 @@ func (family OriginalFamily) Validate() error {
 	}
 	switch family.Kind {
 	case "agent_graph", "agent_native":
-		if !bounded(family.OriginalInvocationID, 1024) || !bounded(family.OriginalCallID, 1024) || !ValidDigest(family.OriginalBatchSHA256) ||
+		if family.DelegatedLaunch != nil || !bounded(family.OriginalInvocationID, 1024) || !bounded(family.OriginalCallID, 1024) || !ValidDigest(family.OriginalBatchSHA256) ||
 			family.OriginalLineageWireB64 == "" || len(family.OriginalLineageWireB64) > 16384 || family.WorkerSHA256 != "" || family.SourceSHA256 != "" || family.BranchesSHA256 != "" {
 			return ErrDenied
 		}
+	case "orchestrator_launch":
+		if family.DelegatedLaunch == nil || family.DelegatedLaunch.Validate() != nil ||
+			!bounded(family.OriginalInvocationID, 1024) || !bounded(family.OriginalCallID, 1024) ||
+			!ValidDigest(family.OriginalBatchSHA256) || family.Ordinal < 1 || family.Ordinal > 64 ||
+			family.OriginalLineageWireB64 != "" || family.OwnedNodeID != "" || family.ConfigSHA256 != "" ||
+			family.WorkerSHA256 != "" || family.SourceSHA256 != "" || family.BranchesSHA256 != "" {
+			return ErrDenied
+		}
 	case "map_item":
-		if !bounded(family.OwnedNodeID, 128) || !ValidDigest(family.ConfigSHA256) || !ValidDigest(family.WorkerSHA256) || !ValidDigest(family.SourceSHA256) || family.BranchesSHA256 != "" || family.OriginalInvocationID != "" || family.OriginalCallID != "" || family.OriginalBatchSHA256 != "" || family.OriginalLineageWireB64 != "" {
+		if family.DelegatedLaunch != nil || !bounded(family.OwnedNodeID, 128) || !ValidDigest(family.ConfigSHA256) || !ValidDigest(family.WorkerSHA256) || !ValidDigest(family.SourceSHA256) || family.BranchesSHA256 != "" || family.OriginalInvocationID != "" || family.OriginalCallID != "" || family.OriginalBatchSHA256 != "" || family.OriginalLineageWireB64 != "" {
 			return ErrDenied
 		}
 	case "parallel_branch":
-		if !bounded(family.OwnedNodeID, 128) || !ValidDigest(family.ConfigSHA256) || !ValidDigest(family.BranchesSHA256) || family.WorkerSHA256 != "" || family.SourceSHA256 != "" || family.OriginalInvocationID != "" || family.OriginalCallID != "" || family.OriginalBatchSHA256 != "" || family.OriginalLineageWireB64 != "" {
+		if family.DelegatedLaunch != nil || !bounded(family.OwnedNodeID, 128) || !ValidDigest(family.ConfigSHA256) || !ValidDigest(family.BranchesSHA256) || family.WorkerSHA256 != "" || family.SourceSHA256 != "" || family.OriginalInvocationID != "" || family.OriginalCallID != "" || family.OriginalBatchSHA256 != "" || family.OriginalLineageWireB64 != "" {
 			return ErrDenied
 		}
 	default:
@@ -118,21 +141,21 @@ func (family OriginalFamily) Validate() error {
 }
 
 type SavedSelector struct {
-	ApplicationID          uint64 `json:"application_id"`
-	VersionID              uint64 `json:"version_id"`
-	FrozenDefinitionSHA256 string `json:"frozen_definition_sha256"`
-	MemberPath             string `json:"member_path"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id"`
+	FrozenDefinitionSHA256 string                         `json:"frozen_definition_sha256"`
+	MemberPath             string                         `json:"member_path"`
 }
 
 type Member struct {
-	MemberPath             string           `json:"member_path"`
-	ThreadID               string           `json:"thread_id"`
-	ApplicationID          uint64           `json:"application_id"`
-	VersionID              uint64           `json:"version_id"`
-	FrozenDefinitionSHA256 string           `json:"frozen_definition_sha256"`
-	YAMLSHA256             string           `json:"yaml_sha256"`
-	AllowedNodeIDs         []string         `json:"allowed_node_ids"`
-	SourceReference        *SourceReference `json:"source_definition"`
+	MemberPath             string                         `json:"member_path"`
+	ThreadID               string                         `json:"thread_id"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id"`
+	FrozenDefinitionSHA256 string                         `json:"frozen_definition_sha256"`
+	YAMLSHA256             string                         `json:"yaml_sha256"`
+	AllowedNodeIDs         []string                       `json:"allowed_node_ids"`
+	SourceReference        *SourceReference               `json:"source_definition"`
 }
 
 // RequestedMember must match Main-derived closure; it cannot add a member.
@@ -152,8 +175,8 @@ type Registration struct {
 }
 
 func (registration Registration) Validate() error {
-	if registration.SchemaVersion != Schema || registration.Family.Validate() != nil || registration.Selected.ApplicationID == 0 || registration.Selected.ApplicationID > 2147483647 ||
-		registration.Selected.VersionID == 0 || registration.Selected.VersionID > 2147483647 || !ValidDigest(registration.Selected.FrozenDefinitionSHA256) ||
+	if registration.SchemaVersion != Schema || registration.Family.Validate() != nil || !registration.Selected.ApplicationID.Valid() ||
+		!registration.Selected.VersionID.Valid() || !ValidDigest(registration.Selected.FrozenDefinitionSHA256) ||
 		!validMemberPath(registration.Selected.MemberPath) || len(registration.Purposes) > 6 {
 		return ErrDenied
 	}
@@ -236,10 +259,10 @@ type OwningDefinition struct {
 	TenantID               string
 	ResourceProjectID      objectids.ProjectID
 	ProjectionProjectID    objectids.ProjectID
-	ActorID                int64
+	ActorID                objectids.UserID
 	RootInputSHA256        string
-	ApplicationID          uint64
-	VersionID              uint64
+	ApplicationID          objectids.ApplicationID
+	VersionID              objectids.ApplicationVersionID
 	FrozenDefinitionSHA256 string
 	YAMLSHA256             string
 	Instructions           string

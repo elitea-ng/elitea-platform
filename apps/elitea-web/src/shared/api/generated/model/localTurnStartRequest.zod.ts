@@ -60,14 +60,14 @@ export const LocalTurnStartRequest = zod
         "The user's message, at most 256 KiB; the recall is matched against it.",
       ),
     participant_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
-        "The conversation's agent participant that answers. 0 or absent means the conversation's model participant. In a thread with two or more agents (client contract 1.47) it is the composer's target: Main routes the message by the floor and may answer another first (`LocalTurnStarted.floor`).",
+        "The conversation's agent participant that answers. Absent means the conversation's model participant. In a thread with two or more agents (client contract 1.47) it is the composer's target: Main routes the message by the floor and may answer another first (`LocalTurnStarted.floor`).",
       ),
     unattended: LocalTurnUnattendedRequest.optional(),
     addressed_to: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .max(localTurnStartRequestAddressedToMax)
       .optional()
       .describe(

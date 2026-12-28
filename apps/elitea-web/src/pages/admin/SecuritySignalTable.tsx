@@ -1,5 +1,5 @@
 /**
- * The table of Admin › Security signals › Signals (E5.4a, issue 2406): the
+ * The table of Console › Security signals › Signals (E5.4a, issue 2406): the
  * columns a triager needs, newest first. An actor is shown in the Source
  * column only when its role is `subject`; an `affected` actor (its run met
  * the thing) is shown under Affected and never as the source
@@ -9,12 +9,13 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
+import { ProjectRef } from './ProjectRef';
 import type { SecuritySignalSummary } from './api/securitySignalListApi';
 import {
   actorPlacement,
@@ -22,7 +23,6 @@ import {
   confidenceLabel,
   severityLabel,
   signalAboutLabels,
-  signalProjectLabel,
   signalTime,
   triageLabel,
 } from './securitySignalLabels';
@@ -39,7 +39,12 @@ function rowLabels(signal: SecuritySignalSummary) {
 function SignalCell({ signal }: { readonly signal: SecuritySignalSummary }): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <Typography variant="bodyMedium" component="span" sx={{ overflowWrap: 'anywhere' }} data-testid={`security-signal-open-${signal.signal_id}`}>
+      <Typography
+        variant="bodyMedium"
+        component="span"
+        sx={{ overflowWrap: 'anywhere' }}
+        data-testid={`security-signal-open-${signal.signal_id}`}
+      >
         {signal.type}
       </Typography>
       {rowLabels(signal).map((label) => (
@@ -73,59 +78,86 @@ function actorIn(column: 'source' | 'affected') {
 /** The triage state as a chip: a new signal stands out, a settled one is quiet. */
 function TriageChip({ state }: { readonly state: string }): ReactNode {
   return (
-    <Chip
-      size="small"
-      variant={state === 'new' ? 'filled' : 'outlined'}
-      label={triageLabel(state)}
-      data-testid="security-signal-triage-chip"
-      data-state={state}
-    />
+    <span data-testid="security-signal-triage-chip" data-state={state}>
+      <StatusChip variant="chip" tone={state === 'new' ? 'warning' : 'neutral'} label={triageLabel(state)} />
+    </span>
   );
 }
 
-function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
+function columns(named: boolean): GridTableColumn<SecuritySignalSummary>[] {
   return [
-    { field: 'time', label: t('pages.admin.securitySignals.column.when', 'When'), width: '10rem', render: (s) => signalTime(s.time) },
-    { field: 'signal', label: t('pages.admin.securitySignals.column.signal', 'Signal'), width: '2fr', render: (s) => <SignalCell signal={s} /> },
-    { field: 'severity', label: t('pages.admin.securitySignals.column.severity', 'Severity'), width: '6rem', render: (s) => severityLabel(s.severity) },
-    { field: 'confidence', label: t('pages.admin.securitySignals.column.confidence', 'Confidence'), width: '7rem', render: (s) => confidenceLabel(s.confidence) },
-    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => signalProjectLabel(s.project_id) },
-    { field: 'source', label: t('pages.admin.securitySignals.column.source', 'Source'), width: '1.5fr', render: actorIn('source') },
-    { field: 'affected', label: t('pages.admin.securitySignals.column.affected', 'Affected'), width: '1.5fr', render: actorIn('affected') },
-    { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '8rem', render: (s) => <TriageChip state={s.triage_state} /> },
+    {
+      field: 'time',
+      label: t('pages.admin.securitySignals.column.when', 'When'),
+      width: '10rem',
+      render: (s) => signalTime(s.time),
+    },
+    {
+      field: 'signal',
+      label: t('pages.admin.securitySignals.column.signal', 'Signal'),
+      width: '2fr',
+      render: (s) => <SignalCell signal={s} />,
+    },
+    {
+      field: 'severity',
+      label: t('pages.admin.securitySignals.column.severity', 'Severity'),
+      width: '6rem',
+      render: (s) => severityLabel(s.severity),
+    },
+    {
+      field: 'confidence',
+      label: t('pages.admin.securitySignals.column.confidence', 'Confidence'),
+      width: '7rem',
+      hideBelow: 800,
+      render: (s) => confidenceLabel(s.confidence),
+    },
+    {
+      field: 'project',
+      label: t('pages.admin.securitySignals.column.project', 'Project'),
+      width: '7rem',
+      hideBelow: 900,
+      render: (s) => <ProjectRef projectId={s.project_id} named={named} />,
+    },
+    {
+      field: 'source',
+      label: t('pages.admin.securitySignals.column.source', 'Source'),
+      width: '1.5fr',
+      hideBelow: 1100,
+      render: actorIn('source'),
+    },
+    {
+      field: 'affected',
+      label: t('pages.admin.securitySignals.column.affected', 'Affected'),
+      width: '1.5fr',
+      hideBelow: 1000,
+      render: actorIn('affected'),
+    },
+    {
+      field: 'triage',
+      label: t('pages.admin.securitySignals.column.triage', 'Triage'),
+      width: '8rem',
+      render: (s) => <TriageChip state={s.triage_state} />,
+    },
   ];
 }
 
 export interface SecuritySignalTableProps {
   readonly signals: readonly SecuritySignalSummary[];
   readonly onOpen: (signalId: string) => void;
+  /** False in the project view: project names come from an admin route it must not read. */
+  readonly named?: boolean;
 }
 
-export function SecuritySignalTable({ signals, onOpen }: SecuritySignalTableProps): ReactNode {
-  const cols = columns();
-  const template = cols.map((column) => column.width ?? '1fr').join(' ');
+export function SecuritySignalTable({ signals, onOpen, named = true }: SecuritySignalTableProps): ReactNode {
   return (
-    <Box
-      component="section"
-      tabIndex={0}
-      sx={{ overflowX: 'auto', flexShrink: 0 }}
-      aria-label={t('pages.admin.securitySignals.tab.signals', 'Signals')}
-    >
-      <GridTable data-testid="security-signals-table">
-        <GridTableHeader columns={cols} gridTemplateColumns={template} />
-        <GridTableBody>
-          {signals.map((signal) => (
-            <GridTableRow
-              key={signal.signal_id}
-              row={signal}
-              columns={cols}
-              gridTemplateColumns={template}
-              onClick={() => onOpen(signal.signal_id)}
-              data-testid={`security-signal-row-${signal.signal_id}`}
-            />
-          ))}
-        </GridTableBody>
-      </GridTable>
-    </Box>
+    <DataTable
+      label={t('pages.admin.securitySignals.tab.signals', 'Signals')}
+      columns={columns(named)}
+      rows={signals}
+      getRowKey={(signal) => signal.signal_id}
+      getRowTestId={(signal) => `security-signal-row-${signal.signal_id}`}
+      onRowClick={(signal) => onOpen(signal.signal_id)}
+      data-testid="security-signals-table"
+    />
   );
 }

@@ -17,7 +17,7 @@ const ICON: Record<ChatSource['kind'], IconName> = { wiki: 'document', code: 'co
 
 /** The in-app wiki reader at a page (and heading). */
 export function wikiPageHref(toolkitId: ObjectId, page: string, slug: string | null): Href {
-  return { pathname: '/wiki/[toolkitId]/page', params: { toolkitId: String(toolkitId), page, ...(slug === null ? {} : { slug }) } } as Href;
+  return { pathname: '/wiki/[toolkitId]/page', params: { toolkitId: toolkitId, page, ...(slug === null ? {} : { slug }) } } as Href;
 }
 
 /** What a tap on a source does. */

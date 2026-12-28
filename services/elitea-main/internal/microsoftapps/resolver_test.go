@@ -87,7 +87,7 @@ func codeOf(t *testing.T, err error) string {
 
 func TestResolveHandsOutTheClientOfAnAvailableApp(t *testing.T) {
 	resolver, _ := resolverWith(activeApp("a1"))
-	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: 7})
+	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestResolveHandsOutTheClientOfAnAvailableApp(t *testing.T) {
 	if !reflect.DeepEqual(got.Ceiling, []string{"Mail.Read", "Mail.Send"}) {
 		t.Errorf("ceiling = %v", got.Ceiling)
 	}
-	described, err := resolver.Describe(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: 7})
+	described, err := resolver.Describe(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil || !described.Secret.Empty() {
 		t.Errorf("Describe must not carry the secret: %+v %v", described, err)
 	}
@@ -111,13 +111,15 @@ func TestResolveRefusesWhatIsNotAvailableWithAStableCode(t *testing.T) {
 		req    Request
 		code   string
 	}{
-		"draft":      {func(a *App) { a.State = StateDraft }, Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeAppDraft},
-		"disabled":   {func(a *App) { a.State = StateDisabled }, Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeAppDisabled},
-		"attention":  {func(a *App) { a.State = StateNeedsAttention }, Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeAppNeedsAttention},
-		"type":       {func(a *App) {}, Request{CredentialType: TypeTeams, ProjectID: 1}, CodeTypeNotServed},
-		"not a type": {func(a *App) {}, Request{CredentialType: "gmail", ProjectID: 1}, CodeTypeNotServed},
-		"project": {func(a *App) { a.ProjectScope, a.ProjectIDs = ScopeSelected, []objectids.ProjectID{2} },
-			Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeProjectNotServed},
+		"draft":      {func(a *App) { a.State = StateDraft }, Request{CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeAppDraft},
+		"disabled":   {func(a *App) { a.State = StateDisabled }, Request{CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeAppDisabled},
+		"attention":  {func(a *App) { a.State = StateNeedsAttention }, Request{CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeAppNeedsAttention},
+		"type":       {func(a *App) {}, Request{CredentialType: TypeTeams, ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeTypeNotServed},
+		"not a type": {func(a *App) {}, Request{CredentialType: "gmail", ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeTypeNotServed},
+		"project": {func(a *App) {
+			a.ProjectScope, a.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(2)}
+		},
+			Request{CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}, CodeProjectNotServed},
 	}
 	for name, tc := range cases {
 		app := activeApp("a1")
@@ -133,7 +135,7 @@ func TestResolveRefusesWhatIsNotAvailableWithAStableCode(t *testing.T) {
 		}
 	}
 	resolver, _ := resolverWith()
-	_, err := resolver.Resolve(context.Background(), Request{AppID: "missing", CredentialType: TypeOutlook, ProjectID: 1})
+	_, err := resolver.Resolve(context.Background(), Request{AppID: "missing", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if !errors.Is(err, ErrAppNotFound) {
 		t.Errorf("a missing app: %v", err)
 	}
@@ -142,7 +144,7 @@ func TestResolveRefusesWhatIsNotAvailableWithAStableCode(t *testing.T) {
 func TestAnUnreadableSecretMarksTheAppAndNeverFallsBack(t *testing.T) {
 	resolver, fake := resolverWith(activeApp("a1"), activeApp("a2"))
 	fake.secretErr = ErrCustodyIntegrity
-	_, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: 1})
+	_, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if code := codeOf(t, err); code != CodeSecretUnavailable {
 		t.Errorf("code = %s", code)
 	}
@@ -160,31 +162,31 @@ func TestDataverseAuthorityRule(t *testing.T) {
 
 	app := activeApp("a1")
 	resolver, _ := resolverWith(app)
-	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: 1, TenantID: tenant})
+	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: objectids.ProjectIDFromTestNumber(1), TenantID: tenant})
 	if err != nil || got.Authority != want || got.Ceiling != nil {
 		t.Errorf("same tenant: %+v %v", got, err)
 	}
-	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: 1, TenantID: "99999999-2222-4333-8444-555555555555"}); codeOf(t, err) != CodeTenantMismatch {
+	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: objectids.ProjectIDFromTestNumber(1), TenantID: "99999999-2222-4333-8444-555555555555"}); codeOf(t, err) != CodeTenantMismatch {
 		t.Errorf("another tenant: %v", err)
 	}
-	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: 1}); codeOf(t, err) != CodeTenantRequired {
+	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeDataverse, ProjectID: objectids.ProjectIDFromTestNumber(1)}); codeOf(t, err) != CodeTenantRequired {
 		t.Errorf("no tenant: %v", err)
 	}
 
 	alias := activeApp("a2")
 	alias.Authority = "https://login.microsoftonline.com/organizations"
 	resolver, _ = resolverWith(alias)
-	got, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeDataverse, ProjectID: 1, TenantID: "Contoso.Onmicrosoft.com"})
+	got, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeDataverse, ProjectID: objectids.ProjectIDFromTestNumber(1), TenantID: "Contoso.Onmicrosoft.com"})
 	if err != nil || got.Authority != "https://login.microsoftonline.com/contoso.onmicrosoft.com" {
 		t.Errorf("alias app uses the credential's tenant: %+v %v", got, err)
 	}
 	// A credential cannot name an alias as its tenant: the authority would then
 	// not be the credential's own.
-	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeDataverse, ProjectID: 1, TenantID: "common"}); codeOf(t, err) != CodeTenantMismatch {
+	if _, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeDataverse, ProjectID: objectids.ProjectIDFromTestNumber(1), TenantID: "common"}); codeOf(t, err) != CodeTenantMismatch {
 		t.Errorf("alias tenant on the credential: %v", err)
 	}
 	// Other types use the app's authority as it is.
-	got, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeOutlook, ProjectID: 1})
+	got, err = resolver.Resolve(context.Background(), Request{AppID: "a2", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if err != nil || got.Authority != alias.Authority {
 		t.Errorf("outlook authority: %+v %v", got, err)
 	}
@@ -197,28 +199,28 @@ func TestOffersListOnlyWhatACredentialFormMayUse(t *testing.T) {
 	disabled := activeApp("a3")
 	disabled.State = StateDisabled
 	elsewhere := activeApp("a4")
-	elsewhere.ProjectScope, elsewhere.ProjectIDs = ScopeSelected, []objectids.ProjectID{99}
+	elsewhere.ProjectScope, elsewhere.ProjectIDs = ScopeSelected, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(99)}
 	teamsOnly := activeApp("a5")
 	teamsOnly.CredentialTypes = []string{TypeTeams}
 
 	resolver, _ := resolverWith(usable, draft, disabled, elsewhere, teamsOnly)
-	offers, err := resolver.Offers(context.Background(), TypeOutlook, 7)
+	offers, err := resolver.Offers(context.Background(), TypeOutlook, objectids.ProjectIDFromTestNumber(7))
 	if err != nil || len(offers) != 1 || offers[0].ID != "a1" {
 		t.Fatalf("offers = %+v, %v", offers, err)
 	}
 	if !reflect.DeepEqual(offers[0].Ceiling, []string{"Mail.Read", "Mail.Send"}) {
 		t.Errorf("ceiling = %v", offers[0].Ceiling)
 	}
-	if dataverse, _ := resolver.Offers(context.Background(), TypeDataverse, 7); len(dataverse) != 1 || dataverse[0].Ceiling != nil {
+	if dataverse, _ := resolver.Offers(context.Background(), TypeDataverse, objectids.ProjectIDFromTestNumber(7)); len(dataverse) != 1 || dataverse[0].Ceiling != nil {
 		t.Errorf("dataverse offers = %+v", dataverse)
 	}
 
 	// An empty registry offers nothing, so the form shows only Custom app.
 	empty, _ := resolverWith()
-	if offers, err := empty.Offers(context.Background(), TypeOutlook, 7); err != nil || len(offers) != 0 || offers == nil {
+	if offers, err := empty.Offers(context.Background(), TypeOutlook, objectids.ProjectIDFromTestNumber(7)); err != nil || len(offers) != 0 || offers == nil {
 		t.Errorf("empty registry = %#v, %v", offers, err)
 	}
-	if _, err := empty.Offers(context.Background(), "gmail", 7); err == nil {
+	if _, err := empty.Offers(context.Background(), "gmail", objectids.ProjectIDFromTestNumber(7)); err == nil {
 		t.Error("an unknown type was answered")
 	}
 }
@@ -238,7 +240,7 @@ func TestCustomAppsAllowedDefaultsOn(t *testing.T) {
 func TestAnAppThatMovedUnderTheSecretReadIsDescribedAgainAndNotMarked(t *testing.T) {
 	resolver, fake := resolverWith(activeApp("a1"))
 	fake.staleOnce = true
-	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: 1})
+	got, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if err != nil || got.Secret.Reveal() != plaintextSecret || fake.reads != 2 {
 		t.Fatalf("resolved = %+v %v after %d reads", got, err, fake.reads)
 	}
@@ -248,7 +250,7 @@ func TestAnAppThatMovedUnderTheSecretReadIsDescribedAgainAndNotMarked(t *testing
 	// An app that keeps moving is reported as stale, never as corrupt.
 	fake.secretErr = errStale
 	fake.reads = 0
-	if _, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: 1}); !errors.Is(err, errStale) || fake.reads != 2 {
+	if _, err := resolver.Resolve(context.Background(), Request{AppID: "a1", CredentialType: TypeOutlook, ProjectID: objectids.ProjectIDFromTestNumber(1)}); !errors.Is(err, errStale) || fake.reads != 2 {
 		t.Errorf("a loop: %v after %d reads", err, fake.reads)
 	}
 	if len(fake.attention) != 0 {

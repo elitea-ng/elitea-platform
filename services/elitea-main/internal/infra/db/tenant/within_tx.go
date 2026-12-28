@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -18,7 +19,7 @@ var ErrProjectUnavailable = errors.New("tenant: project unavailable")
 // Project identifies an already authorized project. Callers cannot provide a
 // database schema name.
 type Project struct {
-	ID int64
+	ID objectids.ProjectID
 }
 
 // Beginner is satisfied by pgxpool.Pool and keeps transaction ownership at
@@ -42,14 +43,14 @@ func NewExecutor(db Beginner) *Executor {
 // in one commit. The project ID, never a caller-provided schema identifier, is
 // the only input used to derive the search path.
 func BindProject(ctx context.Context, tx pgx.Tx, project Project) error {
-	if project.ID <= 0 {
-		return fmt.Errorf("tenant: project ID must be positive")
+	if !project.ID.Valid() {
+		return fmt.Errorf("tenant: project ID must be a GUID")
 	}
 	if tx == nil {
 		return fmt.Errorf("tenant: transaction is required")
 	}
 
-	schema, err := tenantschema.NameInt(project.ID)
+	schema, err := tenantschema.Name(project.ID.String())
 	if err != nil {
 		return fmt.Errorf("tenant: %w", err)
 	}
@@ -95,7 +96,7 @@ func (e *Executor) WithinTx(
 	opts pgx.TxOptions,
 	fn func(context.Context, pgx.Tx) error,
 ) (runErr error) {
-	if project.ID <= 0 {
+	if !project.ID.Valid() {
 		return fmt.Errorf("tenant: project ID must be positive")
 	}
 	if fn == nil {

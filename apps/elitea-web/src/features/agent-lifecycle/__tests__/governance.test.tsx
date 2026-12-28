@@ -5,6 +5,7 @@
  * test asserts the request that reached the server or the sentence the
  * server's answer produced.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -23,15 +24,15 @@ import { GovernanceDialog } from '../ui/GovernanceDialog';
 import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
-const PROJECT = '2';
+const PROJECT = '00000002-0000-4000-8001-000000000000';
 const CORE = `${BASE}/elitea_core`;
 
 const REGISTRY: AgentRegistryRecord = {
-  project_id: 2,
-  application_id: 7,
+  project_id: '00000002-0000-4000-8001-000000000000',
+  application_id: '00000007-0000-4000-8001-000000000000',
   application_name: 'Audit Agent',
-  business_owner_id: 4,
-  technical_owner_id: 4,
+  business_owner_id: '00000004-0000-4000-8001-000000000000',
+  technical_owner_id: '00000004-0000-4000-8001-000000000000',
   risk_tier: 'medium',
   intended_use: 'Answers audit questions.',
   out_of_scope_use: '',
@@ -48,26 +49,26 @@ const REGISTRY: AgentRegistryRecord = {
 };
 
 const CHANGE: AgentChangeRequest = {
-  id: 41,
-  application_id: 7,
+  id: '00000041-0000-4000-8001-000000000000',
+  application_id: '00000007-0000-4000-8001-000000000000',
   kind: 'release',
   state: 'submitted',
   risk_tier: 'medium',
-  candidate_version_id: 11,
-  candidate_revision_id: 3,
+  candidate_version_id: '00000011-0000-4000-8001-000000000000',
+  candidate_revision_id: '00000003-0000-4000-8001-000000000000',
   version_name: 'v2',
   category: 'Development',
   summary: 'Adds the refund policy.',
-  proposed_by: 4,
+  proposed_by: '00000004-0000-4000-8001-000000000000',
   self_approved: false,
   required_approvals: 1,
   required_governance_approvals: 0,
-  gate_id: 12,
-  gate: { id: 12, state: 'failed', failures: ['gate_regression'], overridden: false },
+  gate_id: '00000012-0000-4000-8001-000000000000',
+  gate: { id: '00000012-0000-4000-8001-000000000000', state: 'failed', failures: ['gate_regression'], overridden: false },
   override_reason: '',
   overridden_by: null,
   overridden_at: null,
-  current_release_id: 5,
+  current_release_id: '00000005-0000-4000-8001-000000000000',
   release_id: null,
   decided_by: null,
   decided_at: null,
@@ -111,27 +112,27 @@ beforeEach(() => {
     http.get(`${CORE}/change_requests/prompt_lib/:p/:a/:cr`, () => HttpResponse.json(CHANGE)),
     http.get(`${CORE}/release_gates/prompt_lib/:p/:a/:gate`, () =>
       HttpResponse.json({
-        id: 12,
-        application_id: 7,
+        id: '00000012-0000-4000-8001-000000000000',
+        application_id: '00000007-0000-4000-8001-000000000000',
         kind: 'change',
-        candidate_version_id: 11,
-        current_release_id: 5,
-        baseline_version_id: 9,
+        candidate_version_id: '00000011-0000-4000-8001-000000000000',
+        current_release_id: '00000005-0000-4000-8001-000000000000',
+        baseline_version_id: '00000009-0000-4000-8001-000000000000',
         state: 'failed',
         suites: [],
         runs: [],
         outcome: [
           {
-            dataset_id: 3,
+            dataset_id: '00000003-0000-4000-8001-000000000000',
             regression: true,
             criteria: [],
             regressed_cases: [
-              { case_id: 'c1', name: 'Refund after 30 days', dimension_ids: ['5'], dimension_names: ['correct'] },
+              { case_id: 'c1', name: 'Refund after 30 days', dimension_ids: ['00000005-0000-4000-8001-000000000000'], dimension_names: ['correct'] },
             ],
           },
         ],
         failures: [{ code: 'gate_regression', message: '1 case regressed on the regression suite.' }],
-        created_by: 4,
+        created_by: '00000004-0000-4000-8001-000000000000',
         created_at: '2026-10-29T09:01:00Z',
         evaluated_at: '2026-10-29T09:05:00Z',
         override: null,
@@ -154,7 +155,7 @@ function controls() {
       entityId="7"
       entityName="Audit Agent"
       tab="all"
-      activeVersionId="11"
+      activeVersionId={'00000011-0000-4000-8001-000000000000'}
       activeVersionStatus="draft"
     />
   );
@@ -195,16 +196,16 @@ describe('Publish of a governed agent', () => {
     await user.click(screen.getByTestId('request-publish-submit'));
 
     expect(await screen.findByTestId('request-publish-outcome')).toHaveTextContent(
-      'Change request #41 is Submitted. It needs 1 approval(s)',
+      `Change request #${shortId('00000041-0000-4000-8001-000000000000')} is Submitted. It needs 1 approval(s)`,
     );
     expect(calls[0]?.body).toEqual({
       kind: 'release',
-      version_id: 11,
+      version_id: '00000011-0000-4000-8001-000000000000',
       version_name: 'v2',
       category: 'Development',
       summary: 'Adds the refund policy.',
     });
-    expect(calls[1]?.url).toContain('/change_requests/prompt_lib/2/7/41/submit');
+    expect(calls[1]?.url).toContain('/change_requests/prompt_lib/00000002-0000-4000-8001-000000000000/7/00000041-0000-4000-8001-000000000000/submit');
   });
 
   it('opens the same dialog when a direct publish answers 409 change_request_required', async () => {
@@ -264,12 +265,12 @@ describe('Governance dialog', () => {
       <GovernanceDialog
         open
         projectId={PROJECT}
-        applicationId={7}
+        applicationId={'00000007-0000-4000-8001-000000000000'}
         onClose={() => {}}
       />,
     );
     await user.click(screen.getByTestId('governance-tab-changes'));
-    await user.click(await screen.findByTestId('change-request-open-41'));
+    await user.click(await screen.findByTestId('change-request-open-00000041-0000-4000-8001-000000000000'));
     await screen.findByTestId('change-request-detail');
   }
 
@@ -292,7 +293,7 @@ describe('Governance dialog', () => {
         return HttpResponse.json({
           change_request: { ...CHANGE, state: 'published' },
           complete: true,
-          published: { version_id: 15, release_id: 6, version_name: 'v2' },
+          published: { version_id: '00000015-0000-4000-8001-000000000000', release_id: '00000006-0000-4000-8001-000000000000', version_name: 'v2' },
         });
       }),
     );
@@ -338,7 +339,7 @@ describe('Governance dialog', () => {
       <GovernanceDialog
         open
         projectId={PROJECT}
-        applicationId={7}
+        applicationId={'00000007-0000-4000-8001-000000000000'}
         onClose={() => {}}
       />,
     );

@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -41,8 +42,8 @@ func NewReidentifyPostgresStore(pool *pgxpool.Pool, appender securityaudit.Appen
 
 // signalSubjectsSQL reads a row's hold key surrogates (shared 0308), which
 // Main fills from the chained form at insert and the verifier checks.
-const signalSubjectsSQL = `
-SELECT s.id, s.event_id::text, s.project_id,
+var signalSubjectsSQL = `
+SELECT s.id, s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `,
        coalesce(s.actor_surrogate::text, ''), coalesce(s.target_surrogate::text, ''),
        coalesce(s.author_surrogate::text, '')
   FROM elitea_runtime.security_signals AS s
@@ -72,9 +73,9 @@ const personSQL = `SELECT name, email FROM public.auth_core__user WHERE id = $1`
 // only when the hold is an active `user` hold on the person, whether the
 // person is live or erasure-pending; with no hold, an erasure-pending
 // person is refused. A surrogate with no mapping is erased.
-func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate string, holdID int64) (Resolution, error) {
+func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate string, holdID objectids.ObjectID) (Resolution, error) {
 	purpose := securitysignal.PurposeConsole
-	if holdID > 0 {
+	if holdID.Valid() {
 		purpose = securitysignal.ConsoleForHold(holdID)
 	}
 	userID, err := securitysignal.Resolve(ctx, s.pool, surrogate, purpose)
@@ -91,7 +92,7 @@ func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate 
 	if err != nil {
 		return Resolution{}, err
 	}
-	if holdID > 0 {
+	if holdID.Valid() {
 		held, err := securitysignal.HoldNamesUser(ctx, s.pool, holdID, userID)
 		if err != nil {
 			return Resolution{}, err
@@ -122,27 +123,22 @@ func (s *ReidentifyPostgresStore) RecordReidentification(ctx context.Context, re
 // outcome; never the person.
 func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	reasons := []string{"reason:" + rec.ReasonCode}
-	if rec.HoldID > 0 {
-		reasons = append(reasons, "hold:"+strconv.FormatInt(rec.HoldID, 10))
+	if rec.HoldID.Valid() {
+		reasons = append(reasons, "hold:"+rec.HoldID.String())
 	}
 	reasons = append(reasons, "role:"+rec.Role, "outcome:"+rec.Outcome)
 	effect := securityaudit.EffectAllow
 	if rec.Outcome == OutcomeRefused || rec.Outcome == OutcomeNotFound {
 		effect = securityaudit.EffectDeny
 	}
-	// An unknown signal has no ledger id: the event names no resource.
-	resource := ""
-	if rec.Signal.ID > 0 {
-		resource = strconv.FormatInt(rec.Signal.ID, 10)
-	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeSubjectReidentified,
-		TenantProjectID: objectids.ProjectIDFromInt64((max(rec.Signal.ProjectID, 0)).Int64()),
-		Action:          ActionReidentifyResolve,
-		Effect:          effect,
-		Reasons:         reasons,
-		PrincipalRef:    "user:" + strconv.FormatInt(rec.ResolverID, 10),
-		ResourceType:    "security_signal",
-		ResourceID:      resource,
-	}
+		Type:         securityaudit.TypeSubjectReidentified,
+		Action:       ActionReidentifyResolve,
+		Effect:       effect,
+		Reasons:      reasons,
+		PrincipalRef: userref.Ref(rec.ResolverID),
+		ResourceType: "security_signal",
+		// Empty for an unknown signal: the event names no resource.
+		ResourceID: rec.Signal.EventID,
+	}.InProject(uuid.UUID(rec.Signal.ProjectID))
 }

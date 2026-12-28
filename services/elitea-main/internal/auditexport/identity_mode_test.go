@@ -8,6 +8,7 @@ package auditexport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -95,7 +97,7 @@ func (t *fakeIdentityTx) Rollback(context.Context) error {
 func (t *fakeIdentityTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	switch {
 	case strings.Contains(sql, "FROM elitea_runtime.audit_export_sinks"):
-		if args[0] != t.pending.ID {
+		if fmt.Sprint(args[0]) != t.pending.ID {
 			return fakeRow{err: pgx.ErrNoRows}
 		}
 		r := t.pending
@@ -187,7 +189,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 		inner := &lastBatchSink{}
 		sink := NewIdentitySink(inner, "siem-eu",
 			fixedModes{"siem-eu": {Mode: IdentityPseudonymous, KeyID: keyID}}, pk, fixedSubjects{plantedUser: plantedSurrogate})
-		event := Event{EventID: "e-1", Source: SourceAdminAudit, Actor: Actor{Type: "user", ID: "987654321", Email: plantedEmail}}
+		event := Event{EventID: "e-1", Source: SourceAdminAudit, Actor: Actor{Type: "user", ID: plantedUser.String(), Email: plantedEmail}}
 		if err := sink.Send(ctx, []Event{event}); err != nil {
 			t.Fatal(err)
 		}
@@ -195,10 +197,10 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	}
 	before := pseudonymOf(db.record.KeyID)
 
-	if _, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: 7}, ""); !errors.Is(err, ErrRotationNeedsReason) {
+	if _, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrRotationNeedsReason) {
 		t.Fatalf("a rotation without a reason: %v", err)
 	}
-	got, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: 7}, "suspected key exposure")
+	got, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "suspected key exposure")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +212,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	}
 	e := appender.events[0]
 	if e.Type != securityaudit.TypeConfigChanged || e.Action != ActionSinkPseudonymKeyRotated ||
-		e.ResourceID != sinkID || e.PrincipalRef != "user:7" ||
+		e.ResourceID != sinkID || e.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" ||
 		!slices.Contains(e.Reasons, "key:k2") || !slices.Contains(e.Reasons, "previous_key:k1") {
 		t.Fatalf("the audit event: %+v", e)
 	}
@@ -220,7 +222,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 		}
 	}
 	if len(admin.events) != 1 || !strings.Contains(admin.events[0].Action, "suspected key exposure") ||
-		admin.events[0].EntityType != sinkResourceType || admin.events[0].UserID == nil || *admin.events[0].UserID != 7 {
+		admin.events[0].EntityType != sinkResourceType || admin.events[0].UserGUID == nil || *admin.events[0].UserGUID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("the admin audit row: %+v", admin.events)
 	}
 
@@ -233,7 +235,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	}
 
 	// No newer key left: refused, nothing changes and nothing is audited.
-	if _, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: 7}, "again"); !errors.Is(err, ErrNoNewerPseudonymKey) {
+	if _, err := svc.RotatePseudonymKey(ctx, sinkID, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "again"); !errors.Is(err, ErrNoNewerPseudonymKey) {
 		t.Fatalf("a rotation with no newer key: %v", err)
 	}
 	if len(appender.events) != 1 || db.record.KeyID != "k2" {
@@ -242,9 +244,9 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 }
 
 func TestKeyRotationNeedsAPseudonymousSink(t *testing.T) {
-	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
+	db := &fakeIdentityDB{record: SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
 	svc := mustIdentityService(t, IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: fixedPseudonymKeys{}}, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
-	if _, err := svc.RotatePseudonymKey(context.Background(), "s1", IdentityActor{UserID: 7}, "why"); !errors.Is(err, ErrNotPseudonymous) {
+	if _, err := svc.RotatePseudonymKey(context.Background(), "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "why"); !errors.Is(err, ErrNotPseudonymous) {
 		t.Fatalf("rotating an identified sink: %v", err)
 	}
 	if db.committed {
@@ -270,21 +272,21 @@ func TestFileKeyStoreFromAnUnpinnedSink(t *testing.T) {
 }
 
 func TestIdentityModeChangeRefusesBadInput(t *testing.T) {
-	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
+	db := &fakeIdentityDB{record: SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
 	svc := mustIdentityService(t, IdentityService{DB: db, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
 	ctx := context.Background()
-	if _, err := svc.SetIdentityMode(ctx, "s1", "anonymous", IdentityActor{UserID: 7}, ""); !errors.Is(err, ErrInvalidIdentityMode) {
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", "anonymous", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrInvalidIdentityMode) {
 		t.Fatalf("a mode outside the set: %v", err)
 	}
-	if _, err := svc.SetIdentityMode(ctx, "s1", IdentityPseudonymous, IdentityActor{}, ""); !errors.Is(err, ErrNoActor) {
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", IdentityPseudonymous, IdentityActor{}, ""); !errors.Is(err, ErrNoActor) {
 		t.Fatalf("no actor: %v", err)
 	}
-	if _, err := svc.SetIdentityMode(ctx, "nope", IdentityPseudonymous, IdentityActor{UserID: 7}, ""); !errors.Is(err, ErrSinkNotFound) {
+	if _, err := svc.SetIdentityMode(ctx, "nope", IdentityPseudonymous, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrSinkNotFound) {
 		t.Fatalf("an unknown sink: %v", err)
 	}
 	// A project sink above its default ceiling is refused.
-	db.record = SinkRecord{ID: "p1", Name: "team_siem", Origin: SinkOriginProject, ProjectID: 9, Mode: IdentityPseudonymous}
-	if _, err := svc.SetIdentityMode(ctx, "p1", IdentityIdentified, IdentityActor{UserID: 7}, "needed"); !errors.Is(err, ErrAboveProjectCeiling) {
+	db.record = SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e52", Name: "team_siem", Origin: SinkOriginProject, ProjectID: sinkProject, Mode: IdentityPseudonymous}
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e52", IdentityIdentified, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "needed"); !errors.Is(err, ErrAboveProjectCeiling) {
 		t.Fatalf("a project sink above its ceiling: %v", err)
 	}
 	if db.committed {
@@ -312,10 +314,10 @@ func TestIdentityServiceRequiresTheAdminAuditRecorder(t *testing.T) {
 		t.Fatalf("built without a database: %v", err)
 	}
 	bare := &IdentityService{DB: db, Appender: &recordingAppender{}}
-	if _, err := bare.SetIdentityMode(context.Background(), db.record.ID, IdentityIdentified, IdentityActor{UserID: 7}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
+	if _, err := bare.SetIdentityMode(context.Background(), db.record.ID, IdentityIdentified, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
 		t.Fatalf("a mode change without a Recorder: %v", err)
 	}
-	if _, err := bare.RotatePseudonymKey(context.Background(), db.record.ID, IdentityActor{UserID: 7}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
+	if _, err := bare.RotatePseudonymKey(context.Background(), db.record.ID, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
 		t.Fatalf("a rotation without a Recorder: %v", err)
 	}
 	if db.committed || len(db.updates) != 0 {

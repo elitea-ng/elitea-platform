@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -147,13 +148,13 @@ func appSentResource(form url.Values, client domain.Client) bool {
 // about a guessed credential, and an agent that retries through a switched-off
 // endpoint must not lock the apps behind the same address out.
 func (h *Handler) resourceRefusal(
-	w http.ResponseWriter, r *http.Request, err error, clientID, deviceName, resourceURI string, userID int64,
+	w http.ResponseWriter, r *http.Request, err error, clientID, deviceName, resourceURI string, userID objectids.UserID,
 	refuse func(string, func()),
 ) bool {
 	person := func(reason string, code faults.Code) {
 		signalAgentAdminRefused(r, reason, clientID, userID)
 		h.record(r.Context(), audit.Event{
-			UserID: int64Ptr(userID), Action: h.refusedAction(resourceURI, reason),
+			UserGUID: userPtr(userID), Action: h.refusedAction(resourceURI, reason),
 			HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
 			EntityName: deviceName, CredentialKind: audit.CredentialKindMCP,
 			Via: audit.ViaMCP, MCPClient: clientID,
@@ -249,7 +250,7 @@ func (h *Handler) exchangeCode(
 		return
 	}
 	if appSentResource(form, client) {
-		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), objectids.UserID{}, refuse)
 		return
 	}
 	fileClient, _ := h.cfg.Registry.FileClient(clientID)
@@ -269,7 +270,7 @@ func (h *Handler) exchangeCode(
 	case errors.Is(err, domain.ErrCodeReplay):
 		if replay != nil {
 			h.record(r.Context(), audit.Event{
-				UserID: int64Ptr(replay.UserID), Action: "Native device revoked: authorization code replayed",
+				UserGUID: userPtr(replay.UserID), Action: "Native device revoked: authorization code replayed",
 				HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusBadRequest), IsError: true,
 				EntityName: replay.DeviceName,
 			})
@@ -288,7 +289,7 @@ func (h *Handler) exchangeCode(
 		return
 	}
 	h.record(r.Context(), audit.Event{
-		UserID:    int64Ptr(grant.UserID),
+		UserGUID:  userPtr(grant.UserID),
 		Action:    "Native device signed in: " + grant.ClientID + " on " + grant.DeviceName,
 		HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusOK), EntityName: grant.DeviceName,
 	})
@@ -315,7 +316,7 @@ func (h *Handler) refresh(
 		return
 	}
 	if active && appSentResource(form, client) {
-		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), objectids.UserID{}, refuse)
 		return
 	}
 	grant, outcome, err := h.cfg.Store.Refresh(r.Context(), domain.RefreshRequest{
@@ -331,7 +332,7 @@ func (h *Handler) refresh(
 		if errors.Is(err, domain.ErrRefreshReuse) {
 			reason = SignalReasonRefreshReuse
 			h.record(r.Context(), audit.Event{
-				UserID:    int64Ptr(outcome.UserID),
+				UserGUID:  userPtr(outcome.UserID),
 				Action:    "Native device revoked: refresh token reused",
 				HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusUnauthorized), IsError: true,
 				EntityName: outcome.DeviceName,
@@ -450,7 +451,7 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if revoked != nil {
 		h.record(r.Context(), audit.Event{
-			UserID: int64Ptr(revoked.UserID), Action: "Native device signed out: " + revoked.ClientID +
+			UserGUID: userPtr(revoked.UserID), Action: "Native device signed out: " + revoked.ClientID +
 				" on " + revoked.DeviceName,
 			HTTPRoute: RevokePath, StatusCode: int32Ptr(http.StatusOK), EntityName: revoked.DeviceName,
 		})

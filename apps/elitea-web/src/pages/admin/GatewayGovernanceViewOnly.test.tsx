@@ -1,5 +1,5 @@
 /**
- * Admin › Model limits and rules in read-only mode (R3.4b, issue 2613): at the read
+ * Console › Model limits and rules in read-only mode (R3.4b, issue 2613): at the read
  * level of `llm-governance` the notice shows, New entry, the guardrail preset
  * and every row action are disabled rather than hidden, and search still
  * filters the list.
@@ -23,14 +23,14 @@ const ROWS = [
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(http.get('*/admin/gateway/governance', () => HttpResponse.json({ rows: ROWS, total: ROWS.length })));
+  server.use(http.get('*/console/gateway/governance', () => HttpResponse.json({ rows: ROWS, total: ROWS.length })));
 });
 
 afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Model limits and rules › view only', () => {
+describe('Console › Model limits and rules › view only', () => {
   it('disables every write at the read level and keeps search working', async () => {
     serveConsoleLevel('read', 'llm-governance');
     renderAdminRoute(<AdminGatewayGovernance />);
@@ -39,7 +39,7 @@ describe('Admin › Model limits and rules › view only', () => {
     expect(await findViewOnlyNotice()).toHaveAttribute('data-item-id', 'llm-governance');
     await waitFor(() => expect(screen.getByTestId('governance-create')).toBeDisabled());
     expect(screen.getByTestId('governance-guardrail-preset')).toBeDisabled();
-    for (const button of screen.getAllByRole('button', { name: /Edit entry|Delete entry/ })) {
+    for (const button of screen.getAllByRole('button', { name: /^(Edit|Delete):/ })) {
       expect(button).toBeDisabled();
     }
     expect(enabledWriteControls()).toEqual([]);

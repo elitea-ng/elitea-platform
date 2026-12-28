@@ -126,7 +126,7 @@ func TestImportAndForkRefuseOverBoundPipelineInstructions(t *testing.T) {
 			t.Run(r.name+"/"+name, func(t *testing.T) {
 				pool := newImportLinkPool(t)
 				code, body := r.call(t, eliteacore.NewHandler(pool), tc.agentType, tc.instructions)
-				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_versions`)
+				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`)
 				if tc.refused {
 					text, ok := limitRefusalText(t, code, body)
 					if !ok || (r.name == "import") != (code == http.StatusUnprocessableEntity) ||
@@ -136,7 +136,7 @@ func TestImportAndForkRefuseOverBoundPipelineInstructions(t *testing.T) {
 					if strings.Contains(body, pipelineLimitMarker) {
 						t.Error("the refusal echoes pipeline content")
 					}
-					if applications := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); versions != 0 || applications != 0 {
+					if applications := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); versions != 0 || applications != 0 {
 						t.Errorf("a refused entry left %d versions and %d applications", versions, applications)
 					}
 					return

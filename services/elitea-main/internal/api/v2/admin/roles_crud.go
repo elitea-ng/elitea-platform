@@ -9,7 +9,7 @@ package admin
 // The legacy runtime can. `legacy/plugins/admin/api/v2/roles.py` is full CRUD
 // over `auth_core__role` for any mode, and over `auth_core__project_role` for
 // one project. Go had the two GET routes only
-// (`GET /admin/roles/{mode}/{projectID}`, eliteacore.Roles), so a deployment
+// (`GET /console/roles/{mode}/{projectID}`, eliteacore.Roles), so a deployment
 // that wanted a `security_reviewer` role had to INSERT it by hand — and because
 // `projectprovisioning.createProjectPermissions` copies the central default-mode
 // role NAMES at project creation, a hand-inserted role reached projects created
@@ -17,8 +17,8 @@ package admin
 //
 // # The URL shape
 //
-// The three writes are `POST | PUT | DELETE /admin/roles/{scope}/{mode}`, the
-// same two-segment shape `/admin/permissions/{scope}/{mode}` already uses, and
+// The three writes are `POST | PUT | DELETE /console/roles/{scope}/{mode}`, the
+// same two-segment shape `/console/permissions/{scope}/{mode}` already uses, and
 // for the same reason: the admin Roles page has four tabs, each of which is one
 // (scope, target mode) pair, and the role columns it renders come from exactly
 // that pair. A write addressed any other way could not name the tab it belongs
@@ -31,7 +31,7 @@ package admin
 // `public` and `support` ignore the second segment, exactly as `readMatrix`
 // does, because a project role has no mode.
 //
-// chi resolves this next to the existing `GET /admin/roles/{mode}/{projectID}`
+// chi resolves this next to the existing `GET /console/roles/{mode}/{projectID}`
 // without ambiguity: the two patterns are different param nodes, and the static
 // `administration` node registered for the GET carries no POST/PUT/DELETE, so
 // those three fall through to `{scope}`. `TestAdminRoleWriteRoutesResolve`
@@ -70,7 +70,7 @@ package admin
 // Creating a central `default`-mode role does NOT reach existing projects on
 // its own, and this file deliberately does not invent a second mechanism for
 // that. The existing "Apply to Projects" control
-// (`POST /admin/permissions/administration/default`, AdminPermissionsSync)
+// (`POST /console/permissions/console/default`, AdminPermissionsSync)
 // already CROSS JOINs every central default-mode role into every in-scope
 // project as step 1 of its transaction, so it picks a new role up unchanged.
 // `projectprovisioning` picks it up for new projects for the same reason.
@@ -82,14 +82,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -239,7 +241,7 @@ func (t roleTarget) describe() string {
 	if t.central() {
 		return "the central " + t.mode + " roles"
 	}
-	return fmt.Sprintf("the %s project (id %d)", t.scope, t.projectID)
+	return fmt.Sprintf("the %s project (id %s)", t.scope, t.projectID)
 }
 
 func (h *Handler) resolveRoleTarget(ctx context.Context, scope, mode string, use roleModeUse) (roleTarget, error) {
@@ -264,10 +266,10 @@ func (h *Handler) resolveRoleTarget(ctx context.Context, scope, mode string, use
 	if err != nil {
 		return roleTarget{}, err
 	}
-	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
+	if err := h.requireProject(ctx, projectID, scope); err != nil {
 		return roleTarget{}, err
 	}
-	return roleTarget{scope: scope, projectID: objectids.ProjectIDFromInt64(int64(projectID))}, nil
+	return roleTarget{scope: scope, projectID: projectID}, nil
 }
 
 // validateRoleName is the one place a name is checked, so create and rename
@@ -410,7 +412,7 @@ func builtInRoleError(seeded []string, what string) error {
 
 /* ── create ────────────────────────────────────────────────────────────── */
 
-// AdminRoleCreate serves `POST /admin/roles/{scope}/{mode}`.
+// AdminRoleCreate serves `POST /console/roles/{scope}/{mode}`.
 //
 // Body: `{"name": "security_reviewer"}`. Answers 201 `{"ok": true, "name": …}`.
 // The legacy project handler answers 201 and its central handler 200 for the
@@ -500,8 +502,8 @@ func roleLifecycleChange(
 	}
 	if !target.central() {
 		change.SubjectType = "project_role"
-		change.SubjectID = strconv.Itoa(int(target.projectID.Int64())) + ":" + name
-		change.TenantProjectID = objectids.ProjectIDFromInt64(int64(target.projectID))
+		change.SubjectID = target.projectID.String() + ":" + name
+		change.TenantProjectID = target.projectID
 		change.Change.Mode = ""
 	}
 	return change
@@ -523,7 +525,7 @@ func roleRenameChange(target roleTarget, name, newName string, projectsRenamed i
 
 /* ── rename ────────────────────────────────────────────────────────────── */
 
-// AdminRoleRename serves `PUT /admin/roles/{scope}/{mode}`.
+// AdminRoleRename serves `PUT /console/roles/{scope}/{mode}`.
 //
 // Body: `{"name": "old", "new_name": "new"}` — the legacy field names.
 //
@@ -686,7 +688,7 @@ WHERE stale.name = $1
 
 /* ── delete ────────────────────────────────────────────────────────────── */
 
-// AdminRoleDelete serves `DELETE /admin/roles/{scope}/{mode}`.
+// AdminRoleDelete serves `DELETE /console/roles/{scope}/{mode}`.
 //
 // Body: `{"name": "security_reviewer"}`, or `?name=` when an intermediary drops
 // the body. Answers 200 `{"ok": true, …}`, not 204: the legacy project handler
@@ -812,7 +814,7 @@ func (h *Handler) deleteRole(
 	if target.central() && target.mode == centralFallbackMode {
 		// The per-project copies exist because this role did. Leaving them
 		// would leave every project offering a role the platform no longer
-		// defines, which `GET /admin/roles/{mode}/{projectID}` would keep
+		// defines, which `GET /console/roles/{mode}/{projectID}` would keep
 		// listing as assignable. Their members were counted above, so none of
 		// them has any.
 		//
@@ -907,7 +909,7 @@ func (h *Handler) beginRoleWrite(
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return roleTarget{}, roleWriteRequest{}, false
 	}
-	target, err := h.resolveRoleTarget(r.Context(), chi.URLParam(r, "scope"), chi.URLParam(r, "mode"), use)
+	target, err := h.resolveRoleTarget(r.Context(), consolemode.OfURL(chi.URLParam(r, "scope")), consolemode.OfURL(chi.URLParam(r, "mode")), use)
 	if err != nil {
 		writeMatrixError(w, err)
 		return roleTarget{}, roleWriteRequest{}, false

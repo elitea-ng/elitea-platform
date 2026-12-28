@@ -77,7 +77,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -97,7 +97,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: undefined,
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -132,7 +132,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: ref,
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -177,7 +177,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: 'Please use ~pdf-extractor now.',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -213,7 +213,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: '7',
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -262,7 +262,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '~pdf-extractor please, ~pdf-extractor again',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -298,7 +298,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '~pdf-extractor please',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -346,7 +346,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: ref,
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -386,7 +386,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -426,7 +426,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: ref,
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -469,7 +469,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: ref,
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -523,7 +523,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: ref,
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -576,7 +576,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: 'p1',
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: '',
           highlightColor: 'var(--el-text-info)',
         }),
@@ -596,7 +596,7 @@ describe('useInstructionsSkillMention', () => {
         useInstructionsSkillMention({
           fileReaderRef: makeRef(),
           projectId: undefined,
-          versionId: 7,
+          versionId: '00000007-0000-4000-8001-000000000000',
           instructions: undefined,
           highlightColor: 'var(--el-text-info)',
         }),

@@ -51,10 +51,12 @@ const stepStatusSQL = `
 SELECT step_id, inputs_digest IS NOT NULL, inputs_object_key IS NOT NULL,
        outputs_digest IS NOT NULL, outputs_object_key IS NOT NULL, content_expired_at IS NOT NULL
   FROM elitea_runtime.run_steps
- WHERE run_id = $1 AND project_id = $2 AND step_id = ANY($3::uuid[])`
+ WHERE run_id = $1 AND step_id = ANY($3::uuid[])
+   AND EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h
+                WHERE h.run_id = run_steps.run_id AND h.project_id = $2)`
 
 type stepRun struct {
-	project int64
+	project objectids.ProjectID
 	run     string
 }
 
@@ -67,7 +69,7 @@ func (s PostgresStepStatus) StepContentStatuses(ctx context.Context, keys []Step
 	var order []stepRun
 	for _, k := range keys {
 		out[k] = StepContentAbsent
-		r := stepRun{k.ProjectID.Int64(), k.RunID}
+		r := stepRun{k.ProjectID, k.RunID}
 		if _, seen := runs[r]; !seen {
 			order = append(order, r)
 		}
@@ -79,7 +81,7 @@ func (s PostgresStepStatus) StepContentStatuses(ctx context.Context, keys []Step
 			return nil, err
 		}
 		for _, k := range keys {
-			if k.ProjectID != objectids.ProjectIDFromInt64(r.project) || k.RunID != r.run {
+			if k.ProjectID != r.project || k.RunID != r.run {
 				continue
 			}
 			if row, ok := found[k.StepID]; ok {

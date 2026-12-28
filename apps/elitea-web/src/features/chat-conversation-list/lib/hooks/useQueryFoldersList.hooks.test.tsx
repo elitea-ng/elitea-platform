@@ -38,7 +38,7 @@ describe('useQueryFoldersList', () => {
   it('happy path: loads the grouped envelope and fans it out to the three setters', async () => {
     grantPermission();
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [{ id: 'p1', updated_at: '2026-01-05' }] },
           date_groups: [{ name: 'today', conversations: [{ id: 't1', updated_at: '2026-01-04' }] }],
@@ -53,7 +53,7 @@ describe('useQueryFoldersList', () => {
     const setPinnedConversations = vi.fn();
 
     const { result } = renderHook(
-      () => useQueryFoldersList({ projectId: '7', toastError: vi.fn(), setFolders, setDateGroups, setPinnedConversations }),
+      () => useQueryFoldersList({ projectId: '00000007-0000-4000-8001-000000000000', toastError: vi.fn(), setFolders, setDateGroups, setPinnedConversations }),
       { wrapper },
     );
 
@@ -84,7 +84,7 @@ describe('useQueryFoldersList', () => {
   it('carries each bucket’s total and offset through from the answer, so a remainder is expressible', async () => {
     grantPermission();
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [] },
           date_groups: [{ name: 'Today', conversations: [{ id: 't1' }, { id: 't2' }], total: 14, offset: 2 }],
@@ -97,7 +97,7 @@ describe('useQueryFoldersList', () => {
     const setFolders = vi.fn();
     const setDateGroups = vi.fn();
     const { result } = renderHook(
-      () => useQueryFoldersList({ projectId: '7', toastError: vi.fn(), setFolders, setDateGroups, setPinnedConversations: vi.fn() }),
+      () => useQueryFoldersList({ projectId: '00000007-0000-4000-8001-000000000000', toastError: vi.fn(), setFolders, setDateGroups, setPinnedConversations: vi.fn() }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.isConversationsLoaded).toBe(true));
@@ -113,7 +113,7 @@ describe('useQueryFoldersList', () => {
   it('excludes any pinned conversation id from its date group / folder bucket', async () => {
     grantPermission();
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [{ id: 'shared-id' }] },
           date_groups: [{ name: 'today', conversations: [{ id: 'shared-id' }, { id: 'other' }] }],
@@ -125,7 +125,7 @@ describe('useQueryFoldersList', () => {
 
     const setDateGroups = vi.fn();
     const { result } = renderHook(
-      () => useQueryFoldersList({ projectId: '7', toastError: vi.fn(), setFolders: vi.fn(), setDateGroups, setPinnedConversations: vi.fn() }),
+      () => useQueryFoldersList({ projectId: '00000007-0000-4000-8001-000000000000', toastError: vi.fn(), setFolders: vi.fn(), setDateGroups, setPinnedConversations: vi.fn() }),
       { wrapper },
     );
 
@@ -137,14 +137,14 @@ describe('useQueryFoldersList', () => {
 
   it('error path: toasts the built error message and clears all three state trees', async () => {
     grantPermission();
-    server.use(http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+    server.use(http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
 
     const setFolders = vi.fn();
     const setDateGroups = vi.fn();
     const setPinnedConversations = vi.fn();
     const toastError = vi.fn();
 
-    renderHook(() => useQueryFoldersList({ projectId: '7', toastError, setFolders, setDateGroups, setPinnedConversations }), { wrapper });
+    renderHook(() => useQueryFoldersList({ projectId: '00000007-0000-4000-8001-000000000000', toastError, setFolders, setDateGroups, setPinnedConversations }), { wrapper });
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('boom'));
     expect(setFolders).toHaveBeenCalledWith([]);
@@ -155,7 +155,7 @@ describe('useQueryFoldersList', () => {
   it('distinctive rule: preserves isNew local-only folders, and merges local-only conversations the server response omits', async () => {
     grantPermission();
     server.use(
-      http.get(`${BASE}/elitea_core/folder/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           pinned: { conversations: [] },
           date_groups: [],
@@ -167,7 +167,7 @@ describe('useQueryFoldersList', () => {
 
     const setFolders = vi.fn();
     const { result } = renderHook(
-      () => useQueryFoldersList({ projectId: '7', toastError: vi.fn(), setFolders, setDateGroups: vi.fn(), setPinnedConversations: vi.fn() }),
+      () => useQueryFoldersList({ projectId: '00000007-0000-4000-8001-000000000000', toastError: vi.fn(), setFolders, setDateGroups: vi.fn(), setPinnedConversations: vi.fn() }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.isConversationsLoaded).toBe(true));

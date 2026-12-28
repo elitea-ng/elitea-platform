@@ -41,7 +41,7 @@ export async function checkA11y(page: Page): Promise<void> {
       // document-title fires on route-transition frames before PageTitleSetter
       // sets the title asynchronously. Tracked: issue #62.
       'document-title',
-      // Admin UI bundle (/admin/app) lacks html[lang] and h1 — fixable only
+      // Console bundle (/console) lacks html[lang] and h1 — fixable only
       // in the admin_ui project, not elitea-web. Tracked: issue #62.
       'html-has-lang',
       'page-has-heading-one',

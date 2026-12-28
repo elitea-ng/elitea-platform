@@ -59,7 +59,7 @@ import (
 // branch.
 //
 // The wire contract is INTERNAL: elitea-main is the only caller (its
-// `/admin/gateway/providers/{configID}/models` route resolves the stored
+// `/console/gateway/providers/{configID}/models` route resolves the stored
 // credential and forwards it here).
 
 // listProviderModelsMaxBody bounds the request body. It is the check request's

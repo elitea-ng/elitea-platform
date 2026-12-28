@@ -310,7 +310,7 @@ func (s *streamTestServer) post(t *testing.T, path, body string) *http.Response 
 		t.Fatalf("build request: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "30")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000030")
 	client := &http.Client{Transport: s.transport, Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

@@ -74,7 +74,7 @@ import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgentThroughForm, readMockLl
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The mock's argument-carrying tool-call marker
@@ -164,7 +164,7 @@ async function prepareAgentWithModule(
     `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${projectId}/${agentId}`,
   );
   const detail = (await readback.json()) as {
-    version_details?: { id?: string | number; meta?: { internal_tools?: readonly string[] } };
+    version_details?: { id?: string; meta?: { internal_tools?: readonly string[] } };
   };
   expect(String(detail.version_details?.id ?? ''), 'the saved builder version must remain selected').toBe(versionId);
   expect(
@@ -174,7 +174,7 @@ async function prepareAgentWithModule(
 
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );
@@ -183,10 +183,10 @@ async function prepareAgentWithModule(
   expect(new URL(createdResponse.url()).pathname, 'the builder chat must use the agent project').toBe(
     `/api/v2/elitea_core/conversations/prompt_lib/${projectId}`,
   );
-  const conversation = (await createdResponse.json()) as { id?: string | number; uuid?: string };
+  const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  const conversationUuid = conversation.uuid ?? '';
+  const conversationUuid = conversation.id ?? '';
   expect(conversationUuid, 'the builder chat must have a runtime conversation identity').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
@@ -196,10 +196,10 @@ async function prepareAgentWithModule(
   expect(attached.ok(), 'the builder conversation must be readable').toBe(true);
   const participants = ((await attached.json()) as {
     participants?: readonly {
-      id?: string | number;
+      id?: string;
       entity_name?: string;
-      entity_meta?: { id?: string | number; project_id?: string | number };
-      entity_settings?: { version_id?: string | number };
+      entity_meta?: { id?: string; project_id?: string };
+      entity_settings?: { version_id?: string };
     }[];
   }).participants ?? [];
   const applications = participants.filter((row) => row.entity_name === 'application');
@@ -209,7 +209,7 @@ async function prepareAgentWithModule(
   expect(String(application?.entity_meta?.project_id ?? ''), 'the attached application must use the builder project').toBe(projectId);
   expect(String(application?.entity_settings?.version_id ?? ''), 'the attachment must pin the saved builder version').toBe(versionId);
   const participantId = String(application?.id ?? '');
-  expect(participantId, 'the builder application must have an addressable participant').toMatch(/^\d+$/);
+  expect(participantId, 'the builder application must have an addressable participant').toMatch(/^[0-9a-f-]{36}$/);
 
   return {
     projectId, agentId, conversationId, conversationUuid, participantId, versionId,
@@ -243,11 +243,11 @@ async function sendTurn(page: import('@playwright/test').Page, prepared: Prepare
   expect(startUrl.searchParams.get('execution_contract'), 'the builder turn must execute the saved application').toBe(
     'agent.execute.application.v1',
   );
-  const startBody = startResponse.request().postDataJSON() as { participant_id?: number; project_id?: number };
+  const startBody = startResponse.request().postDataJSON() as { participant_id?: string };
   expect(String(startBody.participant_id ?? ''), 'the admitted target must be the exact builder application participant').toBe(
     prepared.participantId,
   );
-  expect(String(startBody.project_id ?? ''), 'the admitted project must be the builder project').toBe(prepared.projectId);
+  expect(Object.keys(startBody), 'the path alone names the project').not.toContain('project_id');
   const outcome = (await startResponse.json()) as { response_message_id?: string };
   const responseMessageId = outcome.response_message_id ?? '';
   expect(responseMessageId, 'the admitted turn must identify its stored response').not.toBe('');
@@ -270,9 +270,9 @@ async function assertBuilderResult(
   );
   expect(stored.ok(), `builder diagnostic response_read_status=${stored.status()}`).toBe(true);
   const rows = ((await stored.json()) as {
-    items?: readonly { uid?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
+    items?: readonly { id?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
   }).items ?? [];
-  const response = rows.find((row) => row.role === 'assistant' && row.uid === turn.responseMessageId);
+  const response = rows.find((row) => row.role === 'assistant' && row.id === turn.responseMessageId);
   if (!response || response.metadata?.is_error === undefined) return;
   const content = (response.content ?? '').slice(0, 8192);
   const category = builderResultCategory(content, prepared.toolName, response.metadata);
@@ -308,8 +308,8 @@ function builderResultCategory(
       const result = JSON.parse(content.slice(
         content.indexOf(resultPrefix) + resultPrefix.length, content.lastIndexOf('MOCKCALLTOOLEND'),
       ).trim()) as { output?: string };
-      const detail = JSON.parse(result.output ?? '') as { id?: number; content?: string; enabled?: boolean };
-      return typeof detail.id === 'number' && detail.id > 0 && typeof detail.content === 'string' &&
+      const detail = JSON.parse(result.output ?? '') as { id?: string; content?: string; enabled?: boolean };
+      return typeof detail.id === 'string' && detail.id !== '' && typeof detail.content === 'string' &&
         typeof detail.enabled === 'boolean' ? 'saved' : 'unexpected_tool_result';
     } catch {
       return 'unexpected_tool_result';
@@ -319,7 +319,7 @@ function builderResultCategory(
 }
 
 interface SkillRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
   readonly description?: string;
 }
@@ -485,7 +485,7 @@ test('a chat turn with Project Context Builder enabled writes the project contex
 
   try {
     const turn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: first,
+      project_id: projectId, content: first,
     })} write that down`);
     await expect
       .poll(async () => {
@@ -550,7 +550,7 @@ test('a second Project Context Builder turn updates the context in place', async
 
   try {
     const firstTurn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: first,
+      project_id: projectId, content: first,
     })} write that down`);
     await expect
       .poll(async () => {
@@ -565,7 +565,7 @@ test('a second Project Context Builder turn updates the context in place', async
     // THE assertion this test exists for. The start below was the 422 until
     // #946; a regression of that gate fails here first.
     const secondTurn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content: second,
+      project_id: projectId, content: second,
     })} extend it`);
     await expect
       .poll(async () => {
@@ -734,7 +734,7 @@ test('Project Context Builder writes the conversation’s own project context an
 
   try {
     const turn = await sendTurn(page, prepared, `${callTool(prepared.toolName, {
-      project_id: Number(projectId), content,
+      project_id: projectId, content,
     })} write that down`);
     await expect
       .poll(async () => {

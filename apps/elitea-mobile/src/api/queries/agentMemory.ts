@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { objectIdSchema, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * What an agent remembers in a project (ADR-0050 decision 1b, client contract 1.44:
@@ -21,15 +21,15 @@ export type AgentMemoryKind = 'fact' | 'preference' | 'episode' | 'cursor';
 export type AgentMemoryStatus = 'pending' | 'active' | 'archived';
 
 export interface AgentMemoryEntry {
-  id: number;
+  id: ObjectId;
   kind: AgentMemoryKind | string;
   content: string;
   /** The person the note is about; null for a note about the project or the work. */
-  subjectUserId: number | null;
+  subjectUserId: ObjectId | null;
   pinned: boolean;
   status: AgentMemoryStatus | string;
   writtenByKind: 'agent' | 'person' | string;
-  writtenByUserId: number | null;
+  writtenByUserId: ObjectId | null;
   /** The conversation it was written in, when known. */
   conversationUuid: string | null;
   createdAt: string;
@@ -40,7 +40,7 @@ export interface AgentMemoryPage {
   rows: AgentMemoryEntry[];
   total: number;
   /** User id → name, for the people the rows are about or were written by. */
-  people: Record<number, string>;
+  people: Record<ObjectId, string>;
   canDelete: boolean;
   optedOut: boolean;
   /** How many rows this page started after (the request's offset). */
@@ -56,21 +56,20 @@ export const AGENT_MEMORY_PAGE_SIZE = 50;
 /** The server's own bound (AgentMemoryEntry.content maxLength). */
 const MAX_CONTENT = 2048;
 
-const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const Row = z.looseObject({
-  id: Id,
+  id: objectIdSchema,
   kind: z.string().max(32),
   content: z.string(),
-  subject_user_id: Id.nullish(),
+  subject_user_id: objectIdSchema.nullish(),
   pinned: z.boolean().optional(),
   status: z.string().max(32),
   written_by_kind: z.string().max(32).optional(),
-  written_by_user_id: Id.nullish(),
+  written_by_user_id: objectIdSchema.nullish(),
   conversation_uuid: z.string().max(64).nullish(),
   created_at: z.string().max(64).optional(),
   updated_at: z.string().max(64).optional(),
 });
-const Person = z.looseObject({ id: Id, name: z.string().max(256) });
+const Person = z.looseObject({ id: objectIdSchema, name: z.string().max(256) });
 const Envelope = z.looseObject({
   rows: z.array(z.unknown()).nullish(),
   total: z.number().int().nonnegative(),
@@ -158,7 +157,7 @@ export function agentMemoryPageOf(data: unknown, offset: number): AgentMemoryPag
       updatedAt: row.data.updated_at ?? '',
     });
   }
-  const people: Record<number, string> = {};
+  const people: Record<ObjectId, string> = {};
   for (const raw of envelope.data.people ?? []) {
     const person = Person.safeParse(raw);
     if (person.success && person.data.name.trim() !== '') people[person.data.id] = person.data.name.trim();
@@ -192,7 +191,7 @@ export async function fetchAgentMemoryPage(
   try {
     const { data, error, response } = await client.GET(LIST, {
       params: {
-        path: { project_id: String(projectId), application_id: wireId(applicationId) },
+        path: { project_id: projectId, application_id: applicationId },
         query: { limit: AGENT_MEMORY_PAGE_SIZE, ...(offset > 0 ? { offset } : {}) },
       },
       signal,
@@ -215,12 +214,12 @@ export async function fetchAgentMemoryPage(
 export async function deleteAgentMemoryEntry(
   projectId: ObjectId,
   applicationId: ObjectId,
-  entryId: number,
+  entryId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(`${LIST}/{entry_id}`, {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), entry_id: entryId } },
+      params: { path: { project_id: projectId, application_id: applicationId, entry_id: entryId } },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.delete);
   } catch (error) {
@@ -240,7 +239,7 @@ export async function setAgentMemoryOptOut(
 ): Promise<boolean> {
   try {
     const { data, error, response } = await client.PUT('/elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId) } },
+      params: { path: { project_id: projectId, application_id: applicationId } },
       body: { opted_out: optedOut },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.optOut);
@@ -251,7 +250,7 @@ export async function setAgentMemoryOptOut(
 }
 
 /** Whether the caller may delete this note: their own, or any when the list allows it. */
-export function canDeleteEntry(entry: Pick<AgentMemoryEntry, 'subjectUserId'>, canDelete: boolean, selfUserId: number | null): boolean {
+export function canDeleteEntry(entry: Pick<AgentMemoryEntry, 'subjectUserId'>, canDelete: boolean, selfUserId: ObjectId | null): boolean {
   return canDelete || (selfUserId !== null && entry.subjectUserId === selfUserId);
 }
 
@@ -260,7 +259,7 @@ export function canDeleteEntry(entry: Pick<AgentMemoryEntry, 'subjectUserId'>, c
  * it counts one row fewer and every later page starts one row earlier, so the next page's offset
  * (`nextAgentMemoryOffset` of the last page) does not skip the row that moved up on the server.
  */
-export function withoutEntry(pages: readonly AgentMemoryPage[], entryId: number): AgentMemoryPage[] {
+export function withoutEntry(pages: readonly AgentMemoryPage[], entryId: ObjectId): AgentMemoryPage[] {
   const at = pages.findIndex((page) => page.rows.some((r) => r.id === entryId));
   if (at < 0) return [...pages];
   return pages.map((page, index) => ({
@@ -274,13 +273,13 @@ export function withoutEntry(pages: readonly AgentMemoryPage[], entryId: number)
 
 export function useAgentMemory(projectId: ObjectId | null, applicationId: ObjectId | null, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0),
+    queryKey: queryKeys.agentMemory(projectId, applicationId),
     enabled: enabled && projectId !== null && applicationId !== null,
     retry: false,
     // Not kept around once the screen is gone.
     gcTime: 0,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => fetchAgentMemoryPage(projectId as number, applicationId as number, pageParam, sessionApiClient(), signal),
+    queryFn: ({ pageParam, signal }) => fetchAgentMemoryPage(requireId(projectId), requireId(applicationId), pageParam, sessionApiClient(), signal),
     getNextPageParam: nextAgentMemoryOffset,
   });
 }
@@ -292,7 +291,7 @@ export function useAgentMemory(projectId: ObjectId | null, applicationId: Object
  */
 export function useAgentMemoryCache(projectId: ObjectId | null, applicationId: ObjectId | null) {
   const queryClient = useQueryClient();
-  const key = queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0);
+  const key = queryKeys.agentMemory(projectId, applicationId);
   const edit = async (change: (pages: AgentMemoryPage[]) => AgentMemoryPage[]) => {
     if (projectId === null || applicationId === null) return;
     await queryClient.cancelQueries({ queryKey: key });
@@ -301,7 +300,7 @@ export function useAgentMemoryCache(projectId: ObjectId | null, applicationId: O
     );
   };
   return {
-    forget: (entryId: number) => edit((pages) => withoutEntry(pages, entryId)),
+    forget: (entryId: ObjectId) => edit((pages) => withoutEntry(pages, entryId)),
     setOptedOut: (optedOut: boolean) => edit((pages) => pages.map((page) => ({ ...page, optedOut }))),
     /** Re-reads every page (after an opt-out deleted the notes about the caller). */
     refresh: () => queryClient.invalidateQueries({ queryKey: key }),

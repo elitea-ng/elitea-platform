@@ -52,7 +52,7 @@ export const credentialUseGrantCreateObligationsMax = 16;
 
 export const CredentialUseGrantCreate = zod.object({
   agent_binding_id: zod.uuid(),
-  toolkit_id: zod.int().min(1),
+  toolkit_id: zod.uuid(),
   credential_reference_id: zod.uuid(),
   target_binding_id: zod
     .uuid()

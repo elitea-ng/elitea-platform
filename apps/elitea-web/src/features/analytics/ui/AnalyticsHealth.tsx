@@ -77,7 +77,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -156,7 +156,7 @@ function HealthTotals({ health }: { readonly health: AnalyticsHealthData }): Rea
 
 function AnalyticsHealthImpl({ health }: AnalyticsHealthProps): ReactNode {
   const theme = useTheme();
-  const axisStroke = theme.vars.palette.text.primary;
+  const axisStroke = theme.vars.palette.role.textMuted;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
 
   // ABSENT, not empty. An idle project has a health object whose totals are

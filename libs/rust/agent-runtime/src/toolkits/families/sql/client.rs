@@ -287,11 +287,13 @@ impl SqlClient {
         self
     }
 
+    /// The dial goes to the checked IP (`hostaddr`: no second lookup) and
+    /// `VerifyFull` checks the certificate against the configured host name.
     fn postgres_options(&self, connect_addr: IpAddr) -> PgConnectOptions {
         let options = PgConnectOptions::new_without_env()
             .host(self.config.host())
             .port(self.config.port())
-            .connect_addr(connect_addr)
+            .hostaddr(connect_addr)
             .username(self.config.username())
             .password(self.config.password())
             .database(self.config.database())
@@ -312,11 +314,14 @@ impl SqlClient {
         options
     }
 
+    /// The host is the checked IP literal (the driver dials it without a
+    /// lookup); `VerifyIdentity` checks the certificate against the
+    /// configured host name, which `tls_sni_servername` carries.
     fn mysql_options(&self, connect_addr: IpAddr) -> MySqlConnectOptions {
         let options = MySqlConnectOptions::new()
-            .host(self.config.host())
+            .host(&connect_addr.to_string())
+            .tls_sni_servername(self.config.host())
             .port(self.config.port())
-            .connect_addr(connect_addr)
             .username(self.config.username())
             .password(self.config.password())
             .database(self.config.database())
@@ -990,6 +995,8 @@ pub(in crate::toolkits) struct SqlConnectionProfile {
     pub(in crate::toolkits) host: String,
     pub(in crate::toolkits) port: u16,
     pub(in crate::toolkits) connect_addr: Option<IpAddr>,
+    /// The name TLS verifies the server certificate against.
+    pub(in crate::toolkits) tls_server_name: String,
     pub(in crate::toolkits) username: String,
     pub(in crate::toolkits) database: String,
     pub(in crate::toolkits) tls: &'static str,
@@ -1010,7 +1017,8 @@ pub(in crate::toolkits) fn test_connection_profile(
             SqlConnectionProfile {
                 host: options.get_host().to_owned(),
                 port: options.get_port(),
-                connect_addr: options.get_connect_addr(),
+                connect_addr: options.get_hostaddr(),
+                tls_server_name: options.get_host().to_owned(),
                 username: options.get_username().to_owned(),
                 database: options.get_database().unwrap_or_default().to_owned(),
                 tls: if matches!(options.get_ssl_mode(), PgSslMode::VerifyFull) {
@@ -1025,10 +1033,18 @@ pub(in crate::toolkits) fn test_connection_profile(
         }
         SqlDialect::MySql => {
             let options = client.mysql_options(connect_addr);
+            // The driver exposes no getter for the TLS server name; its
+            // `Debug` output is the one read-only view of it.
+            let tls_server_name = format!("{options:?}")
+                .split_once("tls_sni_servername: Some(\"")
+                .and_then(|(_, rest)| rest.split_once("\")"))
+                .map(|(name, _)| name.to_owned())
+                .unwrap_or_default();
             SqlConnectionProfile {
                 host: options.get_host().to_owned(),
                 port: options.get_port(),
-                connect_addr: options.get_connect_addr(),
+                connect_addr: options.get_host().parse().ok(),
+                tls_server_name,
                 username: options.get_username().to_owned(),
                 database: options.get_database().unwrap_or_default().to_owned(),
                 tls: if matches!(options.get_ssl_mode(), MySqlSslMode::VerifyIdentity) {

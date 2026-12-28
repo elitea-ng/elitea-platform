@@ -420,7 +420,7 @@ func merge(executionID string, rows []Row) Turn {
 		if row.UpdatedAt.After(turn.LastReport) {
 			turn.LastReport = row.UpdatedAt
 		}
-		if turn.ProjectID == 0 {
+		if turn.ProjectID.IsZero() {
 			turn.ProjectID = row.ProjectID
 		}
 		turn.Complete = turn.Complete && (row.Final || row.ReplicaShutdown)

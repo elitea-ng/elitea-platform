@@ -54,7 +54,7 @@ interface GroupedListing {
     readonly name?: string;
     readonly total?: number;
     readonly offset?: number;
-    readonly conversations?: readonly { readonly id?: string | number }[];
+    readonly conversations?: readonly { readonly id?: string }[];
   }[];
 }
 

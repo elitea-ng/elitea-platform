@@ -75,10 +75,10 @@ type Store interface {
 	GetHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.HeartbeatSettings, error)
 	SaveHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
 	ListHeartbeats(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit, offset int) ([]repos.HeartbeatEntry, int, error)
-	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (repos.HeartbeatGovernance, error)
+	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (repos.HeartbeatGovernance, error)
 	CurrentRelease(ctx context.Context, agent heartbeat.Agent) (heartbeat.Release, bool, error)
 	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
-	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) error
+	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) error
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 }
 
@@ -135,7 +135,7 @@ type Governance struct {
 
 // ReleaseView is the published release's block, as the heartbeat reads it.
 type ReleaseView struct {
-	ReleaseID  int64                          `json:"release_id"`
+	ReleaseID  objectids.ReleaseID            `json:"release_id"`
 	VersionID  objectids.ApplicationVersionID `json:"version_id"`
 	Mode       string                         `json:"mode"`
 	Interval   string                         `json:"interval"`
@@ -147,7 +147,7 @@ type ReleaseView struct {
 type request struct {
 	projectID     objectids.ProjectID
 	applicationID objectids.ApplicationID
-	userID        int64
+	userID        objectids.UserID
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplication bool) (request, bool) {
@@ -156,20 +156,20 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplicatio
 		return request{}, false
 	}
 	var req request
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := pathID[objectids.ProjectID](w, r, "projectID")
 	if !ok {
 		return request{}, false
 	}
-	req.projectID = objectids.ProjectIDFromInt64(projectID)
+	req.projectID = projectID
 	if withApplication {
-		applicationID, ok := pathID(w, r, "applicationID")
+		applicationID, ok := pathID[objectids.ApplicationID](w, r, "applicationID")
 		if !ok {
 			return request{}, false
 		}
-		req.applicationID = objectids.ApplicationIDFromInt64(applicationID)
+		req.applicationID = applicationID
 	}
 	principal, _ := auth.UserFromContext(r.Context())
-	if req.userID, ok = principal.OwningUserID(); !ok || req.userID <= 0 {
+	if req.userID, ok = principal.OwningUserID(); !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return request{}, false
 	}
@@ -340,7 +340,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		}
 		target := runmandate.Target{
 			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID,
-			ResourceID: strconv.FormatInt(req.applicationID.Int64(), 10),
+			ResourceID: req.applicationID.String(),
 		}
 		if !found {
 			// The mandate binds the released version: with no release
@@ -470,11 +470,13 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	apierr.WriteStatus(w, http.StatusInternalServerError, "could not read or save the agent's heartbeat")
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
+// pathID reads an id of the path. Text that is no GUID (a number, other text,
+// the nil GUID) answers exactly like a GUID nobody has.
+func pathID[T ~[16]byte](w http.ResponseWriter, r *http.Request, name string) (T, bool) {
+	value, ok := objectids.Param[T](chi.URLParam(r, name))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("the "+name+" is not known"))
+		return value, false
 	}
 	return value, true
 }

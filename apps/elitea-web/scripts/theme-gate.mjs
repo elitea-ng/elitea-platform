@@ -13,6 +13,10 @@
  *   8. no engine name / vendor docs origin in       (grep, ADR-0024 decision 8 / WP8)
  *      sub-application screens
  *   9. no fontFamily literals outside shared/brand (grep, ADR-0024 WP3)
+ *  11. no role.primary / primary.main as a text     (grep, #4753; the uses that were there
+ *      colour: a text takes role.primaryText         when it landed are counted in
+ *                                                    scripts/lib/primary-text-uses.json,
+ *                                                    which can only get shorter)
  *  10. style ratchet: per folder and kind, no more  (oxlint with style-ratchet.oxlintrc.json
  *      findings than the base tree has. The kinds   on a copy of the tree and on --base;
  *      are KINDS in lib/style-ratchet-core.mjs; a    ADR-0062 decision 3). Without --base it
@@ -48,6 +52,7 @@ import {
   checkForkedAssets,
   checkModeBranches,
   checkMuiSelectors,
+  checkPrimaryAsText,
   checkSubAppStrings,
   checkThemePalette,
 } from './lib/theme-gate-core.mjs';
@@ -65,6 +70,11 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 const MIN_FILES_APP = 500;
 const MIN_FILES_FIXTURE = 1;
 const BRAND_PACK_CONTRACT_TEST = 'src/shared/brand/__tests__/brandPack.contract.test.ts';
+
+/** The uses of a button fill as a text colour that check 11 allows, by file (#4753). */
+function primaryTextUses() {
+  return JSON.parse(readFileSync(join(SCRIPT_DIR, 'lib', 'primary-text-uses.json'), 'utf8'));
+}
 
 function parseArgs(argv) {
   const args = { root: APP_DIR, base: null };
@@ -261,6 +271,9 @@ function main() {
   // 9 — fontFamily literals outside shared/brand (ADR-0024 WP3). Numbered
   // after check 7 below because 7 is the spec's own numbering; 9 is additive.
   failed = report('9-font-family-literals', checkFontFamilyLiterals(files)) || failed;
+  // 11 — a text colour is role.primaryText, not the fill of a button (#4753).
+  // A fixture tree has no allowance list: it is held to none.
+  failed = report('11-primary-as-text', checkPrimaryAsText(files, root === APP_DIR ? primaryTextUses() : null)) || failed;
   failed = styleRatchet(oxlint, root, base) || failed;
 
   // 7 — brand-pack round trip (unit T1 owns the test; §4.6 check 7).

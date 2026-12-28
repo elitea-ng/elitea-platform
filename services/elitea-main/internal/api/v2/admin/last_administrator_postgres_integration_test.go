@@ -7,7 +7,6 @@ package admin_test
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -22,9 +22,9 @@ import (
 )
 
 // corpusAccount creates an account and gives it the administration roles.
-func corpusAccount(t *testing.T, pool *pgxpool.Pool, email string, roles ...string) int {
+func corpusAccount(t *testing.T, pool *pgxpool.Pool, email string, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		t.Fatalf("create %s: %v", email, err)
@@ -51,8 +51,8 @@ func countAdministrators(t *testing.T, pool *pgxpool.Pool) adminaccess.Administr
 
 // corpusUsersRouter mounts the Users routes for a caller who is a global
 // administrator by its resolved set; the rule binds that caller too.
-func corpusUsersRouter(pool *pgxpool.Pool, callerID int) chi.Router {
-	id := strconv.Itoa(callerID)
+func corpusUsersRouter(pool *pgxpool.Pool, callerID objectids.UserID) chi.Router {
+	id := callerID.String()
 	principal := &auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	router := chi.NewRouter()
 	router.Mount("/u", adminUsersRouter(admin.NewHandler(pool), principal))
@@ -129,7 +129,7 @@ func TestTheRuleRefusesNothingOnAFreshDatabase(t *testing.T) {
 		map[string]any{"suspended": true}), http.StatusOK)
 	// The bootstrap account of 001_initial.sql (user 1) is no administrator
 	// after shared 0111, so it can be suspended too.
-	expectStatus(t, adminDo(t, router, http.MethodPut, userSuspend(1),
+	expectStatus(t, adminDo(t, router, http.MethodPut, userSuspend(objectids.UserIDFromTestNumber(1)),
 		map[string]any{"suspended": true}), http.StatusOK)
 }
 
@@ -144,14 +144,14 @@ func TestConcurrentDemotionsOfTheLastTwoHoldersLeaveOne(t *testing.T) {
 		t.Fatalf("fixture: %+v, want two super_admin holders", counts)
 	}
 	ctx := t.Context()
-	origin := rolegrants.Origin{Source: rolegrants.SourceConsole, ActorUserID: int64(first)}
+	origin := rolegrants.Origin{Source: rolegrants.SourceConsole, ActorUserID: first}
 
-	demote := func(tx pgx.Tx, userID int) (*adminaccess.Refusal, error) {
+	demote := func(tx pgx.Tx, userID objectids.UserID) (*adminaccess.Refusal, error) {
 		guard, err := adminaccess.BeginLastAdministratorGuard(ctx, tx)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := rolegrants.Revoke(ctx, tx, int64(userID), adminaccess.ModeAdministration,
+		if _, err := rolegrants.Revoke(ctx, tx, userID, adminaccess.ModeAdministration,
 			adminaccess.RoleSuperAdmin, origin); err != nil {
 			return nil, err
 		}

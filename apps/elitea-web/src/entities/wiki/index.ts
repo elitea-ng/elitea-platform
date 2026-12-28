@@ -13,7 +13,7 @@
 export type { RepositoryIdentity, ToolkitSettings, WikiManifest } from './model/types';
 export { filterManifestsByRepo } from './lib/repoMatch';
 // Added in P5, when the settings feature became its first consumer.
-export { getConfiguredRepoIdentity, getCodeToolkitReference } from './lib/toolkitSettings';
+export { getConfiguredRepoIdentity } from './lib/toolkitSettings';
 // Added with the artifact-folder source: the settings form needs to know WHY
 // a folder was refused, the two panels only need the folder itself.
 export { getArtifactSource, readArtifactSource } from './lib/artifactSource';

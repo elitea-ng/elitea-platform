@@ -52,7 +52,7 @@ export const CredentialConsentResult = zod
     provider: zod
       .string()
       .describe("The provider adapter id, for example jira, or entra."),
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     agent_binding_id: zod.uuid(),
     target_binding_id: zod
       .uuid()

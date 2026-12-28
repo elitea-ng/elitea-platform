@@ -68,7 +68,7 @@ func NewCredentialWouldDenyStore(pool *pgxpool.Pool, appender securityaudit.Appe
 // in one transaction. An occurrence with no reason is not recorded.
 func (s *CredentialWouldDenyStore) Record(ctx context.Context, denied WouldDeny) error {
 	key := denied.reasonKey()
-	if key == "" || denied.TenantProjectID <= 0 {
+	if key == "" || !denied.TenantProjectID.Valid() {
 		return nil
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -116,11 +116,11 @@ func (s *CredentialWouldDenyStore) appendEvent(ctx context.Context, tx pgx.Tx, d
 		reasons = reasons[:31]
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeDecision, TenantProjectID: denied.TenantProjectID, Action: ActionCredentialWouldDeny,
+		Type: securityaudit.TypeDecision, Action: ActionCredentialWouldDeny,
 		Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: "system:credential_governance",
-		ResourceType: "agent_version", ResourceID: strconv.FormatInt(denied.ApplicationVersionID.Int64(), 10) + ":" + strconv.FormatInt(denied.ToolkitID.Int64(), 10),
+		ResourceType: "agent_version", ResourceID: denied.ApplicationVersionID.String() + ":" + denied.ToolkitID.String(),
 		ExecutionID: denied.ExecutionID,
-	}
+	}.InProject(uuid.UUID(denied.TenantProjectID))
 	if err := s.appender.Append(ctx, tx, event); err != nil {
 		return fmt.Errorf("append the would-deny event: %w", err)
 	}
@@ -163,13 +163,13 @@ func (f WouldDenyFilter) where() (string, []any) {
 		args = append(args, value)
 		clauses = append(clauses, strings.ReplaceAll(clause, "?", "$"+strconv.Itoa(len(args))))
 	}
-	if f.TenantProjectID > 0 {
+	if f.TenantProjectID.Valid() {
 		add("tenant_project_id = ?", f.TenantProjectID)
 	}
-	if f.ApplicationVersionID > 0 {
+	if f.ApplicationVersionID.Valid() {
 		add("application_version_id = ?", f.ApplicationVersionID)
 	}
-	if f.ToolkitID > 0 {
+	if f.ToolkitID.Valid() {
 		add("toolkit_id = ?", f.ToolkitID)
 	}
 	if f.Reason != "" {

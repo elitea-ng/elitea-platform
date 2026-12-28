@@ -31,7 +31,7 @@ const (
 // Hands is *localturn.Hands.
 type Hands interface {
 	Hand(context.Context, localturn.HandRequest) (localturn.HandResult, error)
-	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
+	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) ([]string, error)
 }
 
 var _ Hands = (*localturn.Hands)(nil)
@@ -46,11 +46,11 @@ func (route *Route) WithHands(hands Hands) *Route {
 }
 
 type handBody struct {
-	ParticipantIDs []int64 `json:"participant_ids"`
-	Message        string  `json:"message"`
+	ParticipantIDs []objectids.ParticipantID `json:"participant_ids"`
+	Message        string                    `json:"message"`
 	Consults       []struct {
-		From int64 `json:"from"`
-		To   int64 `json:"to"`
+		From objectids.ParticipantID `json:"from"`
+		To   objectids.ParticipantID `json:"to"`
 	} `json:"consults"`
 }
 
@@ -60,7 +60,7 @@ type skipBody struct {
 }
 
 func (h *handler) handFloor(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_local_turn", "Invalid local turn request")
 		return
@@ -82,7 +82,7 @@ func (h *handler) handFloor(writer http.ResponseWriter, request *http.Request) {
 		consults = append(consults, turntaking.Turn{From: consult.From, To: consult.To})
 	}
 	result, err := h.hands.Hand(request.Context(), localturn.HandRequest{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor,
+		ProjectID: projectID, ActorUserID: actor,
 		Credential:  localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID},
 		ExecutionID: chi.URLParam(request, "executionID"), ParticipantIDs: body.ParticipantIDs,
 		Message: body.Message, Consults: consults,
@@ -106,7 +106,7 @@ func (h *handler) handFloor(writer http.ResponseWriter, request *http.Request) {
 }
 
 func (h *handler) skipHands(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := desktopwire.PositiveID(chi.URLParam(request, "projectID"))
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(request, "projectID"))
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_local_turn", "Invalid local turn request")
 		return
@@ -123,7 +123,7 @@ func (h *handler) skipHands(writer http.ResponseWriter, request *http.Request) {
 		writeUseCaseError(request.Context(), writer, "hand_floor_skip", localturn.ErrUnavailable)
 		return
 	}
-	skipped, err := h.hands.Skip(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, chi.URLParam(request, "questionID"), body.HandIDs, body.Code)
+	skipped, err := h.hands.Skip(request.Context(), projectID, actor, chi.URLParam(request, "questionID"), body.HandIDs, body.Code)
 	if err != nil {
 		writeUseCaseError(request.Context(), writer, "hand_floor_skip", err)
 		return

@@ -18,10 +18,9 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { isInterruptKey } from '../lib/fanoutFrames';
 import { readInterruptList, type LedgerDecisionBody } from '../lib/interruptLedger';
 import type { NormalizedHitlInterrupt } from '../lib/hitlInterrupts';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { isObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 const RESPONSE_MESSAGE_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
-const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 
 type LedgerRefusal = 'invalid' | 'forbidden' | 'not_found' | 'unavailable' | 'credential_refused';
 
@@ -37,7 +36,7 @@ export type LedgerDecisionOutcome =
 
 function pathIds(projectId: ProjectId | undefined, responseMessageId: string): { project: string; response: string } | undefined {
   const project = String(projectId ?? '');
-  return PROJECT_ID.test(project) && RESPONSE_MESSAGE_ID.test(responseMessageId) ? { project, response: responseMessageId } : undefined;
+  return isObjectId(project) && RESPONSE_MESSAGE_ID.test(responseMessageId) ? { project, response: responseMessageId } : undefined;
 }
 
 function refusalOf(error: unknown): LedgerDecisionOutcome {

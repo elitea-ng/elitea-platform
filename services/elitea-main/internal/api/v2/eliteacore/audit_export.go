@@ -2,7 +2,7 @@ package eliteacore
 
 // The Audit Trail export (ADR-0058 decision 9, story E5.17, issue #2419):
 //
-//	GET /elitea_core/audit_export/administration?format=csv|json&<filters>
+//	GET /elitea_core/audit_export/console?format=csv|json&<filters>
 //
 // It hands over exactly the rows the Audit Trail's span listing shows for the
 // same filters (audit_query.go: the same parsed auditFilters, the same bound
@@ -119,7 +119,7 @@ type auditExportRequest struct {
 
 // auditExportRecord is the export's own audit row.
 type auditExportRecord struct {
-	UserID    int64
+	UserID    objectids.UserID
 	Actor     string
 	Route     string
 	Format    string
@@ -129,7 +129,7 @@ type auditExportRecord struct {
 	Filters   string
 }
 
-// AuditExport serves `GET /elitea_core/audit_export/administration`.
+// AuditExport serves `GET /elitea_core/audit_export/console`.
 func (h *Handler) AuditExport(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	format := query.Get("format")
@@ -295,8 +295,9 @@ func (h *Handler) readAuditExport(
 	source, where = auditExportScope(request, identity, args)
 	order := orderBy(request.sortBy, request.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
-SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
+SELECT e.id, e.timestamp, e.user_guid, %s AS user_email, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
+       e.entity_type, COALESCE(e.entity_guid::text, e.entity_id::text),
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
        e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
 FROM %s
@@ -357,7 +358,7 @@ func scanAuditSpan(rows pgx.Rows) (auditSpan, error) {
 	if err := rows.Scan(
 		&span.ID, &span.Timestamp, &span.UserID, &span.UserEmail, &span.ProjectID,
 		&span.EventType, &span.Action, &span.HTTPMethod, &span.HTTPRoute, &span.StatusCode,
-		&span.DurationMS, &span.IsError, &span.EntityName, &span.ToolName, &span.ModelName,
+		&span.DurationMS, &span.IsError, &span.EntityName, &span.EntityType, &span.EntityID, &span.ToolName, &span.ModelName,
 		&span.TraceID, &span.SpanID, &span.ParentSpanID,
 		&span.Via, &span.MCPClient, &span.Tool, &span.PlanID, &span.ApprovalID, &span.CriticalApply,
 	); err != nil {
@@ -378,8 +379,8 @@ func (h *Handler) recordAuditExport(ctx context.Context, record auditExportRecor
 		return errors.New("audit export: no database")
 	}
 	var user any
-	if record.UserID > 0 && record.UserID <= 1<<31-1 {
-		user = int32(record.UserID)
+	if record.UserID.Valid() {
+		user = record.UserID
 	}
 	// The person is the user id; no email is stored (ADR-0058 E11.1b). A
 	// caller with no user id is named by its label.
@@ -389,7 +390,7 @@ func (h *Handler) recordAuditExport(ctx context.Context, record auditExportRecor
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_guid, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, $5, $6)`,
 		user, actor, AuditExportAction, truncateRunes(record.Route, 512), auditExportEntityType,
 		truncateRunes(auditExportEntityName(record), maxAuditExportSummary)); err != nil {
@@ -448,10 +449,10 @@ func auditFilterSummary(request auditExportRequest) string {
 		add("via", f.via)
 	}
 	if f.userID != nil {
-		add("user_id", strconv.FormatInt(*f.userID, 10))
+		add("user_id", f.userID.String())
 	}
 	if f.projectID != nil {
-		add("project_id", strconv.FormatInt((*f.projectID).Int64(), 10))
+		add("project_id", f.projectID.String())
 	}
 	if f.durationMin != nil {
 		add("duration_min", strconv.FormatFloat(*f.durationMin, 'f', -1, 64))
@@ -563,11 +564,11 @@ func auditCSVRecord(span auditSpan) []string {
 		}
 		return csvNeutral(*value)
 	}
-	integer := func(value *int64) string {
+	userText := func(value *objectids.UserID) string {
 		if value == nil {
 			return ""
 		}
-		return strconv.FormatInt(*value, 10)
+		return value.String()
 	}
 	timestamp := ""
 	if span.Timestamp != nil {
@@ -582,8 +583,8 @@ func auditCSVRecord(span auditSpan) []string {
 		duration = strconv.FormatFloat(*span.DurationMS, 'f', -1, 64)
 	}
 	return []string{
-		strconv.FormatInt(span.ID, 10), timestamp, integer(span.UserID), text(span.UserEmail),
-		integer(projectNumber(span.ProjectID)), csvNeutral(span.EventType), csvNeutral(span.Action),
+		strconv.FormatInt(span.ID, 10), timestamp, userText(span.UserID), text(span.UserEmail),
+		projectText(span.ProjectID), csvNeutral(span.EventType), csvNeutral(span.Action),
 		text(span.HTTPMethod), text(span.HTTPRoute), status, duration, strconv.FormatBool(span.IsError),
 		text(span.EntityName), text(span.ToolName), text(span.ModelName), text(span.TraceID),
 		text(span.SpanID), text(span.ParentSpanID),
@@ -601,11 +602,11 @@ func csvNeutral(value string) string {
 	return value
 }
 
-// projectNumber is the project of a span as the plain number the export prints.
-func projectNumber(id *objectids.ProjectID) *int64 {
+// projectText is the GUID of the project of a span as the export prints it:
+// empty for a row that has no project, or that was written before the switch.
+func projectText(id *objectids.ProjectID) string {
 	if id == nil {
-		return nil
+		return ""
 	}
-	value := id.Int64()
-	return &value
+	return id.String()
 }

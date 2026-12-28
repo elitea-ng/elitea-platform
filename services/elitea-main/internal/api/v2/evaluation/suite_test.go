@@ -35,9 +35,9 @@ func (f *fakeSuites) GetSuite(_ context.Context, _, id string) (Suite, error) {
 }
 func (f *fakeSuites) CreateSuite(_ context.Context, _ string, in SuiteWrite) (Suite, error) {
 	f.created = append(f.created, in)
-	suite := Suite{ID: "1", Name: in.Name, Description: in.Description, RunLimits: in.RunLimits,
+	suite := Suite{ID: oid(1), Name: in.Name, Description: in.Description, RunLimits: in.RunLimits,
 		DimensionOverrides: in.DimensionOverrides, ExcludedCaseIDs: in.ExcludedCaseIDs}
-	f.rows["1"] = suite
+	f.rows[oid(1)] = suite
 	return suite, nil
 }
 func (f *fakeSuites) UpdateSuite(_ context.Context, _, id string, in SuiteWrite) (Suite, error) {
@@ -65,7 +65,7 @@ func TestSuiteCreateDefaultsTheRunLimitActionToStop(t *testing.T) {
 	t.Parallel()
 
 	repo := newFakeSuites()
-	response := call(t, suiteRouter(repo), http.MethodPost, "/eval_suites/prompt_lib/1",
+	response := call(t, suiteRouter(repo), http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001",
 		`{"name":"  Nightly  ","token_limit_per_run":50000,"cost_limit_per_case":0.25}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
@@ -94,7 +94,7 @@ func TestSuiteWriteRefusesBadSettings(t *testing.T) {
 		"name too long":        `{"name":"` + strings.Repeat("x", 129) + `"}`,
 		"description too long": `{"name":"a","description":"` + strings.Repeat("x", 2001) + `"}`,
 	} {
-		if response := call(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", body); response.Code != http.StatusBadRequest {
+		if response := call(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", body); response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400: %s", name, response.Code, response.Body.String())
 		}
 	}
@@ -105,9 +105,9 @@ func TestSuiteListAnswersRowsEnvelopeAndDeleteIs204(t *testing.T) {
 
 	repo := newFakeSuites()
 	router := suiteRouter(repo)
-	call(t, router, http.MethodPost, "/eval_suites/prompt_lib/1", `{"name":"a","on_run_limit":"report"}`)
+	call(t, router, http.MethodPost, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name":"a","on_run_limit":"report"}`)
 
-	response := call(t, router, http.MethodGet, "/eval_suites/prompt_lib/1", "")
+	response := call(t, router, http.MethodGet, "/eval_suites/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	var body struct {
 		Rows  []Suite `json:"rows"`
 		Total int     `json:"total"`
@@ -119,7 +119,7 @@ func TestSuiteListAnswersRowsEnvelopeAndDeleteIs204(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `"token_limit_per_run":null`) {
 		t.Errorf("limits are not flat keys of the suite: %s", response.Body.String())
 	}
-	if response := call(t, router, http.MethodDelete, "/eval_suite/prompt_lib/1/1", ""); response.Code != http.StatusNoContent {
+	if response := call(t, router, http.MethodDelete, "/eval_suite/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", ""); response.Code != http.StatusNoContent {
 		t.Errorf("delete code = %d", response.Code)
 	}
 }
@@ -132,13 +132,13 @@ func TestRunStartFreezesTheSuiteLimitsIntoTheSnapshot(t *testing.T) {
 	repo, _ := twoCaseRun()
 	suites := newFakeSuites()
 	tokens := int64(900)
-	suites.rows["4"] = Suite{ID: "4", Name: "Cheap", RunLimits: RunLimits{TokenLimitPerRun: &tokens, OnRunLimit: RunLimitActionReport}}
+	suites.rows[oid(4)] = Suite{ID: oid(4), Name: "Cheap", RunLimits: RunLimits{TokenLimitPerRun: &tokens, OnRunLimit: RunLimitActionReport}}
 	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{}).WithSuites(suites)
 	r := chi.NewRouter()
 	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
 
-	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite_id":"4"}`)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"],"suite_id":"00000000-0000-0000-0000-000000000004"}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -150,14 +150,14 @@ func TestRunStartFreezesTheSuiteLimitsIntoTheSnapshot(t *testing.T) {
 	if limits == nil || limits.TokenLimitPerRun == nil || *limits.TokenLimitPerRun != 900 || limits.OnRunLimit != RunLimitActionReport {
 		t.Fatalf("snapshot limits = %+v", limits)
 	}
-	if created.Snapshot.SuiteID != "4" {
+	if created.Snapshot.SuiteID != oid(4) {
 		t.Errorf("snapshot suite = %q", created.Snapshot.SuiteID)
 	}
 
 	// An unknown suite is a 404 and writes no run.
 	before := len(repo.runs)
-	if response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite_id":"99"}`); response.Code != http.StatusNotFound {
+	if response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"],"suite_id":"00000000-0000-0000-0000-000000000099"}`); response.Code != http.StatusNotFound {
 		t.Errorf("unknown suite: code = %d, want 404", response.Code)
 	}
 	if len(repo.runs) != before {
@@ -170,8 +170,8 @@ func TestRunStartWithASuiteButNoSuiteStoreIsRefused(t *testing.T) {
 
 	repo, _ := twoCaseRun()
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
-	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/1",
-		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite_id":"4"}`)
+	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003"],"suite_id":"00000000-0000-0000-0000-000000000004"}`)
 	if response.Code != http.StatusNotImplemented {
 		t.Fatalf("code = %d, want 501: %s", response.Code, response.Body.String())
 	}

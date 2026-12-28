@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -23,7 +24,7 @@ type fakeStore struct {
 	platform    retention.Policy
 	hasPlatform bool
 	override    *retention.Policy
-	actor       int64
+	actor       objectids.UserID
 	hold        retention.Hold
 	policies    []retention.Policy
 }
@@ -38,7 +39,7 @@ func (f *fakeStore) ListPolicies(context.Context) ([]retention.Policy, error) {
 // The three writes call the check as the PostgreSQL store does, with the
 // same moves (retention.PlatformChange, OverrideChange, OverrideDelete).
 func (f *fakeStore) SetPlatformPolicy(
-	_ context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	_ context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := retention.ValidatePlatform(p); err != nil {
 		return retention.Policy{}, apierr.BadRequest(err.Error())
@@ -55,7 +56,7 @@ func (f *fakeStore) SetPlatformPolicy(
 }
 
 func (f *fakeStore) SetProjectOverride(
-	_ context.Context, p retention.Policy, _ int64, check retention.WriteCheck,
+	_ context.Context, p retention.Policy, _ objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := check.Run(retention.OverrideChange(f.platform, f.override, p)); err != nil {
 		return retention.Policy{}, err
@@ -81,12 +82,12 @@ func (f *fakeStore) CreateHold(_ context.Context, h retention.Hold) (retention.H
 	if err := retention.ValidateHold(h); err != nil {
 		return retention.Hold{}, apierr.BadRequest(err.Error())
 	}
-	h.ID = 9
+	h.ID = objectids.ObjectIDFromTestNumber(9)
 	f.hold = h
 	return h, nil
 }
 
-func (f *fakeStore) ReleaseHold(_ context.Context, id, actor int64, _ string) (retention.Hold, error) {
+func (f *fakeStore) ReleaseHold(_ context.Context, id objectids.ObjectID, actor objectids.UserID, _ string) (retention.Hold, error) {
 	return retention.Hold{ID: id, Scope: retention.HoldUser, CreatedBy: actor}, nil
 }
 
@@ -98,7 +99,7 @@ func serve(t *testing.T, h *Handler, method, pattern, target, body string) (*htt
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, s := audit.ContextWithAnnotationSlot(r.Context())
 			slot = s
-			ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+			ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
@@ -121,9 +122,9 @@ func TestPolicyUpdateIsStoredAndAnnotated(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	if store.actor != 5 || store.platform.MaxAgeDays == nil || *store.platform.MaxAgeDays != 365 ||
+	if store.actor != objectids.UserIDFromTestNumber(5) || store.platform.MaxAgeDays == nil || *store.platform.MaxAgeDays != 365 ||
 		store.platform.MinAgeDays != 30 || !store.platform.AllowProjectOverride {
-		t.Fatalf("stored %+v by %d", store.platform, store.actor)
+		t.Fatalf("stored %+v by %s", store.platform, store.actor)
 	}
 	if annotation.Action != "retention.policy.update" || !strings.Contains(annotation.EntityName, "365") {
 		t.Fatalf("annotation %+v", annotation)
@@ -154,8 +155,8 @@ func TestPolicyUpdateRequiresEveryField(t *testing.T) {
 		store := &fakeStore{}
 		rec, _ := serve(t, NewHandler(store), http.MethodPut, "/retention/policies/{dataClass}",
 			"/retention/policies/conversation", body)
-		if rec.Code != http.StatusBadRequest || store.actor != 0 {
-			t.Errorf("%s: status %d, stored by %d; want 400 and nothing stored", body, rec.Code, store.actor)
+		if rec.Code != http.StatusBadRequest || store.actor != (objectids.UserID{}) {
+			t.Errorf("%s: status %d, stored by %s; want 400 and nothing stored", body, rec.Code, store.actor)
 		}
 	}
 	store := &fakeStore{}
@@ -169,12 +170,12 @@ func TestPolicyUpdateRequiresEveryField(t *testing.T) {
 func TestHoldCreateIsAnnotatedWithItsID(t *testing.T) {
 	store := &fakeStore{}
 	rec, annotation := serve(t, NewHandler(store), http.MethodPost, "/legal_holds", "/legal_holds",
-		`{"scope": "user", "user_id": 12, "reason": "matter 7"}`)
+		`{"scope": "user", "user_id": "00000000-0000-0000-0000-000000000012", "reason": "matter 7"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	if store.hold.CreatedBy != 5 || annotation.Action != "legal_hold.create" ||
-		annotation.EntityID == nil || *annotation.EntityID != 9 || annotation.EntityName != "user 12" {
+	if store.hold.CreatedBy != objectids.UserIDFromTestNumber(5) || annotation.Action != "legal_hold.create" ||
+		annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectIDFromTestNumber(9) || annotation.EntityName != "user 00000000-0000-0000-0000-000000000012" {
 		t.Fatalf("hold %+v annotation %+v", store.hold, annotation)
 	}
 }

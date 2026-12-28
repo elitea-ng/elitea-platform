@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,7 @@ var sessionSequence int
 
 // seedSessions gives the user one live native device session and one live
 // browser session, and returns both ids.
-func seedSessions(t *testing.T, store *Store, userID int) (string, string) {
+func seedSessions(t *testing.T, store *Store, userID objectids.UserID) (string, string) {
 	t.Helper()
 	ctx := context.Background()
 	sessionSequence++
@@ -25,7 +26,7 @@ func seedSessions(t *testing.T, store *Store, userID int) (string, string) {
 	require.NoError(t, store.pool.QueryRow(ctx, `
 		INSERT INTO elitea_auth.native_sessions (user_id, client_id, device_name, platform, idle_timeout_seconds)
 		VALUES ($1, 'dev.elitea.test', 'Phone', 'ios', 2592000) RETURNING id::text`, userID).Scan(&device))
-	browser := fmt.Sprintf("browser-session-for-the-deactivation-hook-%d-%d", userID, sessionSequence)
+	browser := fmt.Sprintf("browser-session-for-the-deactivation-hook-%s-%d", userID, sessionSequence)
 	now := time.Now().UTC()
 	_, err := store.pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions

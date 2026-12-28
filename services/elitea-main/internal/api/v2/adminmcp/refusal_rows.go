@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 )
 
@@ -26,7 +27,7 @@ func NewPostgresRefusals(pool RowQuerier) *PostgresRefusals { return &PostgresRe
 // refusal is one: another error row of the same trace (a failed read, a call
 // with bad arguments) is not. The owner restriction is part of the
 // query, so a row of somebody else is never read, let alone returned.
-func (p *PostgresRefusals) Refusal(ctx context.Context, requestID string, person int64, ownerOnly bool) (RefusalRow, bool, error) {
+func (p *PostgresRefusals) Refusal(ctx context.Context, requestID string, person objectids.UserID, ownerOnly bool) (RefusalRow, bool, error) {
 	if p == nil || p.pool == nil {
 		return RefusalRow{}, false, errors.New("adminmcp: no audit reader is composed")
 	}
@@ -38,7 +39,7 @@ func (p *PostgresRefusals) Refusal(ctx context.Context, requestID string, person
 	err := p.pool.QueryRow(ctx, `
 SELECT timestamp, status_code, http_method, http_route, entity_type, entity_name, tool
 FROM centry.audit_events
-WHERE trace_id = $1 AND entity_type = $4 AND is_error AND ($3::boolean IS NOT TRUE OR user_id = $2)
+WHERE trace_id = $1 AND entity_type = $4 AND is_error AND ($3::boolean IS NOT TRUE OR user_guid = $2)
 ORDER BY timestamp DESC
 LIMIT 1`, requestID, person, ownerOnly, steprunner.EntityTypeRefusal).Scan(&row.At, &status, &method, &route, &entityType, &entityName, &tool)
 	if errors.Is(err, pgx.ErrNoRows) {

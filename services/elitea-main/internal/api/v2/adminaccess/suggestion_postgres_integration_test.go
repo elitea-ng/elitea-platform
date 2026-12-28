@@ -6,12 +6,12 @@ package adminaccess_test
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -36,7 +36,7 @@ type suggestionView struct {
 
 // seedAuditRow writes one administration-mode audit row of user, ageDays
 // before now.
-func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user int64, method, route string, status int, ageDays int, administration bool) {
+func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, method, route string, status int, ageDays int, administration bool) {
 	t.Helper()
 	var acting any
 	if administration {
@@ -44,22 +44,22 @@ func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user int64, method, route st
 	}
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, http_method, http_route, status_code, acting_roles)
+    (timestamp, user_guid, event_type, action, http_method, http_route, status_code, acting_roles)
 VALUES (now() - make_interval(days => $1), $2, 'api', $3 || ' ' || $4, $3, $4, $5, $6)`,
 		ageDays, user, method, route, status, acting); err != nil {
 		t.Fatalf("seed an audit row: %v", err)
 	}
 }
 
-func readSuggestion(t *testing.T, pool *pgxpool.Pool, reader, subject int64) suggestionView {
+func readSuggestion(t *testing.T, pool *pgxpool.Pool, reader objectids.UserID, subject objectids.UserID) suggestionView {
 	t.Helper()
 	pass := func(next http.Handler) http.Handler { return next }
 	router := chi.NewRouter()
 	console.NewSuggestionHandler(console.NewPostgresSuggestions(pool)).Register(router, pass)
-	rec := call(t, router, auth.User{ID: strconv.FormatInt(reader, 10)}, http.MethodGet,
-		"/access/roles/"+strconv.FormatInt(subject, 10)+"/suggestion", "")
+	rec := call(t, router, auth.User{ID: reader.String()}, http.MethodGet,
+		"/access/roles/"+subject.String()+"/suggestion", "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("suggestion of %d: %d %s", subject, rec.Code, rec.Body)
+		t.Fatalf("suggestion of %s: %d %s", subject, rec.Code, rec.Body)
 	}
 	var view suggestionView
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
@@ -74,8 +74,8 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 
 	t.Run("only LLM routes", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/gateway/providers", 201, 1, true)
-		seedAuditRow(t, pool, person, "DELETE", "/api/v2/admin/gateway/providers/{configID}", 204, 10, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/gateway/providers", 201, 1, true)
+		seedAuditRow(t, pool, person, "DELETE", "/api/v2/console/gateway/providers/{configID}", 204, 10, true)
 		// Not counted: a refusal, a row outside the period, a row that did
 		// not resolve the administration mode.
 		seedAuditRow(t, pool, person, "PUT", registry.IdentityProviderSavePattern, 403, 1, true)
@@ -90,7 +90,7 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 
 	t.Run("an identity provider edit too", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/gateway/providers", 201, 1, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/gateway/providers", 201, 1, true)
 		seedAuditRow(t, pool, person, "PUT", registry.IdentityProviderSavePattern, 200, 2, true)
 		got := readSuggestion(t, pool, auditor, person)
 		if got.State != registry.SuggestionNotCovered || len(got.Roles) != 0 {
@@ -115,9 +115,9 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, http_method, http_route, status_code, acting_roles)
-SELECT now() - make_interval(secs => n), $1, 'api', 'POST /api/v2/admin/gateway/providers',
-       'POST', '/api/v2/admin/gateway/providers', 201, ARRAY['admin']
+    (timestamp, user_guid, event_type, action, http_method, http_route, status_code, acting_roles)
+SELECT now() - make_interval(secs => n), $1, 'api', 'POST /api/v2/console/gateway/providers',
+       'POST', '/api/v2/console/gateway/providers', 201, ARRAY['admin']
 FROM generate_series(1, 5001) AS n`, person); err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +129,7 @@ FROM generate_series(1, 5001) AS n`, person); err != nil {
 
 	t.Run("an unknown route is listed", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/no_such_route", 200, 1, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/no_such_route", 200, 1, true)
 		got := readSuggestion(t, pool, auditor, person)
 		if got.State != registry.SuggestionUnresolved || len(got.Unknown) != 1 || got.Actions != 1 {
 			t.Fatalf("got %+v, want the unknown action listed", got)
@@ -142,7 +142,7 @@ func TestTheSuggestionOfAnUnknownPersonIs404(t *testing.T) {
 	pass := func(next http.Handler) http.Handler { return next }
 	router := chi.NewRouter()
 	console.NewSuggestionHandler(console.NewPostgresSuggestions(pool)).Register(router, pass)
-	rec := call(t, router, auth.User{ID: "1"}, http.MethodGet, "/access/roles/987654321/suggestion", "")
+	rec := call(t, router, auth.User{ID: objectids.UserIDFromTestNumber(1).String()}, http.MethodGet, "/access/roles/987654321/suggestion", "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}

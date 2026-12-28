@@ -10,7 +10,7 @@ import { RegeneratePageButton } from './RegeneratePageButton';
 import { readerActionsFor } from './WikiReaderActions';
 
 const WIKI = { wiki_version_id: 'V2', commit_hash: 'abc', plan_key: 'w/versions/V2/wiki_plan.json' };
-const REPOSITORY = { code_toolkit: 42 };
+const REPOSITORY = { code_toolkit: '00000042-0000-4000-8001-000000000000' };
 const FOLDER = { artifact_configuration: { bucket: 'docs', prefix: 'handbook' } };
 
 describe('readerActionsFor', () => {

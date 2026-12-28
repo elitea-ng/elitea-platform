@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const LocalTurnHandFloorConsult = zod
   .object({
-    from: zod.int().min(1),
-    to: zod.int().min(1),
+    from: zod.uuid(),
+    to: zod.uuid(),
   })
   .describe(
     "Client contract 1.68. One consult: the consulting and the consulted agent. NOTE(W2): internal/api/v2/localturns/handfloor.go:50.",

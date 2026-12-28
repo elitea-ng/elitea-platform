@@ -32,16 +32,16 @@ func (f *fakeRoutineStore) Update(_ context.Context, id string, patch routines.P
 
 func routineRouter(h *Handler) http.Handler {
 	r := chi.NewRouter()
-	r.Get("/platform_routines/administration", h.PlatformRoutines)
-	r.Put("/platform_routines/administration/{id}", h.UpdatePlatformRoutine)
+	r.Get("/platform_routines/console", h.PlatformRoutines)
+	r.Put("/platform_routines/console/{id}", h.UpdatePlatformRoutine)
 	return r
 }
 
 func TestPlatformRoutinesUnwiredAnswers503(t *testing.T) {
 	h := &Handler{}
 	for _, req := range []*http.Request{
-		httptest.NewRequest(http.MethodGet, "/platform_routines/administration", nil),
-		httptest.NewRequest(http.MethodPut, "/platform_routines/administration/x", strings.NewReader(`{"enabled":false}`)),
+		httptest.NewRequest(http.MethodGet, "/platform_routines/console", nil),
+		httptest.NewRequest(http.MethodPut, "/platform_routines/console/x", strings.NewReader(`{"enabled":false}`)),
 	} {
 		rec := httptest.NewRecorder()
 		routineRouter(h).ServeHTTP(rec, req)
@@ -60,14 +60,14 @@ func TestPlatformRoutinesListAndUpdate(t *testing.T) {
 	h := &Handler{platformRoutines: store}
 
 	rec := httptest.NewRecorder()
-	routineRouter(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/platform_routines/administration", nil))
+	routineRouter(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/platform_routines/console", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"schedule":"30m"`) {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
 	routineRouter(h).ServeHTTP(rec, httptest.NewRequest(http.MethodPut,
-		"/platform_routines/administration/index.schedule.scan.v1", strings.NewReader(`{"enabled":false}`)))
+		"/platform_routines/console/index.schedule.scan.v1", strings.NewReader(`{"enabled":false}`)))
 	if rec.Code != http.StatusOK || store.id != "index.schedule.scan.v1" || store.patch.Enabled == nil || *store.patch.Enabled {
 		t.Fatalf("update: %d id=%q patch=%+v", rec.Code, store.id, store.patch)
 	}
@@ -83,14 +83,14 @@ func TestPlatformRoutineUpdateErrorsMapToStatuses(t *testing.T) {
 		h := &Handler{platformRoutines: &fakeRoutineStore{err: cause}}
 		rec := httptest.NewRecorder()
 		routineRouter(h).ServeHTTP(rec, httptest.NewRequest(http.MethodPut,
-			"/platform_routines/administration/x", strings.NewReader(`{"schedule":"1s"}`)))
+			"/platform_routines/console/x", strings.NewReader(`{"schedule":"1s"}`)))
 		if rec.Code != want {
 			t.Errorf("%v: got %d, want %d", cause, rec.Code, want)
 		}
 	}
 	rec := httptest.NewRecorder()
 	routineRouter(&Handler{platformRoutines: &fakeRoutineStore{}}).ServeHTTP(rec, httptest.NewRequest(http.MethodPut,
-		"/platform_routines/administration/x", strings.NewReader(`{"bogus":1}`)))
+		"/platform_routines/console/x", strings.NewReader(`{"bogus":1}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("unknown field: got %d", rec.Code)
 	}

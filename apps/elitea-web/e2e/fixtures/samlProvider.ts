@@ -7,7 +7,7 @@
  * deploy/native/e2e-standalone.mjs). Its signing key is generated at start,
  * so its `GET /status` hands over the certificate, entity id and SSO URL,
  * and `registerSamlProvider` authors the provider with them through the
- * admin identity-provider API (`PUT /admin/identity_providers/administration/{key}`)
+ * admin identity-provider API (`PUT /console/identity_providers/console/{key}`)
  * as the global administrator. No seed and no SQL: the provider row is the
  * product's own write, and the sign-in then runs the real SAML plane.
  *
@@ -40,7 +40,7 @@ export interface SamlIdpStatus {
 /** The provider key the journeys register. */
 const SAML_PROVIDER_KEY = 'e2e-saml';
 
-const PROVIDER_URL = `${API_BASE}/admin/identity_providers/administration/${SAML_PROVIDER_KEY}`;
+const PROVIDER_URL = `${API_BASE}/console/identity_providers/console/${SAML_PROVIDER_KEY}`;
 
 /**
  * Reads the IdP's status. Addressed at 127.0.0.1 rather than saml.localhost:

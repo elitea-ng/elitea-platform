@@ -61,6 +61,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { BucketPermissionRow } from '../api/bucketAccessApi';
 import type { BucketAccessCandidate } from '../model/useBucketAccess';
@@ -80,13 +81,13 @@ export interface BucketAccessDialogProps {
   readonly isSaving: boolean;
   readonly errorMessage?: string | undefined;
   readonly onClose: () => void;
-  readonly onSetAccess: (userId: number, access: BucketAccess) => void;
-  readonly onRemove: (userId: number) => void;
+  readonly onSetAccess: (userId: string, access: BucketAccess) => void;
+  readonly onRemove: (userId: string) => void;
 }
 
 /** One rendered exception row. */
 interface ExceptionRow {
-  readonly userId: number;
+  readonly userId: string;
   readonly name: string;
   readonly email: string;
   readonly access: BucketAccess;
@@ -132,7 +133,7 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
   // currently ON SCREEN (`toggleSelectAll`/row checkboxes both source from
   // `rows` below); a row that leaves the table after a save is simply no
   // longer selectable, not specially reconciled.
-  const [selectedUserIds, setSelectedUserIds] = useState<ReadonlySet<number>>(new Set());
+  const [selectedUserIds, setSelectedUserIds] = useState<ReadonlySet<string>>(new Set());
   const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
   const [bulkAccess, setBulkAccess] = useState<BucketAccess>(BUCKET_ACCESS.noAccess);
 
@@ -160,7 +161,7 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
     setSelectedUserIds(allSelected ? new Set() : new Set(rows.map((row) => row.userId)));
   };
 
-  const toggleRow = (userId: number): void => {
+  const toggleRow = (userId: string): void => {
     setSelectedUserIds((prev) => {
       const next = new Set(prev);
       if (next.has(userId)) next.delete(userId);
@@ -248,7 +249,7 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
               onChange={() => toggleRow(row.userId)}
             />
             <Typography variant="bodyMedium" sx={cellSx}>
-              {row.name === '' ? `#${row.userId}` : row.name}
+              <ShortIds text={row.name === '' ? `#${row.userId}` : row.name} />
             </Typography>
             <Typography variant="bodySmall" color="text.secondary" sx={cellSx}>
               {row.email}

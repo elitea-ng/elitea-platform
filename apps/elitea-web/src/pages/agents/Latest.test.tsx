@@ -13,7 +13,7 @@ function apps(names: readonly string[]) {
   return {
     rows: names.map((name, index) => ({
       project_id: 'public',
-      id: String(index + 1),
+      id: `${String(index + 1).padStart(8, '0')}-0000-4000-8001-000000000000`,
       name,
       description: `${name} description`,
       version_id: 'v1',
@@ -81,6 +81,6 @@ describe('Latest', () => {
 
     await user.click(await screen.findByText('Agent One'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/latest/00000001-0000-4000-8001-000000000000'));
   });
 });

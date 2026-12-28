@@ -12,7 +12,7 @@ function renderDialog(overrides: Partial<CreateAgentDialogProps> = {}): CreateAg
   const props: CreateAgentDialogProps = {
     open: true,
     onClose: vi.fn(),
-    projectId: 42,
+    projectId: '00000042-0000-4000-8001-000000000000',
     localFolder: true,
     canSendLocal: true,
     onLocal: vi.fn(),

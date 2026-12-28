@@ -47,7 +47,7 @@ export const listAgentIdentityBindingsParamsLimitMax = 200;
 export const listAgentIdentityBindingsParamsOffsetMin = 0;
 
 export const ListAgentIdentityBindingsParams = zod.object({
-  tenant_project_id: zod.int().min(1).optional(),
+  tenant_project_id: zod.uuid().optional(),
   state: zod.string().optional(),
   limit: zod
     .int()

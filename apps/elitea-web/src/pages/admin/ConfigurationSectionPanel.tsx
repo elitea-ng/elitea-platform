@@ -16,7 +16,6 @@ import { t } from '@/shared/i18n';
 
 import { ConfigurationDelegationStatus } from './ConfigurationDelegationStatus';
 import { ConfigurationSectionForm } from './ConfigurationSectionForm';
-import { ConfigurationWebSearchLink } from './ConfigurationWebSearchLink';
 import { WorkerEgressHostsPanel } from './WorkerEgressHostsPanel';
 import type { AdminConfigSection, AdminConfigStatus } from './api/adminConfigurationApi';
 
@@ -24,8 +23,12 @@ import type { AdminConfigSection, AdminConfigStatus } from './api/adminConfigura
 const SECTION_ID_EXTRAS: Readonly<Record<string, ComponentType>> = {
   worker_egress: WorkerEgressHostsPanel,
   // Where the provider keys are set (#4199): the section has no key field.
-  web_search: ConfigurationWebSearchLink,
 };
+
+/** True when the assistant is switched on in a section whose main switch is off: the panel cannot open. */
+function assistantWaitsForMainSwitch(sectionId: string, values: Readonly<Record<string, unknown>>): boolean {
+  return sectionId === 'agentic_administration' && values['assistant_enabled'] === true && values['enabled'] !== true;
+}
 
 export interface ConfigurationSectionPanelProps {
   readonly section: AdminConfigSection;
@@ -64,6 +67,14 @@ export function ConfigurationSectionPanel({
         </Alert>
       ) : null}
       {section.id === 'delegation' ? <ConfigurationDelegationStatus status={status} /> : null}
+      {assistantWaitsForMainSwitch(section.id, values) ? (
+        <Alert severity="warning" data-testid="admin-configuration-assistant-waits">
+          {t(
+            'pages.admin.configuration.assistantWaitsForMainSwitch',
+            'The assistant panel stays closed while agentic administration is off. Turn that switch on as well.',
+          )}
+        </Alert>
+      ) : null}
       <ConfigurationSectionForm fields={section.fields ?? []} values={values} disabled={disabled} onChange={onChange} />
       {Extra === undefined ? null : <Extra />}
     </Box>

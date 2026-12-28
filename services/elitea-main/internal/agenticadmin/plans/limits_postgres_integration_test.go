@@ -126,9 +126,14 @@ func TestNoSecretValueIsStoredOrLoggedAndPayloadsDieWithThePlan(t *testing.T) {
 			plan := h.secretPlan(p, label)
 
 			// While the plan is open.
-			shown, err := h.svc.Show(context.Background(), p.Person, plan.ID)
+			// The page of the person has the open form; the client, which holds no
+			// personal data scope, has the recorded one.
+			shown, err := h.svc.Show(context.Background(), inBrowser(p), plan.ID)
 			if err != nil || shown.State != plans.StateReady {
 				t.Fatalf("show: %v", err)
+			}
+			if asClient, err := h.svc.Show(context.Background(), p.Person, plan.ID); err != nil || strings.Contains(string(asClient.Diff), personal) || strings.Contains(string(plan.Diff), personal) {
+				t.Fatalf("a client without the personal data scope was shown a personal value (%v): %s / %s", err, asClient.Diff, plan.Diff)
 			}
 			if !strings.Contains(string(shown.Diff), personal) || !strings.Contains(string(shown.Diff), "fp:3b9a") || !strings.Contains(string(shown.Diff), "250") {
 				t.Fatalf("the open diff lacks what the person decides on: %s", shown.Diff)
@@ -235,7 +240,7 @@ func TestThe21stOpenPlanOfAPersonAndThe501stOfTheDeploymentAreRefused(t *testing
 	h.exec(`
 		INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, scopes, credential_kind, tool, fingerprint, state, level,
 		                                     summary, steps, standing_hash, grant_hash, expires_at)
-		SELECT 'pl_' || md5(g::text), 900000 + g, client_id, token_id, scopes, credential_kind, tool, md5(g::text) || md5(g::text), 'ready', level,
+		SELECT 'pl_' || md5(g::text), lpad((900000 + g)::text, 32, '0')::uuid, client_id, token_id, scopes, credential_kind, tool, md5(g::text) || md5(g::text), 'ready', level,
 		       summary, steps, standing_hash, grant_hash, now() + interval '30 minutes'
 		  FROM elitea_auth.admin_plans, generate_series(1, 500) g
 		 WHERE id = (SELECT id FROM elitea_auth.admin_plans WHERE person_id = $1 LIMIT 1)

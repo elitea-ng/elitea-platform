@@ -8,11 +8,12 @@
  * participant list shows it in the agent's row; the panel below the list
  * keeps the latest answer's.
  */
+import { idOrNone } from '@elitea/client-core/ids';
 import { formatNumberWithSpaces } from './contextStatus';
 
 /** @public */
 export interface AgentContextMeter {
-  readonly participantId: number;
+  readonly participantId: string;
   readonly currentTokens: number;
   readonly maxTokens: number;
   /** 0..100, capped at 100. */
@@ -26,8 +27,9 @@ export interface AgentContextMeter {
 function readMeter(value: unknown): AgentContextMeter | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const row = value as Record<string, unknown>;
-  const { participant_id: id, current_tokens: current, max_tokens: max } = row;
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return undefined;
+  const id = idOrNone(row.participant_id);
+  const { current_tokens: current, max_tokens: max } = row;
+  if (id === undefined) return undefined;
   if (typeof current !== 'number' || !Number.isFinite(current) || current < 0) return undefined;
   if (typeof max !== 'number' || !Number.isFinite(max) || max <= 0) return undefined;
   return {
@@ -42,8 +44,8 @@ function readMeter(value: unknown): AgentContextMeter | undefined {
 }
 
 /** The meters keyed by participant id; empty for an older server or a malformed body. */
-export function readAgentContexts(wire: unknown): ReadonlyMap<number, AgentContextMeter> {
-  const meters = new Map<number, AgentContextMeter>();
+export function readAgentContexts(wire: unknown): ReadonlyMap<string, AgentContextMeter> {
+  const meters = new Map<string, AgentContextMeter>();
   if (typeof wire !== 'object' || wire === null) return meters;
   const list = (wire as Record<string, unknown>).agent_contexts;
   if (!Array.isArray(list)) return meters;

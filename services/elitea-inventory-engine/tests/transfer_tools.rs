@@ -10,6 +10,7 @@ use elitea_engine_sidecar::server;
 use elitea_inventory_engine::config::Settings;
 use elitea_inventory_engine::native::NativeRunner;
 use elitea_inventory_engine::runner::Runner;
+use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -81,7 +82,7 @@ async fn a_bucket_graph_is_imported_and_exported_through_the_socket() {
         text.len() > 2 << 20,
         "the document must exceed the sidecar's default limit"
     );
-    let call = |tool: &str, params: Value| json!({"family": "inventory", "tool": tool, "project_id": 7, "application_id": 71, "params": params});
+    let call = |tool: &str, params: Value| json!({"family": "inventory", "tool": tool, "project_id": guid(7), "application_id": guid(71), "params": params});
 
     // An export before anything is stored names the missing graph.
     let missing = invoke(&socket, "export_graph", &call("export_graph", json!({}))).await;
@@ -189,7 +190,7 @@ async fn replace_ingestion_state_false_string_keeps_the_state() {
         elitea_inventory_engine::MAX_INVOKE_BYTES,
         std::future::pending::<()>(),
     ));
-    let call = |params: Value| json!({"family": "inventory", "tool": "import_graph", "project_id": 8, "application_id": 81, "params": params});
+    let call = |params: Value| json!({"family": "inventory", "tool": "import_graph", "project_id": guid(8), "application_id": guid(81), "params": params});
     let text = document(3);
     let first = invoke(
         &socket,
@@ -200,14 +201,14 @@ async fn replace_ingestion_state_false_string_keeps_the_state() {
     assert_eq!(first["result"]["success"], json!(true), "{first:.300}");
     sqlx::query(
         "INSERT INTO inventory_graph.documents (project_id, application_id, source_name, document_key, version)
-         VALUES (8, 81, 'repo', 'a.py', 'abc')",
+         VALUES ('00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000081', 'repo', 'a.py', 'abc')",
     )
     .execute(&pool)
     .await
     .expect("a document version");
     let count = || async {
         sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM inventory_graph.documents WHERE project_id = 8 AND application_id = 81",
+            "SELECT count(*) FROM inventory_graph.documents WHERE project_id = '00000000-0000-0000-0000-000000000008' AND application_id = '00000000-0000-0000-0000-000000000081'",
         )
         .fetch_one(&pool)
         .await
@@ -235,4 +236,9 @@ async fn replace_ingestion_state_false_string_keeps_the_state() {
         "{replaced:.300}"
     );
     assert_eq!(count().await, 0);
+}
+
+/// The canonical GUID text of test number `n`.
+fn guid(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
 }

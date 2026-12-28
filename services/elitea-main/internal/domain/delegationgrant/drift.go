@@ -4,8 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
 )
 
@@ -80,7 +79,7 @@ func Assess(grant Grant, current GrantSet, calleeVersionID objectids.Application
 
 // Closure is the callees an edge reaches through approved grants, each with
 // the digest of the grant into it, keyed by application id.
-type Closure map[int64]string
+type Closure map[objectids.ApplicationID]string
 
 // Grew reports whether the closure holds a callee, or a grant digest, that
 // before did not: the closure of an approved edge grew (A1.2 transitivity).
@@ -117,14 +116,14 @@ func (c Closure) Equal(other Closure) bool {
 // Key is a fixed-size digest of a closure, used in the notification dedup key
 // (a closure of many agents would not fit a btree index row as text).
 func (c Closure) Key() string {
-	ids := make([]int64, 0, len(c))
+	ids := make([]objectids.ApplicationID, 0, len(c))
 	for id := range c {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.SortFunc(ids, objectids.ApplicationID.Compare)
 	var b strings.Builder
 	for _, id := range ids {
-		b.WriteString(strconv.FormatInt(id, 10))
+		b.WriteString(id.String())
 		b.WriteByte('=')
 		b.WriteString(c[id])
 		b.WriteByte(';')

@@ -22,22 +22,22 @@ describe('toPlusMenuItem', () => {
       data: { id: 'pipe-7', description: 'Summarises the day', type: 'pipeline', version_details: { id: 'v3' } },
     };
 
-    expect(toPlusMenuItem(item, '42', { pipeline: true })).toEqual({
+    expect(toPlusMenuItem(item, '00000042-0000-4000-8001-000000000000', { pipeline: true })).toEqual({
       id: 'pipe-7',
       name: 'Nightly digest',
       description: 'Summarises the day',
       participantType: 'pipeline',
       type: 'pipeline',
       version_details: { id: 'v3' },
-      project_id: '42',
+      project_id: '00000042-0000-4000-8001-000000000000',
       agent_type: 'pipeline',
     });
   });
 
-  it('normalises numeric ids and preserves the row project', () => {
-    const item = { label: 'Untitled', participantType: 'toolkit' as const, isPublic: false, data: { id: 99 } };
+  it('keeps the ids and preserves the row project', () => {
+    const item = { label: 'Untitled', participantType: 'toolkit' as const, isPublic: false, data: { id: '00000099-0000-4000-8001-000000000000' } };
 
-    expect(toPlusMenuItem(item, undefined)).toEqual({ id: '99', name: 'Untitled', participantType: 'toolkit' });
+    expect(toPlusMenuItem(item, undefined)).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Untitled', participantType: 'toolkit' });
   });
 
   it('marks MCP rows without discarding existing metadata', () => {
@@ -45,12 +45,12 @@ describe('toPlusMenuItem', () => {
       label: 'MCP',
       participantType: 'toolkit' as const,
       isPublic: false,
-      data: { id: '7', project_id: 9, meta: { source: 'catalog' } },
+      data: { id: '7', project_id: '00000009-0000-4000-8001-000000000000', meta: { source: 'catalog' } },
     };
 
-    expect(toPlusMenuItem(item, '42', { mcp: true })).toMatchObject({
+    expect(toPlusMenuItem(item, '00000042-0000-4000-8001-000000000000', { mcp: true })).toMatchObject({
       id: '7',
-      project_id: '9',
+      project_id: '00000009-0000-4000-8001-000000000000',
       meta: { source: 'catalog', mcp: true },
     });
   });

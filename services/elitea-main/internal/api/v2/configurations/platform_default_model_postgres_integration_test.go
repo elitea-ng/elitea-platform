@@ -9,19 +9,19 @@ package configurations_test
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
 type recordedModelDefaultCall struct {
-	owner   int32
+	owner   objectids.ProjectID
 	section configurationapp.CurrentModelSection
 	name    string
 }
@@ -49,7 +49,7 @@ func (r *recordingModelDefaults) Usage(
 ) (configurationapp.PlatformModelDefaultUsage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.usages = append(r.usages, recordedModelDefaultCall{int32(row.OwnerProjectID.Int64()), row.Section, row.Name})
+	r.usages = append(r.usages, recordedModelDefaultCall{row.OwnerProjectID, row.Section, row.Name})
 	return configurationapp.PlatformModelDefaultUsage{ModelName: row.Name, Projects: 2}, nil
 }
 
@@ -58,7 +58,7 @@ func (r *recordingModelDefaults) ReleaseDeletedPlatformModelDefault(
 ) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.releases = append(r.releases, recordedModelDefaultCall{int32(row.OwnerProjectID.Int64()), row.Section, row.Name})
+	r.releases = append(r.releases, recordedModelDefaultCall{row.OwnerProjectID, row.Section, row.Name})
 	return false, nil
 }
 
@@ -101,17 +101,17 @@ func TestPlatformModelDeleteReleasesItsStoredDefaults(t *testing.T) {
 	id := readPlatformModel(t, router, title).ID
 
 	usage := platformLinkSend(t, router, http.MethodGet,
-		"/gateway/platform_models/"+strconv.Itoa(id)+"/default_usage", nil)
+		"/gateway/platform_models/"+id.String()+"/default_usage", nil)
 	if usage.Code != http.StatusOK {
 		t.Fatalf("default_usage = %d; body = %s", usage.Code, usage.Body.String())
 	}
-	want := recordedModelDefaultCall{int32(globalScopeProject), configurationapp.CurrentModelSectionLLM, "autotest-default-wire"}
+	want := recordedModelDefaultCall{globalScopeProject, configurationapp.CurrentModelSectionLLM, "autotest-default-wire"}
 	if len(defaults.usages) != 1 || defaults.usages[0] != want {
 		t.Fatalf("usage calls = %+v, want %+v (the provider model name, not the title)", defaults.usages, want)
 	}
 
 	deleted := platformLinkSend(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(id), nil)
+		"/gateway/platform_models/"+id.String(), nil)
 	if deleted.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d; body = %s", deleted.Code, deleted.Body.String())
 	}
@@ -121,12 +121,12 @@ func TestPlatformModelDeleteReleasesItsStoredDefaults(t *testing.T) {
 
 	// A second delete finds no row: 404, and nothing more to release.
 	again := platformLinkSend(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(id), nil)
+		"/gateway/platform_models/"+id.String(), nil)
 	if again.Code != http.StatusNotFound || len(defaults.releases) != 1 {
 		t.Fatalf("second delete = %d releases=%+v", again.Code, defaults.releases)
 	}
 	gone := platformLinkSend(t, router, http.MethodGet,
-		"/gateway/platform_models/"+strconv.Itoa(id)+"/default_usage", nil)
+		"/gateway/platform_models/"+id.String()+"/default_usage", nil)
 	if gone.Code != http.StatusNotFound {
 		t.Fatalf("default_usage of a deleted model = %d, want 404", gone.Code)
 	}

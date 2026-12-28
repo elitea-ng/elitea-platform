@@ -73,7 +73,7 @@ import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, readCallerPersonalProjectId } from '../fixtures/api';
 
 interface ProjectContextBody {
-  readonly id: number | null;
+  readonly id: string | null;
   readonly content: string;
   readonly enabled: boolean;
   readonly activation_description: string | null;
@@ -113,8 +113,7 @@ test('Project Context, once saved with content enabled, reads back what was save
     // write was a no-op — the assertion that discriminates is the READ.
     expect(savedBody.enabled, 'the save response itself must claim the toggle is ON').toBe(true);
     expect(savedBody.content, 'the save response itself must echo the content sent').toBe(phrase);
-    expect(Number.isInteger(savedBody.id), 'the save must return its persisted row identity').toBe(true);
-    expect(savedBody.id).toBeGreaterThan(0);
+    expect(savedBody.id, 'the save must return its persisted identity').toMatch(/^[0-9a-f-]{36}$/);
     expect(savedBody.updated_at, 'the save must return its persisted revision time').toMatch(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{6})?$/,
     );

@@ -71,7 +71,7 @@ export const NO_PAGE = new Set([
 /** The line above the table. It is part of the generated block. */
 export const NOTE =
   'The category of a tool decides when a run needs human approval to call it. ' +
-  'See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).';
+  'See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).';
 const HEADER = '| Tool | Category |\n|---|---|\n';
 const TABLE = /^(?:The category of a tool decides[^\n]*\n\n)?\| Tool \|(?: Category \|)?\n\|---\|(?:---\|)?\n((?:\|.*\|\n)*)/m;
 

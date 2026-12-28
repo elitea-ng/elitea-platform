@@ -80,7 +80,7 @@ export async function downloadAttachment(
   let result;
   try {
     result = await client.GET('/elitea_core/attachments/prompt_lib/{project_id}/{conversation_id}/{name}', {
-      params: { path: { project_id: String(projectId), conversation_id: conversationUuid, name: storedName } },
+      params: { path: { project_id: projectId, conversation_id: conversationUuid, name: storedName } },
       parseAs: 'stream',
     });
   } catch (error) {

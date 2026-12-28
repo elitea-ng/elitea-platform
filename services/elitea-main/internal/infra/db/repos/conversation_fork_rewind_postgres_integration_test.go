@@ -9,6 +9,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +24,7 @@ import (
 func (f *forkFixture) forkCount(t *testing.T) int {
 	t.Helper()
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.chat_conversations WHERE meta->'forked_from'->>'conversation_uuid' = $1`,
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_id' = $1`,
 		f.sourceUUID).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +33,11 @@ func (f *forkFixture) forkCount(t *testing.T) int {
 
 func TestRewindStoresABranchSummaryOfTheAbandonedTurnsAndTheCut(t *testing.T) {
 	f := newForkFixture(t)
-	row := f.fork(t, "7", `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
+	row := f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
 	if got := strings.Join(forkTranscript(t, f.pool, rowID(t, row)), ","); got != "q1,a1" {
 		t.Fatalf("the rewound conversation's transcript is %q, want q1,a1", got)
 	}
-	if got := strings.Join(forkTranscript(t, f.pool, mustInt(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
+	if got := strings.Join(forkTranscript(t, f.pool, mustConversationID(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
 		t.Fatalf("the source changed: %q", got)
 	}
 	cut := forkedMessages(t, row)[f.groups[1]]
@@ -45,8 +46,8 @@ func TestRewindStoresABranchSummaryOfTheAbandonedTurnsAndTheCut(t *testing.T) {
 		t.Fatalf("the fork's row forked_from = %v (cut %q)", ff, cut)
 	}
 	// The detail, which a desktop seeds its session from, carries the summary.
-	uuid, _ := row["uuid"].(string)
-	code, detail, raw := f.do(t, http.MethodGet, "7", "/conversation/1/"+uuid, "")
+	forkID, _ := row["id"].(string)
+	code, detail, raw := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkID, "")
 	if code != http.StatusOK {
 		t.Fatalf("the detail answered %d: %s", code, raw)
 	}
@@ -68,16 +69,16 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 		"a rewind without a point":  `{"mode": "rewind"}`,
 		"an unknown mode":           `{"message_id": "` + f.groups[1] + `", "mode": "branch"}`,
 	} {
-		if code, _, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, body); code != http.StatusBadRequest {
+		if code, _, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, body); code != http.StatusBadRequest {
 			t.Fatalf("%s answered %d: %s", name, code, raw)
 		}
 	}
 	if forks := f.forkCount(t); forks != 0 {
 		t.Fatalf("%d forks written by refused requests", forks)
 	}
-	row := f.fork(t, "7", `{"message_id": "`+f.groups[1]+`", "mode": "rewind", "branch_summary": `+summary+`}`)
-	uuid, _ := row["uuid"].(string)
-	_, detail, _ := f.do(t, http.MethodGet, "7", "/conversation/1/"+uuid, "")
+	row := f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[1]+`", "mode": "rewind", "branch_summary": `+summary+`}`)
+	forkID, _ := row["id"].(string)
+	_, detail, _ := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
 	if got, _ := ff["branch_summary"].(map[string]any); got["objective"] != "Try a cache." {
 		t.Fatalf("branch_summary = %v", ff["branch_summary"])
@@ -88,8 +89,8 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 // whether the handler annotated the request as a fork.
 func (f *forkFixture) forkAudited(t *testing.T, body string) (map[string]any, bool) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/fork/1/"+f.sourceUUID, strings.NewReader(body))
-	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	request := httptest.NewRequest(http.MethodPost, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, strings.NewReader(body))
+	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request.WithContext(ctx))
 	if recorder.Code != http.StatusCreated {
@@ -108,8 +109,8 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 	body := `{"message_id": "` + f.groups[1] + `", "fork_id": "6f9619ff-8b86-d011-b42d-00c04fc964ff"}`
 	first, firstAudited := f.forkAudited(t, body)
 	again, againAudited := f.forkAudited(t, body)
-	if first["uuid"] != again["uuid"] || rowID(t, first) != rowID(t, again) {
-		t.Fatalf("a replay made another fork: %v then %v", first["uuid"], again["uuid"])
+	if rowID(t, first) != rowID(t, again) {
+		t.Fatalf("a replay made another fork: %v then %v", first["id"], again["id"])
 	}
 	if forks := f.forkCount(t); forks != 1 {
 		t.Fatalf("%d forks, want 1", forks)
@@ -124,11 +125,11 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 	}
 	var indexed bool
 	if err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_indexes
-		WHERE schemaname = 'p_1' AND indexname = 'chat_conversations_fork_id_idx')`).Scan(&indexed); err != nil || !indexed {
+		WHERE schemaname = 'p_00000000000000000000000000000001' AND indexname = 'chat_conversations_fork_id_idx')`).Scan(&indexed); err != nil || !indexed {
 		t.Fatalf("the fork_id index (tenant/0155) is missing (%v)", err)
 	}
 	// The key names that fork only: another fork point is a conflict.
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID,
+	code, decoded, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID,
 		`{"message_id": "`+f.groups[3]+`", "fork_id": "6f9619ff-8b86-d011-b42d-00c04fc964ff"}`)
 	if code != http.StatusConflict || decoded["error"] != "fork_id_conflict" {
 		t.Fatalf("a reused fork_id answered %d: %s", code, raw)
@@ -140,12 +141,12 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 
 func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: f.sourceUUID}
-	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateCloudIdle, 1, false, "")
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}
+	seedHandoffRow(t, f.pool, thread, objectids.UserIDFromTestNumber(7), workspacestore.StateCloudIdle, 1, false, "")
+	code, decoded, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`", "mode": "rewind"}`)
 	if code != http.StatusConflict || decoded["error"] != "thread_executor_is_cloud" {
 		t.Fatalf("a fork of a handed-off thread answered %d: %s", code, raw)
 	}
@@ -153,19 +154,19 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 		t.Fatalf("%d forks of a handed-off thread", forks)
 	}
 	// Taken back, it forks.
-	seedHandoffRow(t, f.pool, thread, 7, workspacestore.StateLocal, 2, false, "")
-	f.fork(t, "7", `{"message_id": "`+f.groups[1]+`"}`)
+	seedHandoffRow(t, f.pool, thread, objectids.UserIDFromTestNumber(7), workspacestore.StateLocal, 2, false, "")
+	f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[1]+`"}`)
 }
 
 func TestAForkOfTooManyMessagesIsRefused(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 		SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.created_at - interval '1 day'
-		FROM p_1.chat_message_group g, generate_series(1, $2::int)
-		WHERE g.uuid = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
+		FROM p_00000000000000000000000000000001.chat_message_group g, generate_series(1, $2::int)
+		WHERE g.id = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
 		t.Fatal(err)
 	}
-	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
+	code, decoded, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
 	if code != http.StatusRequestEntityTooLarge || decoded["error"] != "fork_too_large" {
 		t.Fatalf("a fork of %d+ groups answered %d: %s", maxForkGroups, code, raw)
 	}

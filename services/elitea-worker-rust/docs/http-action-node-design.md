@@ -155,7 +155,7 @@ Table `elitea_runtime.http_action_rules`, one row per rule, scoped by project. B
 | `path_template` | `/`-separated. A placeholder `{name}` must fill a whole segment. Literal segments use `A-Za-z0-9._~-`. `.` and `..` are refused. |
 | `method` | One of `GET HEAD OPTIONS POST PUT PATCH DELETE`. |
 | `query_names` | Allowed query parameter names, at most 32. |
-| `configuration_id` | Credential source. `0` means no credential. |
+| `configuration_id` | Credential source. `null` means no credential. |
 | `toolkit`, `tool` | Names used by the platform guardrail policy (blocked, sensitive). |
 | `output_bucket` | Needed only for `mode: artifact`. |
 | `enabled` | A disabled rule denies. |
@@ -210,7 +210,7 @@ Steps:
    `artifact` is resolved from the stored reference as today. GET, HEAD and OPTIONS with a body: `invalid_input`.
 6. URL is `origin + path + ("?" + query)`. Then run the unchanged `Request.Validate` and the rest of the service.
 7. `request_digest` is the SHA-256 of the canonical request wire: sorted keys, only present fields (`credential` only when
-   `configuration_id > 0`, `headers` only when not empty, `body` only when not empty, `idempotency_key` only when set),
+   `configuration_id` is not null, `headers` only when not empty, `body` only when not empty, `idempotency_key` only when set),
    `response` and `timeout_ms` copied from the template.
 
 Pitfalls the vectors pin down:

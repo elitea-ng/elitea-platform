@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId, objectIdSchema, parseObjectId } from '@/api/ids';
+import { isObjectId, type ObjectId, objectIdSchema, parseObjectId, requireId } from '@/api/ids';
 
 /**
  * The skills pinned to a conversation (client contract 1.57, ADR-0050 amendment 1):
@@ -53,7 +52,6 @@ function failureOf(status: number): SkillPinError {
   return new SkillPinError('failed', status);
 }
 
-const RowId = z.number().int().positive();
 const SkillId = objectIdSchema;
 
 /**
@@ -73,7 +71,7 @@ export async function fetchConversationSkillsRead(
   signal?: AbortSignal,
 ): Promise<ConversationSkillsRead | null> {
   const { data, response } = await client.GET('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     signal,
   });
   if (!response.ok) {
@@ -81,7 +79,7 @@ export async function fetchConversationSkillsRead(
     throw failureOf(response.status);
   }
   return {
-    pins: (Array.isArray(data?.rows) ? data.rows : []).filter((row) => RowId.safeParse(row?.id).success),
+    pins: (Array.isArray(data?.rows) ? data.rows : []).filter((row) => isObjectId(row?.id)),
     modelSkills: data?.model_skills !== false,
   };
 }
@@ -97,7 +95,7 @@ export async function fetchConversationSkills(
 }
 
 const conversationSkillsKey = (projectId: ObjectId | null, conversationId: string | null) =>
-  [...queryKeys.projectRoot(projectId ?? 0), 'conversation-skills', conversationId ?? ''] as const;
+  [...queryKeys.projectRoot(projectId), 'conversation-skills', conversationId ?? ''] as const;
 
 function useConversationSkillsRead<T>(
   projectId: ObjectId | null,
@@ -109,7 +107,7 @@ function useConversationSkillsRead<T>(
     queryKey: conversationSkillsKey(projectId, conversationId),
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchConversationSkillsRead(projectId as number, conversationId as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchConversationSkillsRead(requireId(projectId), conversationId as string, sessionApiClient(), signal),
     select,
   });
 }
@@ -134,7 +132,7 @@ export async function updateConversationModelSkills(
   client: ApiClient = sessionApiClient(),
 ): Promise<boolean> {
   const { data, response } = await client.PUT('/elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: { model_skills: on },
   });
   if (!response.ok || !data) throw failureOf(response.status);
@@ -144,7 +142,7 @@ export async function updateConversationModelSkills(
 export function useSetConversationModelSkills(projectId: ObjectId | null, conversationId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (on: boolean) => updateConversationModelSkills(projectId as number, conversationId as string, on),
+    mutationFn: (on: boolean) => updateConversationModelSkills(requireId(projectId), conversationId as string, on),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationSkillsKey(projectId, conversationId) }),
   });
 }
@@ -158,8 +156,8 @@ export async function pinConversationSkill(
 ): Promise<ConversationSkillPin> {
   if (!SkillId.safeParse(skillId).success) throw new SkillPinError('failed');
   const { data, response } = await client.POST('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
-    body: { skill_id: wireId(skillId) },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
+    body: { skill_id: skillId },
   });
   if (!response.ok || !data) throw failureOf(response.status);
   return data;
@@ -168,12 +166,12 @@ export async function pinConversationSkill(
 export async function unpinConversationSkill(
   projectId: ObjectId,
   conversationId: string,
-  pinId: number,
+  pinId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
-  if (!RowId.safeParse(pinId).success) throw new SkillPinError('failed');
+  if (!isObjectId(pinId)) throw new SkillPinError('failed');
   const { response } = await client.DELETE('/elitea_core/conversation_skill/prompt_lib/{project_id}/{conversation_id}/{pin_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId, pin_id: pinId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId, pin_id: pinId } },
   });
   if (!response.ok && response.status !== 404) throw failureOf(response.status);
 }
@@ -201,7 +199,7 @@ export async function fetchProjectSkills(
   signal?: AbortSignal,
 ): Promise<ProjectSkillOption[]> {
   const { data, response } = await client.GET('/elitea_core/skills/prompt_lib/{project_id}', {
-    params: { path: { project_id: String(projectId) }, query: { page: 1, page_size: 100 } },
+    params: { path: { project_id: projectId }, query: { page: 1, page_size: 100 } },
     signal,
   });
   if (!response.ok) throw failureOf(response.status);
@@ -228,10 +226,10 @@ export async function fetchProjectSkills(
 
 export function useProjectSkills(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'skill-options'],
+    queryKey: [...queryKeys.projectRoot(projectId), 'skill-options'],
     enabled: enabled && projectId !== null,
     retry: false,
     staleTime: 30_000,
-    queryFn: ({ signal }) => fetchProjectSkills(projectId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchProjectSkills(requireId(projectId), sessionApiClient(), signal),
   });
 }

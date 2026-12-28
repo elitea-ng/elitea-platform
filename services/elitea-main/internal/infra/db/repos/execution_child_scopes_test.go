@@ -312,19 +312,19 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootRaw, err = storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	rootRaw, err = storage.FreezeHTTPChildVersion(na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
-	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srcRef := srcWire.Reference()
 	appJSON, _ := json.Marshal(map[string]any{
-		"id":                11,
-		"version_id":        12,
+		"id":                na(11),
+		"version_id":        nv(12),
 		"source_definition": srcRef,
 		"version_details":   map[string]any{"instructions": rootYAML},
 	})
@@ -336,13 +336,13 @@ nodes:
 		t.Fatal(err)
 	}
 	execID := "0123456789abcdef0123456789abcdef"
-	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-thread")
 	input := storage.HTTPActionInput{
 		Payload:             payload,
-		ProjectID:           7,
-		ActorID:             9,
+		ProjectID:           pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
-		ProjectionProjectID: 7,
+		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
 		LeaseEpoch:          1,
 		Deadline:            time.Now().Add(time.Minute),
@@ -363,9 +363,9 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   pn(7),
+		ProjectionProjectID: pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -381,12 +381,12 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("cat")),
 			AdmittedThreads: []string{"p1:outer"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               "p1:outer",
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          na(11),
+			VersionID:              nv(12),
 			FrozenDefinitionSHA256: rootFull,
 			YAMLSHA256:             scope.Digest([]byte(rootYAML)),
 			AllowedNodeIDs:         []string{"each"},
@@ -417,7 +417,7 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-0"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.CodeRecovery, scope.NestedHTTP},
 		Members:  []scope.RequestedMember{{ThreadID: "m1:item-0", FrozenDefinitionSHA256: rootFull}},
 	}
@@ -425,8 +425,8 @@ nodes:
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               "m1:item-0",
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          na(11),
+			VersionID:              nv(12),
 			FrozenDefinitionSHA256: rootFull,
 			YAMLSHA256:             scope.Digest([]byte(rootYAML)),
 			AllowedNodeIDs:         []string{"send_item"},
@@ -605,18 +605,18 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootRaw, err = storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	rootRaw, err = storage.FreezeHTTPChildVersion(na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
-	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	appJSON, _ := json.Marshal(map[string]any{
-		"id":                11,
-		"version_id":        12,
+		"id":                na(11),
+		"version_id":        nv(12),
 		"source_definition": srcWire.Reference(),
 		"version_details":   map[string]any{"instructions": childYAML},
 	})
@@ -628,16 +628,16 @@ nodes:
 		t.Fatal(err)
 	}
 	execID := "0123456789abcdef0123456789abcdef"
-	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-thread")
 	wire := scope.Wire{
 		SchemaVersion:       scope.Schema,
 		Revision:            1,
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   pn(7),
+		ProjectionProjectID: pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -653,14 +653,14 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("cat")),
 			AdmittedThreads: []string{"p1:child"},
 		},
-		Selected:          scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected:          scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 		Purposes:          []scope.Purpose{scope.NestedHTTP},
 		RequestedPurposes: []scope.Purpose{scope.NestedHTTP},
 		Members: []scope.Member{{
 			MemberPath:             "",
 			ThreadID:               "p1:child",
-			ApplicationID:          11,
-			VersionID:              12,
+			ApplicationID:          na(11),
+			VersionID:              nv(12),
 			FrozenDefinitionSHA256: rootFull,
 			YAMLSHA256:             scope.Digest([]byte(childYAML)),
 			AllowedNodeIDs:         []string{"send"},
@@ -675,10 +675,10 @@ nodes:
 		jobRunning: true,
 		claimInput: storage.HTTPActionInput{
 			Payload:             payload,
-			ProjectID:           7,
-			ActorID:             9,
+			ProjectID:           pn(7),
+			ActorID:             objectids.UserIDFromTestNumber(9),
 			TenantID:            "tenant-a",
-			ProjectionProjectID: 7,
+			ProjectionProjectID: pn(7),
 			ClaimID:             "claim-1",
 			LeaseEpoch:          1,
 			Deadline:            time.Now().Add(time.Minute),
@@ -734,10 +734,10 @@ nodes:
 		t.Fatalf("ReadRegisteredSavedChildScope def 40P01 got %v, want ErrUnavailable", err)
 	}
 
-	if err := newRepo(&claimDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, 11, 12, rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
+	if err := newRepo(&claimDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, na(11), nv(12), rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
 		t.Fatalf("CaptureFrozenSavedChildVersion claim 40P01 got %v, want ErrUnavailable", err)
 	}
-	if err := newRepo(&runningDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, 11, 12, rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
+	if err := newRepo(&runningDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, na(11), nv(12), rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
 		t.Fatalf("CaptureFrozenSavedChildVersion running 40P01 got %v, want ErrUnavailable", err)
 	}
 
@@ -745,8 +745,8 @@ nodes:
 	admitted := app.Admission{
 		ExecutionID:      execID,
 		Generation:       1,
-		ProjectID:        7,
-		ActorID:          9,
+		ProjectID:        pn(7),
+		ActorID:          objectids.UserIDFromTestNumber(9),
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,
 		SavedChildScope:  &app.ScopeRef{ScopeID: scopeRef.ScopeID, Revision: 1, DigestSHA256: scopeRef.DigestSHA256},
@@ -798,12 +798,12 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootRaw, err = storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	rootRaw, err = storage.FreezeHTTPChildVersion(na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
-	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	rootFull := scope.FrozenDefinitionDigest(pn(7), na(11), nv(12), rootRaw)
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -825,20 +825,20 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	childRaw, err = storage.FreezeHTTPChildVersion(21, 22, childRaw)
+	childRaw, err = storage.FreezeHTTPChildVersion(na(21), nv(22), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	childFull := scope.FrozenDefinitionDigest(7, 21, 22, childRaw)
-	childSrcWire, err := scope.NewSourceWire(7, 9, 21, 22, childRaw)
+	childFull := scope.FrozenDefinitionDigest(pn(7), na(21), nv(22), childRaw)
+	childSrcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(21), nv(22), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	childSrcRef := childSrcWire.Reference()
 
 	appJSON, _ := json.Marshal(map[string]any{
-		"id":                11,
-		"version_id":        12,
+		"id":                na(11),
+		"version_id":        nv(12),
 		"source_definition": srcRef,
 		"version_details":   map[string]any{"instructions": rootYAML},
 	})
@@ -850,13 +850,13 @@ nodes:
 		t.Fatal(err)
 	}
 	execID := "0123456789abcdef0123456789abcdef"
-	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-thread")
 	input := storage.HTTPActionInput{
 		Payload:             payload,
-		ProjectID:           7,
-		ActorID:             9,
+		ProjectID:           pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
-		ProjectionProjectID: 7,
+		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
 		LeaseEpoch:          1,
 		Deadline:            time.Now().Add(time.Minute),
@@ -878,9 +878,9 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   pn(7),
+		ProjectionProjectID: pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -896,13 +896,13 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("cat")),
 			AdmittedThreads: []string{"p1:outer", "p1:outer/blocked_agent"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 		Members: []scope.Member{
 			{
 				MemberPath:             "",
 				ThreadID:               "p1:outer",
-				ApplicationID:          11,
-				VersionID:              12,
+				ApplicationID:          na(11),
+				VersionID:              nv(12),
 				FrozenDefinitionSHA256: rootFull,
 				YAMLSHA256:             scope.Digest([]byte(rootYAML)),
 				AllowedNodeIDs:         []string{"inner_map", "inner_par"},
@@ -911,8 +911,8 @@ nodes:
 			{
 				MemberPath:             "blocked_agent",
 				ThreadID:               "p1:outer/blocked_agent",
-				ApplicationID:          21,
-				VersionID:              22,
+				ApplicationID:          na(21),
+				VersionID:              nv(22),
 				FrozenDefinitionSHA256: childFull,
 				YAMLSHA256:             scope.Digest([]byte(childYAML)),
 				AllowedNodeIDs:         []string{},
@@ -940,8 +940,8 @@ nodes:
 			Members: []scope.Member{{
 				MemberPath:             "",
 				ThreadID:               "m1:item-0",
-				ApplicationID:          11,
-				VersionID:              12,
+				ApplicationID:          na(11),
+				VersionID:              nv(12),
 				FrozenDefinitionSHA256: rootFull,
 				YAMLSHA256:             scope.Digest([]byte(rootYAML)),
 				AllowedNodeIDs:         []string{"run_code"},
@@ -977,7 +977,7 @@ nodes:
 				CatalogSHA256:   scope.Digest([]byte("c")),
 				AdmittedThreads: []string{map[string]string{"map_item": "m1:item-0", "parallel_branch": "p1:branch-0"}[kind]},
 			},
-			Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+			Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 			Purposes: []scope.Purpose{scope.CodeRecovery},
 			Members:  []scope.RequestedMember{{ThreadID: map[string]string{"map_item": "m1:item-0", "parallel_branch": "p1:branch-0"}[kind], FrozenDefinitionSHA256: rootFull}},
 		}
@@ -1006,7 +1006,7 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-0"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.CodeRecovery, scope.CodeDebug, scope.CodeWorkspace, scope.PlatformBroker},
 		Members:  []scope.RequestedMember{{ThreadID: "m1:item-0", FrozenDefinitionSHA256: rootFull}},
 	}
@@ -1046,8 +1046,8 @@ nodes:
 			"type":         "application",
 			"toolkit_name": alias,
 			"settings": map[string]any{
-				"application_id":         appID,
-				"application_version_id": verID,
+				"application_id":         na(appID).String(),
+				"application_version_id": nv(verID).String(),
 			},
 		}
 	}
@@ -1057,12 +1057,12 @@ nodes:
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw, err = storage.FreezeHTTPChildVersion(objectids.ApplicationID(int64(appID)), objectids.ApplicationVersionID(int64(verID)), raw)
+		raw, err = storage.FreezeHTTPChildVersion(na(appID), nv(verID), raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		full := scope.FrozenDefinitionDigest(7, appID, verID, raw)
-		srcWire, err := scope.NewSourceWire(7, 9, appID, verID, raw)
+		full := scope.FrozenDefinitionDigest(pn(7), na(appID), nv(verID), raw)
+		srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(appID), nv(verID), raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1097,13 +1097,13 @@ nodes:
 	})
 	childSrcRef := childSrcWire.Reference()
 
-	rootSrcWire, err := scope.NewSourceWire(7, 9, 11, 12, parentRaw)
+	rootSrcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(11), nv(12), parentRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	appJSON, _ := json.Marshal(map[string]any{
-		"id":                11,
-		"version_id":        12,
+		"id":                na(11),
+		"version_id":        nv(12),
 		"source_definition": parentSrcRef,
 		"version_details":   map[string]any{"instructions": parentYAML},
 	})
@@ -1115,13 +1115,13 @@ nodes:
 		t.Fatal(err)
 	}
 	execID := "0123456789abcdef0123456789abcdef"
-	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-thread")
 	input := storage.HTTPActionInput{
 		Payload:             payload,
-		ProjectID:           7,
-		ActorID:             9,
+		ProjectID:           pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		TenantID:            "tenant-a",
-		ProjectionProjectID: 7,
+		ProjectionProjectID: pn(7),
 		ClaimID:             "claim-1",
 		LeaseEpoch:          1,
 		Deadline:            time.Now().Add(time.Minute),
@@ -1140,9 +1140,9 @@ nodes:
 		ExecutionID:         execID,
 		Generation:          1,
 		TenantID:            "tenant-a",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
-		ActorID:             9,
+		ResourceProjectID:   pn(7),
+		ProjectionProjectID: pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(payload),
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
@@ -1158,13 +1158,13 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("cat")),
 			AdmittedThreads: []string{"p1:outer", "p1:outer/blocked_scoped_agent", "p1:outer/helper"},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: parentFull},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: parentFull},
 		Members: []scope.Member{
 			{
 				MemberPath:             "",
 				ThreadID:               "p1:outer",
-				ApplicationID:          11,
-				VersionID:              12,
+				ApplicationID:          na(11),
+				VersionID:              nv(12),
 				FrozenDefinitionSHA256: parentFull,
 				YAMLSHA256:             scope.Digest([]byte(parentYAML)),
 				AllowedNodeIDs:         []string{"helper"},
@@ -1173,8 +1173,8 @@ nodes:
 			{
 				MemberPath:             "helper",
 				ThreadID:               "p1:outer/helper",
-				ApplicationID:          21,
-				VersionID:              22,
+				ApplicationID:          na(21),
+				VersionID:              nv(22),
 				FrozenDefinitionSHA256: helperFull,
 				YAMLSHA256:             scope.Digest([]byte("Run helper.")),
 				AllowedNodeIDs:         []string{},
@@ -1183,8 +1183,8 @@ nodes:
 			{
 				MemberPath:             "blocked_scoped_agent",
 				ThreadID:               "p1:outer/blocked_scoped_agent",
-				ApplicationID:          31,
-				VersionID:              32,
+				ApplicationID:          na(31),
+				VersionID:              nv(32),
 				FrozenDefinitionSHA256: blockedHelperFull,
 				YAMLSHA256:             scope.Digest([]byte("Run blocked helper.")),
 				AllowedNodeIDs:         []string{},
@@ -1221,7 +1221,7 @@ nodes:
 		},
 	}
 	makeAgentNativeReg := func(parentThread, tag string) scope.Registration {
-		callName := storage.SavedApplicationCallName(41, 42)
+		callName := storage.SavedApplicationCallName(na(41), nv(42))
 		batch := "batch-" + tag
 		call := "call-" + tag
 		argsDigest := scope.Digest([]byte("args-" + tag))
@@ -1262,7 +1262,7 @@ nodes:
 				CatalogSHA256:          scope.Digest([]byte("cat-" + tag)),
 				AdmittedThreads:        []string{childThread},
 			},
-			Selected: scope.SavedSelector{ApplicationID: 41, VersionID: 42, FrozenDefinitionSHA256: childFull},
+			Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: childFull},
 			Purposes: []scope.Purpose{scope.CodeRecovery},
 			Members:  []scope.RequestedMember{{ThreadID: childThread, FrozenDefinitionSHA256: childFull}},
 		}
@@ -1275,8 +1275,8 @@ nodes:
 			Members: []scope.Member{{
 				MemberPath:             "",
 				ThreadID:               helperReg.Family.ChildThreadID,
-				ApplicationID:          41,
-				VersionID:              42,
+				ApplicationID:          na(41),
+				VersionID:              nv(42),
 				FrozenDefinitionSHA256: childFull,
 				YAMLSHA256:             scope.Digest([]byte(childYAML)),
 				AllowedNodeIDs:         []string{"run_code"},

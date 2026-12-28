@@ -85,7 +85,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Audit Trail › event-type filter', () => {
+describe('Console › Audit Trail › event-type filter', () => {
   it('the contract example is the whole vocabulary, legacy types marked, each with a colour', () => {
     const names = VOCABULARY.map((entry) => entry.event_type);
     for (const name of ['api', 'agent', 'tool', 'chat', 'session', 'retention', 'legal_hold', 'schedule', 'admin_task']) {
@@ -141,7 +141,7 @@ describe('Admin › Audit Trail › event-type filter', () => {
   });
 
   it('says so under the field when the type list cannot be read, and still offers All', async () => {
-    server.use(http.get('*/admin/audit/event_types', () => HttpResponse.json(FAILED_READ, { status: 500 })));
+    server.use(http.get('*/console/audit/event_types', () => HttpResponse.json(FAILED_READ, { status: 500 })));
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);
     await screen.findByText('legal_hold.create');

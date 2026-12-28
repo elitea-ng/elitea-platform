@@ -34,6 +34,7 @@ import { expect, test } from '@playwright/test';
 
 import { STORAGE_STATE } from '../../../playwright.config';
 import { openInventory, openReadOnlyWorkspace, openTab, SEEDED } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.describe('Inventory routes', () => {
   test.use({ storageState: STORAGE_STATE.member });
@@ -84,10 +85,10 @@ test.describe('Inventory routes', () => {
     await expect(table).toBeVisible({ timeout: 60_000 });
 
     // The configured source, by the id the settings name. This row comes from
-    // the TOOLKIT's own `sources: [9110]`, so it renders even with every
+    // the TOOLKIT's own `sources: [<the source toolkit>]`, so it renders even with every
     // invocation refused — which is exactly why it is not the only assertion.
     await expect(
-      page.locator('[data-testid="inventory-source-row"][data-source-id="9110"]'),
+      page.locator(`[data-testid="inventory-source-row"][data-source-id="${SEEDED.source.toolkitId}"]`),
     ).toHaveCount(1);
 
     // …and the two sources the PROVIDER reports having ingested, with the
@@ -117,7 +118,7 @@ test.describe('Inventory routes', () => {
     // named `deepwiki.tsx` swallowed its `$toolkitId` child and showed the
     // project's own wiki for any id — and `inventory.index.tsx` is named the
     // way it is to start on the other side of that.
-    await openInventory(page, '/app/inventory/999999');
+    await openInventory(page, `/app/inventory/${testGuid(999999)}`);
     await expect(page.getByTestId('inventory-toolkit-error')).toBeVisible({ timeout: 30_000 });
 
     // The workspace is not merely hidden behind the banner: it must not have

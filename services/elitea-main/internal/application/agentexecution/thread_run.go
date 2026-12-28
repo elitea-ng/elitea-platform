@@ -28,9 +28,12 @@ import (
 // request body.
 type ThreadRun struct {
 	// TriggerID or ScheduleID is the row that started the turn; the other
-	// is 0.
-	TriggerID  int64
-	ScheduleID int64
+	// is empty.
+	TriggerID  objectids.ObjectID
+	ScheduleID objectids.ObjectID
+	// WebhookID is the inbound webhook that started the turn (ADR-0069); a
+	// webhook has an id of its own, not a trigger row's number.
+	WebhookID string
 	// Policy is the run's on_approval_required snapshot; nil leaves the
 	// thread's row as it is (the platform default applies when none).
 	Policy *RunPolicy
@@ -39,7 +42,7 @@ type ThreadRun struct {
 // RunPolicy is one unattended_run_policies row.
 type RunPolicy struct {
 	VersionID          objectids.ApplicationVersionID
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	OnApprovalRequired platformconfig.OnApprovalRequired
 }
 
@@ -50,7 +53,7 @@ type UnattendedRunPolicy struct {
 	ConversationUUID   string
 	TriggerOrigin      string
 	VersionID          objectids.ApplicationVersionID
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	OnApprovalRequired string
 }
 
@@ -70,10 +73,10 @@ func (r *ThreadRun) valid(origin executiondomain.TriggerOrigin) bool {
 		return true
 	}
 	if (origin != executiondomain.TriggerOriginSchedule && origin != executiondomain.TriggerOriginWebhook) ||
-		r.TriggerID < 0 || r.ScheduleID < 0 || (r.TriggerID > 0) == (r.ScheduleID > 0) {
+		r.TriggerID.Valid() == r.ScheduleID.Valid() {
 		return false
 	}
-	return r.Policy == nil || (r.Policy.OwnerUserID > 0 && r.Policy.VersionID >= 0 && r.Policy.OnApprovalRequired.Valid())
+	return r.Policy == nil || (r.Policy.OwnerUserID.Valid() && r.Policy.OnApprovalRequired.Valid())
 }
 
 // snapshot is the admission's policy row for the thread.
@@ -99,11 +102,14 @@ func (r *ThreadRun) questionMeta(meta json.RawMessage) json.RawMessage {
 	if err := json.Unmarshal(meta, &fields); err != nil {
 		fields = map[string]any{}
 	}
-	if r.TriggerID > 0 {
+	if r.TriggerID.Valid() {
 		fields["trigger_id"] = r.TriggerID
 	}
-	if r.ScheduleID > 0 {
+	if r.ScheduleID.Valid() {
 		fields["schedule_id"] = r.ScheduleID
+	}
+	if r.WebhookID != "" {
+		fields["webhook_id"] = r.WebhookID
 	}
 	encoded, err := json.Marshal(fields)
 	if err != nil {

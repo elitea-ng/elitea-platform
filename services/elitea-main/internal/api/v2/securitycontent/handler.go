@@ -26,9 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -46,7 +44,7 @@ const ProjectPath = "/security_content/prompt_lib/{projectID}"
 // Store reads and writes a project's switch.
 type Store interface {
 	Read(ctx context.Context, projectID objectids.ProjectID) (signalconfig.ProjectContent, error)
-	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) (signalconfig.ProjectContent, error)
 }
 
 // Handler serves the route pair. A nil Store answers 503.
@@ -61,7 +59,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	state, err := h.store.Read(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	state, err := h.store.Read(r.Context(), projectID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -84,7 +82,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	// refused with 403, not 401: its credential is valid, and a 401 would
 	// tell a client to sign in again.
 	actorID, ok := principal.OwningUserID()
-	if !ok || actorID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusForbidden, "the change needs a person as its author, not a token")
 		return
 	}
@@ -103,7 +101,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "excerpt_enabled must be true or false")
 		return
 	}
-	state, err := h.store.Set(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, *enabled)
+	state, err := h.store.Set(r.Context(), projectID, actorID, *enabled)
 	if errors.Is(err, signalconfig.ErrExcerptUnavailable) {
 		apierr.WriteStatus(w, http.StatusConflict, "the platform does not allow excerpts now, so the switch cannot be turned on")
 		return
@@ -115,15 +113,16 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, state)
 }
 
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Not a GUID answers as a GUID that no project has.
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }
@@ -151,7 +150,7 @@ func (s PostgresStore) Read(ctx context.Context, projectID objectids.ProjectID) 
 
 // Set implements Store: one transaction for the row, its audit event and
 // the signal.
-func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error) {
+func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) (signalconfig.ProjectContent, error) {
 	var out signalconfig.ProjectContent
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error

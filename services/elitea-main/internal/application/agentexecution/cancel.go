@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -22,13 +21,13 @@ var (
 // durable execution from the response instead of trusting a client task ID.
 type CurrentAgentCancelRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentAgentCancelRequest) Validate() error {
-	if request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
-		request.ActorUserID <= 0 || !validUUID(request.ResponseMessageID) {
+	if !request.ProjectID.Valid() ||
+		!request.ActorUserID.Valid() || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentCancel
 	}
 	return nil
@@ -93,7 +92,7 @@ func (service *CurrentAgentCancellationService) Cancel(
 	if err == nil {
 		logExecutionAction(ctx,
 			"Cancelling agent execution response",
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.Bool("deleted", outcome.Deleted),
 			slog.Bool("salvaged", outcome.Salvaged),
@@ -107,7 +106,7 @@ func (service *CurrentAgentCancellationService) Cancel(
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
 			slog.String("operation", "Cancelling agent execution response"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("response_message_id", request.ResponseMessageID),
 		)
 		return CurrentAgentCancelOutcome{}, err
@@ -115,14 +114,14 @@ func (service *CurrentAgentCancellationService) Cancel(
 	if errors.Is(err, ErrCurrentAgentCancelNotAllowed) {
 		logExecutionFault(ctx, faults.ExecutionCancelNotAllowed, err,
 			slog.String("operation", "Cancelling agent execution response"),
-			slog.Int64("project_id", request.ProjectID.Int64()),
+			slog.String("project_id", request.ProjectID.String()),
 			slog.String("response_message_id", request.ResponseMessageID),
 		)
 		return CurrentAgentCancelOutcome{}, err
 	}
 	logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
 		slog.String("operation", "Cancelling agent execution response"),
-		slog.Int64("project_id", request.ProjectID.Int64()),
+		slog.String("project_id", request.ProjectID.String()),
 		slog.String("response_message_id", request.ResponseMessageID),
 	)
 	return CurrentAgentCancelOutcome{}, ErrCurrentAgentCancelFailed

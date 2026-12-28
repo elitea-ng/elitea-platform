@@ -235,7 +235,7 @@ func TestChatConfigOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) {
 			)
 			request.AddCookie(&http.Cookie{
 				Name:  "elitea_session",
-				Value: signedSessionCookie(t, secret, "42", time.Now().Add(time.Hour)),
+				Value: signedSessionCookie(t, secret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour)),
 			})
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)
@@ -410,7 +410,7 @@ func TestChatConfigFormAuthAcceptsABrowserSession(t *testing.T) {
 			)
 			request.AddCookie(&http.Cookie{
 				Name:  "elitea_session",
-				Value: signedSessionCookie(t, secret, "42", time.Now().Add(time.Hour)),
+				Value: signedSessionCookie(t, secret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour)),
 			})
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)

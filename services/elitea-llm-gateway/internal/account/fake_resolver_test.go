@@ -97,7 +97,7 @@ func (f *fakeResolver) row(ref CredentialRef) (map[string]string, bool) {
 	}
 	rows := f.db.rows
 	if f.db.bySchema != nil {
-		rows = f.db.bySchema[ref.OwnerProjectID]
+		rows = f.db.rowsOf(ref.OwnerProjectID)
 	}
 	for _, row := range rows {
 		if row[0].(string) != ref.ConfigurationID {
@@ -129,7 +129,11 @@ func (f *fakeResolver) resolve(owner, stored string) (string, bool) {
 	if !strings.HasPrefix(stored, prefix) || !strings.HasSuffix(stored, suffix) {
 		return stored, true
 	}
-	value, ok := f.secrets[owner][stored[len(prefix):len(stored)-len(suffix)]]
+	vault, found := f.secrets[owner]
+	if !found {
+		vault = f.secrets[testNumber(owner)]
+	}
+	value, ok := vault[stored[len(prefix):len(stored)-len(suffix)]]
 	return value, ok
 }
 

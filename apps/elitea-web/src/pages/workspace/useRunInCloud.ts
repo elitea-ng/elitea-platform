@@ -28,7 +28,7 @@ import { chatRoute } from '@/shared/lib/chatAddress';
 import { isCloudOnlyPick, type AgentSelection } from './useAgentSelection';
 import { agentParticipants, useSignedInUserId } from './useEnsureConversation';
 import type { WorkspaceComposerProps } from './WorkspaceComposer';
-import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -68,26 +68,23 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
         const added = await addParticipants({
           projectId,
           conversationId,
-          participants: agentParticipants(userId, { projectId, applicationId: wireId(agent.id), applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
+          participants: agentParticipants(userId, { projectId, applicationId: agent.id, applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
         });
         const participant = added.find((p) => p.entityName !== 'user');
-        const uuid = conversation.uuid ?? (await conversationApi.details({ projectId, id: conversationId })).uuid;
-        if (participant === undefined || uuid === undefined) throw new Error('missing participant or conversation uuid');
+        if (participant === undefined || conversation.id === undefined) throw new Error('missing participant or conversation id');
         await conversationApi.startAgentExecution({
           projectId,
-          conversationUuid: uuid,
+          conversationUuid: conversationId,
           contract: conversationApi.contracts.application,
           body: {
-            project_id: wireId(projectId),
-            conversation_uuid: uuid,
             question_id: crypto.randomUUID(),
             interaction_uuid: crypto.randomUUID(),
             mcp_tokens: await getExecutionTokens(String(projectId)),
-            participant_id: Number(participant.id),
+            participant_id: participant.id,
             payload: { user_input: prompt },
           },
         });
-        void navigate(chatRoute(projectId, uuid));
+        void navigate(chatRoute(projectId, conversationId));
         return true;
       } catch {
         setError(t('workspace.runInCloud.failed', 'The pipeline could not be started in the cloud. Try again, or run it from Chat.'));

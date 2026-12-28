@@ -26,7 +26,7 @@ describe('SourceChipList', () => {
     const onClick = vi.fn();
     show([
       { id: 'a', kind: 'code', label: 'a.go', href: 'https://github.com/x/y' },
-      { id: 'b', kind: 'wiki', label: 'page', href: '/deepwiki/1?page=p', internal: true },
+      { id: 'b', kind: 'wiki', label: 'page', href: '/deepwiki/00000001-0000-4000-8001-000000000000?page=p', internal: true },
       { id: 'c', kind: 'entity', label: 'Thing', onClick },
       { id: 'd', kind: 'code', label: 'plain.go', tooltip: 'plain.go' },
     ]);
@@ -36,7 +36,7 @@ describe('SourceChipList', () => {
     expect(external?.getAttribute('target')).toBe('_blank');
     expect(external?.getAttribute('rel')).toContain('noopener');
     const internal = screen.getByText('page').closest('a');
-    expect(internal?.getAttribute('href')).toBe('/deepwiki/1?page=p');
+    expect(internal?.getAttribute('href')).toBe('/deepwiki/00000001-0000-4000-8001-000000000000?page=p');
     expect(internal?.getAttribute('target')).toBeNull();
     fireEvent.click(screen.getByText('Thing'));
     expect(onClick).toHaveBeenCalledOnce();

@@ -47,9 +47,9 @@ export const ApplicationSkillAttachment = zod
   .object({
     name: zod.string(),
     description: zod.string(),
-    skill_id: zod.int(),
+    skill_id: zod.uuid(),
     version_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe(
         "NULL when the attachment names a version the skill no longer has. Read it together with `version_missing`.\n",

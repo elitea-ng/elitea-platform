@@ -31,7 +31,7 @@ function voiceProps(isPlaying = false) {
     onVoiceConfigChange: vi.fn(),
     ttsModel: null,
     hasModelTTS: false,
-    projectId: '42',
+    projectId: '00000042-0000-4000-8001-000000000000',
   };
 }
 

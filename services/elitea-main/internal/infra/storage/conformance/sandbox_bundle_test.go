@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math/big"
 	"net"
@@ -60,7 +61,7 @@ func TestPythonSandboxBundleSharedStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	tenant := fmt.Sprintf("sandbox-conformance-%x", nonce)
-	scope, err := storage.NewSandboxBundleScope(tenant, 999000001)
+	scope, err := storage.NewSandboxBundleScope(tenant, objectids.ProjectIDFromTestNumber(999000001))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestPythonSandboxBundleSharedStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	other, err := storage.NewSandboxBundleScope(tenant, 999000002)
+	other, err := storage.NewSandboxBundleScope(tenant, objectids.ProjectIDFromTestNumber(999000002))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func newBundleTransfer(t *testing.T, store *storage.SandboxBundleStore, tenant, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := proto.Marshal(&runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: tenant, ProjectId: 999000001,
+	claims, err := proto.Marshal(&runtimev1.SandboxJobGrantClaimsV1{Revision: 3, TenantId: tenant, ProjectId: objectids.ProjectIDFromTestNumber(999000001).String(),
 		ExecutionId: "fixture-execution", ActivationId: "fixture-preparation", RequestDigest: bytes.Repeat([]byte{1}, 32),
 		SubmitterWorkloadIdentity: "dns:fixture-worker", Audience: "dns:sandbox.test", Generation: 1,
 		IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), DependencyBundleSha256: digest})

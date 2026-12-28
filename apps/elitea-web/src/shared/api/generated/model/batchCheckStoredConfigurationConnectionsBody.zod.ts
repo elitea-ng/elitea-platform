@@ -46,13 +46,7 @@ export const batchCheckStoredConfigurationConnectionsBodyConfigurationIdsMax = 2
 
 export const BatchCheckStoredConfigurationConnectionsBody = zod.object({
   configuration_ids: zod
-    .array(
-      zod
-        .union([zod.string(), zod.int()])
-        .describe(
-          "A stored configuration's numeric id or its uuid — the same two forms the path parameter takes. Both a JSON string and a JSON number are accepted; the shipped client sends strings.\n",
-        ),
-    )
+    .array(zod.uuid().describe("A stored configuration's id."))
     .max(batchCheckStoredConfigurationConnectionsBodyConfigurationIdsMax)
     .describe("The ids to check, at most 200 of them."),
 });

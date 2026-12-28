@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the live preview (ADR-0024 WP4; spec §4.3 E).
+ * Console › Branding — the live preview (ADR-0024 WP4; spec §4.3 E).
  *
  * A sample surface rendered TWICE, light and dark, inside a `ThemeProvider`
  * whose theme is `buildEliteaTheme(draftPack, PREVIEW_THEME_SCOPE)`: the real

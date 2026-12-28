@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -25,23 +26,23 @@ func gatewayDigest(text string) string {
 }
 
 type gatewaySignal struct {
-	V           int               `json:"v"`
-	EventID     string            `json:"event_id"`
-	Type        string            `json:"type"`
-	Disposition string            `json:"disposition"`
-	Confidence  string            `json:"confidence"`
-	Detector    map[string]string `json:"detector"`
-	Labels      []string          `json:"labels"`
-	ProjectID   int64             `json:"project_id"`
-	UserID      int64             `json:"user_id"`
-	ExecutionID string            `json:"execution_id"`
+	V           int                 `json:"v"`
+	EventID     string              `json:"event_id"`
+	Type        string              `json:"type"`
+	Disposition string              `json:"disposition"`
+	Confidence  string              `json:"confidence"`
+	Detector    map[string]string   `json:"detector"`
+	Labels      []string            `json:"labels"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	UserID      objectids.UserID    `json:"user_id,omitzero"`
+	ExecutionID string              `json:"execution_id"`
 	// ApplicationID is the agent (E5.13b's secret rule groups by it).
-	ApplicationID int64             `json:"application_id,omitempty"`
-	Stage         string            `json:"stage"`
-	Time          time.Time         `json:"time"`
-	Origin        string            `json:"origin"`
-	ActorRole     string            `json:"actor_role,omitempty"`
-	Provenance    map[string]string `json:"provenance,omitempty"`
+	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
+	Stage         string                  `json:"stage"`
+	Time          time.Time               `json:"time"`
+	Origin        string                  `json:"origin"`
+	ActorRole     string                  `json:"actor_role,omitempty"`
+	Provenance    map[string]string       `json:"provenance,omitempty"`
 }
 
 // decodeGateway encodes s as the gateway does and decodes it as the drain
@@ -59,18 +60,18 @@ func decodeGateway(t *testing.T, s gatewaySignal) securitysignal.Input {
 	return in
 }
 
-func gatewayBase(c *clock, run string, user int64, typ string) gatewaySignal {
+func gatewayBase(c *clock, run string, user objectids.UserID, typ string) gatewaySignal {
 	return gatewaySignal{
 		V: 1, EventID: uuid.NewString(), Type: typ, Disposition: guardrailoutcome.DispositionFlagged,
 		Confidence: guardrailoutcome.ConfidenceMedium,
 		Detector:   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": guardrailoutcome.DetectorTypeHTTP},
-		ProjectID:  7, UserID: user, ExecutionID: run, Stage: "input", Time: c.Now(), Origin: guardrailoutcome.OriginServer,
+		ProjectID:  objectids.ProjectIDFromTestNumber(7), UserID: user, ExecutionID: run, Stage: "input", Time: c.Now(), Origin: guardrailoutcome.OriginServer,
 	}
 }
 
 // jailbreakOf is a content.jailbreak of user in run, as the gateway
 // publishes it (origin server: a worker request's own turn).
-func jailbreakOf(t *testing.T, c *clock, run string, user int64) securitysignal.Input {
+func jailbreakOf(t *testing.T, c *clock, run string, user objectids.UserID) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, user, guardrailoutcome.SignalJailbreak)
 	s.ActorRole = guardrailoutcome.ActorSubject
@@ -80,7 +81,7 @@ func jailbreakOf(t *testing.T, c *clock, run string, user int64) securitysignal.
 
 // injectionOf is a content.prompt_injection read by user in run, from the
 // attachment document with text, as the gateway publishes it.
-func injectionOf(t *testing.T, c *clock, run string, user int64, document, text string) securitysignal.Input {
+func injectionOf(t *testing.T, c *clock, run string, user objectids.UserID, document, text string) securitysignal.Input {
 	t.Helper()
 	s := gatewayBase(c, run, user, guardrailoutcome.SignalPromptInjection)
 	s.ActorRole = guardrailoutcome.ActorAffected

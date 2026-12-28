@@ -23,7 +23,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | Path | Ownership |
 | --- | --- |
 | `services/elitea-main/` | Go API, auth, control plane, persistence, and browser streaming |
-| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
+| `apps/elitea-web/` | The web UI (React SPA); also builds the console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
 | `apps/elitea-mobile/` | Mobile app "Elitea AI" (Expo / React Native): a standalone npm project with its own `AGENTS.md`; its API client is generated from `services/elitea-main/api/openapi/v2.yaml`, and `ci-mobile.yml` fails when it is stale |
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
@@ -40,7 +40,13 @@ prototype shortcuts into new code merely to preserve current behavior.
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input` or
   `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
-- `npm run theme-gate` runs checks 1–10. Check 10 is the ADR-0062 style
+- `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
+  `primary.main` (any variable before `.palette`, ternaries, the value on the
+  next line, `color="primary"` on Typography, Link and icons) as a `color:`.
+  A text takes `role.primaryText`, which reads 4.5:1 in both themes. The `fill`
+  and `stroke` of an icon need only 3:1 and are not checked. The uses that were there are counted in
+  `scripts/lib/primary-text-uses.json`, which can only get shorter. Check 10
+  is the ADR-0062 style
   ratchet (`scripts/style-ratchet.oxlintrc.json`): it counts rem spacing,
   spacing off the scale, raw px spacing, the rules above that lint does not
   run, MUI parts used past their `shared/ui` wrappers, raw colours, ad-hoc
@@ -233,7 +239,12 @@ workspace module and prints a summary. Read the summary:
   for each module that another shard runs. A `SHARD` line is not a pass.
   `node scripts/ci/go-test-shards.mjs check` proves that each package is in
   exactly one shard. Run it after you change the shard file. The shard with
-  the pattern `...` gets each new package that no other shard names.
+  the pattern `...` gets each new package that no other shard names. A package
+  that is too long for one shard can be split by test name: a pattern
+  `path#1/2` in one shard and `path#2/2` in another (`internal/infra/db/repos`
+  does this). `check` fails unless all parts are claimed, and a part run
+  prints its test count. If a package grows past what its parts' `-run`
+  expression can hold (about 100 000 bytes), add parts.
 
 For Go-only work, run from `services/elitea-main/`:
 

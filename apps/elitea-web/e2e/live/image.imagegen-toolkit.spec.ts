@@ -103,7 +103,7 @@ async function createLiveImageGenToolkit(
     created.status(),
     `the imagegen toolkit must be created: ${(await created.text()).slice(0, 300)}`,
   ).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   return toolkitId;
 }

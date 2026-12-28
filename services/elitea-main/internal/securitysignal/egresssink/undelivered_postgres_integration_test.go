@@ -107,7 +107,7 @@ func TestALostEgressBatchRaisesOneSignalDroppedOnceMainAccepts(t *testing.T) {
 	}
 	s := got[0].Signal
 	if s.Count != 3 || s.Severity != securitysignal.SeverityHigh || s.Disposition != securitysignal.DispositionObserved ||
-		len(s.Labels) != 2 || s.Labels[0] != "egress.host_refused" || s.Labels[1] != "producer:elitea-egress-proxy" || got[0].ProjectID != 0 {
+		len(s.Labels) != 2 || s.Labels[0] != "egress.host_refused" || s.Labels[1] != "producer:elitea-egress-proxy" || got[0].ProjectGUID != securitysignal.PlatformPartition {
 		t.Fatalf("raised %+v signal %+v", got[0], s)
 	}
 

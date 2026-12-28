@@ -97,14 +97,14 @@ export interface ParticipantsProps {
    * `AgentContextMeter`. Called with the agent's chat participant id (the
    * participant row's `id`) for each agent row; absent renders nothing.
    */
-  readonly renderAgentContext?: (props: { participantId: number }) => ReactNode;
+  readonly renderAgentContext?: (props: { participantId: string }) => ReactNode;
   /** Slot for an agent row's "Lead" badge and lead menu (ADR-0050 decision 7d, issue 1612), shown on hover too. */
-  readonly renderAgentLead?: (props: { participantId: number }) => ReactNode;
+  readonly renderAgentLead?: (props: { participantId: string }) => ReactNode;
   /**
    * Slot for an agent row's avatar (#3131): the agent's logo or live avatar, animating with its state, in the row's
    * avatar place. `null` from it keeps the row's own (the icon, else the letter); absent, every row keeps its own.
    */
-  readonly renderAgentAvatar?: (props: { participantId: number }) => ReactNode;
+  readonly renderAgentAvatar?: (props: { participantId: string }) => ReactNode;
   readonly renderContextBudget?: (props: {
     conversationId: ChatId | undefined;
     /**

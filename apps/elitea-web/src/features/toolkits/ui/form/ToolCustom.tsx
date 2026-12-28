@@ -62,7 +62,7 @@ import { getCodeLanguageExtensions } from './ToolBase/codeLanguageExtensions';
  */
 export interface ToolCustomDetail {
   readonly index?: number | undefined;
-  readonly id?: string | number | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly description?: string | undefined;
   readonly settings?: Readonly<Record<string, unknown>> | undefined;

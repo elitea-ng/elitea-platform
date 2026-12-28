@@ -60,10 +60,10 @@ afterEach(() => {
 });
 
 describe('guards > Skills legacy id link (#3695)', () => {
-  it('redirects /skills/<numeric id> to that skill editor under the all tab', () => {
+  it('redirects /skills/<GUID> to that skill editor under the all tab', () => {
     let thrown: unknown;
     try {
-      skillsLegacyIdRedirect('58');
+      skillsLegacyIdRedirect('00000058-0000-4000-8001-000000000000');
     } catch (error) {
       thrown = error;
     }
@@ -72,12 +72,12 @@ describe('guards > Skills legacy id link (#3695)', () => {
       thrown as Response & { options?: { to?: string; params?: unknown; search?: unknown; replace?: boolean } }
     ).options;
     expect(options?.to).toBe('/skills/$tab/$skillId');
-    expect(options?.params).toEqual({ tab: 'all', skillId: '58' });
+    expect(options?.params).toEqual({ tab: 'all', skillId: '00000058-0000-4000-8001-000000000000' });
     expect(options?.replace).toBe(true);
     expect(options?.search).toBe(true);
   });
 
-  it.each(['all', 'latest', '58a', ''])('leaves the tab %j alone', (tab) => {
+  it.each(['all', 'latest', '58a', '58', ''])('leaves the tab %j alone', (tab) => {
     expect(() => {
       skillsLegacyIdRedirect(tab);
     }).not.toThrow();

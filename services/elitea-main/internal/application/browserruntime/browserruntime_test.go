@@ -111,7 +111,7 @@ func TestOpenEgressMintsAnOpenToken(t *testing.T) {
 	sources := enabledSources()
 	sources.browser.Egress = platformconfig.BrowserEgressOpen
 	field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128/", Minter: minter}).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil || field == nil {
 		t.Fatalf("field=%v err=%v", field, err)
 	}
@@ -119,7 +119,7 @@ func TestOpenEgressMintsAnOpenToken(t *testing.T) {
 		t.Fatalf("egress=%v", field.Egress)
 	}
 	claims := verify(t, keys, field.Egress.Token)
-	if !claims.Open || len(claims.Allowlist) != 0 || claims.ProjectID != 7 || claims.ExecutionID != "exec-1" {
+	if !claims.Open || len(claims.Allowlist) != 0 || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.ExecutionID != "exec-1" {
 		t.Fatalf("claims=%+v", claims)
 	}
 	// 1800 s plus the 2 min grace.
@@ -135,7 +135,7 @@ func TestAllowlistEgressMintsTheAssembledAllowlist(t *testing.T) {
 	sources.browser.Egress = platformconfig.BrowserEgressAllowlist
 	sources.browser.MaxRunSeconds = 0
 	field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestTheDefaultEgressIsTheAllowlist(t *testing.T) {
 	t.Parallel()
 	minter, keys := testMinter(t)
 	field, err := resolver(t, enabledSources(), Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestGovernedRunForcesTheAllowlist(t *testing.T) {
 	open := enabledSources()
 	open.browser.Egress = platformconfig.BrowserEgressOpen
 	field, err := resolver(t, open, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7, Governed: true})
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7), Governed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestEgressUnavailable(t *testing.T) {
 				test.edit(sources)
 			}
 			field, err := resolver(t, sources, test.egress).
-				ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+				ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +223,7 @@ func TestQuotaUnattendedAndShape(t *testing.T) {
 	sources.used = 1234
 	sources.origin = "schedule"
 	field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestQuotaUnattendedAndShape(t *testing.T) {
 	}
 	// An empty domain list is [] on the wire, never null.
 	sources.setting.AllowDomains = nil
-	field, _ = resolver(t, sources, Egress{}).ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+	field, _ = resolver(t, sources, Egress{}).ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if encoded, _ := json.Marshal(field); !strings.Contains(string(encoded), `"allow_domains":[]`) {
 		t.Fatalf("encoded=%s", encoded)
 	}
@@ -266,7 +266,7 @@ func TestDisabledProjectServesNoField(t *testing.T) {
 	t.Parallel()
 	sources := enabledSources()
 	sources.setting.Enabled = false
-	field, err := resolver(t, sources, Egress{}).ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+	field, err := resolver(t, sources, Egress{}).ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if err != nil || field != nil {
 		t.Fatalf("field=%v err=%v", field, err)
 	}
@@ -307,7 +307,7 @@ func TestFailuresDegradeTheField(t *testing.T) {
 			sources := enabledSources()
 			test.edit(sources)
 			field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-				ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+				ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 			if err != nil || field == nil {
 				t.Fatalf("field=%v err=%v, want a degraded field", field, err)
 			}
@@ -329,7 +329,7 @@ func TestFailuresDegradeTheField(t *testing.T) {
 		sources := enabledSources()
 		sources.setting.Engine = "auto"
 		field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
-			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 		if err != nil || field == nil || field.Engine != "auto" || field.Egress.Mode != EgressModeProxy {
 			t.Fatalf("auto: field=%+v err=%v", field, err)
 		}
@@ -340,7 +340,7 @@ func TestFailuresDegradeTheField(t *testing.T) {
 		sources.setting.Engine = engine
 		field, err := resolver(t, sources, Egress{ProxyURL: "http://egress.svc:3128", Minter: minter}).
 			WithEngines(platformconfig.BrowserEngines(platformconfig.BrowserAdmission{Auto: true, Lite: true})).
-			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 		if err != nil || field == nil || field.Engine != engine || field.Egress.Mode != EgressModeProxy {
 			t.Fatalf("%s: field=%+v err=%v", engine, field, err)
 		}
@@ -349,7 +349,7 @@ func TestFailuresDegradeTheField(t *testing.T) {
 	// error: without it Main cannot tell whether the browser is on.
 	failing := &failingProject{fakeSources: enabledSources()}
 	if _, err := NewResolver(failing, failing, failing, failing, Egress{}, nil).
-		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7}); !errors.Is(err, ErrUnavailable) {
+		ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -379,7 +379,7 @@ func TestAGrantedRunIsUnattended(t *testing.T) {
 		sources := enabledSources()
 		sources.origin, sources.granted = test.origin, test.granted
 		field, err := resolver(t, sources, Egress{}).
-			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: 7})
+			ResolveBrowserContext(context.Background(), Claim{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7)})
 		if err != nil || field.Unattended != test.want {
 			t.Fatalf("%s granted=%v: field=%+v err=%v, want unattended %v", test.origin, test.granted, field, err, test.want)
 		}

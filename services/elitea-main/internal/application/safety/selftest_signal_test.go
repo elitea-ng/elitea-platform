@@ -7,6 +7,7 @@ package safety
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestOnlyTheSelfTestWritesTheSelfTestSource(t *testing.T) {
 	t.Parallel()
 	store, _, service, _ := newFixture(t)
 	created, err := service.Create(context.Background(), platformAdmin, CreateRequest{
-		Target: Target{Scope: ScopeProject, ProjectID: 3}, Reason: "incident",
+		Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(3)}, Reason: "incident",
 	})
 	if err != nil || created.Source != SourceManual {
 		t.Fatalf("a route suspension = %+v, %v; want source manual", created, err)
@@ -28,8 +29,8 @@ func TestOnlyTheSelfTestWritesTheSelfTestSource(t *testing.T) {
 		actor  Actor
 		target Target
 	}{
-		"a real agent":              {selfTestActor, Target{Scope: ScopeAgent, ProjectID: 3, ApplicationID: 9}},
-		"a project":                 {selfTestActor, Target{Scope: ScopeProject, ProjectID: 3}},
+		"a real agent":              {selfTestActor, Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(9)}},
+		"a project":                 {selfTestActor, Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(3)}},
 		"the platform":              {selfTestActor, Target{Scope: ScopePlatform}},
 		"a person on the synthetic": {platformAdmin, selfTestTarget},
 	} {

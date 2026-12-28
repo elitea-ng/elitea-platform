@@ -3,7 +3,7 @@ package executions
 import (
 	"bytes"
 	"encoding/json"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 )
@@ -76,7 +76,7 @@ type derivedState struct {
 // participantStates is the last state and activity written per
 // participant on one stream. The zero value is ready.
 type participantStates struct {
-	last map[int64]derivedState
+	last map[objectids.ParticipantID]derivedState
 }
 
 type participantFrameFields struct {
@@ -101,13 +101,13 @@ type participantFrameFields struct {
 // stamp returns the event as it is served and the state frame to write
 // after it, if the participant's state changed.
 func (s *participantStates) stamp(event DurableEvent) (DurableEvent, *DurableEvent) {
-	if event.Participant == nil || event.Participant.ID <= 0 {
+	if event.Participant == nil || event.Participant.ID.IsZero() {
 		return event, nil
 	}
 	participant := *event.Participant
 	addressedTo := participant.AddressedTo
 	if addressedTo == nil {
-		addressedTo = []int64{}
+		addressedTo = []objectids.ParticipantID{}
 	}
 	var fields participantFrameFields
 	if event.Type == nodeEventType {
@@ -128,7 +128,7 @@ func (s *participantStates) stamp(event DurableEvent) (DurableEvent, *DurableEve
 		return event, nil
 	}
 	if s.last == nil {
-		s.last = make(map[int64]derivedState, 1)
+		s.last = make(map[objectids.ParticipantID]derivedState, 1)
 	}
 	next := derivedState{state: state, activity: activity}
 	if s.last[participant.ID] == next {
@@ -256,7 +256,7 @@ func sanitizeToolName(name string) string {
 }
 
 // appendParticipantKeys adds the two keys at the end of a JSON object.
-func appendParticipantKeys(data json.RawMessage, participantID int64, addressedTo []int64) (json.RawMessage, bool) {
+func appendParticipantKeys(data json.RawMessage, participantID objectids.ParticipantID, addressedTo []objectids.ParticipantID) (json.RawMessage, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) < 2 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
 		return nil, false
@@ -272,8 +272,9 @@ func appendParticipantKeys(data json.RawMessage, participantID int64, addressedT
 	if len(body) > 0 {
 		out = append(out, ',')
 	}
-	out = append(out, `"participant_id":`...)
-	out = strconv.AppendInt(out, participantID, 10)
+	out = append(out, `"participant_id":"`...)
+	out = append(out, participantID.String()...)
+	out = append(out, '"')
 	out = append(out, `,"addressed_to":`...)
 	out = append(out, addressed...)
 	out = append(out, '}')

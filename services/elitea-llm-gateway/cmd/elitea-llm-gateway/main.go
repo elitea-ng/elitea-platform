@@ -136,6 +136,18 @@ func main() {
 	// every published variable was unreadable. /metrics serves an allowlist —
 	// see gatewayMetrics for why the full expvar surface stays unpublished.
 
+	// The public project, settled with elitea-main (an empty or old-number
+	// ELITEA_AI_PROJECT_ID means what the upgrade stored, which only elitea-main
+	// may read). It comes before everything that reads cfg.PublicProjectID.
+	if err := settlePublicProject(ctx, &cfg, logger); err != nil {
+		if errors.Is(err, context.Canceled) {
+			logger.Info("stopped while waiting for elitea-main to name the public project")
+			return
+		}
+		slog.Error("FATAL: refusing to start", "err", err)
+		os.Exit(1)
+	}
+
 	// Open the Postgres pool BEFORE the server: it backs the Account's row
 	// selection (BFF.6), the governance/failmode store (FIX #0), and the
 	// synthetic /llm/v1/models resolver. The pool MUST live for the entire

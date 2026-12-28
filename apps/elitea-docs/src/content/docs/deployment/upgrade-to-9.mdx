@@ -1,0 +1,140 @@
+---
+title: "Upgrade to 9.0.0: the checklist for an administrator"
+description: "One ordered list for the upgrade to 9.0.0: what to do before, during and directly after the upgrade, what can wait, and a separate part for an installation that comes from 7.x."
+---
+
+Version 9.0.0 changes every id from a number to a GUID. The upgrade is one automatic step with downtime. This page is the list to work through. The details are on other pages, and each line names one.
+
+:::tip[Upgrade directly to 9.0.1]
+Version 9.0.1 fixes two faults of 9.0.0. Upgrade straight to 9.0.1 and do not stop at 9.0.0. With 9.0.1 you need none of the workarounds on this page. They are listed under "Known faults of 9.0.0" for an installation that is already on 9.0.0 or that must start the upgrade with that version.
+:::
+
+Read these two first:
+
+- [What the GUID upgrade does and how to read its log](/deployment/guid-upgrade): every step, the log, the exit codes.
+- [Object ids and client contract 2.0](/reference/object-ids): what changes for people and systems outside the platform.
+
+## Two things to plan
+
+**Webhooks.** A webhook can only be created after the upgrade. The webhook resource is new in 9.0.0. The old trigger addresses (`/api/v2/pipeline_trigger/<project>/<token>`) answer `401` from the first minute after the upgrade, and the events they would have started are lost. Plan that moment with the owners of the senders:
+
+1. Before the upgrade, list every sender that calls an old trigger address.
+2. Tell the owners the time of the downtime.
+3. Directly after the upgrade, create one webhook for each sender and give it the new address and secret. See [Move a sender to a webhook](/how-tos/credentials-toolkits/move-a-sender-to-a-webhook).
+4. Ask senders that can retry or buffer to do so.
+
+**An emergency way in.** A sealed break-glass credential should exist before the upgrade. Without one, an installation that signs in only through single sign-on has no way back in when the identity provider fails. Issue it with the [break-glass runbook](/deployment/break-glass-runbook). After the upgrade the check `no_emergency_path` on **Access > Posture** must pass.
+
+## Before the upgrade
+
+1. **Plan the downtime.** The platform is down from the first server stop to the end of the open step. The job prints an estimate before it stops anything. Rehearse on a copy of your largest database and bucket. See [Rehearse before the real upgrade](/deployment/guid-upgrade#rehearse-before-the-real-upgrade).
+2. **Take your own backup.** Dump every database and copy the bucket. The old database that the job keeps as `<name>_pre_guid` is not a backup. Read the dump back in full, for example with `pg_restore -f /dev/null <dump>`, before you rely on it.
+3. **Check the disk.** About 2.5 times the size of the database must be free during the window. The bucket needs room for the old and the new names until the clean-up.
+4. **Check the platform.** Kubernetes 1.29 or later on Helm. Every pod is Running. No open sync is waiting.
+5. **Name what must keep running.** The job stops every Deployment that carries `app.kubernetes.io/instance=<release>`, on the Deployment or on its pod template. Another chart that you installed in the same namespace under the same release name (an object store, for example) carries that label too. List its Deployments in `upgrade.exempt`, for example `upgrade.exempt: [rustfs]`. From 9.0.1 the job leaves them running and does not count their pods as writers. Before it stops anything it refuses in these cases: a Deployment that it would stop carries a `helm.sh/chart` label of a chart that is not one of ours (for example `rustfs-0.8.0`), is not rendered by the new chart and asks for replicas; or a writer pod belongs to nothing that it stops. The message names the Deployment and its chart. Put it in `upgrade.exempt`, or scale it to 0 if it writes to the platform's stores. A Deployment of an older release of our own charts that the new chart no longer renders is still stopped, and the log names it. For a Deployment with no `helm.sh/chart` label the job only writes a warning.
+6. **Give the job its rights.**
+   - A database administrator role that may `CREATE DATABASE`, is a member of the owner role and may end other sessions. With `dbInit.enabled: false` set `upgrade.database.adminExistingSecret` and `upgrade.database.adminKey`. The render fails without them.
+   - With network policies on, set `upgrade.kubernetesApi.egress` to the addresses of the Kubernetes API and make sure the job pod can reach the object store.
+   - On GKE, EKS or AKS with a keyless object store, bind the identity to the ServiceAccount `<release>-main-upgrade`, or set `main.migrations.serviceAccountName`.
+   - On compose with podman, set `ELITEA_CONTAINER_SOCKET_HOST` and run `podman system service`. The container socket is root on the host.
+   - If the agent-state database has its own URL, set `AGENTSTATE_DATABASE_URL`. Without it that database is not converted.
+7. **Check the settings the job needs.** The vault key (`SECRETS_MASTER_KEY` or the key ring), the session key when sign-in is on, `DEPLOYMENT_URL` when native clients are registered, and `ELITEA_AI_PROJECT_ID` together with `ELITEA_CONFIGURATIONS_ENABLED`. The job refuses before it stops anything when one is missing.
+8. **Do not set the public project by hand.** An old number in `ELITEA_AI_PROJECT_ID` or `platform.aiProjectId` is translated. An empty value means the first project.
+9. **Set the time bound.** Give `helm upgrade` a `--timeout` that fits the window. The first log step prints `helm_timeout`.
+10. **Argo CD.** Keep `retry.limit: 0` on the application. Switch automatic sync off for the window. Never use `--atomic`, `--rollback-on-failure`, `helm rollback` or the Argo CD rollback across this upgrade.
+11. **Finish work.** Open runs are ended after `upgrade.drain.runsSeconds` (600) with the reason `platform_upgrade`. Paused runs are not resumed. Uploads in progress are lost. Desktop and mobile drafts must be sent before.
+12. **Deliver the audit export.** Wait until every audit event has reached its receiver. Repair or remove a dead receiver.
+13. **Tell the outside people** what changes for them, before you announce the time:
+    - Receivers of the SIEM export: schema `elitea.audit.v2`, ids are GUIDs. See the [audit event schema](/reference/audit-event-schema).
+    - Receivers of outgoing webhooks: `project_id` is a GUID.
+    - Owners of MCP clients: the address has a GUID, and they sign in again.
+    - Owners of scripts and the SDK: ids are strings, a number gives `403` or `404`.
+    - People with the desktop and mobile apps: install the app of the release that follows 9.0.1. The apps of 9.0.0 and 9.0.1 do not connect to a server of 9.x or 10.0. People with the command line or the Pi extension: update to 2.0.2 or later.
+    - Owners of the identity provider: restart provisioning after the upgrade.
+    - Everyone: old links with a number open "Page not found", and everyone signs in again.
+14. **Check tokens and automation.** Personal tokens in an old format are refused. A call to a dangerous administration action needs a reason. A critical administration action needs a browser session. See "If you come from 7.x" below.
+15. **Pull the new images** to the nodes so that the window does not contain pull time.
+
+## During the upgrade
+
+1. Follow the job: `kubectl -n elitea logs -f job/elitea-main-upgrade`. The release name here is `elitea`.
+2. Read `estimate of the window`. It must say `fits_the_bound: true`.
+3. A stop before the swap returns the old servers by itself (exit `6`). Read the last 30 lines of the log, fix the cause, sync again. If the log says that writers are still there after five minutes, see "Known faults of 9.0.0".
+4. After the first `database renamed` there is no automatic way back. Exit `7` means the platform waits in maintenance. Fix the cause and run the open step again. Never roll back.
+5. When the sync goes on, watch the migrations of DeepWiki and Inventory, then NATS, certificates, vector, main, scheduler, gateway, web and worker.
+6. At the end read the table of the open job: `kubectl -n elitea logs job/elitea-main-upgrade-open`. It holds the real downtime for your announcement.
+
+## Directly after the upgrade
+
+1. Check the GUID state. `elitea-migrate -guid-status` prints JSON and ends with exit `0` when every object has its GUID.
+2. Check that every pod is Running and every certificate is Ready.
+3. Sign in. Everyone signs in again, because browser and form sessions were deleted.
+4. **Create the webhooks** for the senders of old triggers and give them their new address and secret. See "Two things to plan".
+5. Restart provisioning (SCIM) in the identity provider so that it finds people and groups under their GUID.
+6. Read **Access > Posture**. `no_emergency_path`, `legacy_format_tokens` and the count of `inherit` tokens must pass.
+7. Register the native clients you use: `pi-extension` and `elitea-cli`. Both clients must be version 2.0.2 or later.
+8. Change the SIEM rules, dashboards and scripts from numbers to GUIDs. Use the mapping `elitea_audit.guid_number_map` (owner role) or `elitea-migrate upgrade mapping-export` to find the GUID of an old number.
+9. Replace project numbers by GUIDs in `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` and in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE`. The log of elitea-main names them.
+10. Project roles that keep their own list of permissions need `models.applications.webhooks.manage`, the four icon permissions of skills (`models.applications.skills.upload_icon.get`, `.post`, `.update`, `.delete`) and the four permissions of monitoring. See the upgrade notes of those changes.
+11. Approvals: from the first start, agents of the `high` and `critical` tier ask a person before each `delete`, `external_send` and `payment` call. See [Runtime safety](/console/enterprise-controls/runtime-safety).
+12. Switch automatic sync in Argo CD back on and refresh the parent application.
+13. Update dashboards and alerts that filter on the span attribute `rpc.response.status_code`. The name is now `rpc.status_code`.
+
+## Later
+
+1. After `upgrade.keepDays` (14 days) a daily job removes the old database, the old file names, the old vector points and the old counters. Keep your own backup longer.
+2. Keep the mapping of old numbers to GUIDs as long as audit evidence or an outside system may hold an old number.
+3. Decide on the optional features. None of them does anything until you turn it on:
+   - Agentic administration: **Configuration > Agentic Administration**.
+   - Coding clients for the project MCP server and the model endpoint: **Configuration > Coding clients**.
+   - Webhook grants: the platform setting **Webhook Grants** starts as `allowed`, and every project has its own switch, which is off. Set the platform setting to `forbidden` if no project may use them. Read [Runtime safety](/console/enterprise-controls/runtime-safety) first.
+   - Monitoring of agents on chat history, and the second approver for delegation grants.
+   - Native Python and Node.js for Code nodes: `sandboxKubernetes.code.pythonRuntime`.
+   - Automatic refresh of Inventory sources.
+4. Brand packs that tune `primary.main`, `error.main`, `text.default`, `text.secondary` or `background.button.secondary.*` need the matching `role.*` ids to keep their colours. See the upgrade notes of ADR-0062.
+5. Pipelines and toolkits: a toolkit of type `inventory_search` needs an Inventory toolkit to read. A pipeline that does not pass the check of its definition shows `definition_errors`.
+
+## Known faults of 9.0.0
+
+Both are fixed in 9.0.1. Upgrade to 9.0.1 instead of working around them.
+
+**The job waits five minutes and returns to the old version (exit `6`).** The log says that writers are still there. No data has changed. There are two causes:
+
+- The sandbox supervisor (`elitea-sandbox-supervisor`, on when `sandboxKubernetes.supervisor.enabled` is true) has no label on its Deployment, only on its pods. The job counts its pod as a writer and never stops it. Label the Deployment and sync again:
+
+  ```bash
+  kubectl -n elitea label deploy elitea-sandbox-supervisor app.kubernetes.io/instance=elitea
+  ```
+
+  Use your release name in place of `elitea`.
+- Another chart with the same release name in the namespace, for example an object store, has the label too. The job stops it, and it needs the store for the copy of the files. Put the label `elitea.ai/upgrade-exempt=true` on that Deployment and on its pods, then sync again:
+
+  ```bash
+  kubectl -n elitea label deploy rustfs elitea.ai/upgrade-exempt=true
+  kubectl -n elitea label pod -l app.kubernetes.io/instance=elitea,app.kubernetes.io/name=rustfs elitea.ai/upgrade-exempt=true
+  ```
+
+  Adjust the Deployment name and the pod selector to your chart. A new pod of that Deployment is not labelled, so also set the label on its pod template, or start the upgrade right after you label the pods.
+
+**Deleting a file fails after the upgrade.** After the upgrade to 9.0.0, deleting a stored file fails in a project whose GUID begins with a digit. Upload and download work, and so do projects whose GUID begins with a letter. The server still wraps the object store because the state tables of the file copy stay until the clean-up after `upgrade.keepDays`. Do not drop those tables: the clean-up needs them to remove the old file names. Upgrade to 9.0.1. It stops the wrapper on a converted database and needs nothing from you. If `STORAGE_GUID_COPIES` is `copy` or `remove` (the page [Operations](/deployment/operations#prepare-the-object-store-for-guids) tells you to set `copy` before the upgrade), the server ignores it, logs one warning and starts no background copy. Remove the setting after the upgrade. The server no longer logs "the setting is off but copies exist".
+
+## If you come from 7.x
+
+Read these notes of the releases before 9.0.0 too. Each has a "what to do before upgrading" part. The folder is [docs/upgrading](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading).
+
+| Note | What to do |
+| --- | --- |
+| `2026-12-20-2548-end-of-inherit-on-tokens` | A migration turns every `inherit` token into `none`. Issue a sealed break-glass credential first. Replace automation that used `inherit` with `scoped` tokens. Critical actions need a browser session. |
+| `2026-12-20-3523-legacy-pat-reject-sso-derived-key` | A personal token in the old signed format is refused with `401`. Issue new tokens (**Settings > Personal tokens**). `ELITEA_PAT_LEGACY_FORMAT` can be `warn` for a short time. |
+| `2026-12-20-2553-removal-of-legacy-permission-names` | A migration replaces `runtime.plugins` and `configuration.governance` with their narrow sets. Check custom roles and group bindings. |
+| `2026-12-20-2554-reason-required` | A dangerous administration action without a reason answers `400 reason_required`. Add `Elitea-Reason-Code` (and `Elitea-Reason`) to automation. |
+| `2026-12-20-3720-gateway-literal-credentials-reject` | The gateway refuses a provider credential with its secret in plain text. Run `elitea-main plaintext-credentials report` before and move keys to the project vault. |
+| `2026-12-15-3796-indexing-extractor-default` | The document extractor runs as a sidecar of the worker by default. |
+| `2026-12-17-3938-image-default-allowlist` | Images in answers from outside hosts render only for hosts you list. |
+| `2026-12-17-3975-provider-token-streaming` | The NATS configuration gains a subject. The NATS pod restarts once. |
+| `2026-12-20-4173-pi-extension-native-registration` | Register the client `pi-extension`. |
+
+Two more points for 7.x:
+
+- The note `2026-11-24-2506-tokens-refused-on-critical-actions` mentions an `inherit` token that may repair an identity provider. After the change in the table (2548) no token does that. Use the break-glass credential.
+- The note `2026-11-25-2539-reason-on-dangerous-actions` describes a warning period. It is over: the answer is `400 reason_required`.

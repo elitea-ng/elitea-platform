@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum NativeKind {
     Deno,
     Cargo,
+    Node,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -144,6 +145,7 @@ impl NativeDependencyBundle {
                 deno_files(&record.payload)?
             }
             (NativeKind::Cargo, Language::Rust) => cargo_files(&record)?,
+            (NativeKind::Node, Language::JavaScript | Language::TypeScript) => node_files(&record)?,
             _ => return Err(InvalidDependencyBundle),
         };
         let mut value = serde_json::to_value(&record).map_err(|_| InvalidDependencyBundle)?;
@@ -270,6 +272,17 @@ fn cargo_files(
     )?;
     Ok(p.files().to_vec())
 }
+fn node_files(record: &NativeRecord) -> Result<Vec<DependencyBundleFile>, InvalidDependencyBundle> {
+    let p = super::node_dependency_bundle::NodePayload::parse(&record.payload)?;
+    p.validate_binding(
+        &record.preparation_sha256,
+        &record.source_sha256,
+        &record.platform,
+        &record.execution_image_digest,
+        &record.execution_policy_revision,
+    )?;
+    Ok(p.files().to_vec())
+}
 
 #[cfg(test)]
 mod tests {
@@ -367,5 +380,104 @@ mod cargo_conformance {
             b.files()[1].name(),
             v["payload"]["objects"][1]["name"].as_str().unwrap()
         );
+    }
+}
+
+#[cfg(test)]
+mod node_conformance {
+    use super::*;
+
+    fn rehash(value: &mut serde_json::Value) -> (Vec<u8>, String) {
+        value.as_object_mut().unwrap().remove("digest");
+        let content = canonical(value).unwrap();
+        let root = hex(digest::digest(&digest::SHA256, &content).as_ref());
+        value["digest"] = root.clone().into();
+        (canonical(value).unwrap(), root)
+    }
+
+    fn node_value(language: &str, arch: &str, node_revision: &str) -> serde_json::Value {
+        let prep_hash = "e7".repeat(32);
+        let decl_hash = "d3".repeat(32);
+        let prep_image = format!("sha256:{}", "a".repeat(64));
+        let exec_image = format!("sha256:{}", "b".repeat(64));
+        let rec_hash = "e".repeat(64);
+        let arc_hash = "f".repeat(64);
+        serde_json::json!({
+            "revision": 2,
+            "kind": "node",
+            "language": language,
+            "platform": {"os": "linux", "arch": arch, "abi": "gnu"},
+            "preparation_sha256": prep_hash,
+            "source_sha256": decl_hash,
+            "execution_image_digest": exec_image,
+            "execution_policy_revision": "node-native-v1",
+            "payload": {
+                "revision": 1,
+                "preparation_sha256": prep_hash,
+                "declaration_sha256": decl_hash,
+                "profile": {
+                    "preparation_image": prep_image,
+                    "execution_image": exec_image,
+                    "node_revision": node_revision,
+                    "os": "linux",
+                    "arch": arch,
+                    "policy_revision": "node-native-v1",
+                },
+                "objects": [
+                    {"role": "record", "name": format!("{rec_hash}.blob"), "bytes": 1024, "sha256": rec_hash},
+                    {"role": "archive", "name": format!("{arc_hash}.blob"), "bytes": 4096, "sha256": arc_hash},
+                ],
+            },
+        })
+    }
+
+    #[test]
+    fn node_outer_envelope_matches_go_and_node_contract() {
+        for (lang, arch, rev) in [
+            ("javascript", "amd64", "26.0.0"),
+            ("typescript", "arm64", "26.15.1"),
+        ] {
+            let mut v = node_value(lang, arch, rev);
+            let (bytes, root) = rehash(&mut v);
+            let b = NativeDependencyBundle::parse(&bytes, &root).unwrap();
+            assert_eq!(b.record.kind, NativeKind::Node);
+            assert_eq!(b.record_json(), bytes);
+            assert_eq!(b.files().len(), 2);
+            assert_eq!(
+                b.files()[0].name(),
+                v["payload"]["objects"][0]["name"].as_str().unwrap()
+            );
+            assert_eq!(
+                b.files()[1].name(),
+                v["payload"]["objects"][1]["name"].as_str().unwrap()
+            );
+        }
+
+        // Cross-language, revision, target, duplicate, and size-bound rejections.
+        for mutate in [
+            Box::new(|v: &mut serde_json::Value| v["language"] = "rust".into())
+                as Box<dyn Fn(&mut serde_json::Value)>,
+            Box::new(|v| v["language"] = "python".into()),
+            Box::new(|v| v["kind"] = "deno".into()),
+            Box::new(|v| v["kind"] = "cargo".into()),
+            Box::new(|v| v["payload"]["profile"]["node_revision"] = "24.14.0".into()),
+            Box::new(|v| v["payload"]["profile"]["node_revision"] = "25.0.0".into()),
+            Box::new(|v| v["payload"]["profile"]["node_revision"] = "27.0.0".into()),
+            Box::new(|v| v["payload"]["profile"]["node_revision"] = "26.01.0".into()),
+            Box::new(|v| v["payload"]["profile"]["target"] = "x86_64-unknown-linux-gnu".into()),
+            Box::new(|v| v["payload"]["objects"][0]["bytes"] = (8 * 1024 * 1024 + 1).into()),
+            Box::new(|v| v["payload"]["objects"][1]["bytes"] = (128 * 1024 * 1024 + 1).into()),
+            Box::new(|v| {
+                let name = v["payload"]["objects"][0]["name"].clone();
+                let sha = v["payload"]["objects"][0]["sha256"].clone();
+                v["payload"]["objects"][1]["name"] = name;
+                v["payload"]["objects"][1]["sha256"] = sha;
+            }),
+        ] {
+            let mut v = node_value("javascript", "amd64", "26.1.0");
+            mutate(&mut v);
+            let (bytes, root) = rehash(&mut v);
+            assert!(NativeDependencyBundle::parse(&bytes, &root).is_err());
+        }
     }
 }

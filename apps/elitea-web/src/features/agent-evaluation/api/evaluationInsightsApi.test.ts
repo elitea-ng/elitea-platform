@@ -73,7 +73,7 @@ describe('fetchPreviousScoredRun', () => {
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
-    await fetchPreviousScoredRun('1', run('9', 'predict_blocking', { application_id: 42 }));
-    expect(agent).toBe('42');
+    await fetchPreviousScoredRun('1', run('9', 'predict_blocking', { application_id: '00000042-0000-4000-8001-000000000000' }));
+    expect(agent).toBe('00000042-0000-4000-8001-000000000000');
   });
 });

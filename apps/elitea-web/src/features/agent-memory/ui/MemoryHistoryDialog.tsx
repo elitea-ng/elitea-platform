@@ -20,13 +20,13 @@ export interface MemoryHistoryDialogProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
   /** The entry whose history is shown; `undefined` closes the dialog. */
-  readonly entryId: number | undefined;
+  readonly entryId: string | undefined;
   /** User id → display name, from the list's `people`. */
-  readonly names: ReadonlyMap<number, string>;
+  readonly names: ReadonlyMap<string, string>;
   readonly onClose: () => void;
 }
 
-export function writerLabel(kind: string, userId: number | null | undefined, names: ReadonlyMap<number, string>): string {
+export function writerLabel(kind: string, userId: string | null | undefined, names: ReadonlyMap<string, string>): string {
   if (kind === 'agent') return t('features.agentMemory.writer.agent', 'The agent');
   const name = userId === null || userId === undefined ? undefined : names.get(userId);
   return name ?? t('features.agentMemory.writer.person', 'A person');

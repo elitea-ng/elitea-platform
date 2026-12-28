@@ -55,11 +55,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+	"github.com/google/uuid"
 )
 
 // The origins of a sink record (audit_export_sinks.origin).
@@ -139,14 +141,14 @@ const MaxIdentityReasonLength = 500
 
 // IdentityActor is the person who changes a sink.
 type IdentityActor struct {
-	UserID int64
+	UserID objectids.UserID
 }
 
-func (a IdentityActor) principal() string { return fmt.Sprintf("user:%d", a.UserID) }
+func (a IdentityActor) principal() string { return userref.Ref(a.UserID) }
 
 // PermissionChecker answers whether a user holds a central permission.
 type PermissionChecker interface {
-	HasPermission(ctx context.Context, userID int64, permission string) (bool, error)
+	HasPermission(ctx context.Context, userID objectids.UserID, permission string) (bool, error)
 }
 
 // SinkRecord is a sink record's identity, as the service reads it.
@@ -224,9 +226,9 @@ const (
 const SinkChangeIdentityIdentified = "identity_mode_identified"
 
 const sinkRecordSQL = `
-SELECT id::text, name, origin, COALESCE(project_id, 0), identity_mode, COALESCE(pseudonym_key_id, '')
+SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), identity_mode, COALESCE(pseudonym_key_id, '')
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1
+ WHERE id = $1
    FOR UPDATE`
 
 // Identity reads a sink's identity mode and key id.
@@ -242,7 +244,7 @@ func (s *IdentityService) Identity(ctx context.Context, sinkID string) (SinkReco
 
 func readSinkRecord(ctx context.Context, tx pgx.Tx, sinkID string) (SinkRecord, error) {
 	var r SinkRecord
-	err := tx.QueryRow(ctx, sinkRecordSQL, sinkID).Scan(&r.ID, &r.Name, &r.Origin, &r.ProjectID, &r.Mode, &r.KeyID)
+	err := tx.QueryRow(ctx, sinkRecordSQL, sinkRowID(sinkID)).Scan(&r.ID, &r.Name, &r.Origin, &r.ProjectID, &r.Mode, &r.KeyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SinkRecord{}, ErrSinkNotFound
 	}
@@ -262,7 +264,7 @@ func (s *IdentityService) SetIdentityMode(ctx context.Context, sinkID, mode stri
 	if !slices.Contains(IdentityModes(), mode) {
 		return SinkRecord{}, ErrInvalidIdentityMode
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkRecord{}, ErrNoActor
 	}
 	reason = strings.TrimSpace(reason)
@@ -315,7 +317,7 @@ func (s *IdentityService) setModeTx(ctx context.Context, tx pgx.Tx, appender aud
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET identity_mode = $2, updated_at = clock_timestamp()
- WHERE id::text = $1`, record.ID, mode); err != nil {
+ WHERE id = $1::uuid`, record.ID, mode); err != nil {
 		return "", fmt.Errorf("set the identity mode: %w", err)
 	}
 	event := sinkIdentityEvent(ActionSinkIdentityModeChanged, record, actor, reason,
@@ -379,7 +381,7 @@ func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string,
 	if err := s.complete(); err != nil {
 		return SinkRecord{}, err
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkRecord{}, ErrNoActor
 	}
 	reason = strings.TrimSpace(reason)
@@ -415,7 +417,7 @@ func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string,
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET pseudonym_key_id = $2, updated_at = clock_timestamp()
- WHERE id::text = $1`, record.ID, next); err != nil {
+ WHERE id = $1::uuid`, record.ID, next); err != nil {
 			return fmt.Errorf("pin the pseudonym key: %w", err)
 		}
 		reasons := []string{"key:" + next}
@@ -463,15 +465,14 @@ func sinkIdentityEvent(action string, record SinkRecord, actor IdentityActor, re
 		}
 	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         kept,
-		PrincipalRef:    actor.principal(),
-		ResourceType:    sinkResourceType,
-		ResourceID:      record.ID,
-		TenantProjectID: record.ProjectID,
-	}
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       action,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      kept,
+		PrincipalRef: actor.principal(),
+		ResourceType: sinkResourceType,
+		ResourceID:   record.ID,
+	}.InProject(uuid.UUID(record.ProjectID))
 }
 
 // maxAdminAuditAction bounds the admin audit row's action text.
@@ -492,7 +493,7 @@ func (s *IdentityService) recordAdminAudit(ctx context.Context, actor IdentityAc
 	}
 	status := int32(200)
 	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: time.Now().UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 }

@@ -38,14 +38,14 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
 
 function DailyUsageChartImpl({ title, rows, primaryKey, primaryLabel, errorsLabel }: DailyUsageChartProps): ReactNode {
   const theme = useTheme();
-  const axisStroke = theme.vars.palette.text.primary;
+  const axisStroke = theme.vars.palette.role.textMuted;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
 
   const points = useMemo(

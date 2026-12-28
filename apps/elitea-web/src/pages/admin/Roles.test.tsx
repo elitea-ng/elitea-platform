@@ -78,7 +78,7 @@ let reasonCodes: Array<string | null> = [];
 
 function useRolesHandlers(): void {
   server.use(
-    http.get('*/admin/permissions/administration/administration', async ({ request }) => {
+    http.get('*/console/permissions/console/console', async ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       adminReads += 1;
       if (adminReads === 1) return HttpResponse.json(matrixBody(ADMIN_ROWS));
@@ -88,24 +88,24 @@ function useRolesHandlers(): void {
       await delay(30);
       return HttpResponse.json(matrixBody(adminRowsAfterFirstRead));
     }),
-    http.get('*/admin/permissions/administration/default', ({ request }) => {
+    http.get('*/console/permissions/console/default', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(matrixBody(STANDARD_ROWS));
     }),
-    http.get('*/admin/permissions/public/default', ({ request }) => {
+    http.get('*/console/permissions/public/default', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(matrixBody(STANDARD_ROWS));
     }),
-    http.get('*/admin/permissions/support/default', ({ request }) => {
+    http.get('*/console/permissions/support/default', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ error: SUPPORT_UNAVAILABLE }, { status: 404 });
     }),
-    http.put('*/admin/permissions/:scope/:mode', async ({ request, params }) => {
+    http.put('*/console/permissions/:scope/:mode', async ({ request, params }) => {
       reasonCodes.push(request.headers.get('Elitea-Reason-Code'));
       recorded.push({ method: 'PUT', url: String(params.scope), body: await request.json() });
       return HttpResponse.json({ ok: true, granted: 1, revoked: 0 });
     }),
-    http.post('*/admin/permissions/:scope/:mode', async ({ request, params }) => {
+    http.post('*/console/permissions/:scope/:mode', async ({ request, params }) => {
       reasonCodes.push(request.headers.get('Elitea-Reason-Code'));
       recorded.push({ method: 'POST', url: String(params.scope), body: await request.text() });
       return HttpResponse.json({ ok: true });
@@ -136,7 +136,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Roles', () => {
+describe('Console › Roles', () => {
   it('groups permissions and reveals a group on demand', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRoles />);
@@ -191,7 +191,7 @@ describe('Admin › Roles', () => {
 
     await waitFor(() => expect(lastPut()).toBeDefined());
     const sent = lastPut();
-    expect(sent?.url).toBe('administration');
+    expect(sent?.url).toBe('console');
     // The whole matrix goes back, not just the delta: the server diffs it, and
     // a partial body would only ever revoke what it happened to carry.
     expect(sent?.body).toEqual([
@@ -215,7 +215,7 @@ describe('Admin › Roles', () => {
     // 403 and a stable code. The page shows what was refused and why, not
     // "Failed to save permissions.", and keeps the edit for the operator.
     server.use(
-      http.put('*/admin/permissions/:scope/:mode', () =>
+      http.put('*/console/permissions/:scope/:mode', () =>
         HttpResponse.json(
           {
             error: 'you can grant or revoke only permissions that you hold',
@@ -246,7 +246,7 @@ describe('Admin › Roles', () => {
 
   it('shows the reserved permission refusal in its own words', async () => {
     server.use(
-      http.put('*/admin/permissions/:scope/:mode', () =>
+      http.put('*/console/permissions/:scope/:mode', () =>
         HttpResponse.json(
           {
             error: 'admin.auth.users.super_admin can be granted only to the administration super_admin role',
@@ -285,7 +285,7 @@ describe('Admin › Roles', () => {
     },
   ])('shows the $code refusal in its own words', async ({ code, error, message }) => {
     server.use(
-      http.put('*/admin/permissions/:scope/:mode', () =>
+      http.put('*/console/permissions/:scope/:mode', () =>
         HttpResponse.json({ error, code, role: 'editor' }, { status: 403 }),
       ),
     );
@@ -304,7 +304,7 @@ describe('Admin › Roles', () => {
 
   it('names every built-in role a locked-set refusal is about', async () => {
     server.use(
-      http.put('*/admin/permissions/:scope/:mode', () =>
+      http.put('*/console/permissions/:scope/:mode', () =>
         HttpResponse.json(
           { error: 'built-in', code: 'role_set_locked', role: 'admin', roles: ['admin', 'editor'] },
           { status: 403 },
@@ -332,14 +332,14 @@ describe('Admin › Roles', () => {
       { name: 'runtime.plugins', system: true, admin: true, editor: false, viewer: false, auditor: false },
     ];
     server.use(
-      http.get('*/admin/permissions/administration/administration', () =>
+      http.get('*/console/permissions/console/console', () =>
         HttpResponse.json({
           ...matrixBody(legacyRows),
           catalogue: legacyRows.map((row) => ({ name: row.name, deprecated: row.name === 'runtime.plugins' })),
         }),
       ),
-      http.put('*/admin/permissions/:scope/:mode', async ({ request }) => {
-        recorded.push({ method: 'PUT', url: 'administration', body: await request.json() });
+      http.put('*/console/permissions/:scope/:mode', async ({ request }) => {
+        recorded.push({ method: 'PUT', url: 'console', body: await request.json() });
         return HttpResponse.json(
           {
             error: 'runtime.plugins ends on the sunset date and can no longer be added to a role',
@@ -476,7 +476,7 @@ describe('Admin › Roles', () => {
   it('shows a seeded role as locked and disables its column', async () => {
     const user = userEvent.setup();
     server.use(
-      http.get('*/admin/permissions/administration/administration', () =>
+      http.get('*/console/permissions/console/console', () =>
         HttpResponse.json({
           rows: ADMIN_ROWS,
           total: ADMIN_ROWS.length,
@@ -577,7 +577,7 @@ describe('Admin › Roles', () => {
     await confirmDangerousAction(user, 'standard');
 
     await waitFor(() =>
-      expect(recorded.some((entry) => entry.method === 'POST' && entry.url === 'administration')).toBe(true),
+      expect(recorded.some((entry) => entry.method === 'POST' && entry.url === 'console')).toBe(true),
     );
     expect(await screen.findByText('Permissions synced to shared projects.')).toBeInTheDocument();
     expect(reasonCodes).toEqual(['incident']);

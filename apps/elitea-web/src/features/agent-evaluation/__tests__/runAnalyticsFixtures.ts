@@ -28,7 +28,7 @@ function figures(calls: number, prompt: number, completion: number, cost: number
 export const RUN: EvalRun = {
   id: '9',
   dataset_id: '5',
-  application_version_id: 1,
+  application_version_id: '00000001-0000-4000-8001-000000000000',
   status: 'finished',
   execution_mode: 'runtime_plane',
   progress: { done: 3, total: 3 },
@@ -67,7 +67,7 @@ export const ANALYTICS = {
     { ...figures(2, 200, 20, 0.02), provider: 'p', model: 'judge-model', settlement: settled(20_000_000, 2) },
   ],
   step_coverage: { case_runs: 3, recorded_runs: 2 },
-  tools: [{ tool_name: 'search', toolkit_id: '7', toolkit_name: 'Docs', calls: 4, users: 1, errors: 1, avg_duration_ms: 250 }],
+  tools: [{ tool_name: 'search', toolkit_id: '00000007-0000-4000-8001-000000000000', toolkit_name: 'Docs', calls: 4, users: 1, errors: 1, avg_duration_ms: 250 }],
   health: [{ event_type: 'tool_call', total: 4, errors: 1, error_rate: 25, avg_duration_ms: 250 }],
 } as unknown as AnalyticsEvaluationRun;
 

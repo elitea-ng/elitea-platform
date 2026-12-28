@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -111,19 +110,16 @@ func (b EmbeddingBinding) Validate() error {
 	default:
 		return ErrInvalidCurrentEmbeddingBinding
 	}
-	if b.ModelProjectID < 0 || b.ConfigurationProjectID < 0 {
-		return ErrInvalidCurrentEmbeddingBinding
-	}
-	hasConfigurationIdentity := b.ConfigurationProjectID != 0 ||
+	hasConfigurationIdentity := b.ConfigurationProjectID.Valid() ||
 		b.ConfigurationUUID != "" ||
 		!b.ConfigurationDigest.IsZero()
 	if hasConfigurationIdentity &&
-		(b.ConfigurationProjectID <= 0 ||
+		(!b.ConfigurationProjectID.Valid() ||
 			!ValidCanonicalUUID(b.ConfigurationUUID) ||
 			b.ConfigurationDigest.IsZero()) {
 		return ErrInvalidCurrentEmbeddingBinding
 	}
-	if b.ModelProjectID != 0 && b.ConfigurationProjectID != 0 &&
+	if b.ModelProjectID.Valid() && b.ConfigurationProjectID.Valid() &&
 		b.ModelProjectID != b.ConfigurationProjectID {
 		return ErrInvalidCurrentEmbeddingBinding
 	}
@@ -141,8 +137,8 @@ func (b EmbeddingBinding) MarshalCanonical() ([]byte, error) {
 		ModelName              string              `json:"model_name"`
 		ResolvedModelGroup     string              `json:"resolved_model_group"`
 		Route                  string              `json:"route"`
-		ModelProjectID         objectids.ProjectID `json:"model_project_id,omitempty"`
-		ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id,omitempty"`
+		ModelProjectID         objectids.ProjectID `json:"model_project_id,omitzero"`
+		ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id,omitzero"`
 		ConfigurationUUID      string              `json:"configuration_uuid,omitempty"`
 		ConfigurationDigest    string              `json:"configuration_digest,omitempty"`
 	}{
@@ -173,7 +169,7 @@ func NewCurrentEmbeddingBindingResolver(
 	configurations CurrentEmbeddingConfigurationReader,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentEmbeddingBindingResolver, error) {
-	if configurations == nil || publicProjectID <= 0 {
+	if configurations == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current embedding binding dependencies are required")
 	}
 	return &CurrentEmbeddingBindingResolver{
@@ -198,7 +194,7 @@ func (r *CurrentEmbeddingBindingResolver) Resolve(
 	modelName string,
 	preferredProjectID *objectids.ProjectID,
 ) (EmbeddingBinding, error) {
-	if ctx == nil || projectID <= 0 || !validEmbeddingBindingIdentity(modelName) {
+	if ctx == nil || !projectID.Valid() || !validEmbeddingBindingIdentity(modelName) {
 		return EmbeddingBinding{}, ErrInvalidCurrentEmbeddingBinding
 	}
 	if preferredProjectID != nil &&
@@ -352,7 +348,7 @@ func currentEmbeddingConfigurationDigest(
 	configuration CurrentEmbeddingConfiguration,
 	modelName string,
 ) (runtimedomain.Digest, error) {
-	if configuration.ProjectID <= 0 ||
+	if !configuration.ProjectID.Valid() ||
 		configuration.Type != "embedding_model" ||
 		configuration.Section != "embedding" ||
 		!ValidCanonicalUUID(configuration.UUID) {
@@ -492,11 +488,6 @@ func validPrefixedEmbeddingGroup(group, model string) bool {
 		return false
 	}
 	prefix := group[:len(group)-len(suffix)]
-	for _, character := range prefix {
-		if character < '0' || character > '9' {
-			return false
-		}
-	}
-	projectID, err := strconv.ParseInt(prefix, 10, 32)
-	return err == nil && projectID > 0
+	_, ok := objectids.Param[objectids.ProjectID](prefix)
+	return ok
 }

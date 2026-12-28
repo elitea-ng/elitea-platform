@@ -23,8 +23,8 @@ interface ThoughtBurstAction {
   readonly timestamp?: string | undefined;
   readonly created_at?: unknown;
   readonly ended_at?: unknown;
-  readonly traceStepId?: number | undefined;
-  readonly traceMessageGroupId?: number | undefined;
+  readonly traceStepId?: string | undefined;
+  readonly traceMessageGroupId?: string | undefined;
   readonly toolMeta?: Readonly<Record<string, unknown>> | undefined;
 }
 

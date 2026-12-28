@@ -9,7 +9,7 @@ describe('SuggestionItem', () => {
   it('renders the item name', () => {
     renderWithTheme(
       <SuggestionItem
-        item={{ id: 1, name: 'My Toolkit' }}
+        item={{ id: '00000001-0000-4000-8001-000000000000', name: 'My Toolkit' }}
         checked={false}
         onToggle={vi.fn()}
         entityType="toolkit"
@@ -21,7 +21,7 @@ describe('SuggestionItem', () => {
   it('shows the toolkit type as secondary text when it differs from the name', () => {
     renderWithTheme(
       <SuggestionItem
-        item={{ id: 1, name: 'My Toolkit', type: 'github' }}
+        item={{ id: '00000001-0000-4000-8001-000000000000', name: 'My Toolkit', type: 'github' }}
         checked={false}
         onToggle={vi.fn()}
         entityType="toolkit"
@@ -33,7 +33,7 @@ describe('SuggestionItem', () => {
   it('shows the description as secondary text for non-toolkit entity types', () => {
     renderWithTheme(
       <SuggestionItem
-        item={{ id: 1, name: 'My Agent', description: 'Handles support tickets' }}
+        item={{ id: '00000001-0000-4000-8001-000000000000', name: 'My Agent', description: 'Handles support tickets' }}
         checked={false}
         onToggle={vi.fn()}
         entityType="agent"
@@ -45,7 +45,7 @@ describe('SuggestionItem', () => {
   it('hides secondary text when it matches the name', () => {
     renderWithTheme(
       <SuggestionItem
-        item={{ id: 1, name: 'Same', description: 'Same' }}
+        item={{ id: '00000001-0000-4000-8001-000000000000', name: 'Same', description: 'Same' }}
         checked={false}
         onToggle={vi.fn()}
         entityType="agent"
@@ -57,7 +57,7 @@ describe('SuggestionItem', () => {
   it('reflects the checked state', () => {
     renderWithTheme(
       <SuggestionItem
-        item={{ id: 1, name: 'My Agent' }}
+        item={{ id: '00000001-0000-4000-8001-000000000000', name: 'My Agent' }}
         checked
         onToggle={vi.fn()}
         entityType="agent"

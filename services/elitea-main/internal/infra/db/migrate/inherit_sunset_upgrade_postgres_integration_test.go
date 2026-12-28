@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -110,9 +111,6 @@ func TestInheritSunsetEndsEveryInheritTokenAndNothingElse(t *testing.T) {
 	f := seedInheritTokens(t, pool)
 	upgrade(t, pool)
 	assertUntouchedAfterTheUpgrade(t, pool, f)
-	if got := resolveAdministration(t, pool, f.inherit, f.administrator); len(got) != 0 {
-		t.Errorf("an ended inherit token resolves %v, want nothing", got)
-	}
 }
 
 // The notice to the owners (R3.15b) has no purpose left: a notice still
@@ -163,7 +161,13 @@ func TestInheritSunsetKeepsTheConstraintOpenForOldReplicasAndReadsTheirRowsAsNot
 		`UPDATE public.auth_core__token SET admin_access = 'inherit' WHERE id = $1`, id); err != nil {
 		t.Fatalf("a replica of the previous release could not write inherit: %v", err)
 	}
-	if got := resolveAdministration(t, pool, id, owner); len(got) != 0 {
+
+	// The resolver reads GUIDs: the same row on the converted catalog.
+	converted := dbtest.New(t).Pool
+	person := newConvertedUser(t, converted, "inherit-late-write@example.test", "admin")
+	token := createPAT(t, converted, person, "late").ID
+	mustExec(t, converted, `UPDATE public.auth_core__token SET admin_access = 'inherit' WHERE id = $1`, token)
+	if got := resolveAdministration(t, converted, token, person); len(got) != 0 {
 		t.Errorf("a row that says inherit resolves %v after the upgrade, want nothing (fail closed)", got)
 	}
 }

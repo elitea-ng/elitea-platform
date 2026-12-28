@@ -1,6 +1,10 @@
 package securitysignal
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // Two parties: an excerpt needs the platform ceiling, the sink's level and
 // the project switch. Over the eight cells of (ceiling excerpt or not, sink
@@ -10,7 +14,7 @@ func TestEffectiveContentLevelNeedsBothParties(t *testing.T) {
 	for _, ceilingExcerpt := range []bool{false, true} {
 		for _, sinkExcerpt := range []bool{false, true} {
 			for _, on := range []bool{false, true} {
-				in := ContentLevelInputs{Ceiling: ContentLevelReference, Sink: ContentLevelReference, ProjectID: 7, ExcerptEnabled: on}
+				in := ContentLevelInputs{Ceiling: ContentLevelReference, Sink: ContentLevelReference, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ExcerptEnabled: on}
 				if ceilingExcerpt {
 					in.Ceiling = ContentLevelExcerpt
 				}
@@ -34,12 +38,12 @@ func TestEffectiveContentLevelClamps(t *testing.T) {
 		in   ContentLevelInputs
 		want string
 	}{
-		"platform partition never excerpt": {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelExcerpt, ProjectID: 0, ExcerptEnabled: true}, ContentLevelReference},
-		"metadata ceiling":                 {ContentLevelInputs{Ceiling: ContentLevelMetadata, Sink: ContentLevelExcerpt, ProjectID: 7, ExcerptEnabled: true}, ContentLevelMetadata},
-		"metadata sink":                    {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelMetadata, ProjectID: 7, ExcerptEnabled: true}, ContentLevelMetadata},
-		"reference under an excerpt cap":   {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelReference, ProjectID: 7}, ContentLevelReference},
-		"unknown ceiling":                  {ContentLevelInputs{Ceiling: "everything", Sink: ContentLevelExcerpt, ProjectID: 7, ExcerptEnabled: true}, ContentLevelMetadata},
-		"empty sink":                       {ContentLevelInputs{Ceiling: ContentLevelExcerpt, ProjectID: 7, ExcerptEnabled: true}, ContentLevelMetadata},
+		"platform partition never excerpt": {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelExcerpt, ProjectID: objectids.ProjectIDFromTestNumber(uint64(0)), ExcerptEnabled: true}, ContentLevelReference},
+		"metadata ceiling":                 {ContentLevelInputs{Ceiling: ContentLevelMetadata, Sink: ContentLevelExcerpt, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ExcerptEnabled: true}, ContentLevelMetadata},
+		"metadata sink":                    {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelMetadata, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ExcerptEnabled: true}, ContentLevelMetadata},
+		"reference under an excerpt cap":   {ContentLevelInputs{Ceiling: ContentLevelExcerpt, Sink: ContentLevelReference, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7))}, ContentLevelReference},
+		"unknown ceiling":                  {ContentLevelInputs{Ceiling: "everything", Sink: ContentLevelExcerpt, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ExcerptEnabled: true}, ContentLevelMetadata},
+		"empty sink":                       {ContentLevelInputs{Ceiling: ContentLevelExcerpt, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), ExcerptEnabled: true}, ContentLevelMetadata},
 	} {
 		if got := EffectiveContentLevel(tc.in); got != tc.want {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)

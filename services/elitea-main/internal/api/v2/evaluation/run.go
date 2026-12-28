@@ -78,6 +78,11 @@ const (
 	ResultStatusError        = "error"
 	ResultStatusPendingHuman = "pending_human"
 	ResultStatusSkipped      = "skipped"
+	// ResultStatusNotApplicable is written for a path dimension that scores one
+	// group of rules on a case that has no rule of that group (issue 4135). The
+	// case had nothing to judge on that dimension, so it is neither a score nor
+	// a gap: no verdict, headline or gate counts it as missing.
+	ResultStatusNotApplicable = "not_applicable"
 )
 
 // TerminalRunStatuses is the reference's `isRunTerminal`.
@@ -112,6 +117,11 @@ type SnapshotDimension struct {
 	// leaves the server in a run's response (withoutFrozenAgent).
 	Code           string `json:"code,omitempty"`
 	ReturnContract string `json:"return_contract,omitempty"`
+	// PathRule is the group of expected-path rules a path dimension scores
+	// (PathGroupToolMatch and its siblings), empty for the one that scores all
+	// of them. Frozen like the rubric, and never part of a run's response
+	// (withoutFrozenAgent).
+	PathRule string `json:"path_rule,omitempty"`
 }
 
 // SnapshotBinding is what the suite table will hold when it exists. In this
@@ -188,7 +198,6 @@ type RunSnapshot struct {
 // Run is one stored run row.
 type Run struct {
 	ID                   string                          `json:"id"`
-	UUID                 string                          `json:"uuid,omitempty"`
 	DatasetID            string                          `json:"dataset_id"`
 	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
 	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
@@ -197,11 +206,11 @@ type Run struct {
 	// the scorecard names them, and it is on the ROW because the run's model
 	// calls happen long after the HTTP request is over — the orchestrator has
 	// no request context to read a principal from.
-	CreatedBy     *int        `json:"created_by"`
-	Status        string      `json:"status"`
-	ExecutionMode string      `json:"execution_mode"`
-	Snapshot      RunSnapshot `json:"snapshot"`
-	Progress      RunProgress `json:"progress"`
+	CreatedBy     *objectids.UserID `json:"created_by"`
+	Status        string            `json:"status"`
+	ExecutionMode string            `json:"execution_mode"`
+	Snapshot      RunSnapshot       `json:"snapshot"`
+	Progress      RunProgress       `json:"progress"`
 	// HeadlineScore is a POINTER. A run that errored before scoring anything
 	// has NO headline, which is not the same as a headline of 0 — and 0 is a
 	// legitimate score, so the two must stay distinguishable on the wire.
@@ -264,10 +273,10 @@ type RunStartInput struct {
 	// run. Empty keeps the suite's, and a run with no suite is
 	// predict_blocking, so nothing changes silently.
 	ExecutionMode string `json:"execution_mode,omitempty"`
-	// UUID, when set, is the run's uuid. The scheduled evaluation derives it
+	// RunID, when set, is the run's id. The scheduled evaluation derives it
 	// from its attempt, so a run is found again after a restart and is never
 	// created twice. It is not part of the request body.
-	UUID string `json:"-"`
+	RunID string `json:"-"`
 }
 
 // MaxDimensionsPerRun bounds the fan-out. A run performs one agent call per
@@ -298,6 +307,9 @@ func (input RunStartInput) Validate() error {
 	if input.DatasetID == "" {
 		return apierr.BadRequest("dataset_id is required")
 	}
+	if !isObjectID(input.DatasetID) {
+		return apierr.BadRequest("dataset_id must be a dataset id")
+	}
 	if len(input.DimensionIDs) == 0 {
 		// NOT "run against every dimension in the library". A run costs one
 		// model call per (case, dimension), and a default of "all" turns an
@@ -306,6 +318,14 @@ func (input RunStartInput) Validate() error {
 	}
 	if len(input.DimensionIDs) > MaxDimensionsPerRun {
 		return apierr.BadRequest("a run may score against at most 5 dimensions")
+	}
+	for _, id := range input.DimensionIDs {
+		if !isObjectID(id) {
+			return apierr.BadRequest("dimension_ids must hold dimension ids")
+		}
+	}
+	if input.SuiteID != nil && *input.SuiteID != "" && !isObjectID(*input.SuiteID) {
+		return apierr.BadRequest("suite_id must be a suite id")
 	}
 	if input.TriggerType != RunTriggerOnDemand && input.TriggerType != RunTriggerOfflineBatch {
 		return apierr.BadRequest("trigger_type must be on_demand or offline_batch")
@@ -323,13 +343,19 @@ func (input RunStartInput) Validate() error {
 	return nil
 }
 
+// isObjectID reports whether the text of a request body is an object id. The id
+// of a row that does not exist passes here and is refused where it is read.
+func isObjectID(raw string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](raw)
+	return ok
+}
+
 // RunListFilter narrows the run listing.
 type RunListFilter struct {
 	ApplicationID *objectids.ApplicationID
 	DatasetID     *string
 	Limit         int
-	// BeforeID keeps only runs with a smaller id than this one (runs started
-	// earlier), and ScoredOnly only runs that finished with a headline score.
+	// BeforeID keeps only runs started before this one, and ScoredOnly only runs that finished with a headline score.
 	// Together with Limit 1 they answer "the previous scored run" exactly,
 	// however long the history is.
 	BeforeID   *string
@@ -413,7 +439,7 @@ type RunRef struct {
 
 // AgentVersion is the slice of `application_versions` the agent turn needs.
 type AgentVersion struct {
-	ID           int
+	ID           objectids.ApplicationVersionID
 	Instructions string
 	ModelName    string
 }

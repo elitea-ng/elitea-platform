@@ -46,7 +46,7 @@ func TestProxy_StripsClientAuthHeaders(t *testing.T) {
 
 	// Set a legitimate edge-resolved project on the context so the proxy injects
 	// the correct signed identity.
-	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: 7})
+	ctx := middleware.ContextWithProject(req.Context(), middleware.ProjectContext{ProjectID: pid(7)})
 	req = req.WithContext(ctx)
 
 	p.ServeHTTP(httptest.NewRecorder(), req)
@@ -67,7 +67,7 @@ func TestProxy_StripsClientAuthHeaders(t *testing.T) {
 	}
 
 	// Edge-resolved project must overwrite the spoofed value.
-	if got := gotHeaders.Get(HeaderProjectID); got != "7" {
+	if got := gotHeaders.Get(HeaderProjectID); got != pid(7).String() {
 		t.Errorf("gateway %s = %q, want 7 (spoofed value not overwritten)", HeaderProjectID, got)
 	}
 

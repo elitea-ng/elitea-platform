@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 )
 
@@ -38,7 +39,7 @@ func TestFormProvisioningIssuesNoToken(t *testing.T) {
 		first := provisionForm(t, ctx, service, "repeat-login")
 		second := provisionForm(t, ctx, service, "repeat-login")
 		if second.UserID != first.UserID {
-			t.Fatalf("user ids = %d, %d", first.UserID, second.UserID)
+			t.Fatalf("user ids = %s, %s", first.UserID, second.UserID)
 		}
 		if tokens := actorPATRows(t, ctx, pool, first.UserID); len(tokens) != 0 {
 			t.Fatalf("tokens = %+v, want none", tokens)
@@ -48,7 +49,7 @@ func TestFormProvisioningIssuesNoToken(t *testing.T) {
 	// A token an earlier release wrote, and a person's own key, are left
 	// exactly as they are: a sign-in neither deletes nor changes them.
 	t.Run("existing keys are left alone", func(t *testing.T) {
-		var userID int64
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('own-key@example.test', 'Own Key')
 RETURNING id`).Scan(&userID); err != nil {
@@ -61,7 +62,7 @@ VALUES ('own-key-uuid', $1, 'my laptop'), ('earlier-release-uuid', $1, $2)`,
 
 		result := provisionForm(t, ctx, service, "own-key")
 		if result.UserID != userID {
-			t.Fatalf("user id = %d, want %d", result.UserID, userID)
+			t.Fatalf("user id = %s, want %s", result.UserID, userID)
 		}
 		tokens := actorPATRows(t, ctx, pool, result.UserID)
 		if len(tokens) != 2 || tokens[0].name != "my laptop" || tokens[1].name != ActorPATName {
@@ -104,7 +105,7 @@ func provisionForm(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.UserID <= 0 {
+	if !result.UserID.Valid() {
 		t.Fatalf("result = %+v", result)
 	}
 	return result
@@ -116,11 +117,11 @@ type actorPATRow struct {
 	expires bool
 }
 
-func actorPATRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64) []actorPATRow {
+func actorPATRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID) []actorPATRow {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL
-FROM public.auth_core__token WHERE user_id = $1 ORDER BY id`, userID)
+FROM public.auth_core__token WHERE user_id = $1 ORDER BY lookup_no`, userID)
 	if err != nil {
 		t.Fatal(err)
 	}

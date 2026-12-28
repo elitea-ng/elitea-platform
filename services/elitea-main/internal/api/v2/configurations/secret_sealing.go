@@ -246,7 +246,7 @@ func (h *Handler) sealTransactionSecrets(
 	if h.secretSealer == nil {
 		return errConfigurationSecretStoreUnavailable
 	}
-	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), mutations); err != nil {
+	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, projectID, mutations); err != nil {
 		return fmt.Errorf("%w: %w", errConfigurationSecretStoreUnavailable, err)
 	}
 	return nil
@@ -263,7 +263,7 @@ func (h *Handler) updatedConfigurationType(
 	tx pgx.Tx,
 	body map[string]any,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (string, error) {
 	if submitted := strVal(body, "type"); submitted != "" {
 		return submitted, nil
@@ -273,8 +273,8 @@ func (h *Handler) updatedConfigurationType(
 		return "", nil
 	}
 	query := fmt.Sprintf(
-		`SELECT type FROM %s.configuration WHERE %s = $1 FOR UPDATE`,
-		schema, configurationIDColumn(configID))
+		`SELECT type FROM %s.configuration WHERE id = $1 FOR UPDATE`,
+		schema)
 	var storedType string
 	if err := tx.QueryRow(ctx, query, configID).Scan(&storedType); err != nil {
 		return "", err

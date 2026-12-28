@@ -42,9 +42,12 @@
 #     | yq 'select(.kind == "ExternalSecret")'
 #
 # ORDER OF THE FIRST SYNC, all inside this one Application:
-#   PreSync hooks   the ExternalSecrets (wave -30), then the migrations and
-#                   the workload-session Job; a failed migration stops the
-#                   sync and the previous pods keep serving;
+#   PreSync hooks   the ExternalSecrets (wave -30), then the upgrade Job (the
+#                   migrations and, on a database of an older release, the
+#                   conversion to GUIDs) and the workload-session Job; a
+#                   failed upgrade stops the sync and the previous pods keep
+#                   serving. PostSync: `upgrade-open` starts the platform
+#                   again after a conversion;
 #   wave -15        the certificate authorities of certManager.issuers
 #                   (values-gke.yaml sets create: true);
 #   wave -10        the NATS server, its CA and certificates, and the
@@ -176,3 +179,13 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+    # No automatic retry. The pre-sync hook Job `<release>-main-upgrade` is the
+    # upgrade to GUIDs (ADR-0068, Amendment 2): on a database of an older
+    # release it stops the old servers, converts a copy, and swaps the names.
+    # A failed sync before the swap returns the old servers by itself (the
+    # SyncFail hook `<release>-main-upgrade-return` makes sure); a new try is
+    # the operator's decision, after reading the log of the Job. A blind retry
+    # would start another window. Do not turn on automatic rollback either: an
+    # old image refuses a converted database.
+    retry:
+      limit: 0

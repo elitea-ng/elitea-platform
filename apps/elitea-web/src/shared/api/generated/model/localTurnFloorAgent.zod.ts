@@ -45,7 +45,7 @@ import { LocalTurnExecutor } from "./localTurnExecutor.zod";
 
 export const LocalTurnFloorAgent = zod
   .object({
-    participant_id: zod.int(),
+    participant_id: zod.uuid(),
     name: zod
       .string()
       .describe(
@@ -53,7 +53,7 @@ export const LocalTurnFloorAgent = zod
       ),
     executor: LocalTurnExecutor,
     application_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "Client contract 1.68. The agent's application in the turn's project; absent for another project's agent. The desktop tells by it which nested agent of an agent is a member of the thread (a consult, ADR-0061 decision 3e).",

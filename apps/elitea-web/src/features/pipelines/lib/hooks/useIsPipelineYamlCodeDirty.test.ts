@@ -8,11 +8,11 @@ describe('isPipelineDetailPath', () => {
   });
 
   it('matches /pipelines/:tab/:agentId', () => {
-    expect(isPipelineDetailPath('/pipelines/latest/123')).toBe(true);
+    expect(isPipelineDetailPath('/pipelines/latest/00000123-0000-4000-8001-000000000000')).toBe(true);
   });
 
   it('matches /pipelines/:tab/:agentId/:version', () => {
-    expect(isPipelineDetailPath('/pipelines/latest/123/v2')).toBe(true);
+    expect(isPipelineDetailPath('/pipelines/latest/00000123-0000-4000-8001-000000000000/v2')).toBe(true);
   });
 
   it('does not match the bare pipelines list route', () => {
@@ -21,7 +21,7 @@ describe('isPipelineDetailPath', () => {
   });
 
   it('does not match an unrelated route', () => {
-    expect(isPipelineDetailPath('/agents/latest/123')).toBe(false);
+    expect(isPipelineDetailPath('/agents/latest/00000123-0000-4000-8001-000000000000')).toBe(false);
   });
 });
 
@@ -51,11 +51,11 @@ describe('computeIsPipelineYamlCodeDirty', () => {
   it('is false when the live text is the same document in a different YAML style', () => {
     const stored = 'state:\n  answer: str\nnodes:\n  - id: LLM_1\n    input_mapping:\n      task: {type: variable, value: input}\n';
     const reDumped = 'state:\n  answer: str\nnodes:\n  - id: LLM_1\n    input_mapping:\n      task:\n        type: variable\n        value: input\n';
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', reDumped, stored)).toBe(false);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', reDumped, stored)).toBe(false);
   });
 
   it('is false when only the key ORDER differs — the editor rebuilds objects by spreading', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'b: 2\na: 1\n', 'a: 1\nb: 2\n')).toBe(false);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'b: 2\na: 1\n', 'a: 1\nb: 2\n')).toBe(false);
   });
 
   /*
@@ -64,27 +64,27 @@ describe('computeIsPipelineYamlCodeDirty', () => {
    * as dirty — otherwise the migration's own rewrite becomes unsaveable.
    */
   it('is true when the document actually changed, not just its formatting', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'a: 1\nb: 3\n', 'a: 1\nb: 2\n')).toBe(true);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'a: 1\nb: 3\n', 'a: 1\nb: 2\n')).toBe(true);
   });
 
   it('is true when array ORDER changed — `nodes:` is a sequence and its order is meaningful', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'nodes: [b, a]\n', 'nodes: [a, b]\n')).toBe(true);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'nodes: [b, a]\n', 'nodes: [a, b]\n')).toBe(true);
   });
 
   it('is true while the live text does not parse — an edit in progress is not a match', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'a: [unclosed\n', 'a: 1\n')).toBe(true);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'a: [unclosed\n', 'a: 1\n')).toBe(true);
   });
 
   it('is false outside pipeline-editing screens even when the code differs', () => {
-    expect(computeIsPipelineYamlCodeDirty('/agents/latest/1', 'a: 2', 'a: 1')).toBe(false);
+    expect(computeIsPipelineYamlCodeDirty('/agents/latest/00000001-0000-4000-8001-000000000000', 'a: 2', 'a: 1')).toBe(false);
   });
 
   it('is false on a pipeline detail page when the code is identical to the saved snapshot', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'a: 1', 'a: 1')).toBe(false);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'a: 1', 'a: 1')).toBe(false);
   });
 
   it('is true on a pipeline detail page when the code differs from the saved snapshot', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'a: 2', 'a: 1')).toBe(true);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'a: 2', 'a: 1')).toBe(true);
   });
 
   it('is true on a chat page when the code differs from the saved snapshot', () => {
@@ -98,25 +98,25 @@ describe('computeIsPipelineYamlCodeDirty', () => {
     // not byte-identical to `initYamlCode`.
     const initYamlCode = 'b: 2\na: 1\n';
     const canonicalRedump = 'a: 1\nb: 2\n';
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', canonicalRedump, initYamlCode)).toBe(false);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', canonicalRedump, initYamlCode)).toBe(false);
   });
 
   it('treats unparsable saved-snapshot YAML as producing an empty re-dump, so any non-empty current code is dirty', () => {
-    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'a: 1', '::: not yaml [')).toBe(true);
+    expect(computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'a: 1', '::: not yaml [')).toBe(true);
   });
 });
 
 describe('meaningful pipeline state order', () => {
   it('reports an ordinary state declaration reorder as dirty', () => {
     expect(
-      computeIsPipelineYamlCodeDirty('/pipelines/latest/1', 'state: {a: str, z: list}', 'state: {z: list, a: str}'),
+      computeIsPipelineYamlCodeDirty('/pipelines/latest/00000001-0000-4000-8001-000000000000', 'state: {a: str, z: list}', 'state: {z: list, a: str}'),
     ).toBe(true);
   });
 
   it('reports quoted integer-like declaration order changes as dirty', () => {
     expect(
       computeIsPipelineYamlCodeDirty(
-        '/pipelines/latest/1',
+        '/pipelines/latest/00000001-0000-4000-8001-000000000000',
         'state: {"2": dict, "10": list}',
         'state: {"10": list, "2": dict}',
       ),
@@ -126,7 +126,7 @@ describe('meaningful pipeline state order', () => {
   it('keeps the same declaration sequence clean across formatting changes', () => {
     expect(
       computeIsPipelineYamlCodeDirty(
-        '/pipelines/latest/1',
+        '/pipelines/latest/00000001-0000-4000-8001-000000000000',
         'state:\n  "10": list\n  "2": dict\n',
         'state: {"10": list, "2": dict}',
       ),

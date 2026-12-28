@@ -15,6 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // addressedRow appends one row of partition 7 whose actor is the person
@@ -46,7 +48,7 @@ func keyOf(t *testing.T, pool *pgxpool.Pool, id int64) *string {
 	return key
 }
 
-func pendingMapping(t *testing.T, pool *pgxpool.Pool, userID int64) (present, pending bool) {
+func pendingMapping(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) (present, pending bool) {
 	t.Helper()
 	n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, userID)
 	if n == 0 {
@@ -55,10 +57,9 @@ func pendingMapping(t *testing.T, pool *pgxpool.Pool, userID int64) (present, pe
 	return true, count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = $1 AND erasure_pending`, userID) == 1
 }
 
-const (
-	liveUserID    = 9002
-	liveSurrogate = "c4e2a9d0-1b3f-4a6e-8d57-6f1e0a2b3c94"
-)
+const liveSurrogate = "c4e2a9d0-1b3f-4a6e-8d57-6f1e0a2b3c94"
+
+var liveUserID = objectids.UserIDFromTestNumber(9002)
 
 // After the hold is released the next sweep deletes the mapping row and
 // nulls the person's clear client keys with it; while another active user
@@ -74,7 +75,7 @@ func TestAReleasedHoldLetsTheNextSweepDeleteTheMapping(t *testing.T) {
 	live := addressedRow(t, pool, 2, liveSurrogate, "198.51.100.2")
 	first := placeHold(t, pool, "user", 0, 0, heldUserID)
 	second := placeHold(t, pool, "user", 0, 0, heldUserID)
-	placeHold(t, pool, "project", 7, 0, 0)
+	placeHold(t, pool, "project", 7, 0, objectids.UserID{})
 
 	sweep := func() ErasureStats {
 		t.Helper()
@@ -170,7 +171,7 @@ func TestAFailingErasureDoesNotBlockTheOthersAndNotesAreCleared(t *testing.T) {
 CREATE FUNCTION refuse_first_subject() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'refused for the test'; END $$;
 CREATE TRIGGER refuse_first_subject BEFORE DELETE ON elitea_runtime.security_signal_subjects
-    FOR EACH ROW WHEN (OLD.user_id = 9001) EXECUTE FUNCTION refuse_first_subject()`)
+    FOR EACH ROW WHEN (OLD.user_id = '`+heldUserID.String()+`') EXECUTE FUNCTION refuse_first_subject()`)
 
 	stats, err := newSweeper(t, pool, nil, Config{}).SweepErasurePending(ctx)
 	if err == nil || stats.Failed != 1 || stats.Erased != 1 || stats.Notes != 1 {

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -60,11 +61,11 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 			_ = tx.Rollback(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID.Int64()}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID}); err != nil {
 		return false, fmt.Errorf("bind human message project: %w", err)
 	}
 	queries := sqlcgen.New(tx)
-	conversationID, err := queries.LockCurrentAgentConversation(ctx, conversationUUID)
+	conversationID, err := queries.LockCurrentAgentConversation(ctx, pgID[objectids.ConversationID](conversationUUID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationGone)
 	}
@@ -73,14 +74,14 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 	}
 	// The sender, as a participant of this conversation (the same join a
 	// turn's question uses): a person who is not in it cannot post to it.
-	var authorID int32
+	var authorID objectids.ParticipantID
 	err = tx.QueryRow(ctx, `
 SELECT participant.id
 FROM chat_participant_mapping AS mapping
 JOIN chat_participants AS participant ON participant.id = mapping.participant_id
 WHERE mapping.conversation_id = $1
   AND participant.entity_name = 'user'
-  AND (participant.entity_meta ->> 'id')::bigint = $2::bigint
+  AND participant.entity_meta ->> 'id' = $2::uuid::text
 LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalSenderNotParticipant)
@@ -88,19 +89,20 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if err != nil {
 		return false, fmt.Errorf("resolve human message author: %w", err)
 	}
-	// The message id is the idempotency key and the group's uuid, which is unique
+	// The message id is the idempotency key and the group's id, which is unique
 	// across conversations: read it WITHOUT the conversation filter, so the same
 	// id used elsewhere is a conflict here and not a unique violation (a 500) at
 	// the insert. Only a replay of this very post by its sender stores nothing;
 	// an id that started a turn (a reply group, an addressee) or belongs to
 	// another sender or conversation is a conflict, never "posted, no turn".
-	var existingAuthor, existingConversation int32
+	var existingAuthor objectids.ParticipantID
+	var existingConversation objectids.ConversationID
 	var startedTurn bool
 	err = tx.QueryRow(ctx, `
 SELECT g.author_participant_id, g.conversation_id,
        g.sent_to_id IS NOT NULL OR EXISTS (SELECT 1 FROM chat_message_group AS reply WHERE reply.reply_to_id = g.id)
 FROM chat_message_group AS g
-WHERE g.uuid = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversation, &startedTurn)
+WHERE g.id = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversation, &startedTurn)
 	switch {
 	case err == nil:
 		if existingAuthor != authorID || existingConversation != conversationID || startedTurn {
@@ -114,18 +116,18 @@ WHERE g.uuid = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversatio
 	case !errors.Is(err, pgx.ErrNoRows):
 		return false, fmt.Errorf("read human message replay: %w", err)
 	}
-	var groupID int32
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(ctx, `
-INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at,
+INSERT INTO chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at,
                                 addressed_to, visibility, cause)
 VALUES ($1::uuid, $2, $3, $4::jsonb, FALSE, clock_timestamp() AT TIME ZONE 'UTC',
-        '{}'::integer[], 'all', 'human_message')
+        '{}'::uuid[], 'all', 'human_message')
 RETURNING id`, questionID, authorID, conversationID, string(message.Meta)).Scan(&groupID); err != nil {
 		return false, fmt.Errorf("insert human message: %w", err)
 	}
-	var textItemID int32
+	var textItemID objectids.ObjectID
 	if err := tx.QueryRow(ctx, `
-INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES ($1::uuid, 'text_message', 0, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC')
 RETURNING id`, itemID, groupID).Scan(&textItemID); err != nil {
 		return false, fmt.Errorf("insert human message item: %w", err)

@@ -1,5 +1,5 @@
 /**
- * Admin › Projects — the deployment-wide project list (unit A14, issue #200).
+ * Console › Projects — the deployment-wide project list (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/ProjectsPage/`
  * — 1884 lines across seven files, the largest page in the unit. Rewritten
@@ -16,7 +16,7 @@
  *    this unit but was mounted on NO ROUTE; A14 routes and hardens it, gated on
  *    `projects.projects.projects.edit` and covered by write-then-re-read tests.
  *  - **add project admin** and **change a member's role** — real. Both reach
- *    `POST`/`PUT /admin/users/administration/{projectID}`, which answered 501
+ *    `POST`/`PUT /console/users/console/{projectID}`, which answered 501
  *    before this unit because the handler treated `administration` as a
  *    project-less scope; the project id is in that path, so it is not.
  *  - **create project** and **delete project** — real, and the last two to
@@ -87,6 +87,7 @@ import { AdminProjectCreateDialog } from './AdminProjectCreateDialog';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminProjectDeleteFacts, projectDeleteCopy } from './AdminProjectDeleteFacts';
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminProjectsTable } from './AdminProjectsTable';
 import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import { ProjectMemberDialog } from './ProjectMemberDialog';
@@ -116,46 +117,18 @@ function ProjectsPage() {
   const deleteLabel = t('pages.admin.projects.action.delete', 'Delete projects');
   const exportLabel = t('pages.admin.projects.action.export', 'Export to CSV');
 
-  return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.projects.title', 'Projects')}
-        </Typography>
-        {/*
-          The search box is the ONLY item allowed to shrink here. With every
-          child shrinkable, a narrow viewport takes the width out of the
-          buttons instead — their labels wrap to two lines inside a control
-          whose height is a fixed 1.75rem (MuiButton.root), and the text spills
-          out of the pill. The Users page shipped exactly that.
-        */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            flex: '1 1 auto',
-            justifyContent: 'flex-end',
-            minWidth: 0,
-          }}
-        >
-          <Box sx={{ flex: '1 1 12rem', minWidth: '8rem', maxWidth: '20rem' }}>
-            <SimpleSearchBar
-              value={state.search}
-              onChange={state.onSearchChange}
-              placeholder={t('pages.admin.projects.search', 'Search by name, ID or owner')}
-              data-testid="admin-projects-search"
-            />
-          </Box>
-
+  const toolbar = (
+    <AdminToolbar
+      search={
+        <SimpleSearchBar
+          value={state.search}
+          onChange={state.onSearchChange}
+          placeholder={t('pages.admin.projects.search', 'Search by name, ID or owner')}
+          data-testid="admin-projects-search"
+        />
+      }
+      actions={
+        <>
           {/*
             Create and delete. Disabled, not hidden, at the `read` level of
             the projects item (R3.4b, issue 2613): the operator sees what a
@@ -215,16 +188,20 @@ function ProjectsPage() {
                 aria-label={exportLabel}
                 sx={{ flexShrink: 0 }}
               >
-                {state.isExporting ? (
-                  <CircularProgress size={16} />
-                ) : (
-                  <FileDownloadOutlinedIcon fontSize="small" />
-                )}
+                {state.isExporting ? <CircularProgress size={16} /> : <FileDownloadOutlinedIcon fontSize="small" />}
               </IconButton>
             </span>
           </Tooltip>
-        </Box>
-      </Box>
+        </>
+      }
+    />
+  );
+
+  return (
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.projects.title', 'Projects')}
+      </Typography>
 
       <AdminViewOnlyNotice />
 
@@ -239,33 +216,36 @@ function ProjectsPage() {
         />
       </Tabs>
 
+      {toolbar}
+
       {state.errorMessage ? (
         <Alert severity="error" onClose={state.onDismissError}>
           {state.errorMessage}
         </Alert>
       ) : null}
 
-      {state.isError ? (
-        <Alert severity="error">
-          {t('pages.admin.projects.error.load', 'Failed to load projects.')}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AdminProjectsTable
-            projects={state.rows}
-            isLoading={state.isFetching}
-            sortField={state.sortField}
-            sortDirection={state.sortDirection}
-            onSort={state.onSort}
-            onToggleSuspended={state.onToggleSuspended}
-            onOpenMembers={state.onOpenMembers}
-            onOpenActivity={state.onOpenActivity}
-            onOpenCloudExecutor={state.onOpenCloudExecutor}
-            pendingIds={state.pendingIds}
-            selectedIds={provisioning.selectedIds}
-            onSelectionChange={provisioning.onSelectionChange}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AdminProjectsTable
+          projects={state.rows}
+          isLoading={state.isFetching}
+          sortField={state.sortField}
+          sortDirection={state.sortDirection}
+          onSort={state.onSort}
+          onToggleSuspended={state.onToggleSuspended}
+          onOpenMembers={state.onOpenMembers}
+          onOpenActivity={state.onOpenActivity}
+          onOpenCloudExecutor={state.onOpenCloudExecutor}
+          pendingIds={state.pendingIds}
+          selectedIds={provisioning.selectedIds}
+          onSelectionChange={provisioning.onSelectionChange}
+          error={
+            state.isError
+              ? { message: t('pages.admin.projects.error.load', 'Failed to load projects.'), onRetry: state.onRetry }
+              : undefined
+          }
+        />
 
+        {state.isError ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_PROJECTS_PAGE_SIZE}
@@ -274,8 +254,8 @@ function ProjectsPage() {
             onOffset={state.onOffset}
             testId="admin-projects-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       <ProjectMemberDialog project={state.memberProject} onClose={state.onCloseMembers} />
       <ProjectActivityDrawer project={state.activityProject} onClose={state.onCloseActivity} />

@@ -48,7 +48,7 @@
 // acknowledged_epoch (security_signal only), acknowledged_at_sequence,
 // reason, time, key_id, each as a 4-byte big-endian length and its UTF-8
 // bytes (an absent field is length 0); numbers in decimal ASCII. The golden
-// vector is libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json;
+// vector is libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json;
 // tools/audit-export-verify/verify.mjs builds the same bytes.
 package chainlink
 

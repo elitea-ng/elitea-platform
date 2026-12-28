@@ -17,7 +17,7 @@ import { kindLabel, statusLabel } from './MemoryEditDialog';
 
 export interface MemoryFiltersBarProps {
   readonly filters: MemoryFilters;
-  readonly people: readonly { readonly id: number; readonly name: string }[];
+  readonly people: readonly { readonly id: string; readonly name: string }[];
   readonly onChange: (filters: MemoryFilters) => void;
 }
 

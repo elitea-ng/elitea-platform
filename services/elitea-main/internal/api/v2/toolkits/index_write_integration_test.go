@@ -22,29 +22,28 @@ package toolkits
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 // itoa keeps the URL building below readable.
-func itoa(value int64) string { return strconv.FormatInt(value, 10) }
+func itoa(value fmt.Stringer) string { return value.String() }
 
 // indexWriteFixture is one project schema holding one toolkit and one index,
 // reachable through the same routes the router mounts.
 type indexWriteFixture struct {
 	pool      *pgxpool.Pool
 	router    chi.Router
-	toolkitID int64
-	indexID   int64
+	toolkitID objectids.ToolkitID
+	indexID   objectids.ObjectID
 	indexName string
 }
 
@@ -53,22 +52,19 @@ func newIndexWriteFixture(t *testing.T) *indexWriteFixture {
 	pool := newToolkitsIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
 
-	var toolkitID int64
+	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('index-write-fixture', 'github', '', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES ('index-write-fixture', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolkitID); err != nil {
 		t.Fatalf("insert fixture toolkit: %v", err)
 	}
 
 	const indexName = "fixture-collection"
-	var indexID int64
+	var indexID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.index_meta (toolkit_id, name, status, progress, meta, created_at)
+		INSERT INTO p_00000000000000000000000000000001.index_meta (toolkit_id, name, status, progress, meta, created_at)
 		VALUES ($1, $2, 'in_progress', 42, '{"task_id":"task-abc"}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, toolkitID, indexName).Scan(&indexID); err != nil {
 		t.Fatalf("insert fixture index_meta: %v", err)
@@ -103,7 +99,7 @@ func (f *indexWriteFixture) countIndexRows(t *testing.T) int {
 	t.Helper()
 	var count int
 	if err := f.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.index_meta WHERE toolkit_id = $1 AND name = $2`,
+		`SELECT count(*) FROM p_00000000000000000000000000000001.index_meta WHERE toolkit_id = $1 AND name = $2`,
 		f.toolkitID, f.indexName,
 	).Scan(&count); err != nil {
 		t.Fatalf("re-read index_meta rows: %v", err)
@@ -117,7 +113,7 @@ func (f *indexWriteFixture) readToolkitMeta(t *testing.T) map[string]any {
 	t.Helper()
 	var raw []byte
 	if err := f.pool.QueryRow(context.Background(),
-		`SELECT COALESCE(meta, '{}'::jsonb) FROM p_1.elitea_tools WHERE id = $1`, f.toolkitID,
+		`SELECT COALESCE(meta, '{}'::jsonb) FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, f.toolkitID,
 	).Scan(&raw); err != nil {
 		t.Fatalf("re-read toolkit meta: %v", err)
 	}
@@ -132,7 +128,7 @@ func (f *indexWriteFixture) readIndexStatus(t *testing.T) string {
 	t.Helper()
 	var status string
 	if err := f.pool.QueryRow(context.Background(),
-		`SELECT status FROM p_1.index_meta WHERE id = $1`, f.indexID,
+		`SELECT status FROM p_00000000000000000000000000000001.index_meta WHERE id = $1`, f.indexID,
 	).Scan(&status); err != nil {
 		t.Fatalf("re-read index status: %v", err)
 	}
@@ -164,7 +160,7 @@ func TestIndexMetaDeleteRemovesTheRowAndItsSchedule(t *testing.T) {
 	// has something to remove. Written through the PATCH route rather than by
 	// hand so the two handlers are forced to agree on the storage shape.
 	if code := fixture.do(t, http.MethodPatch,
-		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
 		`{"timezone":"UTC","cron":"0 3 * * *","enabled":false}`).Code; code != http.StatusOK {
 		t.Fatalf("seed schedule: status %d", code)
 	}
@@ -176,7 +172,7 @@ func TestIndexMetaDeleteRemovesTheRowAndItsSchedule(t *testing.T) {
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+itoa(fixture.indexID), `{"is_hidden":true}`)
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexID.String(), `{"is_hidden":true}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("DELETE status %d, body %s", response.Code, response.Body.String())
 	}
@@ -197,7 +193,7 @@ func TestIndexMetaDeleteReportsNotFoundForAnUnknownIndex(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/999999", "")
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/00000000-0000-0000-0000-000000999999", "")
 	if response.Code != http.StatusNotFound {
 		t.Errorf("DELETE of a nonexistent index answered %d, want 404 (body %s)", response.Code, response.Body.String())
 	}
@@ -212,16 +208,16 @@ func TestIndexMetaDeleteIsScopedToTheNamedToolkit(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 	ctx := context.Background()
 
-	var otherToolkitID int64
+	var otherToolkitID objectids.ToolkitID
 	if err := fixture.pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
-		VALUES ('other-toolkit', 'github', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
+		VALUES ('other-toolkit', 'github', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&otherToolkitID); err != nil {
 		t.Fatalf("insert second toolkit: %v", err)
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/1/"+itoa(otherToolkitID)+"/"+itoa(fixture.indexID), "")
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(otherToolkitID)+"/"+fixture.indexID.String(), "")
 	if response.Code != http.StatusNotFound {
 		t.Errorf("cross-toolkit delete answered %d, want 404", response.Code)
 	}
@@ -240,7 +236,7 @@ func TestIndexMetaUpdateStoresTheScheduleWhereTheClientReadsIt(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
 	response := fixture.do(t, http.MethodPatch,
-		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
 		`{"timezone":"Europe/Vilnius","cron":"0 4 * * *","enabled":false,"credentials":"cred-9"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("PATCH status %d, body %s", response.Code, response.Body.String())
@@ -269,7 +265,7 @@ func TestIndexMetaUpdateStoresTheScheduleWhereTheClientReadsIt(t *testing.T) {
 // exist, so a "did it write anything" test would not see it.
 func TestIndexMetaUpdatePreservesFieldsTheRequestOmits(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
-	path := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
+	path := "/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
 
 	if code := fixture.do(t, http.MethodPatch, path,
 		`{"timezone":"UTC","cron":"0 5 * * *","enabled":false}`).Code; code != http.StatusOK {
@@ -296,7 +292,7 @@ func TestIndexMetaUpdatePreservesFieldsTheRequestOmits(t *testing.T) {
 // that forgets to merge loses one of them.
 func TestIndexMetaUpdateKeepsOtherIndexesSchedules(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
-	base := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/"
+	base := "/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + itoa(fixture.toolkitID) + "/"
 
 	if code := fixture.do(t, http.MethodPatch, base+"first-index",
 		`{"timezone":"UTC","cron":"0 1 * * *","enabled":false}`).Code; code != http.StatusOK {
@@ -324,7 +320,7 @@ func TestIndexMetaUpdateKeepsOtherIndexesSchedules(t *testing.T) {
 // `enabled: true` with a 200, so the switch was on and no run ever came.
 func TestIndexMetaUpdateRefusesAScheduleNothingWouldRun(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
-	path := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
+	path := "/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
 
 	response := fixture.do(t, http.MethodPatch, path, `{"timezone":"UTC","cron":"0 5 * * *","enabled":true}`)
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "index.scheduling_disabled") {
@@ -336,7 +332,7 @@ func TestIndexMetaUpdateRefusesAScheduleNothingWouldRun(t *testing.T) {
 
 	// One stored as on by an earlier release: editing its time keeps it on, so
 	// it is refused as well; turning it off is not.
-	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_1.elitea_tools SET meta = $2::jsonb WHERE id = $1`,
+	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.elitea_tools SET meta = $2::jsonb WHERE id = $1`,
 		fixture.toolkitID, `{"indexes_meta":{"`+fixture.indexName+`":{"schedules":{"-1":{"cron":"0 5 * * *","enabled":true}}}}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +348,7 @@ func TestIndexMetaUpdateReportsNotFoundForAnUnknownToolkit(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
 	response := fixture.do(t, http.MethodPatch,
-		"/index_meta/prompt_lib/1/999999/"+fixture.indexName, `{"timezone":"UTC","enabled":true}`)
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/999999/"+fixture.indexName, `{"timezone":"UTC","enabled":true}`)
 	if response.Code != http.StatusNotFound {
 		t.Errorf("PATCH against a nonexistent toolkit answered %d, want 404 (body %s)",
 			response.Code, response.Body.String())
@@ -366,7 +362,7 @@ func TestIndexMetaUpdateReportsNotFoundForAnUnknownToolkit(t *testing.T) {
 // `in_progress` and the stale-cancel case is reported as success.
 func TestIndexCancelTransitionsARunningRowAndRejectsAStaleTaskID(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
-	base := "/index_cancel/prompt_lib/1/" + itoa(fixture.toolkitID) + "/" + fixture.indexName + "/"
+	base := "/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/" + itoa(fixture.toolkitID) + "/" + fixture.indexName + "/"
 
 	// A task id this index is NOT running: the run it belonged to is over and
 	// a different one has taken its place. Cancelling it must not touch the
@@ -397,12 +393,12 @@ func TestIndexCancelTransitionsARunningRowAndRejectsAStaleTaskID(t *testing.T) {
 func TestIndexCancelRefusesATerminalRow(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 	if _, err := fixture.pool.Exec(context.Background(),
-		`UPDATE p_1.index_meta SET status = 'completed' WHERE id = $1`, fixture.indexID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.index_meta SET status = 'completed' WHERE id = $1`, fixture.indexID); err != nil {
 		t.Fatalf("mark the fixture completed: %v", err)
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_cancel/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName+"/task-abc", "")
+		"/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexName+"/task-abc", "")
 	if response.Code != http.StatusConflict {
 		t.Errorf("cancelling a completed index answered %d, want 409 (body %s)", response.Code, response.Body.String())
 	}
@@ -417,7 +413,7 @@ func TestIndexCancelReportsNotFoundForAnUnknownIndex(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_cancel/prompt_lib/1/"+itoa(fixture.toolkitID)+"/no-such-index/task-abc", "")
+		"/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/no-such-index/task-abc", "")
 	if response.Code != http.StatusNotFound {
 		t.Errorf("cancelling a nonexistent index answered %d, want 404 (body %s)",
 			response.Code, response.Body.String())
@@ -429,12 +425,12 @@ func TestIndexCancelReportsNotFoundForAnUnknownIndex(t *testing.T) {
 func TestIndexCancelTreatsTheLiteralNullPathSegmentAsNoTaskID(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 	if _, err := fixture.pool.Exec(context.Background(),
-		`UPDATE p_1.index_meta SET meta = '{}'::jsonb WHERE id = $1`, fixture.indexID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.index_meta SET meta = '{}'::jsonb WHERE id = $1`, fixture.indexID); err != nil {
 		t.Fatalf("clear the fixture's task id: %v", err)
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_cancel/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName+"/null", "")
+		"/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexName+"/null", "")
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("cancel with a \"null\" task id answered %d, want 204 (body %s)",
 			response.Code, response.Body.String())

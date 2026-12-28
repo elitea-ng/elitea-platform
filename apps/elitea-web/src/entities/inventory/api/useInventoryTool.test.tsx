@@ -27,8 +27,8 @@ const INVOKE_ROUTE = `${BASE}/inventory/tools/:projectId/:family/:tool/invoke`;
 const INVOCATION_ROUTE = `${BASE}/inventory/invocations/:projectId/:family/:tool/:invocationId`;
 
 const TARGET: InventoryTarget = {
-  projectId: '7',
-  toolkitId: '42',
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   settings: { bucket: 'graphs' },
 };
 
@@ -109,8 +109,8 @@ describe('the query key one read is cached under', () => {
       [
         'inventory',
         'tool',
-        '7',
-        '42',
+        '00000007-0000-4000-8001-000000000000',
+        '00000042-0000-4000-8001-000000000000',
         'inventory',
         'list_entities_by_type',
         '{"output_format":"json","entity_type":"class"}',
@@ -121,7 +121,7 @@ describe('the query key one read is cached under', () => {
   it('is PREFIXED by the key an ingestion invalidates', () => {
     // An ingestion changes the graph, so the sources, the entity lists and the
     // statistics are stale together — they share this prefix and nothing else.
-    expect(inventoryToolkitToolsKey(TARGET)).toEqual(['inventory', 'tool', '7', '42']);
+    expect(inventoryToolkitToolsKey(TARGET)).toEqual(['inventory', 'tool', '00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000']);
   });
 });
 

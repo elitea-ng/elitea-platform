@@ -41,7 +41,7 @@ describe('isCanvasReadOnlyForUser', () => {
 
 describe('isCodeCanvas', () => {
   it('is true only when canvasType is exactly "code"', () => {
-    const canvas = (canvasType?: string): Canvas => ({ uuid: '1', ...(canvasType !== undefined ? { canvasType } : {}) });
+    const canvas = (canvasType?: string): Canvas => ({ id: '1', ...(canvasType !== undefined ? { canvasType } : {}) });
     expect(isCodeCanvas(canvas('code'))).toBe(true);
     expect(isCodeCanvas(canvas('markdown'))).toBe(false);
     expect(isCodeCanvas(canvas())).toBe(false);

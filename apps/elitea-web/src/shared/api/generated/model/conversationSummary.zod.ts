@@ -47,7 +47,7 @@ import { ConversationForkedFrom } from "./conversationForkedFrom.zod";
 
 export const ConversationSummary = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     created_at: zod.string(),
     updated_at: zod.string(),
@@ -77,12 +77,6 @@ export const ConversationSummary = zod
       .optional()
       .describe(
         "Client contract 1.10. When the conversation was archived, in UTC. Present only when `is_archived` is true.\n",
-      ),
-    uuid: zod
-      .uuid()
-      .optional()
-      .describe(
-        "Client contract 1.11. The conversation's UUID, the id the chat send and the attachment routes take.\n",
       ),
     source: zod
       .string()

@@ -22,7 +22,6 @@ package indexschedule
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -58,36 +57,36 @@ func (executor *CurrentExecutor) WithMandates(mandates ScheduleMandates, gate Ma
 // A2.2): the mandate was a stop check only, the run is a legacy run and the
 // caller skips the credential freeze and the governed marking.
 func (executor *CurrentExecutor) admitMandate(
-	ctx context.Context, candidate Candidate, accessUserID int64,
-) (_ context.Context, _ int64, refused *ExecutionOutcome, enforced bool, _ error) {
+	ctx context.Context, candidate Candidate, accessUserID objectids.UserID,
+) (_ context.Context, _ objectids.UserID, refused *ExecutionOutcome, enforced bool, _ error) {
 	mandateID, err := executor.mandates.IndexScheduleMandate(ctx, candidate.ProjectID, candidate.ToolkitID, candidate.IndexMetaID)
 	if err != nil {
-		return ctx, 0, nil, false, err
+		return ctx, objectids.UserID{}, nil, false, err
 	}
 	target := runmandate.Target{
 		Origin:          runmandate.OriginIndexSchedule,
 		TenantProjectID: candidate.ProjectID,
-		ResourceID:      strconv.FormatInt(candidate.ToolkitID.Int64(), 10) + ":" + candidate.IndexMetaID,
+		ResourceID:      candidate.ToolkitID.String() + ":" + candidate.IndexMetaID,
 		Cron:            candidate.Schedule.Cron,
 	}
 	admitted, err := executor.gate.AdmitUnattended(ctx, mandateID, target)
 	if err != nil {
 		code := runmandate.Code(err)
 		if code == "" {
-			return ctx, 0, nil, false, err
+			return ctx, objectids.UserID{}, nil, false, err
 		}
 		if auditErr := executor.gate.Refuse(ctx, target, mandateID, err); auditErr != nil {
-			return ctx, 0, nil, false, auditErr
+			return ctx, objectids.UserID{}, nil, false, auditErr
 		}
 		refused := scheduleInitializationFailure(code + ": " + mandateRefusalReason(code))
-		return ctx, 0, &refused, false, nil
+		return ctx, objectids.UserID{}, &refused, false, nil
 	}
 	// One resolution for the stop check and the admission that follows.
 	ctx = profile.WithResolution(ctx, admitted.Resolution)
 	if !admitted.Enforced() {
 		return ctx, accessUserID, nil, false, nil
 	}
-	if admitted.Authority.SubjectUserID > 0 {
+	if admitted.Authority.SubjectUserID.Valid() {
 		accessUserID = admitted.Authority.SubjectUserID
 	}
 	return securitycontext.WithRunAuthority(ctx, admitted.Authority), accessUserID, nil, true, nil

@@ -81,7 +81,7 @@ export const NativeDevice = zod
         "Client contract 1.148. The endpoint an `mcp` sign-in is for (the administration endpoint, a project's MCP server, or the model endpoint), as the address it was signed in for. Null for an application session.",
       ),
     default_project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "Client contract 1.148. The project a model endpoint sign-in bills. Null for every other session.",

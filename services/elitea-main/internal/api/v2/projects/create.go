@@ -7,10 +7,11 @@ package projects
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -105,7 +107,7 @@ type createProjectResponse struct {
 
 // CreateProject serves `POST /api/v2/projects/project/{mode}`.
 func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "mode") != administrationMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != administrationMode {
 		apierr.WriteStatus(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -228,7 +230,7 @@ type deleteProjectResponse struct {
 //   - 409: the project has active runs; nothing changed.
 //   - 500: the delete did not happen; the project is unchanged.
 func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "mode") != administrationMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != administrationMode {
 		apierr.WriteStatus(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -236,17 +238,15 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "service unavailable")
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return
-	}
+	// A segment that is not a GUID is the zero id, which Deprovision answers
+	// with ErrProjectNotFound, as for a GUID nobody has.
+	projectID := pathProject(r)
 
 	budget := h.deleteBudget
 	if budget <= 0 {
 		budget = DefaultDeleteBudget
 	}
-	result, err := h.provisioner.Deprovision(r.Context(), objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(budget))
+	result, err := h.provisioner.Deprovision(r.Context(), projectID, projectprovisioning.WithCleanupBudget(budget))
 	switch {
 	case errors.Is(err, projectprovisioning.ErrProjectNotFound):
 		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
@@ -258,7 +258,7 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusConflict,
 			"project has active runs; stop them or wait for them to finish, then retry the delete")
 		return
-	case errors.Is(err, projectprovisioning.ErrProjectNotRemoved), err != nil && result.ProjectID == 0:
+	case errors.Is(err, projectprovisioning.ErrProjectNotRemoved), err != nil && result.ProjectID.IsZero():
 		// The reference answers 200 even when every step failed. Reporting a
 		// project that still exists as deleted is the failure mode this route
 		// exists to avoid, so the per-step detail is returned with a 500.

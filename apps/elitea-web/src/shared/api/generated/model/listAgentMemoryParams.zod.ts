@@ -55,7 +55,7 @@ export const listAgentMemoryParamsOffsetMin = 0;
 export const ListAgentMemoryParams = zod.object({
   kind: AgentMemoryKind.optional(),
   status: AgentMemoryStatus.optional(),
-  subject_user_id: zod.int().min(1).optional(),
+  subject_user_id: zod.uuid().optional(),
   query: zod.string().max(listAgentMemoryParamsQueryMax).optional(),
   source: zod.string().max(listAgentMemoryParamsSourceMax).optional(),
   created_after: zod.iso.datetime({ offset: true }).optional(),

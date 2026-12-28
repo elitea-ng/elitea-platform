@@ -39,10 +39,8 @@ func NewCurrentProjectListRoute(
 	// every account but the first: the sign-in that creates `project_user_<id>`
 	// adds no membership of project 1.
 	//
-	// The `.../default/1` path segment is unchanged, because it is part of the
-	// reference UI's URL. It now selects the public project for the
-	// `check_public_role` filter alone, which is the only thing the handler
-	// ever used it for.
+	// The path names no project. The public project is a query parameter of the
+	// `check_public_role` filter alone.
 	handler = apimw.RequireResolvedMembershipPermissions(
 		permissions,
 		CurrentProjectListMode,

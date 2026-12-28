@@ -3,7 +3,7 @@ import type { Participant } from '@/entities/participant';
 import type { ApplicationChatSwitchVersionInput } from '../../model/useApplicationChatSwitchVersion';
 
 import type { ChatApplicationVersionDetails, ChatConversation, ChatHistoryMessage } from './applicationChat.types';
-import type { AgentId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Pure helpers extracted out of `useApplicationChat.hooks.ts` (both to keep
@@ -23,7 +23,7 @@ import type { AgentId } from '@elitea/client-core/ids';
 // boundary duplication this codebase already accepts elsewhere (see
 // `features/agents/lib/mcpType.ts`'s own doc comment).
 
-export function getWelcomeMessage(welcomeMessage: string, participantId?: string | number | null): ChatHistoryMessage {
+export function getWelcomeMessage(welcomeMessage: string, participantId?: string | null): ChatHistoryMessage {
   return {
     id: WELCOME_MESSAGE_ID,
     role: ROLES.Assistant,
@@ -37,7 +37,7 @@ export function getWelcomeMessage(welcomeMessage: string, participantId?: string
 
 export function getInitialChatHistory(
   welcomeMessage: string | undefined,
-  participantId?: string | number | null,
+  participantId?: string | null,
 ): ChatHistoryMessage[] {
   if (welcomeMessage) {
     return [getWelcomeMessage(welcomeMessage, participantId)];
@@ -147,19 +147,19 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
  * so the FIRST version is never mistaken for a "switch" — matching the
  * baseline's own `prevVersionId` seeding from the version present at mount.
  */
-function numericConversationId(activeConversation: ChatConversation | null): number {
-  return typeof activeConversation?.id === 'number' ? activeConversation.id : 0;
+function conversationIdOf(activeConversation: ChatConversation | null): string | null {
+  return activeConversation?.id ?? null;
 }
 
-function numericParticipantId(activeParticipant: Participant | null): number {
-  return typeof activeParticipant?.id === 'string' ? Number(activeParticipant.id) : 0;
+function participantIdOf(activeParticipant: Participant | null): string | null {
+  return parseObjectId(activeParticipant?.id);
 }
 
 function switchVersionId(
   activeConversation: ChatConversation | null,
   activeParticipant: Participant | null,
   applicationVersionDetails: ChatApplicationVersionDetails | undefined,
-): string | number | undefined {
+): string | undefined {
   const conversationReady = activeConversation?.id !== undefined && activeParticipant?.id !== undefined;
   return conversationReady ? applicationVersionDetails?.id : undefined;
 }
@@ -172,8 +172,8 @@ export function buildSwitchVersionInput(
 ): ApplicationChatSwitchVersionInput {
   return {
     projectId: projectId ?? '',
-    conversationId: numericConversationId(activeConversation),
-    participantId: numericParticipantId(activeParticipant),
+    conversationId: conversationIdOf(activeConversation),
+    participantId: participantIdOf(activeParticipant),
     activeEntitySettings: activeParticipant?.entitySettings as Readonly<Record<string, unknown>> | undefined,
     versionId: switchVersionId(activeConversation, activeParticipant, applicationVersionDetails),
     variables: applicationVersionDetails?.variables,

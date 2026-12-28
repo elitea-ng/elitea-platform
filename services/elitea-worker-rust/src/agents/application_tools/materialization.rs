@@ -1,5 +1,6 @@
 //! One bounded assembly path across saved graphs and ordinary Agents.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -86,22 +87,22 @@ pub(in crate::agents) enum ApplicationContinuation {
     LegacyUnscoped,
 }
 
-pub(in crate::agents) type BoundSubgraphKey = ((u64, u64), String, bool);
+pub(in crate::agents) type BoundSubgraphKey = ((ApplicationId, ApplicationVersionId), String, bool);
 type BoundSubgraphSet = Arc<Mutex<BTreeSet<BoundSubgraphKey>>>;
 
 /// Immutable branch ancestry. Siblings share only bounded assembly counters.
 #[derive(Clone)]
 pub(in crate::agents) struct ApplicationMaterializationPath {
-    ancestors: Vec<(u64, u64)>,
+    ancestors: Vec<(ApplicationId, ApplicationVersionId)>,
     agent_tier: usize,
     pipeline_depth: usize,
     hops: Arc<AtomicUsize>,
     edges: Arc<AtomicUsize>,
-    counted_agent_hops: Arc<Mutex<BTreeSet<(u64, u64)>>>,
-    counted_pipeline_hops: Arc<Mutex<BTreeSet<(u64, u64)>>>,
+    counted_agent_hops: Arc<Mutex<BTreeSet<(ApplicationId, ApplicationVersionId)>>>,
+    counted_pipeline_hops: Arc<Mutex<BTreeSet<(ApplicationId, ApplicationVersionId)>>>,
     version_bytes: Arc<AtomicUsize>,
-    admitted_agent_versions: Arc<Mutex<BTreeSet<(u64, u64)>>>,
-    admitted_pipeline_versions: Arc<Mutex<BTreeSet<(u64, u64)>>>,
+    admitted_agent_versions: Arc<Mutex<BTreeSet<(ApplicationId, ApplicationVersionId)>>>,
+    admitted_pipeline_versions: Arc<Mutex<BTreeSet<(ApplicationId, ApplicationVersionId)>>>,
     bound_agent_subgraphs: BoundSubgraphSet,
     bound_pipeline_subgraphs: BoundSubgraphSet,
     suspend_edge_charges: bool,
@@ -234,14 +235,14 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn enter_agent(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
     ) -> Result<Self, NativeAgentAssemblyError> {
         self.enter_agent_with_hop(identity, true)
     }
 
     pub(in crate::agents) fn enter_agent_with_hop(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         charge_hop: bool,
     ) -> Result<Self, NativeAgentAssemblyError> {
         if self.agent_tier >= MAX_AGENT_TIERS {
@@ -270,14 +271,17 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn is_agent_subgraph_bound(
         &self,
-        key: &((u64, u64), String, bool),
+        key: &((ApplicationId, ApplicationVersionId), String, bool),
     ) -> bool {
         self.bound_agent_subgraphs
             .lock()
             .is_ok_and(|seen| seen.contains(key))
     }
 
-    pub(in crate::agents) fn mark_agent_subgraph_bound(&self, key: ((u64, u64), String, bool)) {
+    pub(in crate::agents) fn mark_agent_subgraph_bound(
+        &self,
+        key: ((ApplicationId, ApplicationVersionId), String, bool),
+    ) {
         if let Ok(mut seen) = self.bound_agent_subgraphs.lock() {
             seen.insert(key);
         }
@@ -285,14 +289,17 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn is_pipeline_subgraph_bound(
         &self,
-        key: &((u64, u64), String, bool),
+        key: &((ApplicationId, ApplicationVersionId), String, bool),
     ) -> bool {
         self.bound_pipeline_subgraphs
             .lock()
             .is_ok_and(|seen| seen.contains(key))
     }
 
-    pub(in crate::agents) fn mark_pipeline_subgraph_bound(&self, key: ((u64, u64), String, bool)) {
+    pub(in crate::agents) fn mark_pipeline_subgraph_bound(
+        &self,
+        key: ((ApplicationId, ApplicationVersionId), String, bool),
+    ) {
         if let Ok(mut seen) = self.bound_pipeline_subgraphs.lock() {
             seen.insert(key);
         }
@@ -300,7 +307,7 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn enter_pipeline(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
     ) -> Result<Self, NativeAgentAssemblyError> {
         // Tool-root depth is zero in the existing saved composition contract.
         if self.pipeline_depth > MAX_PIPELINE_COMPOSITION_DEPTH {
@@ -320,10 +327,10 @@ impl ApplicationMaterializationPath {
 
     fn enter(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         charge_hop: bool,
     ) -> Result<Self, NativeAgentAssemblyError> {
-        if identity.0 == 0 || identity.1 == 0 {
+        if identity.0.is_zero() || identity.1.is_zero() {
             return Err(invalid_configuration());
         }
         if self.ancestors.contains(&identity) {
@@ -424,7 +431,7 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn admit_agent_version_once(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         version: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), NativeAgentAssemblyError> {
         let first_admit = self
@@ -439,7 +446,7 @@ impl ApplicationMaterializationPath {
 
     pub(in crate::agents) fn admit_pipeline_version_once(
         &self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         version: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), NativeAgentAssemblyError> {
         let first_admit = self

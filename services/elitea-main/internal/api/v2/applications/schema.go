@@ -1,7 +1,11 @@
 package applications
 
 import (
+	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // defaultVersionName is the well-known "unnamed default" version name shared
@@ -17,8 +21,8 @@ const defaultVersionName = "base"
 const defaultVersionMetaKey = "default_version_id"
 
 // tenantSchema returns the project's tenant schema as a fully quoted
-// PostgreSQL identifier (e.g. `"p_1"`), ready to interpolate with %s, and
-// false when projectID — a raw chi.URLParam — is not a plain decimal id.
+// PostgreSQL identifier (e.g. `"p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f"`), ready to interpolate with %s, and
+// false when projectID — a raw chi.URLParam — is not a project GUID.
 //
 // The handlers previously built the schema with fmt.Sprintf("p_%s", projectID)
 // and interpolated it with %q. %q is a Go string quoter, not a PostgreSQL
@@ -33,4 +37,24 @@ func tenantSchema(projectID string) (string, bool) {
 		return "", false
 	}
 	return quoted, true
+}
+
+// refuseMalformedIDs answers 404 and returns true when a path id is not a GUID.
+// An id that is not a GUID names no object, so the answer is the one a GUID
+// nobody has gets (ADR-0068): never a separate 400, and no SQL error from a
+// number reaching a uuid column. An empty id is not checked.
+func refuseMalformedIDs(w http.ResponseWriter, applicationID, versionID string) bool {
+	if applicationID != "" {
+		if _, ok := objectids.Param[objectids.ApplicationID](applicationID); !ok {
+			apierr.Write(w, apierr.NotFound("application not found"))
+			return true
+		}
+	}
+	if versionID != "" {
+		if _, ok := objectids.Param[objectids.ApplicationVersionID](versionID); !ok {
+			apierr.Write(w, apierr.NotFound("version not found"))
+			return true
+		}
+	}
+	return false
 }

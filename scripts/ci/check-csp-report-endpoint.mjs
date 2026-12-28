@@ -275,5 +275,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
     for (const problem of problems) console.error(`::error::${problem}`);
     process.exit(1);
   }
-  console.log("check-csp-report-endpoint: the web, admin console, sign-in, Microsoft sign-in and SAML hop policies name the report endpoint; the desktop policy names none");
+  console.log("check-csp-report-endpoint: the web, console, sign-in, Microsoft sign-in and SAML hop policies name the report endpoint; the desktop policy names none");
 }

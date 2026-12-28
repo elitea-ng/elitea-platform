@@ -13,8 +13,8 @@ import { SuggestionItem, type SuggestionItemProps } from './SuggestionItem';
 export interface ResourceSuggestionsProps {
   readonly title: string;
   readonly items: readonly SuggestedResource[] | undefined;
-  readonly selectedIds: ReadonlySet<number | string>;
-  readonly onToggle: (id: number | string) => void;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onToggle: (id: string) => void;
   readonly entityType: SuggestionItemProps['entityType'];
 }
 

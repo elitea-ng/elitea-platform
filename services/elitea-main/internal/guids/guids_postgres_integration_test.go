@@ -3,10 +3,10 @@ package guids_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +84,7 @@ func previousRelease(t *testing.T, projects int) *pgxpool.Pool {
 		if id > 1 {
 			addProject(t, pool, id)
 		}
-		require.NoError(t, runner.ApplyTenant(context.Background(), objectids.ProjectIDFromInt64(int64(id))))
+		require.NoError(t, runner.ApplyTenantProject(context.Background(), strconv.FormatInt(int64(id), 10)))
 	}
 	return pool
 }
@@ -103,8 +103,8 @@ func upgrade(t *testing.T, pool *pgxpool.Pool) {
 	require.NoError(t, runner.ApplyShared(ctx))
 	projects, err := migrate.TenantProjects(ctx, pool)
 	require.NoError(t, err)
-	for _, id := range projects {
-		require.NoError(t, runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(id)))
+	for _, key := range projects {
+		require.NoError(t, runner.ApplyTenantProject(ctx, key))
 	}
 	require.NoError(t, guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)))
 }
@@ -183,7 +183,7 @@ func TestUpgradeGivesEveryObjectOneGUID(t *testing.T) {
 
 	// A server of the previous release goes on inserting without the column.
 	addProject(t, pool, 4)
-	require.NoError(t, migrate.New(pool, platformmigrations.Files).ApplyTenant(context.Background(), 4))
+	require.NoError(t, migrate.New(pool, platformmigrations.Files).ApplyTenantProject(context.Background(), "4"))
 	objects(t, pool, 4, 903)
 	objects(t, pool, 1, 903)
 	exec(t, pool, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (4, 'C', 1)`)
@@ -277,7 +277,7 @@ SELECT 'n' || i, 1, repeat('x', 500), CASE WHEN i % 100 <> 0 THEN gen_random_uui
 	require.NoError(t, runner.ApplyShared(ctx))
 	node := `SELECT pg_relation_filenode('p_1.applications')::bigint`
 	was := one[int64](t, pool, node)
-	require.NoError(t, runner.ApplyTenant(ctx, 1))
+	require.NoError(t, runner.ApplyTenantProject(ctx, "1"))
 	require.Equal(t, was, one[int64](t, pool, node), "the table was rewritten")
 	require.False(t, one[bool](t, pool, `SELECT convalidated FROM pg_constraint WHERE conname = 'applications_uuid_present'`))
 	_, err := pool.Exec(ctx, `UPDATE p_1.applications SET uuid = NULL WHERE id = (SELECT min(id) FROM p_1.applications)`)
@@ -368,4 +368,16 @@ INSERT INTO p_%[1]d.chat_conversations (id, name, author_id) SELECT 1000000 + i,
 	report := check(t, pool)
 	t.Logf("Check: %s, objects %v", time.Since(begun), report.Objects)
 	require.True(t, report.Complete(), "%+v", report.Unenforced)
+}
+
+// After the switch the id of an object is its GUID, so nothing is listed,
+// scanned or recorded.
+func TestAConvertedDatabaseHasNothingToFinish(t *testing.T) {
+	pool := newDatabase(t)
+	exec(t, pool, `CREATE SCHEMA centry; CREATE TABLE centry.project (id uuid PRIMARY KEY, create_success boolean NOT NULL)`)
+	exec(t, pool, `INSERT INTO centry.project VALUES (gen_random_uuid(), true)`)
+	require.NoError(t, guids.Finish(context.Background(), pool, slog.New(slog.DiscardHandler)))
+	report, err := guids.Check(context.Background(), pool)
+	require.NoError(t, err)
+	require.True(t, report.Complete())
 }

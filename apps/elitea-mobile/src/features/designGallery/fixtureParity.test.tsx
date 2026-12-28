@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react-native';
 
 import { ConversationRow } from '@/features/chats/ConversationRow';
 import { SettingsList } from '@/features/settings/SettingsList';
+import { gid } from '@/test/ids';
 
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
@@ -73,7 +74,7 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
       <SettingsList
         serverOrigin="https://acme.example.com"
         logoMark={null}
-        projectId={42}
+        projectId={gid(42)}
         projectName="Northwind Team"
         onProject={() => {}}
         workspaceCount={1}

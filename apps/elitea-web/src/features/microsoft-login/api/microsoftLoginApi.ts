@@ -9,7 +9,7 @@
 import { redeemMicrosoftLogin, startMicrosoftLogin } from '@/shared/api/generated/configurations/configurations';
 import type { MicrosoftLoginRedeemed, MicrosoftLoginStart } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 export type { MicrosoftLoginRedeemed, MicrosoftLoginStart };
 
@@ -21,7 +21,7 @@ interface StartSignInParams {
 
 /** Start a web sign-in: the popup redeems with the session, so it sends no client challenge. */
 export async function startSignIn({ projectId, credentialId }: StartSignInParams): Promise<MicrosoftLoginStart> {
-  const response = await startMicrosoftLogin({ project_id: wireId(projectId), credential_id: credentialId, client_kind: 'web' });
+  const response = await startMicrosoftLogin({ project_id: projectId, credential_id: credentialId, client_kind: 'web' });
   return unwrapBody(response) as MicrosoftLoginStart;
 }
 
@@ -32,7 +32,7 @@ interface RedeemSignInParams {
 }
 
 export async function redeemSignIn({ projectId, handoff, state }: RedeemSignInParams): Promise<MicrosoftLoginRedeemed> {
-  const response = await redeemMicrosoftLogin({ project_id: wireId(projectId), handoff, state });
+  const response = await redeemMicrosoftLogin({ project_id: projectId, handoff, state });
   return unwrapBody(response) as MicrosoftLoginRedeemed;
 }
 

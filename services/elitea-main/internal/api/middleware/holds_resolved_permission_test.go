@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -38,9 +39,9 @@ func TestHoldsResolvedPermission(t *testing.T) {
 		sawProject, sawMode = projectID, mode
 		switch projectID {
 		case "1":
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{"x.update", "x.create"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"x.update", "x.create"}}, nil
 		case "2":
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{"x.update"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"x.update"}}, nil
 		case "3":
 			return auth.PermissionResolution{}, auth.ErrPermissionDenied
 		default:
@@ -83,7 +84,7 @@ func TestHoldsMembershipPermission(t *testing.T) {
 			if mode != "default" {
 				t.Errorf("resolved mode %q, want default", mode)
 			}
-			return auth.PermissionResolution{UserID: 1, Permissions: perms}, err
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: perms}, err
 		}
 	}
 	check := func(r membershipResolverFunc) func(*http.Request) (bool, error) {

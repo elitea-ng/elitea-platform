@@ -119,14 +119,14 @@ export function useMermaidQuickFix({
 
   const modelsQuery = useQuery({
     queryKey: ['chat-messages', 'canvas', 'quickFix', 'models', projectId],
-    queryFn: ({ signal }) => getQuickFixModels(projectId as string | number, signal),
+    queryFn: ({ signal }) => getQuickFixModels(projectId ?? '', signal),
     enabled: shouldRead,
     retry: false,
   });
 
   const promptQuery = useQuery({
     queryKey: ['chat-messages', 'canvas', 'quickFix', 'servicePrompt', projectId],
-    queryFn: ({ signal }) => getServicePrompts(projectId as string | number, signal),
+    queryFn: ({ signal }) => getServicePrompts(projectId ?? '', signal),
     enabled: shouldRead,
     retry: false,
   });

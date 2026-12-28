@@ -56,7 +56,7 @@ afterEach(() => {
 describe('useProjectAnalyticsQuery (API-008)', () => {
   it('resolves the flat ProjectAnalytics payload (not a {data,status,headers} envelope)', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           kpis: {
             unique_users: 3,
@@ -75,7 +75,7 @@ describe('useProjectAnalyticsQuery (API-008)', () => {
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useProjectAnalyticsQuery('7', RANGE, true), { wrapper });
+    const { result } = renderHook(() => useProjectAnalyticsQuery('00000007-0000-4000-8001-000000000000', RANGE, true), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     // A flat read (`.kpis` directly), not `.data.kpis` — proves the
     // `unwrap()` bridge documented in useAnalytics.ts's header.
@@ -105,7 +105,7 @@ describe('useProjectAnalyticsQuery (API-008)', () => {
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useProjectAnalyticsQuery('7', RANGE, false), { wrapper });
+    const { result } = renderHook(() => useProjectAnalyticsQuery('00000007-0000-4000-8001-000000000000', RANGE, false), { wrapper });
     expect(result.current.fetchStatus).toBe('idle');
     expect(hit).toBe(false);
   });
@@ -113,13 +113,13 @@ describe('useProjectAnalyticsQuery (API-008)', () => {
   it('sends date_from/date_to as query parameters', async () => {
     let capturedSearch = '';
     server.use(
-      http.get(`${BASE}/elitea_core/analytics/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedSearch = new URL(request.url).search;
         return HttpResponse.json({ kpis: {}, top_ai_users: [], daily_activity: [], models: [] });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useProjectAnalyticsQuery('7', RANGE, true), { wrapper });
+    const { result } = renderHook(() => useProjectAnalyticsQuery('00000007-0000-4000-8001-000000000000', RANGE, true), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(capturedSearch).toContain(`date_from=${encodeURIComponent(RANGE.dateFrom)}`);
     expect(capturedSearch).toContain(`date_to=${encodeURIComponent(RANGE.dateTo)}`);
@@ -129,12 +129,12 @@ describe('useProjectAnalyticsQuery (API-008)', () => {
 describe('useAnalyticsUsersListQuery (API-009)', () => {
   it('resolves the flat {items} list', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ items: [{ user_id: 'u1', email: 'a@x.com', run_count: 3, last_active_at: '2026-07-01T00:00:00Z' }] }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsUsersListQuery('7', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsUsersListQuery('00000007-0000-4000-8001-000000000000', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.items).toHaveLength(1);
     expect(result.current.data?.items[0]?.email).toBe('a@x.com');
@@ -151,13 +151,13 @@ describe('useAnalyticsUserDetailQuery (API-010) — the one baseline detail call
   it('sends user_id (matches the baseline; the handler already dispatches on it)', async () => {
     let capturedSearch = '';
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedSearch = new URL(request.url).search;
         return HttpResponse.json({ entity_name: 'a@x.com', kpis: {}, agents: [], tools: [], daily_usage: [] });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsUserDetailQuery('7', 'u1', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsUserDetailQuery('00000007-0000-4000-8001-000000000000', 'u1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     // user_id selects the detail branch; the selected range travels with it
     // (issue 2478: without it the server answered its default window).
@@ -173,7 +173,7 @@ describe('useAnalyticsUserDetailQuery (API-010) — the one baseline detail call
       wrapper: createWrapper().wrapper,
     });
     expect(noProject.current.fetchStatus).toBe('idle');
-    const { result: noUser } = renderHook(() => useAnalyticsUserDetailQuery('7', undefined, RANGE), { wrapper });
+    const { result: noUser } = renderHook(() => useAnalyticsUserDetailQuery('00000007-0000-4000-8001-000000000000', undefined, RANGE), { wrapper });
     expect(noUser.current.fetchStatus).toBe('idle');
   });
 });
@@ -181,7 +181,7 @@ describe('useAnalyticsUserDetailQuery (API-010) — the one baseline detail call
 describe('useAnalyticsToolsListQuery (API-011)', () => {
   it('resolves the list beside its availability flag', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           tool_dimension_available: true,
           items: [
@@ -199,7 +199,7 @@ describe('useAnalyticsToolsListQuery (API-011)', () => {
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsToolsListQuery('7', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsToolsListQuery('00000007-0000-4000-8001-000000000000', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.tool_dimension_available).toBe(true);
     expect(result.current.data?.items?.[0]?.toolkit_id).toBe('tk1');
@@ -210,12 +210,12 @@ describe('useAnalyticsToolsListQuery (API-011)', () => {
   // an empty list, which is what would let the tab render "0 tools".
   it('carries an unavailable window through with no items key', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({ tool_dimension_available: false }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsToolsListQuery('7', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsToolsListQuery('00000007-0000-4000-8001-000000000000', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.tool_dimension_available).toBe(false);
     expect(result.current.data?.items).toBeUndefined();
@@ -226,13 +226,13 @@ describe('useAnalyticsToolDetailQuery (API-012) — the defect fix', () => {
   it('sends toolkit_id, NOT tool_id and NOT the baseline SPA\'s tool_name', async () => {
     let capturedSearch = '';
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_tool_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_tool_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedSearch = new URL(request.url).search;
         return HttpResponse.json({ entity_name: '', kpis: {}, users: [], agents: [], daily_usage: [] });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsToolDetailQuery('7', 'tk1', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsToolDetailQuery('00000007-0000-4000-8001-000000000000', 'tk1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(new URLSearchParams(capturedSearch).get('toolkit_id')).toBe('tk1');
     expect(new URLSearchParams(capturedSearch).get('date_from')).toBe(RANGE.dateFrom);
@@ -243,7 +243,7 @@ describe('useAnalyticsToolDetailQuery (API-012) — the defect fix', () => {
 
   it('does not fire until both projectId and toolkitId are defined', () => {
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsToolDetailQuery('7', undefined, RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsToolDetailQuery('00000007-0000-4000-8001-000000000000', undefined, RANGE), { wrapper });
     expect(result.current.fetchStatus).toBe('idle');
   });
 });
@@ -251,14 +251,14 @@ describe('useAnalyticsToolDetailQuery (API-012) — the defect fix', () => {
 describe('useAnalyticsAgentsListQuery (API-013)', () => {
   it('resolves the flat {items} list', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/7`, () =>
+      http.get(`${BASE}/elitea_core/analytics_agents/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [{ application_id: 'app1', name: 'My Agent', run_count: 4, avg_duration_ms: 500, total_tokens: 10, error_rate: 0 }],
         }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsAgentsListQuery('7', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsAgentsListQuery('00000007-0000-4000-8001-000000000000', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.items[0]?.application_id).toBe('app1');
   });
@@ -268,13 +268,13 @@ describe('useAnalyticsAgentDetailQuery (API-014) — the defect fix', () => {
   it("sends application_id, NOT the baseline SPA's entity_id", async () => {
     let capturedSearch = '';
     server.use(
-      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/7`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/analytics_agent_detail/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         capturedSearch = new URL(request.url).search;
         return HttpResponse.json({ entity_name: '', kpis: {}, users: [], tools: [], daily_usage: [] });
       }),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useAnalyticsAgentDetailQuery('7', 'app1', RANGE), { wrapper });
+    const { result } = renderHook(() => useAnalyticsAgentDetailQuery('00000007-0000-4000-8001-000000000000', 'app1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(new URLSearchParams(capturedSearch).get('application_id')).toBe('app1');
     expect(new URLSearchParams(capturedSearch).get('date_from')).toBe(RANGE.dateFrom);

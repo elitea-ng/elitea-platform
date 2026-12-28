@@ -13,7 +13,7 @@ The chart ships these answers as one example values file, `values-gke.yaml`: Clo
 | Step 2: PostgreSQL | [Cloud SQL for PostgreSQL 16+](#cloud-sql-for-postgresql), private IP |
 | Step 3: Object storage | [GCS bucket](#gcs-bucket-with-no-keys), Workload Identity, no Secret |
 | Step 7: The edge | [The GKE Ingress](#the-edge) the chart renders, or a Gateway of your own |
-| Step 8: Models | [Vertex AI or AI DIAL with a service account](#platform-models-with-a-service-account), configured in the admin console |
+| Step 8: Models | [Vertex AI or AI DIAL with a service account](#platform-models-with-a-service-account), configured in the console |
 
 ## The cluster
 
@@ -55,6 +55,13 @@ gcloud iam service-accounts add-iam-policy-binding \
   "elitea-llm@$PROJECT_ID.iam.gserviceaccount.com" \
   --role roles/iam.workloadIdentityUser \
   --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-llm-gateway]"
+
+# Only for an upgrade of an older deployment to GUIDs: the upgrade Job opens the
+# bucket as elitea-main does, through its own KSA (<release>-main-upgrade).
+gcloud iam service-accounts add-iam-policy-binding \
+  "elitea-main@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role roles/iam.workloadIdentityUser \
+  --member "serviceAccount:$PROJECT_ID.svc.id.goog[elitea/elitea-main-upgrade]"
 ```
 
 Use linked GSAs rather than granting roles to the KSA principal directly. AI DIAL authentication needs a Google-signed **ID token**, and GKE's metadata server issues one only for a linked GSA.
@@ -67,7 +74,7 @@ Create a **PostgreSQL 16 or newer** instance with a **private IP** in the cluste
 - **TLS.** Turn on "Allow only SSL connections" and use `sslmode=require` in both DSNs. The chart has no mount for a server CA, so `verify-full` is not available.
 - **No Cloud SQL Auth Proxy.** The chart renders no sidecars. Connect over private IP. If your policy requires the proxy, run it as its own Deployment and Service, and point the DSNs at that Service.
 
-Cloud SQL has no superuser, so use the **DBA tab** of the from-scratch Step 2 (`dbInit.enabled: false`, `dbInit.externallyManaged: true`). Create the login role with `gcloud`, then run the few statements below once, connected as `postgres`. This is the only SQL in the install. After it, the migration Job builds everything else.
+Cloud SQL has no superuser, so use the **DBA tab** of the from-scratch Step 2 (`dbInit.enabled: false`, `dbInit.externallyManaged: true`). Create the login role with `gcloud`, then run the few statements below once, connected as `postgres`. This is the only SQL in the install. After it, the migration Job builds everything else. An upgrade of an older deployment to GUIDs also needs an administrator DSN with `CREATEDB` and membership in `elitea_v2`: give it as `upgrade.database.adminExistingSecret` and `upgrade.database.adminKey` (the `postgres` user of Cloud SQL has `CREATEDB`; grant the membership as below). See [What the GUID upgrade does](/deployment/guid-upgrade#what-the-job-needs).
 
 ```bash
 gcloud sql users create elitea_v2 --instance <instance> \
@@ -174,20 +181,20 @@ Run every check of the from-scratch Step 9 before go-live.
 
 Install with OIDC configured in the values file (`OIDC_*` in from-scratch Step 6). That is what makes the sign-in routes exist. Any identity provider with OIDC works, including Google Workspace (`OIDC_ISSUER_URL: https://accounts.google.com`), Entra ID, Okta and Keycloak. Name the first administrator as `email:<address>`. That form matches when the provider marks the address as verified.
 
-After the first sign-in, everything else is in the admin console, under **People and access** (**Identity providers** and **SCIM**), with no restart:
+After the first sign-in, everything else is in the console, under **People and projects** (**Identity providers** and **SCIM**), with no restart:
 
 - **SAML.** Add a SAML 2.0 provider. Give the identity provider this service's metadata URL, `https://<host>/auth/saml/metadata`, and copy its entity ID, SSO URL and certificate back into the form. Signing authentication requests is optional.
 - **SCIM.** Create a SCIM client, put its Tenant URL and token into the identity provider, then bind directory groups to a project and a role.
 
-[Authentication](/admin/authentication) describes every field.
+[Authentication](/console/authentication) describes every field.
 
 ## Platform models with a service account
 
-Platform models are the shared models every project can use. An administrator adds them in the admin console. On GCP, authenticate them as the gateway's service account rather than with a pasted key. The same keyless mode also reaches Amazon Bedrock and Azure OpenAI from GKE, and Vertex AI from other clouds; see [Keyless LLM providers](/deployment/keyless-providers).
+Platform models are the shared models every project can use. An administrator adds them in the console. On GCP, authenticate them as the gateway's service account rather than with a pasted key. The same keyless mode also reaches Amazon Bedrock and Azure OpenAI from GKE, and Vertex AI from other clouds; see [Keyless LLM providers](/deployment/keyless-providers).
 
 ### 1. Allow workload identity on the gateway
 
-It needs chart **7.x**. Older charts have no `llmGateway.workloadIdentity` and render no annotations on the gateway's service account. Workload identity is off by default, and it is honoured only for **platform** credentials, the ones an administrator adds in the admin console. A project's own credential can never borrow the gateway's identity.
+It needs chart **7.x**. Older charts have no `llmGateway.workloadIdentity` and render no annotations on the gateway's service account. Workload identity is off by default, and it is honoured only for **platform** credentials, the ones an administrator adds in the console. A project's own credential can never borrow the gateway's identity.
 
 ```yaml
 llmGateway:
@@ -229,7 +236,7 @@ Your DIAL administrators configure DIAL core to accept that token:
 - accept only the audience above and this service account's e-mail (or `sub`)
 - give that principal a role with access to the models you will publish
 
-Until that is in place, the connection check in the admin console fails with DIAL's `401`.
+Until that is in place, the connection check in the console fails with DIAL's `401`.
 </Tab>
 </Tabs>
 
@@ -237,7 +244,7 @@ Until that is in place, the connection check in the admin console fails with DIA
 
 <Steps>
 <Step title="Open the LLM Proxy">
-In the admin console, open **Admin › Models and spend › Providers and models**.
+In the console, open **Console › Models and spend › Providers and models**.
 </Step>
 <Step title="Add a provider">
 Choose **Vertex AI** or **EPAM DIAL**, and set **Authentication** to **Workload identity (GKE service account)**.

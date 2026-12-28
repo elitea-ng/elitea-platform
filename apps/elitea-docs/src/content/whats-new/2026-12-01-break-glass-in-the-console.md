@@ -11,4 +11,4 @@ The admin console has a **Break-glass** page under Security. When you need admin
 - Start the approved elevation in the same browser. If your sign-in is too old, the console sends you to sign in again and back. On SAML, the page tells you what to do instead.
 - While the elevation runs, a banner on every console page shows the level and the time left, with **End now**. When it ends, the pages show what your own roles allow, without a reload.
 
-See [Break-glass access](/admin/break-glass#in-the-console).
+See [Break-glass access](/console/break-glass#in-the-console).

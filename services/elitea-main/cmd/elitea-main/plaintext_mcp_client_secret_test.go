@@ -2,6 +2,8 @@ package main
 
 import (
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Issue #4043: the pinned schemas the seal reads know that an MCP toolkit's
@@ -18,7 +20,7 @@ func TestPinnedPlaintextSchemasSealTheMCPClientSecret(t *testing.T) {
 	id := func() (string, error) { return "0123456789abcdef0123456789abcdef", nil }
 	for _, toolkitType := range []string{"mcp", "mcp_config", "mcp_release_intelligence"} {
 		data := map[string]any{"url": "https://mcp.example.test/mcp", "client_id": "app", "client_secret": plaintextMCPTestSecret}
-		got := reasonsByField(classifyPlaintextRow(1, plaintextTableToolkit, 1, toolkitType, data, schemas))
+		got := reasonsByField(classifyPlaintextRow(objectids.ProjectIDFromTestNumber(1), plaintextTableToolkit, plaintextRowID("1"), toolkitType, data, schemas))
 		if got["client_secret"] != reasonSecretNotSealed {
 			t.Fatalf("%s client_secret = %v, want secret_field_not_sealed", toolkitType, got)
 		}

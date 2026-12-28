@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography';
 
 import type { NativeDevice } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 import {
   formatNativeDeviceTime,
   isNativeDeviceActive,
@@ -47,7 +48,7 @@ function EndpointCell({ device }: { readonly device: NativeDevice }) {
       <Typography variant="bodyMedium">{endpoint}</Typography>
       {project !== '' ? (
         <Typography variant="bodySmall" color="role.textMuted" component="div">
-          {project}
+          <ShortIds text={project} />
         </Typography>
       ) : null}
       {device.scopes.length > 0 ? (

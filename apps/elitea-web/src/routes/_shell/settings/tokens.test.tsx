@@ -27,14 +27,15 @@ import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 
 import { server } from '../../../test/setup';
 import { PersonalTokensPage } from '@/routes/-pages/PersonalTokens';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '1';
+const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const TOKEN_PATH = `${BASE}/auth/token/`;
-const PROJECTS_PATH = `${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`;
+const PROJECTS_PATH = `${BASE}/projects/project/default`;
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -73,7 +74,7 @@ beforeEach(() => {
     http.get(PROJECTS_PATH, () =>
       HttpResponse.json([
         { id: PUBLIC_PROJECT_ID, name: 'Public', status: 'active', suspended: false },
-        { id: '42', name: 'Marketing', status: 'active', suspended: false },
+        { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', status: 'active', suspended: false },
       ]),
     ),
     /*
@@ -84,10 +85,10 @@ beforeEach(() => {
      */
     http.get(TOKEN_PATH, () =>
       HttpResponse.json([
-        { uuid: 'a', name: 'bound-known', token: 'aaaabbbb', expires: null, project_id: 42 },
-        { uuid: 'b', name: 'unbound', token: 'ccccdddd', expires: null, project_id: null },
-        { uuid: 'c', name: 'legacy-record', token: 'eeeeffff', expires: null },
-        { uuid: 'd', name: 'bound-unknown', token: 'gggghhhh', expires: null, project_id: 77 },
+        { id: 'a', name: 'bound-known', token: 'aaaabbbb', expires: null, project_id: '00000042-0000-4000-8001-000000000000' },
+        { id: 'b', name: 'unbound', token: 'ccccdddd', expires: null, project_id: null },
+        { id: 'c', name: 'legacy-record', token: 'eeeeffff', expires: null },
+        { id: 'd', name: 'bound-unknown', token: 'gggghhhh', expires: null, project_id: '00000077-0000-4000-8001-000000000000' },
       ]),
     ),
   );
@@ -111,7 +112,7 @@ describe('token list — project binding column', () => {
     mount();
 
     expect(await screen.findByText('bound-unknown')).toBeInTheDocument();
-    expect(screen.getByText('Project 77')).toBeInTheDocument();
+    expect(screen.getByText('Project 00000077…')).toBeInTheDocument();
   });
 
   it('reads an unbound token as "Not bound", not as an empty cell', async () => {
@@ -126,5 +127,20 @@ describe('token list — project binding column', () => {
     mount();
 
     expect(await screen.findByRole('columnheader', { name: 'Project' })).toBeInTheDocument();
+  });
+});
+
+describe('token list — spacing', () => {
+  it('keeps three steps beside and under the list, and none above it', async () => {
+    mount();
+
+    await screen.findByText('bound-known');
+    const content = getComputedStyle(screen.getByText('Personal Tokens').parentElement?.nextElementSibling as HTMLElement);
+    expect([content.paddingTop, content.paddingRight, content.paddingBottom, content.paddingLeft]).toEqual([
+      spacingStep(0),
+      spacingStep(3),
+      spacingStep(3),
+      spacingStep(3),
+    ]);
   });
 });

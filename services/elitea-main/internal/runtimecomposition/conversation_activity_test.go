@@ -3,10 +3,10 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -64,7 +64,7 @@ func TestConversationActivityWrappersNotifyAfterACommit(t *testing.T) {
 	lookups := &activityLookups{}
 	notifier := conversationactivity.New(lookups, activityNoBus{}, nil, conversationactivity.Synchronous())
 	admission := agentexecutionapp.Admission{}
-	admission.Record.Job.ProjectionProjectID = "4"
+	admission.Record.Job.ProjectionProjectID = objectids.ProjectIDFromTestNumber(4).String()
 	admission.Binding.ClientStreamID = "conv-uuid"
 
 	if _, err := (activityAdmissionStore{next: admitStore{}, activity: notifier}).AdmitAgentExecution(context.Background(), admission); err != nil {
@@ -73,7 +73,7 @@ func TestConversationActivityWrappersNotifyAfterACommit(t *testing.T) {
 	if _, err := (activityAdmissionStore{next: admitStore{err: errors.New("refused")}, activity: notifier}).AdmitAgentExecution(context.Background(), admission); err == nil {
 		t.Fatal("the inner error was lost")
 	}
-	request := agentexecutionapp.CurrentAgentCancelRequest{ProjectID: 4, ResponseMessageID: "msg-uuid"}
+	request := agentexecutionapp.CurrentAgentCancelRequest{ProjectID: objectids.ProjectIDFromTestNumber(4), ResponseMessageID: "msg-uuid"}
 	if _, err := (activityCancellationStore{next: cancelStore{}, activity: notifier}).CancelCurrentAgent(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}

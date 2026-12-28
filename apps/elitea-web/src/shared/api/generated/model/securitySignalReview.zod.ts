@@ -57,11 +57,11 @@ export const SecuritySignalReview = zod
         "suspend_agent, open_user, false_positive or throttle_user; null for a review.",
       ),
     suspension_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The kill switch suspension suspend_agent created."),
     response_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The security signal response throttle_user started."),
     created_at: zod.iso.datetime({ offset: true }),

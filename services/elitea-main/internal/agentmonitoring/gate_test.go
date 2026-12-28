@@ -35,7 +35,7 @@ func onSettings() *stubSettings {
 
 func TestGateConsentMatrix(t *testing.T) {
 	grantAt := func(d time.Duration) *stubConsents {
-		return &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: 7, DecidedAt: testNow.Add(d)}}
+		return &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedBy: objectids.UserIDFromTestNumber(7), DecidedAt: testNow.Add(d)}}
 	}
 	cases := []struct {
 		name     string
@@ -46,7 +46,7 @@ func TestGateConsentMatrix(t *testing.T) {
 		{"never decided", onSettings(), &stubConsents{}, faults.MonitoringConsentMissing},
 		{"granted after the switch was turned on", onSettings(), grantAt(-time.Hour), ""},
 		{"granted before the switch was last turned on", onSettings(), grantAt(-72 * time.Hour), faults.MonitoringConsentMissing},
-		{"revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: 4, State: "revoked", DecidedAt: testNow.Add(-time.Hour)}}, faults.MonitoringConsentMissing},
+		{"revoked", onSettings(), &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "revoked", DecidedAt: testNow.Add(-time.Hour)}}, faults.MonitoringConsentMissing},
 		{"switch off", &stubSettings{settings: PlatformSettings{EnabledSince: testNow.Add(-48 * time.Hour), Caps: DefaultCaps()}}, grantAt(-time.Hour), faults.MonitoringPlatformDisabled},
 		{"switch never saved", &stubSettings{}, grantAt(-time.Hour), faults.MonitoringPlatformDisabled},
 		{"no time for the switch", &stubSettings{settings: PlatformSettings{Enabled: true, Caps: DefaultCaps()}}, grantAt(-time.Hour), faults.MonitoringConsentMissing},
@@ -56,7 +56,7 @@ func TestGateConsentMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -79,7 +79,7 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 		"setting": {settings: &stubSettings{err: boom}, consents: &stubConsents{}},
 		"consent": {settings: onSettings(), consents: &stubConsents{err: boom}},
 	} {
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if !errors.Is(err, ErrUnavailable) || consent.Allows() == nil {
 			t.Errorf("%s: err = %v, allowed = %v", name, err, consent.Allows() == nil)
 		}
@@ -93,10 +93,10 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 		t.Error("a gate without a setting source was built")
 	}
 	var none *Gate
-	if _, _, err := none.Open(t.Context(), 1); err == nil {
+	if _, _, err := none.Open(t.Context(), objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Error("a nil gate opened")
 	}
-	if _, _, err := (&Gate{settings: onSettings(), consents: &stubConsents{}}).Open(t.Context(), 0); err == nil {
+	if _, _, err := (&Gate{settings: onSettings(), consents: &stubConsents{}}).Open(t.Context(), objectids.ProjectIDFromTestNumber(0)); err == nil {
 		t.Error("a gate opened for no project")
 	}
 }
@@ -104,12 +104,12 @@ func TestGateFailsClosedWhenASourceCannotBeRead(t *testing.T) {
 // Every read asks the gate again, so withdrawing stops the next read: the one
 // after the withdrawal reaches no source at all.
 func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
-	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedAt: testNow.Add(-time.Hour)}}
+	consents := &stubConsents{found: true, record: ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), State: "granted", DecidedAt: testNow.Add(-time.Hour)}}
 	gate, _ := NewGate(onSettings(), consents)
 	src := turnsFixture(5, func(i int) rawTurn { return rawTurn{question: "q", answer: "a"} })
 	reader := newTestReader(src, nil)
 	read := func() error {
-		consent, _, err := gate.Open(t.Context(), 1)
+		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +120,7 @@ func TestWithdrawingTheConsentStopsTheNextRead(t *testing.T) {
 		t.Fatalf("with the consent: %v", err)
 	}
 	callsBefore, rowsBefore := src.calls, reader.TextRows()
-	consents.record = ConsentRecord{ID: 4, State: "revoked", DecidedAt: testNow}
+	consents.record = ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](4), State: "revoked", DecidedAt: testNow}
 	if code, ok := refusalOf(read()); !ok || code != faults.MonitoringConsentMissing {
 		t.Fatalf("after withdrawing: %v", code)
 	}
@@ -180,21 +180,21 @@ func TestValidateSave(t *testing.T) {
 func TestDeriveStatusFromTheFinishedRuns(t *testing.T) {
 	at := func(h int) *time.Time { v := testNow.Add(time.Duration(-h) * time.Hour); return &v }
 	score := func(v float64) *float64 { return &v }
-	watched := Watched{ApplicationID: 5, Mode: ModeHistory}
+	watched := Watched{ApplicationID: objectids.ApplicationIDFromTestNumber(5), Mode: ModeHistory}
 	none := Derive(watched, nil)
 	if none.Status != StatusNotEvaluated || none.Reason != ReasonNeverRun || none.Score != nil || none.LastRun != nil {
 		t.Fatalf("no run = %+v", none)
 	}
 	runs := []RunSummary{
-		{ID: 3, Mode: "history", Status: "errored", CreatedAt: *at(1), ErrorCode: "x"},
-		{ID: 2, Mode: "history", Status: "finished", Outcome: "warning", Headline: score(70), FinishedAt: at(25), CreatedAt: *at(26), Judged: 9},
-		{ID: 1, Mode: "history", Status: "finished", Outcome: "passed", Headline: score(82), FinishedAt: at(50), CreatedAt: *at(51)},
+		{ID: objectids.ObjectIDFromTestNumber(3), Mode: "history", Status: "errored", CreatedAt: *at(1), ErrorCode: "x"},
+		{ID: objectids.ObjectIDFromTestNumber(2), Mode: "history", Status: "finished", Outcome: "warning", Headline: score(70), FinishedAt: at(25), CreatedAt: *at(26), Judged: 9},
+		{ID: objectids.ObjectIDFromTestNumber(1), Mode: "history", Status: "finished", Outcome: "passed", Headline: score(82), FinishedAt: at(50), CreatedAt: *at(51)},
 	}
 	row := Derive(watched, runs)
-	if row.Status != StatusWarning || row.Score == nil || *row.Score != 70 || row.LastRun.ID != 3 {
+	if row.Status != StatusWarning || row.Score == nil || *row.Score != 70 || row.LastRun.ID != objectids.ObjectIDFromTestNumber(3) {
 		t.Fatalf("row = %+v", row)
 	}
-	if len(row.Trend) != 2 || row.Trend[0].RunID != 1 || row.Trend[1].RunID != 2 {
+	if len(row.Trend) != 2 || row.Trend[0].RunID != objectids.ObjectIDFromTestNumber(1) || row.Trend[1].RunID != objectids.ObjectIDFromTestNumber(2) {
 		t.Fatalf("the trend reads oldest first: %+v", row.Trend)
 	}
 	// A recorded reason of the last attempt wins over an older score.
@@ -204,7 +204,7 @@ func TestDeriveStatusFromTheFinishedRuns(t *testing.T) {
 	}
 	long := make([]RunSummary, 0, 30)
 	for i := 30; i > 0; i-- {
-		long = append(long, RunSummary{ID: int64(i), Status: "finished", Outcome: "passed", Headline: score(50), FinishedAt: at(i), CreatedAt: *at(i)})
+		long = append(long, RunSummary{ID: objectids.ObjectIDFromTestNumber(uint64(i)), Status: "finished", Outcome: "passed", Headline: score(50), FinishedAt: at(i), CreatedAt: *at(i)})
 	}
 	if row := Derive(Watched{}, long); len(row.Trend) != TrendLength {
 		t.Fatalf("trend length = %d", len(row.Trend))

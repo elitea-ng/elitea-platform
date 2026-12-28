@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -42,7 +43,7 @@ func (r nameRow) Scan(dest ...any) error {
 func TestSavedAgentNameFallsBackWhenTheLookupFails(t *testing.T) {
 	t.Parallel()
 	tx := &nameLookupTx{rowError: errors.New("relation does not exist")}
-	if got := savedAgentName(t.Context(), tx, "p_1", 2); got != "" {
+	if got := savedAgentName(t.Context(), tx, "p_1", objectids.ApplicationIDFromTestNumber(2)); got != "" {
 		t.Fatalf("name = %q, want the empty fallback", got)
 	}
 	if len(tx.execs) != 2 || tx.execs[1] != "ROLLBACK TO SAVEPOINT delegation_notice_name" {
@@ -53,10 +54,10 @@ func TestSavedAgentNameFallsBackWhenTheLookupFails(t *testing.T) {
 func TestSavedAgentNameReadsTheName(t *testing.T) {
 	t.Parallel()
 	tx := &nameLookupTx{name: "  Real Agent2 "}
-	if got := savedAgentName(t.Context(), tx, "p_1", 2); got != "Real Agent2" {
+	if got := savedAgentName(t.Context(), tx, "p_1", objectids.ApplicationIDFromTestNumber(2)); got != "Real Agent2" {
 		t.Fatalf("name = %q", got)
 	}
-	if got := savedAgentName(t.Context(), tx, "p_1", 0); got != "" {
+	if got := savedAgentName(t.Context(), tx, "p_1", objectids.ApplicationID{}); got != "" {
 		t.Fatalf("no id must look nothing up, got %q", got)
 	}
 }

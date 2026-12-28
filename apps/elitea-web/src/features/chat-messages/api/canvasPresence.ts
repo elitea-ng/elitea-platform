@@ -33,7 +33,8 @@ export interface CanvasPresenceEditorWire {
  */
 export interface CanvasPresenceWire {
   readonly project_id: string;
-  readonly canvas_uuid: string;
+  /** The canvas id. */
+  readonly entity_id: string;
   readonly message_group_uuid: string;
   readonly editors: readonly CanvasPresenceEditorWire[];
   readonly ttl_seconds: number;

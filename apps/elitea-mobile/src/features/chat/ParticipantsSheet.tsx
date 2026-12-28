@@ -52,7 +52,7 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /** Who can be removed from mobile: people (not me) and agents. Toolkits and models are web-only. */
-export function isRemovable(participant: Participant, selfUserId: number | null): boolean {
+export function isRemovable(participant: Participant, selfUserId: ObjectId | null): boolean {
   if (participant.entity_name === 'user') return participantUserId(participant) !== selfUserId;
   return participant.entity_name === 'application' || participant.entity_name === 'pipeline';
 }
@@ -68,8 +68,8 @@ export interface ParticipantsSheetProps {
    * #4010: participant id → why that toolkit cannot run (the newest answer left it out, or its
    * credential is gone), shown under the toolkit's row.
    */
-  toolkitIssues?: ReadonlyMap<number, string>;
-  selfUserId: number | null;
+  toolkitIssues?: ReadonlyMap<ObjectId, string>;
+  selfUserId: ObjectId | null;
   offline: boolean;
   /**
    * False next to toolkits: the server refuses a turn that mixes toolkits and
@@ -79,7 +79,7 @@ export interface ParticipantsSheetProps {
   /** Re-read the conversation after a change. */
   onChanged: () => void;
   /** An agent was added: address it. */
-  onAgentAdded?: (participantId: number) => void;
+  onAgentAdded?: (participantId: ObjectId) => void;
   /**
    * The conversation's meta (its `floor`, ADR-0050 7d). When given, the lead agent wears a
    * "Lead" badge and each agent row offers "Make lead" / "Clear lead" (an updateConversation).
@@ -101,7 +101,7 @@ export interface ParticipantsSheetProps {
 }
 
 /** Where an agent of a team thread runs: a still badge, "Local" or "Cloud" (ADR-0061 Parity). */
-function ExecutorBadge({ name, cloud, participantId }: { name: string; cloud: boolean; participantId: number }) {
+function ExecutorBadge({ name, cloud, participantId }: { name: string; cloud: boolean; participantId: ObjectId }) {
   const { colors, radius } = useDesign();
   return (
     <View
@@ -128,7 +128,7 @@ function AgentRowAvatar({ projectId, participant, name }: { projectId: ObjectId;
 }
 
 /** Why an attached toolkit cannot run (#4010), under its row: the worker's reason or the missing credential. */
-function ToolkitIssue({ text, participantId }: { text: string; participantId: number }) {
+function ToolkitIssue({ text, participantId }: { text: string; participantId: ObjectId }) {
   return (
     <View style={styles.issue} testID={`toolkit-issue-${participantId}`}>
       <Icon name="warning" size={14} tone="warning" />
@@ -288,7 +288,7 @@ function SheetBody({
     if (busy || offline || chatId === null) return;
     setBusy(true);
     setError(null);
-    setConversationLead(projectId, chatId, conversationMeta, participant.id === leadId ? 0 : participant.id)
+    setConversationLead(projectId, chatId, conversationMeta, participant.id === leadId ? undefined : participant.id)
       .then(onChanged)
       .catch(() => setError(TURN_TAKING_COPY.leadFailed))
       .finally(() => setBusy(false));

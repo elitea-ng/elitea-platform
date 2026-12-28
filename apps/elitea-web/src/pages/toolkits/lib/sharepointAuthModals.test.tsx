@@ -48,7 +48,7 @@ function authModalProps(metadata: unknown, overrides: Record<string, unknown> = 
     mcpAuthMetadata: metadata as never,
     formClientId: 'client-1',
     formClientSecret: 'secret-1',
-    projectId: '1',
+    projectId: '00000001-0000-4000-8001-000000000000',
     toolkitId: 'tk-1',
     title: 'SharePoint',
     onClose: vi.fn(),

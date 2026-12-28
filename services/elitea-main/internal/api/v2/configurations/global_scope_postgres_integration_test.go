@@ -32,25 +32,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // globalScopeProject is the public project this harness publishes into.
-const globalScopeProject = 1
+var globalScopeProject = objectids.ProjectIDFromTestNumber(1)
+
+// schemaOf is the tenant schema name of a project, without the quotes: p_ and
+// the 32 hexadecimal digits of the project GUID.
+func schemaOf(project objectids.ProjectID) string {
+	return "p_" + strings.ReplaceAll(project.String(), "-", "")
+}
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
@@ -61,110 +64,32 @@ const globalScopeProject = 1
 // DROP another package's flake.
 func newGlobalScopePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_globalscope_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(),
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s for the reason the admin harness gives: this DROP queues behind
-		// the CREATE DATABASE of every package `go test ./...` runs at once, so
-		// the wait is server load rather than a hang.
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	applyTenantSchema(t, ctx, pool)
-	applySecurityAuditOutbox(t, ctx, pool)
-	return pool
+	database := dbtest.New(t)
+	database.CreateProject(t, globalScopeProject, "public")
+	return database.Pool
 }
 
-// applyTenantSchema creates `p_1` and the tenant configuration table inside it,
-// from the canonical projection.
-func applyTenantSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
-	t.Helper()
-	baseline, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "db", "schema", "configuration_baseline.sql"))
-	if err != nil {
-		t.Fatalf("read configuration_baseline.sql: %v", err)
-	}
-
-	schema := fmt.Sprintf("p_%d", globalScopeProject)
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
-	// The projection declares an unqualified `configuration`, so the table
-	// lands in the tenant schema by setting the search path for this statement
-	// rather than by rewriting the file's text.
-	if _, err := pool.Exec(ctx,
-		"SET LOCAL search_path TO "+pgx.Identifier{schema}.Sanitize()+"; "+string(baseline)); err != nil {
-		t.Fatalf("apply configuration_baseline.sql into %s: %v", schema, err)
-	}
-}
-
-// seedRow inserts one configuration row and returns its id and uuid.
+// seedRow inserts one configuration row and returns its id.
 //
 // It stamps `updated_at`, which is NOT what a created row looks like. See
 // seedNeverUpdatedRow: every row this helper makes has been "edited", so the
 // listing tests below could never have met a NULL `updated_at` — which is how
 // F1 reached production with this harness already in place.
-func seedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string) (int, string) {
+func seedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string) objectids.ConfigurationID {
 	t.Helper()
-	var id int
-	var rowUUID string
+	var id objectids.ConfigurationID
 	err := pool.QueryRow(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.configuration
-			(uuid, project_id, elitea_title, type, section, data, meta, shared,
+			(project_id, elitea_title, type, section, data, meta, shared,
 			 status_ok, source, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, $2, $3, $4, '{}'::jsonb, '{}'::jsonb, true,
+		VALUES ($1, $2, $3, $4, '{}'::jsonb, '{}'::jsonb, true,
 			 true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-		RETURNING id, uuid::text`, fmt.Sprintf("p_%d", globalScopeProject)),
-		globalScopeProject, title, configType, section).Scan(&id, &rowUUID)
+		RETURNING id`, schemaOf(globalScopeProject)),
+		globalScopeProject, title, configType, section).Scan(&id)
 	if err != nil {
 		t.Fatalf("seed %s/%s row: %v", section, configType, err)
 	}
-	return id, rowUUID
+	return id
 }
 
 // seedNeverUpdatedRow inserts a row the way CREATE does: `created_at` only.
@@ -172,15 +97,15 @@ func seedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string
 // This is not an exotic state. `updated_at` is nullable in the projection and
 // the insert statement in handler.go names neither timestamp, so EVERY row this
 // platform has ever created starts here and stays here until someone edits it.
-func seedNeverUpdatedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string) int {
+func seedNeverUpdatedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string) objectids.ConfigurationID {
 	t.Helper()
-	schema := fmt.Sprintf("p_%d", globalScopeProject)
-	var id int
+	schema := schemaOf(globalScopeProject)
+	var id objectids.ConfigurationID
 	err := pool.QueryRow(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.configuration
-			(uuid, project_id, elitea_title, type, section, data, meta, shared,
+			(project_id, elitea_title, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, $2, $3, $4, '{}'::jsonb, '{}'::jsonb, true,
+		VALUES ($1, $2, $3, $4, '{}'::jsonb, '{}'::jsonb, true,
 			 true, 'user', (now() AT TIME ZONE 'UTC'))
 		RETURNING id`, schema),
 		globalScopeProject, title, configType, section).Scan(&id)
@@ -219,13 +144,13 @@ func globalScopeRouter(pool *pgxpool.Pool) chi.Router {
 }
 
 // rowExists reports whether a row with this id is still in the table.
-func rowExists(t *testing.T, pool *pgxpool.Pool, id int) bool {
+func rowExists(t *testing.T, pool *pgxpool.Pool, id objectids.ConfigurationID) bool {
 	t.Helper()
 	var count int
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT count(*) FROM %q.configuration WHERE id = $1`,
-		fmt.Sprintf("p_%d", globalScopeProject)), id).Scan(&count); err != nil {
-		t.Fatalf("count row %d: %v", id, err)
+		schemaOf(globalScopeProject)), id).Scan(&count); err != nil {
+		t.Fatalf("count row %s: %v", id, err)
 	}
 	return count > 0
 }
@@ -248,12 +173,12 @@ func TestDeleteRefusesARowFromAnotherSectionAndLeavesItAlone(t *testing.T) {
 	pool := newGlobalScopePool(t)
 	router := globalScopeRouter(pool)
 
-	modelID, _ := seedRow(t, pool, "llm", "llm_model", "gpt-4o")
-	credentialID, _ := seedRow(t, pool, "ai_credentials", "open_ai", "platform-openai")
+	modelID := seedRow(t, pool, "llm", "llm_model", "gpt-4o")
+	credentialID := seedRow(t, pool, "ai_credentials", "open_ai", "platform-openai")
 
 	// The provider surface must not delete a MODEL.
 	recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/providers/"+strconv.Itoa(modelID))
+		"/gateway/providers/"+modelID.String())
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("DELETE /providers/{model id} = %d, want 404", recorder.Code)
 	}
@@ -263,7 +188,7 @@ func TestDeleteRefusesARowFromAnotherSectionAndLeavesItAlone(t *testing.T) {
 
 	// …and the model surface must not delete a CREDENTIAL.
 	recorder = globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(credentialID))
+		"/gateway/platform_models/"+credentialID.String())
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("DELETE /platform_models/{credential id} = %d, want 404", recorder.Code)
 	}
@@ -279,11 +204,11 @@ func TestDeleteStillWorksOnTheSurfacesOwnRow(t *testing.T) {
 	pool := newGlobalScopePool(t)
 	router := globalScopeRouter(pool)
 
-	credentialID, _ := seedRow(t, pool, "ai_credentials", "open_ai", "platform-openai")
-	modelID, _ := seedRow(t, pool, "llm", "llm_model", "gpt-4o")
+	credentialID := seedRow(t, pool, "ai_credentials", "open_ai", "platform-openai")
+	modelID := seedRow(t, pool, "llm", "llm_model", "gpt-4o")
 
 	if recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/providers/"+strconv.Itoa(credentialID)); recorder.Code != http.StatusNoContent {
+		"/gateway/providers/"+credentialID.String()); recorder.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /providers/{own id} = %d, want 204 (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
@@ -292,7 +217,7 @@ func TestDeleteStillWorksOnTheSurfacesOwnRow(t *testing.T) {
 	}
 
 	if recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(modelID)); recorder.Code != http.StatusNoContent {
+		"/gateway/platform_models/"+modelID.String()); recorder.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /platform_models/{own id} = %d, want 204 (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
@@ -316,46 +241,13 @@ func TestEveryModelSectionIsItsSurfacesOwn(t *testing.T) {
 		"asr":              "asr_model",
 		"tts":              "tts_model",
 	} {
-		id, _ := seedRow(t, pool, section, configType, "model-"+section)
+		id := seedRow(t, pool, section, configType, "model-"+section)
 		recorder := globalScopeDo(t, router, http.MethodDelete,
-			"/gateway/platform_models/"+strconv.Itoa(id))
+			"/gateway/platform_models/"+id.String())
 		if recorder.Code != http.StatusNoContent {
 			t.Errorf("DELETE a %s model = %d, want 204 (body %s)",
 				section, recorder.Code, recorder.Body.String())
 		}
-	}
-}
-
-// TestTheScopeCheckResolvesAUUIDAsWellAsAnID.
-//
-// `configurationIDColumn` picks `id` for a numeric segment and `uuid::text`
-// otherwise, so the statement has two shapes and only one of them is exercised
-// by an integer id. A uuid that silently missed would make every uuid-addressed
-// edit answer 404.
-func TestTheScopeCheckResolvesAUUIDAsWellAsAnID(t *testing.T) {
-	pool := newGlobalScopePool(t)
-	router := globalScopeRouter(pool)
-
-	credentialID, credentialUUID := seedRow(t, pool, "ai_credentials", "open_ai", "platform-openai")
-	modelID, modelUUID := seedRow(t, pool, "llm", "llm_model", "gpt-4o")
-
-	// Its own row, by uuid: admitted and deleted.
-	if recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/providers/"+credentialUUID); recorder.Code != http.StatusNoContent {
-		t.Fatalf("DELETE /providers/{own uuid} = %d, want 204 (body %s)",
-			recorder.Code, recorder.Body.String())
-	}
-	if rowExists(t, pool, credentialID) {
-		t.Error("the credential survived a delete addressed by uuid")
-	}
-
-	// Another surface's row, by uuid: refused, and left alone.
-	if recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/providers/"+modelUUID); recorder.Code != http.StatusNotFound {
-		t.Errorf("DELETE /providers/{model uuid} = %d, want 404", recorder.Code)
-	}
-	if !rowExists(t, pool, modelID) {
-		t.Fatal("the provider surface deleted a model addressed by uuid")
 	}
 }
 
@@ -369,6 +261,7 @@ func TestAMissingRowIsRefusedRatherThanReported(t *testing.T) {
 	for _, target := range []string{
 		"/gateway/providers/424242",
 		"/gateway/platform_models/424242",
+		"/gateway/providers/not-an-id",
 		"/gateway/providers/2f1a0f7e-0000-4000-8000-000000000000",
 	} {
 		if recorder := globalScopeDo(t, router, http.MethodDelete, target); recorder.Code != http.StatusNotFound {
@@ -388,19 +281,19 @@ func TestARowWithNoSectionIsRefusedCleanly(t *testing.T) {
 	// `section` is NOT NULL in the projection, so the row is relaxed for this
 	// case alone — a legacy import is where such a row would come from, and the
 	// point is that the reader survives one.
-	schema := fmt.Sprintf("p_%d", globalScopeProject)
+	schema := schemaOf(globalScopeProject)
 	if _, err := pool.Exec(context.Background(),
 		fmt.Sprintf(`ALTER TABLE %q.configuration ALTER COLUMN section DROP NOT NULL`, schema)); err != nil {
 		t.Fatalf("relax the section column: %v", err)
 	}
-	id, _ := seedRow(t, pool, "ai_credentials", "open_ai", "orphan")
+	id := seedRow(t, pool, "ai_credentials", "open_ai", "orphan")
 	if _, err := pool.Exec(context.Background(),
 		fmt.Sprintf(`UPDATE %q.configuration SET section = NULL WHERE id = $1`, schema), id); err != nil {
 		t.Fatalf("null the section: %v", err)
 	}
 
 	if recorder := globalScopeDo(t, router, http.MethodDelete,
-		"/gateway/providers/"+strconv.Itoa(id)); recorder.Code != http.StatusNotFound {
+		"/gateway/providers/"+id.String()); recorder.Code != http.StatusNotFound {
 		t.Errorf("DELETE a NULL-section row = %d, want 404", recorder.Code)
 	}
 	if !rowExists(t, pool, id) {
@@ -470,7 +363,7 @@ func TestTheModelListingShowsOnlyModels(t *testing.T) {
 // TestANewlyCreatedProviderDoesNotBreakTheProviderListing is F1, against a real
 // PostgreSQL and a real pgx.
 //
-// MEASURED through the admin panel: POST /admin/gateway/providers answered 201,
+// MEASURED through the admin panel: POST /console/gateway/providers answered 201,
 // and every GET after it answered 500 "list failed" with
 //
 //	can't scan into dest[9] (col: updated_at): cannot scan NULL into *time.Time

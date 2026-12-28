@@ -21,17 +21,19 @@
  * unsupported rows would have made the page's first screen a form whose two
  * most important controls do nothing.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { ChoiceListField, NumberField, SelectField } from './ConfigurationChoiceFields';
+import { ConfigurationTable } from './ConfigurationTable';
 import { ConfigurationHtmlField } from './ConfigurationHtmlField';
 import { ConfigurationLinksEditor, toConfigLinks } from './ConfigurationLinksEditor';
 import {
@@ -49,13 +51,7 @@ import { fieldLabel, isFieldVisible, listItemTypeFor, widgetFor, type ConfigWidg
 // Re-exported so the spec-reading helpers keep ONE import path for their
 // existing consumers (`useAdminConfigurationPage`, and the two page test
 // suites). Moving the file should not have moved the module's public surface.
-export {
-  isFieldVisible,
-  isToolMapField,
-  listItemTypeFor,
-  widgetFor,
-  type ConfigWidget,
-} from './configurationFields';
+export { isFieldVisible, isToolMapField, listItemTypeFor, widgetFor, type ConfigWidget } from './configurationFields';
 
 interface FieldProps {
   readonly field: AdminConfigField;
@@ -63,7 +59,6 @@ interface FieldProps {
   readonly disabled: boolean;
   readonly onChange: (key: string, next: unknown) => void;
 }
-
 
 /**
  * Title + description above a control that cannot carry its own label. The
@@ -83,7 +78,12 @@ function FieldHeading({ field }: { readonly field: AdminConfigField }) {
   );
 }
 
+/**
+ * A switch with its label beside it and its help below the label. The switch's
+ * accessible name is the label alone; the help is a sentence under it.
+ */
 function BooleanField({ field, value, disabled, onChange }: FieldProps) {
+  const help = field.description ?? '';
   return (
     <FormControlLabel
       control={
@@ -98,10 +98,15 @@ function BooleanField({ field, value, disabled, onChange }: FieldProps) {
       }
       label={
         <Box>
-          <FieldHeading field={field} />
+          <Typography variant="bodyMedium">{fieldLabel(field)}</Typography>
+          {help === '' ? null : (
+            <Typography variant="bodySmall" color="text.secondary" component="div">
+              {help}
+            </Typography>
+          )}
         </Box>
       }
-      sx={{ alignItems: 'flex-start', margin: 0, gap: '0.5rem' }}
+      sx={{ alignItems: 'flex-start', margin: 0, gap: 1 }}
     />
   );
 }
@@ -224,7 +229,9 @@ function ListField({ field, value, disabled, onChange }: FieldProps) {
 
 /** A1 (ELITEA-0016): the project-picker widget for `*whitelist_project_ids` fields — see `ProjectListEditor.tsx`'s own module doc. */
 function ProjectListField({ field, value, disabled, onChange }: FieldProps) {
-  const ids = Array.isArray(value) ? value.filter((entry): entry is number => typeof entry === 'number') : [];
+  const ids = Array.isArray(value)
+    ? value.flatMap((entry) => (typeof entry === 'string' ? (parseObjectId(entry) ?? []) : []))
+    : [];
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
       <FieldHeading field={field} />
@@ -238,47 +245,6 @@ function ProjectListField({ field, value, disabled, onChange }: FieldProps) {
         }}
       />
     </Box>
-  );
-}
-
-function SelectField({ field, value, disabled, onChange }: FieldProps) {
-  return (
-    <TextField
-      select
-      size="small"
-      label={fieldLabel(field)}
-      helperText={field.description}
-      value={typeof value === 'string' ? value : ''}
-      disabled={disabled}
-      onChange={(event) => {
-        onChange(field.key, event.target.value);
-      }}
-    >
-      {(field.enum ?? []).map((option) => (
-        <MenuItem key={option} value={option}>
-          {option}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
-}
-
-function NumberField({ field, value, disabled, onChange }: FieldProps) {
-  return (
-    <TextField
-      size="small"
-      type="number"
-      label={fieldLabel(field)}
-      helperText={field.description}
-      value={typeof value === 'number' ? String(value) : ''}
-      disabled={disabled}
-      onChange={(event) => {
-        const text = event.target.value;
-        // An empty box is `null`, never `0`. `Number('')` is 0, and a budget or
-        // a project id silently becoming zero is a value a form must not invent.
-        onChange(field.key, text === '' ? null : Number(text));
-      }}
-    />
   );
 }
 
@@ -312,6 +278,7 @@ const WIDGET_RENDERERS: Record<ConfigWidget, (props: FieldProps) => ReactNode> =
   none: (props) => <UnsupportedField field={props.field} />,
   unavailable: (props) => <UnavailableField field={props.field} value={props.value} />,
   list: (props) => <ListField {...props} />,
+  choices: (props) => <ChoiceListField {...props} />,
   projectList: (props) => <ProjectListField {...props} />,
   toolMap: (props) => <ToolMapField {...props} />,
   select: (props) => <SelectField {...props} />,
@@ -325,6 +292,57 @@ function FieldRow(props: FieldProps) {
   return WIDGET_RENDERERS[widgetFor(props.field)](props);
 }
 
+/** A section with more fields than this shows its group titles. */
+const GROUPED_FROM = 5;
+
+/** The fields the section shows, each with the group title that opens its run (or none). */
+export function fieldsWithGroupTitles(
+  fields: readonly AdminConfigField[],
+): readonly { readonly field: AdminConfigField; readonly title: string | undefined }[] {
+  const grouped = fields.length > GROUPED_FROM;
+  let previous: string | undefined;
+  return fields.map((field) => {
+    const group = grouped ? field.group : undefined;
+    const title = group !== undefined && group !== previous ? group : undefined;
+    previous = group;
+    return { field, title };
+  });
+}
+
+/** The key of the field that opens a table: the table is drawn there, once. */
+function firstOfTable(fields: readonly AdminConfigField[], name: string): string | undefined {
+  return fields.find((field) => field.table?.name === name)?.key;
+}
+
+interface FieldBlock {
+  readonly title: string | undefined;
+  readonly fields: AdminConfigField[];
+  /** A run of number fields of one group: drawn side by side, one per row when narrow. */
+  readonly numbers: boolean;
+}
+
+/** The fields in the order they come, with each run of number fields of a group together. */
+export function blocksOf(
+  entries: readonly { readonly field: AdminConfigField; readonly title: string | undefined }[],
+): readonly FieldBlock[] {
+  const blocks: FieldBlock[] = [];
+  for (const { field, title } of entries) {
+    const numeric = field.table === undefined && widgetFor(field) === 'number';
+    const last = blocks.at(-1);
+    if (numeric && title === undefined && last?.numbers === true) last.fields.push(field);
+    else blocks.push({ title, fields: [field], numbers: numeric });
+  }
+  return blocks;
+}
+
+const numbersSx = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 14rem), 1fr))',
+  columnGap: 3,
+  rowGap: 3,
+  alignItems: 'start',
+} as const;
+
 export function ConfigurationSectionForm({
   fields,
   values,
@@ -336,19 +354,36 @@ export function ConfigurationSectionForm({
   readonly disabled: boolean;
   readonly onChange: (key: string, next: unknown) => void;
 }) {
+  const visible = fields.filter((field) => isFieldVisible(field, values));
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {fields
-        .filter((field) => isFieldVisible(field, values))
-        .map((field) => (
-          <FieldRow
-            key={field.key}
-            field={field}
-            value={values[field.key]}
-            disabled={disabled}
-            onChange={onChange}
-          />
-        ))}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      {blocksOf(fieldsWithGroupTitles(visible)).map((block) => {
+        const first = block.fields[0] as AdminConfigField;
+        if (first.table !== undefined && first.key !== firstOfTable(visible, first.table.name)) return null;
+        return (
+          <Box key={first.key} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {block.title === undefined ? null : (
+              <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
+                {block.title}
+              </Typography>
+            )}
+            {first.table !== undefined ? (
+              <ConfigurationTable
+                fields={visible.filter((entry) => entry.table?.name === first.table?.name)}
+                values={values}
+                disabled={disabled}
+                onChange={onChange}
+              />
+            ) : (
+              <Box sx={block.numbers ? numbersSx : undefined}>
+                {block.fields.map((field) => (
+                  <FieldRow key={field.key} field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
+                ))}
+              </Box>
+            )}
+          </Box>
+        );
+      })}
     </Box>
   );
 }

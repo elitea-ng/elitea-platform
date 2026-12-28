@@ -67,7 +67,7 @@ var (
 // ForgeCredentialStore persists the reference on the handoff row (shared
 // 0179). nil clears it.
 type ForgeCredentialStore interface {
-	SetForgeCredential(ctx context.Context, thread Thread, ownerUserID int64, credential *ForgeCredential) (Handoff, error)
+	SetForgeCredential(ctx context.Context, thread Thread, ownerUserID objectids.UserID, credential *ForgeCredential) (Handoff, error)
 }
 
 // ForgeCredentialResolver expands a reference for userID in projectID.
@@ -76,7 +76,7 @@ type ForgeCredentialStore interface {
 // it answers ErrForgeCredentialInvalid for a reference that does not resolve
 // to a configuration of the reference's type.
 type ForgeCredentialResolver interface {
-	ResolveForgeCredential(ctx context.Context, projectID objectids.ProjectID, userID int64, credential ForgeCredential, unsecret bool) (map[string]any, error)
+	ResolveForgeCredential(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, credential ForgeCredential, unsecret bool) (map[string]any, error)
 }
 
 // WithForgeCredentials supplies the pull-request credential plumbing.
@@ -100,7 +100,7 @@ func (s *Service) ForgeCredentialsAvailable() bool {
 // thread's pull-request credential.
 type SetForgeCredentialRequest struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Credential  *ForgeCredential
 	AuditRoute  string
 }

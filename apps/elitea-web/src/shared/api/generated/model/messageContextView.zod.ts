@@ -47,7 +47,7 @@ import { MessageContextViewEntry } from "./messageContextViewEntry.zod";
 export const MessageContextView = zod
   .object({
     message_id: zod.uuid(),
-    reader_participant_id: zod.int(),
+    reader_participant_id: zod.uuid(),
     reader_name: zod.string().nullable(),
     history: zod
       .string()

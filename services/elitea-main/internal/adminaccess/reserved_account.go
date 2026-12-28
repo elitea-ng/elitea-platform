@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -70,13 +71,13 @@ func ReservedAccountRefusal() *Refusal {
 
 // IsReservedAccount reports whether the user id names the reserved account.
 // An unknown id is not the reserved account.
-func IsReservedAccount(ctx context.Context, q Querier, userID int64) (bool, error) {
-	return AnyReservedAccount(ctx, q, []int64{userID})
+func IsReservedAccount(ctx context.Context, q Querier, userID objectids.UserID) (bool, error) {
+	return AnyReservedAccount(ctx, q, []objectids.UserID{userID})
 }
 
 // AnyReservedAccount reports whether one of the user ids names the reserved
 // account.
-func AnyReservedAccount(ctx context.Context, q Querier, userIDs []int64) (bool, error) {
+func AnyReservedAccount(ctx context.Context, q Querier, userIDs []objectids.UserID) (bool, error) {
 	if len(userIDs) == 0 {
 		return false, nil
 	}
@@ -84,7 +85,7 @@ func AnyReservedAccount(ctx context.Context, q Querier, userIDs []int64) (bool, 
 	if err := q.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM public.auth_core__user
-    WHERE id = ANY($1::bigint[]) AND lower(email) = $2)`, userIDs, ReservedBreakGlassEmail).Scan(&reserved); err != nil {
+    WHERE id = ANY($1::uuid[]) AND lower(email) = $2)`, userIDs, ReservedBreakGlassEmail).Scan(&reserved); err != nil {
 		return false, fmt.Errorf("read the reserved account: %w", err)
 	}
 	return reserved, nil
@@ -98,9 +99,9 @@ SELECT EXISTS (
 // existing row that is suspended, or that holds any role (central or
 // project), is refused with ErrReservedAccountUnusable: an unbound credential
 // is never issued for an account something else has changed.
-func EnsureReservedBreakGlassAccount(ctx context.Context, tx pgx.Tx) (int64, bool, error) {
+func EnsureReservedBreakGlassAccount(ctx context.Context, tx pgx.Tx) (objectids.UserID, bool, error) {
 	if tx == nil {
-		return 0, false, errors.New("reserved break-glass account: no transaction")
+		return objectids.UserID{}, false, errors.New("reserved break-glass account: no transaction")
 	}
 	// The existing row is looked up by lower(email) first, as every other
 	// reserved-account check matches: the unique index is on the address as
@@ -109,9 +110,9 @@ func EnsureReservedBreakGlassAccount(ctx context.Context, tx pgx.Tx) (int64, boo
 	// new row instead of the one something else changed.
 	const existing = `
 SELECT id FROM public.auth_core__user WHERE lower(email) = $1
-ORDER BY id LIMIT 1
+ORDER BY seq LIMIT 1
 FOR UPDATE`
-	var id int64
+	var id objectids.UserID
 	created := false
 	err := tx.QueryRow(ctx, existing, ReservedBreakGlassEmail).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,7 +129,7 @@ RETURNING id`, ReservedBreakGlassEmail, reservedBreakGlassName).Scan(&id)
 		}
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("reserved break-glass account: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("reserved break-glass account: %w", err)
 	}
 	var suspended, holdsRole bool
 	if err := tx.QueryRow(ctx, `
@@ -136,10 +137,10 @@ SELECT owner.suspended,
        EXISTS (SELECT 1 FROM public.auth_core__user_role WHERE user_id = owner.id)
        OR EXISTS (SELECT 1 FROM public.auth_core__project_user_role WHERE user_id = owner.id)
 FROM public.auth_core__user AS owner WHERE owner.id = $1`, id).Scan(&suspended, &holdsRole); err != nil {
-		return 0, false, fmt.Errorf("reserved break-glass account: read its state: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("reserved break-glass account: read its state: %w", err)
 	}
 	if suspended || holdsRole {
-		return 0, false, ErrReservedAccountUnusable
+		return objectids.UserID{}, false, ErrReservedAccountUnusable
 	}
 	return id, created, nil
 }

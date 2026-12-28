@@ -83,16 +83,16 @@ describe('App project-switch permission refresh', () => {
     // The two steps `useSelectedProject.selectProject` performs, in its own
     // order: persist first, then publish the selection. `session-store.ts`
     // resolves the project from the persisted value.
-    writePersistedProject({ id: 'proj-77', name: 'Team' });
-    useSelectedProjectStore.setState({ project: { id: 'proj-77', name: 'Team' } });
+    writePersistedProject({ id: '00000077-0000-4000-8001-000000000000', name: 'Team' });
+    useSelectedProjectStore.setState({ project: { id: '00000077-0000-4000-8001-000000000000', name: 'Team' } });
 
     // `permissionsProjectId` is the discriminating assertion: only
     // `refreshPermissions` writes it. The route-level `usePermissionSet`
     // query reads the same URL, but it writes the query cache, not the
     // session store, so it cannot satisfy this on its own.
-    await waitFor(() => expect(useSessionStore.getState().user?.permissionsProjectId).toBe('proj-77'));
+    await waitFor(() => expect(useSessionStore.getState().user?.permissionsProjectId).toBe('00000077-0000-4000-8001-000000000000'));
     expect(seen[0]).toBe('proj-9');
-    expect(seen).toContain('proj-77');
+    expect(seen).toContain('00000077-0000-4000-8001-000000000000');
   });
 
   /**
@@ -114,8 +114,8 @@ describe('App project-switch permission refresh', () => {
     await waitFor(() => expect(useSessionStore.getState().loaded).toBe(true));
     await waitFor(() => expect(window.location.pathname).toBe('/chat'));
 
-    writePersistedProject({ id: 'proj-77', name: 'Team' });
-    useSelectedProjectStore.setState({ project: { id: 'proj-77', name: 'Team' } });
+    writePersistedProject({ id: '00000077-0000-4000-8001-000000000000', name: 'Team' });
+    useSelectedProjectStore.setState({ project: { id: '00000077-0000-4000-8001-000000000000', name: 'Team' } });
 
     await waitFor(() => expect(window.location.pathname).toBe('/onboarding'));
   });

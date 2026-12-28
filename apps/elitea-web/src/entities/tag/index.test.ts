@@ -15,6 +15,7 @@ const PUBLIC_SURFACE = [
   'dedupeTagsById',
   'dedupeTagsByName',
   'filterTagsByQuery',
+  'newTag',
   'sortTagsByName',
   'tagLabel',
 ] as const;

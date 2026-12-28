@@ -61,7 +61,7 @@ export interface SelectedCodeBlockInfo {
   readonly language: string;
   readonly isBlock: boolean;
   readonly canvasId?: string;
-  readonly messageItemId?: string | number;
+  readonly messageItemId?: string;
   readonly viewOnly?: boolean;
 }
 
@@ -135,9 +135,7 @@ export function toSelectedCodeBlockInfo(payload: CanvasEditPayload): SelectedCod
     language: typeof payload.language === 'string' ? payload.language : 'markdown',
     isBlock: payload.isBlock === true,
     ...(typeof payload.canvasId === 'string' ? { canvasId: payload.canvasId } : {}),
-    ...(typeof payload.messageItemId === 'string' || typeof payload.messageItemId === 'number'
-      ? { messageItemId: payload.messageItemId }
-      : {}),
+    ...(typeof payload.messageItemId === 'string' ? { messageItemId: payload.messageItemId } : {}),
     ...(payload.viewOnly === true ? { viewOnly: true } : {}),
   };
 }

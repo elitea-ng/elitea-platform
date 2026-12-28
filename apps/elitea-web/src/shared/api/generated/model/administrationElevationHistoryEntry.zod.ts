@@ -49,14 +49,14 @@ export const AdministrationElevationHistoryEntry = zod
     occurred_at: zod.iso
       .datetime({ offset: true })
       .describe("The time of the request, which orders the entry."),
-    user_id: zod.int().describe("The person elevated."),
+    user_id: zod.uuid().describe("The person elevated."),
     user_name: zod.string().nullable(),
     user_email: zod.string().nullable(),
-    actor_user_id: zod.int().describe("Who asked."),
+    actor_user_id: zod.uuid().describe("Who asked."),
     actor_name: zod.string().nullable(),
     actor_email: zod.string().nullable(),
     approver_user_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "Who approved or denied; null on the self and sealed paths and while undecided.",

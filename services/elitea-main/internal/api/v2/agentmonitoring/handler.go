@@ -30,7 +30,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -62,19 +61,20 @@ const (
 	RunsPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs"
 	RunPath      = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}"
 	TurnPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}/turns/{turnID}"
+	AnalysesPath = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/analyses"
 )
 
 const maxBody = 4 << 10
 
 // Store is *repos.MonitoringWatch.
 type Store interface {
-	ListWatchedFor(ctx context.Context, tenantProjectID objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error)
-	RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[int64][]agentmonitoring.RunSummary, error)
-	SaveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
-	RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by int64) (bool, error)
-	AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
-	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error)
-	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
+	ListWatchedFor(ctx context.Context, tenantProjectID objectids.ProjectID, viewer objectids.UserID) ([]agentmonitoring.Watched, error)
+	RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[objectids.ApplicationID][]agentmonitoring.RunSummary, error)
+	SaveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string, by objectids.UserID, limit int) (agentmonitoring.Watched, bool, error)
+	RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by objectids.UserID) (bool, error)
+	AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy objectids.UserID, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
+	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID objectids.ObjectID) (agentmonitoring.RunDetail, error)
+	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, consentID objectids.ObjectID) (agentmonitoring.TurnText, error)
 	// RunNowRefusal is nil, or ErrRunInProgress or ErrRunTooSoon.
 	RunNowRefusal(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
@@ -105,6 +105,7 @@ type Handler struct {
 	now     func() time.Time
 	starter Starter
 	viewed  Viewed
+	analyst Analyst
 	// spawn runs an accepted run in the background; tests run it inline.
 	spawn func(func())
 }
@@ -114,6 +115,13 @@ type Handler struct {
 // never served (no event, no text).
 func (h *Handler) WithRuns(starter Starter, viewed Viewed) *Handler {
 	h.starter, h.viewed = starter, viewed
+	return h
+}
+
+// WithAnalyst sets the analysis of Analyze with AI. Without one the route
+// answers 503 and nothing is read.
+func (h *Handler) WithAnalyst(analyst Analyst) *Handler {
+	h.analyst = analyst
 	return h
 }
 
@@ -134,6 +142,8 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	// The text of a turn is for the evidence permission alone (analyze:
 	// admin only). An editor reads the figures and no word of a chat.
 	r.With(gate(PermissionAnalyze)).Get(TurnPath, h.TurnText)
+	// Analyze with AI reads the same readings and has the same permission.
+	r.With(gate(PermissionAnalyze)).Post(AnalysesPath, h.Analyze)
 }
 
 // Caps is the effective caps, in the section's own names.
@@ -164,10 +174,10 @@ type Consent struct {
 
 // TrendPoint is one finished run's score.
 type TrendPoint struct {
-	RunID      int64     `json:"run_id"`
-	Mode       string    `json:"mode"`
-	Score      float64   `json:"score"`
-	FinishedAt time.Time `json:"finished_at"`
+	RunID      objectids.ObjectID `json:"run_id"`
+	Mode       string             `json:"mode"`
+	Score      float64            `json:"score"`
+	FinishedAt time.Time          `json:"finished_at"`
 }
 
 // Agent is one watched agent in the list.
@@ -181,13 +191,13 @@ type Agent struct {
 	// Hybrid run took the Live path; empty otherwise.
 	Reason string `json:"reason,omitempty"`
 	// Fallback is live when the last scored Hybrid run took the Live path.
-	Fallback      string       `json:"fallback,omitempty"`
-	Score         *float64     `json:"score"`
-	Trend         []TrendPoint `json:"trend"`
-	LastRunID     *int64       `json:"last_run_id"`
-	LastRunStatus string       `json:"last_run_status,omitempty"`
-	LastRunMode   string       `json:"last_run_mode,omitempty"`
-	LastRunAt     *time.Time   `json:"last_run_at"`
+	Fallback      string              `json:"fallback,omitempty"`
+	Score         *float64            `json:"score"`
+	Trend         []TrendPoint        `json:"trend"`
+	LastRunID     *objectids.ObjectID `json:"last_run_id"`
+	LastRunStatus string              `json:"last_run_status,omitempty"`
+	LastRunMode   string              `json:"last_run_mode,omitempty"`
+	LastRunAt     *time.Time          `json:"last_run_at"`
 	// JudgedTurns is how many turns the last run judged: "History, 3 turns".
 	JudgedTurns int       `json:"judged_turns"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -224,11 +234,11 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-func projectOf(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || id <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project id"})
-		return 0, false
+func projectOf(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such project"})
+		return objectids.ProjectID{}, false
 	}
 	return id, true
 }
@@ -243,7 +253,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	consent, platform, err := h.gate.Open(ctx, objectids.ProjectIDFromInt64(projectID))
+	consent, platform, err := h.gate.Open(ctx, projectID)
 	if err != nil {
 		// An unreadable consent or setting is shown as off, never as open.
 		var refusal *agentmonitoring.Refusal
@@ -257,7 +267,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
 		return
 	}
-	watched, err := h.store.ListWatchedFor(ctx, objectids.ProjectIDFromInt64(projectID), viewer.Int64())
+	watched, err := h.store.ListWatchedFor(ctx, projectID, viewer)
 	if err != nil {
 		h.internal(ctx, w, err)
 		return
@@ -266,7 +276,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 	for _, w := range watched {
 		ids = append(ids, w.ApplicationID)
 	}
-	runs, err := h.store.RecentRuns(ctx, objectids.ProjectIDFromInt64(projectID), ids, 2*agentmonitoring.TrendLength)
+	runs, err := h.store.RecentRuns(ctx, projectID, ids, 2*agentmonitoring.TrendLength)
 	if err != nil {
 		h.internal(ctx, w, err)
 		return
@@ -281,7 +291,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 	body.CanManage, _ = h.holdsPermission(r, PermissionManage)
 	body.CanConsent, _ = h.holdsPermission(r, PermissionConsent)
 	for _, row := range watched {
-		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID.Int64()])))
+		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID])))
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -305,7 +315,7 @@ func (h *Handler) Notice(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	consent, _, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	consent, _, err := h.gate.Open(r.Context(), projectID)
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -336,7 +346,7 @@ func effectiveCaps(platform agentmonitoring.PlatformSettings) Caps {
 
 func consentView(c agentmonitoring.Consent) Consent {
 	out := Consent{State: "none"}
-	if c.ID > 0 {
+	if c.ID.Valid() {
 		out.State = "revoked"
 		if c.Granted {
 			out.State = "granted"
@@ -384,9 +394,8 @@ func (h *Handler) PutAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
-	if err != nil || applicationID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad agent id"})
+	applicationID, ok := applicationOf(w, r)
+	if !ok {
 		return
 	}
 	var body AgentRequest
@@ -406,10 +415,10 @@ func (h *Handler) PutAgent(w http.ResponseWriter, r *http.Request) {
 	// setting that cannot be read leaves the hard bound: adding an agent reads
 	// no chat, and the bound itself is not negotiable.
 	limit := 25
-	if _, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID)); err == nil {
+	if _, platform, err := h.gate.Open(r.Context(), projectID); err == nil {
 		limit = max(effectiveCaps(platform).MaxWatchedAgents, 1)
 	}
-	watched, created, err := h.store.SaveAgent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), body.Mode, user.Int64(), limit)
+	watched, created, err := h.store.SaveAgent(r.Context(), projectID, applicationID, body.Mode, user, limit)
 	switch {
 	case errors.Is(err, agentmonitoring.ErrCapReached):
 		writeCode(w, http.StatusConflict, faults.MonitoringCapReached)
@@ -437,9 +446,8 @@ func (h *Handler) DeleteAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
-	if err != nil || applicationID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad agent id"})
+	applicationID, ok := applicationOf(w, r)
+	if !ok {
 		return
 	}
 	user, ok := userID(r)
@@ -447,7 +455,7 @@ func (h *Handler) DeleteAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
 		return
 	}
-	removed, err := h.store.RemoveAgent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user.Int64())
+	removed, err := h.store.RemoveAgent(r.Context(), projectID, applicationID, user)
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -495,18 +503,18 @@ func (h *Handler) PutConsent(w http.ResponseWriter, r *http.Request) {
 		state = "granted"
 		// A grant needs the platform switch on (409 otherwise). A revoke does
 		// not: withdrawing is always allowed.
-		_, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
+		_, platform, err := h.gate.Open(r.Context(), projectID)
 		if err != nil || !platform.Enabled {
 			writeCode(w, http.StatusConflict, faults.MonitoringDisabledByPlatform)
 			return
 		}
 		since = platform.EnabledSince
 	}
-	if _, _, err := h.store.AppendConsent(r.Context(), objectids.ProjectIDFromInt64(projectID), state, user.Int64(), body.Note, since); err != nil {
+	if _, _, err := h.store.AppendConsent(r.Context(), projectID, state, user, body.Note, since); err != nil {
 		h.internal(r.Context(), w, err)
 		return
 	}
-	consent, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	consent, platform, err := h.gate.Open(r.Context(), projectID)
 	if err != nil {
 		consent = agentmonitoring.Consent{}
 	}
@@ -531,26 +539,21 @@ func browserSession(r *http.Request) bool {
 }
 
 // caller is the signed-in person, or the 401 that was written.
-func caller(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func caller(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	user, ok := userID(r)
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	return user.Int64(), true
+	return user, true
 }
 
-func userID(r *http.Request) (objectids.ApplicationID, bool) {
+func userID(r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	for _, candidate := range []string{user.UserID, user.ID} {
-		if n, err := strconv.ParseInt(strings.TrimSpace(candidate), 10, 64); err == nil && n > 0 {
-			return objectids.ApplicationIDFromInt64(n), true
-		}
-	}
-	return 0, false
+	return user.OwningUserID()
 }
 
 func decode(w http.ResponseWriter, r *http.Request, into any) bool {

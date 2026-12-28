@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -30,12 +32,12 @@ var requestClock = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 // The people of the directory: 1 requests (emergency_access), 2 approves
 // (admin), 3 holds super_admin, 4 is a security auditor (review and
 // roles.view, no approve), 5 holds llm_manager (none of them).
-const (
-	requester  int64 = 1
-	approver   int64 = 2
-	superAdmin int64 = 3
-	auditor    int64 = 4
-	bystander  int64 = 5
+var (
+	requester  = objectids.UserIDFromTestNumber(1)
+	approver   = objectids.UserIDFromTestNumber(2)
+	superAdmin = objectids.UserIDFromTestNumber(3)
+	auditor    = objectids.UserIDFromTestNumber(4)
+	bystander  = objectids.UserIDFromTestNumber(5)
 )
 
 func requestDirectory() *directory {
@@ -60,15 +62,15 @@ type fakeElevations struct {
 	// pendingTotal is the queue size the store reports; pendingExclude is
 	// the approver it was asked for.
 	pendingTotal   int
-	pendingExclude int64
+	pendingExclude objectids.UserID
 	history        []registry.ElevationRecord
 	// awaiting is the review queue per reviewer; awaitingAsked records
 	// whom the store was asked for.
-	awaiting      map[int64][]registry.ElevationRecord
-	awaitingAsked []int64
-	reviewers     map[int64]bool
+	awaiting      map[objectids.UserID][]registry.ElevationRecord
+	awaitingAsked []objectids.UserID
+	reviewers     map[objectids.UserID]bool
 	// superAdmins hold admin.auth.users.super_admin through a standing role.
-	superAdmins map[int64]bool
+	superAdmins map[objectids.UserID]bool
 }
 
 func (f *fakeElevations) Request(_ context.Context, r registry.ElevationRequest) (registry.ElevationRequested, error) {
@@ -88,14 +90,14 @@ func (f *fakeElevations) Answer(_ context.Context, a registry.ElevationAnswer) (
 	return f.record, f.err
 }
 
-func (f *fakeElevations) LatestRequest(context.Context, int64) (registry.ElevationRecord, bool, error) {
+func (f *fakeElevations) LatestRequest(context.Context, objectids.UserID) (registry.ElevationRecord, bool, error) {
 	if f.latest == nil {
 		return registry.ElevationRecord{}, false, nil
 	}
 	return *f.latest, true, nil
 }
 
-func (f *fakeElevations) Pending(_ context.Context, _ time.Time, _ time.Duration, exclude int64, _ int) ([]registry.ElevationRecord, int, error) {
+func (f *fakeElevations) Pending(_ context.Context, _ time.Time, _ time.Duration, exclude objectids.UserID, _ int) ([]registry.ElevationRecord, int, error) {
 	f.pendingExclude = exclude
 	return f.pending, f.pendingTotal, nil
 }
@@ -104,20 +106,20 @@ func (f *fakeElevations) History(_ context.Context, limit, offset int) ([]regist
 	return f.history, len(f.history), nil
 }
 
-func (f *fakeElevations) AwaitingReview(_ context.Context, reviewer int64, _, _ int) ([]registry.ElevationRecord, int, error) {
+func (f *fakeElevations) AwaitingReview(_ context.Context, reviewer objectids.UserID, _, _ int) ([]registry.ElevationRecord, int, error) {
 	f.awaitingAsked = append(f.awaitingAsked, reviewer)
 	return f.awaiting[reviewer], len(f.awaiting[reviewer]), nil
 }
 
-func (f *fakeElevations) People(_ context.Context, ids []int64) (map[int64]console.Person, error) {
-	people := map[int64]console.Person{}
+func (f *fakeElevations) People(_ context.Context, ids []objectids.UserID) (map[objectids.UserID]console.Person, error) {
+	people := map[objectids.UserID]console.Person{}
 	for _, id := range ids {
 		people[id] = console.Person{ID: id, Name: "Person " + itoa(id), Email: "p" + itoa(id) + "@example.com"}
 	}
 	return people, nil
 }
 
-func (f *fakeElevations) HoldsStanding(_ context.Context, userID int64, permission string) (bool, error) {
+func (f *fakeElevations) HoldsStanding(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	if permission == registry.SuperAdminPermission {
 		return f.superAdmins[userID], nil
 	}
@@ -146,9 +148,12 @@ func requestRouter(store console.ElevationStore, d *directory, now time.Time) ht
 	return r
 }
 
+// sessionRefOf is the internal reference of the browser session of the person.
+func sessionRefOf(id objectids.UserID) int64 { return 100 + int64(id[15]) }
+
 // browser is a standing browser session of the person.
-func browser(id int64) auth.User {
-	return auth.User{ID: itoa(id), UserID: itoa(id), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 100 + id}
+func browser(id objectids.UserID) auth.User {
+	return auth.User{ID: itoa(id), UserID: itoa(id), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: sessionRefOf(id)}
 }
 
 func call(t *testing.T, h http.Handler, user auth.User, method, path, body string) *httptest.ResponseRecorder {
@@ -209,7 +214,7 @@ func TestTheDurationIsTheDefaultOrUnderTheCap(t *testing.T) {
 	h := requestRouter(store, requestDirectory(), requestClock)
 	defaults := platformconfig.DefaultBreakGlassSettings()
 
-	over := `{"reason_code":"incident","reason":"r","duration_minutes":` + itoa(int64(defaults.OnlineMax/time.Minute)+1) + `}`
+	over := `{"reason_code":"incident","reason":"r","duration_minutes":` + strconv.FormatInt(int64(defaults.OnlineMax/time.Minute)+1, 10) + `}`
 	if rec := call(t, h, browser(requester), http.MethodPost, "/access/elevations", over); rec.Code != http.StatusBadRequest ||
 		refusalCode(t, rec) != console.CodeElevationDurationOverCap {
 		t.Fatalf("over the cap: %d %s", rec.Code, rec.Body)
@@ -229,7 +234,7 @@ func TestTheDurationIsTheDefaultOrUnderTheCap(t *testing.T) {
 	first, second := store.requests[0], store.requests[1]
 	if first.Duration != defaults.OnlineDefault || second.Duration != 90*time.Minute ||
 		first.Cap != defaults.OnlineMax || !first.ApprovalRequired || first.RequestLifetime != defaults.RequestLifetime ||
-		first.UserID != requester || first.BrowserSessionRef != 100+requester || first.Ticket != "INC-1" {
+		first.UserID != requester || first.BrowserSessionRef != sessionRefOf(requester) || first.Ticket != "INC-1" {
 		t.Fatalf("requests = %+v", store.requests)
 	}
 	var view struct {
@@ -265,13 +270,13 @@ func TestOnlyABrowserSessionCallsAnElevationRoute(t *testing.T) {
 		{http.MethodGet, "/access/elevations", ``},
 	}
 	for name, user := range map[string]auth.User{
-		"token":         {ID: "2", UserID: "2", TokenID: "77", CredentialKind: auth.CredentialKindToken},
-		"native":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindNative},
-		"run":           {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindRun},
-		"system":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSystem},
-		"sealed":        {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
-		"legacy cookie": {ID: "2", UserID: "2", CredentialKind: auth.CredentialKindSession},
-		"no kind":       {ID: "2", UserID: "2"},
+		"token":         {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), TokenID: objectids.TokenIDFromTestNumber(77).String(), CredentialKind: auth.CredentialKindToken},
+		"native":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindNative},
+		"run":           {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindRun},
+		"system":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSystem},
+		"sealed":        {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
+		"legacy cookie": {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String(), CredentialKind: auth.CredentialKindSession},
+		"no kind":       {ID: objectids.TokenIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()},
 	} {
 		for _, route := range routes {
 			rec := call(t, h, user, route.method, route.path, route.body)
@@ -299,7 +304,8 @@ func TestEachRouteHasItsGate(t *testing.T) {
 	id := uuid.New()
 	for _, c := range []struct {
 		method, path, body string
-		allowed, refused   int64
+		allowed            objectids.UserID
+		refused            objectids.UserID
 	}{
 		{http.MethodPost, "/access/elevations", validRequest, requester, bystander},
 		{http.MethodGet, "/access/elevations/mine", ``, requester, bystander},
@@ -311,10 +317,10 @@ func TestEachRouteHasItsGate(t *testing.T) {
 		store := &fakeElevations{record: registry.ElevationRecord{ID: id, Path: registry.ElevationPathApproved, RequestedAt: requestClock}}
 		h := requestRouter(store, requestDirectory(), requestClock)
 		if rec := call(t, h, browser(c.refused), c.method, c.path, c.body); rec.Code != http.StatusForbidden {
-			t.Errorf("%s %s by %d: %d, want 403", c.method, c.path, c.refused, rec.Code)
+			t.Errorf("%s %s by %s: %d, want 403", c.method, c.path, c.refused, rec.Code)
 		}
 		if rec := call(t, h, browser(c.allowed), c.method, c.path, c.body); rec.Code/100 != 2 {
-			t.Errorf("%s %s by %d: %d %s, want 2xx", c.method, c.path, c.allowed, rec.Code, rec.Body)
+			t.Errorf("%s %s by %s: %d %s, want 2xx", c.method, c.path, c.allowed, rec.Code, rec.Body)
 		}
 	}
 }
@@ -380,7 +386,7 @@ func TestADenialCarriesItsReasonCode(t *testing.T) {
 		t.Fatalf("deny: %d %s", rec.Code, rec.Body)
 	}
 	if len(store.answers) != 1 || store.answers[0].Approve || store.answers[0].DenialReasonCode != "not_justified" ||
-		store.answers[0].ApproverUserID != approver || store.answers[0].ApproverSessionRef != 100+approver {
+		store.answers[0].ApproverUserID != approver || store.answers[0].ApproverSessionRef != sessionRefOf(approver) {
 		t.Fatalf("answers = %+v", store.answers)
 	}
 }
@@ -455,7 +461,7 @@ func TestTheQueueNamesTheLevelTheApprovalGives(t *testing.T) {
 	other := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester,
 		Path: registry.ElevationPathApproved, Reason: "the reason", RequestedAt: requestClock.Add(-2 * time.Minute)}
 	for superAdmin, want := range map[bool]string{false: registry.ElevationLevelAdmin, true: registry.ElevationLevelSuperAdmin} {
-		store := &fakeElevations{pending: []registry.ElevationRecord{other}, superAdmins: map[int64]bool{approver: superAdmin}}
+		store := &fakeElevations{pending: []registry.ElevationRecord{other}, superAdmins: map[objectids.UserID]bool{approver: superAdmin}}
 		rec := call(t, requestRouter(store, requestDirectory(), requestClock), browser(approver), http.MethodGet,
 			"/access/elevations/pending", ``)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"approval_level":"`+want+`"`) {
@@ -479,7 +485,7 @@ func TestTheQueueLeavesOutTheCallersOwnRequest(t *testing.T) {
 	h := requestRouter(store, requestDirectory(), requestClock)
 	rec := call(t, h, browser(approver), http.MethodGet, "/access/elevations/pending", ``)
 	if store.pendingExclude != approver {
-		t.Fatalf("the store was asked for the queue of %d, not of the caller %d", store.pendingExclude, approver)
+		t.Fatalf("the store was asked for the queue of %s, not of the caller %s", store.pendingExclude, approver)
 	}
 	var body struct {
 		Total int `json:"total"`
@@ -507,20 +513,20 @@ func TestTheHistoryHidesTheReasonText(t *testing.T) {
 		RequestedAt: requestClock.Add(-time.Hour), DecidedAt: requestClock.Add(-50 * time.Minute)}
 	d := requestDirectory()
 	d.roles["viewer_role"] = []string{registry.AccessRolesView}
-	const viewer int64 = 6
+	var viewer = objectids.UserIDFromTestNumber(6)
 	d.users[viewer] = []string{"viewer_role"}
-	store := &fakeElevations{history: []registry.ElevationRecord{row}, reviewers: map[int64]bool{auditor: true}}
+	store := &fakeElevations{history: []registry.ElevationRecord{row}, reviewers: map[objectids.UserID]bool{auditor: true}}
 	h := requestRouter(store, d, requestClock)
-	for user, wantReason := range map[int64]bool{auditor: true, viewer: false, approver: true} {
+	for user, wantReason := range map[objectids.UserID]bool{auditor: true, viewer: false, approver: true} {
 		rec := call(t, h, browser(user), http.MethodGet, "/access/elevations?limit=10", ``)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"reason_code":"incident"`) {
-			t.Fatalf("history for %d: %d %s", user, rec.Code, rec.Body)
+			t.Fatalf("history for %s: %d %s", user, rec.Code, rec.Body)
 		}
 		if got := strings.Contains(rec.Body.String(), "secret reason"); got != wantReason {
-			t.Errorf("history for %d shows the reason text: %v, want %v (%s)", user, got, wantReason, rec.Body)
+			t.Errorf("history for %s shows the reason text: %v, want %v (%s)", user, got, wantReason, rec.Body)
 		}
 		if got := strings.Contains(rec.Body.String(), "INC-SECRET-1"); got != wantReason {
-			t.Errorf("history for %d shows the ticket: %v, want %v (%s)", user, got, wantReason, rec.Body)
+			t.Errorf("history for %s shows the ticket: %v, want %v (%s)", user, got, wantReason, rec.Body)
 		}
 	}
 	if rec := call(t, h, browser(auditor), http.MethodGet, "/access/elevations?limit=500", ``); rec.Code != http.StatusBadRequest {
@@ -542,13 +548,13 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 		EndedAt: requestClock.Add(-120 * time.Minute), ReviewState: registry.ElevationReviewPending}
 	d := requestDirectory()
 	d.roles["viewer_role"] = []string{registry.AccessRolesView}
-	const viewer int64 = 6
+	var viewer = objectids.UserIDFromTestNumber(6)
 	d.users[viewer] = []string{"viewer_role"}
 	// The viewer was recorded as a reviewer and later lost the standing
 	// review permission: the queue is the record, and so is the reason.
 	store := &fakeElevations{
 		history:  []registry.ElevationRecord{{ID: uuid.New(), UserID: bystander, RequesterUserID: bystander}},
-		awaiting: map[int64][]registry.ElevationRecord{viewer: {row}},
+		awaiting: map[objectids.UserID][]registry.ElevationRecord{viewer: {row}},
 	}
 	h := requestRouter(store, d, requestClock)
 
@@ -563,7 +569,7 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 		}
 	}
 	if got := store.awaitingAsked; len(got) != 1 || got[0] != viewer {
-		t.Errorf("the store was asked for %v, want [%d]", got, viewer)
+		t.Errorf("the store was asked for %v, want [%s]", got, viewer)
 	}
 
 	// The auditor has no queue: an empty list, never the history.
@@ -592,7 +598,7 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 // permissions.
 func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 	t.Parallel()
-	const reviewer int64 = 7
+	var reviewer = objectids.UserIDFromTestNumber(7)
 	row := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester, ApproverUserID: approver,
 		Path: registry.ElevationPathApproved, ReasonCode: registry.ElevationReasonIncident, Reason: "reviewer queue reason",
 		Decision: registry.ElevationDecisionApproved, Level: registry.ElevationLevelAdmin,
@@ -604,7 +610,7 @@ func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 	d.users[reviewer] = []string{"reviewer_only"}
 	store := &fakeElevations{
 		history:  []registry.ElevationRecord{{ID: uuid.New(), UserID: bystander, RequesterUserID: bystander}},
-		awaiting: map[int64][]registry.ElevationRecord{reviewer: {row}},
+		awaiting: map[objectids.UserID][]registry.ElevationRecord{reviewer: {row}},
 	}
 	h := requestRouter(store, d, requestClock)
 
@@ -618,7 +624,7 @@ func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 		}
 	}
 	if got := store.awaitingAsked; len(got) != 1 || got[0] != reviewer {
-		t.Fatalf("the store was asked for %v, want [%d]", got, reviewer)
+		t.Fatalf("the store was asked for %v, want [%s]", got, reviewer)
 	}
 	for _, query := range []string{"", "?awaiting_review=false", "?awaiting_review=TRUE", "?awaiting_review=true&awaiting_review=false"} {
 		rec := call(t, h, browser(reviewer), http.MethodGet, "/access/elevations"+query, ``)
@@ -638,7 +644,7 @@ func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 		t.Fatalf("a caller without the review permission: %d", rec.Code)
 	}
 	// A token is refused before any permission is read.
-	token := auth.User{ID: itoa(reviewer), UserID: itoa(reviewer), CredentialKind: auth.CredentialKindToken, TokenID: "9"}
+	token := auth.User{ID: itoa(reviewer), UserID: itoa(reviewer), CredentialKind: auth.CredentialKindToken, TokenID: objectids.TokenIDFromTestNumber(9).String()}
 	if rec := call(t, h, token, http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden ||
 		refusalCode(t, rec) != console.CodeElevationCredentialRefused {
 		t.Fatalf("a token: %d %s", rec.Code, rec.Body)

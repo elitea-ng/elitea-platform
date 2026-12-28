@@ -19,13 +19,13 @@ function folderSearch(value: unknown): { entity_folder?: string } {
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 export const BASE = '/api/v2';
-export const PROJECT = '7';
+export const PROJECT = '00000007-0000-4000-8001-000000000000';
 
 export interface FolderFixture {
   readonly id: string;
   readonly name: string;
   readonly position: number;
-  readonly item_ids: readonly number[];
+  readonly item_ids: readonly string[];
 }
 
 export function wireFolder(kind: string, fixture: FolderFixture): Record<string, unknown> {
@@ -33,7 +33,7 @@ export function wireFolder(kind: string, fixture: FolderFixture): Record<string,
 }
 
 /** The folder list of one kind; every call is recorded in `requests`. */
-export function serveFolders(kind: string, folders: readonly FolderFixture[], pinnedIds: readonly number[] = []): void {
+export function serveFolders(kind: string, folders: readonly FolderFixture[], pinnedIds: readonly string[] = []): void {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/entity_folders/prompt_lib/${PROJECT}/${kind}`, () =>

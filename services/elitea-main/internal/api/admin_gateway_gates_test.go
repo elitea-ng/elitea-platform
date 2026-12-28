@@ -1,6 +1,6 @@
 package api
 
-// The /admin/gateway routes of ADR-0059 R0.3: one group-wide
+// The /console/gateway routes of ADR-0059 R0.3: one group-wide
 // configuration.governance gate became one gate per sub-surface, each
 // accepting a narrow permission; the retired name is refused.
 //
@@ -22,12 +22,14 @@ package api
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,7 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
-// gatewayGateRoute is one route under /admin/gateway. class is the class of
+// gatewayGateRoute is one route under /console/gateway. class is the class of
 // the permission its gate takes (read or write); narrow are the narrow names
 // its gate accepts.
 type gatewayGateRoute struct {
@@ -52,7 +54,7 @@ const (
 	gatewayWrite = "write"
 )
 
-const gatewayPrefix = "/api/v2/admin/gateway"
+const gatewayPrefix = "/api/v2/console/gateway"
 
 var (
 	catalogueView   = []string{adminaccess.LLMCatalogueView}
@@ -65,7 +67,7 @@ var (
 	alertsManage = []string{adminaccess.LLMAlertsManage}
 )
 
-// gatewayGateRoutes are every route under /admin/gateway, in the order of the
+// gatewayGateRoutes are every route under /console/gateway, in the order of the
 // golden file. The bodies are the smallest a handler decodes; a gate never
 // reads them. The ids name rows that do not exist.
 var gatewayGateRoutes = []gatewayGateRoute{
@@ -129,7 +131,7 @@ func gatewayAnswers(t *testing.T, router http.Handler) string {
 }
 
 // TestGatewayRoutesRefuseTheRetiredName: a holder of the retired
-// configuration.governance alone is refused on every /admin/gateway route.
+// configuration.governance alone is refused on every /console/gateway route.
 func TestGatewayRoutesRefuseTheRetiredName(t *testing.T) {
 	got := gatewayAnswers(t, newPlatformGateRouter(t, "configuration.governance"))
 	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
@@ -251,18 +253,20 @@ func (stubModelDefaults) SeedProjectModelDefault(context.Context, objectids.Proj
 
 // newGatewayDatabase is a migrated database (ELITEA_TEST_DATABASE_URL) with
 // one platform model in the public project, and the id of that model.
-func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
+func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, objectids.ConfigurationID) {
 	t.Helper()
 	if testpg.DSN(os.Getenv(credentialJourneyDatabaseURL)) == "" {
 		t.Skipf("set %s to run the gateway gate tables on a database", credentialJourneyDatabaseURL)
 	}
 	pool := newCredentialJourneyPool(t)
-	var modelID int
+	// The shared project is a GUID now; the platform model below is its own.
+	t.Setenv(publicproject.Canonical, projectOf(1).String())
+	var modelID objectids.ConfigurationID
 	if err := pool.QueryRow(context.Background(), `
-		INSERT INTO p_1.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO p_00000000000000000000000000000001.configuration
+			(id, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), 1, 'r03_model', 'r03_model', 'llm_model', 'llm',
+		VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'r03_model', 'r03_model', 'llm_model', 'llm',
 			'{"name":"r03-model"}'::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&modelID); err != nil {
 		t.Fatalf("seed the platform model: %v", err)
@@ -292,7 +296,7 @@ func TestGatewayReadHolderReadsEveryRead(t *testing.T) {
 	router := gatewayDatabaseRouter(pool, gatewayReadHolder...)
 	for _, route := range gatewayGateRoutes {
 		path := strings.Replace(route.path, "/platform_models/999999/default_usage",
-			fmt.Sprintf("/platform_models/%d/default_usage", modelID), 1)
+			fmt.Sprintf("/platform_models/%s/default_usage", modelID), 1)
 		rec := servePlatformGate(t, router, route.method, path, route.body)
 		want := http.StatusOK
 		if route.class == gatewayWrite {

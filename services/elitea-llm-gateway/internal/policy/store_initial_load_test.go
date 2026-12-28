@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // flakyDB fails its first `failures` queries and then behaves like fakeDB. It
@@ -55,7 +57,7 @@ func TestInitialLoadRetriesPastAMigrationRace(t *testing.T) {
 
 	s.Start(ctx)
 
-	if _, ok := s.Current().RateLimit(Subject{ProjectID: 1}); !ok {
+	if _, ok := s.Current().RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); !ok {
 		t.Fatal("Start gave up on the first failure: the gateway enforces " +
 			"nothing until the poll interval elapses")
 	}

@@ -64,7 +64,7 @@ func TestProjectOverrideCanOnlyRaise(t *testing.T) {
 // later platform raise above a project row wins.
 func TestEffectiveSeverityLayers(t *testing.T) {
 	reg := securitysignal.Builtin()
-	project := []ProjectSeverityOverride{{ProjectID: 5, SeverityOverride: mustParse(t, authzDenied+"=high")}}
+	project := []ProjectSeverityOverride{{ProjectID: objectids.ProjectIDFromTestNumber(5), SeverityOverride: mustParse(t, authzDenied+"=high")}}
 	cases := []struct {
 		name     string
 		platform string
@@ -85,7 +85,7 @@ func TestEffectiveSeverityLayers(t *testing.T) {
 			platform = append(platform, mustParse(t, tc.platform))
 		}
 		set := NewSeverityOverrideSet(reg, platform, project)
-		got, err := set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", objectids.ProjectIDFromInt64(tc.project))
+		got, err := set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", objectids.ProjectIDFromTestNumber(uint64(tc.project)))
 		if err != nil || got != tc.want {
 			t.Errorf("%s: got %s, %v; want %s", tc.name, got, err, tc.want)
 		}
@@ -116,7 +116,7 @@ func TestOverrideRowsAndUnknownTargets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		gotOne, _ := one.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, value, 0)
+		gotOne, _ := one.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, value, objectids.ProjectID{})
 		wantOne := def
 		if value == "role_self_escalation" {
 			wantOne = securitysignal.SeverityCritical
@@ -124,7 +124,7 @@ func TestOverrideRowsAndUnknownTargets(t *testing.T) {
 		if gotOne != wantOne {
 			t.Errorf("one-row override, %s: got %s, want %s", value, gotOne, wantOne)
 		}
-		if gotAll, _ := all.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, value, 0); gotAll != securitysignal.SeverityCritical {
+		if gotAll, _ := all.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, value, objectids.ProjectID{}); gotAll != securitysignal.SeverityCritical {
 			t.Errorf("all-rows override, %s: got %s, want critical", value, gotAll)
 		}
 	}
@@ -133,10 +133,10 @@ func TestOverrideRowsAndUnknownTargets(t *testing.T) {
 	both := NewSeverityOverrideSet(reg, []SeverityOverride{
 		mustParse(t, escalationRefused+"=critical"), mustParse(t, escalationRefused+":rejected=info"),
 	}, nil)
-	if got, _ := both.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, "some_other_code", 0); got != securitysignal.SeverityInfo {
+	if got, _ := both.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, "some_other_code", objectids.ProjectID{}); got != securitysignal.SeverityInfo {
 		t.Errorf("AnyValue row override: got %s, want info", got)
 	}
-	if got, _ := both.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, "role_self_escalation", 0); got != securitysignal.SeverityCritical {
+	if got, _ := both.EffectiveSeverity(escalationRefused, securitysignal.DispositionRejected, "role_self_escalation", objectids.ProjectID{}); got != securitysignal.SeverityCritical {
 		t.Errorf("exact row under a whole-type override: got %s, want critical", got)
 	}
 	if _, err := ValidatePlatformOverrides(reg, []SeverityOverride{
@@ -162,7 +162,7 @@ func TestFloorTypeOverrideNeverBelowDefault(t *testing.T) {
 	// A hand-written row below the floor never changes the severity.
 	set := NewSeverityOverrideSet(reg, []SeverityOverride{{Type: floor, Severity: securitysignal.SeverityLow}}, nil)
 	t0, _ := reg.Lookup(floor)
-	got, _ := set.EffectiveSeverity(floor, t0.Dispositions[0], "", 0)
+	got, _ := set.EffectiveSeverity(floor, t0.Dispositions[0], "", objectids.ProjectID{})
 	if got.Rank() < securitysignal.SeverityHigh.Rank() {
 		t.Errorf("floor type read below its default: %s", got)
 	}

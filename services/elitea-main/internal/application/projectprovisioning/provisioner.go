@@ -30,12 +30,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -103,7 +103,7 @@ type Request struct {
 	// to the empty list and never validates the entries.
 	Plugins []string
 	// OwnerID is the authenticated caller. It is never read from a request body.
-	OwnerID int64
+	OwnerID objectids.UserID
 	// AdminEmails receive membership in the new project, with AdminRoles.
 	// The legacy ProjectAdmin step does exactly this and skips silently when
 	// the list is empty.
@@ -111,7 +111,14 @@ type Request struct {
 	// AdminRoles are the project roles AdminEmails are granted. The HTTP
 	// handler hardcodes {"admin"}, as the legacy AdminAPI.post does.
 	AdminRoles []string
-	Limits     Limits
+	// Hidden provisions the admin assistant's hidden project (ADR-0064 section
+	// 4) and nothing else: nobody in it (no administrator, no membership for
+	// the owner; the project keeps its own system identity, which every
+	// project is made with), and its marker row written in the transaction
+	// that inserts the project, so it is never an ordinary project, not even
+	// for a moment.
+	Hidden bool
+	Limits Limits
 }
 
 // Result is the outcome of one Provision call. Steps and RollbackSteps carry
@@ -144,7 +151,7 @@ type WorkspaceStorePurger interface {
 	PurgeProject(ctx context.Context, projectID objectids.ProjectID) error
 	// PurgeOrphanedProjects purges the segments of projects that are gone and
 	// whose delete is recorded as completed; it answers the projects it purged.
-	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
+	PurgeOrphanedProjects(ctx context.Context, limit int) ([]objectids.ProjectID, error)
 }
 
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
@@ -354,7 +361,7 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 	if strings.TrimSpace(request.Name) == "" {
 		return Result{}, ErrNameRequired
 	}
-	if request.OwnerID <= 0 {
+	if !request.OwnerID.Valid() {
 		return Result{}, ErrOwnerRequired
 	}
 	// The vault is checked here beside the pool and the migrator, and for the
@@ -414,7 +421,7 @@ func (p *Provisioner) markCreated(ctx context.Context, projectID objectids.Proje
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("project %d disappeared during provisioning", projectID)
+		return fmt.Errorf("project %s disappeared during provisioning", projectID)
 	}
 	return nil
 }
@@ -501,7 +508,7 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 	ctx context.Context, state *provisionState, schemaStep step,
 ) StepStatus {
 	status := StepStatus{Step: schemaStep.name, Initialized: true}
-	if state.projectID != 0 {
+	if !state.projectID.IsZero() {
 		var survived bool
 		if err := p.pool.QueryRow(ctx,
 			`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, state.projectID,
@@ -524,6 +531,17 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 			"step", schemaStep.name, "project_id", state.projectID, "err", err)
 		return status
 	}
+	// The schema is gone: the journal row of the rollback (removeProjectModel)
+	// has nothing left to do. A failure to remove it leaves the row, which the
+	// reconciler completes.
+	if !state.projectID.IsZero() {
+		if _, err := p.pool.Exec(ctx,
+			`DELETE FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL`, state.projectID,
+		); err != nil {
+			p.logger.WarnContext(ctx, "the cleanup journal row of a rolled back project was kept",
+				"project_id", state.projectID, "err", err)
+		}
+	}
 	status.setOK()
 	return status
 }
@@ -536,18 +554,18 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 type provisionState struct {
 	request      Request
 	projectID    objectids.ProjectID
-	systemUserID int64
+	systemUserID objectids.UserID
 }
 
-// projectIDString is the decimal project id, for the interfaces that take one.
+// projectIDString is the canonical project GUID text, for the interfaces that take one.
 func (s *provisionState) projectIDString() string {
-	return strconv.FormatInt(s.projectID.Int64(), 10)
+	return s.projectID.String()
 }
 
 // tenantSchema is the tenant schema name for the project being provisioned.
 // The DDL path still quotes it.
 func (s *provisionState) tenantSchema() (string, error) {
-	return tenantschema.NameInt(s.projectID.Int64())
+	return tenantschema.Name(s.projectID.String())
 }
 
 // safeStepMessage is what the caller is told about a failed step.
@@ -596,7 +614,7 @@ func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID objectid
 	if _, err := q.Exec(ctx, `
 DELETE FROM elitea_runtime.schema_migrations
 WHERE target_kind = 'tenant' AND target_id = $1`,
-		strconv.FormatInt(projectID.Int64(), 10),
+		projectID.String(),
 	); err != nil {
 		return fmt.Errorf("delete tenant ledger rows: %w", err)
 	}
@@ -606,7 +624,7 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 // dropTenantSchema removes the project's tenant ledger rows, then its schema
 // and everything in it, as one owner operation.
 func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID objectids.ProjectID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return fmt.Errorf("drop tenant schema: %w", err)
 	}

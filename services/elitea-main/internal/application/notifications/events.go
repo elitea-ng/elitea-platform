@@ -8,15 +8,16 @@ import (
 )
 
 // Event is the durable current-platform notification projected to the browser.
-// Cursor is transport metadata; the remaining fields preserve the current
+// Cursor is the position of the row in the stream (seq): transport metadata, not
+// an id. ID is the notification. The remaining fields preserve the current
 // notifications_notify Socket.IO payload.
 type Event struct {
 	Cursor int64
-	UUID   string
+	ID     objectids.NotificationID
 	IsSeen bool
 	// ProjectID is nil for a platform notification (shared 0316).
 	ProjectID *objectids.ProjectID
-	UserID    int32
+	UserID    objectids.UserID
 	Meta      json.RawMessage
 	EventType string
 	CreatedAt time.Time
@@ -26,6 +27,6 @@ type Event struct {
 // EventReader is user-scoped because the current notification stream and list
 // are user-global. The project in the HTTP path remains the RBAC context.
 type EventReader interface {
-	HighWater(context.Context, int64) (int64, error)
-	ListAfter(context.Context, int64, int64, int32) ([]Event, error)
+	HighWater(context.Context, objectids.UserID) (int64, error)
+	ListAfter(context.Context, objectids.UserID, int64, int32) ([]Event, error)
 }

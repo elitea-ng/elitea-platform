@@ -287,8 +287,8 @@ pub(crate) fn static_pause_fixture(
     };
     let catalog = PipelineCheckpointCatalog {
         root: Some(PipelineCheckpointRevision {
-            application_id: 31,
-            version_id: 41,
+            application_id: ApplicationId::from_test_number(31),
+            version_id: ApplicationVersionId::from_test_number(41),
             definition_digest: definition.definition_digest(),
         }),
         descendants: BTreeMap::new(),
@@ -359,6 +359,7 @@ mod tests {
     use super::*;
     use crate::agents::events::APPLICATION_BRANCH_ROOT;
     use crate::agents::graph::static_pause::STATIC_AFTER_CHECKPOINTS_STATE_KEY;
+    use elitea_object_ids::ApplicationVersionId;
 
     fn original() -> Event {
         let mut event = Event::with_id("original-model-batch", "original-root-invocation");
@@ -427,7 +428,7 @@ mod tests {
                 .is_err()
         );
         let mut changed = runtimes.checkpoint_catalog().unwrap().clone();
-        changed.root.as_mut().unwrap().version_id += 1;
+        changed.root.as_mut().unwrap().version_id = ApplicationVersionId::from_test_number(99_999);
         let changed_runtime = PipelineNodeRuntimes::default().with_checkpoint_catalog(changed);
         let pause = static_pipeline_tool_pause(&event).unwrap().unwrap();
         let thread = pause.thread_id.clone();

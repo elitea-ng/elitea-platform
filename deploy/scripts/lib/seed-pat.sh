@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Seeded personal access tokens in the v2 format (issues 3523, 2960).
 #
-# A v2 bearer is `elitea_pat_<auth_core__token.id>_<secret>`; the row stores
+# A v2 bearer is `elitea_pat_<auth_core__token.lookup_no>_<secret>`; the row stores
 # only secret_hash = SHA-256 of the 32 secret bytes. A dev or test stack that
 # seeds a token row has to know the secret to call the API with it. These
 # helpers DERIVE the secret from the deployment's PAT signing key and the row's
@@ -42,7 +42,7 @@ seed_pat_hash_hex() {
 # there or is not a v2 row.
 seed_pat_bearer() {
   local reader="$1" keyfile="$2" uuid="$3" id
-  id="$("$reader" "SELECT id FROM public.auth_core__token
+  id="$("$reader" "SELECT lookup_no FROM public.auth_core__token
                     WHERE uuid = '${uuid}' AND secret_hash IS NOT NULL" </dev/null | tr -d '[:space:]')"
   if [ -z "$id" ]; then
     echo "seed-pat: no seeded v2 token row for uuid '${uuid}' (run the stack's seed-runtime step)" >&2
@@ -51,8 +51,8 @@ seed_pat_bearer() {
   seed_pat_bearer_for "$id" "$keyfile" "$uuid"
 }
 
-# seed_pat_bearer_for <row-id> <key-file> <uuid>: the bearer, for a caller that
-# already read the row id with the uuid.
+# seed_pat_bearer_for <lookup-no> <key-file> <uuid>: the bearer, for a caller that
+# already read the lookup number with the uuid.
 seed_pat_bearer_for() {
   printf 'elitea_pat_%s_%s' "$1" "$(seed_pat_secret_b64 "$2" "$3")"
 }

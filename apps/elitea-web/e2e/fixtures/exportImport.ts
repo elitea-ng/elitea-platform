@@ -727,8 +727,8 @@ export async function attachToolkitToVersion(
   const url = `${API_BASE}/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`;
   const resp = await request.patch(url, {
     data: {
-      entity_version_id: Number(target.versionId),
-      entity_id: Number(target.applicationId),
+      entity_version_id: target.versionId,
+      entity_id: target.applicationId,
       entity_type: 'agent',
       has_relation: true,
       ...(target.selectedTools === undefined ? {} : { selected_tools: target.selectedTools }),

@@ -3,10 +3,11 @@ package repos
 import (
 	"context"
 	"errors"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
-	"strconv"
-	"strings"
 )
 
 // Main's maintenance owner calls this bounded method. Reservations are never
@@ -22,7 +23,7 @@ func (r *CodeDebugArtifactsRepository) CleanupCodeDebugStaging(ctx context.Conte
 		if err != nil {
 			return cleaned, err
 		}
-		var project int64
+		var project objectids.ProjectID
 		var key string
 		err = tx.QueryRow(ctx, `WITH candidate AS (
    SELECT tenant_id,project_id,execution_id,original_generation,original_visit_id,original_visit_revision,original_visit_digest
@@ -72,9 +73,9 @@ func (r *CodeDebugArtifactsRepository) CleanupCodeDebugStaging(ctx context.Conte
 	}
 	return cleaned, nil
 }
-func codeDebugCleanupRef(project int64, key string) (storage.ObjectRef, error) {
-	if project < 1 || project > 2147483647 || len(key) != 69 || !strings.HasSuffix(key, ".json") || !codeDebugDigest(key[:64]) {
+func codeDebugCleanupRef(project objectids.ProjectID, key string) (storage.ObjectRef, error) {
+	if !project.Valid() || len(key) != 69 || !strings.HasSuffix(key, ".json") || !codeDebugDigest(key[:64]) {
 		return storage.ObjectRef{}, storage.ErrContentRejected
 	}
-	return storage.NewObjectRef(strconv.FormatInt(project, 10), "code-debug", key)
+	return storage.NewObjectRef(project.String(), "code-debug", key)
 }

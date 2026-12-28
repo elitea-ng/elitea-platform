@@ -71,7 +71,7 @@ const MAX_AUTHOR_POLLS = 10;
  */
 function personalProjectIdOf(data: unknown): string | undefined {
   const id = (data as { readonly data?: SocialAuthorProfile } | undefined)?.data?.personal_project_id;
-  return id === undefined || id === '' ? undefined : id;
+  return id === undefined || id === null || id === '' ? undefined : id;
 }
 
 /** The caller's personal project id, or `undefined` while the server names none. */

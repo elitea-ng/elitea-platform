@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -22,14 +21,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 var sealedListClock = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -38,11 +36,11 @@ var sealedListClock = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 type fakeSealedLister struct {
 	rows  []console.ListedSealedCredential
 	err   error
-	actor int64
+	actor objectids.UserID
 	calls int
 }
 
-func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor int64) ([]console.ListedSealedCredential, error) {
+func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor objectids.UserID) ([]console.ListedSealedCredential, error) {
 	f.calls++
 	f.actor = actor
 	return f.rows, f.err
@@ -66,8 +64,8 @@ func serveSealedList(t *testing.T, handler *console.SealedCredentialsHandler, re
 func sealedListDirectory() *directory {
 	d := newDirectory()
 	d.roles["breakglass_manager"] = []string{registry.AccessBreakglassManage}
-	d.users[1] = []string{"breakglass_manager"}
-	d.users[2] = []string{registry.RoleLLMManager}
+	d.users[objectids.UserIDFromTestNumber(1)] = []string{"breakglass_manager"}
+	d.users[objectids.UserIDFromTestNumber(2)] = []string{registry.RoleLLMManager}
 	return d
 }
 
@@ -77,19 +75,19 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	lister := &fakeSealedLister{rows: []console.ListedSealedCredential{{
 		SealedCredential: registry.SealedCredential{
 			ID: id, Selector: "0123456789abcdef01234567", Label: "envelope A", Level: registry.ElevationLevelSuperAdmin,
-			UserID: 9, Split: true, IssuedAt: sealedListClock.Add(-time.Hour), ExpiresAt: sealedListClock.Add(time.Hour),
+			UserID: objectids.UserIDFromTestNumber(9), Split: true, IssuedAt: sealedListClock.Add(-time.Hour), ExpiresAt: sealedListClock.Add(time.Hour),
 		},
-		Account: console.BoundAccount{ID: 9, Name: "Break-glass account", Email: registry.ReservedBreakGlassEmail, Reserved: true},
+		Account: console.BoundAccount{ID: objectids.UserIDFromTestNumber(9), Name: "Break-glass account", Email: registry.ReservedBreakGlassEmail, Reserved: true},
 	}}}
 	handler := console.NewSealedCredentialsHandler(lister).WithClock(func() time.Time { return sealedListClock })
 	d := sealedListDirectory()
 
-	rec := serveSealedList(t, handler, d, auth.User{ID: "1", UserID: "1"})
+	rec := serveSealedList(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("holder: %d %s", rec.Code, rec.Body)
 	}
-	if lister.actor != 1 {
-		t.Errorf("the read was recorded for actor %d, want 1", lister.actor)
+	if lister.actor != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("the read was recorded for actor %s, want 1", lister.actor)
 	}
 	if strings.Contains(rec.Body.String(), "0123456789abcdef01234567") || strings.Contains(rec.Body.String(), "selector") {
 		t.Fatalf("the list carries the selector: %s", rec.Body)
@@ -100,7 +98,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 			ID, Label, Level, State string
 			Split, Unbound          bool
 			BoundUser               struct {
-				ID    int64
+				ID    objectids.UserID
 				Email string
 			} `json:"bound_user"`
 			UsedAt *time.Time `json:"used_at"`
@@ -114,7 +112,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	}
 	row := body.Rows[0]
 	if row.ID != id.String() || row.Level != registry.ElevationLevelSuperAdmin || row.State != registry.SealedStateActive ||
-		!row.Split || !row.Unbound || row.BoundUser.ID != 9 || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
+		!row.Split || !row.Unbound || row.BoundUser.ID != objectids.UserIDFromTestNumber(9) || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
 		row.UsedAt != nil {
 		t.Fatalf("row = %+v", row)
 	}
@@ -123,7 +121,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	}
 
 	lister.calls = 0
-	if rec := serveSealedList(t, handler, d, auth.User{ID: "2", UserID: "2"}); rec.Code != http.StatusForbidden {
+	if rec := serveSealedList(t, handler, d, auth.User{ID: objectids.UserIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()}); rec.Code != http.StatusForbidden {
 		t.Fatalf("a caller without access.breakglass.manage: %d %s, want 403", rec.Code, rec.Body)
 	}
 	if lister.calls != 0 {
@@ -134,7 +132,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 func TestTheSealedCredentialListFailsClosed(t *testing.T) {
 	t.Parallel()
 	d := sealedListDirectory()
-	holder := auth.User{ID: "1", UserID: "1"}
+	holder := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	if rec := serveSealedList(t, console.NewSealedCredentialsHandler(nil), d, holder); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no lister: %d, want 503", rec.Code)
 	}
@@ -148,7 +146,7 @@ func TestTheSealedCredentialListFailsClosed(t *testing.T) {
 	// audit record that names nobody, even if a gate let it through.
 	lister := &fakeSealedLister{}
 	req := httptest.NewRequest(http.MethodGet, console.SealedCredentialsPath, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", TokenID: "token-1", AuthType: "token"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), TokenID: "token-1", AuthType: "token"}))
 	rec = httptest.NewRecorder()
 	console.NewSealedCredentialsHandler(lister).List(rec, req)
 	if rec.Code != http.StatusUnauthorized || lister.calls != 0 {
@@ -169,7 +167,7 @@ func TestTheSealedCredentialListOnPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var person int64
+	var person objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.local', 'Custodian') RETURNING id`).Scan(&person); err != nil {
 		t.Fatal(err)
@@ -221,9 +219,9 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.loc
 			Label     string `json:"label"`
 			Unbound   bool   `json:"unbound"`
 			BoundUser struct {
-				ID    int64  `json:"id"`
-				Name  string `json:"name"`
-				Email string `json:"email"`
+				ID    objectids.UserID `json:"id"`
+				Name  string           `json:"name"`
+				Email string           `json:"email"`
 			} `json:"bound_user"`
 		} `json:"rows"`
 	}
@@ -254,64 +252,17 @@ WHERE event -> 'data' ->> 'action' = $1 AND event::text LIKE '%"source:console"%
 	}
 }
 
-// newSealedListDatabase is an isolated database with 001_initial.sql and the
-// shared corpus applied.
+// newSealedListDatabase is a private converted (GUID) database, a copy of the
+// template of internal/infra/db/dbtest: the migrations and the conversion of a
+// fresh install, with the shared corpus applied.
 func newSealedListDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	return isolatedDatabase(t, databaseURL, "elitea_sealed_list")
+	return dbtest.New(t).Pool
 }
 
-// isolatedDatabase creates a database named after prefix, applies
-// 001_initial.sql and the shared corpus, and drops it at cleanup.
-func isolatedDatabase(t *testing.T, databaseURL, prefix string) *pgxpool.Pool {
+// isolatedDatabase is a private converted (GUID) database too; the database URL
+// and the name prefix of the earlier harness are not needed any more.
+func isolatedDatabase(t *testing.T, _, _ string) *pgxpool.Pool {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-	databaseName := fmt.Sprintf("%s_%d_%d", prefix, os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse the database URL: %v", err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
-	})
-	bootstrap, err := os.ReadFile("../../../infra/db/migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

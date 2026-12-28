@@ -59,7 +59,7 @@ pub(crate) fn scope_of(endpoint: &str) -> Option<Scope> {
     let project_id = project
         .parse::<ProjectId>()
         .ok()
-        .filter(|id| id.is_valid() && project.bytes().all(|byte| byte.is_ascii_digit()))?;
+        .filter(|id| id.is_valid())?;
     let scope = match rest.strip_prefix("mcp") {
         Some("") => "",
         Some(scope) => scope.strip_prefix('/')?,

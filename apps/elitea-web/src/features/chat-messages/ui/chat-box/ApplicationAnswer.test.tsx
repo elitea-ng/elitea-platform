@@ -20,10 +20,10 @@ describe('ApplicationAnswer', () => {
       },
       provided_settings: { mcp_client_id: 'public-client', mcp_client_secret: '********', scopes: ['offline_access', 'read'] },
       configuration_uuid: 'config-1',
-      toolkit_id: '12',
+      toolkit_id: '00000012-0000-4000-8001-000000000000',
     };
     const answer = normaliseAssistantMessage({
-      id: 'response-row', uuid: 'answer-configured', content: '',
+      id: 'answer-configured', content: '',
       created_at: '2026-09-06T00:00:00Z',
       meta: { authorization_requests: [{
         interrupt_id: 'auth-configured', tool_call_id: 'call-1', guardrail_type: 'mcp_auth',
@@ -38,7 +38,7 @@ describe('ApplicationAnswer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Authorize' }));
     expect(onContinue).not.toHaveBeenCalled();
     expect(renderAuthModal.mock.lastCall?.[0]).toMatchObject({
-      toolkitId: '12',
+      toolkitId: '00000012-0000-4000-8001-000000000000',
       mcpAuthMetadata: { configurationUuid: 'config-1', providedSettings: publicMetadata.provided_settings,
         oauthAuthorizationServer: publicMetadata.oauth_authorization_server },
     });
@@ -64,8 +64,7 @@ describe('ApplicationAnswer', () => {
   it('reloads exact parallel Skip controls without inventing OAuth discovery data', () => {
     const onContinue = vi.fn();
     const answer = normaliseAssistantMessage({
-      id: 'response-row',
-      uuid: 'answer-pending',
+      id: 'answer-pending',
       content: 'Both children need authorization.',
       created_at: '2026-09-06T00:00:00Z',
       meta: {
@@ -122,7 +121,7 @@ describe('ApplicationAnswer', () => {
   it('restores a typed continuation failure with inspectable and copyable partial output', async () => {
     const user = userEvent.setup();
     const answer = normaliseAssistantMessage({
-      id: 'partial-row', uuid: 'partial-answer', content: 'An unfinished answer.',
+      id: 'partial-answer', content: 'An unfinished answer.',
       created_at: '2026-09-23T00:00:00Z',
       meta: { is_error: true, error: 'Automatic continuation could not finish.',
         error_code: 'OUTPUT_CONTINUATION_EXHAUSTED' },
@@ -143,7 +142,7 @@ describe('ApplicationAnswer', () => {
     const user = userEvent.setup();
     const text = 'This run stopped at a point where it cannot be safely continued. Nothing was repeated. Start it again, and share the support reference with your administrator if it happens again.';
     const answer = normaliseAssistantMessage({
-      id: 'frontier-row', uuid: 'frontier-answer', content: '',
+      id: 'frontier-answer', content: '',
       created_at: '2026-10-29T00:00:00Z',
       meta: { is_error: true, error: text, error_code: 'RECOVERY_FRONTIER_UNSUPPORTED' },
     }, [], undefined) as unknown as ChatMessage;
@@ -200,8 +199,8 @@ describe('ApplicationAnswer', () => {
     const user = userEvent.setup();
     const answer = { id: 'items', role: 'assistant', content: 'Stale group text',
       exception: 'Incomplete', failureCode: 'OUTPUT_CONTINUATION_EXHAUSTED',
-      messageItems: [{ id: 1, item_type: 'text_message', item_details: { content: 'First fragment' } },
-        { id: 2, item_type: 'text_message', item_details: { content: 'Second fragment' } }],
+      messageItems: [{ id: '00000001-0000-4000-8001-000000000000', item_type: 'text_message', item_details: { content: 'First fragment' } },
+        { id: '00000002-0000-4000-8001-000000000000', item_type: 'text_message', item_details: { content: 'Second fragment' } }],
     } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} />);
     await user.click(screen.getByRole('button', { name: 'Copy partial response' }));
@@ -550,19 +549,18 @@ describe('ApplicationAnswer "Open as document" action (issue #879)', () => {
  */
 describe('ApplicationAnswer regenerate with a canvas (#1098)', () => {
   const canvasItem = {
-    id: 9102,
+    id: '00009102-0000-4000-8001-000000000000',
     item_type: 'canvas_message',
     order_index: 0,
     item_details: {
-      id: 9102,
-      uuid: '60000000-0000-4000-8000-000000001098',
+      id: '60000000-0000-4000-8000-000000001098',
       item_type: 'canvas_message',
       name: 'Edited canvas',
       canvas_type: 'document',
       canvas_content: 'What the user wrote.',
       code_language: 'document',
       editors: [],
-      latest_version: { id: 5, canvas_content: 'What the user wrote.', code_language: 'document', created_at: '2026-11-01T10:00:00Z' },
+      latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: 'What the user wrote.', code_language: 'document', created_at: '2026-11-01T10:00:00Z' },
     },
   };
 
@@ -674,7 +672,7 @@ describe('ApplicationAnswer caption time', () => {
   it('shows the skills the run applied as steps, and none for a skill the model loaded itself', () => {
     const answer = {
       id: 'answer-skills', role: 'assistant', content: 'Hi! Nice to meet you.',
-      responseMetadata: { invoked_skills: [{ skill_id: 7, name: 'first' }, { skill_id: 8, name: 'by-model', loaded_by_model: true }] },
+      responseMetadata: { invoked_skills: [{ skill_id: '00000007-0000-4000-8001-000000000000', name: 'first' }, { skill_id: '00000008-0000-4000-8001-000000000000', name: 'by-model', loaded_by_model: true }] },
     } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
     expect(screen.getByText('Skill applied:')).toBeInTheDocument();
@@ -683,7 +681,7 @@ describe('ApplicationAnswer caption time', () => {
   });
 
   it('shows the same step for a reply read back from the stored message', () => {
-    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: 7, name: 'first' }] } as unknown as ChatMessage;
+    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: '00000007-0000-4000-8001-000000000000', name: 'first' }] } as unknown as ChatMessage;
     renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
     expect(screen.getByText('Skill applied:')).toBeInTheDocument();
   });

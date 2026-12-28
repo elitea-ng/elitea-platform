@@ -36,7 +36,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +77,7 @@ const SignalsLinkBase = "/security/signals"
 // linkScope is the scope a recipient's link carries.
 type linkScope struct {
 	kind    string
-	project int64
+	project objectids.ProjectID
 }
 
 // scopeFor is the link scope of a signal for a recipient. Its default (no
@@ -88,8 +87,8 @@ func scopeFor(centralViewer bool, projectID objectids.ProjectID) linkScope {
 	switch {
 	case centralViewer:
 		return linkScope{kind: ScopeCentral}
-	case projectID > 0:
-		return linkScope{kind: ScopeProject, project: projectID.Int64()}
+	case projectID.Valid():
+		return linkScope{kind: ScopeProject, project: projectID}
 	default:
 		return linkScope{kind: ScopeNone}
 	}
@@ -105,10 +104,10 @@ func (s linkScope) link(signalID string) *string {
 		path += "/" + url.PathEscape(signalID)
 	}
 	// The scope first, as the clients read it: scope=central, or
-	// scope=project&project=<id>. Both values are fixed words and digits.
+	// scope=project&project=<GUID>. Both values are fixed words and a GUID.
 	out := path + "?scope=" + s.kind
 	if s.kind == ScopeProject {
-		out += "&project=" + strconv.FormatInt(s.project, 10)
+		out += "&project=" + s.project.String()
 	}
 	return &out
 }
@@ -150,13 +149,13 @@ type MoreSignalsMeta struct {
 // column defaults: the platform schema declares both NOT NULL with no server
 // default (moderation/requests.go says why). project is nil for the
 // platform partition.
-func insertBell(ctx context.Context, tx pgx.Tx, user int64, project *objectids.ProjectID, meta any) error {
+func insertBell(ctx context.Context, tx pgx.Tx, user objectids.UserID, project *objectids.ProjectID, meta any) error {
 	body, err := json.Marshal(meta)
 	if err != nil {
 		return fmt.Errorf("encode the notification meta: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())`,
 		uuid.NewString(), project, user, body, string(notifications.EventTypeSecuritySignal)); err != nil {
 		return fmt.Errorf("write the bell notification: %w", err)
@@ -165,13 +164,13 @@ VALUES ($1::text::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())`,
 }
 
 func projectOrNull(projectID objectids.ProjectID) *objectids.ProjectID {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil
 	}
 	return &projectID
 }
 
-func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route Route, row committed, scope linkScope, subject subjectOf) error {
+func writeSignalNotification(ctx context.Context, tx pgx.Tx, user objectids.UserID, route Route, row committed, scope linkScope, subject subjectOf) error {
 	meta := signalMetaFor(route, row, scope, subject)
 	return insertBell(ctx, tx, user, meta.ProjectID, meta)
 }
@@ -200,7 +199,7 @@ func signalMetaFor(route Route, row committed, scope linkScope, subject subjectO
 // span projects), so it is a platform row (no project) in the recipient's
 // own scope: the central signal list for a holder of the central view, no
 // link for anyone else.
-func writeMoreNotice(ctx context.Context, tx pgx.Tx, user int64, centralViewer bool, hour time.Time) error {
+func writeMoreNotice(ctx context.Context, tx pgx.Tx, user objectids.UserID, centralViewer bool, hour time.Time) error {
 	scope := linkScope{kind: ScopeNone}
 	if centralViewer {
 		scope = linkScope{kind: ScopeCentral}
@@ -222,7 +221,7 @@ func signalMessage(m SignalMeta) string {
 	b.WriteString(m.SignalType)
 	if m.ProjectID != nil {
 		b.WriteString(" in project ")
-		b.WriteString(strconv.FormatInt((*m.ProjectID).Int64(), 10))
+		b.WriteString(m.ProjectID.String())
 	} else {
 		b.WriteString(" on the platform")
 	}

@@ -9,7 +9,7 @@ describe('resolveSemanticStepPresentation — load_skill', () => {
       name: 'load_skill',
       status: 'complete',
       toolInputs: { skill: 'DeployCheck' },
-      toolOutputs: JSON.stringify({ id: 'skill:7:version:107', loaded_by_model: true, skill_version_id: 107 }),
+      toolOutputs: JSON.stringify({ id: 'skill:7:version:107', loaded_by_model: true, skill_version_id: '00000107-0000-4000-8001-000000000000' }),
     });
     expect(step.labelKey).toBe('features.chatMessages.stepCategory.skillUsedByModel');
     expect(step.labelDefault).toBe('Skill used by the model:');

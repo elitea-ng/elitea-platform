@@ -10,13 +10,13 @@ import (
 
 type pointerJournal struct{}
 
-func (*pointerJournal) EnqueueMemoryUsers(context.Context, pgx.Tx, objectids.ProjectID, ...int64) (string, error) {
+func (*pointerJournal) EnqueueMemoryUsers(context.Context, pgx.Tx, objectids.ProjectID, ...objectids.UserID) (string, error) {
 	return "memory_user", nil
 }
 
 type valueJournal struct{}
 
-func (valueJournal) EnqueueMemoryUsers(context.Context, pgx.Tx, objectids.ProjectID, ...int64) (string, error) {
+func (valueJournal) EnqueueMemoryUsers(context.Context, pgx.Tx, objectids.ProjectID, ...objectids.UserID) (string, error) {
 	return "memory_user", nil
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -282,7 +281,7 @@ func (r *ToolkitCallToolJobsRepository) ReclaimExpiredToolkitCallToolRuns(
 			OutboxID:            row.OutboxID,
 			ExecutionID:         row.ExecutionID,
 			Generation:          row.Generation,
-			ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
+			ProjectionProjectID: row.ProjectionProjectID,
 			DesiredState:        row.DesiredState,
 		})
 		if err != nil {

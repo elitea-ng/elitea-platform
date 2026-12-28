@@ -41,8 +41,8 @@ const LATENCY_BUDGETS_ENV: &str = "ELITEA_FANOUT_LATENCY_BUDGETS";
 fn authority(thread: &str, execution: &str, attempt: u64) -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        1,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(1),
         APPLICATION_CAPABILITY_ID,
         DEFINITION,
         thread.to_owned(),

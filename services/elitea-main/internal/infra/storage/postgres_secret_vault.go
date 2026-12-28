@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -147,10 +148,10 @@ func (l *PostgresSecretVaultLoader) forgetVaultFailures(vaultID string) {
 }
 
 func (l *PostgresSecretVaultLoader) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil, ErrContentRejected
 	}
-	return l.load(ctx, "project-"+projectID.String())
+	return l.load(ctx, idforms.ProjectVaultRowID(projectID.String()))
 }
 
 func (l *PostgresSecretVaultLoader) LoadAdminVault(ctx context.Context) (SecretVault, error) {

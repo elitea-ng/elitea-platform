@@ -115,6 +115,8 @@ func applySinkRecordsMigration(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
 		t.Fatalf("re-apply 0305: %v", err)
 	}
+	// The relay of this release reads GUID project columns.
+	retypeExportProjectColumns(t, pool)
 }
 
 type sinkRecord struct {

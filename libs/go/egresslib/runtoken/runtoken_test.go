@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAllowlistGrammar(t *testing.T) {
@@ -153,7 +155,7 @@ func claims(t *testing.T) Claims {
 	}
 	return Claims{
 		ExecutionID: "exec-0f3a:7",
-		ProjectID:   42,
+		ProjectID:   objectids.ProjectIDFromTestNumber(42),
 		Allowlist:   []string{"api.example.com", "*.pypi.org"},
 		IssuedAt:    t0,
 		NotBefore:   t0,
@@ -190,7 +192,7 @@ func TestSignVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Claims.ExecutionID != c.ExecutionID || v.Claims.ProjectID != 42 || v.Claims.KeyID != signer.KeyID() ||
+	if v.Claims.ExecutionID != c.ExecutionID || v.Claims.ProjectID != objectids.ProjectIDFromTestNumber(42) || v.Claims.KeyID != signer.KeyID() ||
 		v.Claims.Nonce != c.Nonce || !v.Claims.ExpiresAt.Equal(c.ExpiresAt) || v.Allowlist.Len() != 2 {
 		t.Fatalf("claims did not round-trip: %+v", v.Claims)
 	}
@@ -282,7 +284,7 @@ func TestVerifyRechecksSignedClaims(t *testing.T) {
 	pub, priv := newKey(t)
 	ks, _ := NewKeySet(pub)
 	kid := KeyID(pub)
-	base := wireClaims{Version: 1, KeyID: kid, ExecutionID: "e1", ProjectID: 1, Allowlist: []string{"example.com"},
+	base := wireClaims{Version: 1, KeyID: kid, ExecutionID: "e1", ProjectID: objectids.ProjectIDFromTestNumber(1), Allowlist: []string{"example.com"},
 		IssuedAt: t0.Unix(), NotBefore: t0.Unix(), ExpiresAt: t0.Add(time.Hour).Unix(), Nonce: strings.Repeat("A", 22)}
 	now := t0.Add(time.Minute)
 	if _, err := ks.Verify(signRaw(t, priv, base), now); err != nil {
@@ -296,7 +298,6 @@ func TestVerifyRechecksSignedClaims(t *testing.T) {
 		"kid mismatch":            func(w *wireClaims) { w.KeyID = "0000000000000000" },
 		"no execution":            func(w *wireClaims) { w.ExecutionID = "" },
 		"log-unsafe execution":    func(w *wireClaims) { w.ExecutionID = "e1\nlevel=error" },
-		"zero project":            func(w *wireClaims) { w.ProjectID = 0 },
 		"short nonce":             func(w *wireClaims) { w.Nonce = "abc" },
 		"no issue time":           func(w *wireClaims) { w.IssuedAt = 0 },
 	}
@@ -307,13 +308,22 @@ func TestVerifyRechecksSignedClaims(t *testing.T) {
 			t.Errorf("%s: got %v, want ErrInvalidClaims", name, err)
 		}
 	}
+	// The nil GUID and an old number are not a project: the decoder refuses both.
+	for name, pid := range map[string]string{"nil GUID": `"00000000-0000-0000-0000-000000000000"`, "number": `1`, "upper case": `"0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D"`} {
+		payload := []byte(`{"v":1,"kid":"` + kid + `","eid":"e1","pid":` + pid + `,"allow":[],"iat":1,"nbf":1,"exp":2,"nonce":"AAAAAAAAAAAAAAAAAAAAAA"}`)
+		signed := Prefix + "." + kid + "." + b64.EncodeToString(payload)
+		tok := signed + "." + b64.EncodeToString(ed25519.Sign(priv, []byte(signed)))
+		if _, err := ks.Verify(tok, now); !errors.Is(err, ErrMalformed) {
+			t.Errorf("project %s: got %v, want ErrMalformed", name, err)
+		}
+	}
 	w := base
 	w.Version = 2
 	if _, err := ks.Verify(signRaw(t, priv, w), now); !errors.Is(err, ErrMalformed) {
 		t.Errorf("version 2 in a v1 envelope: got %v", err)
 	}
 	// An unknown field is refused, so a v1 verifier never ignores a claim.
-	payload := []byte(`{"v":1,"kid":"` + kid + `","eid":"e1","pid":1,"allow":[],"iat":1,"nbf":1,"exp":2,"nonce":"AAAAAAAAAAAAAAAAAAAAAA","extra":1}`)
+	payload := []byte(`{"v":1,"kid":"` + kid + `","eid":"e1","pid":"00000000-0000-0000-0000-000000000001","allow":[],"iat":1,"nbf":1,"exp":2,"nonce":"AAAAAAAAAAAAAAAAAAAAAA","extra":1}`)
 	signed := Prefix + "." + kid + "." + b64.EncodeToString(payload)
 	tok := signed + "." + b64.EncodeToString(ed25519.Sign(priv, []byte(signed)))
 	if _, err := ks.Verify(tok, time.Unix(1, 0)); !errors.Is(err, ErrMalformed) {

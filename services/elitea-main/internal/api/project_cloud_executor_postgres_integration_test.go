@@ -3,7 +3,7 @@ package api
 // A project's own Send to cloud switch over the real router, the real gates
 // and the real tables (ADR-0034 decision 11, owner decision 2026-10-19):
 //
-//	GET|PUT /api/v2/admin/project_cloud_executor/administration/{projectID}
+//	GET|PUT /api/v2/console/project_cloud_executor/console/{projectID}
 //	GET|PUT /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}
 //
 // The admin pair is gated on the projects surface's central permissions,
@@ -20,33 +20,40 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const (
 	cloudSwitchProjectID = 2
-	cloudSwitchAdminID   = 9201 // administration `admin`: view and edit
-	cloudSwitchViewerID  = 9202 // a custom administration role with view only
-	cloudSwitchPlainID   = 9203 // no central role
+	// administration `admin`: view and edit
+	// a custom administration role with view only
+	// no central role
 )
+
+var cloudSwitchViewerID = objectids.UserIDFromTestNumber(9202)
+
+var cloudSwitchPlainID = objectids.UserIDFromTestNumber(9203)
+
+var cloudSwitchAdminID = objectids.UserIDFromTestNumber(9201)
 
 func seedCloudSwitchCallers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__user (id, email, name)
-VALUES (9201, 'ce-admin@autotest.local', 'Admin'), (9202, 'ce-viewer@autotest.local', 'Viewer'),
-       (9203, 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
+VALUES ('00000000-0000-0000-0000-000000009201', 'ce-admin@autotest.local', 'Admin'), ('00000000-0000-0000-0000-000000009202', 'ce-viewer@autotest.local', 'Viewer'),
+       ('00000000-0000-0000-0000-000000009203', 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9201, role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
+SELECT '00000000-0000-0000-0000-000000009201', role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
 ON CONFLICT (user_id, role_id) DO NOTHING`,
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ('ce_projects_viewer', 'administration')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 SELECT id, 'projects.projects.projects.view' FROM public.auth_core__role
 WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
+SELECT '00000000-0000-0000-0000-000000009202', id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed the callers: %v\n%s", err, statement)
@@ -54,8 +61,8 @@ SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AN
 	}
 }
 
-func newCloudSwitchRouter(pool *pgxpool.Pool, userID int, projectPermissions ...string) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+func newCloudSwitchRouter(pool *pgxpool.Pool, userID objectids.UserID, projectPermissions ...string) http.Handler {
+	id := userID.String()
 	user := auth.User{ID: id, UserID: id, Email: "ce-" + id + "@autotest.local"}
 	// A browser session: only it carries the administration set (ADR-0059 R1.2a).
 	return asConsoleSession(NewRouter(RouterConfig{
@@ -66,12 +73,12 @@ func newCloudSwitchRouter(pool *pgxpool.Pool, userID int, projectPermissions ...
 		AuthValidator:      testTokenValidator{user: user},
 		PrincipalValidator: testPrincipalValidator{},
 		// The project gates resolve through this; it grants only in project 2.
-		ProjectPermissionResolver: fakePermissionResolver{granted: projectPermissions, forProject: "2"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: projectPermissions, forProject: "00000000-0000-0000-0000-000000000002"},
 	}), user)
 }
 
 type cloudSwitchState struct {
-	ProjectID             int64  `json:"project_id"`
+	ProjectID             string `json:"project_id"`
 	PlatformEnabled       bool   `json:"platform_enabled"`
 	ProjectDefaultEnabled bool   `json:"project_default_enabled"`
 	Explicit              *bool  `json:"explicit"`
@@ -95,7 +102,7 @@ func cloudSwitchRow(t *testing.T, pool *pgxpool.Pool) map[string]any {
 	t.Helper()
 	var raw []byte
 	err := pool.QueryRow(context.Background(),
-		`SELECT data FROM p_2.configuration WHERE type = 'cloud_executor' ORDER BY id LIMIT 1`).Scan(&raw)
+		`SELECT data FROM p_00000000000000000000000000000002.configuration WHERE type = 'cloud_executor' ORDER BY id LIMIT 1`).Scan(&raw)
 	if err != nil {
 		t.Fatalf("read the project row: %v", err)
 	}
@@ -108,12 +115,12 @@ func cloudSwitchRow(t *testing.T, pool *pgxpool.Pool) map[string]any {
 
 // cloudSwitchLastActor is the actor of the project row's latest lifecycle
 // outbox event.
-func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) int64 {
+func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
-	var actor int64
+	var actor objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT outbox.actor_id FROM elitea_runtime.configuration_lifecycle_outbox AS outbox
-JOIN p_2.configuration AS row ON row.uuid = outbox.configuration_uuid
+JOIN p_00000000000000000000000000000002.configuration AS row ON row.id = outbox.configuration_uuid
 WHERE row.type = 'cloud_executor' ORDER BY outbox.revision DESC LIMIT 1`).Scan(&actor); err != nil {
 		t.Fatalf("read the lifecycle outbox: %v", err)
 	}
@@ -133,7 +140,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, key, value); e
 func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 	pool := newCredentialJourneyPool(t)
 	seedCloudSwitchCallers(t, pool)
-	path := fmt.Sprintf("/api/v2/admin/project_cloud_executor/administration/%d", cloudSwitchProjectID)
+	path := fmt.Sprintf("/api/v2/console/project_cloud_executor/console/%s", projectOf(cloudSwitchProjectID))
 
 	t.Run("refusals", func(t *testing.T) {
 		plain := newCloudSwitchRouter(pool, cloudSwitchPlainID)
@@ -160,7 +167,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 	admin := newCloudSwitchRouter(pool, cloudSwitchAdminID)
 	t.Run("nothing saved follows the default under a platform that is off", func(t *testing.T) {
 		code, state := cloudSwitchCall(t, admin, http.MethodGet, path, nil)
-		if code != http.StatusOK || state.ProjectID != cloudSwitchProjectID || state.PlatformEnabled ||
+		if code != http.StatusOK || state.ProjectID != projectOf(cloudSwitchProjectID).String() || state.PlatformEnabled ||
 			state.ProjectDefaultEnabled || state.Explicit != nil || state.Source != "default" || state.Enabled {
 			t.Fatalf("GET = %d %+v", code, state)
 		}
@@ -184,7 +191,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 		}
 		// Back to the default: the key leaves the row, the other fields stay.
 		if _, err := pool.Exec(context.Background(),
-			`UPDATE p_2.configuration SET data = data || '{"shell": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
+			`UPDATE p_00000000000000000000000000000002.configuration SET data = data || '{"shell": false}'::jsonb WHERE type = 'cloud_executor'`); err != nil {
 			t.Fatal(err)
 		}
 		code, state := cloudSwitchCall(t, admin, http.MethodPut, path, map[string]any{"enabled": nil})
@@ -206,7 +213,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 		}
 		// The central resolver resolves the admin himself: he is the actor.
 		if actor := cloudSwitchLastActor(t, pool); actor != cloudSwitchAdminID {
-			t.Fatalf("lifecycle actor = %d, want %d", actor, cloudSwitchAdminID)
+			t.Fatalf("lifecycle actor = %s, want %s", actor, cloudSwitchAdminID)
 		}
 		// The platform's off wins over the stored on, which stays stored.
 		setCloudExecutorPlatform(t, pool, "enabled", "false")
@@ -216,13 +223,13 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 		}
 		var rows int
 		if err := pool.QueryRow(context.Background(),
-			`SELECT count(*) FROM p_2.configuration WHERE type = 'cloud_executor'`).Scan(&rows); err != nil || rows != 1 {
+			`SELECT count(*) FROM p_00000000000000000000000000000002.configuration WHERE type = 'cloud_executor'`).Scan(&rows); err != nil || rows != 1 {
 			t.Fatalf("cloud_executor rows = %d (%v), want one", rows, err)
 		}
 	})
 	t.Run("bad requests", func(t *testing.T) {
 		if code, _ := cloudSwitchCall(t, admin, http.MethodGet,
-			"/api/v2/admin/project_cloud_executor/administration/999", nil); code != http.StatusNotFound {
+			"/api/v2/console/project_cloud_executor/console/00000000-0000-0000-0000-000000000999", nil); code != http.StatusNotFound {
 			t.Fatalf("unknown project = %d, want 404", code)
 		}
 		for _, body := range []any{map[string]any{}, map[string]any{"enabled": "yes"},
@@ -238,7 +245,7 @@ func TestProjectCloudExecutorSwitch(t *testing.T) {
 	pool := newCredentialJourneyPool(t)
 	seedCloudSwitchCallers(t, pool)
 	setCloudExecutorPlatform(t, pool, "enabled", "true")
-	path := fmt.Sprintf("/api/v2/elitea_core/project_cloud_executor/prompt_lib/%d", cloudSwitchProjectID)
+	path := fmt.Sprintf("/api/v2/elitea_core/project_cloud_executor/prompt_lib/%s", projectOf(cloudSwitchProjectID))
 
 	// The upgrade rule: with the platform on and Default for Projects never
 	// saved, a project that set nothing keeps Send to cloud on.
@@ -277,12 +284,12 @@ func TestProjectCloudExecutorSwitch(t *testing.T) {
 	// The write is a configuration mutation: its lifecycle event names the
 	// caller as the actor, the user the permission gate resolved (the fake
 	// project resolver resolves every caller to user 1).
-	if actor := cloudSwitchLastActor(t, pool); actor != 1 {
-		t.Fatalf("lifecycle actor = %d, want the resolved user 1", actor)
+	if actor := cloudSwitchLastActor(t, pool); actor != objectids.UserIDFromTestNumber(1) {
+		t.Fatalf("lifecycle actor = %s, want the resolved user 1", actor)
 	}
 	// Another project: the same caller holds nothing there.
 	if code, _ := cloudSwitchCall(t, projectAdmin, http.MethodPut,
-		"/api/v2/elitea_core/project_cloud_executor/prompt_lib/1", map[string]any{"enabled": true}); code != http.StatusForbidden {
+		"/api/v2/elitea_core/project_cloud_executor/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"enabled": true}); code != http.StatusForbidden {
 		t.Fatalf("another project: PUT = %d, want 403", code)
 	}
 }

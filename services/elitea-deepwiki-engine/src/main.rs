@@ -158,20 +158,27 @@ async fn migrate_database() -> ExitCode {
 }
 
 /// The ids in `text`: one per line, `#` comments and blank lines ignored.
-/// A line that is not a positive project id is an error, never skipped: a
-/// skipped line would make that project look deleted.
-fn parse_project_ids(text: &str) -> Result<std::collections::HashSet<i32>, String> {
+/// A line that is not the canonical GUID of a project is an error, never
+/// skipped: a skipped line would make that project look deleted.
+fn parse_project_ids(
+    text: &str,
+) -> Result<std::collections::HashSet<elitea_object_ids::ProjectId>, String> {
     let mut ids = std::collections::HashSet::new();
     for (number, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or_default().trim();
         if line.is_empty() {
             continue;
         }
-        match line.parse::<i32>() {
-            Ok(id) if id > 0 => {
+        match line.parse::<elitea_object_ids::ProjectId>() {
+            Ok(id) if id.is_valid() => {
                 ids.insert(id);
             }
-            _ => return Err(format!("line {}: {line:?} is not a project id", number + 1)),
+            _ => {
+                return Err(format!(
+                    "line {}: {line:?} is not a project GUID",
+                    number + 1
+                ));
+            }
         }
     }
     Ok(ids)
@@ -283,7 +290,7 @@ fn parse_orphan_args(args: Vec<String>) -> Result<OrphanArgs, String> {
 ///
 /// ```text
 /// T=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-/// psql "$PRODUCT_DB" -Atc 'SELECT id FROM centry.project' | elitea-deepwiki-engine orphans --existing-projects - --listed-at "$T" --delete
+/// psql "$PRODUCT_DB" -Atc "SELECT id FROM project" | elitea-deepwiki-engine orphans --existing-projects - --listed-at "$T" --delete
 /// ```
 ///
 /// A dry run unless `--delete` is given. An empty id list is refused: it
@@ -360,7 +367,7 @@ async fn orphans(args: Vec<String>) -> ExitCode {
 
 async fn report_orphans(
     pool: &sqlx::PgPool,
-    existing: &std::collections::HashSet<i32>,
+    existing: &std::collections::HashSet<elitea_object_ids::ProjectId>,
     args: &OrphanArgs,
     settings: &elitea_deepwiki_engine::config::MaintenanceSettings,
 ) -> ExitCode {
@@ -631,13 +638,23 @@ mod tests {
 
     #[test]
     fn project_ids_parse_one_per_line() {
-        let ids = parse_project_ids("1\n  2 # two\n\n# note\n30\n");
+        let guid = |n: u128| elitea_object_ids::ProjectId::from_test_number(n);
+        let text = format!("{}\n  {} # two\n\n# note\n{}\n", guid(1), guid(2), guid(30));
+        let ids = parse_project_ids(&text);
         assert_eq!(ids.map(|s| s.len()), Ok(3));
     }
 
     #[test]
     fn a_bad_line_is_an_error_not_a_skip() {
-        for bad in ["abc", "0", "-4", "1 2"] {
+        for bad in [
+            "abc",
+            "0",
+            "-4",
+            "1 2",
+            "7",
+            "00000000-0000-0000-0000-000000000000",
+            "00000000-0000-0000-0000-00000000000A",
+        ] {
             assert!(parse_project_ids(bad).is_err(), "{bad}");
         }
     }

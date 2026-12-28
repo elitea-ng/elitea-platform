@@ -36,7 +36,7 @@ const wrapperSx = (theme: Theme) => ({
 });
 
 const labelSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
 });
 

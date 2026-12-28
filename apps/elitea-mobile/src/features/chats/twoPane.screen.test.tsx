@@ -7,11 +7,12 @@ import { clearSelectedChat, getSelectedChat, selectChat } from '@/features/chats
 import { isTwoPane, listPaneWidth, TWO_PANE_MIN_WIDTH } from '@/features/chats/twoPane';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // Issue #15: at regular width (iPad) the Chats tab shows the list and the open chat side by
 // side; at compact width (a phone, iPad Split View 1/3) the phone stack is unchanged.
 
-const P = 90501;
+const P = gid(90501);
 const WS = 'ws-1';
 
 const mockPush = jest.fn();
@@ -44,8 +45,8 @@ jest.mock('@/features/chat/ThreadView', () => {
   };
 });
 const mockRows = [
-  { id: 11, name: 'Q3 planning', updated_at: new Date().toISOString(), created_at: new Date().toISOString(), duration: -1, message_groups_count: 2 },
-  { id: 12, name: 'Film club', updated_at: new Date().toISOString(), created_at: new Date().toISOString(), duration: -1, message_groups_count: 1 },
+  { id: gid(11), name: 'Q3 planning', updated_at: new Date().toISOString(), created_at: new Date().toISOString(), duration: -1, message_groups_count: 2 },
+  { id: gid(12), name: 'Film club', updated_at: new Date().toISOString(), created_at: new Date().toISOString(), duration: -1, message_groups_count: 1 },
 ];
 jest.mock('@/api/queries/conversations', () => ({
   useConversations: () => ({
@@ -61,7 +62,7 @@ jest.mock('@/api/queries/conversations', () => ({
   useLocalWorkConversations: () => ({ data: undefined, isLoading: false, error: null }),
   flattenConversationPages: (pages: { rows: unknown[] }[] | undefined) => (pages ?? []).flatMap((page) => page.rows),
 }));
-jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: 90501, noProject: false }) }));
+jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: require('@/test/ids').gid(90501), noProject: false }) }));
 jest.mock('@/features/chats/useChatListData', () => ({
   useListActionsAvailable: () => true,
   useArchivedListAvailable: () => false,
@@ -139,7 +140,7 @@ describe('Chats at compact width (phone)', () => {
     // A row that navigates reads as a button, not as a selection.
     expect(row.props.accessibilityState?.selected).toBeUndefined();
     await fireEvent.press(row);
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '12' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(12) } });
     // The first layout is not a collapse: nothing else was pushed.
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
@@ -157,12 +158,12 @@ describe('Chats at regular width (iPad)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: /^Q3 planning/ }));
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByTestId('thread-pane')).toHaveTextContent('thread 11');
+    expect(screen.getByTestId('thread-pane')).toHaveTextContent(`thread ${gid(11)}`);
     expect(screen.getByRole('button', { name: /^Q3 planning/ }).props.accessibilityState?.selected).toBe(true);
     expect(screen.getByRole('button', { name: /^Film club/ }).props.accessibilityState?.selected).toBeFalsy();
 
     await fireEvent.press(screen.getByRole('button', { name: /^Film club/ }));
-    expect(screen.getByTestId('thread-pane')).toHaveTextContent('thread 12');
+    expect(screen.getByTestId('thread-pane')).toHaveTextContent(`thread ${gid(12)}`);
   });
 
   it('keeps the selection across widths: collapsing pushes the open chat, and expanding shows it again', async () => {
@@ -173,11 +174,11 @@ describe('Chats at regular width (iPad)', () => {
     // Split View 1/3 (or a rotation into a narrow window): the phone stack, the chat on top.
     await layOut(507);
     expect(screen.queryByTestId('chats-two-pane')).toBeNull();
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '12' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(12) } });
 
     // Back to full screen: the same chat beside the list.
     await layOut(1024);
-    expect(screen.getByTestId('thread-pane')).toHaveTextContent('thread 12');
+    expect(screen.getByTestId('thread-pane')).toHaveTextContent(`thread ${gid(12)}`);
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
@@ -191,19 +192,19 @@ describe('Chats at regular width (iPad)', () => {
   });
 
   it('a chat opened on its own screen is the one selected when the two panes come back', async () => {
-    mockParams = { id: '11' };
+    mockParams = { id: gid(11) };
     await render(<ThreadScreen />);
-    expect(screen.getByTestId('thread-stack')).toHaveTextContent('thread 11');
-    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(11);
+    expect(screen.getByTestId('thread-stack')).toHaveTextContent(`thread ${gid(11)}`);
+    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(gid(11));
     await screen.unmount();
 
     await render(<ConversationsScreen />);
     await layOut(1024);
-    expect(screen.getByTestId('thread-pane')).toHaveTextContent('thread 11');
+    expect(screen.getByTestId('thread-pane')).toHaveTextContent(`thread ${gid(11)}`);
   });
 
   it('a chat on its own screen is not in front while another screen is pushed over it (it is not marked read)', async () => {
-    mockParams = { id: '11' };
+    mockParams = { id: gid(11) };
     await render(<ThreadScreen />);
     expect(screen.getByTestId('thread-stack').props.accessibilityHint).toBe('in front');
     await screen.unmount();
@@ -230,14 +231,14 @@ describe('Chats at regular width (iPad)', () => {
 
 describe('the selection never crosses a workspace, a project or a session', () => {
   it('reads as nothing in another workspace or project', () => {
-    selectChat({ workspaceId: WS, projectId: P }, 12);
-    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(12);
+    selectChat({ workspaceId: WS, projectId: P }, gid(12));
+    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(gid(12));
     expect(getSelectedChat({ workspaceId: 'ws-2', projectId: P })).toBeNull();
-    expect(getSelectedChat({ workspaceId: WS, projectId: P + 1 })).toBeNull();
+    expect(getSelectedChat({ workspaceId: WS, projectId: gid(90999) })).toBeNull();
   });
 
   it('a project switch shows an empty detail column, not the other project’s chat', async () => {
-    selectChat({ workspaceId: WS, projectId: P + 1 }, 12);
+    selectChat({ workspaceId: WS, projectId: gid(90999) }, gid(12));
     await render(<ConversationsScreen />);
     await layOut(1024);
     expect(screen.queryByTestId('thread-pane')).toBeNull();
@@ -245,15 +246,15 @@ describe('the selection never crosses a workspace, a project or a session', () =
   });
 
   it('is wiped with the session (sign-out, wipe), so the next account never opens it', () => {
-    selectChat({ workspaceId: WS, projectId: P }, 12);
+    selectChat({ workspaceId: WS, projectId: P }, gid(12));
     wipeHooks().wipe.get('chat_selection')?.();
     expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBeNull();
   });
 
   it('is wiped with its workspace when that workspace is removed while another is active', () => {
-    selectChat({ workspaceId: WS, projectId: P }, 12);
+    selectChat({ workspaceId: WS, projectId: P }, gid(12));
     wipeHooks().stored.get('chat_selection')?.('ws-2');
-    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(12);
+    expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBe(gid(12));
     wipeHooks().stored.get('chat_selection')?.(WS);
     expect(getSelectedChat({ workspaceId: WS, projectId: P })).toBeNull();
   });

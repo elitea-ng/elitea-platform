@@ -16,9 +16,9 @@ import { floorOf, FLOOR_POLICY } from '@elitea/client-core/conversation';
 
 import { agentAvatarRenderer, AgentStateAnnouncer, useAgentRowViews, type PresenceAgent } from './agentPresence';
 import { ParticipantRowControls } from './ParticipantRowControls';
-import type { ChatId } from '@elitea/client-core/ids';
+import { idOrNone, type ChatId, type ParticipantId } from '@elitea/client-core/ids';
 
-type LeadRenderer = (props: { conversationId: ChatId; participantId: number }) => ReactNode;
+type LeadRenderer = (props: { conversationId: ChatId; participantId: string }) => ReactNode;
 
 /** What the participants panel takes from presence: the row slot, and the Local work appearance. */
 export interface PresencePanelProps {
@@ -32,7 +32,7 @@ export interface PresencePanelProps {
 const LOCAL_WORK_CONTEXT = 'local_work' as const;
 
 interface PresenceConversation {
-  readonly uuid?: string | undefined;
+  readonly id?: string | undefined;
   readonly meta?: unknown;
   readonly participants?: readonly unknown[] | undefined;
 }
@@ -52,16 +52,16 @@ export function presenceAgents(participants: readonly unknown[] | undefined): Pr
   const out: PresenceAgent[] = [];
   for (const participant of participants ?? []) {
     const row = (participant ?? {}) as AgentRow;
-    const id = Number(row.id);
-    if (row.entity_name !== 'application' || !Number.isSafeInteger(id) || id <= 0) continue;
+    const id = idOrNone(row.id);
+    if (row.entity_name !== 'application' || id === undefined) continue;
     out.push({ participantId: id, name: text(row.persona?.display_name) || text(row.entity_meta?.name), cloud: row.entity_settings?.executor === 'cloud' });
   }
   return out;
 }
 
-function leadOf(meta: unknown): number {
+function leadOf(meta: unknown): ParticipantId | undefined {
   const floor = floorOf(meta);
-  return floor.policy === FLOOR_POLICY.Lead ? floor.leadParticipantId : 0;
+  return floor.policy === FLOOR_POLICY.Lead ? floor.leadParticipantId : undefined;
 }
 
 /**
@@ -70,7 +70,7 @@ function leadOf(meta: unknown): number {
  */
 export function usePresenceSlot(conversation: PresenceConversation | undefined, lead: LeadRenderer | undefined, readOnly: boolean): { panelProps: PresencePanelProps; announcer: ReactNode } {
   const agents = useMemo(() => presenceAgents(conversation?.participants), [conversation?.participants]);
-  const states = useAgentAvatarStates(conversation?.uuid === '' ? undefined : conversation?.uuid);
+  const states = useAgentAvatarStates(conversation?.id);
   const rows = useAgentRowViews(agents, states, leadOf(conversation?.meta));
   const renderAgentLead = useMemo<LeadRenderer | undefined>(() => {
     if (agents.length === 0) return lead;

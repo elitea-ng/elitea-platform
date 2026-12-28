@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -33,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-const breakGlassValuesPath = "/admin/plugin_config_values/administration/break_glass"
+const breakGlassValuesPath = "/console/plugin_config_values/console/break_glass"
 
 var breakGlassTestClock = time.Date(2026, time.November, 24, 9, 0, 0, 0, time.UTC)
 
@@ -42,7 +43,7 @@ var breakGlassTestClock = time.Date(2026, time.November, 24, 9, 0, 0, 0, time.UT
 func breakGlassResolver(elevated []string, standing ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID:              7,
+			UserID:              objectids.UserIDFromTestNumber(7),
 			Permissions:         append(append([]string{}, standing...), elevated...),
 			ElevatedPermissions: elevated,
 		}, nil
@@ -51,7 +52,7 @@ func breakGlassResolver(elevated []string, standing ...string) permissionResolve
 
 func breakGlassRouter(t *testing.T, pool *pgxpool.Pool, resolver auth.PermissionResolver, options ...admin.Option) chi.Router {
 	t.Helper()
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	options = append([]admin.Option{
 		admin.WithPermissionResolver(resolver),
 		admin.WithClock(func() time.Time { return breakGlassTestClock }),
@@ -252,7 +253,7 @@ func TestBreakGlassSectionNeedsItsPermission(t *testing.T) {
 		}
 	}
 	listed := func(router chi.Router) bool {
-		recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+		recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 		var schema struct {
 			Sections []struct {
 				ID string `json:"id"`

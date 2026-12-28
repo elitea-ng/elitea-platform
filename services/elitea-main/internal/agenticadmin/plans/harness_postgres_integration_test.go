@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -33,16 +33,15 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/jackc/pgx/v5"
 )
 
 const (
 	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-	budgetRoute     = "/api/v2/admin/gateway/budget-alerts"
-	removeRoute     = "/api/v2/admin/gateway/platform_models/{configID}"
-	providerRoute   = "/api/v2/admin/gateway/providers"
+	budgetRoute     = "/api/v2/console/gateway/budget-alerts"
+	removeRoute     = "/api/v2/console/gateway/platform_models/{configID}"
+	providerRoute   = "/api/v2/console/gateway/providers"
 	stepKind        = "test_effect"
 	targetName      = "Team Blue"
 	testTool        = "plan_test_tool"
@@ -59,11 +58,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -71,7 +65,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -246,7 +240,7 @@ func newHarness(t *testing.T) *harness {
 		t: t, pool: pool, dbName: name, audit: &auditLog{}, signals: &signalLog{}, logs: &syncBuffer{},
 		hooks: map[string]func(context.Context) error{}, slots: slotVault(t, 1), stored: map[string]string{},
 		settings: agenticadmin.State{
-			Enabled: true, WritesEnabled: true,
+			Enabled: true, WritesEnabled: true, AssistantEnabled: true,
 			RateLimits:       agenticadmin.RateLimits{PlansPerHour: 30, AppliesPerHour: 10, ReadsPerHour: 600},
 			PendingPerPerson: 20, PendingPerDeployment: 500,
 		},
@@ -274,18 +268,22 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 	h.t.Helper()
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
+		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
+		Signal:       h.signals.emit,
 	})
 	kinds, err := plans.NewKinds(h.kind(), h.slotKind(true), h.slotKind(false))
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	svc, err := plans.NewService(plans.Config{
-		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool},
+		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool, ConsoleAssistantOn: func(ctx context.Context) bool {
+			state := h.state(ctx)
+			return state.Enabled && state.AssistantEnabled && !state.ForcedOff
+		}},
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
+		ConsoleURL: func(id string) string { return "https://console.test/console/plans/" + id },
 		LeaseTTL:   2 * time.Second, FingerprintKey: key, Slots: h.slots,
 	})
 	if err != nil {
@@ -423,7 +421,7 @@ type person struct {
 // the read and write scopes of the budget area.
 func (h *harness) newPerson(roles ...string) person {
 	h.t.Helper()
-	var id int64
+	var id objectids.UserID
 	email := fmt.Sprintf("plan-%d@autotest.local", dbSeq.Add(1))
 	if err := h.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Plan test') RETURNING id`, email).Scan(&id); err != nil {
@@ -436,14 +434,14 @@ func (h *harness) newPerson(roles ...string) person {
 	return h.sessionFor(id, email, clientID)
 }
 
-func (h *harness) sessionFor(id int64, email, client string) person {
+func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 	h.t.Helper()
 	row, ok := adminaccess.Lookup(adminaccess.LLMAlertsManage)
 	if !ok {
 		h.t.Fatal("the budget alert permission has no row")
 	}
 	scopes := []string{adminaccess.AgentScopeName(row.Area, adminaccess.ScopeRead), adminaccess.AgentScopeName(row.Area, adminaccess.ScopeWrite)}
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := h.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES (NULL, NULL, $1, 'native:test') RETURNING id`, id).Scan(&anchor); err != nil {
 		h.t.Fatal(err)
@@ -452,12 +450,12 @@ func (h *harness) sessionFor(id int64, email, client string) person {
 	if err := h.pool.QueryRow(context.Background(), `
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes)
-		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/admin', $4) RETURNING id::text`,
+		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/console', $4) RETURNING id::text`,
 		id, anchor, client, scopes).Scan(&session); err != nil {
 		h.t.Fatal(err)
 	}
 	return person{session: session, Person: steprunner.Person{
-		UserID: id, Email: email, Kind: auth.CredentialKindMCP, TokenID: strconv.FormatInt(anchor, 10), ClientID: client, Scopes: scopes,
+		UserID: id, Email: email, Kind: auth.CredentialKindMCP, TokenID: anchor.String(), ClientID: client, Scopes: scopes,
 	}}
 }
 

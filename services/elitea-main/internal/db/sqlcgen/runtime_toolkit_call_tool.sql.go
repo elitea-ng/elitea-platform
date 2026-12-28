@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -35,15 +36,15 @@ type GetExpectedToolkitCallToolHeaderParams struct {
 }
 
 type GetExpectedToolkitCallToolHeaderRow struct {
-	TenantID            string `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32  `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	CapabilityID        string `db:"capability_id" json:"capability_id"`
-	CommandID           string `db:"command_id" json:"command_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	InputBundleID       string `db:"input_bundle_id" json:"input_bundle_id"`
-	InputBundleDigest   []byte `db:"input_bundle_digest" json:"input_bundle_digest"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CapabilityID        string              `db:"capability_id" json:"capability_id"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	InputBundleDigest   []byte              `db:"input_bundle_digest" json:"input_bundle_digest"`
 }
 
 // GetExpectedToolkitCallToolHeader is the output plane's admitted-binding read.
@@ -202,8 +203,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     $2::bigint,
     $3::text,
     $4::text,
-    $5::integer,
-    $6::integer,
+    $5,
+    $6,
     $7::text,
     $8::text,
     'toolkit.call_tool.v1',
@@ -218,7 +219,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     -- shared/0166: the resolved toolkit itself when it is a memory toolkit
     -- (its type and id come from the project's elitea_tools row, never from
     -- the call's arguments). Never NULL.
-    COALESCE($16::bigint[], '{}'),
+    COALESCE($16::uuid[], '{}'),
     -- shared/0174: the desktop local turn a remote call was admitted for,
     -- verified live by the route; NULL for every other run.
     NULLIF($17::text, '')
@@ -228,23 +229,23 @@ RETURNING execution_id
 `
 
 type InsertToolkitCallToolJobParams struct {
-	ExecutionID            string             `db:"execution_id" json:"execution_id"`
-	Generation             int64              `db:"generation" json:"generation"`
-	CommandID              string             `db:"command_id" json:"command_id"`
-	TenantID               string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID      int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID    int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID                string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef           string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityVersion      string             `db:"capability_version" json:"capability_version"`
-	InputBundleID          string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest          []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope       string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey         string             `db:"idempotency_key" json:"idempotency_key"`
-	State                  string             `db:"state" json:"state"`
-	AdmittedAt             pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
-	MemoryToolkitIds       []int64            `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
-	AttributionExecutionID string             `db:"attribution_execution_id" json:"attribution_execution_id"`
+	ExecutionID            string              `db:"execution_id" json:"execution_id"`
+	Generation             int64               `db:"generation" json:"generation"`
+	CommandID              string              `db:"command_id" json:"command_id"`
+	TenantID               string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID      objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID    objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID                string              `db:"actor_id" json:"actor_id"`
+	PrincipalRef           string              `db:"principal_ref" json:"principal_ref"`
+	CapabilityVersion      string              `db:"capability_version" json:"capability_version"`
+	InputBundleID          string              `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest          []byte              `db:"request_digest" json:"request_digest"`
+	IdempotencyScope       string              `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey         string              `db:"idempotency_key" json:"idempotency_key"`
+	State                  string              `db:"state" json:"state"`
+	AdmittedAt             pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
+	MemoryToolkitIds       []pgtype.UUID       `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
+	AttributionExecutionID string              `db:"attribution_execution_id" json:"attribution_execution_id"`
 }
 
 func (q *Queries) InsertToolkitCallToolJob(ctx context.Context, arg InsertToolkitCallToolJobParams) (string, error) {
@@ -305,11 +306,11 @@ type LockExpiredNoAuthorityToolkitCallToolExecutionsParams struct {
 }
 
 type LockExpiredNoAuthorityToolkitCallToolExecutionsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 // LockExpiredNoAuthorityToolkitCallToolExecutions reclaims the capacity a run

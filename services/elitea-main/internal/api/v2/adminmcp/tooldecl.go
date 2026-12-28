@@ -135,10 +135,22 @@ func (d WriteDecl) Spec(kind string, entry EntryDecl, params json.RawMessage, su
 	}, nil
 }
 
+// The entries of the declarations are the entries the assistant's gate admits
+// as plan steps (adminaccess.Plannable).
+func init() {
+	for _, decl := range WriteDecls() {
+		for _, entry := range decl.Entries {
+			adminaccess.RegisterPlannable(adminaccess.Action{Method: entry.Method, Pattern: entry.Pattern})
+		}
+	}
+}
+
 // WriteDecls are the declarations of the plan tools of this build. A tool of the
 // catalogue that makes plans is listed here (NewTools refuses one that is not),
 // and tests 2, 3 and 6 run over this list.
-func WriteDecls() []WriteDecl { return []WriteDecl{SetBudgetDecl} }
+func WriteDecls() []WriteDecl {
+	return []WriteDecl{SetBudgetDecl, OnboardTeamDecl, ToolkitAccessDecl, AddLLMProviderDecl, SSOSetupDecl, ConfigSectionDecl, BrandingEmailDecl, UserLifecycleDecl}
+}
 
 // CheckDeclarations is test 2, "confirmation coverage". It answers the problems
 // of the declarations against a table, none when they hold:

@@ -38,7 +38,10 @@ import (
 	"errors"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // State is where a plan is in its life.
@@ -113,6 +116,9 @@ const (
 	CodeStaleGrant        = "grant_changed"
 	CodeStaleState        = "state_changed"
 	CodeWritesSwitchedOff = "writes_switched_off"
+	// CodePersonSuspended closes the open plans of a person whose account was
+	// suspended or removed.
+	CodePersonSuspended = planexpiry.PersonSuspended
 )
 
 // EntryRef names one action-table entry: "METHOD pattern [name]".
@@ -196,7 +202,7 @@ type Result struct {
 // Plan is a plan as the store holds it. It carries no input of a step.
 type Plan struct {
 	ID       string
-	PersonID int64
+	PersonID objectids.UserID
 	ClientID string
 	// TokenID is the grant the plan was made under, and Scopes the scopes it
 	// was granted.
@@ -234,6 +240,9 @@ type Plan struct {
 	// Confirmation is the person's confirmation of this content for the plan's
 	// grant, nil for none.
 	Confirmation *Confirmation
+	// Approval is where the approval of a critical plan is, for a ready plan
+	// that a client made; nil for any other.
+	Approval *ApprovalState
 
 	leaseID       string
 	leaseLive     bool
@@ -276,7 +285,12 @@ func (p Plan) NeedsConfirmation() bool {
 
 // ConsoleApply reports whether only a person applies the plan, in the console:
 // a critical plan, and one with a `console_only` step.
-func (p Plan) ConsoleApply() bool { return p.ConsoleOnly || p.Level == LevelCritical }
+//
+// A plan of the console assistant (a run credential) is applied in the console
+// only: the assistant has no client to apply it from, and it never applies.
+func (p Plan) ConsoleApply() bool {
+	return p.ConsoleOnly || p.Level == LevelCritical || auth.CredentialKind(p.CredentialKind) == auth.CredentialKindRun
+}
 
 // The errors of the store. They are the refusals of a call; each is mapped to
 // a registered code by the tool that raised the call.

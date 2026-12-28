@@ -1,5 +1,5 @@
 export interface PromptConfig {
-  id: number;
+  id: string;
   key: string;
   label: string;
   prompt: string;

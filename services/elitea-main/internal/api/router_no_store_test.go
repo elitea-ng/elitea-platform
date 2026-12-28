@@ -23,8 +23,8 @@ import (
 // The group's own "no such route" answer carries it, which is the cheapest
 // authenticated request that reaches the group without a database.
 func TestAPIGroupAnswersWithNoStore(t *testing.T) {
-	validator := &stubTokenValidator{user: auth.User{ID: "100", UserID: "100", Name: "reader", AuthType: "token"}}
-	r := api.NewRouter(buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: 5}, nil))
+	validator := &stubTokenValidator{user: auth.User{ID: "00000000-0000-0000-0000-000000000100", UserID: "00000000-0000-0000-0000-000000000100", Name: "reader", AuthType: "token"}}
+	r := api.NewRouter(buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: extProject(5)}, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/no-such-route", nil)
 	req.Header.Set("Authorization", "Bearer tok")

@@ -43,8 +43,8 @@
 import * as zod from "zod";
 
 export const CredentialReferenceToolkitRequest = zod.object({
-  project_id: zod.int().min(1),
-  toolkit_id: zod.int().min(1),
+  project_id: zod.uuid(),
+  toolkit_id: zod.uuid(),
 });
 
 export type CredentialReferenceToolkitRequest = zod.input<

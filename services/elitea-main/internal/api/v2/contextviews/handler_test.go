@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -55,7 +56,7 @@ func serve(h *Handler, projectID, messageID string) *httptest.ResponseRecorder {
 func TestGetAnswersTheRecordedView(t *testing.T) {
 	reason := "before_joined"
 	store := &fakeStore{views: map[string]repos.ContextView{answerID: {
-		MessageID: answerID, ReaderParticipantID: 5, History: "since_joined", IncludeSideTalk: "party",
+		MessageID: answerID, ReaderParticipantID: objectids.ParticipantIDFromTestNumber(5), History: "since_joined", IncludeSideTalk: "party",
 		WindowTokens: 128000, Digest: strings.Repeat("a", 64),
 		Entries: []repos.ContextViewEntry{{MessageID: "m1", Reason: &reason}, {MessageID: "m2"}},
 	}}}

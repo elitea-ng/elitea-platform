@@ -65,13 +65,13 @@ type BudgetDelta struct {
 	EventID string `json:"event_id"`
 
 	// Scope ∈ {project, team, customer, global}. ScopeID is the id within the
-	// scope (numeric project id, uuid, etc.). Together with PeriodStart they key
+	// scope (the GUID of a project, the GUID of a user, "<project GUID>:<user GUID>" for a member, etc.). Together with PeriodStart they key
 	// the accumulator row.
 	Scope   string `json:"scope"`
 	ScopeID string `json:"scope_id"`
 
 	// ProjectID is the owning project (accumulator project_id, NOT NULL). For
-	// scope="project" it equals ScopeID as an int.
+	// scope="project" it equals ScopeID. It is a canonical GUID in JSON.
 	ProjectID objectids.ProjectID `json:"project_id"`
 	// OrgID is the optional owning org (accumulator org_id, nullable).
 	OrgID *int `json:"org_id,omitempty"`
@@ -111,9 +111,12 @@ type BudgetDelta struct {
 // since.
 type UsageDimensions struct {
 	// UserID is nil when the call carried no resolvable member (a service
-	// account, a token-authenticated integration). Nil, not 0: the per-member
-	// views must be able to tell "no member" from "member 0".
-	UserID *int `json:"user_id,omitempty"`
+	// account, a token-authenticated integration). Nil, not the nil GUID: the
+	// per-member views must be able to tell "no member" from a member. The
+	// value is a canonical GUID; a delta whose user_id is anything else does
+	// not decode and is terminated as a poison message, so its row is never
+	// written under another person or as a row with no person.
+	UserID *objectids.UserID `json:"user_id,omitempty"`
 	// Provider and Model are the resolved upstream, as billed.
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
@@ -190,9 +193,9 @@ func (d BudgetDelta) validate() error {
 	case d.ScopeID == "":
 		return errors.New("empty scope_id")
 	case !d.ProjectID.Valid():
-		// project_id is NOT NULL on the accumulator; a non-positive value is a
-		// sentinel/bug, never a real project.
-		return fmt.Errorf("non-positive project_id %d", d.ProjectID)
+		// project_id is NOT NULL on the accumulator; a missing or nil-GUID
+		// value is a sentinel/bug, never a real project.
+		return errors.New("missing project_id")
 	case d.PeriodStart <= 0:
 		return fmt.Errorf("non-positive period_start %d", d.PeriodStart)
 	case d.PeriodEnd <= d.PeriodStart:

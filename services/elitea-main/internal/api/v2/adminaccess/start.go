@@ -3,8 +3,8 @@ package adminaccess
 // The start and the end of an elevation (ADR-0059 decision 5, "Path 1"
 // steps 4 to 6; story R2.2c, issue 2597):
 //
-//	POST /api/v2/admin/access/elevations/{elevationID}/start  start an approved request
-//	POST /api/v2/admin/access/elevations/{elevationID}/end    end an active elevation early
+//	POST /api/v2/console/access/elevations/{elevationID}/start  start an approved request
+//	POST /api/v2/console/access/elevations/{elevationID}/end    end an active elevation early
 //
 // The rules of the ledger (registry.StartApprovedElevation,
 // registry.EndElevationEarly) are checked in the transaction. This file adds
@@ -39,11 +39,13 @@ import (
 
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationStartPath = "/access/elevations/{elevationID}/start"
 	ElevationEndPath   = "/access/elevations/{elevationID}/end"
@@ -118,7 +120,37 @@ func (h *ElevationsHandler) registerStarts(r chi.Router, gates ElevationGates) {
 		return
 	}
 	r.With(RequireElevationCredential, gates.Request).Post(ElevationStartPath, h.Start)
-	r.With(RequireElevationCredential, gates.End).Post(ElevationEndPath, h.End)
+	r.With(endAdmission(gates.End)).Post(ElevationEndPath, h.End)
+}
+
+// sealedEndCredentialAdmitted reports whether a credential is a sealed
+// session with a server-side row: the one other kind that may call the end
+// route, for its own elevation only (see End).
+func sealedEndCredentialAdmitted(credential auth.Credential) bool {
+	return credential.Kind == auth.CredentialKindSealed && credential.BrowserSessionRef > 0
+}
+
+// endAdmission is the admission of the end route. A browser session of the
+// kind `session` or `form` goes through the credential check and the route
+// gate, as before. A sealed session holds no role of the person (the reserved
+// account holds none at all), so the permission gate cannot decide for it:
+// it is let through to the handler, which lets it end the elevation bound to
+// its own session and no other, after the cross-site write check that a
+// cookie-authenticated write gets on the browser routes
+// (apimw.BrowserWriteOrigin). Every other credential is refused as on the
+// other elevation routes.
+func endAdmission(gate func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		ordinary := RequireElevationCredential(gate(next))
+		sealed := apimw.BrowserWriteOrigin(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if principal, ok := auth.UserFromContext(r.Context()); ok && sealedEndCredentialAdmitted(principal.Credential()) {
+				sealed.ServeHTTP(w, r)
+				return
+			}
+			ordinary.ServeHTTP(w, r)
+		})
+	}
 }
 
 // Start starts the caller's approved request in the caller's session.
@@ -174,11 +206,19 @@ func (h *ElevationsHandler) Start(w http.ResponseWriter, r *http.Request) {
 
 // End ends an active elevation: the holder's own, or anyone's for a holder
 // of access.breakglass.approve through a standing role.
+//
+// A sealed session ends the elevation it runs on, as its holder, and no
+// other: the ledger refuses an elevation bound to another session with 403
+// elevation_end_forbidden. The end revokes the sealed session row with it, so
+// the answer clears the sealed cookie and the person is signed out.
 func (h *ElevationsHandler) End(w http.ResponseWriter, r *http.Request) {
-	principal, actor, ok := h.caller(w, r)
+	principal, actor, ok := h.callerAdmitting(w, r, func(c auth.Credential) bool {
+		return ElevationCredentialAdmitted(c) || sealedEndCredentialAdmitted(c)
+	})
 	if !ok {
 		return
 	}
+	sealed := sealedEndCredentialAdmitted(principal.Credential())
 	if h.starts == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the elevation end is not configured")
 		return
@@ -193,16 +233,25 @@ func (h *ElevationsHandler) End(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now().UTC()
+	var sealedRef int64
+	if sealed {
+		sealedRef = principal.BrowserSessionRef
+	}
 	ended, err := h.starts.End(r.Context(), registry.ElevationEndRequest{
-		ID:              id,
-		ActorUserID:     actor,
-		ActorSessionRef: principal.BrowserSessionRef,
-		At:              now,
-		CorrelationID:   correlationID(r.Context()),
+		ID:               id,
+		ActorUserID:      actor,
+		ActorSessionRef:  principal.BrowserSessionRef,
+		At:               now,
+		CorrelationID:    correlationID(r.Context()),
+		SealedSessionRef: sealedRef,
 	})
 	if err != nil {
 		h.writeStartError(w, r, err)
 		return
+	}
+	if sealed {
+		// The session ended with its elevation: its cookie goes too.
+		browsersession.ClearSealedCookie(w)
 	}
 	// The reason text follows the History rule: the requester, the holder,
 	// the approver of this request, and a holder of access.breakglass.review

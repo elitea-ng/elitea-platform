@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -101,8 +102,9 @@ func (r *Resolver) answer(ctx context.Context, mode, projectID string) (auth.Per
 // request that is not elevated.
 const ActingRole = "adminsurface_role"
 
-// principalUserID is the numeric id of the synthetic principal.
-const principalUserID = 1
+// principalUserID is the id of the synthetic principal. It names no account:
+// the GUID is fixed so a test can read it, and no user row holds it.
+var principalUserID = objectids.UserID{0x5e, 0x1f, 0xc4, 0x07, 0x0a, 0x2b, 0x4d, 0x3c, 0x9e, 0x60, 0x71, 0x8a, 0x00, 0x00, 0x00, 0x01}
 
 type recorderKey struct{}
 

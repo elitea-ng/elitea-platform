@@ -68,8 +68,8 @@ func validVerifierAgentCommand(capabilityID string, commandType runtimev1.Worker
 		DispatchOrdinal:     1,
 		RootExecutionId:     "agent-execution-1",
 		TenantId:            "tenant-1",
-		ResourceProjectId:   "2",
-		ProjectionProjectId: "2",
+		ResourceProjectId:   "00000000-0000-0000-0000-000000000002",
+		ProjectionProjectId: "00000000-0000-0000-0000-000000000002",
 		PrincipalRef:        "actor-1",
 		InputBundleRef: &runtimev1.ExecutionInputBundleReferenceV1{
 			InputBundleId:    "agent-input-bundle-1",

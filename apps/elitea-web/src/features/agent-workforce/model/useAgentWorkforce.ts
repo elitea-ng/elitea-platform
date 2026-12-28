@@ -34,7 +34,7 @@ import {
   reinstate,
   type WorkforceDecision,
 } from '../api/agentWorkforceApi';
-import { hasId, wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId, hasId } from '@elitea/client-core/ids';
 
 /** The trend the panel shows: the last 30 daily scorecards. */
 const SCORECARD_DAYS = 30;
@@ -45,13 +45,13 @@ function enabledFor(projectId: string | undefined, applicationId: AgentId | unde
 }
 
 function agentKey(projectId: string, applicationId: AgentId): readonly unknown[] {
-  return getGetAgentWorkforceQueryKey(projectId, wireId(applicationId));
+  return getGetAgentWorkforceQueryKey(projectId, applicationId);
 }
 
 export function useWorkforceAgent(projectId: string | undefined, applicationId: AgentId | undefined) {
   return useQuery<AgentWorkforceAgent>({
-    queryKey: agentKey(projectId ?? '', applicationId ?? 0),
-    queryFn: () => fetchWorkforceAgent(projectId ?? '', applicationId ?? 0),
+    queryKey: agentKey(projectId ?? '', applicationId ?? ''),
+    queryFn: () => fetchWorkforceAgent(projectId ?? '', applicationId ?? ''),
     enabled: enabledFor(projectId, applicationId),
     retry: false,
   });
@@ -60,8 +60,8 @@ export function useWorkforceAgent(projectId: string | undefined, applicationId: 
 /** The 30-day trend; only an agent manager or the owner may read it (ADR-0050 5h). */
 export function useScorecards(projectId: string | undefined, applicationId: AgentId | undefined, allowed: boolean) {
   return useQuery<ListAgentScorecards200>({
-    queryKey: [...agentKey(projectId ?? '', applicationId ?? 0), 'scorecards', SCORECARD_DAYS],
-    queryFn: () => fetchScorecards(projectId ?? '', applicationId ?? 0, SCORECARD_DAYS),
+    queryKey: [...agentKey(projectId ?? '', applicationId ?? ''), 'scorecards', SCORECARD_DAYS],
+    queryFn: () => fetchScorecards(projectId ?? '', applicationId ?? '', SCORECARD_DAYS),
     enabled: allowed && enabledFor(projectId, applicationId),
     retry: false,
   });
@@ -70,8 +70,8 @@ export function useScorecards(projectId: string | undefined, applicationId: Agen
 /** The impact preview, read only while a decision dialog is open. */
 export function useImpact(projectId: string | undefined, applicationId: AgentId | undefined, enabled: boolean) {
   return useQuery<AgentWorkforceImpact>({
-    queryKey: [...agentKey(projectId ?? '', applicationId ?? 0), 'impact'],
-    queryFn: () => fetchImpact(projectId ?? '', applicationId ?? 0),
+    queryKey: [...agentKey(projectId ?? '', applicationId ?? ''), 'impact'],
+    queryFn: () => fetchImpact(projectId ?? '', applicationId ?? ''),
     enabled: enabled && enabledFor(projectId, applicationId),
     retry: false,
     staleTime: 0,
@@ -82,7 +82,7 @@ export function useImpact(projectId: string | undefined, applicationId: AgentId 
 export function useAgentProposals(projectId: string | undefined, applicationId: AgentId | undefined, allowed: boolean) {
   return useQuery<ListAgentWorkforceProposals200>({
     queryKey: [...getListAgentWorkforceProposalsQueryKey(projectId ?? ''), 'agent', applicationId],
-    queryFn: () => fetchProposals(projectId ?? '', { status: 'all', application_id: wireId(applicationId ?? 0), limit: PROPOSAL_PAGE_SIZE }),
+    queryFn: () => fetchProposals(projectId ?? '', { status: 'all', application_id: applicationId ?? '', limit: PROPOSAL_PAGE_SIZE }),
     enabled: allowed && enabledFor(projectId, applicationId),
     retry: false,
   });
@@ -92,7 +92,7 @@ export function useAgentProposals(projectId: string | undefined, applicationId: 
 export function useWorkforceActions(projectId: string | undefined, applicationId: AgentId | undefined) {
   const client = useQueryClient();
   const project = projectId ?? '';
-  const agent = applicationId ?? 0;
+  const agent = applicationId ?? '';
   const invalidate = useCallback(async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: agentKey(project, agent) }),
@@ -101,23 +101,23 @@ export function useWorkforceActions(projectId: string | undefined, applicationId
   }, [client, project, agent]);
 
   const proposeMutation = useMutation<AgentWorkforceProposal, Error, Omit<ProposeAgentWorkforceStageBody, 'application_id'>>({
-    mutationFn: (body) => propose(project, { ...body, application_id: wireId(agent) }),
+    mutationFn: (body) => propose(project, { ...body, application_id: agent }),
     onSuccess: invalidate,
   });
   const decideMutation = useMutation<
     AgentWorkforceProposal,
     Error,
-    { readonly proposalId: number; readonly decision: WorkforceDecision; readonly note: string; readonly confirmNested: boolean }
+    { readonly proposalId: string; readonly decision: WorkforceDecision; readonly note: string; readonly confirmNested: boolean }
   >({
     mutationFn: ({ proposalId, decision, note, confirmNested }) =>
       decide(project, proposalId, decision, { ...(note === '' ? {} : { note }), ...(confirmNested ? { confirm_nested: true } : {}) }),
     onSuccess: invalidate,
   });
-  const ownerTextMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: number; readonly kind: 'comment' | 'appeal'; readonly text: string }>({
+  const ownerTextMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: string; readonly kind: 'comment' | 'appeal'; readonly text: string }>({
     mutationFn: ({ proposalId, kind, text }) => (kind === 'comment' ? comment(project, proposalId, text) : appeal(project, proposalId, text)),
     onSuccess: invalidate,
   });
-  const appealDecisionMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: number; readonly grant: boolean; readonly note: string }>({
+  const appealDecisionMutation = useMutation<AgentWorkforceProposal, Error, { readonly proposalId: string; readonly grant: boolean; readonly note: string }>({
     mutationFn: ({ proposalId, grant, note }) => decideAppeal(project, proposalId, grant, note),
     onSuccess: invalidate,
   });

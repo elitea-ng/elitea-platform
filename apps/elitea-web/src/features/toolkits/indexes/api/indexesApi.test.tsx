@@ -56,11 +56,11 @@ afterEach(() => {
 describe('getIndexesList', () => {
   it('GETs elitea_core/index_meta/prompt_lib/{projectId}/{toolkitId}', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1`, () =>
+      http.get(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1`, () =>
         HttpResponse.json([{ id: 'i1', metadata: { collection: 'idx' } }]),
       ),
     );
-    const result = await getIndexesList({ toolkitId: 'tk-1', projectId: 7 });
+    const result = await getIndexesList({ toolkitId: 'tk-1', projectId: '00000007-0000-4000-8001-000000000000' });
     expect(result).toEqual([{ id: 'i1', metadata: { collection: 'idx' } }]);
   });
 });
@@ -68,14 +68,14 @@ describe('getIndexesList', () => {
 describe('useIndexesListQuery', () => {
   it('stays disabled until toolkitId and projectId are both defined', () => {
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useIndexesListQuery({ toolkitId: undefined, projectId: 7 }), { wrapper });
+    const { result } = renderHook(() => useIndexesListQuery({ toolkitId: undefined, projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     expect(result.current.fetchStatus).toBe('idle');
   });
 
   it('fetches once both ids are present', async () => {
-    server.use(http.get(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1`, () => HttpResponse.json([])));
+    server.use(http.get(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1`, () => HttpResponse.json([])));
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useIndexesListQuery({ toolkitId: 'tk-1', projectId: 7 }), { wrapper });
+    const { result } = renderHook(() => useIndexesListQuery({ toolkitId: 'tk-1', projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([]);
   });
@@ -85,12 +85,12 @@ describe('deleteIndexItem', () => {
   it('DELETEs with is_hidden:true in the body', async () => {
     let capturedBody: unknown;
     server.use(
-      http.delete(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/idx-1`, async ({ request }) => {
+      http.delete(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/idx-1`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
     );
-    await deleteIndexItem({ projectId: 7, toolkitId: 'tk-1', indexId: 'idx-1', indexName: 'my-index' });
+    await deleteIndexItem({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', indexId: 'idx-1', indexName: 'my-index' });
     expect(capturedBody).toEqual({ is_hidden: true });
   });
 });
@@ -99,10 +99,10 @@ describe('useDeleteIndexItemMutation', () => {
   /* elitea_issues: #3251, #3244 — the client-side schedule cache is keyed by index NAME; deleting an index must clear its entry so a recreated index with the same name never inherits the old (now-nonexistent) schedule as "enabled". */
   it('on success, removes the deleted index name from the schedule store', async () => {
     useIndexesStore.getState().setToolkitScheduler({ 'my-index': { enabled: true }, other: { enabled: false } });
-    server.use(http.delete(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/idx-1`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/idx-1`, () => HttpResponse.json({})));
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useDeleteIndexItemMutation(), { wrapper });
-    result.current.mutate({ projectId: 7, toolkitId: 'tk-1', indexId: 'idx-1', indexName: 'my-index' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', indexId: 'idx-1', indexName: 'my-index' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(useIndexesStore.getState().toolkitScheduler).toEqual({ other: { enabled: false } });
   });
@@ -110,17 +110,17 @@ describe('useDeleteIndexItemMutation', () => {
 
 describe('stopIndexingItem / useStopIndexingItemMutation', () => {
   it('DELETEs elitea_core/index_cancel/.../{indexName}/{taskId}', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/index_cancel/prompt_lib/7/tk-1/my-index/task-9`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/index_cancel/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/my-index/task-9`, () => HttpResponse.json({})));
     await expect(
-      stopIndexingItem({ projectId: 7, toolkitId: 'tk-1', indexName: 'my-index', taskId: 'task-9' }),
+      stopIndexingItem({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', indexName: 'my-index', taskId: 'task-9' }),
     ).resolves.toEqual({});
   });
 
   it('mutation resolves via the hook', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/index_cancel/prompt_lib/7/tk-1/my-index/task-9`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/elitea_core/index_cancel/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/my-index/task-9`, () => HttpResponse.json({})));
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useStopIndexingItemMutation(), { wrapper });
-    result.current.mutate({ projectId: 7, toolkitId: 'tk-1', indexName: 'my-index', taskId: 'task-9' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', indexName: 'my-index', taskId: 'task-9' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 });
@@ -129,13 +129,13 @@ describe('updateIndexSchedule', () => {
   it('PATCHes with cron/enabled/credentials + timezone in the body, indexName kept out of the body', async () => {
     let capturedBody: unknown;
     server.use(
-      http.patch(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/my-index`, async ({ request }) => {
+      http.patch(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/my-index`, async ({ request }) => {
         capturedBody = await request.json();
         return HttpResponse.json({ ok: true });
       }),
     );
     await updateIndexSchedule({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       toolkitId: 'tk-1',
       indexName: 'my-index',
       timezone: 'UTC',
@@ -158,19 +158,19 @@ describe('saveIndexConfiguration', () => {
     let capturedBody: unknown;
     let capturedUrl = '';
     server.use(
-      http.put(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/:indexName/configuration`, async ({ request }) => {
+      http.put(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/:indexName/configuration`, async ({ request }) => {
         capturedBody = await request.json();
         capturedUrl = new URL(request.url).pathname;
         return HttpResponse.json({ ok: true });
       }),
     );
     await saveIndexConfiguration({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       toolkitId: 'tk-1',
       indexName: 'my index/name',
       configuration: { progress_step: 75, folder: undefined },
     });
-    expect(capturedUrl).toBe(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/my%20index%2Fname/configuration`);
+    expect(capturedUrl).toBe(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/my%20index%2Fname/configuration`);
     // `folder: undefined` survives as an explicit `null` (#311): a cleared
     // field that vanished from the body would come back re-defaulted.
     expect(capturedBody).toEqual({ index_configuration: { progress_step: 75, folder: null } });
@@ -179,13 +179,13 @@ describe('saveIndexConfiguration', () => {
 
 describe('useUpdateIndexScheduleMutation', () => {
   it('invalidates the index-schedule query scope for the toolkit on success', async () => {
-    server.use(http.patch(`${BASE}/elitea_core/index_meta/prompt_lib/7/tk-1/my-index`, () => HttpResponse.json({})));
+    server.use(http.patch(`${BASE}/elitea_core/index_meta/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1/my-index`, () => HttpResponse.json({})));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     function Wrapper({ children }: { children: ReactNode }) {
       return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     }
     const { result } = renderHook(() => useUpdateIndexScheduleMutation(), { wrapper: Wrapper });
-    result.current.mutate({ projectId: 7, toolkitId: 'tk-1', indexName: 'my-index', timezone: 'UTC', enabled: true });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', indexName: 'my-index', timezone: 'UTC', enabled: true });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(client.getQueryState(['toolkits', 'indexSchedule', 'tk-1'])?.isInvalidated ?? true).toBeTruthy();
   });
@@ -194,11 +194,11 @@ describe('useUpdateIndexScheduleMutation', () => {
 describe('getIndexSchedule', () => {
   it('GETs elitea_core/tool/prompt_lib/{projectId}/{toolkitId}', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/tool/prompt_lib/7/tk-1`, () =>
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1`, () =>
         HttpResponse.json({ meta: { indexes_meta: { 'my-index': { enabled: true } } } }),
       ),
     );
-    const result = await getIndexSchedule({ projectId: 7, toolkitId: 'tk-1' });
+    const result = await getIndexSchedule({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1' });
     expect(result.meta?.indexes_meta).toEqual({ 'my-index': { enabled: true } });
   });
 });
@@ -206,20 +206,20 @@ describe('getIndexSchedule', () => {
 describe('useIndexScheduleQuery', () => {
   it('on success, mirrors meta.indexes_meta into the store toolkitScheduler', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/tool/prompt_lib/7/tk-1`, () =>
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1`, () =>
         HttpResponse.json({ meta: { indexes_meta: { 'my-index': { enabled: true, cron: '0 0 * * 6' } } } }),
       ),
     );
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useIndexScheduleQuery({ projectId: 7, toolkitId: 'tk-1' }), { wrapper });
+    const { result } = renderHook(() => useIndexScheduleQuery({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(useIndexesStore.getState().toolkitScheduler).toEqual({ 'my-index': { enabled: true, cron: '0 0 * * 6' } });
   });
 
   it('defaults to an empty scheduler map when meta.indexes_meta is absent', async () => {
-    server.use(http.get(`${BASE}/elitea_core/tool/prompt_lib/7/tk-1`, () => HttpResponse.json({})));
+    server.use(http.get(`${BASE}/elitea_core/tool/prompt_lib/00000007-0000-4000-8001-000000000000/tk-1`, () => HttpResponse.json({})));
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useIndexScheduleQuery({ projectId: 7, toolkitId: 'tk-1' }), { wrapper });
+    const { result } = renderHook(() => useIndexScheduleQuery({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(useIndexesStore.getState().toolkitScheduler).toEqual({});
   });
@@ -227,15 +227,15 @@ describe('useIndexScheduleQuery', () => {
 
 describe('getIndexHistoryConversationDetails / useIndexHistoryConversationDetailsQuery', () => {
   it('GETs elitea_core/conversation/prompt_lib/{projectId}/{conversationId}', async () => {
-    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/7/conv-1`, () => HttpResponse.json({ id: 'conv-1' })));
-    const result = await getIndexHistoryConversationDetails({ projectId: 7, conversationId: 'conv-1' });
+    server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/conv-1`, () => HttpResponse.json({ id: 'conv-1' })));
+    const result = await getIndexHistoryConversationDetails({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1' });
     expect(result).toEqual({ id: 'conv-1' });
   });
 
   it('hook stays disabled until conversationId is defined', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useIndexHistoryConversationDetailsQuery({ projectId: 7, conversationId: undefined }),
+      () => useIndexHistoryConversationDetailsQuery({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined }),
       { wrapper },
     );
     expect(result.current.fetchStatus).toBe('idle');
@@ -244,7 +244,7 @@ describe('getIndexHistoryConversationDetails / useIndexHistoryConversationDetail
   it('hook can be explicitly disabled even with both ids present', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(
-      () => useIndexHistoryConversationDetailsQuery({ projectId: 7, conversationId: 'conv-1' }, { enabled: false }),
+      () => useIndexHistoryConversationDetailsQuery({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'conv-1' }, { enabled: false }),
       { wrapper },
     );
     expect(result.current.fetchStatus).toBe('idle');
@@ -256,7 +256,7 @@ describe('startIndexExecution (issue #93)', () => {
     let seenUrl: string | undefined;
     let seenBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         seenUrl = request.url;
         seenBody = await request.json();
         return HttpResponse.json({ task_id: 'exec-1' });
@@ -265,7 +265,7 @@ describe('startIndexExecution (issue #93)', () => {
 
     await expect(
       startIndexExecution({
-        projectId: 7,
+        projectId: '00000007-0000-4000-8001-000000000000',
         toolkitId: 'tk-1',
         toolParams: { index_name: 'docs' },
         llmModel: 'gpt-4o-mini',
@@ -292,18 +292,18 @@ describe('startIndexExecution (issue #93)', () => {
   it('omits llm_model / llm_settings when unset, letting the Go handler apply its own defaults', async () => {
     let seenBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         seenBody = await request.json();
         return HttpResponse.json({ task_id: 'exec-1' });
       }),
     );
-    await startIndexExecution({ projectId: 7, toolkitId: 'tk-1', toolParams: {} });
+    await startIndexExecution({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', toolParams: {} });
     expect(seenBody).toEqual({ toolkit_config: { toolkit_id: 'tk-1' }, tool_name: 'index_data', tool_params: {} });
   });
 
   it('rejects when the route is not mounted — the caller decides to fall back, not this function', async () => {
-    server.use(http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/7`, () => new HttpResponse(null, { status: 404 })));
-    await expect(startIndexExecution({ projectId: 7, toolkitId: 'tk-1', toolParams: {} })).rejects.toThrow();
+    server.use(http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000`, () => new HttpResponse(null, { status: 404 })));
+    await expect(startIndexExecution({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: 'tk-1', toolParams: {} })).rejects.toThrow();
   });
 
   /**
@@ -320,14 +320,14 @@ describe('startIndexExecution (issue #93)', () => {
   it('keeps a cleared tool_params field on the wire as an explicit null, not a dropped key', async () => {
     let seenBody: unknown;
     server.use(
-      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/test_toolkit_tool/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         seenBody = await request.json();
         return HttpResponse.json({ task_id: 'exec-1' });
       }),
     );
 
     await startIndexExecution({
-      projectId: 7,
+      projectId: '00000007-0000-4000-8001-000000000000',
       toolkitId: 'tk-1',
       toolParams: { index_name: 'docs', output_format: undefined },
     });

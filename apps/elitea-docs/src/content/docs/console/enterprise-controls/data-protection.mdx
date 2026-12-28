@@ -1,0 +1,157 @@
+---
+title: "Data protection"
+description: "For privacy officers: how people are told that security events are recorded, every field that can identify a person and what limits it, the identity modes and their limit, erasure and its exceptions, legal holds, re-identification, and excerpts."
+---
+
+This page is for privacy officers. It says how Elitea tells people that security events are recorded, which fields of an exported event can identify a person and what limits each one, what the identity modes protect and what they do not, how erasure and legal holds work together, how a pseudonym is resolved to a person, and what an excerpt may hold. It follows ADR-0058 section 7.
+
+Pseudonymous data is still personal data. The controls on this page lower the risk at a receiver. They do not replace a legal basis for the processing.
+
+## The sign-in security notice
+
+Both sign-in pages (the password page and the single sign-on page) show one sentence under the form. By default it reads:
+
+> Security events on this system are recorded and may be reported to your organisation's security team.
+
+- **Who owns the wording.** The sentence is configuration, and your organisation's legal function owns it. Change it in the console: **Security › Security signals › Settings**, field **Sign-in notice** (`disclosure_text`). Each save is a `config.changed` security audit event that names the key.
+- **The rule.** Plain text, at most 500 characters, one paragraph, no markup. A save with an angle bracket, a line break, an invisible formatting character (such as a right-to-left override or a zero-width space), only spaces, or more than 500 characters is refused. Spaces around the text are removed. The page shows the text as text: it cannot add a link, a style or a script.
+- **Empty shows nothing.** Save an empty value to show no notice.
+- **It is never dropped silently.** If the store cannot be read for a moment, the pages keep showing the text they last read (your wording, or no notice if you emptied it). Before any successful read, and when a stored value breaks the rule, they show the default sentence. A saved change shows within 15 seconds.
+- **Where it shows.** On the two sign-in pages that Elitea serves. The web, desktop and mobile apps all open these pages to sign in. The sentence is in English only, like the rest of the sign-in pages.
+- **Where it does not show.** A deployment with exactly one single sign-on provider and no password sign-in sends people straight to that provider, so no Elitea sign-in page is shown and neither is the notice. Put the sentence on your identity provider's sign-in page instead (most providers have a custom message or terms field). A branding package's login preview always shows the default sentence: the package carries the brand, not your notice.
+
+## Fields that can identify a person
+
+The export envelope (the [audit event schema](/reference/audit-event-schema)) marks every property that can identify a person with `"x-personal": true`. This table lists each marked property, what it holds, and the control that limits it. A continuous integration test reads the list from the schema, so a newly marked property fails the docs build until it is in this table.
+
+| Field | What it holds | What limits it |
+| --- | --- | --- |
+| `tenant.project_id` | The project of the event. A personal project belongs to one person. | Not replaced in any mode: it is a join key (see [What pseudonymous mode does not protect](#what-pseudonymous-mode-does-not-protect)). Deleting a project deletes its signal partition. |
+| `actor.id` | The user id, a principal reference or an agent reference of whoever acted. | On a pseudonymous sink a person is a pseudonym. A person whose data is erased or pending erasure is `unknown` on every sink. |
+| `actor.email` | The e-mail address of the actor of an `admin_audit` event. | Dropped on a pseudonymous sink. Resolved from the account when the event is read, so a deleted person has none; the account delete also erases the copy older rows stored (`centry.audit_events`, below). |
+| `actor.chain` | The actor chain of a delegated call, as references, some of them users. | On a pseudonymous sink each user element is a pseudonym and any other element a keyed form. |
+| `target.id` | The target of the event. A target of type `user` is a person; a signal names a person target by their surrogate. | On a pseudonymous sink a person target is a pseudonym. |
+| `target.name` | The target's name: for a person, an account name; otherwise a device, token or group name. | Dropped on a pseudonymous sink. |
+| `correlation.correlation_id` | The run (execution) id. | Not replaced in any mode: it is a join key. The run's records follow their retention classes. |
+| `correlation.conversation_id` | The conversation the signal was reported in. | Not replaced in any mode: it is a join key. |
+| `signal.provenance.author` | The surrogate of the person who uploaded the content, wrote the skill or sent the message. | A pseudonym on a pseudonymous sink. After erasure the surrogate resolves to nobody. |
+| `signal.dedup_key` | A keyed hash that groups repeats of one finding. It covers the person's surrogate. | Keyed with the deployment key, so it cannot be recomputed from a user id. Re-keyed for each pseudonymous sink. |
+| `signal.folded` | Up to 20 event, run and conversation ids of the signals a summary replaced. | Not replaced in any mode: they are join keys. |
+| `signal.evidence.excerpt` | At most 256 characters of the stored step content around a finding: text a person or a tool wrote, which can name people. | Sent only at the [excerpt level](#excerpt-level), which needs the platform ceiling, the sink and the project's switch, and never to a pseudonymous sink. Masked for credentials, e-mail addresses, phone, card and IBAN numbers; never on a `content.secret` or `content.pii` signal. Built at export and kept nowhere in Elitea: not in the ledger, the chain or the dead letters. At the receiver it is personal data under your SIEM's retention. |
+| `details.execution_id` | The run of a `security_audit` decision. | Not replaced in any mode. The `security_audit` retention class. |
+| `details.invocation_id` | The invocation of a `security_audit` decision inside a run. | Not replaced in any mode. The `security_audit` retention class. |
+| `details.elevation.user_id` | The person elevated, or who signed in, on an `admin.elevation` event. | Dropped on a pseudonymous sink. |
+| `details.conversation_id` | The assistant conversation of an administration step, on an `admin_audit` event. | Not replaced in any mode: it is a join key. The `admin_audit` retention class. |
+| `details.run_id` | The run of a `run_step` event. | Not replaced in any mode. The `step_record` retention class. |
+| `details.acknowledged_by` | The administrator who re-anchored a broken export chain, on a `chain.link` event. | Pseudonymized on a pseudonymous sink like any actor. Not covered by the link's signature. |
+| `details.retrieval.query` | The query text of a retrieval step, as the agent or the person wrote it. | Sent as written in every mode. The `step_record` retention class. Leave the `run_step` stream off a sink that must not receive it. |
+
+**Client addresses.** The JSON envelope carries no client address. An `access.*` signal keeps the address in the ledger, shortened to its /24 (IPv4) or /48 (IPv6) after the ledger delay. An export format with an address field sends the shortened form unless `address_truncation` is `full`, and sends no address on a pseudonymous sink. A shortened address is still personal data: a /48 may be one organisation or one site. See [Client addresses on signals](/console/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
+
+**What the ledger holds.** The signal ledger never holds a user id or an e-mail address. It names a person by a random surrogate, and the only link from the surrogate to the person is one mapping row. See [People in the signal ledger](/console/enterprise-controls/audit-evidence-and-retention#people-in-the-signal-ledger-surrogates-and-keyed-digests).
+
+## Identity modes
+
+Each export sink has an identity mode:
+
+- `identified`: a person is sent as their user id, and as their e-mail address where the stream has it.
+- `pseudonymous`: a person is sent as a pseudonym, a keyed hash under the sink's own key. The same person has the same pseudonym on one sink and a different one on every other sink. The e-mail address and person names are dropped.
+
+The mode applies to every stream on the sink (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The [pseudonymous identity mode](/reference/audit-event-schema#pseudonymous-identity-mode) section of the schema reference lists every field it changes.
+
+**The defaults.**
+
+- A platform sink is `identified` by default. A security team acts on an account, and joins an event to the identity provider's logs by user.
+- The two environment sinks (OTLP and the signed webhook) stay `identified`, so an upgrade does not change what an existing receiver gets.
+- No signal leaves Elitea until the operator turns the signal export on (`main.securitySignals.exportEnabled`).
+
+**How to change it.** The deployment default is the key `default_identity_mode` of the **Security signals** configuration section, set at install time by the chart value `main.securitySignals.defaultIdentityMode`. A deployment under a works council agreement sets it to `pseudonymous`. It becomes the mode of new administrator sinks, which come with a later release ([#2390](https://github.com/elitea-ng/elitea-platform/issues/2390)); until then it is stored and validated. A sink's own mode is set on its sink record.
+
+## What pseudonymous mode does not protect
+
+These values are the same bytes on every sink, in every mode:
+
+- `event_id`;
+- `chain.hash` and the other `chain.*` fields;
+- the correlation ids (`correlation.correlation_id`, `correlation.conversation_id`, `correlation.trace_id`, `correlation.span_id`, `correlation.parent_span_id`);
+- the run and conversation ids in `signal.folded`;
+- `tenant.project_id`.
+
+They must be: a receiver removes duplicates by `event_id`, and an analyst opens a run from its correlation id. They are also join keys. A receiver that also holds an identified sink of the same deployment, has access to the console, or knows the conversation id of one case can join the pseudonymous stream to the people in it. Two pseudonymous sinks can be joined to each other on `event_id`, though neither learns a name from that.
+
+**Pseudonymous mode protects only against a receiver that has no identified source of the same deployment.** It does not make the data anonymous.
+
+## Erasure and its standing exceptions
+
+Deleting a person's account erases their security signals: the surrogate mapping row is deleted, and the signals then resolve to nobody, in every mode. This is erasure for signals only. Other stores can still name the person until their retention ends. [Erasure and standing exceptions](/console/enterprise-controls/erasure-and-standing-exceptions) is the single list, with the retention class or setting that ends each exception and the default number of days. The stores it covers:
+
+- `gateway.llm_request_logs` and `gateway.guardrail_verdicts`: the user id in clear, joined to a signal by `event_id`. The `gateway_request_log` retention class ends it.
+- `elitea_runtime.egress_run_summaries`: keyed by the run, so it resolves through the run.
+- `elitea_runtime.run_steps`: the chained actor of each run, kept by design. The `step_record` retention class ends it.
+- `elitea_identity.security_audit_events`: the principal of each security audit event, in a hash chain that refuses every delete. Kept by design.
+- `centry.audit_events`, `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters`, `centry.notifications` and the Client telemetry window (`elitea_runtime.client_telemetry_recent`, at most 5 000 reports and 7 days): closed. The account delete removes the person from them (from the admin audit rows, their e-mail address; the rows stay with the user id).
+- `elitea_runtime.security_signal_reviews`: not built yet. It is erased by the account delete once it exists.
+
+Copies that an export sink already received are the controller's to erase. Elitea cannot reach into a sink.
+
+## A legal hold wins over erasure
+
+A legal hold wins over erasure. While an active `user` hold names a person, deleting their account still removes the account, but the data the hold covers is kept until the hold is released. The person's signal mapping row is kept and marked as pending erasure. It serves the hold and nothing else: no sink, notification or identified export resolves it. On the first pass after the last such hold is released, the erasure finishes. A `project` or `agent` hold does not delay erasure: the held rows stay, and resolve to nobody.
+
+**A `user` hold keeps other people's signals too.** The ledger is kept and deleted by whole epochs. The platform partition holds every user's sign-in signals, so a `user` hold that pins an epoch of the platform partition also keeps the signals of every other person in that weekly epoch. The platform partition's epochs are one week long to bound this. See [Place and release a legal hold](/console/enterprise-controls/audit-evidence-and-retention#place-and-release-a-legal-hold).
+
+## Re-identification
+
+A signal names a person (its actor, the person it is about, or the author of the content) by a surrogate. Turning a surrogate back into the person is **re-identification**. It is a separate action with its own permission, a stated reason and an audit event for every attempt.
+
+- **Who can do it.** Only a holder of `security.signals.reidentify`. No built-in role holds it, the global administrator included. Only a holder of `super_admin` can add it, and only to a custom administration role (see [Security signal permissions](/console/users-and-roles#security-signal-permissions)). The route is refused under a break-glass elevation.
+- **Where.** In the console, in a signal's drawer: **Resolve** under **Actor**, one button per person the signal names. Without the permission the buttons are not shown. The project view never resolves. The API route is `POST /api/v2/console/security_signals/console/reidentify`, with the signal, the role (`actor`, `affected` or `author`) and a reason code.
+- **A reason, from a fixed list.** `incident_investigation`, `user_report`, `legal_request`, `routine_review`, `other`, or `legal_hold` with the number of the hold. There is no free text. A request without a reason is refused and resolves nobody.
+- **A person pending erasure** (deleted while an active `user` hold names them) resolves only with `legal_hold` and the number of an active `user` hold that names that person. Every other reason, a released hold and another person's hold are refused with the same answer. A `legal_hold` reason for a person who is not pending erasure is checked the same way.
+- **An erased person resolves to nobody,** for every reason. The answer says the person was erased.
+- **Every attempt is audited before it is answered.** Each attempt, resolved, erased, refused or a miss (an unknown signal, or no person in the role: HTTP 404), writes one `ai.elitea.security.v1.subject.reidentified` security audit event (action `security.signals.reidentify.resolve`) with the resolver, the signal, the role, the reason code, the hold and the outcome. A refused attempt and a miss are recorded as a deny (outcome `refused` or `not_found`), so probing for which signals name a person leaves a trail. The event holds codes only: no user id, name or e-mail address of the person resolved, and no surrogate. An attempt that cannot be recorded is refused (HTTP 503) and names nobody. The admin audit row of the request names the signal, the role and the reason code.
+- **The person is shown once.** The answer goes to the caller only, with `Cache-Control: no-store`. The console shows it in the drawer, one answer per person, and forgets it when the drawer moves to another signal. It is not put in an address, a notification, a log line, a signal or an export.
+
+## Two parties, or one person twice
+
+The `excerpt` content level needs two decisions: the platform administrator allows it (the ceiling `content_level_ceiling` and the sink's `contentLevel`), and the project's administrator turns it on for the project. In a deployment with one administrator, both are the same person, and the control is one decision made twice. If two-party control matters to you, give the two roles to different people.
+
+**The project's switch.** The project administrator (`models.project_settings.edit`) sets it in **Settings**, **General**, **Security signal excerpts**. It is off by default. The section also shows whether the platform ceiling allows an excerpt now. While it does not, the switch has no effect and cannot be turned on. Each change writes one `config.changed` security audit event with the action `config.security_signals.project_excerpt.set`, the project and the author, in the same transaction. Turning the switch on also raises `platform.sink_changed` (high) with the labels `change:excerpt_enabled` and `project:<id>`, in the platform partition, which reaches the security contact. Turning it off raises no signal. When a person is deleted, the switch keeps its value and no longer names them as its author.
+
+## Excerpt level
+
+The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made, in `signal.evidence.excerpt`, next to the reference token. A signal gets one only when all three allow it: the platform ceiling `content_level_ceiling` is `excerpt`, the sink's `contentLevel` is `excerpt`, and the signal's project has its excerpt switch on (see [Two parties, or one person twice](#two-parties-or-one-person-twice)). A signal of the platform partition never gets one, and a pseudonymous sink never gets one: an excerpt is text that can name people, and no pseudonym can stand for free text.
+
+- **Built at export, kept nowhere.** The export reads the stored step side the signal points to, checks it against its recorded digest, builds the excerpt, and sends it in that batch only. The excerpt is never written to the signal ledger, its chain, the coalescing windows, the export dead letters, a log line or a metric. A batch that is sent again builds it again.
+- **Around the finding, not the start.** The excerpt is centred on the byte range the control reported, with text on both sides, never just the first 256 characters of the part.
+- **Never on client or desktop signals.** A signal that a client assembled or that a desktop attested (`origin` `client` or `client_attested`) never carries a reference or an excerpt, whatever its locator holds. It is sent with `content_unavailable:no_step_content`. See [Content levels](/console/enterprise-controls/audit-evidence-and-retention#content-levels).
+- **No guessing.** When there is no excerpt, the signal says why with a `content_unavailable:` label (see the [schema reference](/reference/audit-event-schema)), and never carries an excerpt of some other part of the content.
+
+### The risk this control addresses
+
+An excerpt is cut from stored tool results, retrieved documents and attachments. That content can hold exactly what the guardrails look for: a credential, an e-mail address, a card number. An excerpt that left Elitea unmasked would copy those values into a SIEM or an alerting tool, where the run's access controls do not apply.
+
+### What is masked
+
+Every excerpt is masked before it leaves Elitea. The masker replaces each value with a fixed token. The token never holds any part of the value, and it does not say which credential it was:
+
+| Value | Token |
+| --- | --- |
+| A credential found by the platform secret rules: the same rule set the LLM gateway's `secrets` detector and the desktop handoff check use | `[secret]` |
+| An e-mail address | `[email]` |
+| A phone number | `[phone]` |
+| A payment card number of a known issuer that passes its check digit | `[card]` |
+| An IBAN of a registered country, with its registered length and check digits | `[iban]` |
+
+- **Same findings as the gateway.** The personal data rules are those of the gateway's `personal_data` detector, and both read one set of test cases. A value the gateway does not report is not masked, and every value it reports is. The rules trade recall for precision: a run of digits, a date or an image name such as `icon@2x.png` stays as it is.
+- **Masked before it is cut.** The masker reads the whole stored part and cuts the excerpt only after masking. A value that starts inside the window and ends outside it is masked as a whole and never leaves its first half in the clear. A part over 64 KiB gets no excerpt (`content_unavailable:truncated`), so a long value such as a private key block is always seen from its start.
+- **Look-alike characters.** A value written in full-width forms (`４１１１ …`, `jane＠corp.io`) or with ideographic spaces, or split by zero-width, soft-hyphen or other invisible characters, is masked whole, look-alike characters included. Where the value read through look-alike characters and the value as written overlap, the mask covers both, so the masker can mask a little more than the gateway reports, never less: in `+44 20 7946`, a zero-width space, then `0958`, the whole number is masked. Other look-alikes, such as Cyrillic letters that look like Latin ones, are read as written.
+- **Nothing is left behind.** The masker repeats its pass until a pass finds nothing. Masked text masked again does not change, and no rule finds anything in it.
+- **It fails closed.** Text that is not valid UTF-8, text longer than 64 KiB, or text that still holds a finding after the last pass becomes a single `[secret]` token, never a partly masked text.
+- **Never logged.** The masker does not log, and its errors never quote the text.
+- **Not on secret and personal data signals.** A `content.secret` or a `content.pii` signal never carries an excerpt, masked or not.
+
+### Limits
+
+- Masking covers the platform secret rules and the four kinds of personal data above. It does not find names, postal addresses or national identity numbers. Add a regex or a Presidio detector to the guardrail if your content holds them, and keep the content level at `metadata` or `reference` for those projects.
+- A stored part over 64 KiB gets no excerpt. Its signal still carries the reference token.

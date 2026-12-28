@@ -96,8 +96,8 @@ import {
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const CONVERSATION_CREATED_RE = /\/elitea_core\/conversations\/prompt_lib\/\d+$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const CONVERSATION_CREATED_RE = /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/;
 
 /** See the header: without this the turn may not reach the mock at all. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -182,7 +182,7 @@ test('an agent variable is substituted into the instructions the model receives'
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation to attach to').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });

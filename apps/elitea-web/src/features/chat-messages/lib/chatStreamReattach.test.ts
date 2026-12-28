@@ -51,25 +51,25 @@ describe('resetTurnForReplay', () => {
 
 describe('executionEventsPath', () => {
   it('builds the stream path every start route answers with', () => {
-    expect(executionEventsPath(7, 'exec-1')).toBe('/api/v2/executions/7/exec-1/events');
+    expect(executionEventsPath('00000007-0000-4000-8001-000000000000', 'exec-1')).toBe('/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events');
   });
 
   it.each(['..', '.', 'a/b', '%2e%2e', ''])('builds no path for %s', (executionId) => {
-    expect(executionEventsPath(7, executionId)).toBeUndefined();
+    expect(executionEventsPath('00000007-0000-4000-8001-000000000000', executionId)).toBeUndefined();
   });
 
   it('keeps every built path under the project executions prefix', () => {
     for (const executionId of ['exec-1', 'A_b-9']) {
-      const path = executionEventsPath('7', executionId);
+      const path = executionEventsPath('00000007-0000-4000-8001-000000000000', executionId);
       expect(path).toBeDefined();
-      expect(new URL(path ?? '', 'https://elitea.test').pathname).toBe(`/api/v2/executions/7/${executionId}/events`);
+      expect(new URL(path ?? '', 'https://elitea.test').pathname).toBe(`/api/v2/executions/00000007-0000-4000-8001-000000000000/${executionId}/events`);
     }
   });
 });
 
 describe('the live answer names its run (#1598)', () => {
   it('reads the execution id out of an events path, refusing an odd one', () => {
-    expect(executionIdOfEvents('/api/v2/executions/7/exec-1/events')).toBe('exec-1');
+    expect(executionIdOfEvents('/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events')).toBe('exec-1');
     expect(executionIdOfEvents('/api/v2/executions/7/..%2Fx/events')).toBeUndefined();
     expect(executionIdOfEvents('/api/v2/executions/7/%E0%A4%A/events')).toBeUndefined();
     expect(executionIdOfEvents(undefined)).toBeUndefined();

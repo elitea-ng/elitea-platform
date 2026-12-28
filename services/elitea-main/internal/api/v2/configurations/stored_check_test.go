@@ -21,6 +21,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 /* ── fakes ─────────────────────────────────────────────────────────────── */
@@ -74,10 +76,9 @@ func storedCheckHandler(opts ...Option) *Handler {
 // change stores one: the api_key column holds a {{secret.NAME}} reference, not
 // the key.
 func sealedCredentialRow() storedConfigurationRow {
-	author := 4964
+	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
-		id:         11,
-		uuid:       "11111111-1111-4111-8111-111111111111",
+		id:         objectids.ConfigurationIDFromTestNumber(11),
 		configType: "open_ai",
 		data: map[string]any{
 			"api_base": "https://api.openai.com/v1",
@@ -108,7 +109,7 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		WithConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if status != http.StatusOK || !result.Success {
 		t.Fatalf("status = %d success = %v, want %d and true", status, result.Success, http.StatusOK)
@@ -132,11 +133,11 @@ func TestAStoredSealedCredentialIsCheckedWithTheRedeemedSecret(t *testing.T) {
 		t.Fatalf("the resolver was called %d times, want 1", len(resolver.requests))
 	}
 	request := resolver.requests[0]
-	if request.ProjectID != 7 {
-		t.Fatalf("resolved against project %d, want 7 (the {projectID} the schema was built from)",
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		t.Fatalf("resolved against project %v, want 7 (the {projectID} the schema was built from)",
 			request.ProjectID)
 	}
-	if request.AuthorID == nil || *request.AuthorID != 4964 {
+	if request.AuthorID == nil || *request.AuthorID != objectids.UserIDFromTestNumber(4964) {
 		t.Fatalf("resolved with author %v, want the row's author: a `private: true` reference "+
 			"resolves against that user's personal project", request.AuthorID)
 	}
@@ -155,7 +156,7 @@ func TestAStoredCheckThatCannotResolveRefusesWithoutCallingTheProvider(t *testin
 		WithConnectionChecker(checker),
 	)
 
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 
 	if status != http.StatusBadRequest || result.Success {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusBadRequest)
@@ -200,7 +201,7 @@ func TestAStoredCheckOfAnUncheckableTypeAnswersTheUnsavedCheckMessage(t *testing
 
 	row := sealedCredentialRow()
 	row.configType = uncheckable
-	result, status := handler.checkStoredRow(context.Background(), "7", row)
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", row)
 
 	want := "Checking connection is not supported yet for configuration type " + uncheckable
 	if result.Message != want {
@@ -227,7 +228,7 @@ func TestAStoredCheckOfAnUnknownTypeIsNotFound(t *testing.T) {
 	row := sealedCredentialRow()
 	row.configType = "a_type_no_build_registers"
 
-	result, status := handler.checkStoredRow(context.Background(), "7", row)
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", row)
 
 	if status != http.StatusNotFound || result.Success {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusNotFound)
@@ -272,7 +273,7 @@ func TestAStoredCheckSurvivesATypedNilResolver(t *testing.T) {
 			t.Fatalf("the stored check panicked with %v on a typed-nil resolver", recovered)
 		}
 	}()
-	result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+	result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 	if result.Success || status != http.StatusBadRequest {
 		t.Fatalf("status = %d success = %v, want %d and false", status, result.Success, http.StatusBadRequest)
 	}
@@ -300,7 +301,7 @@ func TestAStoredCheckWithoutItsDependenciesRefusesAndDoesNotPanic(t *testing.T) 
 						"composition root must cost the caller the answer, not the process.", recovered)
 				}
 			}()
-			result, status := handler.checkStoredRow(context.Background(), "7", sealedCredentialRow())
+			result, status := handler.checkStoredRow(context.Background(), "00000000-0000-0000-0000-000000000007", sealedCredentialRow())
 			if result.Success {
 				t.Fatal("a stored check reported success with a dependency missing")
 			}
@@ -337,16 +338,16 @@ func TestAStoredCheckRefusesAProjectIDOutsideTheColumn(t *testing.T) {
 
 /* ── the batch shapes ──────────────────────────────────────────────────── */
 
-// The batch keys rows by either form the caller may address them with, and
-// refuses anything that names no row at all.
-func TestStoredConfigurationRowKeyAcceptsBothAddressForms(t *testing.T) {
+// The batch keys rows by the GUID the caller sent and refuses anything else.
+func TestStoredConfigurationRowKeyAcceptsAGUIDOnly(t *testing.T) {
 	for name, testCase := range map[string]struct {
 		requested any
-		want      string
+		want      objectids.ConfigurationID
 		ok        bool
 	}{
-		"integer id":    {requested: float64(11), want: "11", ok: true},
-		"uuid":          {requested: "11111111-1111-4111-8111-111111111111", want: "11111111-1111-4111-8111-111111111111", ok: true},
+		"number":        {requested: float64(11)},
+		"digits":        {requested: "11"},
+		"uuid":          {requested: "00000000-0000-0000-0000-000000000011", want: objectids.ConfigurationIDFromTestNumber(11), ok: true},
 		"fraction":      {requested: 1.5},
 		"zero":          {requested: float64(0)},
 		"negative":      {requested: float64(-3)},
@@ -363,7 +364,7 @@ func TestStoredConfigurationRowKeyAcceptsBothAddressForms(t *testing.T) {
 				t.Fatalf("ok = %v, want %v", ok, testCase.ok)
 			}
 			if ok && got != testCase.want {
-				t.Fatalf("key = %q, want %q", got, testCase.want)
+				t.Fatalf("key = %s, want %s", got, testCase.want)
 			}
 		})
 	}

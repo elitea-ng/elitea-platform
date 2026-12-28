@@ -64,7 +64,7 @@ export function useWorkforcePolicyActions(projectId: string) {
   const decide = useMutation<
     AgentAutomaticAction,
     Error,
-    { readonly actionId: number; readonly decision: AutomaticActionDecision; readonly confirmNested: boolean }
+    { readonly actionId: string; readonly decision: AutomaticActionDecision; readonly confirmNested: boolean }
   >({
     mutationFn: ({ actionId, decision, confirmNested }) =>
       decideAutomaticAction(projectId, actionId, decision, confirmNested ? { confirm_nested: true } : {}),

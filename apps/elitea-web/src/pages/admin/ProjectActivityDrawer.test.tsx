@@ -46,11 +46,11 @@ import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import type { AdminProjectRow } from './api/adminProjectsApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-function project(id: number, name: string): AdminProjectRow {
+function project(id: string, name: string): AdminProjectRow {
   return {
     id,
     name,
-    owner_id: 1,
+    owner_id: '00000001-0000-4000-8001-000000000000',
     owner_name: 'Ada Owner',
     admin_names: [],
     status: 'active',
@@ -109,7 +109,7 @@ function useDrawerHandlers(): void {
       requestedUrls.push(request.url);
       return getListProjectUserActivityResponseMock();
     }),
-    http.get('*/admin/users/administration/*', ({ request }) => {
+    http.get('*/console/users/console/*', ({ request }) => {
       requestedUrls.push(request.url);
       return HttpResponse.json(MEMBERS);
     }),
@@ -130,34 +130,34 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Projects › activity drawer', () => {
+describe('Console › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
-    expect(await screen.findByText('atlas (ID: 41)')).toBeInTheDocument();
+    expect(await screen.findByText('atlas (ID: 00000041…)')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that project', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 41)');
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
+    await screen.findByText('atlas (ID: 00000041…)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
     // differently from the table below it is a lie about the same data.
     await waitFor(() => expect(auditUrls().length).toBeGreaterThanOrEqual(3));
     for (const url of auditUrls()) {
-      expect(url).toContain('project_id=41');
+      expect(url).toContain('project_id=00000041-0000-4000-8001-000000000000');
     }
   });
 
   it('renders trace rows from the shared audit endpoint', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     // The root action of the example's legal hold trace.
     expect(await screen.findByText('legal_hold.create')).toBeInTheDocument();
   });
 
   it('shades the per-member squares from the activity counts', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     const strip = await screen.findByTestId('project-user-activity');
     // One square per MEMBER, labelled with that member's count — so the strip
@@ -170,15 +170,15 @@ describe('Admin › Projects › activity drawer', () => {
 
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 41)');
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
+    await screen.findByText('atlas (ID: 00000041…)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
 
     await waitFor(() =>
       expect(
         auditUrls().some(
-          (url) => url.includes('/elitea_core/audit/administration') && url.includes('project_id=41'),
+          (url) => url.includes('/elitea_core/audit/console') && url.includes('project_id=00000041-0000-4000-8001-000000000000'),
         ),
       ).toBe(true),
     );
@@ -187,7 +187,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('does not query at all while it is closed', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={null} onClose={() => {}} />);
 
-    // A drawer that queries for `project_id=0` on every page render is the
+    // A drawer that queries for `project_id=` with no id on every page render is the
     // reference's `skip: !open || !projectId` guard, restated.
     await waitFor(() => expect(auditUrls()).toHaveLength(0));
     expect(screen.queryByRole('tab', { name: 'Traces' })).not.toBeInTheDocument();
@@ -198,10 +198,10 @@ describe('Admin › Projects › activity drawer', () => {
     // `renderAdminRoute` mounted, which is not what the page does — it swaps
     // the `project` prop while everything above stays put.
     function SwitchableDrawer() {
-      const [current, setCurrent] = useState(project(41, 'atlas'));
+      const [current, setCurrent] = useState(project('00000041-0000-4000-8001-000000000000', 'atlas'));
       return (
         <>
-          <button type="button" onClick={() => setCurrent(project(42, 'borealis'))}>
+          <button type="button" onClick={() => setCurrent(project('00000042-0000-4000-8001-000000000000', 'borealis'))}>
             switch
           </button>
           <ProjectActivityDrawer project={current} onClose={() => {}} />
@@ -211,7 +211,7 @@ describe('Admin › Projects › activity drawer', () => {
 
     const user = userEvent.setup();
     renderAdminRoute(<SwitchableDrawer />);
-    await screen.findByText('atlas (ID: 41)');
+    await screen.findByText('atlas (ID: 00000041…)');
 
     // Leave the first project on the Spans view.
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -223,18 +223,18 @@ describe('Admin › Projects › activity drawer', () => {
     // the switch control is outside the accessibility tree while it is open.
     await user.click(screen.getByRole('button', { name: 'switch', hidden: true }));
 
-    expect(await screen.findByText('borealis (ID: 42)')).toBeInTheDocument();
+    expect(await screen.findByText('borealis (ID: 00000042…)')).toBeInTheDocument();
     // The reference leaks the view mode, page size and sort between projects.
     expect(screen.getByRole('tab', { name: 'Traces' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('reports a failed listing instead of rendering it as a quiet project', async () => {
     server.use(
-      http.get('*/elitea_core/audit_traces/administration', () =>
+      http.get('*/elitea_core/audit_traces/console', () =>
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     expect(
       await screen.findByText('Failed to load this project’s activity.'),
@@ -243,11 +243,11 @@ describe('Admin › Projects › activity drawer', () => {
 
   it('reports a failed per-user activity read rather than greying every square', async () => {
     server.use(
-      http.get('*/elitea_core/project_user_activity/administration', () =>
+      http.get('*/elitea_core/project_user_activity/console', () =>
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     // The reference has no error branch here at all, so a 500 renders as
     // "No users found" — a fact about the project rather than about the request.

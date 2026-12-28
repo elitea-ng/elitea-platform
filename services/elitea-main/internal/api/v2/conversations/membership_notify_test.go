@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -33,7 +34,7 @@ func (n *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []
 
 func addParticipantsAs(t *testing.T, h *conversations.Handler, actor string, body string) int {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/conv-1/participants", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/conv-1/participants", bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: actor, UserID: actor}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -44,13 +45,13 @@ func addParticipantsAs(t *testing.T, h *conversations.Handler, actor string, bod
 func participantRepo(existing ...int) *mockRepo {
 	listed := make([]conversations.Participant, 0, len(existing))
 	for index, id := range existing {
-		listed = append(listed, conversations.Participant{ID: 100 + index, EntityName: "user", EntityMeta: map[string]any{"id": id}})
+		listed = append(listed, conversations.Participant{ID: objectids.ParticipantIDFromTestNumber(uint64(100 + index)), EntityName: "user", EntityMeta: map[string]any{"id": objectids.UserIDFromTestNumber(uint64(id)).String()}})
 	}
 	return &mockRepo{
-		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]int, error) {
-			ids := make([]int, len(bodies))
+		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
+			ids := make([]objectids.ParticipantID, len(bodies))
 			for index := range bodies {
-				ids[index] = 200 + index
+				ids[index] = objectids.ParticipantIDFromTestNumber(uint64(200 + index))
 			}
 			return ids, nil
 		},
@@ -58,7 +59,7 @@ func participantRepo(existing ...int) *mockRepo {
 			return listed, nil
 		},
 		getFn: func(_ context.Context, _, _ string) (conversations.Conversation, error) {
-			return conversations.Conversation{ID: "1", UUID: "conv-uuid", Name: "Release plan"}, nil
+			return conversations.Conversation{ID: "conv-uuid", Name: "Release plan"}, nil
 		},
 	}
 }
@@ -67,10 +68,10 @@ func TestAddParticipantTellsTheNewUsersOnly(t *testing.T) {
 	notifier := &recordingNotifier{}
 	// User 1 is the actor and already a participant; 2 is already one too.
 	h := conversations.NewHandler(participantRepo(1, 2)).WithMembershipNotifier(notifier)
-	body := `[{"entity_name":"user","entity_meta":{"id":2}},{"entity_name":"user","entity_meta":{"id":3}},` +
-		`{"entity_name":"user","entity_meta":{"id":3}},{"entity_name":"user","entity_meta":{"id":1}},` +
+	body := `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000002"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},` +
+		`{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000001"}},` +
 		`{"entity_name":"llm","entity_meta":{"model_name":"m"}}]`
-	if code := addParticipantsAs(t, h, "1", body); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, objectids.UserIDFromTestNumber(1).String(), body); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
 	if len(notifier.chat) != 1 {
@@ -78,7 +79,7 @@ func TestAddParticipantTellsTheNewUsersOnly(t *testing.T) {
 	}
 	got := notifier.chat[0]
 	want := notifications.ChatUserAdded{
-		ProjectID: 7, RecipientUserID: 3, ActorUserID: 1, ConversationUUID: "conv-uuid", ConversationName: "Release plan",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: "conv-uuid", ConversationName: "Release plan",
 	}
 	if got != want {
 		t.Fatalf("row = %+v, want %+v", got, want)
@@ -92,7 +93,7 @@ func TestAddParticipantWithoutAUserTellsNobody(t *testing.T) {
 		return nil, nil
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"dummy","entity_meta":{}}]`); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, objectids.UserIDFromTestNumber(1).String(), `[{"entity_name":"dummy","entity_meta":{}}]`); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
 	if len(notifier.chat) != 0 {
@@ -103,11 +104,11 @@ func TestAddParticipantWithoutAUserTellsNobody(t *testing.T) {
 func TestAddParticipantFailedAddTellsNobody(t *testing.T) {
 	notifier := &recordingNotifier{}
 	repo := participantRepo()
-	repo.addParticipantsFn = func(context.Context, string, string, []map[string]any) ([]int, error) {
+	repo.addParticipantsFn = func(context.Context, string, string, []map[string]any) ([]objectids.ParticipantID, error) {
 		return nil, errors.New("refused")
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"user","entity_meta":{"id":3}}]`); code == http.StatusOK {
+	if code := addParticipantsAs(t, h, objectids.UserIDFromTestNumber(1).String(), `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`); code == http.StatusOK {
 		t.Fatalf("status = %d, want a failure", code)
 	}
 	if len(notifier.chat) != 0 {
@@ -119,10 +120,10 @@ func TestAddParticipantFailedAddTellsNobody(t *testing.T) {
 func TestAddParticipantSucceedsWhenTheNotificationFails(t *testing.T) {
 	notifier := &recordingNotifier{err: errors.New("database down")}
 	h := conversations.NewHandler(participantRepo()).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"user","entity_meta":{"id":"3"}}]`); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, objectids.UserIDFromTestNumber(1).String(), `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
-	if len(notifier.chat) != 1 || notifier.chat[0].RecipientUserID != 3 {
+	if len(notifier.chat) != 1 || notifier.chat[0].RecipientUserID != objectids.UserIDFromTestNumber(3) {
 		t.Fatalf("want an attempt for user 3, got %+v", notifier.chat)
 	}
 }
@@ -131,15 +132,15 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 	notifier := &recordingNotifier{}
 	repo := &mockRepo{
 		createFn: func(_ context.Context, projectID string, conv conversations.Conversation) (conversations.Conversation, error) {
-			conv.ID, conv.UUID, conv.ProjectID = "5", "new-uuid", projectID
+			conv.ID, conv.ProjectID = "new-uuid", projectID
 			return conv, nil
 		},
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
-	body := `{"name":"Kick-off","participants":[{"entity_name":"user","entity_meta":{"id":4}},` +
-		`{"entity_name":"user","entity_meta":{"id":1}}]}`
-	req := httptest.NewRequest(http.MethodPost, "/projects/7/conversations/", bytes.NewBufferString(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", UserID: "1"}))
+	body := `{"name":"Kick-off","participants":[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000004"}},` +
+		`{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000001"}}]}`
+	req := httptest.NewRequest(http.MethodPost, "/projects/00000000-0000-0000-0000-000000000007/conversations/", bytes.NewBufferString(body))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"}))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	newRouter(h).ServeHTTP(w, req)
@@ -147,7 +148,7 @@ func TestCreateTellsTheOtherUsersItWasCreatedWith(t *testing.T) {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
 	want := []notifications.ChatUserAdded{{
-		ProjectID: 7, RecipientUserID: 4, ActorUserID: 1, ConversationUUID: "new-uuid", ConversationName: "Kick-off",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), RecipientUserID: objectids.UserIDFromTestNumber(4), ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: "new-uuid", ConversationName: "Kick-off",
 	}}
 	if len(notifier.chat) != 1 || notifier.chat[0] != want[0] {
 		t.Fatalf("rows = %+v, want %+v", notifier.chat, want)

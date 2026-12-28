@@ -345,13 +345,12 @@ because it passes a manifest the binary then rejects.
 {{- fail "env.ELITEA_CONFIGURATIONS_ENABLED=\"true\" needs an authenticated deployment. Set fileConfig.authConfig.enabled=true and point fileConfig.authConfig.configMapName at an auth configuration ConfigMap, OR set env.OIDC_ISSUER_URL for a single-sign-on install. Without either, cmd/elitea-main refuses to start with \"ELITEA_CONFIGURATIONS_ENABLED requires an authenticated deployment\"." -}}
 {{- end -}}
 {{/*
-  cmd/elitea-main/configurations_config.go: "ELITEA_AI_PROJECT_ID is required".
-  The variable is read only on the enabled path, so this pair looks from the
-  outside like a pod that starts, exits and restarts. State it here instead.
+  No public project id is needed here. An empty id means the first project, and
+  the upgrade job (which every install and upgrade runs) stores its GUID in the
+  database. elitea-main reads it there, and the gateway asks elitea-main. A chart cannot know
+  that GUID, so it must not ask for it. Without the upgrade job and without an
+  id, cmd/elitea-main still stops with "ELITEA_AI_PROJECT_ID is required".
 */}}
-{{- if not (include "elitea.aiProjectId" .) -}}
-{{- fail "env.ELITEA_CONFIGURATIONS_ENABLED=\"true\" needs a public project id (platform.aiProjectId, or env.ELITEA_AI_PROJECT_ID). Name the project whose configurations are PUBLIC and merge into every other project's option lookups; it must name a project that EXISTS. cmd/elitea-main/configurations_config.go refuses to start with \"ELITEA_AI_PROJECT_ID is required\"." -}}
-{{- end -}}
 {{- end -}}
 
 {{/*

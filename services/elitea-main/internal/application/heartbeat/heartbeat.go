@@ -136,7 +136,7 @@ var ErrPassIncomplete = errors.New("heartbeat: the pass did not wake every due a
 type Agent struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	MandateID     string
 	// HomeConversationUUID is empty until the first notify or act.
 	HomeConversationUUID string
@@ -147,7 +147,7 @@ type Agent struct {
 
 // Release is what the wake reads of the agent's current release.
 type Release struct {
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	VersionID objectids.ApplicationVersionID
 	AgentName string
 	Meta      map[string]any
@@ -181,9 +181,9 @@ type Wake struct {
 	WakeID           string
 	ProjectID        objectids.ProjectID
 	ApplicationID    objectids.ApplicationID
-	ReleaseID        int64
+	ReleaseID        objectids.ReleaseID
 	VersionID        objectids.ApplicationVersionID
-	OwnerUserID      int64
+	OwnerUserID      objectids.UserID
 	Outcome          string
 	ReasonCode       string
 	Reason           string
@@ -204,7 +204,7 @@ type Post struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	AgentName     string
 	Text          string
 	Outcome       string
@@ -214,7 +214,7 @@ type Post struct {
 // ActTarget is where an act runs.
 type ActTarget struct {
 	ConversationUUID string
-	ParticipantID    int64
+	ParticipantID    objectids.ParticipantID
 	// Created: the conversation was made for this act; it is discarded
 	// when the start is refused.
 	Created bool
@@ -228,7 +228,7 @@ type Store interface {
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 	// Projects lists the projects whose tenant schema holds
 	// agent_heartbeat_settings.
-	Projects(ctx context.Context) ([]int64, error)
+	Projects(ctx context.Context) ([]objectids.ProjectID, error)
 	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
 	// DueAgents lists the enabled agents whose next wake is at or before
 	// now, oldest first, at most limit.
@@ -278,7 +278,7 @@ type Gate interface {
 
 // RunPermission reports whether the owner may still run the agent in the
 // project (models.chat.messages.create).
-type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // Config is the service's dependencies.
 type Config struct {
@@ -358,7 +358,7 @@ func (s *Service) Scan(ctx context.Context) (PassResult, error) {
 			result.Truncated = true
 			break
 		}
-		agents, err := s.cfg.Store.DueAgents(ctx, objectids.ProjectIDFromInt64(projectID), now, budget+1)
+		agents, err := s.cfg.Store.DueAgents(ctx, projectID, now, budget+1)
 		if err != nil {
 			s.cfg.Logger.Error("heartbeat: list the due agents", "project_id", projectID, "err", err)
 			continue
@@ -368,7 +368,7 @@ func (s *Service) Scan(ctx context.Context) (PassResult, error) {
 		}
 		projectOn := true
 		if len(agents) > 0 {
-			if projectOn, err = s.cfg.Store.ProjectEnabled(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+			if projectOn, err = s.cfg.Store.ProjectEnabled(ctx, projectID); err != nil {
 				s.cfg.Logger.Error("heartbeat: read the project switch", "project_id", projectID, "err", err)
 				continue
 			}
@@ -700,7 +700,7 @@ func (s *Service) mandate(ctx context.Context, agent Agent, release Release) (se
 	}
 	target := runmandate.Target{
 		Origin: OriginAgentHeartbeat, TenantProjectID: agent.ProjectID,
-		ResourceID: fmt.Sprintf("%d", agent.ApplicationID), ApplicationVersionID: release.VersionID,
+		ResourceID: agent.ApplicationID.String(), ApplicationVersionID: release.VersionID,
 	}
 	authority, err := s.cfg.Mandates.Admit(ctx, agent.MandateID, target)
 	if err == nil && authority.SubjectUserID != agent.OwnerUserID {

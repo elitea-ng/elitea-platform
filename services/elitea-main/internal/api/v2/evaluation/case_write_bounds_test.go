@@ -30,7 +30,7 @@ type caseRepo struct {
 func newCaseRepo() *caseRepo {
 	expected := "the reference answer, corrected by someone else"
 	return &caseRepo{stored: evaluation.DatasetCase{
-		ID: "11", DatasetID: "5", Input: "newer text written in another tab",
+		ID: oid(11), DatasetID: oid(5), Input: "newer text written in another tab",
 		Variables: map[string]any{}, ExpectedOutput: &expected, SourceType: evaluation.CaseSourceManual,
 	}}
 }
@@ -45,7 +45,7 @@ func (r *caseRepo) GetDataset(context.Context, string, string, evaluation.CasePa
 
 func (r *caseRepo) CreateDataset(_ context.Context, _ string, input evaluation.DatasetWriteInput) (evaluation.Dataset, error) {
 	r.createCalls++
-	return evaluation.Dataset{ID: "5", Name: input.Name}, nil
+	return evaluation.Dataset{ID: oid(5), Name: input.Name}, nil
 }
 
 func (r *caseRepo) UpdateDataset(context.Context, string, string, evaluation.DatasetWriteInput) (evaluation.Dataset, error) {
@@ -56,7 +56,7 @@ func (r *caseRepo) DeleteDataset(context.Context, string, string) error { return
 
 func (r *caseRepo) AddCase(_ context.Context, _, _ string, input evaluation.CaseWriteInput) (evaluation.DatasetCase, error) {
 	r.addCaseCalls++
-	return evaluation.DatasetCase{ID: "12", Input: input.Input, Variables: input.Variables}, nil
+	return evaluation.DatasetCase{ID: oid(12), Input: input.Input, Variables: input.Variables}, nil
 }
 
 func (r *caseRepo) UpdateCase(_ context.Context, _, _, caseID string, input evaluation.CaseWriteInput) (evaluation.DatasetCase, error) {
@@ -93,7 +93,7 @@ func newDatasetTestRouter(repo evaluation.DatasetRepository) http.Handler {
 	return r
 }
 
-const casePath = "/eval_dataset_case/prompt_lib/1/5/11"
+const casePath = "/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000011"
 
 // A body holding ONLY `excluded` writes the flag and leaves the text alone.
 // Before, the checkbox sent the client's cached text back with the flag, and a
@@ -179,9 +179,9 @@ func TestEvaluationWritesRefuseAnOversizedBody(t *testing.T) {
 	cases := []struct {
 		name, method, path, body string
 	}{
-		{"case create", http.MethodPost, "/eval_dataset_cases/prompt_lib/1/5", `{"input":"` + huge + `"}`},
+		{"case create", http.MethodPost, "/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", `{"input":"` + huge + `"}`},
 		{"case update", http.MethodPut, casePath, `{"input":"` + huge + `"}`},
-		{"dataset create", http.MethodPost, "/eval_datasets/prompt_lib/1", `{"name":"` + huge + `"}`},
+		{"dataset create", http.MethodPost, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001", `{"name":"` + huge + `"}`},
 	}
 	for _, tc := range cases {
 		repo := newCaseRepo()
@@ -196,7 +196,7 @@ func TestEvaluationWritesRefuseAnOversizedBody(t *testing.T) {
 
 	dimensions := &recordingRepo{}
 	body := strings.Replace(validBody, `"Does the answer help?"`, `"`+huge+`"`, 1)
-	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/1", body).Code; code != http.StatusRequestEntityTooLarge {
+	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", body).Code; code != http.StatusRequestEntityTooLarge {
 		t.Errorf("dimension create: expected 413, got %d", code)
 	}
 	if len(dimensions.stored) != 0 {
@@ -212,7 +212,7 @@ func TestEvaluationFieldCaps(t *testing.T) {
 
 	bigVariables := `{"input":"q","variables":{"v":"` + strings.Repeat("x", evaluation.MaxCaseVariablesBytes) + `"}}`
 	repo := newCaseRepo()
-	if code := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/1/5", bigVariables).Code; code != http.StatusBadRequest {
+	if code := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", bigVariables).Code; code != http.StatusBadRequest {
 		t.Errorf("case variables over the cap: expected 400, got %d", code)
 	}
 	if repo.addCaseCalls != 0 {
@@ -222,7 +222,7 @@ func TestEvaluationFieldCaps(t *testing.T) {
 	longRubric := strings.Replace(validBody, `"Does the answer help?"`,
 		`"`+strings.Repeat("x", evaluation.MaxDimensionDescriptionBytes+1)+`"`, 1)
 	dimensions := &recordingRepo{}
-	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/1", longRubric).Code; code != http.StatusBadRequest {
+	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", longRubric).Code; code != http.StatusBadRequest {
 		t.Errorf("rubric over the cap: expected 400, got %d", code)
 	}
 
@@ -231,7 +231,7 @@ func TestEvaluationFieldCaps(t *testing.T) {
 		`"code": ""`, `"code": "`+strings.Repeat("x", evaluation.MaxDimensionCodeBytes+1)+`"`,
 		`"return_contract": ""`, `"return_contract": "bool"`,
 	).Replace(validBody)
-	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/1", longCode).Code; code != http.StatusBadRequest {
+	if code := do(t, newTestRouter(dimensions), http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", longCode).Code; code != http.StatusBadRequest {
 		t.Errorf("code over the cap: expected 400, got %d", code)
 	}
 	if len(dimensions.stored) != 0 {
@@ -266,7 +266,7 @@ func TestEvaluationTransportBoundAdmitsEveryEscapedBodyTheFieldCapsAccept(t *tes
 	}
 
 	repo := newCaseRepo()
-	response := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/1/5", body)
+	response := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", body)
 	if response.Code != http.StatusOK && response.Code != http.StatusCreated {
 		t.Fatalf("escaped body within every field cap: expected success, got %d: %.200s", response.Code, response.Body.String())
 	}
@@ -283,7 +283,7 @@ func TestEvaluationTransportBoundAdmitsEveryEscapedBodyTheFieldCapsAccept(t *tes
 		`"code": ""`, `"code": "`+code+`"`,
 		`"return_contract": ""`, `"return_contract": "bool"`,
 	).Replace(validBody)
-	if got := do(t, newTestRouter(&recordingRepo{}), http.MethodPost, "/eval_dimensions/prompt_lib/1", dimension).Code; got == http.StatusRequestEntityTooLarge {
+	if got := do(t, newTestRouter(&recordingRepo{}), http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", dimension).Code; got == http.StatusRequestEntityTooLarge {
 		t.Fatalf("escaped dimension within its field caps was refused with 413 (%d wire bytes)", len(dimension))
 	}
 }
@@ -300,7 +300,7 @@ func TestCaseVariablesCapCountsHTMLCharactersAsOneByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := newCaseRepo()
-	response := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/1/5", string(body))
+	response := do(t, newDatasetTestRouter(repo), http.MethodPost, "/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", string(body))
 	if response.Code != http.StatusOK && response.Code != http.StatusCreated {
 		t.Fatalf("10 KiB of markup in variables: expected success, got %d: %s", response.Code, response.Body.String())
 	}
@@ -311,7 +311,7 @@ func TestCaseVariablesCapCountsHTMLCharactersAsOneByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := do(t, newDatasetTestRouter(newCaseRepo()), http.MethodPost, "/eval_dataset_cases/prompt_lib/1/5", string(body)).Code; code != http.StatusBadRequest {
+	if code := do(t, newDatasetTestRouter(newCaseRepo()), http.MethodPost, "/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", string(body)).Code; code != http.StatusBadRequest {
 		t.Fatalf("variables over the cap in markup: expected 400, got %d", code)
 	}
 }

@@ -6,7 +6,7 @@ package admin_test
 // asserts a database fact and not only a status code:
 //
 //  1. A create is re-read through the product's own
-//     `GET /admin/permissions/{scope}/{mode}`, because a role that exists but
+//     `GET /console/permissions/{scope}/{mode}`, because a role that exists but
 //     never becomes a matrix column is a role nobody can grant anything to.
 //  2. A refusal is followed by "and nothing moved". A 409 that deleted the role
 //     anyway is the failure this whole surface has to not have.
@@ -22,12 +22,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -54,9 +57,9 @@ func roleWriteRouter(handler *admin.Handler, gate func(http.Handler) http.Handle
 	if gate == nil {
 		gate = func(next http.Handler) http.Handler { return next }
 	}
-	router.With(gate).Post("/admin/roles/{scope}/{mode}", handler.AdminRoleCreate)
-	router.With(gate).Put("/admin/roles/{scope}/{mode}", handler.AdminRoleRename)
-	router.With(gate).Delete("/admin/roles/{scope}/{mode}", handler.AdminRoleDelete)
+	router.With(gate).Post("/console/roles/{scope}/{mode}", handler.AdminRoleCreate)
+	router.With(gate).Put("/console/roles/{scope}/{mode}", handler.AdminRoleRename)
+	router.With(gate).Delete("/console/roles/{scope}/{mode}", handler.AdminRoleDelete)
 	return router
 }
 
@@ -69,13 +72,23 @@ func newRoleWriteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, chi.Route
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	return pool,
 		roleWriteRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal),
 		rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal)
 }
 
-func rolesURL(scope, mode string) string { return "/admin/roles/" + scope + "/" + mode }
+// urlSegment spells a stored mode as the console's address does.
+func urlSegment(value string) string {
+	if value == "administration" {
+		return consolemode.URLModeAdministration
+	}
+	return value
+}
+
+func rolesURL(scope, mode string) string {
+	return "/console/roles/" + urlSegment(scope) + "/" + urlSegment(mode)
+}
 
 // centralRoleExists and projectRoleExists read the tables directly. The matrix
 // re-read is the primary assertion; these two are what distinguish "the role is
@@ -92,7 +105,7 @@ func centralRoleExists(t *testing.T, pool *pgxpool.Pool, mode, name string) bool
 	return exists
 }
 
-func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
+func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []objectids.ProjectID {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT project_id FROM public.auth_core__project_role WHERE name = $1 ORDER BY project_id`, name)
@@ -100,9 +113,9 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
 		t.Fatalf("read project roles: %v", err)
 	}
 	defer rows.Close()
-	ids := []int{}
+	ids := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
@@ -116,10 +129,10 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []int {
 
 // seedMember creates a user and assigns it one project role, so the delete
 // guard has something real to count.
-func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID int, role string) int {
+func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var userID int
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&userID); err != nil {
@@ -133,7 +146,7 @@ WHERE role.project_id = $1 AND role.name = $3`, projectID, userID, role)
 		t.Fatalf("seed membership: %v", err)
 	}
 	if tag.RowsAffected() != 1 {
-		t.Fatalf("seed membership assigned %d rows: project %d has no role %q",
+		t.Fatalf("seed membership assigned %d rows: project %s has no role %q",
 			tag.RowsAffected(), projectID, role)
 	}
 	return userID
@@ -241,7 +254,7 @@ func TestAdminRoleCreateRefusals(t *testing.T) {
 //
 // A new central `default`-mode role reaches EXISTING projects only through the
 // "Apply to Projects" control the page already has
-// (`POST /admin/permissions/administration/default`). This unit added no second
+// (`POST /console/permissions/console/default`). This unit added no second
 // mechanism, so if that control did not pick a new role up, a created role
 // would be invisible to every project that existed before it — which is the
 // half of gap G9 that a create-only fix would have left in place.
@@ -259,16 +272,16 @@ func TestANewCentralRoleReachesExistingProjectsThroughApplyToProjects(t *testing
 	}
 
 	if recorder := adminDo(t, matrix, http.MethodPost,
-		"/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		"/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("Apply to Projects status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 
 	// Every SHARED project, and not the personal one. `publicProjectID` is the
 	// sync's own exclusion (it is the matrix the central default one already
-	// is), and project 3 is `project_user_9`.
+	// is), and project 3 is `project_user_00000000-0000-0000-0000-000000000009`.
 	got := projectsWithRole(t, pool, newRole)
-	want := []int{sharedProjectID, supportProjectID, wildcardNameProjectID}
-	if !equalInts(got, want) {
+	want := []objectids.ProjectID{sharedProjectID, supportProjectID, wildcardNameProjectID}
+	if !slices.Equal(got, want) {
 		t.Fatalf("after Apply to Projects the role is in projects %v, want %v", got, want)
 	}
 }
@@ -286,12 +299,12 @@ func TestAdminRoleRenameCarriesGrantsMembersAndProjectCopies(t *testing.T) {
 	}
 	// Grant it something through the matrix, and push it to the projects.
 	before := readMatrix(t, matrix, "administration", "default")
-	if recorder := adminDo(t, matrix, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, matrix, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, before, "models.alpha.view", newRole, true)); recorder.Code != http.StatusOK {
 		t.Fatalf("grant status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if recorder := adminDo(t, matrix, http.MethodPost,
-		"/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		"/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync status = %d", recorder.Code)
 	}
 	memberID := seedMember(t, pool, "reviewer@example.com", sharedProjectID, newRole)
@@ -347,7 +360,7 @@ func TestAdminRoleRenameSkipsAProjectThatAlreadyHasTheNewName(t *testing.T) {
 		t.Fatalf("create status = %d", recorder.Code)
 	}
 	if recorder := adminDo(t, matrix, http.MethodPost,
-		"/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		"/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync status = %d", recorder.Code)
 	}
 	const renamed = "risk_reviewer"
@@ -364,7 +377,7 @@ func TestAdminRoleRenameSkipsAProjectThatAlreadyHasTheNewName(t *testing.T) {
 	}
 
 	// The colliding project keeps BOTH rows; every other project was renamed.
-	if got := projectsWithRole(t, pool, newRole); !equalInts(got, []int{sharedProjectID}) {
+	if got := projectsWithRole(t, pool, newRole); !slices.Equal(got, []objectids.ProjectID{sharedProjectID}) {
 		t.Fatalf("the old name survives in projects %v, want only the colliding one", got)
 	}
 	var body map[string]any
@@ -447,7 +460,7 @@ func TestAdminRoleDeleteRefusesARoleWithMembersAndReportsHowMany(t *testing.T) {
 		t.Fatalf("create status = %d", recorder.Code)
 	}
 	if recorder := adminDo(t, matrix, http.MethodPost,
-		"/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		"/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync status = %d", recorder.Code)
 	}
 	seedMember(t, pool, "one@example.com", sharedProjectID, newRole)
@@ -519,12 +532,12 @@ func TestAdminRoleDeleteRemovesTheRoleItsGrantsAndItsProjectCopies(t *testing.T)
 		t.Fatalf("create status = %d", recorder.Code)
 	}
 	before := readMatrix(t, matrix, "administration", "default")
-	if recorder := adminDo(t, matrix, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, matrix, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, before, "models.alpha.view", newRole, true)); recorder.Code != http.StatusOK {
 		t.Fatalf("grant status = %d", recorder.Code)
 	}
 	if recorder := adminDo(t, matrix, http.MethodPost,
-		"/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		"/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync status = %d", recorder.Code)
 	}
 
@@ -609,7 +622,7 @@ func TestRoleWritesAreGatedPerPermissionAndNothingMoves(t *testing.T) {
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	// Give the caller the CREATE permission and nothing else, then try all
 	// three writes with the gate each route really carries.
@@ -647,18 +660,6 @@ func TestRoleWritesAreGatedPerPermissionAndNothingMoves(t *testing.T) {
 }
 
 /* ── small helpers ─────────────────────────────────────────────────────── */
-
-func equalInts(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for index := range a {
-		if a[index] != b[index] {
-			return false
-		}
-	}
-	return true
-}
 
 // The legacy runtime seeded developer-mode roles, `admin` among them, on every
 // legacy database. #6880 refuses the mode for create and rename. A DELETE must

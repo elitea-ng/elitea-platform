@@ -34,11 +34,11 @@ function golden(role: string): Record<string, unknown> {
 }
 
 function serveDocument(document: Record<string, unknown>): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 async function mountAdmin(path: string): Promise<ReturnType<typeof createAdminRouter>> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -120,7 +120,7 @@ describe('the seven gateway tabs as routes', () => {
     const user = userEvent.setup();
     await mountAdmin('/models/usage');
     await user.click(await screen.findByTestId('admin-usage-tab-status'));
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/status'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/status'));
     expect(await screen.findByTestId('admin-llm-status-page')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-item-usage')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
@@ -143,20 +143,20 @@ describe('the old Configuration anchors', () => {
 
   it('redirects /configuration#llm_proxy/usage to the Usage page', async () => {
     await mountAdmin('/configuration#llm_proxy/usage');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/usage'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/usage'));
     expect(await screen.findByTestId('admin-llm-usage-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('redirects /configuration#llm_proxy to Providers and models', async () => {
     await mountAdmin('/configuration#llm_proxy');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/providers'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/providers'));
     expect(await screen.findByTestId('admin-llm-providers-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('mounts no editor in Configuration for a document that still carries the removed switch off', async () => {
     serveDocument({ ...golden('super_admin'), admin_console_areas: false });
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: [
             {
@@ -171,14 +171,14 @@ describe('the old Configuration anchors', () => {
       ),
     );
     await mountAdmin('/configuration#llm_proxy');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/providers'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/providers'));
     expect(screen.queryByTestId('llm-proxy-tabs')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
-  it('turns the Configuration row into a link to the pages under the six areas', async () => {
+  it('lists no Configuration row for the editor that has pages of its own (#4788)', async () => {
     serveDocument(golden('super_admin'));
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: [
             {
@@ -188,18 +188,16 @@ describe('the old Configuration anchors', () => {
               unavailable_reason: 'managed elsewhere',
               fields: [],
             },
+            { id: 'maintenance', title: 'Maintenance', level: 'write', fields: [] },
           ],
         }),
       ),
     );
     await mountAdmin('/configuration');
-    const moved = await screen.findByTestId('admin-configuration-moved');
-    expect(moved).toHaveTextContent('Providers and models');
-    expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
-    const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
-    expect(within(sections).getByRole('link', { name: /LLM Proxy/ })).toHaveAttribute(
-      'href',
-      '/admin/app/models/providers',
-    );
+    const sections = await screen.findByRole('navigation', { name: 'Configuration sections' });
+    expect(await within(sections).findByRole('button', { name: /Maintenance/ })).toBeInTheDocument();
+    expect(within(sections).queryByText(/LLM Proxy/)).toBeNull();
+    expect(within(sections).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByTestId('admin-configuration-moved')).toBeNull();
   }, testTimeout(30_000));
 });

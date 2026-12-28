@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
@@ -47,7 +46,7 @@ type EscalationReader interface {
 	// AnyEscalated answers whether any person's escalation covered the
 	// run's admission: the cheap check, read before the run's person.
 	AnyEscalated(ctx context.Context, executionID string) (bool, error)
-	ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error)
+	ApprovalEscalated(ctx context.Context, userID objectids.UserID, executionID string) (bool, error)
 }
 
 // PrincipalReader answers who a command's run acts for
@@ -92,12 +91,14 @@ func (r *Resolver) WithEscalations(escalations EscalationReader, principals Prin
 	return r
 }
 
-// WorkerApprovalPolicy answers the command's policy, or nil when no
-// administrator saved the `approval_policy` section and the run's person
-// has no approval escalation, so such a command is unchanged byte for byte
-// and a worker from an earlier release still accepts it (the chart rolls
-// Main out first). Only an agent execution command carries one. An error is
-// a source that could not be read; the dispatch is retried.
+// WorkerApprovalPolicy answers the command's policy: the settings of the
+// platform's `approval_policy` section for the root agent's tier, or the
+// ADR defaults when no administrator saved the section (delete,
+// external_send and payment at the high and critical tiers). With an
+// approval escalation of the run's person it is the union of that and
+// EscalatedCategories. Only an agent execution carries one. An error is a
+// source that could not be read; the dispatch is retried, and a setting that
+// cannot be read is never read as "no policy".
 func (r *Resolver) WorkerApprovalPolicy(ctx context.Context, command *runtimev1.WorkerCommandV1) (*runtimev1.WorkerApprovalPolicyV1, error) {
 	if command.GetAgentExecution() == nil {
 		return nil, nil
@@ -109,9 +110,6 @@ func (r *Resolver) WorkerApprovalPolicy(ctx context.Context, command *runtimev1.
 	escalated, err := r.escalated(ctx, command)
 	if err != nil {
 		return nil, err
-	}
-	if !settings.Stored && !escalated {
-		return nil, nil
 	}
 	tier, err := r.rootTier(ctx, command)
 	if err != nil {
@@ -149,7 +147,7 @@ func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerComma
 	if err != nil {
 		return false, fmt.Errorf("worker approval policy: read the run principal: %w", err)
 	}
-	if principal.UserID <= 0 {
+	if !principal.UserID.Valid() {
 		return false, nil
 	}
 	escalated, err := r.escalations.ApprovalEscalated(ctx, principal.UserID, execution)
@@ -160,16 +158,13 @@ func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerComma
 }
 
 // EscalatedPolicy is the command field of a run under an approval
-// escalation: the tier's categories (none when the section was never
+// escalation: the tier's categories (the defaults when the section was never
 // saved) and EscalatedCategories.
 func EscalatedPolicy(settings platformconfig.ApprovalPolicySettings, tier agentlifecycle.Tier) *runtimev1.WorkerApprovalPolicyV1 {
 	if !tier.Valid() {
 		tier = agentlifecycle.TierLow
 	}
-	categories := slices.Clone(EscalatedCategories)
-	if settings.Stored {
-		categories = append(categories, settings.Policy.CategoriesFor(tier)...)
-	}
+	categories := append(slices.Clone(EscalatedCategories), settings.Policy.CategoriesFor(tier)...)
 	out := []string{}
 	for _, category := range approvalpolicy.Normalize(categories) {
 		out = append(out, string(category))
@@ -177,12 +172,11 @@ func EscalatedPolicy(settings platformconfig.ApprovalPolicySettings, tier agentl
 	return &runtimev1.WorkerApprovalPolicyV1{RiskTier: string(tier), ApprovalCategories: out}
 }
 
-// Policy is the command field for settings and the root agent's tier: nil
-// when the section was never saved.
+// Policy is the command field for settings and the root agent's tier. It is
+// never nil: settings of a section nobody saved hold the ADR defaults. A saved
+// tier whose list is empty stays empty (the administrator chose to ask for
+// nothing).
 func Policy(settings platformconfig.ApprovalPolicySettings, tier agentlifecycle.Tier) *runtimev1.WorkerApprovalPolicyV1 {
-	if !settings.Stored {
-		return nil
-	}
 	if !tier.Valid() {
 		tier = agentlifecycle.TierLow
 	}
@@ -207,11 +201,11 @@ func (r *Resolver) rootTier(ctx context.Context, command *runtimev1.WorkerComman
 		return "", fmt.Errorf("worker approval policy: read the command's input: %w", err)
 	}
 	applicationID := workerdelegation.ApplicationID(contents[entryID])
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if applicationID <= 0 || err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+	if !applicationID.Valid() || !ok {
 		return agentlifecycle.TierLow, nil
 	}
-	return ReadTier(ctx, r.tiers, objectids.ProjectIDFromInt64(projectID), applicationID)
+	return ReadTier(ctx, r.tiers, projectID, applicationID)
 }
 
 // ReadTier reads one agent's tier. No row is low. A stored value that is

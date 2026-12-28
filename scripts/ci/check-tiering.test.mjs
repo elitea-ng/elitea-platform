@@ -360,13 +360,13 @@ test("ci-governed-conformance: the worker's egress, governed and MCP code and th
 test("ci-docs starts on every file outside the docs app that a docs test reads (#2324 E0 exit check)", () => {
   const tiers = (list) => ({ jobs: { "ci-docs": { tier: "fast", paths: list } } });
   const sources = {
-    "a.test.mjs": "const S = read('../../../libs/jsonschema/audit/v1/event.schema.json');\nconst D = '../../../services/elitea-main/migrations/shared/';",
+    "a.test.mjs": "const S = read('../../../libs/jsonschema/audit/v2/event.schema.json');\nconst D = '../../../services/elitea-main/migrations/shared/';",
     "b.test.mjs": "const R = new URL('../../../', import.meta.url); // a base, not a file",
   };
-  const covered = ["apps/elitea-docs/**", "libs/jsonschema/audit/v1/event.schema.json", "services/elitea-main/migrations/shared/**"];
+  const covered = ["apps/elitea-docs/**", "libs/jsonschema/audit/v2/event.schema.json", "services/elitea-main/migrations/shared/**"];
   assert.deepEqual(checkDocsTestReads(tiers(covered), sources), []);
   // A file read and not filtered is refused, by name.
-  has(checkDocsTestReads(tiers(covered.filter((p) => !p.startsWith("libs/"))), sources), "a.test.mjs reads libs/jsonschema/audit/v1/event.schema.json");
+  has(checkDocsTestReads(tiers(covered.filter((p) => !p.startsWith("libs/"))), sources), "a.test.mjs reads libs/jsonschema/audit/v2/event.schema.json");
   // A directory read needs a pattern that reaches the files in it.
   has(checkDocsTestReads(tiers(covered.filter((p) => !p.includes("migrations"))), sources), "reads services/elitea-main/migrations/shared/");
   // A scan that finds nothing fails, and so does a missing list.

@@ -166,6 +166,22 @@ impl DependencyContentClient {
         self.client.clone()
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_channel_for_test(
+        channel: Channel,
+        staging: &Path,
+        capacity: usize,
+        deadline: Duration,
+    ) -> Self {
+        Self {
+            client: content_client(channel),
+            staging: staging.to_owned(),
+            slots: Semaphore::new(capacity),
+            deadline,
+            exports: std::sync::Mutex::new(cache::ExportCache::default()),
+        }
+    }
+
     /// Obtain a fresh root-bound grant for each transfer. Interrupted transfers reuse the root.
     /// # Errors
     /// Returns a typed failure before returning any directory with unverified content.

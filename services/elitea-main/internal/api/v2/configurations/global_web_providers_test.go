@@ -15,13 +15,14 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 )
 
 func webProviderUnitRouter(options ...configurations.Option) chi.Router {
 	handler := configurations.NewHandler(nil, options...)
 	r := chi.NewRouter()
-	r.Mount("/admin/web-providers", handler.WebProviderRoutes(openCatalogueGatesExternal))
+	r.Mount("/console/web-providers", handler.WebProviderRoutes(openCatalogueGatesExternal))
 	return r
 }
 
@@ -37,11 +38,11 @@ func webProviderUnitDo(t *testing.T, router chi.Router, method, target, body str
 // before any store is read: the handler has no pool here, so a refusal that
 // came after the store would answer 503 instead.
 func TestAShodanWriteIsRefusedWithItsFaultCode(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for _, call := range []struct{ method, target, body string }{
-		{http.MethodPut, "/admin/web-providers/shodan", `{"api_key":"sk-shodan-secret"}`},
-		{http.MethodDelete, "/admin/web-providers/shodan", ""},
-		{http.MethodPost, "/admin/web-providers/shodan/test", ""},
+		{http.MethodPut, "/console/web-providers/shodan", `{"api_key":"sk-shodan-secret"}`},
+		{http.MethodDelete, "/console/web-providers/shodan", ""},
+		{http.MethodPost, "/console/web-providers/shodan/test", ""},
 	} {
 		recorder := webProviderUnitDo(t, router, call.method, call.target, call.body)
 		if recorder.Code != http.StatusUnprocessableEntity {
@@ -61,9 +62,9 @@ func TestAShodanWriteIsRefusedWithItsFaultCode(t *testing.T) {
 }
 
 func TestAnUnknownWebProviderIsNotFound(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for _, name := range []string{"duckduckgo_instant", "github", "open_ai", "TAVILY"} {
-		recorder := webProviderUnitDo(t, router, http.MethodPut, "/admin/web-providers/"+name, `{"api_key":"k"}`)
+		recorder := webProviderUnitDo(t, router, http.MethodPut, "/console/web-providers/"+name, `{"api_key":"k"}`)
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("PUT %s = %d, want 404: %s", name, recorder.Code, recorder.Body.String())
 		}
@@ -73,7 +74,7 @@ func TestAnUnknownWebProviderIsNotFound(t *testing.T) {
 // A body that is not one literal key is refused before the store, and the
 // refusal does not repeat what was sent.
 func TestAWebProviderKeyMustBeOneLiteralToken(t *testing.T) {
-	router := webProviderUnitRouter(configurations.WithPublicProjectID(1))
+	router := webProviderUnitRouter(configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	for name, body := range map[string]string{
 		"empty":            `{"api_key":""}`,
 		"blank":            `{"api_key":"   "}`,
@@ -85,7 +86,7 @@ func TestAWebProviderKeyMustBeOneLiteralToken(t *testing.T) {
 		"not an object":    `"tvly-abc"`,
 		"too long":         `{"api_key":"` + strings.Repeat("a", 9000) + `"}`,
 	} {
-		recorder := webProviderUnitDo(t, router, http.MethodPut, "/admin/web-providers/tavily", body)
+		recorder := webProviderUnitDo(t, router, http.MethodPut, "/console/web-providers/tavily", body)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s: PUT = %d, want 400: %s", name, recorder.Code, recorder.Body.String())
 		}
@@ -100,10 +101,10 @@ func TestAWebProviderKeyMustBeOneLiteralToken(t *testing.T) {
 func TestWebProvidersNeedAPublicProject(t *testing.T) {
 	router := webProviderUnitRouter()
 	for _, call := range []struct{ method, target, body string }{
-		{http.MethodGet, "/admin/web-providers/", ""},
-		{http.MethodPut, "/admin/web-providers/tavily", `{"api_key":"tvly-abc"}`},
-		{http.MethodDelete, "/admin/web-providers/tavily", ""},
-		{http.MethodPost, "/admin/web-providers/tavily/test", ""},
+		{http.MethodGet, "/console/web-providers/", ""},
+		{http.MethodPut, "/console/web-providers/tavily", `{"api_key":"tvly-abc"}`},
+		{http.MethodDelete, "/console/web-providers/tavily", ""},
+		{http.MethodPost, "/console/web-providers/tavily/test", ""},
 	} {
 		recorder := webProviderUnitDo(t, router, call.method, call.target, call.body)
 		if recorder.Code != http.StatusServiceUnavailable {
@@ -119,7 +120,7 @@ func TestWebProviderRoutesTakeTheirGates(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
 	}
 	pass := func(next http.Handler) http.Handler { return next }
-	handler := configurations.NewHandler(nil, configurations.WithPublicProjectID(1))
+	handler := configurations.NewHandler(nil, configurations.WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)))
 	r := chi.NewRouter()
 	r.Mount("/w", handler.WebProviderRoutes(configurations.CatalogueGates{View: pass, Manage: deny}))
 

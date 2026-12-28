@@ -5,12 +5,14 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const testExternalID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22"
 
 func validExternalRequest() ExternalIdentityRequest {
-	return ExternalIdentityRequest{TenantProjectID: 7, ApplicationID: 11, Mode: IdentityModeDedicatedAgent,
+	return ExternalIdentityRequest{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), Mode: IdentityModeDedicatedAgent,
 		Provider: "entra", ProviderTenant: "72f988bf-86f1-41af-91ab-2d7cd011db47", ProviderConfigKey: "blueprint-a"}
 }
 
@@ -79,8 +81,8 @@ func TestProvisionRefusesARefForAnotherProviderOrTenant(t *testing.T) {
 
 func TestNewExternalIdentityValidates(t *testing.T) {
 	bad := []func(*ExternalIdentityRequest){
-		func(r *ExternalIdentityRequest) { r.TenantProjectID = 0 },
-		func(r *ExternalIdentityRequest) { r.ApplicationID = 0 },
+		func(r *ExternalIdentityRequest) { r.TenantProjectID = objectids.ProjectID{} },
+		func(r *ExternalIdentityRequest) { r.ApplicationID = objectids.ApplicationID{} },
 		func(r *ExternalIdentityRequest) { r.Mode = "shared" },
 		func(r *ExternalIdentityRequest) { r.Provider = "Entra" },
 		func(r *ExternalIdentityRequest) { r.ProviderTenant = "has space" },

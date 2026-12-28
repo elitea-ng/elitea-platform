@@ -68,7 +68,7 @@ func matchInvocation(ctx context.Context, tx pgx.Tx, run ClaimedRun, inv BoundTo
 	var (
 		stored BoundToolInvocation
 		digest []byte
-		tenant int64
+		tenant objectids.ProjectID
 	)
 	err := tx.QueryRow(ctx, `
 SELECT invocation_id::text, tool_call_id, toolkit_id, operation_id, resource_ref, arguments_digest,
@@ -87,7 +87,7 @@ FOR SHARE`, run.ExecutionID, int64(run.Generation), inv.InvocationID).Scan(
 	copy(stored.ArgumentsDigest[:], digest)
 	if stored.ToolCallID != inv.ToolCallID || stored.ToolkitID != inv.ToolkitID || stored.OperationID != inv.OperationID ||
 		stored.ResourceRef != inv.ResourceRef || stored.CredentialReferenceID != inv.CredentialReferenceID ||
-		objectids.ProjectIDFromInt64(tenant) != run.TenantProjectID ||
+		tenant != run.TenantProjectID ||
 		subtle.ConstantTimeCompare(stored.ArgumentsDigest[:], inv.ArgumentsDigest[:]) != 1 {
 		return ErrInvocationMismatch
 	}

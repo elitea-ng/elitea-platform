@@ -11,6 +11,7 @@ use adk_rust::graph::checkpoint::RetentionPolicy;
 use adk_rust::graph::{Checkpoint, Checkpointer, GraphError, State};
 use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, TimeZone as _, Utc};
+use elitea_object_ids::ProjectId;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use thiserror::Error;
@@ -20,6 +21,8 @@ use zeroize::Zeroizing;
 use super::StateWriterLease;
 
 mod application_children;
+#[cfg(test)]
+pub(in crate::state) use application_children::ApplicationCheckpointers;
 mod child_batch;
 mod fanout_children;
 mod node_attempts;
@@ -258,8 +261,8 @@ impl From<PostgresCheckpointError> for GraphError {
 /// zeroizing, non-debug field and never written to either checkpoint table.
 pub(crate) struct CheckpointWriterAuthority {
     tenant_id: String,
-    resource_project_id: i32,
-    projection_project_id: i32,
+    resource_project_id: ProjectId,
+    projection_project_id: ProjectId,
     capability_id: &'static str,
     definition_digest: [u8; 32],
     thread_id: String,
@@ -278,8 +281,8 @@ impl CheckpointWriterAuthority {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         tenant_id: String,
-        resource_project_id: i32,
-        projection_project_id: i32,
+        resource_project_id: ProjectId,
+        projection_project_id: ProjectId,
         capability_id: &'static str,
         definition_digest: [u8; 32],
         thread_id: String,
@@ -342,8 +345,8 @@ impl CheckpointWriterAuthority {
             || !bounded_identity(&self.claim_id, MAX_IDENTITY_BYTES)
             || !bounded_identity(&self.workload_session_id, MAX_IDENTITY_BYTES)
             || !bounded_identity(&self.producer_id, MAX_IDENTITY_BYTES)
-            || self.resource_project_id <= 0
-            || self.projection_project_id <= 0
+            || !self.resource_project_id.is_valid()
+            || !self.projection_project_id.is_valid()
             || !matches!(
                 self.capability_id,
                 APPLICATION_CAPABILITY_ID | ADHOC_CAPABILITY_ID
@@ -429,6 +432,10 @@ pub struct PostgresCheckpointer {
     state_writer_lease: Arc<dyn StateWriterLease>,
     // Every thread opened below this one is fenced by the run's root writer.
     run_root_thread_id: String,
+    // Frozen occurrence origin execution that scopes durable MAX_CHILD_THREADS
+    // counting across HITL pause/resume; `None` for the root writer and root
+    // static application skeleton rows.
+    budget_origin_execution_id: Option<String>,
     // Re-checked on every journal read/write when this handle backs a
     // pipeline-tool node-attempt journal (FU-358).
     root_fence: JournalRootFence,
@@ -436,7 +443,58 @@ pub struct PostgresCheckpointer {
     io: Arc<CheckpointIoCounters>,
 }
 
+/// Fencing and budget-origin scope passed into `activate_fenced`.
+struct ActivationFencing {
+    activation: JournalRootFence,
+    retained: JournalRootFence,
+    budget_origin_execution_id: Option<String>,
+}
+
+/// Child thread roots settled inside a fan-out occurrence's join transaction.
+pub(super) struct SettledOccurrenceThreads {
+    pub(super) origin_execution_id: String,
+    pub(super) child_threads: Vec<String>,
+}
+
+fn validate_budget_origin_execution_id(
+    origin: Option<&str>,
+) -> Result<(), PostgresCheckpointError> {
+    if let Some(origin) = origin
+        && (origin.is_empty() || origin.len() > 256 || origin.chars().any(char::is_control))
+    {
+        return Err(PostgresCheckpointError::InvalidScope(
+            "the budget origin execution id is outside its bound",
+        ));
+    }
+    Ok(())
+}
+
 impl PostgresCheckpointer {
+    /// Resolve the durable budget origin execution for a fan-out activated under
+    /// this writer: nested occurrences inherit their enclosing origin while
+    /// root occurrences use the occurrence's frozen `origin.execution_id`.
+    pub(super) fn effective_budget_origin<'a>(
+        &'a self,
+        origin: &'a crate::agents::graph::ParallelChildOrigin,
+    ) -> Result<&'a str, GraphError> {
+        origin
+            .validate()
+            .map_err(|_| PostgresCheckpointError::InvalidScope("the fan-out origin is invalid"))?;
+        let effective = self
+            .budget_origin_execution_id
+            .as_deref()
+            .unwrap_or(origin.execution_id.as_str());
+        validate_budget_origin_execution_id(Some(effective))?;
+        Ok(effective)
+    }
+
+    /// Resolve the durable budget origin execution for dynamic child rows (such
+    /// as `/pt1:` tool pipelines) opened directly beneath this writer.
+    pub(super) fn effective_execution_budget_origin(&self) -> &str {
+        self.budget_origin_execution_id
+            .as_deref()
+            .unwrap_or(self.scope.authority.execution_id.as_str())
+    }
     /// Activate the claim as current writer for its exact checkpoint lineage.
     ///
     /// Main's `PostgreSQL` claim creation time is carried by the authenticated
@@ -457,8 +515,11 @@ impl PostgresCheckpointer {
                 authority,
                 limits,
                 state_writer_lease,
-                JournalRootFence::None,
-                JournalRootFence::None,
+                ActivationFencing {
+                    activation: JournalRootFence::None,
+                    retained: JournalRootFence::None,
+                    budget_origin_execution_id: None,
+                },
                 &writer_io,
             )
             .await
@@ -479,7 +540,35 @@ impl PostgresCheckpointer {
         state_writer_lease: Arc<dyn StateWriterLease>,
         io: &Arc<CheckpointIoCounters>,
     ) -> Result<Self, PostgresCheckpointError> {
+        let origin = (!Self::is_auxiliary_graph_thread(&authority.thread_id))
+            .then(|| authority.execution_id.clone());
+        Self::activate_under_root_for_origin(
+            pool,
+            authority,
+            root_thread_id,
+            origin.as_deref(),
+            limits,
+            state_writer_lease,
+            io,
+        )
+        .await
+    }
+
+    /// Activate a thread under `root_thread_id`, scoping its durable live
+    /// thread budget row to `budget_origin_execution_id` (`None` for shared
+    /// root skeleton paths and auxiliary rows).
+    pub(crate) async fn activate_under_root_for_origin(
+        pool: PgPool,
+        authority: CheckpointWriterAuthority,
+        root_thread_id: &str,
+        budget_origin_execution_id: Option<&str>,
+        limits: CheckpointLimits,
+        state_writer_lease: Arc<dyn StateWriterLease>,
+        io: &Arc<CheckpointIoCounters>,
+    ) -> Result<Self, PostgresCheckpointError> {
+        validate_budget_origin_execution_id(budget_origin_execution_id)?;
         let root_thread_id = root_thread_id.to_owned();
+        let origin = budget_origin_execution_id.map(str::to_owned);
         let writer_io = Arc::clone(io);
         persist_driven("activate", Arc::clone(io), async move {
             Self::activate_fenced(
@@ -487,8 +576,11 @@ impl PostgresCheckpointer {
                 authority,
                 limits,
                 state_writer_lease,
-                JournalRootFence::CheckpointRoot(root_thread_id),
-                JournalRootFence::None,
+                ActivationFencing {
+                    activation: JournalRootFence::CheckpointRoot(root_thread_id),
+                    retained: JournalRootFence::None,
+                    budget_origin_execution_id: origin,
+                },
                 &writer_io,
             )
             .await
@@ -516,8 +608,11 @@ impl PostgresCheckpointer {
                 authority,
                 limits,
                 state_writer_lease,
-                fence.clone(),
-                fence,
+                ActivationFencing {
+                    activation: fence.clone(),
+                    retained: fence,
+                    budget_origin_execution_id: None,
+                },
                 &writer_io,
             )
             .await
@@ -530,10 +625,32 @@ impl PostgresCheckpointer {
         authority: &CheckpointWriterAuthority,
         fence: &JournalRootFence,
     ) -> Result<(), PostgresCheckpointError> {
+        Self::verify_root_fence_with_lock(transaction, authority, fence, false).await
+    }
+
+    async fn verify_root_fence_with_lock(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        fence: &JournalRootFence,
+        exclusive_checkpoint_root: bool,
+    ) -> Result<(), PostgresCheckpointError> {
         match fence {
             JournalRootFence::None => Ok(()),
             JournalRootFence::CheckpointRoot(root_thread_id) => {
-                let root_writer = sqlx::query_scalar::<_, String>(
+                let query = if exclusive_checkpoint_root {
+                    r"
+SELECT writer_claim_id
+FROM elitea_runtime.agent_graph_checkpoint_writers
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND checkpoint_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+FOR UPDATE
+                    "
+                } else {
                     r"
 SELECT writer_claim_id
 FROM elitea_runtime.agent_graph_checkpoint_writers
@@ -545,18 +662,19 @@ WHERE tenant_id = $1
   AND definition_digest = $6
   AND thread_id = $7
 FOR SHARE
-                    ",
-                )
-                .bind(&authority.tenant_id)
-                .bind(authority.resource_project_id)
-                .bind(authority.projection_project_id)
-                .bind(authority.capability_id)
-                .bind(CHECKPOINT_FAMILY)
-                .bind(authority.definition_digest.as_slice())
-                .bind(root_thread_id)
-                .fetch_optional(&mut **transaction)
-                .await
-                .map_err(storage_error)?;
+                    "
+                };
+                let root_writer = sqlx::query_scalar::<_, String>(query)
+                    .bind(&authority.tenant_id)
+                    .bind(authority.resource_project_id.as_uuid())
+                    .bind(authority.projection_project_id.as_uuid())
+                    .bind(authority.capability_id)
+                    .bind(CHECKPOINT_FAMILY)
+                    .bind(authority.definition_digest.as_slice())
+                    .bind(root_thread_id)
+                    .fetch_optional(&mut **transaction)
+                    .await
+                    .map_err(storage_error)?;
                 note_round_trip();
                 if root_writer.as_deref() != Some(authority.claim_id.as_str()) {
                     return Err(PostgresCheckpointError::WriterNotCurrent);
@@ -582,8 +700,8 @@ FOR SHARE
                     ",
                 )
                 .bind(&key.tenant_id)
-                .bind(key.resource_project_id)
-                .bind(key.projection_project_id)
+                .bind(key.resource_project_id.as_uuid())
+                .bind(key.projection_project_id.as_uuid())
                 .bind(key.capability_id)
                 .bind(key.session_family)
                 .bind(key.definition_digest.as_slice())
@@ -608,46 +726,158 @@ FOR SHARE
         authority: CheckpointWriterAuthority,
         limits: CheckpointLimits,
         state_writer_lease: Arc<dyn StateWriterLease>,
-        activation_fence: JournalRootFence,
-        retained_fence: JournalRootFence,
+        fencing: ActivationFencing,
         io: &Arc<CheckpointIoCounters>,
     ) -> Result<Self, PostgresCheckpointError> {
+        let ActivationFencing {
+            activation: activation_fence,
+            retained: retained_fence,
+            budget_origin_execution_id,
+        } = fencing;
         authority.validate()?;
+        validate_budget_origin_execution_id(budget_origin_execution_id.as_deref())?;
         let limits = limits.validate()?;
         state_writer_lease
             .ensure_current()
             .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
+        let run_root_thread_id = match &activation_fence {
+            JournalRootFence::CheckpointRoot(root) => root.clone(),
+            JournalRootFence::SessionRoot(key) => key.thread_id.clone(),
+            JournalRootFence::None => authority.thread_id.clone(),
+        };
+        let enforce_child_limit = matches!(&activation_fence, JournalRootFence::CheckpointRoot(_))
+            && !Self::is_auxiliary_graph_thread(&authority.thread_id);
         let mut transaction = begin_transaction(&pool).await?;
-        Self::verify_root_fence(&mut transaction, &authority, &activation_fence).await?;
-        let activated = sqlx::query_scalar::<_, String>(
+        Self::verify_root_fence_with_lock(
+            &mut transaction,
+            &authority,
+            &activation_fence,
+            enforce_child_limit,
+        )
+        .await?;
+        let activated = if enforce_child_limit {
+            Self::upsert_writer_under_limit(
+                &mut transaction,
+                &authority,
+                &run_root_thread_id,
+                budget_origin_execution_id.as_deref(),
+            )
+            .await?
+        } else {
+            Self::upsert_writer_unbounded(
+                &mut transaction,
+                &authority,
+                &run_root_thread_id,
+                budget_origin_execution_id.as_deref(),
+            )
+            .await?
+        };
+        let Some((claim, persisted_origin)) = activated else {
+            return Err(PostgresCheckpointError::WriterNotCurrent);
+        };
+        if claim != authority.claim_id {
+            return Err(PostgresCheckpointError::WriterNotCurrent);
+        }
+        state_writer_lease
+            .ensure_current()
+            .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
+        transaction.commit().await.map_err(storage_error)?;
+        note_round_trip();
+        Ok(Self {
+            pool,
+            scope: CheckpointScope { authority },
+            limits,
+            state_writer_lease,
+            run_root_thread_id,
+            budget_origin_execution_id: persisted_origin,
+            root_fence: retained_fence,
+            io: Arc::clone(io),
+        })
+    }
+
+    async fn upsert_writer_under_limit(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        run_root_thread_id: &str,
+        budget_origin_execution_id: Option<&str>,
+    ) -> Result<Option<(String, Option<String>)>, PostgresCheckpointError> {
+        let max_threads =
+            i64::try_from(elitea_agent_runtime::graph::fanout_budget::MAX_CHILD_THREADS)
+                .unwrap_or(129);
+        // Executed strictly after the root FOR UPDATE lock acquires, so
+        // READ COMMITTED observes all committed live sibling graph threads for
+        // `(run_root_thread_id, budget_origin_execution_id)`. Static root
+        // skeleton rows keep `budget_origin_execution_id IS NULL`. Auxiliary
+        // writers (`n1:`, `d1:`, `/pt1=ledger`) are excluded identically in
+        // `child_batch.rs`.
+        let row = sqlx::query_as::<_, (bool, Option<String>, Option<String>)>(
             r"
-INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
-    tenant_id, resource_project_id, projection_project_id, capability_id,
-    checkpoint_family, definition_digest, thread_id, writer_claim_id,
-    writer_execution_id, writer_generation, writer_claim_attempt,
-    writer_lease_epoch, writer_claimed_at
+WITH counts AS (
+    SELECT
+        count(*)::bigint AS total_count,
+        count(*) FILTER (WHERE thread_id = $7)::bigint AS already_present
+    FROM elitea_runtime.agent_graph_checkpoint_writers
+    WHERE tenant_id = $1
+      AND resource_project_id = $2
+      AND projection_project_id = $3
+      AND capability_id = $4
+      AND checkpoint_family = $5
+      AND definition_digest = $6
+      AND run_root_thread_id = $14
+      AND (
+          budget_origin_execution_id IS NULL
+          OR ($15::text IS NOT NULL AND budget_origin_execution_id = $15)
+      )
+      AND budget_settled_at IS NULL
+      AND NOT (starts_with(thread_id, 'n1:') OR starts_with(thread_id, 'd1:') OR right(thread_id, 11) = '/pt1=ledger')
+),
+budget AS (
+    SELECT
+        already_present > 0 OR (total_count + 1) <= $16 AS allowed
+    FROM counts
+),
+inserted AS (
+    INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id, run_root_thread_id,
+        budget_origin_execution_id, budget_settled_at,
+        writer_claim_id, writer_execution_id, writer_generation,
+        writer_claim_attempt, writer_lease_epoch, writer_claimed_at
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7, $14, $15, NULL, $8, $9, $10, $11, $12, $13
+    FROM budget
+    WHERE budget.allowed
+    ON CONFLICT (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id
+    )
+    DO UPDATE SET
+        run_root_thread_id = COALESCE(writer.run_root_thread_id, EXCLUDED.run_root_thread_id),
+        budget_origin_execution_id = CASE
+            WHEN writer.budget_settled_at IS NOT NULL
+                THEN EXCLUDED.budget_origin_execution_id
+            ELSE COALESCE(writer.budget_origin_execution_id, EXCLUDED.budget_origin_execution_id)
+        END,
+        budget_settled_at = NULL,
+        writer_claim_id = EXCLUDED.writer_claim_id,
+        writer_execution_id = EXCLUDED.writer_execution_id,
+        writer_generation = EXCLUDED.writer_generation,
+        writer_claim_attempt = EXCLUDED.writer_claim_attempt,
+        writer_lease_epoch = EXCLUDED.writer_lease_epoch,
+        writer_claimed_at = EXCLUDED.writer_claimed_at,
+        activated_at = clock_timestamp()
+    WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
+       OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
+    RETURNING writer_claim_id, budget_origin_execution_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-ON CONFLICT (
-    tenant_id, resource_project_id, projection_project_id, capability_id,
-    checkpoint_family, definition_digest, thread_id
-)
-DO UPDATE SET
-    writer_claim_id = EXCLUDED.writer_claim_id,
-    writer_execution_id = EXCLUDED.writer_execution_id,
-    writer_generation = EXCLUDED.writer_generation,
-    writer_claim_attempt = EXCLUDED.writer_claim_attempt,
-    writer_lease_epoch = EXCLUDED.writer_lease_epoch,
-    writer_claimed_at = EXCLUDED.writer_claimed_at,
-    activated_at = clock_timestamp()
-WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
-   OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
-RETURNING writer_claim_id
+SELECT budget.allowed, inserted.writer_claim_id, inserted.budget_origin_execution_id
+FROM budget
+LEFT JOIN inserted ON TRUE
             ",
         )
         .bind(&authority.tenant_id)
-        .bind(authority.resource_project_id)
-        .bind(authority.projection_project_id)
+        .bind(authority.resource_project_id.as_uuid())
+        .bind(authority.projection_project_id.as_uuid())
         .bind(authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(authority.definition_digest.as_slice())
@@ -658,32 +888,86 @@ RETURNING writer_claim_id
         .bind(authority.claim_attempt)
         .bind(authority.lease_epoch)
         .bind(authority.claim_started_at)
-        .fetch_optional(&mut *transaction)
+        .bind(run_root_thread_id)
+        .bind(budget_origin_execution_id)
+        .bind(max_threads)
+        .fetch_one(&mut **transaction)
         .await
         .map_err(storage_error)?;
         note_round_trip();
-        if activated.as_deref() != Some(authority.claim_id.as_str()) {
-            return Err(PostgresCheckpointError::WriterNotCurrent);
+        if !row.0 {
+            return Err(PostgresCheckpointError::ResourceExhausted(
+                "the run's child thread limit is exceeded",
+            ));
         }
-        state_writer_lease
-            .ensure_current()
-            .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
-        transaction.commit().await.map_err(storage_error)?;
+        Ok(row.1.map(|claim| (claim, row.2)))
+    }
+
+    async fn upsert_writer_unbounded(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        run_root_thread_id: &str,
+        budget_origin_execution_id: Option<&str>,
+    ) -> Result<Option<(String, Option<String>)>, PostgresCheckpointError> {
+        let activated = sqlx::query_as::<_, (String, Option<String>)>(
+            r"
+INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
+    tenant_id, resource_project_id, projection_project_id, capability_id,
+    checkpoint_family, definition_digest, thread_id, run_root_thread_id,
+    budget_origin_execution_id, budget_settled_at,
+    writer_claim_id, writer_execution_id, writer_generation,
+    writer_claim_attempt, writer_lease_epoch, writer_claimed_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $14, $15, NULL, $8, $9, $10, $11, $12, $13)
+ON CONFLICT (
+    tenant_id, resource_project_id, projection_project_id, capability_id,
+    checkpoint_family, definition_digest, thread_id
+)
+DO UPDATE SET
+    run_root_thread_id = COALESCE(writer.run_root_thread_id, EXCLUDED.run_root_thread_id),
+    budget_origin_execution_id = COALESCE(writer.budget_origin_execution_id, EXCLUDED.budget_origin_execution_id),
+    writer_claim_id = EXCLUDED.writer_claim_id,
+    writer_execution_id = EXCLUDED.writer_execution_id,
+    writer_generation = EXCLUDED.writer_generation,
+    writer_claim_attempt = EXCLUDED.writer_claim_attempt,
+    writer_lease_epoch = EXCLUDED.writer_lease_epoch,
+    writer_claimed_at = EXCLUDED.writer_claimed_at,
+    activated_at = clock_timestamp()
+WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
+   OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
+RETURNING writer_claim_id, budget_origin_execution_id
+            ",
+        )
+        .bind(&authority.tenant_id)
+        .bind(authority.resource_project_id.as_uuid())
+        .bind(authority.projection_project_id.as_uuid())
+        .bind(authority.capability_id)
+        .bind(CHECKPOINT_FAMILY)
+        .bind(authority.definition_digest.as_slice())
+        .bind(&authority.thread_id)
+        .bind(&authority.claim_id)
+        .bind(&authority.execution_id)
+        .bind(authority.generation)
+        .bind(authority.claim_attempt)
+        .bind(authority.lease_epoch)
+        .bind(authority.claim_started_at)
+        .bind(run_root_thread_id)
+        .bind(budget_origin_execution_id)
+        .fetch_optional(&mut **transaction)
+        .await
+        .map_err(storage_error)?;
         note_round_trip();
-        let run_root_thread_id = match &activation_fence {
-            JournalRootFence::CheckpointRoot(root) => root.clone(),
-            JournalRootFence::SessionRoot(key) => key.thread_id.clone(),
-            JournalRootFence::None => authority.thread_id.clone(),
-        };
-        Ok(Self {
-            pool,
-            scope: CheckpointScope { authority },
-            limits,
-            state_writer_lease,
-            run_root_thread_id,
-            root_fence: retained_fence,
-            io: Arc::clone(io),
-        })
+        Ok(activated)
+    }
+
+    /// Auxiliary non-graph writer threads excluded from the `MAX_CHILD_THREADS`
+    /// (129) graph-thread budget (must stay 1:1 with the SQL predicates in
+    /// `activate_fenced` and `child_batch.rs`): node-attempt journals (`n1:`),
+    /// direct-tool journals (`d1:`), and member tool-pipeline ledgers (`/pt1=ledger`).
+    pub(super) fn is_auxiliary_graph_thread(thread_id: &str) -> bool {
+        thread_id.starts_with("n1:")
+            || thread_id.starts_with("d1:")
+            || thread_id.ends_with("/pt1=ledger")
     }
 
     /// Cumulative transaction and round-trip counts of this writer family.
@@ -738,8 +1022,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -767,10 +1051,19 @@ WHERE tenant_id = $1
             None => {}
         }
 
-        if let CheckpointAppendCondition::Latest(expected) = condition {
-            self.validate_expected_latest(&mut transaction, expected)
+        let settled = if let CheckpointAppendCondition::Latest(expected) = condition {
+            let fetch_occurrence_metadata = !checkpoint
+                .metadata
+                .contains_key(crate::agents::graph::OCCURRENCE_KEY);
+            let occurrence_metadata = self
+                .validate_expected_latest(&mut transaction, expected, fetch_occurrence_metadata)
                 .await?;
-        }
+            occurrence_metadata
+                .as_deref()
+                .and_then(|raw| self.settled_occurrence_threads_from_metadata(raw))
+        } else {
+            None
+        };
 
         // Receipt-only revisions compare their expected immutable parent under the
         // same writer lock as ordinal allocation/insert. Generic writes remain immutable.
@@ -781,8 +1074,80 @@ WHERE tenant_id = $1
         let save_ordinal = self.allocate_save_ordinal(&mut transaction).await?;
         self.insert_checkpoint(&mut transaction, checkpoint, &serialized, save_ordinal)
             .await?;
+        if let Some(settled) = &settled {
+            self.settle_occurrence_writers(&mut transaction, settled)
+                .await?;
+        }
         self.commit_current(transaction).await?;
         Ok(checkpoint.checkpoint_id.clone())
+    }
+
+    /// Mark a settled fan-out occurrence's child writer rows and their
+    /// descendants (including `/pt1:` threads) as settled inside the join
+    /// checkpoint's transaction, keeping every writer row as the stale-writer
+    /// fence. Locks rows in sorted `thread_id` order to stay deadlock-free.
+    pub(super) async fn settle_occurrence_writers(
+        &self,
+        transaction: &mut Transaction<'_, Postgres>,
+        settled: &SettledOccurrenceThreads,
+    ) -> Result<(), PostgresCheckpointError> {
+        if settled.child_threads.is_empty() {
+            return Ok(());
+        }
+        let authority = &self.scope.authority;
+        sqlx::query(
+            r"
+WITH to_settle AS (
+    SELECT thread_id
+    FROM elitea_runtime.agent_graph_checkpoint_writers
+    WHERE tenant_id = $1
+      AND resource_project_id = $2
+      AND projection_project_id = $3
+      AND capability_id = $4
+      AND checkpoint_family = $5
+      AND definition_digest = $6
+      AND run_root_thread_id = $7
+      AND budget_origin_execution_id = $8
+      AND budget_settled_at IS NULL
+      AND thread_id <> $7
+      AND NOT (starts_with(thread_id, 'n1:') OR starts_with(thread_id, 'd1:') OR right(thread_id, 11) = '/pt1=ledger')
+      AND (
+          thread_id = ANY($9::text[])
+          OR EXISTS (
+              SELECT 1
+              FROM unnest($9::text[]) AS root(prefix)
+              WHERE starts_with(thread_id, root.prefix || '/')
+          )
+      )
+    ORDER BY thread_id
+    FOR UPDATE
+)
+UPDATE elitea_runtime.agent_graph_checkpoint_writers AS writer
+SET budget_settled_at = clock_timestamp()
+FROM to_settle
+WHERE writer.tenant_id = $1
+  AND writer.resource_project_id = $2
+  AND writer.projection_project_id = $3
+  AND writer.capability_id = $4
+  AND writer.checkpoint_family = $5
+  AND writer.definition_digest = $6
+  AND writer.thread_id = to_settle.thread_id
+            ",
+        )
+        .bind(&authority.tenant_id)
+        .bind(authority.resource_project_id.as_uuid())
+        .bind(authority.projection_project_id.as_uuid())
+        .bind(authority.capability_id)
+        .bind(CHECKPOINT_FAMILY)
+        .bind(authority.definition_digest.as_slice())
+        .bind(&self.run_root_thread_id)
+        .bind(&settled.origin_execution_id)
+        .bind(&settled.child_threads)
+        .execute(&mut **transaction)
+        .await
+        .map_err(storage_error)?;
+        note_round_trip();
+        Ok(())
     }
 
     async fn validate_graph_receipt_append(
@@ -810,8 +1175,8 @@ ORDER BY save_ordinal DESC LIMIT 1
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -845,8 +1210,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -900,8 +1265,8 @@ INSERT INTO elitea_runtime.agent_graph_checkpoints (
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -949,8 +1314,8 @@ RETURNING next_save_ordinal - 1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -993,8 +1358,8 @@ WHERE tenant_id = $1
                 ",
             )
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1021,8 +1386,8 @@ LIMIT 1
                 ",
             )
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1055,8 +1420,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1098,8 +1463,8 @@ LIMIT $8
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1139,8 +1504,8 @@ WHERE tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1223,8 +1588,8 @@ WHERE checkpoint.tenant_id = $1
             ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -1258,8 +1623,8 @@ WHERE checkpoint.tenant_id = $1
         };
         let current_writer = sqlx::query_scalar::<_, i32>(writer_query)
             .bind(&self.scope.authority.tenant_id)
-            .bind(self.scope.authority.resource_project_id)
-            .bind(self.scope.authority.projection_project_id)
+            .bind(self.scope.authority.resource_project_id.as_uuid())
+            .bind(self.scope.authority.projection_project_id.as_uuid())
             .bind(self.scope.authority.capability_id)
             .bind(CHECKPOINT_FAMILY)
             .bind(self.scope.authority.definition_digest.as_slice())
@@ -1420,6 +1785,7 @@ impl PostgresCheckpointer {
             limits: self.limits,
             state_writer_lease: Arc::clone(&self.state_writer_lease),
             run_root_thread_id: self.run_root_thread_id.clone(),
+            budget_origin_execution_id: self.budget_origin_execution_id.clone(),
             root_fence: self.root_fence.clone(),
             io: Arc::clone(&self.io),
         })
@@ -1985,8 +2351,8 @@ mod tests {
     fn authority(thread_id: &str) -> CheckpointWriterAuthority {
         CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            1,
-            1,
+            ProjectId::from_test_number(1),
+            ProjectId::from_test_number(1),
             APPLICATION_CAPABILITY_ID,
             [0x42; 32],
             thread_id.to_owned(),
@@ -2061,8 +2427,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2081,8 +2447,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                0,
-                1,
+                ProjectId::from_test_number(0),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2101,8 +2467,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "wrong\nthread".to_owned(),
@@ -2323,8 +2689,8 @@ mod tests {
         assert!(matches!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 over.clone(),
@@ -2346,5 +2712,25 @@ mod tests {
             SerializedCheckpoint::new(&cp_over, CheckpointLimits::default()),
             Err(PostgresCheckpointError::InvalidScope(_))
         ));
+    }
+
+    #[test]
+    fn budget_origin_execution_id_enforces_bounds_and_rejects_control_chars() {
+        let ok_256 = "e".repeat(256);
+        let over_257 = "e".repeat(257);
+        assert!(validate_budget_origin_execution_id(None).is_ok());
+        assert!(validate_budget_origin_execution_id(Some("exec-1")).is_ok());
+        assert!(validate_budget_origin_execution_id(Some(&ok_256)).is_ok());
+        for bad in ["", over_257.as_str(), "exec\0bad", "exec\nbad", "exec\rbad"] {
+            assert!(
+                matches!(
+                    validate_budget_origin_execution_id(Some(bad)),
+                    Err(PostgresCheckpointError::InvalidScope(
+                        "the budget origin execution id is outside its bound"
+                    ))
+                ),
+                "expected InvalidScope for {bad:?}"
+            );
+        }
     }
 }

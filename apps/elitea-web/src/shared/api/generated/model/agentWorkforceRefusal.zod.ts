@@ -56,7 +56,7 @@ export const AgentWorkforceRefusal = zod
       .datetime({ offset: true })
       .nullish()
       .describe("With workforce_retention_pending."),
-    workforce_proposal_id: zod.int().optional(),
+    workforce_proposal_id: zod.uuid().optional(),
   })
   .describe(
     "NOTE(W2): internal/api/v2/agentworkforce/handler.go, writeError. code is one of not_found, workforce_invalid, workforce_forbidden, workforce_guard_refused, workforce_proposal_open, workforce_state_conflict, workforce_confirm_nested, workforce_legal_hold, workforce_retention_pending, workforce_reinstate_closed, workforce_appeal_closed.\n",

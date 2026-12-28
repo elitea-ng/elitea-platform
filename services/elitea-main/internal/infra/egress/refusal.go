@@ -185,7 +185,7 @@ type projectKey struct{}
 // background job that dials for a project (a webhook delivery) sets it
 // from its own record. A projectID <= 0 leaves ctx unchanged.
 func WithProject(ctx context.Context, projectID objectids.ProjectID) context.Context {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return ctx
 	}
 	return context.WithValue(ctx, projectKey{}, projectID)
@@ -193,9 +193,9 @@ func WithProject(ctx context.Context, projectID objectids.ProjectID) context.Con
 
 // ProjectFromContext is the project WithProject recorded, and false when
 // there is none.
-func ProjectFromContext(ctx context.Context) (int64, bool) {
+func ProjectFromContext(ctx context.Context) (objectids.ProjectID, bool) {
 	id, ok := ctx.Value(projectKey{}).(objectids.ProjectID)
-	return id.Int64(), ok && id > 0
+	return id, ok && id.Valid()
 }
 
 // observe hands one refusal to the observer. It never changes what the
@@ -221,7 +221,7 @@ func (g *Guard) observe(ctx context.Context, verdict addrcheck.Verdict, host, po
 	}
 	r := Refusal{Surface: g.surface, Verdict: verdict, Host: boundedHost(host), Port: port}
 	projectID, _ := ProjectFromContext(ctx)
-	r.ProjectID = objectids.ProjectIDFromInt64(projectID)
+	r.ProjectID = projectID
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			// Never the host or the error: a count and the surface only.

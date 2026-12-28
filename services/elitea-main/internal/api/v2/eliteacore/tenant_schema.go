@@ -23,15 +23,15 @@ import (
 // %s. Do not interpolate one with %q: the value is already quoted.
 
 // tenantSchema returns the project's tenant schema as a quoted PostgreSQL
-// identifier, for example `"p_1"`, ready to interpolate with %s.
+// identifier, for example `"p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f"`, ready to interpolate with %s.
 //
-// It answers 400 and returns false when projectID is not a plain decimal
-// project id. The request stops there, so caller text never reaches a
+// It answers 404 and returns false when projectID is not a project GUID: a
+// malformed id answers like a GUID nobody has (ADR-0068). The request stops there, so caller text never reaches a
 // statement. The answer names no table and carries no SQL error.
 func tenantSchema(w http.ResponseWriter, projectID string) (string, bool) {
 	quoted, err := tenantschema.Quote(projectID)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return "", false
 	}
 	return quoted, true
@@ -42,21 +42,21 @@ func tenantSchema(w http.ResponseWriter, projectID string) (string, bool) {
 //
 // The id is set by the operator, not by a caller, but it still reaches an
 // identifier. internal/publicproject resolves it from ELITEA_AI_PROJECT_ID and
-// its deprecated aliases and only ever answers a positive integer, so the
-// validity check below can no longer fail — it is kept because this value ends
-// up inside a schema name, and a guard on that path must not depend on a
-// promise made in another package.
+// its deprecated aliases and only ever answers a project GUID or nothing. The
+// validity check below is kept because this value ends up inside a schema name,
+// and a guard on that path must not depend on a promise made in another
+// package. With no public project set the answer is empty.
 func publicProjectIDOrDefault() string {
 	id := publicproject.IDString()
 	if !tenantschema.Valid(id) {
-		return "1"
+		return ""
 	}
 	return id
 }
 
 // publicTenantSchema returns the PUBLIC project's schema as a quoted
-// PostgreSQL identifier. It cannot fail: publicProjectIDOrDefault gives a
-// valid id or the default.
+// PostgreSQL identifier. With no public project set it gives the invalid
+// identifier, so a statement fails and reads no tenant.
 func publicTenantSchema() string {
-	return tenantschema.QuoteIntOrInvalid(int64(publicproject.ID()))
+	return tenantschema.QuoteOrInvalid(publicproject.IDString())
 }

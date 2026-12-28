@@ -1,5 +1,5 @@
 //! Revision 4 purpose authority. Auxiliary JSON never substitutes for a signed role.
-use super::{DOMAIN, GrantRejected, GrantVerifier, identity};
+use super::{DOMAIN, GrantRejected, GrantVerifier, grant_project, identity};
 use crate::{
     protocol::{
         command::Ed25519PublicKeyResolver,
@@ -15,12 +15,13 @@ use crate::{
         request::PreparedJob,
     },
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::{digest, signature};
 struct Authority {
     scope: JobScope,
     tenant: String,
-    project: i32,
+    project: ProjectId,
     expires: i64,
     request: [u8; 32],
     base: [u8; 32],
@@ -294,6 +295,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             }
             None => None,
         };
+        let project = grant_project(&claims.project_id);
         let lifetime = claims
             .expires_at_unix_millis
             .checked_sub(claims.issued_at_unix_millis)
@@ -331,7 +333,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             || claims.purpose != purpose as i32
             || claims.generation == 0
             || !identity(&claims.tenant_id)
-            || claims.project_id <= 0
+            || project.is_none()
             || !identity(&claims.execution_id)
             || !identity(&claims.activation_id)
             || claims.submitter_workload_identity != peer
@@ -347,6 +349,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         {
             return Err(GrantRejected);
         }
+        let project = project.ok_or(GrantRejected)?;
         let mut hash = digest::Context::new(&digest::SHA256);
         hash.update(b"elitea.sandbox.activation.v1\0");
         for part in [&claims.execution_id, &claims.activation_id] {
@@ -355,18 +358,13 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         }
         let mut activation = [0; 32];
         activation.copy_from_slice(hash.finish().as_ref());
-        let scope = JobScope::new(
-            claims.tenant_id.clone(),
-            claims.project_id,
-            activation,
-            request,
-        )
-        .map_err(|_| GrantRejected)?;
+        let scope = JobScope::new(claims.tenant_id.clone(), project, activation, request)
+            .map_err(|_| GrantRejected)?;
         Ok((
             Authority {
                 scope,
                 tenant: claims.tenant_id.clone(),
-                project: claims.project_id,
+                project,
                 expires: claims.expires_at_unix_millis,
                 request,
                 base,
@@ -427,7 +425,7 @@ mod tests {
         .unwrap();
         let binding = SnapshotProfile::new(template.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         let control = Control {
             revision: 1,
@@ -450,7 +448,7 @@ mod tests {
         let claims = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-1".into(),
             activation_id: "activation-1".into(),
             request_digest: control
@@ -545,14 +543,14 @@ mod tests {
             include_bytes!(
                 "../../../../libs/proto/elitea/runtime/v1/code_workspace_manifest_v1.json"
             ),
-            "ccbf5e3ba22d5a09f07b063e4b8e65b7a7b1c6e6b4d0c6c4a5bb285e519c21c1",
+            "b7f0cb318213523075d0f8f495f33b7a7255c17a19d90ccab97d73ca971b8f34",
             &crate::sandbox::workspace::WorkspacePolicy::default(),
         )
         .unwrap();
         let job = job.with_workspace(workspace.binding().unwrap()).unwrap();
         control.binding = crate::sandbox::compiled_snapshot::SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);
@@ -668,7 +666,7 @@ mod tests {
             include_bytes!(
                 "../../../../libs/proto/elitea/runtime/v1/code_workspace_manifest_v1.json"
             ),
-            "ccbf5e3ba22d5a09f07b063e4b8e65b7a7b1c6e6b4d0c6c4a5bb285e519c21c1",
+            "b7f0cb318213523075d0f8f495f33b7a7255c17a19d90ccab97d73ca971b8f34",
             &crate::sandbox::workspace::WorkspacePolicy::default(),
         )
         .unwrap();
@@ -688,7 +686,7 @@ mod tests {
         control.binding.policy_revision = "cargo-broker-execute-v1".into();
         control.binding = SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);
@@ -809,7 +807,7 @@ mod tests {
             let mut changed = claims.clone();
             match altered {
                 0 => changed.tenant_id = "other".into(),
-                1 => changed.project_id = 3,
+                1 => changed.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => changed.descriptor_sha256 = vec![8; 32],
                 3 => changed.base_prepared_request_sha256 = vec![8; 32],
                 4 => changed.snapshot_key_sha256 = vec![8; 32],

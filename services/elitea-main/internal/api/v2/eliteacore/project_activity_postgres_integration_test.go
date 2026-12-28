@@ -34,13 +34,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 type projectActivityRow struct {
-	UserID     int64   `json:"user_id"`
-	UserEmail  *string `json:"user_email"`
-	EventCount int64   `json:"event_count"`
+	UserID     objectids.UserID `json:"user_id"`
+	UserEmail  *string          `json:"user_email"`
+	EventCount int64            `json:"event_count"`
 }
 
 type projectActivityBody struct {
@@ -55,7 +56,7 @@ func projectActivityRouter(handler *eliteacore.Handler) chi.Router {
 
 func readProjectActivity(t *testing.T, router chi.Router, query string) projectActivityBody {
 	t.Helper()
-	recorder := auditGet(t, router, "/elitea_core/project_user_activity/administration?"+withSeedWindow(query))
+	recorder := auditGet(t, router, "/elitea_core/project_user_activity/console?"+withSeedWindow(query))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET project_user_activity status = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -67,7 +68,7 @@ func readProjectActivity(t *testing.T, router chi.Router, query string) projectA
 	return body
 }
 
-func activityFor(body projectActivityBody, userID int64) (projectActivityRow, bool) {
+func activityFor(body projectActivityBody, userID objectids.UserID) (projectActivityRow, bool) {
 	for _, row := range body.Rows {
 		if row.UserID == userID {
 			return row, true
@@ -90,22 +91,22 @@ func activityFor(body projectActivityBody, userID int64) (projectActivityRow, bo
 // (ADR-0058 E11.1a), not the copy stored on the rows.
 const projectActivityFixtureSQL = `
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (701, 'seven-oh-one@autotest.local', '701'),
-    (702, 'current-address@autotest.local', '702'),
-    (703, 'seven-oh-three@autotest.local', '703'),
-    (704, 'seven-oh-four@autotest.local', '704');
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_id, event_type, action) VALUES
-    ('2026-03-10T10:00:00', 701, 'seven-oh-one@autotest.local', 8801, 'api', 'a'),
-    ('2026-03-10T10:05:00', 701, 'seven-oh-one@autotest.local', 8801, 'api', 'b'),
-    ('2026-03-10T10:10:00', 701, 'seven-oh-one@autotest.local', 8801, 'api', 'c'),
-    ('2026-03-10T10:15:00', 701, 'seven-oh-one@autotest.local', 8802, 'api', 'other-project'),
-    ('2026-03-10T10:20:00', 702, 'old-address@autotest.local',  8801, 'api', 'd'),
-    ('2026-03-10T10:25:00', 702, 'new-address@autotest.local',  8801, 'api', 'e'),
-    ('2026-03-01T09:00:00', 703, 'seven-oh-three@autotest.local', 8801, 'api', 'f'),
-    ('2026-03-01T09:30:00', 703, 'seven-oh-three@autotest.local', 8801, 'api', 'g'),
-    ('2026-03-10T10:35:00', 704, 'seven-oh-four@autotest.local', 8801, 'api', 'i'),
-    ('2026-03-10T10:40:00', 704, 'seven-oh-four@autotest.local', 8801, 'api', 'j'),
-    ('2026-03-10T10:30:00', NULL, NULL,                          8801, 'schedule', 'h');
+    ('00000000-0000-0000-0000-000000000701', 'seven-oh-one@autotest.local', '701'),
+    ('00000000-0000-0000-0000-000000000702', 'current-address@autotest.local', '702'),
+    ('00000000-0000-0000-0000-000000000703', 'seven-oh-three@autotest.local', '703'),
+    ('00000000-0000-0000-0000-000000000704', 'seven-oh-four@autotest.local', '704');
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, project_guid, event_type, action) VALUES
+    ('2026-03-10T10:00:00', '00000000-0000-0000-0000-000000000701', 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'a'),
+    ('2026-03-10T10:05:00', '00000000-0000-0000-0000-000000000701', 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'b'),
+    ('2026-03-10T10:10:00', '00000000-0000-0000-0000-000000000701', 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'c'),
+    ('2026-03-10T10:15:00', '00000000-0000-0000-0000-000000000701', 'seven-oh-one@autotest.local', '00000000-0000-0000-0000-000000008802', 'api', 'other-project'),
+    ('2026-03-10T10:20:00', '00000000-0000-0000-0000-000000000702', 'old-address@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'd'),
+    ('2026-03-10T10:25:00', '00000000-0000-0000-0000-000000000702', 'new-address@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'e'),
+    ('2026-03-01T09:00:00', '00000000-0000-0000-0000-000000000703', 'seven-oh-three@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'f'),
+    ('2026-03-01T09:30:00', '00000000-0000-0000-0000-000000000703', 'seven-oh-three@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'g'),
+    ('2026-03-10T10:35:00', '00000000-0000-0000-0000-000000000704', 'seven-oh-four@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'i'),
+    ('2026-03-10T10:40:00', '00000000-0000-0000-0000-000000000704', 'seven-oh-four@autotest.local', '00000000-0000-0000-0000-000000008801', 'api', 'j'),
+    ('2026-03-10T10:30:00', NULL, NULL,                          '00000000-0000-0000-0000-000000008801', 'schedule', 'h');
 `
 
 func seedProjectActivity(t *testing.T, pool *pgxpool.Pool) {
@@ -120,9 +121,9 @@ func TestProjectUserActivityCountsOnlyTheRequestedProject(t *testing.T) {
 	seedProjectActivity(t, pool)
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	body := readProjectActivity(t, router, "project_id=8801")
+	body := readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801")
 
-	row, found := activityFor(body, 701)
+	row, found := activityFor(body, objectids.UserIDFromTestNumber(701))
 	if !found {
 		t.Fatalf("user 701 missing from the answer (%d rows)", len(body.Rows))
 	}
@@ -131,7 +132,7 @@ func TestProjectUserActivityCountsOnlyTheRequestedProject(t *testing.T) {
 		t.Errorf("user 701 event_count = %d, want 3", row.EventCount)
 	}
 
-	other := readProjectActivity(t, router, "project_id=8802")
+	other := readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008802")
 	if len(other.Rows) != 1 {
 		t.Fatalf("project 8802 returned %d rows, want 1", len(other.Rows))
 	}
@@ -145,11 +146,11 @@ func TestProjectUserActivityMergesAUserWhoseEmailChanged(t *testing.T) {
 	seedProjectActivity(t, pool)
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	body := readProjectActivity(t, router, "project_id=8801")
+	body := readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801")
 
 	appearances := 0
 	for _, row := range body.Rows {
-		if row.UserID == 702 {
+		if row.UserID == objectids.UserIDFromTestNumber(702) {
 			appearances++
 		}
 	}
@@ -159,7 +160,7 @@ func TestProjectUserActivityMergesAUserWhoseEmailChanged(t *testing.T) {
 	if appearances != 1 {
 		t.Fatalf("user 702 appears %d times, want 1", appearances)
 	}
-	row, _ := activityFor(body, 702)
+	row, _ := activityFor(body, objectids.UserIDFromTestNumber(702))
 	if row.EventCount != 2 {
 		t.Errorf("user 702 event_count = %d, want 2", row.EventCount)
 	}
@@ -174,12 +175,12 @@ func TestProjectUserActivityMergesAUserWhoseEmailChanged(t *testing.T) {
 func TestProjectUserActivityShowsNoEmailForADeletedAccount(t *testing.T) {
 	pool := newAuditPool(t)
 	seedProjectActivity(t, pool)
-	if _, err := pool.Exec(context.Background(), `DELETE FROM public.auth_core__user WHERE id = 701`); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM public.auth_core__user WHERE id = '00000000-0000-0000-0000-000000000701'`); err != nil {
 		t.Fatalf("delete account 701: %v", err)
 	}
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	row, found := activityFor(readProjectActivity(t, router, "project_id=8801"), 701)
+	row, found := activityFor(readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801"), objectids.UserIDFromTestNumber(701))
 	if !found {
 		t.Fatalf("user 701 missing after the account was deleted")
 	}
@@ -196,8 +197,8 @@ func TestProjectUserActivityExcludesEventsWithNoUser(t *testing.T) {
 	seedProjectActivity(t, pool)
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	for _, row := range readProjectActivity(t, router, "project_id=8801").Rows {
-		if row.UserID == 0 {
+	for _, row := range readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801").Rows {
+		if row.UserID == (objectids.UserID{}) {
 			t.Errorf("a row with no user id came back: %+v", row)
 		}
 	}
@@ -209,18 +210,18 @@ func TestProjectUserActivityHonoursTheDateWindow(t *testing.T) {
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
 	body := readProjectActivity(t, router,
-		"project_id=8801&date_from=2026-03-10T00:00:00Z&date_to=2026-03-10T23:59:59Z")
+		"project_id=00000000-0000-0000-0000-000000008801&date_from=2026-03-10T00:00:00Z&date_to=2026-03-10T23:59:59Z")
 
-	if _, found := activityFor(body, 703); found {
+	if _, found := activityFor(body, objectids.UserIDFromTestNumber(703)); found {
 		t.Error("user 703's events fall outside the window but were counted")
 	}
-	if row, found := activityFor(body, 701); !found || row.EventCount != 3 {
+	if row, found := activityFor(body, objectids.UserIDFromTestNumber(701)); !found || row.EventCount != 3 {
 		t.Errorf("user 701 inside the window = %+v, want 3 events", row)
 	}
 
 	// The same query without bounds must see 703 — otherwise the window
 	// assertion above would pass for the wrong reason.
-	if _, found := activityFor(readProjectActivity(t, router, "project_id=8801"), 703); !found {
+	if _, found := activityFor(readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801"), objectids.UserIDFromTestNumber(703)); !found {
 		t.Error("user 703 is absent even without a date window")
 	}
 }
@@ -230,7 +231,7 @@ func TestProjectUserActivityOrdersByCountWithAStableTiebreak(t *testing.T) {
 	seedProjectActivity(t, pool)
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	rows := readProjectActivity(t, router, "project_id=8801").Rows
+	rows := readProjectActivity(t, router, "project_id=00000000-0000-0000-0000-000000008801").Rows
 	if len(rows) != 4 {
 		t.Fatalf("got %d rows, want 4", len(rows))
 	}
@@ -251,7 +252,7 @@ func TestProjectUserActivityOrdersByCountWithAStableTiebreak(t *testing.T) {
 		if current.EventCount > previous.EventCount {
 			t.Fatalf("rows are not ordered by descending count: %v", activityShape(rows))
 		}
-		if current.EventCount == previous.EventCount && current.UserID < previous.UserID {
+		if current.EventCount == previous.EventCount && current.UserID.Compare(previous.UserID) < 0 {
 			t.Fatalf("tied rows are not ordered by user id: %v", activityShape(rows))
 		}
 	}
@@ -262,7 +263,7 @@ func TestProjectUserActivityOrdersByCountWithAStableTiebreak(t *testing.T) {
 func activityShape(rows []projectActivityRow) []string {
 	shape := make([]string, 0, len(rows))
 	for _, row := range rows {
-		shape = append(shape, fmt.Sprintf("user %d: %d", row.UserID, row.EventCount))
+		shape = append(shape, fmt.Sprintf("user %s: %d", row.UserID, row.EventCount))
 	}
 	return shape
 }
@@ -272,10 +273,17 @@ func TestProjectUserActivityRejectsAMissingOrBadProjectID(t *testing.T) {
 	seedProjectActivity(t, pool)
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
-	for _, query := range []string{"", "project_id=", "project_id=0", "project_id=-4", "project_id=abc"} {
-		recorder := auditGet(t, router, "/elitea_core/project_user_activity/administration?"+query)
+	for _, query := range []string{"", "project_id="} {
+		recorder := auditGet(t, router, "/elitea_core/project_user_activity/console?"+query)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("query %q status = %d, want 400", query, recorder.Code)
+		}
+	}
+	// An id that is no GUID (a number, text) answers like a GUID nobody used:
+	// an empty list, never the rows of a project (guide 14.4, ADR-0068).
+	for _, query := range []string{"project_id=0", "project_id=-4", "project_id=abc", "project_id=8801"} {
+		if rows := readProjectActivity(t, router, query).Rows; len(rows) != 0 {
+			t.Errorf("query %q answered %d rows, want none", query, len(rows))
 		}
 	}
 }

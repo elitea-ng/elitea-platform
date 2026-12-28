@@ -309,9 +309,9 @@ async fn other_versions_missing_wikis_and_unusable_stores_are_left_alone() {
     assert_eq!(recorded(&pool, &key).await, 0);
 }
 
-fn arguments(project: i32, extra: &Value) -> Map<String, Value> {
+fn arguments(project: u128, extra: &Value) -> Map<String, Value> {
     let mut map = extra.as_object().cloned().unwrap_or_default();
-    map.insert(PROJECT_ARG.to_owned(), json!(project.to_string()));
+    map.insert(PROJECT_ARG.to_owned(), json!(storage_common::guid(project)));
     map
 }
 

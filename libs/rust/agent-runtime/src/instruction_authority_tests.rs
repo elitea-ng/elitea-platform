@@ -336,8 +336,8 @@ async fn orchestrator_skills_mode_admits_empty_catalog_for_lazy_activation() {
 fn catalogue_skill(index: u32, content: &str) -> serde_json::Value {
     json!({
         "id": format!("skill:{index}:version:{}", index + 100),
-        "skill_id": index,
-        "skill_version_id": index + 100,
+        "skill_id": SkillId::from_test_number(u128::from(index)).to_string(),
+        "skill_version_id": SkillVersionId::from_test_number(u128::from(index) + 100).to_string(),
         "name": format!("catalogue-{index}"),
         "revision": content_digest(content),
         "scope": "project:1",
@@ -414,8 +414,8 @@ fn a_versioned_skill_is_trusted_only_when_it_says_so() {
     let skill = |trust: Option<&str>| {
         let mut value = json!({
             "id": "skill:3:version:44",
-            "skill_id": 3,
-            "skill_version_id": 44,
+            "skill_id": "00000000-0000-0000-0000-000000000003",
+            "skill_version_id": "00000000-0000-0000-0000-000000000044",
             "name": "ledger-close",
             "revision": content_digest("Begin with MARK."),
             "scope": "project:1",
@@ -555,7 +555,10 @@ fn a_loaded_catalogue_skill_is_recorded_as_loaded_by_the_model() {
     let public: Vec<_> = state.catalog.values().map(Snapshot::public).collect();
     let loaded = public.iter().find(|p| p["name"] == "catalogue-7").unwrap();
     assert_eq!(loaded["loaded_by_model"], true);
-    assert_eq!(loaded["skill_version_id"], 107);
+    assert_eq!(
+        loaded["skill_version_id"],
+        SkillVersionId::from_test_number(107).to_string()
+    );
     let own = public.iter().find(|p| p["name"] == "review").unwrap();
     assert!(own.get("loaded_by_model").is_none());
 }

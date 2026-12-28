@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const UserDeleteParams = zod.object({
-  "id[]": zod.array(zod.int()).optional(),
+  "id[]": zod.array(zod.uuid()).optional(),
 });
 
 export type UserDeleteParams = zod.input<typeof UserDeleteParams>;

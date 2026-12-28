@@ -482,9 +482,13 @@ function pyJoin(a, b) {
  * A missing file means an empty allowlist. That is the normal state.
  */
 export function loadAllowlist(file) {
+  if (!fs.existsSync(file)) return new Map();
+  return parseAllowlist(fs.readFileSync(file, "utf8"), file);
+}
+
+/** The entries of an allowlist text. `file` names it in an error. */
+function parseAllowlist(text, file) {
   const entries = new Map();
-  if (!fs.existsSync(file)) return entries;
-  const text = fs.readFileSync(file, "utf8");
   // Python's text mode reads universal newlines, one line per record.
   const records = text.split(/\r\n|\r|\n/);
   if (records[records.length - 1] === "") records.pop();
@@ -724,7 +728,7 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
     process.stderr.write(`${error.message}\n`);
     return 1;
   }
-  const { faults, rewrites, auditedNumbers, walked, seen } = await audit(repo, tip, args.limit, allowlist);
+  const { faults: found, rewrites, auditedNumbers, walked, seen } = await audit(repo, tip, args.limit, allowlist);
 
   print(`tip            ${tip.slice(0, 8)} ${head(pyStrip(git(repo, "log", "-1", "--format=%s", tip)), 70)}`);
   print(`audited        ${walked} trunk commit(s), ${auditedNumbers.length} of them name a pull request`);
@@ -747,10 +751,38 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
   // there, so it is an error. An entry whose pull request left the window is
   // silent: the walk cannot see it any more, and that is not the entry's
   // fault.
+  //
+  // An entry that the TIP does not hold yet is new in the pull request under
+  // review, which makes the removal and records it in one merge. The tip still
+  // has the lines, so the entry cannot match anything before that merge. It is
+  // printed and does not fail. From the merge on the tip holds it, and the rule
+  // above applies. A list outside the repository (an absolute path) has no copy
+  // at the tip, so each of its entries is judged at once.
+  //
+  // The other way round, an entry that the TIP holds and the list under review
+  // dropped accepts a removal that the pull request under review undoes: it
+  // puts the lines back and drops the entry in one merge. The tip lacks the
+  // lines until then, so the finding is printed and does not fail. From the
+  // merge on the tip does not hold the entry, so lines that are not back are
+  // a fault on the next run.
+  const landed = args.allowlist.startsWith("/")
+    ? allowlist
+    : gitOk(repo, "cat-file", "-e", `${tip}:${args.allowlist}`)
+      ? parseAllowlist(git(repo, "show", `${tip}:${args.allowlist}`), args.allowlist)
+      : new Map();
+  const isDropped = (finding) => {
+    const key = allowKey(pyStr(finding.pullRequest), finding.path);
+    return landed.has(key) && !allowlist.has(key);
+  };
+  const dropped = found.filter(isDropped);
+  const faults = found.filter((finding) => !isDropped(finding));
+  const pending = [];
   const stale = [];
   const audited = new Set(auditedNumbers);
   for (const [key, raw] of allowlist) {
-    if (audited.has(key.slice(0, key.indexOf("\0"))) && !seen.has(key)) stale.push(raw);
+    if (audited.has(key.slice(0, key.indexOf("\0"))) && !seen.has(key)) {
+      (landed.has(key) ? stale : pending).push(raw);
+    }
   }
 
   if (rewrites.length) {
@@ -773,6 +805,18 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
         "deleted a fix that had already landed. Restore the work, then re-merge. " +
         `Record an accepted removal in ${args.allowlist} as '<pull request> <path>  # reason'.`,
     );
+  }
+
+  if (pending.length) {
+    print();
+    print(`new allowlist entries, judged once they are merged: ${pending.length}`);
+    for (const raw of pending) print(`  ${raw}`);
+  }
+
+  if (dropped.length) {
+    print();
+    print(`dropped allowlist entries, judged once they are merged: ${dropped.length}`);
+    for (const finding of dropped) print(`  ${pyStr(finding.pullRequest)} ${finding.path}`);
   }
 
   if (stale.length) {

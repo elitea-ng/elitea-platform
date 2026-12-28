@@ -72,7 +72,7 @@ type Watched struct {
 // RunSummary is one finished or ended monitoring run, as the list needs it. It
 // holds figures and codes only: no text of a chat, no rationale.
 type RunSummary struct {
-	ID         int64
+	ID         objectids.ObjectID
 	Mode       string
 	Trigger    string
 	Status     string // running, finished, errored, cancelled
@@ -89,7 +89,7 @@ type RunSummary struct {
 
 // TrendPoint is one point of the score trend of an agent.
 type TrendPoint struct {
-	RunID      int64
+	RunID      objectids.ObjectID
 	Mode       string
 	Score      float64
 	FinishedAt time.Time

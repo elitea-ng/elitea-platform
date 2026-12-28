@@ -9,7 +9,7 @@
 // feature nobody could turn on:
 //
 //   - an operator with no access to the deployment's environment could not
-//     configure e-mail at all, so `POST /admin/user_invite/administration`
+//     configure e-mail at all, so `POST /console/user_invite/console`
 //     answered `invitation_delivered: false` on every install that did not
 //     set the variables before the pods started; and
 //   - a correction to a relay host needed a restart, because a value read at
@@ -236,6 +236,16 @@ func RelayChanged(before, after Settings) bool {
 	return !strings.EqualFold(strings.TrimSpace(before.Host), strings.TrimSpace(after.Host)) ||
 		before.Port != after.Port ||
 		!strings.EqualFold(strings.TrimSpace(before.TLS), strings.TrimSpace(after.TLS))
+}
+
+// KeptPasswordFollowsRelay reports whether a save of `settings` that leaves the
+// password alone would carry the password in force to another relay. It is the
+// question the save route asks before it writes (#2944), asked on the current
+// resolution: the plan tool of an AI client asks the same function while it plans,
+// so the two cannot disagree about which saves need the password typed again.
+func KeptPasswordFollowsRelay(current Resolution, settings Settings) bool {
+	next := Layered(current.Environment, settings.Trim())
+	return current.PasswordSet && RelayChanged(current.Effective, next)
 }
 
 // Layered merges two layers, with `over` winning FIELD BY FIELD.

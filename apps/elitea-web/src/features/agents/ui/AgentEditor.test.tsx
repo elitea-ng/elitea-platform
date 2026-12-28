@@ -75,7 +75,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(getPermissionListMockHandler([{ name: PERMISSIONS.applications.update, enabled: true }]));
   // Real-shaped data: the server names the public project by NUMBER (1), and entities carry numeric `entity_meta.project_id`.
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })));
   server.use(
     http.get('*/elitea_core/version_validator/prompt_lib/:projectId/:applicationId/:versionId', () =>
       HttpResponse.json({ valid: true }, { status: 200 }),
@@ -101,7 +101,7 @@ describe('AgentEditor', () => {
 
   it('shows the agent name as the title in edit mode', async () => {
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       versionName: 'base',
     });
     await waitFor(() => expect(screen.getByText('My Agent')).toBeInTheDocument());
@@ -110,12 +110,12 @@ describe('AgentEditor', () => {
 
   it('renders the not-yet-landed configuration form via the injected slot', async () => {
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       deps: stubShell({
         renderConfigurationForm: (props) => <div data-testid="config-form">{String(props.applicationId)}</div>,
       }),
     });
-    await waitFor(() => expect(screen.getByTestId('config-form')).toHaveTextContent('1'));
+    await waitFor(() => expect(screen.getByTestId('config-form')).toHaveTextContent('00000001-0000-4000-8001-000000000000'));
   });
 
   it('disables Save in create mode until name and description are filled', async () => {
@@ -209,13 +209,13 @@ describe('AgentEditor', () => {
   });
 
   it('edit-mode Save is disabled without an injected onSaveVersion', async () => {
-    renderEditor({ agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' } });
+    renderEditor({ agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' } });
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeDisabled());
   });
 
   it('edit-mode Save stays disabled while nothing is unsaved', async () => {
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       deps: stubShell({ onSaveVersion: vi.fn(), isConfigurationDirty: false }),
     });
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeDisabled());
@@ -224,7 +224,7 @@ describe('AgentEditor', () => {
   it('edit-mode Save calls the injected onSaveVersion', async () => {
     const onSaveVersion = vi.fn();
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       deps: stubShell({ onSaveVersion, isConfigurationDirty: true }),
     });
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).not.toBeDisabled());
@@ -237,7 +237,7 @@ describe('AgentEditor', () => {
     const onCloseAgentEditor = vi.fn();
     const onEditorClosed = vi.fn();
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       onCloseAgentEditor,
       deps: stubShell({
         onEditorClosed,
@@ -264,7 +264,7 @@ describe('AgentEditor', () => {
   it('renders the LLM model selector slot only in edit mode', async () => {
     const renderLlmModelSelector = vi.fn(() => <div data-testid="llm-selector" />);
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       deps: stubShell({ renderLlmModelSelector }),
     });
     await waitFor(() => expect(screen.getByTestId('llm-selector')).toBeInTheDocument());
@@ -338,7 +338,7 @@ describe('AgentEditor', () => {
   it('does not offer onDiscard in edit mode (no owned form state to discard)', async () => {
     let capturedOnDiscard: (() => void) | undefined;
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       deps: stubShell({
         renderShell: (props) => {
           capturedOnDiscard = props.onDiscard;
@@ -354,7 +354,7 @@ describe('AgentEditor', () => {
   it('forwards the resolved agent id to onAttachmentToolChange', async () => {
     const onAttachmentToolChange = vi.fn();
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1 }, name: 'My Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, name: 'My Agent' },
       onAttachmentToolChange,
       deps: stubShell({
         renderConfigurationForm: (props) => (
@@ -371,7 +371,7 @@ describe('AgentEditor', () => {
     await waitFor(() => expect(screen.getByText('change tools')).toBeInTheDocument());
     fireEvent.click(screen.getByText('change tools'));
 
-    expect(onAttachmentToolChange).toHaveBeenCalledWith(1);
+    expect(onAttachmentToolChange).toHaveBeenCalledWith('00000001-0000-4000-8001-000000000000');
   });
 
   it('surfaces create.error to the shell in create mode when the create request fails', async () => {
@@ -419,7 +419,7 @@ describe('AgentEditor', () => {
   it('enables the model selector for a public agent only once a conversation LLM override is supplied', async () => {
     const renderLlmModelSelector = vi.fn(() => <div data-testid="llm-selector" />);
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1, project_id: 1 }, name: 'Public Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, name: 'Public Agent' },
       deps: stubShell({ renderLlmModelSelector }),
     });
     await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ isPublic: true })));
@@ -428,7 +428,7 @@ describe('AgentEditor', () => {
     renderLlmModelSelector.mockClear();
     const onConversationLlmOverride = vi.fn();
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1, project_id: 1 }, name: 'Public Agent' },
+      agent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, name: 'Public Agent' },
       onConversationLlmOverride,
       deps: stubShell({ renderLlmModelSelector }),
     });
@@ -438,11 +438,11 @@ describe('AgentEditor', () => {
   });
 
   describe('the agent\'s own project decides (issue 3962, numeric project ids as the server sends them)', () => {
-    const own = { id: 7, entity_meta: { id: 7, project_id: 5 }, name: 'Team Agent' };
+    const own = { id: '00000007-0000-4000-8001-000000000000', entity_meta: { id: '00000007-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000' }, name: 'Team Agent' };
 
     it('is read-only for a public agent although the person may update agents in their selected project', async () => {
       const renderLlmModelSelector = vi.fn(() => <div />);
-      renderEditor({ agent: { id: 7, entity_meta: { id: 7, project_id: 1 }, name: 'Catalogue Agent' }, deps: stubShell({ renderLlmModelSelector }) });
+      renderEditor({ agent: { id: '00000007-0000-4000-8001-000000000000', entity_meta: { id: '00000007-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, name: 'Catalogue Agent' }, deps: stubShell({ renderLlmModelSelector }) });
       await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ isPublic: true })));
       expect(renderLlmModelSelector).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
     });
@@ -466,7 +466,7 @@ describe('AgentEditor', () => {
       );
       renderEditor({ agent: own, deps: stubShell() });
       await waitFor(() => expect(asked.length).toBeGreaterThan(0));
-      expect(asked.every((path) => path.endsWith('/5'))).toBe(true);
+      expect(asked.every((path) => path.endsWith('/00000005-0000-4000-8001-000000000000'))).toBe(true);
     });
 
     it('is editable for the person who may update agents in the agent\'s own project', async () => {
@@ -477,7 +477,7 @@ describe('AgentEditor', () => {
 
     it('is not editable for an agent that names no project', async () => {
       const renderLlmModelSelector = vi.fn(() => <div />);
-      renderEditor({ agent: { id: 7, entity_meta: { id: 7 }, name: 'No project' }, deps: stubShell({ renderLlmModelSelector }) });
+      renderEditor({ agent: { id: '00000007-0000-4000-8001-000000000000', entity_meta: { id: '00000007-0000-4000-8001-000000000000' }, name: 'No project' }, deps: stubShell({ renderLlmModelSelector }) });
       await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalled());
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(renderLlmModelSelector).not.toHaveBeenCalledWith(expect.objectContaining({ disabled: false }));

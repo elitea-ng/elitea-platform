@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearNamespace } from '@/shared/lib/storage';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { MAX_DRAFTS, carryDraft, readDraft, rememberDraftAlias, writeDraft } from '@/shared/lib/composerDrafts';
+import { MAX_DRAFTS, carryDraft, readDraft, writeDraft } from '@/shared/lib/composerDrafts';
 import { UserInput } from './UserInput';
 
 const textarea = (): HTMLTextAreaElement => screen.getByTestId('chat-message-input');
@@ -143,101 +143,12 @@ describe('composer drafts', () => {
     expect(textarea()).toHaveValue('saved earlier');
   });
 
-  it('a uuid deep link keeps text typed before the conversation loads, and shares its draft with the numeric id (#2229)', async () => {
-    const user = userEvent.setup();
-    // The URL carries the uuid; the key is the uuid's from the first render and the conversation's numeric id arrives on load.
-    const { rerender, unmount } = renderWithTheme(<Composer draftKey="chat:1:u-abc" />);
-    await user.type(textarea(), 'typed before load');
-    act(() => rememberDraftAlias('chat:1:u-abc', 'chat:1:12'));
-    rerender(<Composer draftKey="chat:1:u-abc" />);
-    expect(textarea()).toHaveValue('typed before load');
-    unmount();
-    expect(readDraft('chat:1:12')).toBe('typed before load');
-    expect(readDraft('chat:1:u-abc')).toBe('typed before load');
-    // A numeric deep link to the same conversation finds the text.
-    renderWithTheme(<Composer draftKey="chat:1:12" />);
-    expect(textarea()).toHaveValue('typed before load');
-  });
-
-  it('a draft saved under the numeric id shows on an open uuid link once the id pair is registered (#2231)', () => {
-    writeDraft('chat:1:12', 'saved before the alias existed');
-    renderWithTheme(<Composer draftKey="chat:1:u-abc" />);
-    expect(textarea()).toHaveValue('');
-    act(() => rememberDraftAlias('chat:1:u-abc', 'chat:1:12'));
-    expect(textarea()).toHaveValue('saved before the alias existed');
-  });
-
-  it('registering the id pair does not bring an old draft back into a box the person emptied (#2231)', async () => {
-    const user = userEvent.setup();
-    writeDraft('chat:1:14', 'old numeric draft');
-    renderWithTheme(<Composer draftKey="chat:1:u-ghi" />);
-    await user.type(textarea(), 'sent soon');
-    await user.clear(textarea());
-    act(() => rememberDraftAlias('chat:1:u-ghi', 'chat:1:14'));
-    expect(textarea()).toHaveValue('');
-  });
-
-  it('registering the id pair leaves text typed meanwhile alone (#2231)', async () => {
-    const user = userEvent.setup();
-    writeDraft('chat:1:13', 'older numeric draft');
-    renderWithTheme(<Composer draftKey="chat:1:u-def" />);
-    await user.type(textarea(), 'typing now');
-    act(() => rememberDraftAlias('chat:1:u-def', 'chat:1:13'));
-    expect(textarea()).toHaveValue('typing now');
-  });
-
-  it('a numeric deep link and a later uuid one share the draft, and an older uuid draft moves to the numeric id (#2229)', () => {
-    writeDraft('chat:1:u-old', 'saved by the uuid form');
-    writeDraft('chat:1:13', 'kept numeric');
-    rememberDraftAlias('chat:1:u-old', 'chat:1:12');
-    rememberDraftAlias('chat:1:u-13', 'chat:1:13');
-    expect(readDraft('chat:1:12')).toBe('saved by the uuid form');
-    renderWithTheme(<Composer draftKey="chat:1:u-13" />);
-    expect(textarea()).toHaveValue('kept numeric');
-  });
-
-  it('registering the alias keeps the newer text when both forms hold a draft (#2229)', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(1_000);
-    writeDraft('chat:1:12', 'older numeric');
-    vi.setSystemTime(2_000);
-    writeDraft('chat:1:u-abc', 'typed just now');
-    rememberDraftAlias('chat:1:u-abc', 'chat:1:12');
-    expect(readDraft('chat:1:12')).toBe('typed just now');
-  });
-
-  it('the logout sweep clears drafts and the id aliases (#2229)', () => {
+  it('the logout sweep clears drafts (#2229)', () => {
     writeDraft('chat:1:12', 'private');
-    rememberDraftAlias('chat:1:u-abc', 'chat:1:12');
-    expect(Object.keys(window.localStorage).filter((key) => key.includes('composer'))).toEqual(expect.arrayContaining(['el.composer.drafts', 'el.composer.draftAliases']));
+    expect(Object.keys(window.localStorage).filter((key) => key.includes('composer'))).toEqual(['el.composer.drafts']);
     clearNamespace();
     expect(Object.keys(window.localStorage).filter((key) => key.includes('composer'))).toEqual([]);
     expect(readDraft('chat:1:u-abc')).toBe('');
-  });
-
-  it('reads the alias map from storage once, not on every slot lookup (#2250)', () => {
-    rememberDraftAlias('chat:1:u-abc', 'chat:1:12');
-    expect(readDraft('chat:1:u-abc')).toBe('');
-    const reads = vi.spyOn(Storage.prototype, 'getItem');
-    try {
-      for (let index = 0; index < 20; index += 1) readDraft('chat:1:u-abc');
-      const aliasReads = reads.mock.calls.filter(([key]) => key === 'el.composer.draftAliases');
-      expect(aliasReads).toHaveLength(0);
-    } finally {
-      reads.mockRestore();
-    }
-  });
-
-  it('drops the cached alias map when it is registered again or swept (#2250)', () => {
-    rememberDraftAlias('chat:1:u-abc', 'chat:1:12');
-    writeDraft('chat:1:12', 'there');
-    expect(readDraft('chat:1:u-abc')).toBe('there');
-    rememberDraftAlias('chat:1:u-abc', 'chat:1:99');
-    expect(readDraft('chat:1:u-abc')).toBe('');
-    clearNamespace();
-    writeDraft('chat:1:u-abc', 'own slot again');
-    expect(readDraft('chat:1:12')).toBe('');
-    expect(readDraft('chat:1:u-abc')).toBe('own slot again');
   });
 
   it('keeps only the newest drafts', () => {

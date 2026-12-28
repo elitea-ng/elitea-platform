@@ -7,5 +7,5 @@ export { normalisePipelineTrigger } from './lib/normalise';
 // NOTE(#899): the hand-written pipeline-trigger client that used to live here
 // spoke the legacy runtime's deleted `/elitea_core/pipeline_trigger/...` route
 // and is gone. The two facilities that replaced it (`/pipeline_schedules`,
-// `/pipeline_triggers`) are declared in v2.yaml, so callers use the GENERATED
+// and the webhook routes) are declared in v2.yaml, so callers use the GENERATED
 // client directly — `features/pipelines/api/usePipelineTriggers.ts`.

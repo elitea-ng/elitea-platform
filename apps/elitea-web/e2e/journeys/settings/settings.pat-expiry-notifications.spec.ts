@@ -8,7 +8,7 @@
  * (`internal/runtimecomposition/pat_expiry_sweep.go`), the same plane the
  * bucket-retention notices run on. A journey cannot wait for a cadence, so it
  * drives the SAME notifier through the operator route that exists for exactly
- * this reason — `POST /admin/background_jobs/administration/
+ * this reason — `POST /console/background_jobs/console/
  * pat_expiry_notices:run`, on the Tasks surface, behind the same
  * `runtime.plugins` gate that surface already carries. It is not a test-only
  * back door: an operator diagnosing "my users were never warned" has no other
@@ -58,7 +58,7 @@ const EVENT_TYPE = 'personal_access_token_expiring';
 const stamp = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-pat`;
 
 interface CreatedToken {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -79,12 +79,12 @@ async function mintToken(api: APIRequestContext, name: string, hours: number): P
   });
   expect(response.status(), `mint token ${name}: ${await response.text()}`).toBe(200);
   const body = (await response.json()) as CreatedToken;
-  expect(body.uuid).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(body.id).toMatch(/^[0-9a-f-]{36}$/i);
   return body;
 }
 
-async function deleteToken(api: APIRequestContext, uuid: string): Promise<void> {
-  await api.delete(`${API_BASE}/auth/token/${uuid}`);
+async function deleteToken(api: APIRequestContext, id: string): Promise<void> {
+  await api.delete(`${API_BASE}/auth/token/${id}`);
 }
 
 /**
@@ -96,7 +96,7 @@ async function runExpiryPass(within: string): Promise<{ examined: number; produc
   const admin = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   try {
     const response = await admin.post(
-      `${API_BASE}/admin/background_jobs/administration/pat_expiry_notices:run?within=${within}`,
+      `${API_BASE}/console/background_jobs/console/pat_expiry_notices:run?within=${within}`,
     );
     expect(response.status(), `run the expiry pass: ${await response.text()}`).toBe(200);
     return (await response.json()) as { examined: number; produced: number; skipped: number };
@@ -234,8 +234,8 @@ test.describe('personal access token expiry notices', () => {
       await expect(link).toBeVisible({ timeout: 10_000 });
       await expect(link).toHaveAttribute('href', /\/settings\/tokens$/);
     } finally {
-      if (eligible !== undefined) await deleteToken(request, eligible.uuid);
-      if (shortLived !== undefined) await deleteToken(request, shortLived.uuid);
+      if (eligible !== undefined) await deleteToken(request, eligible.id);
+      if (shortLived !== undefined) await deleteToken(request, shortLived.id);
     }
   });
 
@@ -266,7 +266,7 @@ test.describe('personal access token expiry notices', () => {
       expect(tokensTab.url()).toContain('/settings/tokens');
       await tokensTab.close();
     } finally {
-      if (token !== undefined) await deleteToken(request, token.uuid);
+      if (token !== undefined) await deleteToken(request, token.id);
     }
   });
 });

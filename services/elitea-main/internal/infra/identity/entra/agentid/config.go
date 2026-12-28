@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
 )
 
@@ -57,7 +58,7 @@ type Config struct {
 	AllowedResourceScopes []string
 	// SponsorGroups maps a tenant project id to the Entra group that
 	// sponsors its agent identities; DefaultSponsorGroupID covers the rest.
-	SponsorGroups         map[int64]string
+	SponsorGroups         map[objectids.ProjectID]string
 	DefaultSponsorGroupID string
 	// IdentityLimit refuses Provision once the blueprint holds this many
 	// agent identities (DefaultIdentityLimit when zero).
@@ -145,8 +146,8 @@ func (c Config) Validate() error {
 		return invalid("at most %d sponsor group mappings", maxSponsorMappings)
 	}
 	for project, group := range c.SponsorGroups {
-		if project <= 0 || !guidPattern.MatchString(group) {
-			return invalid("sponsor group mapping %d=%q needs a positive project id and a group GUID", project, group)
+		if !project.Valid() || !guidPattern.MatchString(group) {
+			return invalid("sponsor group mapping %s=%q needs a project GUID and a group GUID", project, group)
 		}
 	}
 	if c.DefaultSponsorGroupID != "" && !guidPattern.MatchString(c.DefaultSponsorGroupID) {

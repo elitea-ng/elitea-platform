@@ -62,7 +62,7 @@ describe('defaultAgentId', () => {
 
 describe('the Local documents agent', () => {
   it('is created with the shipped documents instructions: read_document, edits to a new Office file, undo, no tests', () => {
-    const body = localAgentBody('documents', { name: 'model-a', project_id: '7' });
+    const body = localAgentBody('documents', { name: 'model-a', project_id: '00000007-0000-4000-8001-000000000000' });
     const instructions = body.versions?.[0]?.instructions ?? '';
     expect(body.name).toBe('Local documents agent');
     expect(instructions).toContain('read_document');

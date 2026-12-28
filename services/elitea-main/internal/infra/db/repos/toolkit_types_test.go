@@ -32,7 +32,7 @@ func TestCurrentToolkitTypesRepositoryUsesAuthorizedReadOnlyTenantAndIndependent
 
 			rows, err := repository.ListCurrentToolkitTypes(
 				context.Background(),
-				7,
+				g7Project(7),
 				test.filterMCP,
 				test.filterApplication,
 			)
@@ -49,7 +49,7 @@ func TestCurrentToolkitTypesRepositoryUsesAuthorizedReadOnlyTenantAndIndependent
 			if queries.calls != 1 || queries.params != wantParams {
 				t.Fatalf("query calls=%d params=%+v want=%+v", queries.calls, queries.params, wantParams)
 			}
-			if !reflect.DeepEqual(projects.projectIDs, []int64{7}) ||
+			if !reflect.DeepEqual(projects.projectIDs, []objectids.ProjectID{g7Project(7)}) ||
 				len(projects.options) != 1 ||
 				projects.options[0].IsoLevel != pgx.ReadCommitted ||
 				projects.options[0].AccessMode != pgx.ReadOnly {
@@ -69,18 +69,18 @@ func TestCurrentToolkitTypesRepositoryRejectsInvalidRequestsBeforeTenantRouting(
 	tests := []struct {
 		name      string
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		want      error
 	}{
-		{name: "nil context", projectID: 7, want: ErrInvalidCurrentToolkitTypesRequest},
+		{name: "nil context", projectID: g7Project(7), want: ErrInvalidCurrentToolkitTypesRequest},
 		{name: "zero project", ctx: context.Background(), want: ErrInvalidCurrentToolkitTypesRequest},
-		{name: "negative project", ctx: context.Background(), projectID: -1, want: ErrInvalidCurrentToolkitTypesRequest},
-		{name: "canceled context", ctx: canceled, projectID: 7, want: context.Canceled},
+		{name: "negative project", ctx: context.Background(), projectID: objectids.ProjectID{}, want: ErrInvalidCurrentToolkitTypesRequest},
+		{name: "canceled context", ctx: canceled, projectID: g7Project(7), want: context.Canceled},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := repository.ListCurrentToolkitTypes(test.ctx, objectids.ProjectID(test.projectID), false, false)
+			_, err := repository.ListCurrentToolkitTypes(test.ctx, test.projectID, false, false)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error=%v, want %v", err, test.want)
 			}
@@ -100,7 +100,7 @@ func TestCurrentToolkitTypesRepositoryPreservesQueryFailureIdentityWithoutSensit
 		queries,
 	)
 
-	rows, err := repository.ListCurrentToolkitTypes(context.Background(), 7, true, false)
+	rows, err := repository.ListCurrentToolkitTypes(context.Background(), g7Project(7), true, false)
 	if rows != nil || !errors.Is(err, databaseFailure) ||
 		!strings.Contains(err.Error(), "list current toolkit types") {
 		t.Fatalf("rows=%v error=%v", rows, err)
@@ -146,12 +146,12 @@ func newCurrentToolkitTypesRepositoryForTest(
 }
 
 type currentToolkitTypesProjectStore struct {
-	projectIDs []int64
+	projectIDs []objectids.ProjectID
 	options    []pgx.TxOptions
 }
 
 func (store *currentToolkitTypesProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, function func(sqlExecutor) error) error {
-	store.projectIDs = append(store.projectIDs, projectID.Int64())
+	store.projectIDs = append(store.projectIDs, projectID)
 	store.options = append(store.options, options)
 	return function(nil)
 }

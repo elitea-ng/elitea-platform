@@ -142,7 +142,7 @@ type Source struct {
 	// it on, as the server recorded it on the toolkit's write path
 	// (inventory_refresh_grants). Never a field of the settings, which a
 	// client writes. 0 when nobody confirmed the source as it is now.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// Confirmed: a person's confirmation is recorded and the scope it was
 	// given for (branch, patterns, interval, the switch) is the scope now.
 	Confirmed bool
@@ -253,7 +253,7 @@ type Toolkits interface {
 	// githubci.ErrCredentialUnsupported or githubci.ErrInvalid; anything else
 	// is a failure to try again.
 	// fingerprint is what the source toolkit read when the person confirmed.
-	Toolkit(ctx context.Context, key Key, actorUserID int64, fingerprint string) (SourceToolkit, error)
+	Toolkit(ctx context.Context, key Key, actorUserID objectids.UserID, fingerprint string) (SourceToolkit, error)
 }
 
 // GitHub opens one poll's session.

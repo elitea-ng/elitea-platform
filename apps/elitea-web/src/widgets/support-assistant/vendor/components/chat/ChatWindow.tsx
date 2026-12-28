@@ -13,7 +13,7 @@ type TChatWindowProps = {
   title: string;
   placeholder: string;
   welcomeMessage: string;
-  supportProjectId: number | null;
+  supportProjectId: string | null;
   initialHistory: TConversationListItem[];
   lastConversation: TRawConversation | null;
   isInitLoading: boolean;

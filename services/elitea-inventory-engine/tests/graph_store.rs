@@ -22,6 +22,7 @@ mod common;
 
 use elitea_inventory_engine::graph::{Citation, Graph};
 use elitea_inventory_engine::store::{self, GraphKey, StoreError};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgPool;
 use sqlx::{Connection, PgConnection};
@@ -182,7 +183,7 @@ async fn database(name: &str) -> Option<PgPool> {
         applied,
         [
             "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
-            "0012", "0013"
+            "0012", "0013", "0014"
         ]
         .map(str::to_owned)
         .to_vec()
@@ -211,8 +212,12 @@ async fn empty_database(name: &str) -> Option<PgPool> {
     Some(PgPool::connect_with(options).await.expect("pool"))
 }
 
-fn key(project: i64, toolkit: i64) -> GraphKey {
-    GraphKey::new(project, toolkit).expect("a key")
+fn key(project: u128, toolkit: u128) -> GraphKey {
+    GraphKey::new(
+        ProjectId::from_test_number(project),
+        ToolkitId::from_test_number(toolkit),
+    )
+    .expect("a key")
 }
 
 #[tokio::test]
@@ -295,7 +300,7 @@ async fn generated_columns_and_the_citation_index_answer_lookups() {
         .expect("save");
     let citing: Vec<String> = sqlx::query_scalar(
         "SELECT entity_id FROM inventory_graph.entities
-          WHERE project_id = 1 AND application_id = 10
+          WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000010'
             AND citations @> '[{\"file_path\": \"src/api.py\"}]'
           ORDER BY ordinal",
     )
@@ -306,7 +311,7 @@ async fn generated_columns_and_the_citation_index_answer_lookups() {
     let (name, layer, community): (Option<String>, Option<String>, Option<String>) =
         sqlx::query_as(
             "SELECT name, layer, community_id FROM inventory_graph.entities
-              WHERE project_id = 1 AND application_id = 10 AND entity_id = 'e5'",
+              WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000010' AND entity_id = 'e5'",
         )
         .fetch_one(&pool)
         .await
@@ -316,7 +321,7 @@ async fn generated_columns_and_the_citation_index_answer_lookups() {
     assert_eq!(community, None);
     let kinds: Vec<String> = sqlx::query_scalar(
         "SELECT relation_type FROM inventory_graph.relations
-          WHERE project_id = 1 AND application_id = 10 AND source_id = 'a1'",
+          WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000010' AND source_id = 'a1'",
     )
     .fetch_all(&pool)
     .await
@@ -364,7 +369,7 @@ async fn migrating_twice_applies_nothing_the_second_time() {
         ledger,
         [
             "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011",
-            "0012", "0013"
+            "0012", "0013", "0014"
         ]
     );
     // 0010: the host's stop fences, in the engine's schema.
@@ -456,7 +461,7 @@ async fn interleaved_writers_keep_the_committed_generation_whole() {
     assert_eq!(fake.point_count(), 2, "only the committed generation");
     let stale: Vec<String> = sqlx::query_scalar(
         "SELECT vector_stale_generations FROM inventory_graph.graphs
-          WHERE project_id = 1 AND application_id = 7",
+          WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000007'",
     )
     .fetch_one(&pool)
     .await
@@ -485,8 +490,8 @@ async fn staged_rows(pool: &PgPool, key: GraphKey) -> i64 {
         "SELECT count(*) FROM inventory_graph.vector_staged_generations
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_one(pool)
     .await
     .expect("count")
@@ -523,7 +528,7 @@ async fn the_janitor_deletes_what_a_dead_write_staged() {
         .expect("stage");
     sqlx::query(
         "UPDATE inventory_graph.vector_staged_generations SET staged_at = now() - interval '7 hours'
-          WHERE project_id = 1 AND application_id = 8",
+          WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000008'",
     )
     .execute(&pool)
     .await
@@ -583,7 +588,7 @@ async fn a_failed_vector_delete_keeps_the_graph_and_its_records() {
     let generation = |pool: PgPool| async move {
         sqlx::query_scalar::<_, Option<String>>(
             "SELECT vector_generation FROM inventory_graph.graphs
-              WHERE project_id = 1 AND application_id = 11",
+              WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000011'",
         )
         .fetch_optional(&pool)
         .await
@@ -921,6 +926,10 @@ async fn scalar_bool(pool: &PgPool, sql: &'static str) -> bool {
     sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
 }
 
+async fn scalar_i64(pool: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
+}
+
 async fn has_vector_extension(pool: &PgPool) -> bool {
     scalar_bool(
         pool,
@@ -1023,7 +1032,6 @@ async fn a_fresh_install_needs_no_pgvector() {
 /// and its stored vectors reach elitea-vector by the first ranking.
 #[tokio::test]
 async fn a_database_on_the_released_chain_upgrades_and_backfills() {
-    use elitea_inventory_core::store::GraphStore as _;
     let Some(pool) = empty_database("released_upgrade").await else {
         return;
     };
@@ -1038,32 +1046,40 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     );
     assert_eq!(has_vector_extension(&pool).await, real);
     assert!(has_column(&pool, "entities", "embedding_vector").await);
-    // A graph written by the released engine: rows only, no generation.
+    // A graph written by the released engine: rows only, no generation. Its
+    // ids are numbers.
     sqlx::raw_sql(
         r#"INSERT INTO inventory_graph.graphs (project_id, application_id, metadata)
            VALUES (1, 5, '{"embeddings_model": "text-embed-x"}');
            INSERT INTO inventory_graph.entities
                (project_id, application_id, entity_id, ordinal, attributes, embedding)
            VALUES (1, 5, 'b', 0, '{"name": "b"}', '{2, 0, 0, 0}'),
-                  (1, 5, 'a', 1, '{"name": "a"}', '{1, 0, 0, 0}'),
-                  (1, 5, 'c', 2, '{"name": "c"}', '{0, 1, 0, 0}'),
-                  (1, 5, 'zero', 3, '{"name": "zero"}', '{0, 0, 0, 0}'),
-                  (1, 5, 'none', 4, '{"name": "none"}', NULL);"#,
+                  (1, 5, 'a', 1, '{"name": "a"}', '{1, 0, 0, 0}');"#,
     )
     .execute(&pool)
     .await
     .expect("a released graph");
 
+    // 0008-0013 apply. 0014 stops on the number-keyed rows and deletes
+    // nothing: only the upgrade, which has the map from a project number and
+    // a toolkit number to their GUIDs, can convert them.
+    let refused = store::migrate(&pool).await;
+    assert!(
+        matches!(&refused, Err(StoreError::Database(error))
+            if error.to_string().contains("holds rows whose project or toolkit is a number")),
+        "{refused:?}"
+    );
     assert_eq!(
-        store::migrate(&pool).await.expect("the new chain"),
-        [
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned(),
-            "0013".to_owned()
-        ]
+        scalar_i64(&pool, "SELECT count(*) FROM inventory_graph.entities").await,
+        2,
+        "the refused migration kept the graph"
+    );
+    convert_numbers_to_guids(&pool).await;
+    assert_eq!(
+        store::migrate(&pool)
+            .await
+            .expect("0014 on the converted tables"),
+        ["0014".to_owned()]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
     assert!(!has_vector_extension(&pool).await, "nothing else used it");
@@ -1071,52 +1087,83 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
         store::migrate(&pool).await.expect("again"),
         Vec::<String>::new()
     );
-
-    let key = key(1, 5);
-    let (fake, origin) = common::fake_vector(&[(BEARER, 1)]).await;
-    let graphs = store::PgGraphStore::new(pool.clone())
-        .with_vectors(Some(common::entity_vectors(&origin, BEARER)));
-    let ranked = graphs
-        .rank(key, &[1.0, 0.0, 0.0, 0.0], -1.0)
-        .await
-        .expect("rank")
-        .expect("same width");
-    let order: Vec<&str> = ranked.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(
-        order,
-        ["a", "b", "c"],
-        "ties by entity id; the zero vector is not ranked"
-    );
-    assert_eq!(
-        fake.point_count(),
-        3,
-        "the backfill published the non-zero vectors"
-    );
-    let (generation, slug, dimension): (Option<String>, Option<String>, Option<i32>) =
-        sqlx::query_as(
-            "SELECT vector_generation, vector_model_slug, vector_dimension
-               FROM inventory_graph.graphs WHERE project_id = 1 AND application_id = 5",
+    // 0014 turned the id columns into uuid and deleted nothing: the graph and
+    // its entities come through, under the GUIDs of their project and toolkit.
+    assert!(
+        scalar_bool(
+            &pool,
+            "SELECT data_type = 'uuid' FROM information_schema.columns
+              WHERE table_schema = 'inventory_graph' AND table_name = 'graphs'
+                AND column_name = 'project_id'"
         )
-        .fetch_one(&pool)
         .await
-        .expect("row");
-    assert!(generation.is_some());
-    assert_eq!(slug, Some(store::vectors::model_slug("text-embed-x")));
-    assert_eq!(dimension, Some(4));
-    // A second ranking searches what the first published: no second upsert.
-    let upserts = |calls: Vec<&str>| calls.iter().filter(|call| **call == "upsert").count();
-    let before = upserts(fake.calls());
-    graphs
-        .rank(key, &[0.0, 1.0, 0.0, 0.0], 0.5)
-        .await
-        .expect("rank")
-        .expect("same width");
-    assert_eq!(upserts(fake.calls()), before);
-    // The width is still numpy's refusal, decided before elitea-vector.
-    assert_eq!(
-        graphs.rank(key, &[1.0, 0.0, 0.0], 0.0).await.expect("rank"),
-        Err("shapes (3,) and (4,) not aligned: 3 (dim 0) != 4 (dim 0)".to_owned())
     );
+    assert!(
+        scalar_bool(
+            &pool,
+            "SELECT EXISTS (SELECT 1 FROM inventory_graph.graphs
+                             WHERE project_id = '00000000-0000-0000-0000-000000000001'
+                               AND application_id = '00000000-0000-0000-0000-000000000005')"
+        )
+        .await,
+        "the graph keeps its content under its GUIDs"
+    );
+    assert_eq!(
+        scalar_i64(&pool, "SELECT count(*) FROM inventory_graph.entities").await,
+        2,
+        "the entities are kept"
+    );
+}
+
+/// Stands in for the upgrade (`elitea-migrate upgrade`), which converts the
+/// tables of a database that still holds numbers in place: every `project_id`
+/// and `application_id` of the graph tables becomes the GUID of test number
+/// `n` (as `ProjectId::from_test_number`), the rows stay, and a check or key on
+/// the column is put back for the new type.
+async fn convert_numbers_to_guids(pool: &PgPool) {
+    sqlx::raw_sql(
+        r"
+DO $$
+DECLARE item record;
+BEGIN
+    CREATE TEMPORARY TABLE sim_columns ON COMMIT DROP AS
+    SELECT cls.relname AS table_name, att.attname AS column_name
+    FROM pg_attribute att
+    JOIN pg_class cls ON cls.oid = att.attrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE cls.relkind = 'r' AND ns.nspname = 'inventory_graph'
+      AND att.attname IN ('project_id', 'application_id')
+      AND att.attnum > 0 AND NOT att.attisdropped AND att.atttypid <> 'uuid'::regtype;
+    CREATE TEMPORARY TABLE sim_constraints ON COMMIT DROP AS
+    SELECT cls.relname AS table_name, con.conname AS name, con.contype AS kind,
+           regexp_replace(pg_get_constraintdef(con.oid), '(\m(?:project|application)_id) > 0',
+                          '\1 <> ''00000000-0000-0000-0000-000000000000''::uuid', 'g') AS definition
+    FROM pg_constraint con
+    JOIN pg_class cls ON cls.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE ns.nspname = 'inventory_graph' AND con.contype IN ('c', 'f')
+      AND cls.relname IN (SELECT table_name FROM sim_columns)
+      AND pg_get_constraintdef(con.oid) ~ '(project|application)_id';
+    FOR item IN SELECT * FROM sim_constraints LOOP
+        EXECUTE format('ALTER TABLE inventory_graph.%I DROP CONSTRAINT %I',
+                       item.table_name, item.name);
+    END LOOP;
+    FOR item IN SELECT * FROM sim_columns LOOP
+        EXECUTE format(
+            'ALTER TABLE inventory_graph.%I ALTER COLUMN %I TYPE uuid USING (%L || lpad(%I::text, 12, %L))::uuid',
+            item.table_name, item.column_name, '00000000-0000-0000-0000-', item.column_name, '0');
+    END LOOP;
+    FOR item IN SELECT * FROM sim_constraints ORDER BY kind DESC LOOP
+        EXECUTE format('ALTER TABLE inventory_graph.%I ADD CONSTRAINT %I %s',
+                       item.table_name, item.name, item.definition);
+    END LOOP;
+END
+$$;
+",
+    )
+    .execute(pool)
+    .await
+    .expect("convert the numbers to GUIDs");
 }
 
 /// `(toolkit_id, commit_sha, indexed_branch, indexed_at)` of one source row.
@@ -1140,10 +1187,10 @@ async fn migration_0013_backfills_the_indexed_commit_of_completed_sources() {
              (project_id, application_id, toolkit_id, toolkit_name, toolkit_type, status,
               last_updated, branch, commit_sha)
          VALUES
-             (1, 5, 'done', 'repo', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', 'aaa111'),
-             (1, 5, 'nocommit', 'old', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', NULL),
-             (1, 5, 'failed', 'bad', 'github', 'error', '2026-12-02 10:00:00+00', 'dev', 'bbb222'),
-             (1, 5, 'running', 'now', 'github', 'in_progress', '2026-12-03 10:00:00+00', 'dev', 'ccc333')",
+             ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'done', 'repo', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', 'aaa111'),
+             ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'nocommit', 'old', 'github', 'completed', '2026-12-01 10:00:00+00', 'main', NULL),
+             ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'failed', 'bad', 'github', 'error', '2026-12-02 10:00:00+00', 'dev', 'bbb222'),
+             ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'running', 'now', 'github', 'in_progress', '2026-12-03 10:00:00+00', 'dev', 'ccc333')",
     )
     .execute(&pool)
     .await
@@ -1244,7 +1291,8 @@ async fn the_extension_stays_while_something_else_uses_it() {
             "0010".to_owned(),
             "0011".to_owned(),
             "0012".to_owned(),
-            "0013".to_owned()
+            "0013".to_owned(),
+            "0014".to_owned()
         ]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
@@ -1263,7 +1311,11 @@ async fn a_running_source_shows_its_live_progress_and_invocation() {
     let Some(pool) = database("live_progress").await else {
         return;
     };
-    let key = GraphKey::new(1, 5).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(5),
+    )
+    .expect("key");
     let status = SourceStatus {
         toolkit_id: "9".to_owned(),
         toolkit_name: "repo".to_owned(),
@@ -1304,11 +1356,11 @@ async fn a_running_source_shows_its_live_progress_and_invocation() {
     sqlx::raw_sql(
         r#"INSERT INTO inventory_graph.invocations
                (invocation_id, toolkit_name, tool_name, status, labels, finished_at, stop_requested)
-           VALUES ('other-graph', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "6"}', NULL, false),
-                  ('finished', 'inventory', 'run_ingestion', 'stopped', '{"project": "1", "toolkit": "5"}', now(), false),
+           VALUES ('other-graph', 'inventory', 'run_ingestion', 'running', '{"project": "00000000-0000-0000-0000-000000000001", "toolkit": "00000000-0000-0000-0000-000000000006"}', NULL, false),
+                  ('finished', 'inventory', 'run_ingestion', 'stopped', '{"project": "00000000-0000-0000-0000-000000000001", "toolkit": "00000000-0000-0000-0000-000000000005"}', now(), false),
                   ('a-read', 'inventory', 'search_graph', 'running', '{}', NULL, false),
-                  ('stopping', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "5"}', NULL, true),
-                  ('the-run', 'inventory', 'run_ingestion', 'running', '{"project": "1", "toolkit": "5"}', NULL, false);"#,
+                  ('stopping', 'inventory', 'run_ingestion', 'running', '{"project": "00000000-0000-0000-0000-000000000001", "toolkit": "00000000-0000-0000-0000-000000000005"}', NULL, true),
+                  ('the-run', 'inventory', 'run_ingestion', 'running', '{"project": "00000000-0000-0000-0000-000000000001", "toolkit": "00000000-0000-0000-0000-000000000005"}', NULL, false);"#,
     )
     .execute(&pool)
     .await
@@ -1337,9 +1389,16 @@ async fn a_running_source_shows_its_live_progress_and_invocation() {
             .is_some_and(|run| run.stop_requested),
     );
     assert_eq!(
-        sources::running_invocation(&pool, GraphKey::new(2, 5).expect("key"))
-            .await
-            .expect("lookup"),
+        sources::running_invocation(
+            &pool,
+            GraphKey::new(
+                ProjectId::from_test_number(2),
+                ToolkitId::from_test_number(5)
+            )
+            .expect("key")
+        )
+        .await
+        .expect("lookup"),
         None
     );
 

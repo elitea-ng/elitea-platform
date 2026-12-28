@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AgentChangeRequestGate = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   state: zod.enum(["pending", "passed", "failed"]),
   failures: zod
     .array(zod.string())

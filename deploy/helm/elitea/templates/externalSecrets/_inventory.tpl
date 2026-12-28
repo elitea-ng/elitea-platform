@@ -52,7 +52,7 @@
 {{- $issued := fromJsonArray (include "elitea.externalSecrets.certManagerSecrets" .) -}}
 {{- $tlsKeys := list "tls.crt" "tls.key" "ca.crt" -}}
 
-{{- /* ── elitea-main: templates/main/deployment.yaml, migrate-job.yaml ── */ -}}
+{{- /* ── elitea-main: templates/main/deployment.yaml, upgrade/job.yaml ── */ -}}
 {{- if $v.main.enabled -}}
 {{- $secrets := $v.main.secrets | default dict -}}
 {{- if and $pgRef (not (hasKey $secrets "DATABASE_URL")) -}}
@@ -88,6 +88,14 @@
 {{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
+{{- end -}}
+{{- /* The administrator DSN of the upgrade to GUIDs (templates/upgrade). With
+       dbInit on it is dbInit's own Secret, added below under its name too. */ -}}
+{{- if include "elitea.upgrade.enabled" . -}}
+{{- with include "elitea.upgrade.admin" . -}}
+{{- $adm := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $adm.name "keys" (list $adm.key) "consumer" "upgrade Job (administrator DSN)") -}}
+{{- end -}}
 {{- end -}}
 {{- $runtime := $v.main.runtime | default dict -}}
 {{- if and $runtime.enabled $runtime.material.secretName -}}
@@ -224,10 +232,10 @@
 {{- end -}}
 {{- if $v.agentStateMigrations.enabled -}}
 {{- $d := $v.agentStateMigrations.databaseSecret -}}
-{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $d.name "keys" (list $d.key) "consumer" "agent-state migrate Job") -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $d.name "keys" (list $d.key) "consumer" "upgrade Job (agent-state history)") -}}
 {{- with include "elitea.databaseRoles.agentStateOwnerRef" . -}}
 {{- $o := fromJson . -}}
-{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $o.name "keys" (list $o.key) "consumer" "agent-state migrate Job (owner role, issue 2966)") -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $o.name "keys" (list $o.key) "consumer" "upgrade Job (agent-state owner role, issue 2966)") -}}
 {{- end -}}
 {{- end -}}
 

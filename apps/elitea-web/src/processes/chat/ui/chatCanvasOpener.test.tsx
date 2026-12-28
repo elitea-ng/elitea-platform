@@ -69,7 +69,7 @@ vi.setConfig({ testTimeout: testTimeout(30_000) });
 installCodeMirrorTestPolyfills();
 
 const BASE = '/api/v2';
-const PROJECT = '77';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
 const CONVERSATION = 41;
 
 /** The document the canvas holds, and the words that must stay on either side of it. */
@@ -89,19 +89,18 @@ const TAIL_TEXT = 'AUTOTESTTAIL after the block';
  * that starts reading a different key still meets real data.
  */
 const CANVAS_ITEM = {
-  id: 9102,
+  id: '00009102-0000-4000-8001-000000000000',
   item_type: 'canvas_message',
   order_index: 1,
   item_details: {
-    id: 9102,
-    uuid: CANVAS_UUID,
+    id: CANVAS_UUID,
     item_type: 'canvas_message',
     name: CANVAS_NAME,
     canvas_type: 'code',
     canvas_content: CANVAS_DOCUMENT,
     code_language: 'python',
     editors: [],
-    latest_version: { id: 5, canvas_content: CANVAS_DOCUMENT, code_language: 'python', created_at: '2026-09-08T10:00:06Z' },
+    latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: CANVAS_DOCUMENT, code_language: 'python', created_at: '2026-09-08T10:00:06Z' },
   },
 };
 
@@ -120,15 +119,13 @@ function messagesBody(): Record<string, unknown> {
   return {
     items: [
       {
-        id: 900,
-        uid: 'group-user-1',
+        id: 'group-user-1',
         role: 'user',
         content: 'make me a canvas',
         created_at: '2026-09-08T10:00:00Z',
       },
       {
-        id: 901,
-        uid: 'group-answer-1',
+        id: 'group-answer-1',
         role: 'assistant',
         content: `${HEAD_TEXT}\n${TAIL_TEXT}`,
         created_at: '2026-09-08T10:00:05Z',
@@ -154,7 +151,7 @@ function chatHandlers() {
       HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
     ),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-      HttpResponse.json({ id: String(CONVERSATION), uuid: 'conversation-uuid-41', name: 'A conversation with a canvas', participants: [] }),
+      HttpResponse.json({ id: 'conversation-uuid-41', name: 'A conversation with a canvas', participants: [] }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json(messagesBody())),
     http.get(`${BASE}/configurations/models/${PROJECT}`, () =>

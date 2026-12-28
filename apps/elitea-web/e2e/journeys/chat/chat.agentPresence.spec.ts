@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { AUTOTEST_PREFIX, createConversation, deleteConversation } from '../../fixtures/api';
 import { openParticipants } from '../../fixtures/sidePanel';
 import { serveTeamPresence } from '../../fixtures/teamPresence';
@@ -27,8 +28,8 @@ test.describe('agent presence in the chat (fixture stream)', () => {
     // The agent rows live in the side panel, which is closed at the default 1280 px window.
     await openParticipants(page);
 
-    const mira = page.locator('[data-testid="participant-state"][data-participant-id="2"]');
+    const mira = page.locator(`[data-testid="participant-state"][data-participant-id="${testGuid(2)}"]`);
     await expect(mira).toContainText('Running jira_get_issue', { timeout: 20_000 });
-    await expect(page.locator('[data-testid="participant-state"][data-participant-id="3"]')).toContainText('Waiting for Mira');
+    await expect(page.locator(`[data-testid="participant-state"][data-participant-id="${testGuid(3)}"]`)).toContainText('Waiting for Mira');
   });
 });

@@ -19,15 +19,17 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/preflight"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestHarnessSmoke_StreamReturns200AndAtLeast2Frames(t *testing.T) {
 	const (
-		projectID     = 42
 		hardLimitNano = int64(100) * failmode.NanoUSD // 100 USD
 		spentNano     = int64(10) * failmode.NanoUSD  // 10 USD — well under limit
-		projectIDStr  = "42"
+		projectIDStr  = "00000000-0000-0000-0000-000000000042"
 	)
+	projectID := objectids.ProjectIDFromTestNumber(42)
 
 	secret := []byte("smoke-test-secret")
 
@@ -49,7 +51,7 @@ func TestHarnessSmoke_StreamReturns200AndAtLeast2Frames(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hello"}],"stream":true}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	preflight.SignRequest(req, secret, projectIDStr, "user-1", "tenant-1")
+	preflight.SignRequest(req, secret, projectIDStr, "00000000-0000-0000-0000-000000000001", "tenant-1")
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -105,11 +107,11 @@ func TestHarnessSmoke_StreamReturns200AndAtLeast2Frames(t *testing.T) {
 // receives a 402 and the MockRouter is never called.
 func TestHarnessSmoke_OverBudget_Returns402_RouterNotCalled(t *testing.T) {
 	const (
-		projectID     = 99
 		hardLimitNano = int64(100) * failmode.NanoUSD
 		spentNano     = int64(100) * failmode.NanoUSD // exactly at the limit → Block402
-		projectIDStr  = "99"
+		projectIDStr  = "00000000-0000-0000-0000-000000000099"
 	)
+	projectID := objectids.ProjectIDFromTestNumber(99)
 
 	secret := []byte("smoke-test-secret-2")
 
@@ -120,7 +122,7 @@ func TestHarnessSmoke_OverBudget_Returns402_RouterNotCalled(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hello"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	preflight.SignRequest(req, secret, projectIDStr, "user-2", "tenant-1")
+	preflight.SignRequest(req, secret, projectIDStr, "00000000-0000-0000-0000-000000000002", "tenant-1")
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -140,7 +142,7 @@ func TestHarnessSmoke_InvalidSignatureReturns403(t *testing.T) {
 	wrongSecret := []byte("wrong-secret")
 
 	router := preflight.NewMockRouter(preflight.MockRouterConfig{})
-	gov, _, _ := preflight.NewSeededGovernance(t, 1, 100*failmode.NanoUSD, 0)
+	gov, _, _ := preflight.NewSeededGovernance(t, objectids.ProjectIDFromTestNumber(1), 100*failmode.NanoUSD, 0)
 	handler := preflight.MountedHandler(t, router, gov, secret)
 
 	body := `{"model":"openai/gpt-4o","messages":[]}`

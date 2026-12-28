@@ -22,12 +22,12 @@ var ErrNoLink = errors.New("sharedchat: no such link")
 // were stored in a recoverable form, which is exactly what
 // migrations/shared/0100 refuses to do.
 type Link struct {
-	ID              int64     `json:"id"`
-	Scope           string    `json:"scope"`
-	HasPassword     bool      `json:"has_password"`
-	MessageGroupIDs []int64   `json:"message_group_ids,omitempty"`
-	CreatedBy       string    `json:"created_by"`
-	CreatedAt       time.Time `json:"created_at"`
+	ID              objectids.ObjectID    `json:"id"`
+	Scope           string                `json:"scope"`
+	HasPassword     bool                  `json:"has_password"`
+	MessageGroupIDs []objectids.MessageID `json:"message_group_ids,omitempty"`
+	CreatedBy       string                `json:"created_by"`
+	CreatedAt       time.Time             `json:"created_at"`
 	// ExpiresAt is null for a link that never expires, which only an
 	// administrator-set "never" ceiling allows (issue 3749).
 	ExpiresAt      *time.Time `json:"expires_at"`
@@ -46,7 +46,7 @@ type CreateInput struct {
 	ProjectID       string
 	ConversationID  objectids.ConversationID
 	Scope           string
-	MessageGroupIDs []int64
+	MessageGroupIDs []objectids.MessageID
 	// TokenHash is SHA-256 of the minted token. The plaintext never crosses
 	// this boundary, so no Store implementation is in a position to persist it
 	// even by mistake.
@@ -65,11 +65,11 @@ type CreateInput struct {
 // handler's (it owns the timing-equalisation strategy, which a Store cannot).
 // Nothing about the conversation's CONTENT is in here.
 type Resolved struct {
-	ID              int64
+	ID              objectids.ObjectID
 	ProjectID       string
 	ConversationID  objectids.ConversationID
 	Scope           string
-	MessageGroupIDs []int64
+	MessageGroupIDs []objectids.MessageID
 	PasswordHash    []byte
 	PasswordSalt    []byte
 	// ExpiresAt is nil for a link that never expires.
@@ -124,7 +124,7 @@ type TranscriptStore interface {
 	// SharedTranscript returns the conversation's display name and the
 	// messages in scope, oldest first. `groupIDs` empty means the whole
 	// conversation; otherwise ONLY those groups.
-	SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []int64) (name string, messages []SharedMessage, err error)
+	SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []objectids.MessageID) (name string, messages []SharedMessage, err error)
 }
 
 // Store is the central share-link table.
@@ -134,12 +134,12 @@ type Store interface {
 	// Revoke stamps revoked_at. It is scoped by project AND conversation as
 	// well as by id, so that a caller authorised on one conversation cannot
 	// revoke a link belonging to another by guessing a serial id.
-	Revoke(ctx context.Context, projectID string, conversationID objectids.ConversationID, linkID int64) error
+	Revoke(ctx context.Context, projectID string, conversationID objectids.ConversationID, linkID objectids.ObjectID) error
 	// ResolveByTokenHash returns ErrNoLink for a hash that matches nothing,
 	// matches a revoked row, or matches an expired row. The three are one
 	// answer by design.
 	ResolveByTokenHash(ctx context.Context, tokenHash []byte) (Resolved, error)
 	// RecordAccess bumps the owner-visible counter. Failures are never
 	// allowed to fail the read — see Handler.View.
-	RecordAccess(ctx context.Context, linkID int64) error
+	RecordAccess(ctx context.Context, linkID objectids.ObjectID) error
 }

@@ -35,11 +35,11 @@ import { API_BASE, DEFAULT_PROJECT_ID } from '../../fixtures/api';
 import { DEFAULT_PROJECT_NAME } from '../../fixtures/project';
 
 /** `GET /elitea_core/analytics/prompt_lib/{projectID}` — the Overview/Health fetch. */
-const USAGE_RE = /\/api\/v2\/elitea_core\/analytics\/prompt_lib\/\d+(\?|$)/;
+const USAGE_RE = /\/api\/v2\/elitea_core\/analytics\/prompt_lib\/[0-9a-f-]{36}(\?|$)/;
 const USAGE_GLOB = '**/api/v2/elitea_core/analytics/prompt_lib/*';
 
 /** `GET /elitea_core/analytics_users/prompt_lib/{projectID}` — the Users tab fetch. */
-const USERS_RE = /\/api\/v2\/elitea_core\/analytics_users\/prompt_lib\/\d+(\?|$)/;
+const USERS_RE = /\/api\/v2\/elitea_core\/analytics_users\/prompt_lib\/[0-9a-f-]{36}(\?|$)/;
 
 /**
  * A verbatim copy of `src/features/analytics/lib/format.ts`'s `fmtNum`.

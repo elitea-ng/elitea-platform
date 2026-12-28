@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -26,7 +26,7 @@ type publicOutputAuthorizationQuerier interface {
 // the execution: its starter, or a principal who may read its conversation.
 // repos.ExecutionObserverAuthority is the production implementation.
 type agentExecutionObserverAuthority interface {
-	MayObserveAgentExecution(ctx context.Context, project int64, executionID string, principal auth.User) (bool, error)
+	MayObserveAgentExecution(ctx context.Context, project objectids.ProjectID, executionID string, principal auth.User) (bool, error)
 }
 
 // postgresPublicAuthorizer accepts only a principal with server-derived
@@ -68,8 +68,8 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 	authorized, err := a.admissionStore.AuthorizeRuntimeValidationProject(
 		ctx,
 		sqlcgen.AuthorizeRuntimeValidationProjectParams{
-			ProjectID: int32(project),
-			UserID:    int32(user),
+			ProjectID: project,
+			UserID:    user,
 		},
 	)
 	if err != nil {
@@ -78,8 +78,8 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 	if !authorized {
 		return executionapp.AdmissionIdentity{}, configurationapi.ErrValidationForbidden
 	}
-	canonicalProject := strconv.FormatInt(project, 10)
-	canonicalUser := strconv.FormatInt(user, 10)
+	canonicalProject := project.String()
+	canonicalUser := user.String()
 	return executionapp.AdmissionIdentity{
 		TenantID:            canonicalProject,
 		ResourceProjectID:   canonicalProject,
@@ -106,7 +106,7 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 		ctx,
 		sqlcgen.ResolveRuntimeExecutionEventCapabilityParams{
 			ExecutionID: executionID,
-			ProjectID:   int32(project),
+			ProjectID:   project,
 		},
 	)
 	if err != nil {
@@ -124,7 +124,7 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 		ctx,
 		principal,
 		auth.PermissionModeDefault,
-		strconv.FormatInt(project, 10),
+		project.String(),
 	)
 	if err != nil {
 		return executionapi.ErrExecutionEventsForbidden
@@ -188,21 +188,21 @@ func (a *postgresPublicAuthorizer) AuthorizeExecutionEvents(ctx context.Context,
 
 // authorizeValidationMembership runs the admission-time membership predicate
 // for one principal and project. It reports false, and no error, when the
-// principal carries an identifier that PostgreSQL cannot hold.
+// principal carries an identifier that names no user.
 func (a *postgresPublicAuthorizer) authorizeValidationMembership(
 	ctx context.Context,
-	project int64,
+	project objectids.ProjectID,
 	principal auth.User,
 ) (bool, error) {
-	user, err := canonicalPositiveInteger(principal.ID)
-	if err != nil {
+	user, ok := objectids.Param[objectids.UserID](principal.ID)
+	if !ok {
 		return false, nil
 	}
 	authorized, err := a.admissionStore.AuthorizeRuntimeValidationProject(
 		ctx,
 		sqlcgen.AuthorizeRuntimeValidationProjectParams{
-			ProjectID: int32(project),
-			UserID:    int32(user),
+			ProjectID: project,
+			UserID:    user,
 		},
 	)
 	if err != nil {
@@ -211,14 +211,14 @@ func (a *postgresPublicAuthorizer) authorizeValidationMembership(
 	return authorized, nil
 }
 
-func runtimePrincipalDetails(ctx context.Context, projectID string) (int64, auth.User, bool) {
+func runtimePrincipalDetails(ctx context.Context, projectID string) (objectids.ProjectID, auth.User, bool) {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok {
-		return 0, auth.User{}, false
+		return objectids.ProjectID{}, auth.User{}, false
 	}
-	project, err := canonicalPositiveInteger(projectID)
-	if err != nil {
-		return 0, auth.User{}, false
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, auth.User{}, false
 	}
 	return project, principal, true
 }
@@ -232,28 +232,20 @@ func containsPermission(permissions []string, required string) bool {
 	return false
 }
 
-func runtimePrincipal(ctx context.Context, projectID string) (int64, int64, bool) {
+func runtimePrincipal(ctx context.Context, projectID string) (objectids.ProjectID, objectids.UserID, bool) {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok {
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
-	project, err := canonicalPositiveInteger(projectID)
-	if err != nil {
-		return 0, 0, false
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
-	user, err := canonicalPositiveInteger(principal.ID)
-	if err != nil {
-		return 0, 0, false
+	user, ok := objectids.Param[objectids.UserID](principal.ID)
+	if !ok {
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	return project, user, true
-}
-
-func canonicalPositiveInteger(value string) (int64, error) {
-	parsed, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || parsed <= 0 || parsed > 1<<31-1 || strconv.FormatInt(parsed, 10) != value {
-		return 0, errors.New("identifier is not a canonical positive PostgreSQL integer")
-	}
-	return parsed, nil
 }
 
 var _ configurationapi.ValidationAuthorizer = (*postgresPublicAuthorizer)(nil)

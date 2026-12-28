@@ -30,6 +30,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -146,16 +147,16 @@ func (h *Handler) UpdateThemePreference(w http.ResponseWriter, r *http.Request) 
 // themeOwner resolves the account the preference belongs to: the
 // authenticated principal's OWN user, never a token id. It writes the 401
 // itself when there is none.
-func themeOwner(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func themeOwner(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "unauthorized")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	userID, ok := user.OwningUserID()
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "unauthorized")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }

@@ -1,13 +1,16 @@
 /**
- * The two route guards that depend on which project is the PUBLIC one
- * (spec §9.3 R1; PERM-058/059). They were `beforeLoad` functions reading the
- * build-time `vite_public_project_id`, a value the server can contradict
- * (#3962); a `beforeLoad` is also synchronous and outside React, so it could
- * not wait for the server's answer. They are components now, so they use the
- * same hook as every other "is this the public project" question and do
- * nothing until the server has answered: no redirect on a guess, and nothing
- * of the guarded page drawn meanwhile. The server's permission checks stay
- * the real protection; this decides only what is shown.
+ * The route guard that depends on which project is the PUBLIC one (spec §9.3 R1;
+ * PERM-059). It was a `beforeLoad` function reading the build-time
+ * `vite_public_project_id`, a value the server can contradict (#3962); a
+ * `beforeLoad` is also synchronous and outside React, so it could not wait for
+ * the server's answer. It is a component now, so it uses the same hook as every
+ * other "is this the public project" question and does nothing until the server
+ * has answered: no redirect on a guess, and nothing of the guarded page drawn
+ * meanwhile. The server's permission checks stay the real protection; this
+ * decides only what is shown.
+ *
+ * `SkillsPublicProjectGuard` (PERM-058) was retired: Skills visibility and
+ * access are now governed by backend RBAC (`models.applications.skills.list`).
  */
 import { Navigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -15,18 +18,6 @@ import type { ReactNode } from 'react';
 import { getConfig } from '@/shared/config';
 import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
-
-/**
- * SkillsGuard (PERM-058): Skills is hidden entirely in the Public project, so
- * a person there is sent to `/chat`.
- */
-export function SkillsPublicProjectGuard({ children }: { readonly children: ReactNode }): ReactNode {
-  const projectId = useSelectedProjectStore((state) => state.project?.id);
-  const { isPublic, settled } = usePublicProjectStatus(projectId);
-  if (!settled) return null;
-  if (isPublic) return <Navigate to="/chat" replace />;
-  return children;
-}
 
 /**
  * IntegrationGuard (PERM-059): when the deployment forbids a project's own

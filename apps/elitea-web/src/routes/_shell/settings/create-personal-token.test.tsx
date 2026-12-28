@@ -7,11 +7,11 @@
  * same store `settings/tokens.tsx` reads. The things that can silently go
  * wrong, and are therefore pinned:
  *
- *  1. The request carries the SELECTED project, as a NUMBER (the store holds
- *     a string id; the conversion happens in `bindableProjectId`).
+ *  1. The request carries the SELECTED project, as its GUID text (an id that is
+ *     not a GUID is dropped by `bindableProjectId`).
  *  2. With no usable selection the request must be the one that shipped
  *     before the binding existed: NO `project_id` key at all, not
- *     `project_id: null` and not `project_id: 0`. Asserted on the request
+ *     `project_id: null`. Asserted on the request
  *     body's KEYS, because `toMatchObject` cannot tell an absent key from an
  *     explicit `null` one.
  *  3. The user still sees which project pays, because the binding is
@@ -33,20 +33,22 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
+import { rulesOf } from '../../../test/rulesOf';
 import { server } from '../../../test/setup';
 import { CreatePersonalTokenPage } from '@/routes/-pages/CreatePersonalToken';
 
 const BASE = '/api/v2';
-const PUBLIC_PROJECT_ID = '1';
+const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const TOKEN_PATH = `${BASE}/auth/token/`;
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -92,7 +94,7 @@ function mockCreateOk(): { bodies: Record<string, unknown>[] } {
     http.post(TOKEN_PATH, async ({ request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({
-        uuid: 'tok-uuid',
+        id: 'tok-uuid',
         name: 'my-token',
         token: 'secret-value',
         expires: null,
@@ -136,20 +138,20 @@ afterEach(() => {
 });
 
 describe('project binding — the selected project', () => {
-  it('sends the selected project as a numeric project_id', async () => {
-    selectProject('42', 'Marketing');
+  it('sends the selected project as its GUID project_id', async () => {
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     const { bodies } = mockCreateOk();
     mount();
 
     await submit(userEvent.setup());
 
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({ name: 'my-token', project_id: 42 });
-    expect(typeof bodies[0]!['project_id']).toBe('number');
+    expect(bodies[0]).toMatchObject({ name: 'my-token', project_id: '00000042-0000-4000-8001-000000000000' });
+    expect(typeof bodies[0]!['project_id']).toBe('string');
   });
 
   it('names the project that pays, and says the binding is permanent', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mount();
 
     expect(
@@ -170,8 +172,8 @@ describe('project binding — no usable selection', () => {
     expect(bodies[0]).toMatchObject({ name: 'my-token', expires: { measure: 'days', value: 30 } });
   });
 
-  it('sends no project_id key at all when the selected id is not a positive integer', async () => {
-    selectProject('0', 'Not a real project');
+  it('sends no project_id key at all when the selected id is not a GUID', async () => {
+    selectProject('7', 'An old number');
     const { bodies } = mockCreateOk();
     mount();
 
@@ -192,7 +194,7 @@ describe('project binding — no usable selection', () => {
 
 describe('project binding — no project-choosing control', () => {
   it('renders no project select, and keeps only the expiration one', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mount();
 
     // The form is mounted before the negative assertions run.
@@ -208,7 +210,7 @@ describe('project binding — no project-choosing control', () => {
 
 describe('project binding — the §4 error contract', () => {
   it('renders the membership message for a 403 project_forbidden', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(403, {
       error: { message: 'not a member', type: 'permission_error', code: 'project_forbidden' },
     });
@@ -223,7 +225,7 @@ describe('project binding — the §4 error contract', () => {
   });
 
   it('renders the malformed-project message for a 400 invalid_project_id', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(400, {
       error: { message: 'bad project id', type: 'invalid_request_error', code: 'invalid_project_id' },
     });
@@ -245,7 +247,7 @@ describe('project binding — the §4 error contract', () => {
    * and told the user to try again.
    */
   it('names the operator, not a retry, when the token service is not configured', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(503, { error: 'token service is not configured' });
     mount();
 
@@ -281,7 +283,7 @@ describe('project binding — the §4 error contract', () => {
       'A personal token can be created only after you sign in with a browser, not with another token.',
     ],
   ])('names the way forward for a 403 %s', async (code, message) => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(403, { error: { message: 'refused', type: 'permission_error', code } });
     mount();
 
@@ -293,9 +295,9 @@ describe('project binding — the §4 error contract', () => {
   });
 
   it('names the project a bound sign-in is limited to', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(403, {
-      error: { message: 'refused', type: 'permission_error', code: 'token_mint_wider_than_caller', project_id: 5 },
+      error: { message: 'refused', type: 'permission_error', code: 'token_mint_wider_than_caller', project_id: '00000005-0000-4000-8001-000000000000' },
     });
     mount();
 
@@ -303,12 +305,12 @@ describe('project binding — the §4 error contract', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(
-      'Your sign-in is limited to the project with ID 5. Select that project in the sidebar and create the token again, or create it in the web app in a browser.',
+      'Your sign-in is limited to the project with ID 00000005-0000-4000-8001-000000000000. Select that project in the sidebar and create the token again, or create it in the web app in a browser.',
     );
   });
 
   it('falls back to the generic message for the FLAT error envelope every other failure uses', async () => {
-    selectProject('42', 'Marketing');
+    selectProject('00000042-0000-4000-8001-000000000000', 'Marketing');
     mockCreateFailure(500, { error: 'internal server error' });
     mount();
 
@@ -325,13 +327,46 @@ describe('expiration unit select — readable options', () => {
     const select = await screen.findByRole('combobox', { name: 'Expiration period' });
     // Without an explicit colour the options inherit the page's light text in the dark
     // theme and sit on the browser popup's own light background: invisible until hovered.
-    expect(getComputedStyle(select).color).toContain('var(--');
+    // jsdom writes a computed colour in lower case.
+    expect(getComputedStyle(select).color).toBe('var(--el-palette-role-textmuted)');
     const option = screen.getByRole('option', { name: 'Days' });
     const rule = Array.from(document.querySelectorAll('style'))
       .flatMap((sheet) => Array.from(sheet.sheet?.cssRules ?? []))
       .map((r) => r.cssText)
       .find((text) => text.includes('option') && text.includes('background-color') && select.className.split(' ').some((c) => c !== '' && text.includes(c)));
     expect(option).toBeInTheDocument();
-    expect(rule).toBeDefined();
+    expect(rule).toMatch(/[^-]color: var\(--el-palette-role-textMuted\)/);
+  });
+});
+
+describe('spacing and colours from the theme', () => {
+  it('spaces the header, the form and the expiration row on the spacing scale', async () => {
+    mount();
+    const name = await screen.findByLabelText('Name');
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Generate' }).parentElement as HTMLElement).gap).toBe(spacingStep(1));
+    expect(rulesOf(name.closest('form')?.parentElement?.parentElement as HTMLElement)).toContain(`padding: ${spacingStep(3)}`);
+    const row = screen.getByRole('combobox', { name: 'Expiration period' }).parentElement?.parentElement as HTMLElement;
+    expect(getComputedStyle(row).gap).toBe(spacingStep(2));
+  });
+
+  it('draws the line under the three fields in the border role', async () => {
+    mount();
+    const line = 'var(--el-palette-role-border)';
+    expect((await screen.findByLabelText('Name')).style.borderBottomColor).toBe(line);
+    expect(screen.getByLabelText('Value').style.borderBottomColor).toBe(line);
+    expect(rulesOf(screen.getByRole('combobox', { name: 'Expiration period' }))).toContain(`border-bottom-color: ${line}`);
+  });
+
+  it('keeps half a step above the error line and one step before the progress ring', async () => {
+    server.use(http.post(TOKEN_PATH, async () => { await delay('infinite'); }));
+    mount();
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText('Name');
+    await user.type(name, 'a b');
+    const error = await screen.findByText('Only alphanumeric characters, underscore and hyphen are allowed');
+    expect(getComputedStyle(error).marginTop).toBe(spacingStep(0.5));
+    await user.clear(name);
+    await submit(user);
+    expect(getComputedStyle(await screen.findByRole('progressbar')).marginLeft).toBe(spacingStep(1));
   });
 });

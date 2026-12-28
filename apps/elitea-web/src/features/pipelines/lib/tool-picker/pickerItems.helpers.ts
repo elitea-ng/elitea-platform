@@ -71,7 +71,7 @@ export function buildToolkitPickerItems({
     };
   };
 
-  const ownerIdByName = new Map<string, number | string | undefined>();
+  const ownerIdByName = new Map<string, string | undefined>();
   const claimName = (item: PickerItem<PickerToolEntry | ToolkitListRow>): boolean => {
     const ownerId = ownerIdByName.get(item.name);
     if (ownerId === undefined) {
@@ -160,7 +160,7 @@ export interface BuildApplicationPickerItemsParams {
   readonly allAttachedTools?: readonly PickerToolEntry[] | undefined;
   readonly usedNames?: ReadonlySet<string> | undefined;
   readonly query?: string | undefined;
-  readonly excludeId?: number | string | undefined;
+  readonly excludeId?: string | undefined;
   readonly hostTier?: number | undefined;
 }
 

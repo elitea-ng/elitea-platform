@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'cloud_executor';
@@ -56,11 +57,11 @@ beforeEach(() => {
   stored = { enabled: true, project_default_enabled: false };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () =>
+    http.get('*/console/plugin_config_schemas/console', () =>
       HttpResponse.json({ sections: [CLOUD_EXECUTOR_SECTION] }),
     ),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: stored })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: stored })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = await request.json();
       writes.push({ url: request.url, body });
       stored = { ...stored, ...(body as { values: object }).values };
@@ -75,7 +76,7 @@ afterEach(() => {
 
 describe('AdminConfiguration — cloud executor default for projects', () => {
   it('shows the project default as its own switch right after Enabled', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     const enabled = await screen.findByRole('switch', { name: 'Enable the Cloud Executor' });
     const projectDefault = screen.getByRole('switch', { name: 'Default for Projects' });
@@ -89,15 +90,15 @@ describe('AdminConfiguration — cloud executor default for projects', () => {
 
   it('saves the project default as a boolean under its own key', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Default for Projects' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);
     });
-    expect(writes[0]?.url).toContain(`/administration/${SECTION}`);
+    expect(writes[0]?.url).toContain(`/console/${SECTION}`);
     const saved = writes[0]?.body as { values: Record<string, unknown> } | undefined;
     expect(saved?.values).toEqual({ project_default_enabled: true });
   });

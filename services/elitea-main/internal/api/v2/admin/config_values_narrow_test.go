@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
@@ -31,9 +32,9 @@ import (
 )
 
 const (
-	configSchemasPath     = "/api/v2/admin/plugin_config_schemas/administration"
-	configValuesPath      = "/api/v2/admin/plugin_config_values/administration/"
-	configSuggestionsPath = "/api/v2/admin/plugin_config_suggestions/administration/"
+	configSchemasPath     = "/api/v2/console/plugin_config_schemas/console"
+	configValuesPath      = "/api/v2/console/plugin_config_values/console/"
+	configSuggestionsPath = "/api/v2/console/plugin_config_suggestions/console/"
 	configTestToken       = "config-sections-token"
 )
 
@@ -49,7 +50,7 @@ func (configTokenValidator) ValidateToken(_ context.Context, token string) (auth
 	if token != configTestToken {
 		return auth.User{}, auth.ErrPermissionDenied
 	}
-	return auth.User{ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "token"}, nil
+	return auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: "admin@test.local", AuthType: "token"}, nil
 }
 
 type configPrincipalValidator struct{}
@@ -64,7 +65,7 @@ type configGrantResolver struct{ granted []string }
 func (c configGrantResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), c.granted...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), c.granted...)}, nil
 }
 
 func (c configGrantResolver) ResolveMembershipPermissions(
@@ -215,7 +216,7 @@ func TestAGuardrailsManagerReachesGuardrailsAndNotMaintenance(t *testing.T) {
 func TestAGuardrailsManagerSavesTheGuardrailsSection(t *testing.T) {
 	pool := newConfigPool(t)
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver(adminaccess.LLMGuardrailsManage)))
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -223,11 +224,11 @@ func TestAGuardrailsManagerSavesTheGuardrailsSection(t *testing.T) {
 		})
 	})
 	router.With(handler.RequireConfigurationAccess).
-		Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
+		Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
 	router.With(handler.RequireConfigurationAccess).
-		Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+		Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
-	const guardrails = "/admin/plugin_config_values/administration/guardrails"
+	const guardrails = "/console/plugin_config_values/console/guardrails"
 	saved := configDo(t, router, http.MethodPut, guardrails,
 		map[string]any{"values": map[string]any{"blocked_toolkits": []any{"shell"}}})
 	if saved.Code != http.StatusOK {
@@ -242,7 +243,7 @@ func TestAGuardrailsManagerSavesTheGuardrailsSection(t *testing.T) {
 		if method == http.MethodPut {
 			body = map[string]any{"values": map[string]any{"enabled": true}}
 		}
-		if got := configDo(t, router, method, "/admin/plugin_config_values/administration/maintenance", body); got.Code != http.StatusForbidden {
+		if got := configDo(t, router, method, "/console/plugin_config_values/console/maintenance", body); got.Code != http.StatusForbidden {
 			t.Errorf("%s maintenance = %d, want 403 (body %s)", method, got.Code, got.Body.String())
 		}
 	}
@@ -255,7 +256,7 @@ func TestTheConfigurationRouteGateFailsClosedWithoutAResolver(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, configSchemasPath, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	rec := httptest.NewRecorder()
 	gated.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {

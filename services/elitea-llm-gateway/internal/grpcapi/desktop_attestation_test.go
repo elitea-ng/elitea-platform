@@ -61,7 +61,7 @@ func TestADesktopRequestIsAttestedOverTheBridgeFromMetadataOnly(t *testing.T) {
 	call := func(inMetadata bool, body string) seenCall {
 		seen = seenCall{}
 		signed := http.Header{}
-		llmproxy.SignIdentityHeadersWithAssembler(signed, secret, "7", "3", "", v.ExecutionID, llmproxy.AssemblerDesktopPrefix+v.DeviceID)
+		llmproxy.SignIdentityHeadersWithAssembler(signed, secret, "7", "00000000-0000-0000-0000-000000000003", "", v.ExecutionID, llmproxy.AssemblerDesktopPrefix+v.DeviceID)
 		desktop := []string{
 			"X-Elitea-Assembler-Device", v.DeviceID, "X-Elitea-Assembler-Key", v.PublicKey,
 			"X-Elitea-Assembler-Signature", v.Signature, "X-Elitea-Part-Kinds", v.PartKindsHeader,

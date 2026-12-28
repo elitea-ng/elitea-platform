@@ -49,7 +49,7 @@ export const WorkerEgressHostsResponse = zod
     days: zod.int(),
     since: zod.iso.datetime({ offset: true }),
     source: zod.enum(["worker", "proxy", "all"]),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     reached: zod.array(WorkerEgressReachedHost),
     refused: zod.array(WorkerEgressRefusedHost),
     reached_truncated: zod.boolean(),

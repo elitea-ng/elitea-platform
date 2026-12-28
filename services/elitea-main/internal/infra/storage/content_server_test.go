@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/url"
@@ -89,8 +90,8 @@ func TestContentServerReturnsOnlyAuthorizedVerifiedBytes(t *testing.T) {
 			require.Equal(t, fence, claim.FenceToken)
 			require.Same(t, certificate, claim.PeerCertificate)
 			return ContentAuthorization{
-				ResourceProjectID: "42",
-				ActorID:           "17",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.AgentApplicationCapability,
 				SemanticRole:      executiondomain.AgentExecutionRequestRole,
@@ -100,7 +101,7 @@ func TestContentServerReturnsOnlyAuthorizedVerifiedBytes(t *testing.T) {
 			}, nil
 		}),
 		contentStoreFunc(func(_ context.Context, projectID, inputBundleID, contentID, version string) (io.ReadCloser, error) {
-			require.Equal(t, "42", projectID)
+			require.Equal(t, "00000000-0000-0000-0000-000000000042", projectID)
 			require.Equal(t, "bundle-1", inputBundleID)
 			require.Equal(t, "settings", contentID)
 			require.Equal(t, "v1", version)
@@ -129,7 +130,7 @@ func TestContentServerStreamsLargeInputInBoundedChunks(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42", ActorID: "17", InputBundleID: "bundle-1",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042", ActorID: "00000000-0000-0000-0000-000000000017", InputBundleID: "bundle-1",
 				CapabilityID: executiondomain.ConfigurationValidationCapability, SemanticRole: "configuration.settings",
 				ExpectedMediaType: "application/json", ExpectedDigest: digest, ExpectedLength: int64(len(data)),
 			}, nil
@@ -180,8 +181,8 @@ func TestContentServerDecodesEscapedClaimPathParts(t *testing.T) {
 			require.Equal(t, "settings:id", claim.ContentID)
 			require.Equal(t, immutableVersion, claim.ImmutableVersion)
 			return ContentAuthorization{
-				ResourceProjectID: "42",
-				ActorID:           "17",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
 				SemanticRole:      "index.toolkit_configuration",
@@ -191,7 +192,7 @@ func TestContentServerDecodesEscapedClaimPathParts(t *testing.T) {
 			}, nil
 		}),
 		contentStoreFunc(func(_ context.Context, projectID, inputBundleID, contentID, version string) (io.ReadCloser, error) {
-			require.Equal(t, "42", projectID)
+			require.Equal(t, "00000000-0000-0000-0000-000000000042", projectID)
 			require.Equal(t, "bundle-1", inputBundleID)
 			require.Equal(t, "settings:id", contentID)
 			require.Equal(t, immutableVersion, version)
@@ -244,8 +245,8 @@ func TestContentServerDoesNotReleaseWrongDigest(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
-				ActorID:           "17",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
 				SemanticRole:      "configuration.settings",
@@ -292,8 +293,8 @@ func TestContentServerRejectsOverLimitBeforeOpeningContent(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
-				ActorID:           "17",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
 				SemanticRole:      "configuration.settings",
@@ -351,7 +352,7 @@ func TestMaterializingRuntimeContentServerComposesBothBoundedPaths(t *testing.T)
 		maxBytes int64,
 	) ([]byte, error) {
 		materializerCalls++
-		require.Equal(t, "17", authorization.ActorID)
+		require.Equal(t, "00000000-0000-0000-0000-000000000017", authorization.ActorID)
 		require.Equal(t, source, gotSource)
 		require.EqualValues(t, 1024, maxBytes)
 		return append([]byte(nil), expanded...), nil
@@ -360,8 +361,8 @@ func TestMaterializingRuntimeContentServerComposesBothBoundedPaths(t *testing.T)
 	server, err := NewMaterializingRuntimeContentServerWithLimits(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "42",
-				ActorID:           "17",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
 				SemanticRole:      "index.toolkit_configuration",
@@ -451,8 +452,8 @@ func TestMaterializingContentFailureLogsStatusWithoutPrivateValues(t *testing.T)
 			server, err := NewMaterializingContentServerWithLimits(
 				contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 					return ContentAuthorization{
-						ResourceProjectID: "42",
-						ActorID:           "17",
+						ResourceProjectID: "00000000-0000-0000-0000-000000000042",
+						ActorID:           "00000000-0000-0000-0000-000000000017",
 						InputBundleID:     "bundle-1",
 						CapabilityID:      executiondomain.AgentApplicationCapability,
 						SemanticRole:      executiondomain.AgentExecutionRequestRole,
@@ -509,7 +510,7 @@ func TestContentServerLeavesUncomposedRPCsUnimplemented(t *testing.T) {
 
 	_, err = server.GetEliteaClientToken(ctx, &runtimev1.GetEliteaClientTokenRequestV1{Scope: scope})
 	requireContentCode(t, err, codes.Unimplemented)
-	_, err = server.GetApplicationVersion(ctx, &runtimev1.GetApplicationVersionRequestV1{Scope: scope, ApplicationId: 1, VersionId: 1})
+	_, err = server.GetApplicationVersion(ctx, &runtimev1.GetApplicationVersionRequestV1{Scope: scope, ApplicationId: objectids.ApplicationIDFromTestNumber(1).String(), VersionId: objectids.ApplicationVersionIDFromTestNumber(1).String()})
 	requireContentCode(t, err, codes.Unimplemented)
 	_, err = server.GetAttachmentObject(ctx, &runtimev1.GetAttachmentObjectRequestV1{Scope: scope, Bucket: "b", Name: "n"})
 	requireContentCode(t, err, codes.Unimplemented)

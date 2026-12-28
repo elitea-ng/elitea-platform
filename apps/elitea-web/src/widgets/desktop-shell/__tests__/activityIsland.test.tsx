@@ -24,7 +24,7 @@ import { clearNamespace } from '@/shared/lib/storage';
 import { ActivityIsland, DesktopFrame, useActivityFeed } from '../index';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: 42, is_git: true };
+const APP: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 const building: IndexStatus = { state: 'building', files: 0, entities: 0, relations: 0, vectors: 0, chunks: 0, last_run: null, changed_files: 0, error: null, policy_off: false, on_disk: true, watching: false };
 
 function mount() {
@@ -33,7 +33,7 @@ function mount() {
   const handoffIpc = createFakeHandoffIpc();
   const rootRoute = createRootRoute({
     component: () => (
-      <DesktopFrame permissions={new Set()} projects={[{ id: 42, name: 'Marketing', suspended: false }]} selectedProjectId="42" onSelectProject={() => undefined}>
+      <DesktopFrame permissions={new Set()} projects={[{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }]} selectedProjectId={'00000042-0000-4000-8001-000000000000'} onSelectProject={() => undefined}>
         <Outlet />
       </DesktopFrame>
     ),
@@ -67,7 +67,7 @@ function mount() {
 
 beforeEach(() => {
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   clearNamespace();
   useActivityFeed.getState().reset();
@@ -90,7 +90,7 @@ describe('ActivityIsland', () => {
     const { ipc } = mount();
     await screen.findByTestId('activity-island');
     await waitFor(() => expect(ipc.subscriberCount()).toBeGreaterThan(0));
-    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     const at = (seq: number) => ({ turn_id: 't1', seq });
     act(() => {
       ipc.emit({ ...at(1), kind: 'status', payload: { phase: 'running' } });
@@ -104,7 +104,7 @@ describe('ActivityIsland', () => {
     await waitFor(() => expect(island).toHaveTextContent('Approve: run_command'));
     expect(island).toHaveAttribute('data-kind', 'approval');
 
-    act(() => ipc.emit({ ...at(4), kind: 'done', payload: { committed: true, conversation_id: '77', message_ids: [], changed_files: 0 } }));
+    act(() => ipc.emit({ ...at(4), kind: 'done', payload: { committed: true, conversation_id: '00000077-0000-4000-8001-000000000000', message_ids: [], changed_files: 0 } }));
     await waitFor(() => expect(island).toHaveTextContent('Index ready'));
   });
 
@@ -123,20 +123,20 @@ describe('ActivityIsland', () => {
     const { ipc, router } = mount();
     await screen.findByTestId('activity-island');
     await waitFor(() => expect(ipc.subscriberCount()).toBeGreaterThan(0));
-    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     act(() => ipc.emit({ turn_id: 't1', seq: 1, kind: 'approval_request', payload: { request_id: 'r1', tool: 'run_command', title: 'Run it', detail: '', reason: '', can_remember: false } }));
     const island = screen.getByTestId('activity-island');
     await waitFor(() => expect(island).toHaveAttribute('data-kind', 'approval'));
     await userEvent.setup().click(island);
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces/w1'));
-    expect(router.state.location.search).toEqual({ conversation: '77' });
+    expect(router.state.location.search).toEqual({ conversation: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('announces the state, not the ticking timer', async () => {
     const { ipc } = mount();
     await screen.findByTestId('activity-island');
     await waitFor(() => expect(ipc.subscriberCount()).toBeGreaterThan(0));
-    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '77' });
+    useActivityFeed.getState().registerTurn('t1', { workspaceId: 'w1', workspaceName: 'app', conversationId: '00000077-0000-4000-8001-000000000000' });
     act(() => ipc.emit({ turn_id: 't1', seq: 1, kind: 'status', payload: { phase: 'running' } }));
     const island = screen.getByTestId('activity-island');
     await waitFor(() => expect(island).toHaveTextContent('Working…'));

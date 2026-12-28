@@ -7,7 +7,7 @@
 // returns nil), centry.audit_events (the HTTP access audit, tailed by
 // AuditEventsRelay in commit-safe order, with a persisted position per sink)
 // and elitea_runtime.run_steps (the step records of a run, the same relay on
-// stream run_steps). All are mapped to one versioned envelope, elitea.audit.v1 (libs/jsonschema/audit/v1), and sent
+// stream run_steps). All are mapped to one versioned envelope, elitea.audit.v2 (libs/jsonschema/audit/v2), and sent
 // to every configured Sink: an OTLP logs collector or a signed webhook.
 //
 // Delivery is at least once. A sink is acknowledged only after the receiver
@@ -35,8 +35,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// SchemaVersion is the envelope's "schema" value.
-const SchemaVersion = "elitea.audit.v1"
+// SchemaVersion is the envelope's "schema" value. Version 2 is the only version
+// after the switch to GUIDs (ADR-0068, decision 10): the fields keep their names,
+// tenant.project_id is the GUID of the project (or null), and chain.partition of
+// a chain that starts at the switch is a GUID. There is no period in which both
+// versions are sent. The domain labels of the signed chain links and checkpoints
+// (chainlink.Domain, CheckpointDomain) name the signed message, not this
+// envelope, and keep their text.
+const SchemaVersion = "elitea.audit.v2"
 
 // Source names the evidence stream of an event.
 type Source string
@@ -66,7 +72,7 @@ const (
 	OutcomeUnknown = "unknown"
 )
 
-// Event is one elitea.audit.v1 envelope. The JSON field order below is the
+// Event is one elitea.audit.v2 envelope. The JSON field order below is the
 // order a receiver sees; fields with no value are omitted, never null.
 type Event struct {
 	Schema      string       `json:"schema"`
@@ -102,7 +108,32 @@ type OCSF struct {
 
 // Tenant is the event's tenant project.
 type Tenant struct {
+	// ProjectID is the project as a receiver sees it: the lower-case GUID, or
+	// null when the row carries no project (the platform). It is always in the
+	// envelope. A row of an old chain that names its project by number only
+	// has no tenant here: an old number is not sent to a receiver, and a
+	// project sink (scoped by GUID) does not receive it.
 	ProjectID *objectids.ProjectID `json:"project_id"`
+}
+
+// TenantOf is the tenant of a project. The zero id is the platform, which has no
+// project.
+func TenantOf(project objectids.ProjectID) Tenant {
+	if project.IsZero() {
+		return Tenant{}
+	}
+	return Tenant{ProjectID: &project}
+}
+
+// TenantOfGUID is the tenant of a project named by its GUID. The nil GUID is the
+// platform, which has no project.
+func TenantOfGUID(project uuid.UUID) Tenant {
+	return TenantOf(objectids.ProjectID(project))
+}
+
+// InProject reports whether the event belongs to the project.
+func (t Tenant) InProject(project objectids.ProjectID) bool {
+	return t.ProjectID != nil && project.Valid() && *t.ProjectID == project
 }
 
 // Actor is who acted.
@@ -276,18 +307,18 @@ type SecurityAuditDetails struct {
 
 // ElevationDetails is details.elevation of an admin.elevation event.
 type ElevationDetails struct {
-	Action       string `json:"action"`
-	Source       string `json:"source"`
-	ElevationID  string `json:"elevation_id,omitempty"`
-	UserID       int64  `json:"user_id,omitempty"`
-	Level        string `json:"level,omitempty"`
-	Path         string `json:"path,omitempty"`
-	ReasonCode   string `json:"reason_code,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty"`
-	EndReason    string `json:"end_reason,omitempty"`
-	NoteID       string `json:"note_id,omitempty"`
-	NoteLength   *int   `json:"note_length,omitempty"`
-	CredentialID string `json:"credential_id,omitempty"`
+	Action       string           `json:"action"`
+	Source       string           `json:"source"`
+	ElevationID  string           `json:"elevation_id,omitempty"`
+	UserID       objectids.UserID `json:"user_id,omitzero"`
+	Level        string           `json:"level,omitempty"`
+	Path         string           `json:"path,omitempty"`
+	ReasonCode   string           `json:"reason_code,omitempty"`
+	ExpiresAt    string           `json:"expires_at,omitempty"`
+	EndReason    string           `json:"end_reason,omitempty"`
+	NoteID       string           `json:"note_id,omitempty"`
+	NoteLength   *int             `json:"note_length,omitempty"`
+	CredentialID string           `json:"credential_id,omitempty"`
 }
 
 // AccessChangeDetails is details.access of an admin.access.changed event.
@@ -359,7 +390,8 @@ type storedSecurityEvent struct {
 	OCSFClassUID    int    `json:"ocsfclassuid"`
 	OCSFCategoryUID int    `json:"ocsfcategoryuid"`
 	Data            struct {
-		TenantProjectID      objectids.ProjectID  `json:"tenant_project_id"`
+		TenantProjectID      int64                `json:"tenant_project_id"`
+		ProjectGUID          string               `json:"project_guid"`
 		Action               string               `json:"action"`
 		Effect               string               `json:"effect"`
 		Reasons              []string             `json:"reasons"`
@@ -387,8 +419,32 @@ type storedSecurityEvent struct {
 		ChainHead            string               `json:"chain_head"`
 		ChainLength          int64                `json:"chain_length"`
 		Access               *AccessChangeDetails `json:"access"`
-		Elevation            *ElevationDetails    `json:"elevation"`
+		Elevation            *storedElevation     `json:"elevation"`
 	} `json:"data"`
+}
+
+// storedElevation reads details.elevation of a stored event. An event of an old
+// chain names its person by number: the number is dropped, not refused, because
+// the rest of the event must still reach a receiver.
+type storedElevation ElevationDetails
+
+func (e *storedElevation) UnmarshalJSON(raw []byte) error {
+	var stored struct {
+		ElevationDetails
+		UserID any `json:"user_id"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return err
+	}
+	*e = storedElevation(stored.ElevationDetails)
+	if text, ok := stored.UserID.(string); ok {
+		id, err := objectids.ParseUserID(text)
+		if err != nil {
+			return fmt.Errorf("elevation.user_id: %w", err)
+		}
+		e.UserID = id
+	}
+	return nil
 }
 
 // FromSecurityRecord maps one security audit record to the envelope.
@@ -401,12 +457,22 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 		return Event{}, fmt.Errorf("security audit record seq %d: stored event has no id or time", record.Seq)
 	}
 	d := stored.Data
-	project := d.TenantProjectID
+	// An event of a chain that starts at the switch names its project by GUID
+	// (data.project_guid, the nil GUID is the platform); an event of an old chain
+	// names it by number, which a receiver is not given.
+	tenant := Tenant{}
+	if d.ProjectGUID != "" {
+		project, err := uuid.Parse(d.ProjectGUID)
+		if err != nil {
+			return Event{}, fmt.Errorf("security audit record seq %d: project_guid: %w", record.Seq, err)
+		}
+		tenant = TenantOfGUID(project)
+	}
 
-	actor := Actor{Type: "unknown", ID: "unknown", Chain: d.ActorChain, Fidelity: d.ActorFidelity}
+	actor := Actor{Type: "unknown", ID: "unknown", Chain: exportedPrincipals(d.ActorChain), Fidelity: d.ActorFidelity}
 	switch {
 	case d.PrincipalRef != "":
-		actor.Type, actor.ID = "principal", d.PrincipalRef
+		actor.Type, actor.ID = "principal", exportedPrincipal(d.PrincipalRef)
 	case d.AgentBindingID != "":
 		actor.Type, actor.ID = "agent", d.AgentBindingID
 	}
@@ -420,6 +486,9 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 	var target *Target
 	if d.ResourceType != "" || d.ResourceID != "" {
 		target = &Target{Type: d.ResourceType, ID: d.ResourceID}
+		if target.Type == "user" {
+			target.ID = exportedPrincipal(target.ID)
+		}
 	}
 	var correlation *Correlation
 	if d.CorrelationID != "" {
@@ -437,7 +506,7 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 		Source:    SourceSecurityAudit,
 		EventType: stored.Type,
 		OCSF:      &OCSF{ClassUID: stored.OCSFClassUID, CategoryUID: stored.OCSFCategoryUID},
-		Tenant:    Tenant{ProjectID: &project},
+		Tenant:    tenant,
 		Actor:     actor,
 		Action:    d.Action,
 		Target:    target,
@@ -471,7 +540,7 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 			ChainHead:            d.ChainHead,
 			ChainLength:          d.ChainLength,
 			Access:               accessDetails(d.Access),
-			Elevation:            d.Elevation,
+			Elevation:            (*ElevationDetails)(d.Elevation),
 		},
 		ref: string(SourceSecurityAudit) + ":" + strconv.FormatInt(record.Seq, 10),
 	}, nil
@@ -481,23 +550,35 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 type AuditRow struct {
 	ID        int64
 	Timestamp time.Time
-	UserID    *int64
+	// PersonNumber is the old number of the person of a row written before the switch.
+	// A receiver is not given it.
+	PersonNumber *int64
+	// UserGUID is the person of a row written after the switch (shared 0436). A
+	// row has a number or a GUID, never both.
+	UserGUID *objectids.UserID
 	// UserEmail is the stored copy of rows written before shared 0336
 	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
 	// user, from 0336 on. Only a row with no user id exports either, as its
 	// actor label.
-	UserEmail    string
-	ActorLabel   string
-	ProjectID    *objectids.ProjectID
-	EventType    string
-	Action       string
-	HTTPMethod   string
-	HTTPRoute    string
-	StatusCode   *int32
-	DurationMS   *float64
-	IsError      bool
-	EntityType   string
-	EntityID     *int64
+	UserEmail  string
+	ActorLabel string
+	ProjectID  *int64
+	// ProjectGUID is the project of a row written after the switch (shared
+	// 0432). A row has a number or a GUID, never both.
+	ProjectGUID *uuid.UUID
+	EventType   string
+	Action      string
+	HTTPMethod  string
+	HTTPRoute   string
+	StatusCode  *int32
+	DurationMS  *float64
+	IsError     bool
+	EntityType  string
+	EntityID    *int64
+	// EntityGUID is the entity of a row written after the switch when it is a
+	// project, agent, version, toolkit, skill or chat (shared 0432). EntityType
+	// tells its kind. A row has a number or a GUID, never both.
+	EntityGUID   *objectids.ObjectID
 	EntityName   string
 	TraceID      string
 	SpanID       string
@@ -538,15 +619,18 @@ func FromAuditRow(row AuditRow) Event {
 	// that is not a user keeps a label: actor_label, or the stored copy of
 	// an older row. A user row's stored email is never exported.
 	actor := Actor{Type: "unknown", ID: "unknown"}
-	if row.UserID == nil {
+	if row.PersonNumber == nil && row.UserGUID == nil {
 		actor.Email = row.ActorLabel
 		if actor.Email == "" {
 			actor.Email = row.UserEmail
 		}
 	}
 	switch {
-	case row.UserID != nil:
-		actor.Type, actor.ID = "user", strconv.FormatInt(*row.UserID, 10)
+	case row.UserGUID != nil:
+		actor.Type, actor.ID = "user", row.UserGUID.String()
+	case row.PersonNumber != nil:
+		// An older row names its person by number, which a receiver is not given.
+		actor.Type = "user"
 	case row.EventType == "schedule" || row.EventType == "admin_task":
 		actor.Type, actor.ID = "system", row.EventType
 	}
@@ -563,9 +647,12 @@ func FromAuditRow(row AuditRow) Event {
 		ocsf = &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity}
 	}
 	var target *Target
-	if row.EntityType != "" || row.EntityID != nil || row.EntityName != "" {
+	if row.EntityType != "" || row.EntityID != nil || row.EntityGUID != nil || row.EntityName != "" {
 		target = &Target{Type: row.EntityType, Name: row.EntityName}
-		if row.EntityID != nil {
+		switch {
+		case row.EntityGUID != nil:
+			target.ID = row.EntityGUID.String()
+		case row.EntityID != nil:
 			target.ID = strconv.FormatInt(*row.EntityID, 10)
 		}
 	}
@@ -599,7 +686,7 @@ func FromAuditRow(row AuditRow) Event {
 		Source:      SourceAdminAudit,
 		EventType:   row.EventType,
 		OCSF:        ocsf,
-		Tenant:      Tenant{ProjectID: row.ProjectID},
+		Tenant:      auditRowTenant(row),
 		Actor:       actor,
 		Action:      action,
 		Target:      target,
@@ -645,4 +732,14 @@ func closedValue(value string, allowed ...string) string {
 		return value
 	}
 	return ""
+}
+
+// auditRowTenant is the tenant of a row of the admin audit: the GUID of a row
+// written after the switch. An older row names its project by number only and
+// has no tenant (the number is not sent, and no sink is scoped by it).
+func auditRowTenant(row AuditRow) Tenant {
+	if row.ProjectGUID != nil {
+		return TenantOfGUID(*row.ProjectGUID)
+	}
+	return Tenant{}
 }

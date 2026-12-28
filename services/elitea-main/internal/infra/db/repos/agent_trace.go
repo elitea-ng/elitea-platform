@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,6 +25,9 @@ import (
 const (
 	currentAgentTraceMaxStringRunes = 2048
 	currentAgentTraceMaxIconBytes   = 8 * 1024
+	// Sized for up to 6 parent_agent_path tiers with 1024-byte call_ids plus tool metadata.
+	currentAgentTraceMaxAttrsBytes = 32 * 1024
+	currentAgentMaxParentPathTiers = 6
 )
 
 var currentAgentHierarchyKeys = [...]string{
@@ -131,8 +132,8 @@ type currentAgentToolCall struct {
 }
 
 type currentAgentTraceRow struct {
-	id                int64
-	messageGroupID    int64
+	id                objectids.ObjectID
+	messageGroupID    objectids.MessageID
 	kind              string
 	runID             string
 	parentAgentName   string
@@ -188,7 +189,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -197,7 +198,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
+		projectDatabaseID,
 	)
 	if err != nil {
 		return err
@@ -278,7 +279,7 @@ func (p *postgresCurrentAgentTraceProjector) currentSchemaReady(
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
 ) (string, bool, error) {
-	if tx == nil || projectID <= 0 {
+	if tx == nil || !projectID.Valid() {
 		return "", false, errors.New("invalid current agent trace schema binding")
 	}
 	schema, err := currentProjectSchema(projectID)
@@ -459,7 +460,7 @@ func loadCurrentAgentTraceBinding(
 	row, err := querier.GetCurrentAgentTraceBinding(ctx, sqlcgen.GetCurrentAgentTraceBindingParams{
 		ExecutionID: executionID,
 		Generation:  int64(generation),
-		ProjectID:   int32(projectID.Int64()),
+		ProjectID:   projectID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return currentAgentTraceBinding{}, false, nil
@@ -481,31 +482,35 @@ func lockCurrentAgentMessageGroup(
 	schema string,
 	executionID string,
 	binding currentAgentTraceBinding,
-) (int64, error) {
-	var messageGroupID int64
+) (objectids.MessageID, error) {
+	var messageGroupID objectids.MessageID
+	// An id that is no canonical GUID becomes the nil GUID, which no row has: the
+	// read finds nothing and the group is unavailable, as it was for any text.
+	messageID, _ := objectids.Param[objectids.MessageID](binding.messageID)
+	streamID, _ := objectids.Param[objectids.ConversationID](binding.streamID)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT message_group.id
 FROM %s AS message_group
 JOIN %s AS conversation
   ON conversation.id = message_group.conversation_id
-WHERE message_group.uuid::text = $1
-  AND conversation.uuid::text = $2
+WHERE message_group.id = $1
+  AND conversation.id = $2
   AND message_group.task_id = $3
   AND message_group.meta->>'execution_generation' = $4
 FOR UPDATE OF message_group`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
 	),
-		binding.messageID,
-		binding.streamID,
+		messageID,
+		streamID,
 		executionID,
 		binding.executionGeneration,
 	).Scan(&messageGroupID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, errors.New("current agent response message group is unavailable")
+		return objectids.MessageID{}, errors.New("current agent response message group is unavailable")
 	}
 	if err != nil {
-		return 0, fmt.Errorf("lock current agent response message group: %w", err)
+		return objectids.MessageID{}, fmt.Errorf("lock current agent response message group: %w", err)
 	}
 	return messageGroupID, nil
 }
@@ -514,7 +519,7 @@ func loadCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 ) ([]currentAgentTraceRow, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id, message_group_id, kind, COALESCE(run_id, ''),
@@ -525,7 +530,7 @@ SELECT id, message_group_id, kind, COALESCE(run_id, ''),
        text, thinking, COALESCE(model_name, ''), COALESCE(attrs, '{}'::jsonb)
 FROM %s
 WHERE message_group_id = $1
-ORDER BY id
+ORDER BY seq
 FOR UPDATE`, schema+".chat_message_trace_step"), messageGroupID)
 	if err != nil {
 		return nil, fmt.Errorf("load current agent trace rows: %w", err)
@@ -590,7 +595,7 @@ func decodeCurrentAgentJSONValue(raw []byte) (any, error) {
 }
 
 func mergeCurrentAgentTraceRows(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing []currentAgentTraceRow,
 	delta currentAgentTraceDelta,
 ) ([]currentAgentTraceRow, error) {
@@ -754,7 +759,7 @@ func reconstructCurrentAgentTrace(
 }
 
 func currentAgentToolCallToRow(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	toolCall currentAgentToolCall,
 ) (currentAgentTraceRow, error) {
 	entry := toolCall.entry
@@ -822,7 +827,7 @@ func currentAgentToolCallToRow(
 }
 
 func currentAgentThinkingStepToRow(
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	entry map[string]any,
 ) (currentAgentTraceRow, error) {
 	entry = sanitizeCurrentAgentJSON(entry).(map[string]any)
@@ -1308,11 +1313,8 @@ func normalizeCurrentAgentMetadataValue(key string, value any) (any, bool) {
 
 func normalizeCurrentAgentParentPath(value any) (any, bool) {
 	items, ok := value.([]any)
-	if !ok {
+	if !ok || len(items) > currentAgentMaxParentPathTiers {
 		return nil, false
-	}
-	if len(items) > 8 {
-		items = items[:8]
 	}
 	result := make([]any, 0, len(items))
 	for _, raw := range items {
@@ -1350,7 +1352,7 @@ func currentAgentPositiveInteger(value any) (int64, bool) {
 
 func validateCurrentAgentAttrs(attrs map[string]any) error {
 	encoded, err := json.Marshal(attrs)
-	if err != nil || len(encoded) > currentAgentTraceMaxIconBytes {
+	if err != nil || len(encoded) > currentAgentTraceMaxAttrsBytes {
 		return errors.New("current agent trace attrs exceed their display bound")
 	}
 	return nil
@@ -1913,8 +1915,10 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "name")
 		}
 		if target == "" && kind != "" && inputs != nil {
-			if id, ok := currentAgentPositiveInteger(inputs["id"]); ok {
-				target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s #%d", kind, id), currentAgentDisplayTargetMaxRunes)
+			if text, isText := inputs["id"].(string); isText {
+				if id, ok := objectids.Param[objectids.ObjectID](text); ok {
+					target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s %s", kind, id), currentAgentDisplayTargetMaxRunes)
+				}
 			}
 		}
 	}
@@ -1955,7 +1959,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	ctx context.Context,
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	executionID string,
 	generation uint64,
 	changed []currentAgentTraceRow,
@@ -1979,12 +1983,12 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 		record := ToolCallRecord{
 			ProjectID: projectID,
 			Source:    ToolCallSourceAgentTurn,
-			SourceRef: strconv.FormatInt(messageGroupID, 10) + ":" + row.runID,
+			SourceRef: messageGroupID.String() + ":" + row.runID,
 			// The toolkit id is the WORKER's: the native worker names the
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
 			// here would store a guess as a fact, so it is never done.
-			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)),
+			ToolkitID:   currentAgentToolkitIDAttr(row.attrs),
 			ToolkitName: currentAgentToolkitAttr(row.attrs, "toolkit_name"),
 			ToolkitType: currentAgentToolkitAttr(row.attrs, "toolkit_type"),
 			ToolName:    row.toolName,
@@ -2026,7 +2030,7 @@ func agentTurnActor(
 	projectID objectids.ProjectID,
 	executionID string,
 	generation uint64,
-) (int64, error) {
+) (objectids.UserID, error) {
 	var actor string
 	err := tx.QueryRow(ctx, `
 SELECT actor_id
@@ -2037,14 +2041,14 @@ WHERE execution_id = $1
 		executionID, int64(generation), projectID,
 	).Scan(&actor)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("load agent turn actor: %w", err)
+		return objectids.UserID{}, fmt.Errorf("load agent turn actor: %w", err)
 	}
-	id, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, nil
+	id, err := objectids.ParseUserID(actor)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}, nil
 	}
 	return id, nil
 }
@@ -2067,7 +2071,7 @@ func currentAgentToolkitAttr(attrs map[string]any, key string) string {
 
 // currentAgentToolkitIDAttr reads the optional toolkit id out of the same two
 // nested places as currentAgentToolkitAttr. Zero means "not named".
-func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
+func currentAgentToolkitIDAttr(attrs map[string]any) objectids.ToolkitID {
 	if id, ok := currentAgentToolkitID(currentAgentMap(attrs, "metadata")["toolkit_id"]); ok {
 		return id
 	}
@@ -2076,16 +2080,17 @@ func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
 	return id
 }
 
-// currentAgentToolkitID accepts a positive whole number in any shape a JSON
-// decode or a jsonb round trip produces. Anything else is not an id.
-func currentAgentToolkitID(value any) (int64, bool) {
-	if number, ok := value.(float64); ok {
-		if number <= 0 || number != math.Trunc(number) || number > math.MaxInt64/2 {
-			return 0, false
-		}
-		return int64(number), true
+// currentAgentToolkitID accepts the canonical GUID text of a toolkit, as a JSON
+// decode or a jsonb round trip produces it. Anything else (a number, other
+// text, the nil GUID) is not an id.
+func currentAgentToolkitID(value any) (objectids.ToolkitID, bool) {
+	switch typed := value.(type) {
+	case string:
+		return objectids.Param[objectids.ToolkitID](typed)
+	case objectids.ToolkitID:
+		return typed, typed.Valid()
 	}
-	return currentAgentPositiveInteger(value)
+	return objectids.ToolkitID{}, false
 }
 
 // toolRecordsAvailable probes the analytics record table, caching only the
@@ -2119,7 +2124,7 @@ func reconcileCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing,
 	desired []currentAgentTraceRow,
 ) error {
@@ -2131,17 +2136,17 @@ func reconcileCurrentAgentTraceRowsDiff(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing,
 	desired []currentAgentTraceRow,
 ) ([]currentAgentTraceRow, error) {
 	existingByKey := make(map[string]currentAgentTraceRow, len(existing))
 	for _, row := range existing {
-		existingByKey[currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))] = row
+		existingByKey[currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%s", row.id))] = row
 	}
 	seen := make(map[string]struct{}, len(desired))
 	toUpdate := make([]encodedCurrentAgentTraceRow, 0, len(desired))
-	updateIdxByID := make(map[int64]int, len(desired))
+	updateIdxByID := make(map[objectids.ObjectID]int, len(desired))
 	toInsert := make([]encodedCurrentAgentTraceRow, 0, len(desired))
 	changedToolCalls := make([]currentAgentTraceRow, 0, len(desired))
 
@@ -2186,9 +2191,9 @@ func reconcileCurrentAgentTraceRowsDiff(
 		seen[key] = struct{}{}
 	}
 
-	toDeleteIDs := make([]int64, 0, len(existing))
+	toDeleteIDs := make([]objectids.ObjectID, 0, len(existing))
 	for _, row := range existing {
-		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))
+		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%s", row.id))
 		if _, ok := seen[key]; !ok {
 			toDeleteIDs = append(toDeleteIDs, row.id)
 		}
@@ -2196,7 +2201,7 @@ func reconcileCurrentAgentTraceRowsDiff(
 
 	if len(toDeleteIDs) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
-			"DELETE FROM %s WHERE message_group_id = $1 AND id = ANY($2::bigint[])",
+			"DELETE FROM %s WHERE message_group_id = $1 AND id = ANY($2::uuid[])",
 			schema+".chat_message_trace_step",
 		), messageGroupID, toDeleteIDs); err != nil {
 			return nil, fmt.Errorf("delete collapsed current agent trace rows: %w", err)
@@ -2284,7 +2289,7 @@ func updateCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	rows []encodedCurrentAgentTraceRow,
 ) error {
 	if len(rows) == 1 {
@@ -2313,7 +2318,7 @@ WHERE id = $1 AND message_group_id = $19`, schema+".chat_message_trace_step"),
 	}
 
 	n := len(rows)
-	ids := make([]int64, n)
+	ids := make([]objectids.ObjectID, n)
 	kinds := make([]string, n)
 	runIDs := make([]string, n)
 	parentNames := make([]string, n)
@@ -2376,7 +2381,7 @@ SET kind = u.kind,
     model_name = NULLIF(u.model_name, ''),
     attrs = u.attrs::jsonb
 FROM unnest(
-    $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[],
+    $2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[],
     $7::timestamptz[], $8::timestamptz[], $9::boolean[], $10::boolean[],
     $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
     $16::text[], $17::text[], $18::text[], $19::text[]
@@ -2406,7 +2411,7 @@ func insertCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	rows []encodedCurrentAgentTraceRow,
 ) error {
 	if len(rows) == 1 {

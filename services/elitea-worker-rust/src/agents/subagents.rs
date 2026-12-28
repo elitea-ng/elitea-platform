@@ -48,6 +48,7 @@
 //! under the same claim (so the same budget gate and egress). Any other
 //! name is refused with `SUBAGENT_MODEL_NOT_ALLOWED`.
 
+use elitea_object_ids::ProjectId;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -300,7 +301,7 @@ pub(crate) struct WorkerSubAgents {
     pub(crate) facade: Arc<ModelFacade>,
     pub(crate) context: Arc<ClaimScopedEliteaContext>,
     pub(crate) adapter: ModelAdapterKind,
-    pub(crate) model_project_id: u32,
+    pub(crate) model_project_id: ProjectId,
     /// The agent's own invocation; a child replaces its system prompt and
     /// its turns.
     pub(crate) invocation: ModelInvocation,
@@ -1121,10 +1122,10 @@ fn updated_wait_response(
 pub(crate) fn child_invocation(
     agent: &ModelInvocation,
     adapter: ModelAdapterKind,
-    model_project_id: u32,
+    model_project_id: ProjectId,
     models: &[SummaryModelProfile],
     model: Option<&str>,
-) -> Option<(ModelAdapterKind, u32, ModelInvocation)> {
+) -> Option<(ModelAdapterKind, ProjectId, ModelInvocation)> {
     let Some(name) = model.filter(|name| *name != agent.model_name) else {
         return Some((adapter, model_project_id, agent.clone()));
     };
@@ -1164,8 +1165,8 @@ pub(crate) fn child_invocation(
 /// `grant` is the agent's `subagent_tools` (ADR-0050 decision 3): a child
 /// is offered the tools it names, writes included; without them, the
 /// read-only tools.
-/// `max_depth` is the run's frozen `subagents_max_depth` (#1824): with 2 a
-/// child may start children of its own, inside the same budget.
+/// `max_depth` is the run's frozen `subagents_max_depth` (#1824): above 1
+/// a child may start children of its own, inside the same budget.
 pub(crate) fn toolset_from_arc(
     host: Arc<WorkerSubAgents>,
     excluded: Vec<String>,

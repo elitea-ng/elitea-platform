@@ -46,11 +46,11 @@ func projectNodeRecovery(ctx context.Context, tx sqlExecutor, projectID objectid
 	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
 	if !valid || claimID == "" {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}

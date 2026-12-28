@@ -52,9 +52,9 @@ type DurableEvent struct {
 
 // EventParticipant is who speaks in an agent run and whom the answer is for.
 type EventParticipant struct {
-	ID int64
+	ID objectids.ParticipantID
 	// AddressedTo is the answer's addressees; empty is everyone.
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 }
 
 type EventRepository interface {
@@ -248,8 +248,8 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	events := initial
 	// One question per calling agent for the life of the stream.
 	reviewer := delegationnotice.Cached(h.delegationReviewer)
-	projectNumber, _ := strconv.ParseInt(projectID, 10, 64)
-	viewerNumber, _ := strconv.ParseInt(principalID, 10, 64)
+	projectGUID, _ := objectids.Param[objectids.ProjectID](projectID)
+	viewerID, _ := objectids.ParseUserID(principalID)
 	var states participantStates
 	var seed *DurableEvent
 	if source, ok := h.repository.(EventStateSource); ok && cursor > 0 {
@@ -270,7 +270,7 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			// deadline is armed: the lookup is a database read, and a slow one
 			// must not eat the write's time (a display decoration never tears
 			// the stream down).
-			events = stampDelegationNotices(r.Context(), events, projectNumber, viewerNumber, reviewer)
+			events = stampDelegationNotices(r.Context(), events, projectGUID, viewerID, reviewer)
 			if err := stream.writeAndFlush(func() error {
 				for _, event := range events {
 					if event.Cursor <= cursor || validateDurableEvent(event) != nil {
@@ -474,7 +474,7 @@ func requestedCursor(r *http.Request) (uint64, error) {
 // for the viewer (`can_review`, and who to ask). Only a node event that names
 // the notice is touched, under its own bounded context; a lookup that fails or
 // is slow serves the notice as stored.
-func stampDelegationNotices(ctx context.Context, events []DurableEvent, project, viewer int64, reviewer delegationnotice.Reviewer) []DurableEvent {
+func stampDelegationNotices(ctx context.Context, events []DurableEvent, project objectids.ProjectID, viewer objectids.UserID, reviewer delegationnotice.Reviewer) []DurableEvent {
 	if reviewer == nil {
 		return events
 	}
@@ -487,7 +487,7 @@ func stampDelegationNotices(ctx context.Context, events []DurableEvent, project,
 			stamped = append([]DurableEvent(nil), events...)
 		}
 		lookup, cancel := context.WithTimeout(ctx, delegationStampTimeout)
-		stamped[i].Data = delegationnotice.StampFrame(lookup, event.Data, objectids.ProjectIDFromInt64(project), viewer, reviewer)
+		stamped[i].Data = delegationnotice.StampFrame(lookup, event.Data, project, viewer, reviewer)
 		cancel()
 	}
 	if stamped == nil {

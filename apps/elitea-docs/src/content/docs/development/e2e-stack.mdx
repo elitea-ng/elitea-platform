@@ -85,7 +85,7 @@ The stack's OIDC identity provider is `oidc-provider-mock`. The SAML journeys (`
 - `GET /sso`: the redirect-binding `AuthnRequest`, answered with an auto-posting HTTP-POST binding form that sends a signed assertion to the request's ACS (`/auth/saml/acs`). The person is the request's `login_hint`, or the address typed into the mock's sign-in form when there is none. `ForceAuthn="true"` states a new `AuthnInstant`, and a request without it repeats the person's earlier one, as an IdP with a session of its own does;
 - `GET /status`: the entity id, the SSO URL, the certificate of the key it generated at start, and how many requests it answered (`requests`, `force_authn_requests`).
 
-The stack does not configure SAML at startup. `e2e/fixtures/samlProvider.ts` reads `/status` and registers the provider through `PUT /api/v2/admin/identity_providers/administration/e2e-saml` as the global administrator persona, and removes it after the journey.
+The stack does not configure SAML at startup. `e2e/fixtures/samlProvider.ts` reads `/status` and registers the provider through `PUT /api/v2/console/identity_providers/console/e2e-saml` as the global administrator persona, and removes it after the journey.
 
 The browser reaches the mock at `saml.localhost:9410`, a different site from the app on `localhost`, so the IdP's POST to the ACS is cross-site, as in production. The SAML request cookie has to come back on that POST, so it must be `SameSite=None`, and that needs `Secure`. `apps/elitea-web/scripts/e2e-stack.sh saml -- <playwright command>` therefore:
 
@@ -96,6 +96,53 @@ The browser reaches the mock at `saml.localhost:9410`, a different site from the
 5. always, even after a failure, recreates elitea-main without secure cookies.
 
 The `saml` project runs the plain SAML sign-in journey and the break-glass journey. In the break-glass journey, the start answers `401 reauthentication_required` with `X-Elitea-Reauthentication-Method: saml`. The `ForceAuthn` re-authentication then passes the ACS's same-site hop page exactly once, and the start succeeds in the same session. CI runs the verb on the compose smoke leg of `ci-web-e2e.yml`, after the sealed break-glass step.
+
+## Administration MCP conformance client
+
+`conformance/adminmcp` is a scripted MCP client for the administration endpoint (`/mcp/console`). It is a separate Go module with its own `go.mod`, in `go.work`. The suite runs against this stack, signed in as every built-in administration role. Its parts:
+
+- The client is package `mcpclient`. It sends the first request with no credential and reads the `401` challenge. It follows `resource_metadata` to the protected resource document (RFC 9728), then to the authorization server document (RFC 8414). It signs in through the native authorize endpoint with PKCE and `resource`. A loopback listener is its redirect address, and the headless browser of `conformance/nativeclient` answers the sign-in page (oidc-mock) and the consent page. It then speaks protocol version `2026-07-28` (`server/discover`, every request with `_meta` and `Mcp-Method` headers) and `2025-06-18` (`initialize`, then `notifications/initialized`).
+- Per role, from the fixture `e2e/fixtures/adminPersonas.ts`: the consent page offers the scopes that the role's golden names, and `tools/list` equals the golden in `services/elitea-main/internal/api/v2/adminmcp/testdata/tools` (the stack has writes on, so the list may add plan tools, and nothing else). One read per area follows, then refresh. The session must show in the person's device list with its scopes. Every call must be in the Audit Trail with `via=mcp` and the client. A revoke ends the session: on one version through `/api/v2/auth/native/revoke`, on the other through the device list. `emergency_access` holds no scope an agent could use, so its sign-in must stop at the page.
+- No page the client opens, and no answer it reads, may show a credential: the suite scans each for the shape of a native token and for every value it held. A failure names the page and never the value.
+
+The client is registered in `deploy/e2e-native-clients/clients.json` as `e2e.admin.agent` (and as `e2e.admin.agent.burst`, for the refusal burst alone), and the seed turns the endpoint, its writes and personal data for external clients on. To run it, bring the stack up and seed it, then:
+
+```bash
+cd conformance/adminmcp
+ELITEA_ADMINMCP_ORIGIN=http://localhost:8082 go test -tags conformance -count=1 -v ./...
+```
+
+`ELITEA_ADMINMCP_ORIGIN` is the only variable that must be set. `ELITEA_ADMINMCP_CLIENT_ID`, `ELITEA_ADMINMCP_GOLDEN_DIR` and `ELITEA_ADMINMCP_PERSONAS_FILE` default to the layout of this repository. Without the build tag, `go test ./...` runs only the unit tests of the client against a fake endpoint.
+
+With `ELITEA_ADMINMCP_EVIDENCE=<file>` the client also keeps one session per person and writes who and which (no credential) to that file. The Playwright project `admin-mcp-reads` (`e2e/journeys/admin/admin.agent-mcp-reads.spec.ts`) reads it from `.playwright-state/admin-mcp-evidence.json`, shows the sessions in the administrator's drawer and the agent rows in the Audit Trail, and ends the sessions. `ci-web-e2e.yml` runs the client in the pinned Go image and then the project, in one step of the compose smoke leg.
+
+### The write journeys
+
+`TestAdminMCPWrites` (`conformance/adminmcp/writes_test.go`) is the same client with the write scopes ticked. For each built-in role it reads from `whoami` what the person holds, and then does what the role may do, on both protocol versions, or gets the refusal that its permissions predict:
+
+- `plan_set_budget` on the shared project that the first onboarding made. The long sequence runs on one version: a plan that went stale after another change is refused, a second apply of a used plan answers what it did and changes nothing, a discarded plan cannot be applied, and a plan of one person cannot be applied by another. The stored limit is read back after each step.
+- `plan_onboard_team`. A plan that adds people is confirmed on its page, whatever the client shows: on `2026-07-28`, with a client that shows forms and opens pages, the question names the page, and an answer to it, even a form with the right name, confirms nothing. The client's apply then creates the project, and the project and its members are read back.
+- `plan_add_llm_provider`. The key is entered on the slot page, the plan is applied on its page in the console (a critical plan is never applied by a call of the client), and the provider with its sealed key, its model and the model's prices are read back. The provider points at an address nothing serves, because the stack has no model server and no step of the plan calls it.
+- A role that may not use a tool is refused with `admin.permission_not_held` (or `403 insufficient_scope` when its scopes do not list the tool), and `explain_refusal` is called with the request id of that refusal.
+- The audit rows of each plan carry the way in (`mcp`), the client and the plan id, and each step that ran has the row its receipt names.
+- The key of the provider is a credential of the run: no page, answer, plan or audit row the suite reads may show it. A token never appears either.
+
+The journeys use names of their own (`e2e-conf-...`) and touch no project, provider, default model or setting that another journey reads. The e2e seed raises the plan and apply limits of agent administration to their ceilings, because the journeys plan and apply in minutes what the default limits allow in an hour. The `admin-mcp-reads` project also runs `admin.agent-mcp-writes.spec.ts`: the same plans in a browser, with the confirmation, the key and the apply done on the pages of the console.
+
+### The full journey per role
+
+The legs of the per-role journey (ADR-0064) are held as follows. What each built-in role may plan is read from `testdata/tools/plan_entries.golden.json` in the endpoint's test data, which the endpoint's own test makes from the tool declarations, the action table and the built-in roles. The suite holds each role's live administration set (`whoami`) to it, so a prediction is never a list written beside the suite.
+
+| Leg | Where |
+| --- | --- |
+| Connect, list against the golden, read (one per area, with no relay login in the e-mail settings) | `TestAdminMCPConformance` |
+| Plan, apply a plain plan, confirm an access plan on its page, apply a critical plan in the console | `TestAdminMCPWrites` |
+| Apply a dangerous plan confirmed by a form of the client (`plan_user_lifecycle`, suspending `e2e-suspend-mcp@autotest.local`), and by the page for a client that shows no form | `TestAdminMCPFull` |
+| The refusal the golden predicts for a role without the permission | `TestAdminMCPWrites`, `TestAdminMCPFull` |
+| Apply a critical plan from the client after the approval page and a fresh sign-in at the mock identity provider, for every role that may plan a provider | `admin.agent-mcp-full.spec.ts`, project `agent-approval` |
+| A refusal burst from one client raises `derived.agent_admin_refusal_burst` once | `TestAdminMCPRefusalBurst`, with the client `e2e.admin.agent.burst` registered for it alone |
+
+With `ELITEA_ADMINMCP_EVIDENCE` set, `TestAdminMCPFull` writes `admin-mcp-full-evidence.json` beside the reads evidence: the provider tool's permission and the roles that hold it. The browser journey reads the roles from it. It reads `critical_in_client` first, turns it on, and puts back what it read after the last role.
 
 ## Running Playwright
 

@@ -60,7 +60,7 @@ func (s *tierStub) AgentRiskTier(context.Context, objectids.ProjectID, objectids
 
 func agentCommand(t *testing.T, preamble ...*runtimev1.PlatformPreambleSnapshotV1) (*runtimev1.WorkerCommandV1, inputStub) {
 	t.Helper()
-	input := &runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":5}`)}
+	input := &runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":"` + objectids.ApplicationIDFromTestNumber(5).String() + `"}`)}
 	if len(preamble) > 0 {
 		input.PlatformPreamble = preamble[0]
 	}
@@ -69,7 +69,7 @@ func agentCommand(t *testing.T, preamble ...*runtimev1.PlatformPreambleSnapshotV
 		t.Fatal(err)
 	}
 	return &runtimev1.WorkerCommandV1{
-		ResourceProjectId: "17",
+		ResourceProjectId: objectids.ProjectIDFromTestNumber(17).String(),
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},

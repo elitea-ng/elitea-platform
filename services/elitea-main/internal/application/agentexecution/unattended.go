@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -52,12 +54,37 @@ type UnattendedTierReader interface {
 	AgentRiskTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error)
 }
 
+// UnattendedContentControls reads the content controls (the "read untrusted,
+// then act" rule), which decide whether a tool is a conditional candidate.
+type UnattendedContentControls interface {
+	Get(ctx context.Context) (platformconfig.ContentControlsSettings, error)
+}
+
+// UnattendedWebhookGrants reads the platform switch of the grants of inbound
+// webhooks (approvals.webhook_grants).
+type UnattendedWebhookGrants interface {
+	Get(ctx context.Context) (platformconfig.WebhookGrantSettings, error)
+}
+
+// UnattendedGuardrails reads the guardrails, which mark tools as sensitive.
+// The start reads them to refuse a webhook grant that names such a tool.
+type UnattendedGuardrails interface {
+	Get(ctx context.Context) (guardrails.Policy, error)
+}
+
 // UnattendedGrantPolicy is what the grant admission reads.
 type UnattendedGrantPolicy struct {
 	Settings UnattendedGrantSettings
 	Approval UnattendedApprovalPolicy
 	RunCaps  UnattendedRunCaps
 	Tiers    UnattendedTierReader
+	// Controls and WebhookGrants are read only to admit the grant of an
+	// inbound webhook. Without both, such a grant is refused: the start never
+	// guesses a yes.
+	Controls      UnattendedContentControls
+	WebhookGrants UnattendedWebhookGrants
+	// Guardrails is read for the same grant: without it the grant is refused.
+	Guardrails UnattendedGuardrails
 }
 
 func (p *UnattendedGrantPolicy) complete() bool {
@@ -94,7 +121,7 @@ type RunBriefStarter interface {
 type RunBriefStart struct {
 	RootExecutionID string
 	ProjectID       objectids.ProjectID
-	OwnerUserID     int64
+	OwnerUserID     objectids.UserID
 	// Request is the person's first message.
 	Request string
 }
@@ -169,7 +196,7 @@ type unattendedTarget struct {
 	capabilityID string
 	input        *runtimev1.AgentExecutionInputV1
 	projectID    objectids.ProjectID
-	actorUserID  int64
+	actorUserID  objectids.UserID
 	// applicationID is 0 for a model chat.
 	applicationID     objectids.ApplicationID
 	conversationUUID  string
@@ -181,6 +208,10 @@ type unattendedTarget struct {
 	// executor, so the turn has the workspace tools.
 	cloudWorkspace bool
 	start          *unattended.CloudStart
+	// webhookGrant is the grant of an inbound webhook (never from a body), and
+	// applicationVersionID the version this turn executes, which it names.
+	webhookGrant         *unattended.WebhookGrant
+	applicationVersionID objectids.ApplicationVersionID
 }
 
 var unattendedGrantNamespace = uuid.MustParse("4f8f6a52-1c55-4d77-9a0e-7b7f0c3c2b61")
@@ -197,6 +228,9 @@ func CloudGrantID(conversationUUID, key string) string {
 func (service *CurrentApplicationStartService) admitUnattended(
 	ctx context.Context, target unattendedTarget,
 ) (*runtimev1.UnattendedGrantV1, *UnattendedAdmission, error) {
+	if target.webhookGrant != nil {
+		return service.admitWebhookGrant(ctx, target)
+	}
 	switch {
 	case target.request == nil && target.continuation == nil:
 		return nil, nil, nil
@@ -244,7 +278,7 @@ func (service *CurrentApplicationStartService) admitUnattended(
 		return nil, nil, unattended.Refused("sensitive_tools", "", unattended.RefusedOrigin)
 	}
 	tier := agentlifecycle.TierLow
-	if target.applicationID > 0 {
+	if target.applicationID.Valid() {
 		raw, err := service.unattended.Tiers.AgentRiskTier(ctx, target.projectID, target.applicationID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("read the agent's risk tier: %w", err)
@@ -328,7 +362,7 @@ func (service *CurrentApplicationStartService) admitHandoffGrant(ctx context.Con
 		return nil
 	}
 	tier := agentlifecycle.TierLow
-	if target.applicationID > 0 {
+	if target.applicationID.Valid() {
 		raw, err := service.unattended.Tiers.AgentRiskTier(ctx, target.projectID, target.applicationID)
 		if err != nil {
 			return fmt.Errorf("read the agent's risk tier: %w", err)
@@ -381,14 +415,14 @@ func unattendedContinuationGrant(target unattendedTarget) (*runtimev1.Unattended
 }
 
 func grantProto(
-	grant unattended.Grant, owner int64, root string, index uint32, limits unattended.Limits, deadline int64,
+	grant unattended.Grant, owner objectids.UserID, root string, index uint32, limits unattended.Limits, deadline int64,
 ) *runtimev1.UnattendedGrantV1 {
 	tools := make([]*runtimev1.UnattendedGrantToolV1, 0, len(grant.SensitiveTools))
 	for _, tool := range grant.SensitiveTools {
 		tools = append(tools, &runtimev1.UnattendedGrantToolV1{ToolkitName: tool.ToolkitName, ToolName: tool.ToolName})
 	}
 	return &runtimev1.UnattendedGrantV1{
-		GrantId: grant.GrantID, ChainRootExecutionId: root, OwnerUserId: owner,
+		GrantId: grant.GrantID, ChainRootExecutionId: root, OwnerUserId: owner.String(),
 		SensitiveTools: tools, ContinueStepLimit: grant.ContinueStepLimit,
 		BrowserSubmits:      append([]string(nil), grant.BrowserSubmits...),
 		ContinueOutputLimit: grant.ContinueOutputLimit,
@@ -397,12 +431,18 @@ func grantProto(
 			MaxSpendUsd:      limits.MaxSpendUSD, DeadlineUnixSeconds: deadline,
 		},
 		ContinuationIndex: index,
+		// The grant of an inbound webhook: the worker asks Main at every
+		// granted call (ADR-0069 decision 14.2a). A chain carries it to its
+		// continuations, so the marker follows the stored grant.
+		WebhookGrant: grant.WebhookGrantID != "",
 	}
 }
 
 // frozenGrantToolkit is the part of a frozen toolkit reference the grant
 // admission reads.
 type frozenGrantToolkit struct {
+	// ID is the id of the toolkit row; the grant of a webhook also holds it.
+	ID          any    `json:"id"`
 	Type        string `json:"type"`
 	ToolkitName string `json:"toolkit_name"`
 	Settings    struct {
@@ -414,6 +454,18 @@ type frozenGrantToolkit struct {
 	} `json:"settings"`
 }
 
+// idText is the id of the toolkit as text: a string, or a number written as
+// one; "" when the frozen entry has none.
+func (toolkit frozenGrantToolkit) idText() string {
+	switch id := toolkit.ID.(type) {
+	case string:
+		return id
+	case float64:
+		return strconv.FormatFloat(id, 'f', -1, 64)
+	}
+	return ""
+}
+
 // admitSensitiveTools checks each named tool against the run's own frozen
 // toolkit set, the withheld categories and the tier hitl rule. The first
 // failure refuses the start and names the tool.
@@ -421,15 +473,9 @@ func admitSensitiveTools(
 	target unattendedTarget, tools []unattended.Tool, settings platformconfig.UnattendedSettings,
 	policy platformconfig.ApprovalPolicySettings, tier agentlifecycle.Tier,
 ) error {
-	raw, err := frozenToolkitsRaw(target.capabilityID, target.input)
+	toolkits, err := frozenGrantToolkits(target)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
-	}
-	var toolkits []frozenGrantToolkit
-	if len(raw) != 0 {
-		if err := json.Unmarshal(raw, &toolkits); err != nil {
-			return fmt.Errorf("%w: the frozen toolkit set: %v", ErrInvalidAgentAdmission, err)
-		}
+		return err
 	}
 	for _, tool := range tools {
 		name := tool.ToolkitName + "/" + tool.ToolName
@@ -449,6 +495,21 @@ func admitSensitiveTools(
 		}
 	}
 	return nil
+}
+
+// frozenGrantToolkits reads the run's own frozen toolkit set.
+func frozenGrantToolkits(target unattendedTarget) ([]frozenGrantToolkit, error) {
+	raw, err := frozenToolkitsRaw(target.capabilityID, target.input)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
+	}
+	var toolkits []frozenGrantToolkit
+	if len(raw) != 0 {
+		if err := json.Unmarshal(raw, &toolkits); err != nil {
+			return nil, fmt.Errorf("%w: the frozen toolkit set: %v", ErrInvalidAgentAdmission, err)
+		}
+	}
+	return toolkits, nil
 }
 
 // workspaceGrantToolkit is the toolkit name of the cloud workspace's
@@ -542,12 +603,19 @@ func markContinuedAutomatically(meta json.RawMessage) json.RawMessage {
 	return marked
 }
 
+// validOwner reports that text is the canonical GUID of a user. An old number
+// and any other text are not an owner.
+func validOwner(text string) bool {
+	owner, err := objectids.ParseUserID(text)
+	return err == nil && owner.Valid()
+}
+
 // ValidUnattendedGrant reports a well-formed grant: a grant id, an owner,
 // chain limits, at most unattended.MaxBrowserSubmits valid browser submit
 // hosts, and at most unattended.MaxSensitiveTools distinct named
 // tools.
 func ValidUnattendedGrant(grant *runtimev1.UnattendedGrantV1) bool {
-	if !unattended.ValidGrantID(grant.GetGrantId()) || grant.GetOwnerUserId() <= 0 || grant.GetChain() == nil ||
+	if !unattended.ValidGrantID(grant.GetGrantId()) || !validOwner(grant.GetOwnerUserId()) || grant.GetChain() == nil ||
 		(grant.GetChainRootExecutionId() != "" && !unattended.ValidExecutionID(grant.GetChainRootExecutionId())) ||
 		(grant.GetChainRootExecutionId() == "") != (grant.GetContinuationIndex() == 0) ||
 		len(grant.GetSensitiveTools()) > unattended.MaxSensitiveTools {

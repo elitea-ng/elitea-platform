@@ -75,7 +75,7 @@ describe('versions', () => {
 describe('bindings', () => {
   it('cannot finish while a required toolkit is unbound, but a skill is optional', () => {
     expect(unboundRequirements(GITHUB, {}).map((r) => r.key)).toEqual(['toolkit:github']);
-    expect(unboundRequirements(GITHUB, { 'toolkit:github': { kind: 'entity', id: '12' } })).toEqual([]);
+    expect(unboundRequirements(GITHUB, { 'toolkit:github': { kind: 'entity', id: '00000012-0000-4000-8001-000000000000' } })).toEqual([]);
   });
 
   it('lets a person disable a toolkit for now', () => {
@@ -88,12 +88,12 @@ describe('bindings', () => {
   it('sends one binding per choice made', () => {
     expect(
       bindingsOf(GITHUB, {
-        'toolkit:github': { kind: 'entity', id: '12' },
-        'skill:triage': { kind: 'entity', id: '4' },
+        'toolkit:github': { kind: 'entity', id: '00000012-0000-4000-8001-000000000000' },
+        'skill:triage': { kind: 'entity', id: '00000004-0000-4000-8001-000000000000' },
       }),
     ).toEqual([
-      { requirement_key: 'toolkit:github', toolkit_id: '12' },
-      { requirement_key: 'skill:triage', toolkit_id: '4' },
+      { requirement_key: 'toolkit:github', toolkit_id: '00000012-0000-4000-8001-000000000000' },
+      { requirement_key: 'skill:triage', toolkit_id: '00000004-0000-4000-8001-000000000000' },
     ]);
   });
 });

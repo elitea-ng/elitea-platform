@@ -76,7 +76,7 @@ type EmailSettingsResolver interface {
 }
 
 // WithEmailSettings supplies the store and the resolver behind
-// `/admin/email/administration`.
+// `/console/email/console`.
 func WithEmailSettings(store EmailSettingsStore, resolver EmailSettingsResolver) Option {
 	return func(h *Handler) {
 		// A nil interface is not stored, so an unwired composition root leaves
@@ -139,6 +139,12 @@ type emailSettingsView struct {
 	PasswordSet bool `json:"password_set"`
 	// PasswordSource is the layer that supplied it.
 	PasswordSource string `json:"password_source"`
+	// LoginSet and LoginSource say the same under names the read tool of the
+	// administration endpoint may return: it leaves out every property whose name
+	// the vault classes as a secret, and a password is one, so it names the fact
+	// without the word.
+	LoginSet    bool   `json:"relay_login_set"`
+	LoginSource string `json:"relay_login_source"`
 	// Configured reports whether a message can be submitted right now — the
 	// same fact `invitation_delivered` depends on.
 	Configured bool `json:"configured"`
@@ -148,7 +154,7 @@ type emailSettingsView struct {
 	Saved  bool   `json:"saved,omitempty"`
 }
 
-// EmailSettingsRead serves `GET /admin/email/administration`.
+// EmailSettingsRead serves `GET /console/email/console`.
 func (h *Handler) EmailSettingsRead(w http.ResponseWriter, r *http.Request) {
 	if !h.emailSettingsReady(w) {
 		return
@@ -156,7 +162,7 @@ func (h *Handler) EmailSettingsRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.emailSettingsView(r, false))
 }
 
-// EmailSettingsSave serves `PUT /admin/email/administration`.
+// EmailSettingsSave serves `PUT /console/email/console`.
 //
 // It RE-READS after the write instead of echoing the request. A write that
 // silently failed must look different from one that landed, and the response
@@ -198,9 +204,7 @@ func (h *Handler) EmailSettingsSave(w http.ResponseWriter, r *http.Request) {
 	// against its own read, so a resolver that fell back to the environment on
 	// a read error cannot let a sealed password through.
 	if body.Password == nil {
-		current := h.emailResolver.Resolve(r.Context())
-		next := emailsettings.Layered(current.Environment, settings.Trim())
-		if current.PasswordSet && emailsettings.RelayChanged(current.Effective, next) {
+		if emailsettings.KeptPasswordFollowsRelay(h.emailResolver.Resolve(r.Context()), settings) {
 			writeEmailSettingsError(w, emailsettings.ErrReenterPassword)
 			return
 		}
@@ -223,6 +227,8 @@ func (h *Handler) emailSettingsView(r *http.Request, saved bool) emailSettingsVi
 		Sources:        emailsettings.Sources(resolution.Stored, resolution.Effective),
 		PasswordSet:    resolution.PasswordSet,
 		PasswordSource: resolution.PasswordSource,
+		LoginSet:       resolution.PasswordSet,
+		LoginSource:    resolution.PasswordSource,
 		Configured:     resolution.Configured,
 		Reason:         resolution.Reason,
 		Saved:          saved,
@@ -246,7 +252,7 @@ func writeEmailSettingsError(w http.ResponseWriter, err error) {
 	})
 }
 
-// EmailTestSend serves `POST /admin/email/test/administration`.
+// EmailTestSend serves `POST /console/email/test/console`.
 //
 // It is the SAME send as the Branding page's test button, on this page's own
 // permission. Two routes rather than one shared route because the permissions

@@ -104,7 +104,7 @@ func validFrozenCurrentReadTool() FrozenCurrentReadTool {
 		ToolkitType:    "github",
 		ToolkitName:    "Source Control",
 		ToolName:       "get_issue",
-		ToolkitJSON:    []byte(`{"id":19,"type":"github","toolkit_name":"Source Control","settings":{"selected_tools":["get_issue"],"token":{"configuration_uuid":"sealed"}}}`),
+		ToolkitJSON:    []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"Source Control","settings":{"selected_tools":["get_issue"],"token":{"configuration_uuid":"sealed"}}}`),
 		ArgumentsJSON:  []byte(`{"issue":9007199254740993}`),
 		GuardrailsJSON: []byte(`{"blocked_tools":{},"sensitive_tools":{}}`),
 	}

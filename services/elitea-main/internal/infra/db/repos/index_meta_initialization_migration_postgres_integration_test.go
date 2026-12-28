@@ -313,7 +313,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 ) VALUES
     (
         'migration-0051-recoverable', 1, 'migration-0051-recoverable-command',
-        '1', 1, 1, '1', 'migration-0051-principal', 'index.ingest.v1',
+        '1', 1, 1, '00000000-0000-0000-0000-000000000001', 'migration-0051-principal', 'index.ingest.v1',
         '1', 'migration-0051-bundle', decode(repeat('31', 32), 'hex'),
         'migration-0051', 'recoverable', 'PENDING', 'RUNNING',
         '2026-07-27T07:00:00Z', 'NOT_STARTED'
@@ -321,7 +321,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     (
         'migration-0051-unsafe-pre-authority', 1,
         'migration-0051-unsafe-pre-authority-command',
-        '1', 1, 1, '1', 'migration-0051-principal', 'index.ingest.v1',
+        '1', 1, 1, '00000000-0000-0000-0000-000000000001', 'migration-0051-principal', 'index.ingest.v1',
         '1', 'migration-0051-bundle', decode(repeat('32', 32), 'hex'),
         'migration-0051', 'unsafe-pre-authority', 'PENDING', 'RUNNING',
         '2026-07-27T07:01:00Z', 'NOT_STARTED'
@@ -329,7 +329,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     (
         'migration-0051-unsafe-post-authority', 1,
         'migration-0051-unsafe-post-authority-command',
-        '1', 1, 1, '1', 'migration-0051-principal', 'index.ingest.v1',
+        '1', 1, 1, '00000000-0000-0000-0000-000000000001', 'migration-0051-principal', 'index.ingest.v1',
         '1', 'migration-0051-bundle', decode(repeat('33', 32), 'hex'),
         'migration-0051', 'unsafe-post-authority', 'RUNNING', 'RUNNING',
         '2026-07-27T07:02:00Z', 'MAY_HAVE_STARTED'
@@ -410,7 +410,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     idempotency_key, state, desired_state, admitted_at, invocation_state
 ) VALUES (
     'migration-0051-missing-outbox', 1, 'migration-0051-missing-outbox-command',
-    '1', 1, 1, '1', 'migration-0051-principal', 'index.ingest.v1',
+    '1', 1, 1, '00000000-0000-0000-0000-000000000001', 'migration-0051-principal', 'index.ingest.v1',
     '1', 'migration-0051-bundle', decode(repeat('35', 32), 'hex'),
     'migration-0051', 'missing-outbox', 'PENDING', 'RUNNING',
     '2026-07-27T07:03:00Z', 'NOT_STARTED'

@@ -221,9 +221,9 @@ fn malformed_runtime_security_dictionary_fails_without_echoing_values() {
     }
 }
 
-fn configured_tool(id: u64, tool_type: &str, toolkit_name: &str) -> Value {
+fn configured_tool(id: u128, tool_type: &str, toolkit_name: &str) -> Value {
     json!({
-        "id": id,
+        "id": elitea_object_ids::ToolkitId::from_test_number(id).to_string(),
         "type": tool_type,
         "toolkit_name": toolkit_name,
         "settings": {"selected_tools": ["read"]}

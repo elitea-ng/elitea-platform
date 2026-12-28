@@ -45,7 +45,7 @@ func (f *fakeDatasets) ListDatasets(context.Context, string, v2evaluation.Datase
 }
 func (f *fakeDatasets) CreateDataset(_ context.Context, _ string, in v2evaluation.DatasetWriteInput) (v2evaluation.Dataset, error) {
 	f.created = append(f.created, in)
-	return v2evaluation.Dataset{ID: "30", Name: in.Name}, nil
+	return v2evaluation.Dataset{ID: oid(30), Name: in.Name}, nil
 }
 func (f *fakeDatasets) GetDataset(context.Context, string, string, v2evaluation.CasePage) (v2evaluation.DatasetDetail, error) {
 	return v2evaluation.DatasetDetail{Cases: f.cases}, nil
@@ -71,10 +71,10 @@ type fakeStart struct {
 	agents []*v2evaluation.SnapshotAgent
 }
 
-func (f *fakeStart) Start(_ context.Context, _ string, in v2evaluation.RunStartInput, _ *int, agent *v2evaluation.SnapshotAgent) (v2evaluation.Run, error) {
+func (f *fakeStart) Start(_ context.Context, _ string, in v2evaluation.RunStartInput, _ *objectids.UserID, agent *v2evaluation.SnapshotAgent) (v2evaluation.Run, error) {
 	f.inputs = append(f.inputs, in)
 	f.agents = append(f.agents, agent)
-	return v2evaluation.Run{ID: "77"}, nil
+	return v2evaluation.Run{ID: oid(77)}, nil
 }
 
 // The agent's Live run uses its own gate suite's dataset when it has one, else
@@ -84,9 +84,9 @@ func TestTheLiveSourceIsTheAgentsDatasetElseItsOwnHealthCheck(t *testing.T) {
 	probes := agentmonitoring.DefaultHealthProbes()
 	datasets := &fakeDatasets{}
 	evals := monitoringEvaluations{suites: fakeSuites{}, runStore: fakeStarters{"What is the capital of France?"}, datasets: datasets}
-	id, err := evals.Source(t.Context(), 1, 3, 9, probes)
-	if err != nil || id != "30" || len(datasets.created) != 1 || datasets.created[0].Name != agentmonitoring.HealthDatasetName ||
-		datasets.created[0].ApplicationID == nil || *datasets.created[0].ApplicationID != 3 {
+	id, err := evals.Source(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(9), probes)
+	if err != nil || id != oid(30) || len(datasets.created) != 1 || datasets.created[0].Name != agentmonitoring.HealthDatasetName ||
+		datasets.created[0].ApplicationID == nil || *datasets.created[0].ApplicationID != objectids.ApplicationIDFromTestNumber(3) {
 		t.Fatalf("id %q created %+v err = %v", id, datasets.created, err)
 	}
 	if len(datasets.added) != 5 || datasets.added[4] != "What is the capital of France?" {
@@ -95,13 +95,13 @@ func TestTheLiveSourceIsTheAgentsDatasetElseItsOwnHealthCheck(t *testing.T) {
 
 	// A later pass: the dataset exists, one probe is already there, one case is stale, one is excluded but wanted.
 	again := &fakeDatasets{
-		list: []v2evaluation.Dataset{{ID: "30", Name: agentmonitoring.HealthDatasetName}},
+		list: []v2evaluation.Dataset{{ID: oid(30), Name: agentmonitoring.HealthDatasetName}},
 		cases: []v2evaluation.DatasetCase{
 			{ID: "a", Input: probes[0]}, {ID: "b", Input: "an old starter"}, {ID: "c", Input: probes[1], Excluded: true},
 		},
 	}
 	evals.datasets = again
-	if _, err := evals.Source(t.Context(), 1, 3, 9, probes); err != nil {
+	if _, err := evals.Source(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(9), probes); err != nil {
 		t.Fatal(err)
 	}
 	if len(again.created) != 0 || strings.Join(again.deleted, ",") != "b" || again.excluded["c"] != false || len(again.added) != 3 {
@@ -109,64 +109,59 @@ func TestTheLiveSourceIsTheAgentsDatasetElseItsOwnHealthCheck(t *testing.T) {
 	}
 
 	// A dataset of the agent's suite is used as it is, and a deleted one is not.
-	suite := releasegate.SuiteConfig{ApplicationID: 3, DatasetID: 12}
-	evals = monitoringEvaluations{suites: fakeSuites{suites: []releasegate.SuiteConfig{{DatasetID: 5, DatasetMissing: true}, suite}}, runStore: fakeStarters{}, datasets: &fakeDatasets{}}
-	if got, err := evals.Source(t.Context(), 1, 3, 9, probes); err != nil || got != "12" {
+	suite := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: objectids.ObjectIDFromTestNumber(12)}
+	evals = monitoringEvaluations{suites: fakeSuites{suites: []releasegate.SuiteConfig{{DatasetID: objectids.ObjectIDFromTestNumber(5), DatasetMissing: true}, suite}}, runStore: fakeStarters{}, datasets: &fakeDatasets{}}
+	if got, err := evals.Source(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(9), probes); err != nil || got != oid(12) {
 		t.Fatalf("suite dataset = %q err = %v", got, err)
 	}
 	// No probe and no starter is no source.
 	evals = monitoringEvaluations{suites: fakeSuites{}, runStore: fakeStarters{}, datasets: &fakeDatasets{}}
-	if _, err := evals.Source(t.Context(), 1, 3, 9, nil); err != agentmonitoring.ErrNoLiveSource {
+	if _, err := evals.Source(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(9), nil); err != agentmonitoring.ErrNoLiveSource {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 // The evaluation run of a Live run is offline_batch, one blocking model call
 // with no tools whatever the suite asks, made for the actor, under the monitoring
-// run's own uuid.
+// run's own id.
 func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 	start := &fakeStart{}
 	evals := monitoringEvaluations{
-		suites:  fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: {ID: 9, Instructions: "Be brief.", ModelName: "m"}}},
+		suites:  fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{objectids.ApplicationIDFromTestNumber(3): {ID: objectids.ApplicationVersionIDFromTestNumber(9), Instructions: "Be brief.", ModelName: "m"}}},
 		starter: start,
 	}
 	id, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
-		ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1", "2", "3", "4", "5", "6"}, Actor: 7, UUID: "2b1f2a3c-0000-4000-8000-000000000001",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: oid(30), DimensionIDs: []string{oid(1), oid(2), oid(3), oid(4), oid(5), oid(6)}, EvalRunID: objectids.ObjectIDFromTestNumber(41), Actor: objectids.UserIDFromTestNumber(7),
 	})
-	if err != nil || id != "77" || len(start.inputs) != 1 {
+	if err != nil || id != oid(77) || len(start.inputs) != 1 {
 		t.Fatalf("id %q err = %v", id, err)
 	}
 	in := start.inputs[0]
 	if in.ExecutionMode != v2evaluation.ExecutionModePredictBlocking || in.TriggerType != v2evaluation.RunTriggerOfflineBatch ||
-		in.UUID != "2b1f2a3c-0000-4000-8000-000000000001" || len(in.DimensionIDs) != v2evaluation.MaxDimensionsPerRun || in.SuiteID != nil {
+		in.RunID != oid(41) || len(in.DimensionIDs) != v2evaluation.MaxDimensionsPerRun || in.SuiteID != nil {
 		t.Fatalf("input = %+v", in)
 	}
 	if start.agents[0].Instructions != "Be brief." || start.agents[0].ModelName != "m" {
 		t.Fatalf("agent = %+v", start.agents[0])
 	}
 	// A default version that changed since the plan stops the start.
-	evals.suites = fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: {ID: 10}}}
-	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 7}); err == nil {
+	evals.suites = fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{objectids.ApplicationIDFromTestNumber(3): {ID: objectids.ApplicationVersionIDFromTestNumber(10)}}}
+	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: oid(30), DimensionIDs: []string{oid(1)}, Actor: objectids.UserIDFromTestNumber(7)}); err == nil {
 		t.Fatal("a stale version started")
 	}
 }
 
-// An id outside the 32-bit id columns is refused, never cut to another row's id.
-func TestALiveRunRefusesAnIDOutsideTheColumn(t *testing.T) {
-	for _, id := range []int64{0, -3, 1 << 31, 1<<32 + 3} {
-		if got, err := rowID("agent", id); err == nil {
-			t.Errorf("rowID(%d) = %d, want an error", id, got)
-		}
-	}
-	if got, err := rowID("agent", 1<<31-1); err != nil || got != 1<<31-1 {
-		t.Fatalf("the largest id = %d, err = %v", got, err)
-	}
+// A run needs the person who started it.
+func TestALiveRunNeedsItsActor(t *testing.T) {
 	start := &fakeStart{}
-	version := scheduledeval.Version{ID: 9}
-	evals := monitoringEvaluations{suites: fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: version}}, starter: start}
+	version := scheduledeval.Version{ID: objectids.ApplicationVersionIDFromTestNumber(9)}
+	evals := monitoringEvaluations{suites: fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{objectids.ApplicationIDFromTestNumber(3): version}}, starter: start}
 	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
-		ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 1<<32 + 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), DatasetID: oid(30), DimensionIDs: []string{oid(1)}, Actor: objectids.UserID{},
 	}); err == nil || len(start.inputs) != 0 {
-		t.Fatalf("started %d runs for an actor that does not exist, err = %v", len(start.inputs), err)
+		t.Fatalf("started %d runs for no actor, err = %v", len(start.inputs), err)
 	}
 }
+
+// oid is the text of the test object id n.
+func oid(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }

@@ -2,8 +2,8 @@ name: CI — Provider conformance fixtures
 
 # The published provider contract (conformance/provider): the phase-P0 golden
 # fixtures DeepWiki was ported against, the legacy v0 bundle, and the DeepWiki
-# descriptor revision guard (tests/test_descriptor_revision.py, which keeps
-# the Go host's served descriptor equal to the generated legacy-v1 fixture).
+# descriptor revision guard (tests/test_descriptor_v2_revision.py, which keeps
+# the Go host's served descriptor equal to the generated legacy-v2 fixture).
 # It installs nothing but pytest — replaying the committed fixtures needs only
 # the standard library. Fixtures that nothing replays are dead weight that
 # reads as coverage.

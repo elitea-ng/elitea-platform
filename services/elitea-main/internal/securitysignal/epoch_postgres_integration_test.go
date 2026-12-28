@@ -38,7 +38,7 @@ func TestAppendRotatesTheEpochAtTheBoundary(t *testing.T) {
 		name      string
 		projectID int64
 		partition string
-	}{{"platform, a week", 0, PlatformPartition}, {"project, a month", 21, "21"}} {
+	}{{"platform, a week", 0, PlatformPartition}, {"project, a month", 21, part("21")}} {
 		t.Run(c.name, func(t *testing.T) {
 			first := appendAt(t, pool, c.projectID, 0, time.Now())
 			if first.Epoch != 1 || first.PartitionSeq != 1 {
@@ -85,18 +85,18 @@ func TestAppendRotatesTheEpochAtTheBoundary(t *testing.T) {
 func TestVerifierAcceptsAClosedEpochPrunedFromItsNewestEnd(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	appendMany(t, pool, 31, 10, 10)
-	rotateEpoch(t, pool, "31")
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000031")
 	appendMany(t, pool, 31, 3, 3)
 
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '31' AND epoch = 1 AND partition_seq > 6`)
-	if report := verifyEpoch(t, pool, "31", 1); report.Break != nil || report.Checked != 6 || report.Current {
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000031' AND epoch = 1 AND partition_seq > 6`)
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000031", 1); report.Break != nil || report.Checked != 6 || report.Current {
 		t.Fatalf("partly pruned closed epoch: %+v", report)
 	}
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '31' AND epoch = 1`)
-	if report := verifyEpoch(t, pool, "31", 1); report.Break != nil || report.Checked != 0 {
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000031' AND epoch = 1`)
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000031", 1); report.Break != nil || report.Checked != 0 {
 		t.Fatalf("fully pruned closed epoch: %+v", report)
 	}
-	if report := verifyEpoch(t, pool, "31", 2); report.Break != nil || report.Checked != 3 || !report.Current {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000031", 2); report.Break != nil || report.Checked != 3 || !report.Current {
 		t.Fatalf("open epoch after the prune: %+v", report)
 	}
 	// The function still refuses the open epoch and an unexpired closed one.
@@ -118,15 +118,15 @@ func TestRotationUsesTheDatabaseClock(t *testing.T) {
 	// A first platform row recorded eight days ago (an INSERT may set
 	// recorded_at; the head advances by one row, as the guard admits).
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ('0');
+INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ('00000000-0000-0000-0000-000000000000') ON CONFLICT (partition) DO NOTHING;
 INSERT INTO elitea_runtime.security_signals
-    (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+    (partition, epoch, partition_seq, event_id, project_guid, signal_type, category, severity,
      occurred_at, canonical, prev_hash, hash, recorded_at)
-VALUES ('0', 1, 1, gen_random_uuid(), 0, 'platform.sink_changed', 'platform', 'low',
+VALUES ('00000000-0000-0000-0000-000000000000', 1, 1, gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'platform.sink_changed', 'platform', 'low',
         clock_timestamp() - interval '8 days', '{}', decode(repeat('00', 32), 'hex'),
         decode(repeat('ab', 32), 'hex'), clock_timestamp() - interval '8 days');
 UPDATE elitea_runtime.security_signal_heads
-   SET last_seq = 1, last_hash = decode(repeat('ab', 32), 'hex') WHERE partition = '0'`); err != nil {
+   SET last_seq = 1, last_hash = decode(repeat('ab', 32), 'hex') WHERE partition = '00000000-0000-0000-0000-000000000000'`); err != nil {
 		t.Fatal(err)
 	}
 	appender := NewAppender(nil)

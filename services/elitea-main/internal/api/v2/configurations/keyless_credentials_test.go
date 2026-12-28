@@ -11,6 +11,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // keyless_credentials_test.go — the write-side rules for data.auth_mode.
@@ -52,7 +54,7 @@ func keylessHandler(t *testing.T) *Handler {
 func keylessCreate(t *testing.T, body map[string]any, platform bool) *httptest.ResponseRecorder {
 	t.Helper()
 	recorder := httptest.NewRecorder()
-	keylessHandler(t).Create(recorder, keylessRequest(t, http.MethodPost, body, platform, map[string]string{"projectID": "1"}))
+	keylessHandler(t).Create(recorder, keylessRequest(t, http.MethodPost, body, platform, map[string]string{"projectID": "00000000-0000-0000-0000-000000000001"}))
 	return recorder
 }
 
@@ -236,7 +238,7 @@ func TestUpdateRefusesKeylessModeOnTheProjectRoute(t *testing.T) {
 		"data": map[string]any{"api_base": "https://dial.example.com", "auth_mode": "workload_identity"},
 	}
 	keylessHandler(t).Update(recorder, keylessRequest(t, http.MethodPut, body, false,
-		map[string]string{"projectID": "1", "configID": "5"}))
+		map[string]string{"projectID": "00000000-0000-0000-0000-000000000001", "configID": "5"}))
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "platform provider") {
 		t.Fatalf("status = %d, body = %s, want the 400 platform-only refusal", recorder.Code, recorder.Body.String())
 	}
@@ -273,14 +275,14 @@ func TestUnsavedCheckRefusesKeylessPayload(t *testing.T) {
 	h := keylessHandler(t)
 	h.connectionChecker = &recordingConnectionChecker{}
 	h.CheckConnection(recorder, keylessRequest(t, http.MethodPost, body, false,
-		map[string]string{"projectID": "1", "configType": "ai_dial"}))
+		map[string]string{"projectID": "00000000-0000-0000-0000-000000000001", "configType": "ai_dial"}))
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), unsavedKeylessCheckReason) {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	if h.connectionChecker.(*recordingConnectionChecker).calls != 0 {
 		t.Error("the gateway was asked to probe a keyless payload with a caller-chosen endpoint")
 	}
-	item := h.checkBatchItem(context.Background(), "1", map[string]any{"id": 1, "type": "ai_dial", "data": body})
+	item := h.checkBatchItem(context.Background(), "00000000-0000-0000-0000-000000000001", map[string]any{"id": 1, "type": "ai_dial", "data": body})
 	if item["success"] != false || item["reason"] != unsavedKeylessCheckReason {
 		t.Fatalf("batch item = %v", item)
 	}
@@ -299,7 +301,7 @@ func TestGlobalProviderListingReportsAuthMode(t *testing.T) {
 	scan := func(data string) GlobalProvider {
 		t.Helper()
 		item, err := scanGlobalProvider(func(dest ...any) error {
-			*dest[5].(*[]byte) = []byte(data)
+			*dest[4].(*[]byte) = []byte(data)
 			return nil
 		})
 		if err != nil {
@@ -362,9 +364,9 @@ func TestFederatedFieldsAreListedAndFollowTheMode(t *testing.T) {
 		"aws_role_arn": "arn:aws:iam::000000000000:role/r", "aws_role_session_name": "s1",
 	})
 	item, err := scanGlobalProvider(func(dest ...any) error {
-		*dest[0].(*int) = 1
-		*dest[4].(*string) = "amazon_bedrock"
-		*dest[5].(*[]byte) = data
+		*(dest[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
+		*dest[3].(*string) = "amazon_bedrock"
+		*dest[4].(*[]byte) = data
 		return nil
 	})
 	if err != nil {

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react-native';
 import { usageProjectMember, usageUserOwner } from '@/api/__fixtures__/settings13';
 import { usageOf, type UsageSummary } from '@/api/queries/usage';
 import { UsageCard } from '@/features/usage/UsageCard';
+import { gid } from '@/test/ids';
 
 let mockData: Record<string, UsageSummary | null> = {};
 jest.mock('@/api/queries/usage', () => ({
@@ -12,7 +13,7 @@ jest.mock('@/api/queries/usage', () => ({
 
 it('shows the caller and the project for the month', async () => {
   mockData = { user: usageOf(usageUserOwner), project: usageOf(usageProjectMember) };
-  await render(<UsageCard projectId={90504} />);
+  await render(<UsageCard projectId={gid(90504)} />);
   expect(screen.getByText(/^usage this month$/i)).toBeTruthy();
   expect(screen.getByLabelText('You: No limit')).toBeTruthy();
   expect(screen.getByLabelText('Project: No limit')).toBeTruthy();
@@ -21,7 +22,7 @@ it('shows the caller and the project for the month', async () => {
 
 it('is hidden when the workspace answers neither scope', async () => {
   mockData = {};
-  await render(<UsageCard projectId={90504} />);
+  await render(<UsageCard projectId={gid(90504)} />);
   expect(screen.queryByTestId('usage-card')).toBeNull();
 });
 

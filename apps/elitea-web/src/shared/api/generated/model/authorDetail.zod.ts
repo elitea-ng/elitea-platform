@@ -45,11 +45,9 @@ import * as zod from "zod";
 export const AuthorDetail = zod
   .object({
     id: zod
-      .int()
+      .uuid()
       .optional()
-      .describe(
-        "`strconv.Atoi` of the `{author_id}` path parameter (handler.go:428); silently 0 if the path segment isn't numeric (the parse error is ignored).\n",
-      ),
+      .describe("The author's user id, as in the path.\n"),
     name: zod.string().optional(),
     email: zod.string().optional(),
     avatar: zod.string().optional(),

@@ -25,6 +25,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // CodeLastAdministrator: the write would leave the deployment with no
@@ -89,9 +91,9 @@ func (a Administrators) Protected() bool { return a.level() != levelNone }
 // Unsuspended is `suspended = false`, as the permission resolver reads it
 // (legacyrbac): an account the resolver would not let act is no
 // administrator.
-func CountAdministrators(ctx context.Context, q Querier, without ...int64) (Administrators, error) {
+func CountAdministrators(ctx context.Context, q Querier, without ...objectids.UserID) (Administrators, error) {
 	if without == nil {
-		without = []int64{}
+		without = []objectids.UserID{}
 	}
 	var seeded bool
 	if err := q.QueryRow(ctx,
@@ -115,7 +117,7 @@ FROM public.auth_core__user account
 JOIN public.auth_core__user_role assignment ON assignment.user_id = account.id
 JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = 'administration'
 WHERE account.suspended = false
-  AND account.id <> ALL($3::bigint[])`,
+  AND account.id <> ALL($3::uuid[])`,
 		SuperAdminPermission, RoleAdmin, without).Scan(&counts.SuperAdmins, &counts.Admins)
 	if err != nil {
 		return Administrators{}, fmt.Errorf("count administrators: %w", err)
@@ -158,11 +160,11 @@ func (g *LastAdministratorGuard) Check(ctx context.Context, q Querier) (*Refusal
 // CheckWithout refuses when the deployment without the accounts `userIDs`
 // would have lost its last administrator. It is the question a write asks
 // before it suspends or deactivates them, without writing.
-func (g *LastAdministratorGuard) CheckWithout(ctx context.Context, q Querier, userIDs ...int64) (*Refusal, error) {
+func (g *LastAdministratorGuard) CheckWithout(ctx context.Context, q Querier, userIDs ...objectids.UserID) (*Refusal, error) {
 	return g.check(ctx, q, userIDs...)
 }
 
-func (g *LastAdministratorGuard) check(ctx context.Context, q Querier, without ...int64) (*Refusal, error) {
+func (g *LastAdministratorGuard) check(ctx context.Context, q Querier, without ...objectids.UserID) (*Refusal, error) {
 	if g == nil || !g.before.Protected() {
 		return nil, nil
 	}

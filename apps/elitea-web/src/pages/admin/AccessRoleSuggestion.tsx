@@ -3,7 +3,7 @@
  * R3.16, issue 2620), one line on the Administrators tab of Access for a
  * holder of `admin` or `super_admin`.
  *
- * The server answers it (`GET /admin/access/roles/{user_id}/suggestion`)
+ * The server answers it (`GET /console/access/roles/{user_id}/suggestion`)
  * from the person's audit rows of the last 90 days. The line gives the
  * roles, or "not covered" with the actions outside every narrow role, the
  * period and the number of actions it is based on, and says so when the
@@ -68,7 +68,7 @@ function basis(suggestion: AdministratorRoleSuggestion): string {
   });
 }
 
-export function AccessRoleSuggestion({ userId }: { readonly userId: number }): ReactNode {
+export function AccessRoleSuggestion({ userId }: { readonly userId: string }): ReactNode {
   // The suggestion route also needs the audit trail read; unknown, the server decides.
   const mayRead = useAdminConsole().holdsAction('audit_trail_view') !== false;
   const query = useGetAdministratorRoleSuggestion(userId, {

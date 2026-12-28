@@ -12,9 +12,9 @@ package accessevent
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,7 +31,7 @@ const SourceProvisional = "provisional"
 // standing.
 func AppendProvisionalRoles(
 	ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, requestContext context.Context,
-	caller adminaccess.Caller, userID int, given []string,
+	caller adminaccess.Caller, userID objectids.UserID, given []string,
 ) error {
 	if len(given) == 0 {
 		return nil
@@ -51,7 +51,7 @@ func AppendProvisionalRoles(
 	change := FromRequest(requestContext, securityaudit.AdminAccessChanged{
 		ActorUserID: caller.UserID,
 		SubjectType: "user",
-		SubjectID:   strconv.Itoa(userID),
+		SubjectID:   userID.String(),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: adminaccess.ModeAdministration,
 			Source: SourceProvisional, Before: before, After: after,
@@ -71,7 +71,7 @@ func AppendProvisionalRoles(
 // appends nothing when the person already holds them all standing.
 func AppendProvisionalMembership(
 	ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, requestContext context.Context,
-	caller adminaccess.Caller, projectID objectids.ProjectID, userID int64, roleIDs []int, bulk bool,
+	caller adminaccess.Caller, projectID objectids.ProjectID, userID objectids.UserID, roleIDs []objectids.RoleID, bulk bool,
 ) error {
 	if len(roleIDs) == 0 {
 		return nil
@@ -84,7 +84,7 @@ func AppendProvisionalMembership(
 		return err
 	}
 	rows, err := tx.Query(ctx, `
-SELECT name FROM public.auth_core__project_role WHERE project_id = $1 AND id = ANY($2::int[])`, projectID, roleIDs)
+SELECT name FROM public.auth_core__project_role WHERE project_id = $1 AND id = ANY($2::uuid[])`, projectID, roleIDs)
 	if err != nil {
 		return fmt.Errorf("read the project roles given: %w", err)
 	}
@@ -104,7 +104,7 @@ SELECT name FROM public.auth_core__project_role WHERE project_id = $1 AND id = A
 	change := FromRequest(requestContext, securityaudit.AdminAccessChanged{
 		ActorUserID:     caller.UserID,
 		SubjectType:     "user",
-		SubjectID:       strconv.FormatInt(userID, 10),
+		SubjectID:       userID.String(),
 		TenantProjectID: projectID,
 		Change: securityaudit.AccessChange{
 			Kind:        securityaudit.AccessProjectMembership,

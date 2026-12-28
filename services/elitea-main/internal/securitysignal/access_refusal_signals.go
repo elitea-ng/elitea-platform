@@ -118,7 +118,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		if r.Plane != "" {
 			in.Labels = append(in.Labels, LabelPlane+r.Plane)
 		}
-		if r.UserID <= 0 {
+		if !r.UserGUID.Valid() {
 			// The configured email of the account a failed sign-in
 			// matched: ingest resolves it to the person, or drops it.
 			in.AccountIdentifier = r.AccountIdentifier
@@ -148,6 +148,11 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 			return Input{}, false
 		}
 		in = Input{Type: TypeAgentAdminConfirmationDeclined, Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
+	case accesssignal.KindAgentAdminCriticalApplied:
+		if r.EntityKind != accesssignal.EntityMCPClient || r.EntityID == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminCriticalApplied, Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
 	case accesssignal.KindResourceRateLimited:
 		in = Input{Type: TypeResourceRateLimited}
 		if r.Reason != "" {
@@ -188,10 +193,10 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	}
 	in.EventID = id.String()
 	in.Time = at.UTC()
-	in.ProjectID = max(r.ProjectID, 0)
+	in.ProjectID = r.ProjectID
 	in.Actor = InputActor{Type: "unknown", Role: "subject"}
-	if r.UserID > 0 {
-		in.Actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}
+	if r.UserGUID.Valid() {
+		in.Actor = InputActor{Type: "user", UserID: r.UserGUID, Role: "subject"}
 	}
 	in.TraceID = traceIDOf(r.TraceID)
 	in.Disposition = DispositionRejected
@@ -202,7 +207,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	switch r.Kind {
 	case accesssignal.KindAgentAdminRefused, accesssignal.KindAgentAdminConfirmationDeclined:
 		in.Disposition = DispositionBlocked
-	case accesssignal.KindAgentAdminClientAuthorized:
+	case accesssignal.KindAgentAdminClientAuthorized, accesssignal.KindAgentAdminCriticalApplied:
 		in.Disposition = DispositionObserved
 	}
 	// The matched route template; ingest keeps it only when the router's

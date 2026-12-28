@@ -45,14 +45,51 @@ const MAX_DISCLOSURE_TEXT_BYTES: usize = 1024;
 /// `delete` and `payment` already ask.
 const DEFAULT_RULE_TIERS: [RiskTier; 2] = [RiskTier::High, RiskTier::Critical];
 
-/// Check the command's content controls.
+/// The one run origin a command carries today (ADR-0069 decision 14.3).
+const ORIGIN_WEBHOOK: &str = "webhook";
+
+/// Whether Main's signed command says that an inbound webhook started the
+/// run. The command is the only source: nothing in the payload or in a header
+/// of the delivery is read.
+#[must_use]
+pub fn is_webhook_run(command: &WorkerCommandV1) -> bool {
+    command
+        .run_origin
+        .as_ref()
+        .is_some_and(|origin| origin.trigger_origin == ORIGIN_WEBHOOK)
+}
+
+/// The run's record of untrusted reads. A webhook run starts with the payload
+/// already read (ADR-0069 decision 14.3): the text a webhook delivers may have
+/// been written by an outsider, so the flag is up before the first call, for
+/// every webhook run, grant or not. No tool result, input field or payload can
+/// lower it: nothing in the runtime clears the flag.
+fn untrusted_reads_for(command: &WorkerCommandV1, rule: bool) -> Arc<UntrustedReads> {
+    let reads = UntrustedReads::new(rule);
+    if is_webhook_run(command) {
+        reads.record_read();
+    }
+    reads
+}
+
+/// Check the command's content controls and run origin.
 ///
 /// # Errors
 ///
-/// [`ProtocolError::InvalidInput`] for a NUL or an oversized disclosure
-/// text, a preamble digest that is not lowercase hex SHA-256, or too many
-/// or too long opt-out toolkit types.
+/// [`ProtocolError::IncompatibleVersion`] for a run origin this worker does
+/// not know. [`ProtocolError::InvalidInput`] for a NUL or an oversized
+/// disclosure text, a preamble digest that is not lowercase hex SHA-256, or
+/// too many or too long opt-out toolkit types.
 pub fn validate_command(command: &WorkerCommandV1) -> Result<(), ProtocolError> {
+    if command
+        .run_origin
+        .as_ref()
+        .is_some_and(|origin| origin.trigger_origin != ORIGIN_WEBHOOK)
+    {
+        return Err(ProtocolError::IncompatibleVersion(
+            "the run origin is not supported",
+        ));
+    }
     let Some(controls) = command.content_controls.as_ref() else {
         return Ok(());
     };
@@ -109,7 +146,7 @@ pub fn controls_from_command(
             text,
             revision,
             DisclosurePolicy::default().with_run_id(&command.execution_id),
-            UntrustedReads::new(rule),
+            untrusted_reads_for(command, rule),
         )));
     };
     let text = match input_preamble {
@@ -134,7 +171,7 @@ pub fn controls_from_command(
             &controls.disclosure_opt_out_toolkit_types,
         )
         .with_run_id(&command.execution_id),
-        UntrustedReads::new(controls.untrusted_read_then_act),
+        untrusted_reads_for(command, controls.untrusted_read_then_act),
     )))
 }
 
@@ -143,7 +180,7 @@ mod tests {
     use elitea_agent_runtime::preamble::BUILTIN_PREAMBLE;
     use elitea_agent_runtime::tool_category::ToolCategory;
 
-    use super::super::elitea::runtime::v1::WorkerContentControlsV1;
+    use super::super::elitea::runtime::v1::{WorkerContentControlsV1, WorkerRunOriginV1};
     use super::*;
 
     const ACME: &str = "You work for ACME.";
@@ -249,6 +286,86 @@ mod tests {
                 Err(ProtocolError::InvalidInput(_))
             ));
         }
+    }
+
+    fn from_webhook(mut command: WorkerCommandV1) -> WorkerCommandV1 {
+        command.run_origin = Some(WorkerRunOriginV1 {
+            trigger_origin: "webhook".to_owned(),
+        });
+        command
+    }
+
+    // ADR-0069 decision 14.3: the payload of a webhook counts as an untrusted
+    // read from the first call. With the rule on, a candidate asks at once; the
+    // same agent started another way does not.
+    #[test]
+    fn a_webhook_run_starts_with_the_payload_read() {
+        let high = ApprovalPolicy::new(RiskTier::High, []);
+        let started_by_a_person =
+            controls_from_command(&command(None), &high, None).expect("controls");
+        assert!(started_by_a_person.untrusted().act_rule());
+        assert!(!started_by_a_person.untrusted().has_read());
+        assert!(
+            !started_by_a_person
+                .untrusted()
+                .requires_approval(ToolCategory::ExternalSend)
+        );
+        let webhook =
+            controls_from_command(&from_webhook(command(None)), &high, None).expect("controls");
+        assert!(webhook.untrusted().has_read());
+        assert!(
+            webhook
+                .untrusted()
+                .requires_approval(ToolCategory::ExternalSend)
+        );
+        assert!(webhook.untrusted().requires_approval(ToolCategory::Delete));
+        assert!(!webhook.untrusted().requires_approval(ToolCategory::Read));
+    }
+
+    #[test]
+    fn the_seed_does_not_depend_on_field_71_or_on_the_rule() {
+        let webhook_named = from_webhook(command(Some(named(ACME_SHA256, 3))));
+        let with_controls =
+            controls_from_command(&webhook_named, &ApprovalPolicy::none(), Some(&acme()))
+                .expect("controls");
+        assert!(with_controls.untrusted().has_read());
+        // The rule is off at this tier: the flag is up and nothing asks.
+        let off = controls_from_command(
+            &from_webhook(command(Some(WorkerContentControlsV1::default()))),
+            &ApprovalPolicy::new(RiskTier::Critical, []),
+            None,
+        )
+        .expect("controls");
+        assert!(off.untrusted().has_read());
+        assert!(!off.untrusted().act_rule());
+        assert!(
+            !off.untrusted()
+                .requires_approval(ToolCategory::ExternalSend)
+        );
+    }
+
+    #[test]
+    fn only_the_command_raises_the_flag() {
+        for origin in [None, Some("")] {
+            let mut run = command(None);
+            run.run_origin = origin.map(|value| WorkerRunOriginV1 {
+                trigger_origin: value.to_owned(),
+            });
+            assert!(!is_webhook_run(&run));
+        }
+        assert!(is_webhook_run(&from_webhook(command(None))));
+        // A value this worker does not know is refused, never read as "not a webhook".
+        for value in ["", "schedule", "Webhook", "webhook "] {
+            let mut run = command(None);
+            run.run_origin = Some(WorkerRunOriginV1 {
+                trigger_origin: value.to_owned(),
+            });
+            assert!(matches!(
+                validate_command(&run),
+                Err(ProtocolError::IncompatibleVersion(_))
+            ));
+        }
+        assert!(validate_command(&from_webhook(command(None))).is_ok());
     }
 
     #[test]

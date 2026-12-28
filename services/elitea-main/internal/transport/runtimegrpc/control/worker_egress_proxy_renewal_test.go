@@ -179,7 +179,7 @@ func TestRenewedEgressTokenKeepsTheClaimsPolicy(t *testing.T) {
 	if response.GetEgressProxy() == nil {
 		t.Fatalf("no token re-issued: %v", response)
 	}
-	want := "mint " + validLease().Fence.ExecutionID + " 2 [api.github.com] 10m0s"
+	want := "mint " + validLease().Fence.ExecutionID + " 00000000-0000-0000-0000-000000000002 [api.github.com] 10m0s"
 	if mints := f.mints(); len(mints) != 1 || mints[0] != want {
 		t.Fatalf("mints = %v, want [%q]", mints, want)
 	}

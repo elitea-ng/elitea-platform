@@ -9,12 +9,12 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/scim_group_bindings.go`.
  *
- *   GET    /admin/scim_group_bindings/administration
- *   GET    /admin/scim_group_bindings/administration/project_roles/{projectID}
- *   GET    /admin/scim_group_bindings/administration/administration_roles
- *   POST   /admin/scim_group_bindings/administration
- *   PUT    /admin/scim_group_bindings/administration/{id}
- *   DELETE /admin/scim_group_bindings/administration/{id}
+ *   GET    /console/scim_group_bindings/console
+ *   GET    /console/scim_group_bindings/console/project_roles/{projectID}
+ *   GET    /console/scim_group_bindings/console/administration_roles
+ *   POST   /console/scim_group_bindings/console
+ *   PUT    /console/scim_group_bindings/console/{id}
+ *   DELETE /console/scim_group_bindings/console/{id}
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the shape of `./adminIdentityProvidersApi.ts`
@@ -41,11 +41,12 @@ import { reasonFields, reasonHeaders, type AdminReason } from "../adminDangerous
 
 import { keepWhilePaging } from "./keepWhilePaging";
 import { hasId, type ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** A binding is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = "administration";
+const ADMIN_MODE = CONSOLE_MODE;
 
-const BINDINGS_URL = `/admin/scim_group_bindings/${ADMIN_MODE}`;
+const BINDINGS_URL = `/console/scim_group_bindings/${ADMIN_MODE}`;
 
 function bindingUrl(id: string): string {
   return `${BINDINGS_URL}/${encodeURIComponent(id)}`;
@@ -66,7 +67,7 @@ function bindingUrl(id: string): string {
  * this app does not actually have.
  */
 interface AdminScimGroupMember {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly user_name: string;
   readonly display_name?: string;
   readonly granted: boolean;
@@ -88,12 +89,12 @@ export interface AdminScimGroupBinding {
   readonly external_id?: string;
   /**
    * `administration`: the binding gives a central administration role and
-   * names no project (`project_id` is 0). Absent from a server before #2550,
+   * names no project (`project_id` is `null`). Absent from a server before #2550,
    * which means `project`. Every save names the mode: the server refuses a
    * change of an administration binding that does not.
    */
   readonly mode?: "project" | "administration";
-  readonly project_id: ProjectId;
+  readonly project_id: ProjectId | null;
   readonly project_name?: string;
   readonly role_name: string;
   readonly members: readonly AdminScimGroupMember[];
@@ -109,8 +110,8 @@ export interface AdminScimGroupBindingDraft {
   readonly id?: string;
   readonly displayName: string;
   readonly mode: AdminScimGroupBindingMode;
-  /** The project of a project binding; 0 for an administration binding. */
-  readonly projectId: ProjectId;
+  /** The project of a project binding; `null` for an administration binding. */
+  readonly projectId: ProjectId | null;
   readonly roleName: string;
 }
 
@@ -151,7 +152,7 @@ const adminScimGroupBindingKeys = {
 export const SCIM_GROUP_BINDING_PAGE_SIZE = 100;
 
 /**
- * `GET /admin/scim_group_bindings/administration` — one page.
+ * `GET /console/scim_group_bindings/console` — one page.
  *
  * The TOTAL is carried through, not discarded. A screen that renders a page and
  * says nothing about the rest is a screen on which a binding past that page
@@ -193,11 +194,11 @@ export function useAdminScimGroupBindings(
 }
 
 /**
- * `GET /admin/scim_group_bindings/administration/project_roles/{projectID}` —
+ * `GET /console/scim_group_bindings/console/project_roles/{projectID}` —
  * the roles the chosen project REALLY has.
  *
  * NOT `useProjectRoles` from `./adminProjectsApi`. That reads
- * `/admin/roles/{mode}/{projectID}`, whose handler answers a hardcoded
+ * `/console/roles/{mode}/{projectID}`, whose handler answers a hardcoded
  * admin/editor/viewer for a project carrying no role rows
  * (`internal/api/v2/eliteacore/handler.go`). A picker fed by that offers a role
  * the project does not have, the operator picks it, and the save is refused by
@@ -224,7 +225,7 @@ export function useAdminScimGroupProjectRoles(
 }
 
 /**
- * `GET /admin/scim_group_bindings/administration/administration_roles` — the
+ * `GET /console/scim_group_bindings/console/administration_roles` — the
  * administration roles a binding may give (ADR-0059 R4.4b, issue 2622).
  *
  * The server answers the rules: which roles no group may give and why, and
@@ -273,12 +274,12 @@ export function useSaveAdminScimGroupBinding(): UseMutationResult<
       const body = {
         display_name: draft.displayName,
         mode: draft.mode,
-        ...(draft.mode === "project" ? { project_id: draft.projectId } : {}),
+        ...(draft.mode === "project" ? { project_id: draft.projectId ?? undefined } : {}),
         role_name: draft.roleName,
         ...reasonFields(
           draft.id === undefined
-            ? "POST /api/v2/admin/scim_group_bindings/administration"
-            : "PUT /api/v2/admin/scim_group_bindings/administration/{id}",
+            ? "POST /api/v2/console/scim_group_bindings/console"
+            : "PUT /api/v2/console/scim_group_bindings/console/{id}",
           reason,
         ),
       };
@@ -299,7 +300,7 @@ export function useSaveAdminScimGroupBinding(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/scim_group_bindings/administration/{id}`.
+ * `DELETE /console/scim_group_bindings/console/{id}`.
  *
  * It withdraws every membership the group granted and removes the binding. It
  * does NOT delete the project, and it does not touch a member somebody added by
@@ -315,7 +316,7 @@ export function useDeleteAdminScimGroupBinding(): UseMutationResult<
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(bindingUrl(id), {
         method: "DELETE",
-        ...reasonHeaders("DELETE /api/v2/admin/scim_group_bindings/administration/{id}", reason),
+        ...reasonHeaders("DELETE /api/v2/console/scim_group_bindings/console/{id}", reason),
       });
     },
     onSuccess: () =>

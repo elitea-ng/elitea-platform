@@ -1,6 +1,10 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::str::FromStr;
 
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, ParticipantId, ProjectId, ToolkitId, UserId,
+};
 use serde_json::{Map, Value};
 
 use crate::request::{AgentExecutionKind, AgentExecutionRequest};
@@ -269,7 +273,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn tool_id(&self) -> Option<u64> {
+    pub const fn tool_id(&self) -> Option<ToolkitId> {
         match self {
             Self::Configured(reference) | Self::Mcp(reference) => reference.tool_id,
             Self::Application(reference) => reference.tool_id,
@@ -318,7 +322,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn application_identity(&self) -> Option<(u64, u64)> {
+    pub const fn application_identity(&self) -> Option<(ApplicationId, ApplicationVersionId)> {
         match self {
             Self::Application(reference) => {
                 Some((reference.application_id, reference.application_version_id))
@@ -344,7 +348,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn application_project_id(&self) -> Option<u64> {
+    pub const fn application_project_id(&self) -> Option<ProjectId> {
         match self {
             Self::Application(reference) => reference.project_id,
             Self::Configured(_) | Self::Mcp(_) => None,
@@ -353,7 +357,7 @@ impl FrozenToolReference<'_> {
 }
 
 pub struct FrozenConfiguredToolReference<'a> {
-    tool_id: Option<u64>,
+    tool_id: Option<ToolkitId>,
     tool_type: &'a str,
     toolkit_name: &'a str,
     settings: &'a Map<String, Value>,
@@ -362,13 +366,13 @@ pub struct FrozenConfiguredToolReference<'a> {
 }
 
 pub struct FrozenApplicationReference<'a> {
-    tool_id: Option<u64>,
+    tool_id: Option<ToolkitId>,
     toolkit_name: &'a str,
     description: Option<&'a str>,
     agent_type: &'a str,
-    application_id: u64,
-    application_version_id: u64,
-    project_id: Option<u64>,
+    application_id: ApplicationId,
+    application_version_id: ApplicationVersionId,
+    project_id: Option<ProjectId>,
 }
 
 fn authoritative_tools(
@@ -455,7 +459,7 @@ fn parse_reference(value: &Value) -> Result<FrozenToolReference<'_>, FrozenToolS
             validate_internal_builder(tool, tool_type, toolkit_name, settings)?;
             None
         }
-        value => Some(positive_integer(value).ok_or_else(invalid_input)?),
+        value => Some(guid(value, ToolkitId::is_valid).ok_or_else(invalid_input)?),
     };
     validate_optional_tool_names(settings, "selected_tools")?;
     validate_optional_tool_names(settings, "excluded_tools")?;
@@ -527,18 +531,22 @@ fn parse_application_reference(
     }
 }
 
+/// The optional third settings key of a saved child link: the project that
+/// owns the linked agent.
+const STORED_PROJECT_KEY: &str = "application_project_id";
+
 fn parse_stored_application_reference<'a>(
     tool: &'a Map<String, Value>,
     id: &Value,
 ) -> Result<FrozenApplicationReference<'a>, FrozenToolSnapshotError> {
-    let tool_id = positive_integer(Some(id)).ok_or_else(invalid_input)?;
+    let tool_id = guid(Some(id), ToolkitId::is_valid).ok_or_else(invalid_input)?;
     let name = required_identifier(tool, "name")?;
     let toolkit_name = required_identifier(tool, "toolkit_name")?;
     let description = tool.get("description").and_then(Value::as_str);
     let agent_type = required_identifier(tool, "agent_type")?;
     if name != toolkit_name
         || !optional_identifier(tool.get("description"))
-        || positive_integer(tool.get("author_id")).is_none()
+        || guid(tool.get("author_id"), UserId::is_valid).is_none()
         || required_identifier(tool, "created_at").is_err()
         || !tool.get("meta").is_some_and(Value::is_object)
         || !empty_array(tool.get("variables"))
@@ -550,15 +558,28 @@ fn parse_stored_application_reference<'a>(
     {
         return Err(invalid_input());
     }
+    // The two ids, and optionally `application_project_id`, the project that
+    // owns the linked agent (#4690). Main leaves the key out when it names the
+    // project of the run, which is also what a missing key means; it is sent
+    // only for another project.
     let settings = tool
         .get("settings")
         .and_then(Value::as_object)
-        .filter(|settings| settings.len() == 2)
         .ok_or_else(invalid_input)?;
+    let linked_project = settings.get(STORED_PROJECT_KEY);
+    if settings.len() != 2 + usize::from(linked_project.is_some()) {
+        return Err(invalid_input());
+    }
+    let project_id = linked_project
+        .map(|value| guid(Some(value), ProjectId::is_valid).ok_or_else(invalid_input))
+        .transpose()?;
     let application_id =
-        positive_integer(settings.get("application_id")).ok_or_else(invalid_input)?;
-    let application_version_id =
-        positive_integer(settings.get("application_version_id")).ok_or_else(invalid_input)?;
+        guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
+    let application_version_id = guid(
+        settings.get("application_version_id"),
+        ApplicationVersionId::is_valid,
+    )
+    .ok_or_else(invalid_input)?;
     Ok(FrozenApplicationReference {
         tool_id: Some(tool_id),
         toolkit_name,
@@ -566,7 +587,7 @@ fn parse_stored_application_reference<'a>(
         agent_type,
         application_id,
         application_version_id,
-        project_id: None,
+        project_id,
     })
 }
 
@@ -589,7 +610,7 @@ fn parse_adhoc_application_reference(
                 .as_str()
                 .is_some_and(|text| valid_identifier(text, true))
         })
-        || positive_integer(tool.get("author_id")).is_none()
+        || guid(tool.get("author_id"), UserId::is_valid).is_none()
         || required_identifier(tool, "created_at").is_err()
         || !empty_array(settings.get("variables"))
         || !empty_array(settings.get("selected_tools"))
@@ -597,12 +618,15 @@ fn parse_adhoc_application_reference(
         return Err(invalid_input());
     }
     // Required and validated, but not carried: nothing reads it.
-    positive_integer(tool.get("participant_id")).ok_or_else(invalid_input)?;
-    let project_id = positive_integer(tool.get("project_id")).ok_or_else(invalid_input)?;
+    guid(tool.get("participant_id"), ParticipantId::is_valid).ok_or_else(invalid_input)?;
+    let project_id = guid(tool.get("project_id"), ProjectId::is_valid).ok_or_else(invalid_input)?;
     let application_id =
-        positive_integer(settings.get("application_id")).ok_or_else(invalid_input)?;
-    let application_version_id =
-        positive_integer(settings.get("application_version_id")).ok_or_else(invalid_input)?;
+        guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
+    let application_version_id = guid(
+        settings.get("application_version_id"),
+        ApplicationVersionId::is_valid,
+    )
+    .ok_or_else(invalid_input)?;
     Ok(FrozenApplicationReference {
         tool_id: None,
         toolkit_name,
@@ -662,10 +686,14 @@ fn valid_identifier(value: &str, allow_empty: bool) -> bool {
         && !value.bytes().any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
 }
 
-fn positive_integer(value: Option<&Value>) -> Option<u64> {
-    value
-        .and_then(Value::as_u64)
-        .filter(|value| (1..=i64::MAX.cast_unsigned()).contains(value))
+/// An id of a frozen entry: a JSON string in the canonical GUID form that is
+/// not the nil GUID. A number, other text or the nil GUID is no id.
+fn guid<T: FromStr + Copy>(value: Option<&Value>, is_valid: fn(T) -> bool) -> Option<T> {
+    value?
+        .as_str()?
+        .parse::<T>()
+        .ok()
+        .filter(|id| is_valid(*id))
 }
 
 fn empty_array(value: Option<&Value>) -> bool {

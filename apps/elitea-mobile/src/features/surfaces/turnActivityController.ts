@@ -65,7 +65,7 @@ export interface TurnActivityDeps {
   appState: { current(): AppStateStatus; subscribe(listener: (state: AppStateStatus) => void): () => void };
   preview: { get(): NotificationPreview; subscribe(listener: () => void): () => void };
   workspaceId: () => string | null;
-  /** The conversation's title (shown only when previews allow it); key is `<projectId>:<uuid>`. */
+  /** The conversation's title (shown only when previews allow it); key is `<projectId>:<conversation id>`. */
   titleFor: (key: string) => string | null;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -255,13 +255,13 @@ export class TurnActivityController {
     if (phase === null || isFinalPhase(phase)) return;
     const props = this.propsFor(key, phase, t);
     const split = key.indexOf(':');
-    const uuid = key.slice(split + 1);
+    const conversationId = key.slice(split + 1);
     // The key's project: a tap after a project change must not open the thread under another project.
     const projectId = split > 0 ? parseObjectId(key.slice(0, split)) : null;
     try {
       t.activity = factory.start(
         props,
-        surfaceUrl({ kind: 'conversation', ref: uuid, projectId }, workspaceId),
+        surfaceUrl({ kind: 'conversation', ref: conversationId, projectId }, workspaceId),
       );
       t.shown = JSON.stringify(props);
     } catch (error) {

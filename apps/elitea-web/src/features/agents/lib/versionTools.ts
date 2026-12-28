@@ -72,7 +72,7 @@ export function toAgentToolAssociations(rows: readonly VersionToolRef[] | undefi
 
 /**
  * The same rows as the Instructions field's "/" mention list reads them (issue 3423): the
- * association row's own id is required there, and the wire row always carries one.
+ * id is required there, and the wire row always carries one.
  */
 export function toMentionableTools(rows: readonly VersionToolRef[] | undefined): readonly MentionableTool[] {
   return (rows ?? []).map((row) => {

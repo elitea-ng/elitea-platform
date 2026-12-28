@@ -23,8 +23,8 @@ import { WikiChatDrawer } from './WikiChatDrawer';
 
 const BASE = 'http://elitea.test/api/v2';
 const TARGET: WikiChatTarget = {
-  projectId: 7,
-  toolkitId: 42,
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   toolkitName: 'wikis',
   toolkitType: 'wikis',
   settings: { llm_model: 'gpt-5' },
@@ -52,7 +52,7 @@ beforeEach(() => {
       HttpResponse.json({ status: 'Completed', result: 'An answer.' }),
     ),
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, () =>
-      HttpResponse.json({ total: 1, rows: [{ id: 91, name: 'Router', meta: { wiki_chat_key: 'key-91' } }] }),
+      HttpResponse.json({ total: 1, rows: [{ id: '00000091-0000-4000-8001-000000000000', name: 'Router', meta: { wiki_chat_key: 'key-91' } }] }),
     ),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
       HttpResponse.json({ message_groups: [] }),

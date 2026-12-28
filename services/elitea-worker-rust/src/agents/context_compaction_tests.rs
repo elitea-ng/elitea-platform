@@ -269,10 +269,10 @@ fn history() -> LlmRequest {
         {"role":"user", "parts":[{"text":"Original task, preserve this exactly."}]},
         {"role":"model", "parts":[{"text":"earlier draft ".repeat(1400)}]},
         {"role":"user", "parts":[{"text":"Latest correction: use project two."}]},
-        {"role":"model", "parts":[{"name":"lookup", "id":"call-one", "args":{"project_id":2}}]},
+        {"role":"model", "parts":[{"name":"lookup", "id":"call-one", "args":{"project_id": "00000000-0000-0000-0000-000000000002"}}]},
         {"role":"function", "parts":[{"id":"call-one", "functionResponse":{"name":"lookup", "response":{"status":"ok","output":"evidence ".repeat(900)}}}]},
         {"role":"model", "parts":[{"text":"Use the confirmed evidence."}]},
-        {"role":"model", "parts":[{"name":"lookup", "id":"call-two", "args":{"project_id":2}}]},
+        {"role":"model", "parts":[{"name":"lookup", "id":"call-two", "args":{"project_id": "00000000-0000-0000-0000-000000000002"}}]},
         {"role":"function", "parts":[{"id":"call-two", "functionResponse":{"name":"lookup", "response":{"status":"failed","error":"not found"}}}]}
     ]})).unwrap()
 }

@@ -100,6 +100,8 @@ export type NormalizedHitlInterrupt = {
   readonly action_label: string;
   readonly tool_args: unknown;
   readonly policy_message: string;
+  /** Where the call goes, for example `github: acme/widgets`; empty when the tool has no target. */
+  readonly resolved_target: string;
   readonly interrupt_id: string;
   readonly tool_call_id: string;
   readonly child_thread_id: string;
@@ -241,6 +243,7 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
     action_label: pickString('action_label'),
     tool_args: raw['tool_args'] ?? overlay['tool_args'] ?? null,
     policy_message: pickString('policy_message'),
+    resolved_target: pickString('resolved_target'),
     interrupt_id: nonEmpty(raw['interrupt_id']) || nonEmpty(overlay['interrupt_id']),
     tool_call_id: nonEmpty(raw['tool_call_id']) || nonEmpty(overlay['tool_call_id']),
     child_thread_id: childThreadId,
@@ -259,14 +262,15 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
 }
 
 /**
- * The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`
- * and the 512-byte tool identity, `services/elitea-worker-rust/src/agents/events.rs`).
+ * Ancestry bounds aligned with Go/Main, Timeline (`MAX_HIERARCHY_CALL_ID_LENGTH = 1024`),
+ * and Worker `MAX_DESCENDANT_THREAD_BYTES` (`events.rs:97`); note Worker checkpoint
+ * identity validation (`events.rs:7014`) remains fail-closed at 512 bytes.
  * The reload path applies the same three (`entities/message/lib/normaliseHitlInterrupts.ts`),
  * so a reloaded response groups exactly like the live one.
  */
 const MAX_AGENT_PATH_TIERS = 6;
 const MAX_AGENT_NAME_CHARS = 2048;
-const MAX_AGENT_CALL_ID_CHARS = 512;
+const MAX_AGENT_CALL_ID_CHARS = 1024;
 
 function isPositiveOrdinal(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;

@@ -4,12 +4,13 @@
 //! `authorization: Bearer <token>` metadata, taken from the claim's
 //! [`ClaimToken`]; the facade verifies it, injects the token's project into
 //! the request and refuses anything else. The client never sets a
-//! `project_id` itself (zero means "the token's project").
+//! `project_id` itself (empty means "the token's project").
 
 use std::fmt;
 use std::ops::ControlFlow;
 use std::time::Duration;
 
+use elitea_object_ids::ToolkitId;
 use tonic::Request;
 use tonic::metadata::MetadataValue;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint, Identity};
@@ -283,7 +284,7 @@ impl VectorClient {
         let mut messages = Vec::with_capacity(1 + points.len().div_ceil(MAX_BATCH_POINTS));
         messages.push(pb::UpsertRequest {
             message: Some(pb::upsert_request::Message::Header(pb::UpsertHeader {
-                project_id: 0,
+                project_id: String::new(),
                 space: Some(space),
                 namespace: Some(namespace),
             })),
@@ -336,7 +337,7 @@ impl VectorClient {
         let request = authorize(
             token,
             pb::DeleteRequest {
-                project_id: 0,
+                project_id: String::new(),
                 space,
                 namespace: Some(namespace),
                 selector: Some(selector),
@@ -493,7 +494,7 @@ impl VectorClient {
         let request = authorize(
             token,
             pb::ListIndexesRequest {
-                project_id: 0,
+                project_id: String::new(),
                 source: source.map_or(0, |source| source as i32),
             },
         )?;
@@ -633,7 +634,7 @@ impl VectorClient {
         let request = authorize(
             token,
             pb::ListDocumentsRequest {
-                project_id: 0,
+                project_id: String::new(),
                 namespace: Some(namespace),
                 space,
                 max_documents: max_documents.unwrap_or(0),
@@ -692,13 +693,13 @@ pub fn toolkit_scope(namespace_ids: Vec<String>, active_generation: Option<&str>
         })
         .unwrap_or_default();
     pb::Scope {
-        project_id: 0,
+        project_id: String::new(),
         source: pb::Source::ToolkitIndex as i32,
         namespace_ids,
         generation: String::new(),
         active_generations,
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
@@ -707,7 +708,7 @@ pub fn toolkit_scope(namespace_ids: Vec<String>, active_generation: Option<&str>
 #[must_use]
 pub fn toolkit_scope_with_generations(namespaces: &[(String, Option<String>)]) -> pb::Scope {
     pb::Scope {
-        project_id: 0,
+        project_id: String::new(),
         source: pb::Source::ToolkitIndex as i32,
         namespace_ids: namespaces.iter().map(|(id, _)| id.clone()).collect(),
         generation: String::new(),
@@ -721,7 +722,7 @@ pub fn toolkit_scope_with_generations(namespaces: &[(String, Option<String>)]) -
             })
             .collect(),
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
@@ -729,13 +730,13 @@ pub fn toolkit_scope_with_generations(namespaces: &[(String, Option<String>)]) -
 #[must_use]
 pub fn inventory_scope(namespace_ids: Vec<String>) -> pb::Scope {
     pb::Scope {
-        project_id: 0,
+        project_id: String::new(),
         source: pb::Source::Inventory as i32,
         namespace_ids,
         generation: String::new(),
         active_generations: Vec::new(),
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
@@ -756,7 +757,7 @@ pub fn toolkit_namespace(namespace_id: &str) -> pb::Namespace {
         namespace_id: namespace_id.to_owned(),
         generation: String::new(),
         memory_scope: 0,
-        toolkit_id: 0,
+        toolkit_id: String::new(),
     }
 }
 
@@ -773,7 +774,7 @@ pub fn memory_namespace(
         namespace_id: target.namespace_id.clone(),
         generation: generation.to_owned(),
         memory_scope: scope as i32,
-        toolkit_id: target.toolkit_id,
+        toolkit_id: target.toolkit_id.to_string(),
     }
 }
 
@@ -781,13 +782,13 @@ pub fn memory_namespace(
 #[must_use]
 pub fn memory_scope_of(target: &MemoryTarget, scope: pb::MemoryScope) -> pb::Scope {
     pb::Scope {
-        project_id: 0,
+        project_id: String::new(),
         source: pb::Source::Memory as i32,
         namespace_ids: vec![target.namespace_id.clone()],
         generation: String::new(),
         active_generations: Vec::new(),
         memory_scope: scope as i32,
-        toolkit_id: target.toolkit_id,
+        toolkit_id: target.toolkit_id.to_string(),
     }
 }
 
@@ -797,7 +798,7 @@ pub fn memory_scope_of(target: &MemoryTarget, scope: pb::MemoryScope) -> pb::Sco
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemoryTarget {
     /// The memory toolkit's id.
-    pub toolkit_id: i64,
+    pub toolkit_id: ToolkitId,
     /// The vector namespace UUID.
     pub namespace_id: String,
 }

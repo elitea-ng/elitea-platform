@@ -15,10 +15,10 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -40,7 +40,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	first, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Header Valued Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Header Valued Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, first.Steps)
@@ -48,7 +48,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 
 	secrets := v2secrets.NewHandler(pool)
 	value, err := secrets.LookupProjectSecret(ctx,
-		fmt.Sprintf("%d", first.ProjectID), v2secrets.SecretsHeaderValueName)
+		first.ProjectID.String(), v2secrets.SecretsHeaderValueName)
 	if err != nil {
 		t.Fatalf("the provisioned vault holds no %s: %v", v2secrets.SecretsHeaderValueName, err)
 	}
@@ -64,13 +64,13 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 	// must not share a value: one leaked value would otherwise open every
 	// project.
 	second, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Second Header Valued Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Second Header Valued Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision the second project: %v (steps=%+v)", err, second.Steps)
 	}
 	other, err := secrets.LookupProjectSecret(ctx,
-		fmt.Sprintf("%d", second.ProjectID), v2secrets.SecretsHeaderValueName)
+		second.ProjectID.String(), v2secrets.SecretsHeaderValueName)
 	if err != nil {
 		t.Fatalf("the second provisioned vault holds no %s: %v", v2secrets.SecretsHeaderValueName, err)
 	}
@@ -81,7 +81,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 	// The step converges. A second pass over a project that holds a value must
 	// keep it: the SDK sends this value on every sub-agent call, so a rewrite
 	// refuses the calls that are in flight.
-	written, err := secrets.EnsureProjectSecretsHeaderValue(ctx, fmt.Sprintf("%d", first.ProjectID))
+	written, err := secrets.EnsureProjectSecretsHeaderValue(ctx, first.ProjectID.String())
 	if err != nil {
 		t.Fatalf("second EnsureProjectSecretsHeaderValue: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestProvisionSealsARandomSecretsHeaderValue(t *testing.T) {
 		t.Error("the second pass reported a write over a value that was already there")
 	}
 	kept, err := secrets.LookupProjectSecret(ctx,
-		fmt.Sprintf("%d", first.ProjectID), v2secrets.SecretsHeaderValueName)
+		first.ProjectID.String(), v2secrets.SecretsHeaderValueName)
 	if err != nil || kept != value {
 		t.Errorf("the second pass replaced the value: %q -> %q (err=%v)", value, kept, err)
 	}
@@ -114,12 +114,12 @@ func TestProvisionCompensationRemovesTheHeaderValue(t *testing.T) {
 			failingBucketBootstrapper{err: errors.New("object store unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed After Its Header Value", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed After Its Header Value", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the bucket step could not run")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 
@@ -136,9 +136,9 @@ func TestProvisionCompensationRemovesTheHeaderValue(t *testing.T) {
 	}
 
 	_, err = v2secrets.NewHandler(pool).LookupProjectSecret(ctx,
-		fmt.Sprintf("%d", result.ProjectID), v2secrets.SecretsHeaderValueName)
+		result.ProjectID.String(), v2secrets.SecretsHeaderValueName)
 	if err == nil {
-		t.Fatalf("the X-SECRET value survived compensation; project %d would hand it to its successor",
+		t.Fatalf("the X-SECRET value survived compensation; project %s would hand it to its successor",
 			result.ProjectID)
 	}
 	if !errors.Is(err, v2secrets.ErrVaultAbsent) {
@@ -158,12 +158,12 @@ func TestBackfillGivesAnExistingProjectAHeaderValue(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Provisioned Before The Fix", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Provisioned Before The Fix", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
 	}
-	projectID := fmt.Sprintf("%d", result.ProjectID)
+	projectID := result.ProjectID.String()
 	secrets := v2secrets.NewHandler(pool)
 
 	// Put the project back in the state every project was in: a readable vault

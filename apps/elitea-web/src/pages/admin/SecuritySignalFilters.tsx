@@ -1,5 +1,5 @@
 /**
- * The filters of Admin › Security signals › Signals (E5.4a, issue 2406): the
+ * The filters of Console › Security signals › Signals (E5.4a, issue 2406): the
  * time range (whole days), category, type, severity, minimum confidence,
  * project, agent, actor role and triage state. Each change reads the list
  * again (the page debounces the typed fields); there is nothing to apply.
@@ -22,7 +22,17 @@ import { confidenceLabel, severityLabel, triageLabel } from './securitySignalLab
 import { SIGNAL_SEVERITIES } from './securityOverviewModel';
 
 /** The categories of the signal taxonomy (`libs/jsonschema/audit/v1/signal-taxonomy.json`). */
-const CATEGORIES = ['access', 'content', 'derived', 'device', 'egress', 'platform', 'resource', 'sandbox', 'tool'] as const;
+const CATEGORIES = [
+  'access',
+  'content',
+  'derived',
+  'device',
+  'egress',
+  'platform',
+  'resource',
+  'sandbox',
+  'tool',
+] as const;
 const CONFIDENCES = ['low', 'medium', 'high'] as const;
 const ROLES = ['subject', 'affected'] as const;
 
@@ -35,6 +45,7 @@ interface Choice {
 
 interface SelectSpec {
   readonly field: Field;
+  readonly hidden?: boolean;
   readonly label: string;
   readonly all: string;
   readonly choices: readonly Choice[];
@@ -52,8 +63,20 @@ function triageChoice(state: (typeof SIGNAL_TRIAGE_FILTERS)[number]): Choice {
     : { value: state, label: triageLabel(state) };
 }
 
-function selects(): readonly SelectSpec[] {
+function selects(fixedProject: boolean): readonly SelectSpec[] {
   return [
+    {
+      field: 'platform',
+      hidden: fixedProject,
+      label: t('pages.admin.securitySignals.filter.platform', 'Platform signals'),
+      all: t('pages.admin.securitySignals.filter.platformDefault', 'By the project field'),
+      choices: [
+        {
+          value: 'include',
+          label: t('pages.admin.securitySignals.filter.platformInclude', 'Include (alone with no project)'),
+        },
+      ],
+    },
     {
       field: 'category',
       label: t('pages.admin.securitySignals.filter.category', 'Category'),
@@ -101,10 +124,16 @@ export interface SecuritySignalFilterBarProps {
   readonly invalid: readonly string[];
 }
 
-const selectSx = { minWidth: '10rem' };
+/** As wide as the label needs, with room for the arrow, and never narrower than 10rem. */
+const selectSx = (label: string) => ({ minWidth: `${Math.max(10, Math.ceil(label.length * 0.62) + 4)}rem` });
 const textSx = { width: '9rem' };
 
-export function SecuritySignalFilterBar({ filters, onChange, fixedProject, invalid }: SecuritySignalFilterBarProps): ReactNode {
+export function SecuritySignalFilterBar({
+  filters,
+  onChange,
+  fixedProject,
+  invalid,
+}: SecuritySignalFilterBarProps): ReactNode {
   const set =
     (field: Field) =>
     (event: ChangeEvent<HTMLInputElement>): void => {
@@ -144,25 +173,27 @@ export function SecuritySignalFilterBar({ filters, onChange, fixedProject, inval
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': `security-signals-${field}` } }}
         />
       ))}
-      {selects().map((spec) => (
-        <TextField
-          key={spec.field}
-          select
-          size="small"
-          label={spec.label}
-          value={filters[spec.field]}
-          onChange={set(spec.field)}
-          sx={selectSx}
-          slotProps={{ htmlInput: { 'data-testid': `security-signals-${spec.field}` } }}
-        >
-          <MenuItem value="">{spec.all}</MenuItem>
-          {spec.choices.map((choice) => (
-            <MenuItem key={choice.value} value={choice.value}>
-              {choice.label}
-            </MenuItem>
-          ))}
-        </TextField>
-      ))}
+      {selects(fixedProject)
+        .filter((spec) => spec.hidden !== true)
+        .map((spec) => (
+          <TextField
+            key={spec.field}
+            select
+            size="small"
+            label={spec.label}
+            value={filters[spec.field]}
+            onChange={set(spec.field)}
+            sx={selectSx(spec.label)}
+            slotProps={{ htmlInput: { 'data-testid': `security-signals-${spec.field}` } }}
+          >
+            <MenuItem value="">{spec.all}</MenuItem>
+            {spec.choices.map((choice) => (
+              <MenuItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        ))}
       {typed
         .filter((spec) => spec.shown)
         .map(({ field, label }) => (
@@ -174,8 +205,10 @@ export function SecuritySignalFilterBar({ filters, onChange, fixedProject, inval
             onChange={set(field)}
             sx={textSx}
             error={invalid.includes(field)}
-            helperText={invalid.includes(field) ? t('pages.admin.securitySignals.filter.notAnId', 'Not an id') : undefined}
-            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}`, inputMode: field === 'type' ? undefined : 'numeric' } }}
+            helperText={
+              invalid.includes(field) ? t('pages.admin.securitySignals.filter.notAnId', 'Not an id') : undefined
+            }
+            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}` } }}
           />
         ))}
     </FilterBar>

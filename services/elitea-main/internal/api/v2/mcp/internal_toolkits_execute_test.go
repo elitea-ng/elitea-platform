@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
 
@@ -116,13 +118,13 @@ func TestInternalToolkitListUsesOnlyBoundedMainPagination(t *testing.T) {
 		listTotal: 1,
 	}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), 9, 41, internalListToolkits, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListToolkits, map[string]any{
 		"limit": json.Number("25"), "offset": json.Number("50"),
 	})
 	if err != nil {
 		t.Fatalf("list toolkits: %v", err)
 	}
-	if result.status != http.StatusOK || repo.listCalls != 1 || repo.projectID != "9" ||
+	if result.status != http.StatusOK || repo.listCalls != 1 || repo.projectID != guidText(9) ||
 		repo.page != 3 || repo.pageSize != 25 {
 		t.Fatalf("status=%d calls=%d project=%q page=%d size=%d body=%s",
 			result.status, repo.listCalls, repo.projectID, repo.page, repo.pageSize, result.body)
@@ -134,22 +136,22 @@ func TestInternalToolkitCreateUsesActorAndDropsControlArguments(t *testing.T) {
 		"id": "17", "type": "openapi", "name": "orders",
 	}}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), 9, 41, internalCreateToolkit, map[string]any{
-		"project_id": json.Number("9"),
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalCreateToolkit, map[string]any{
+		"project_id": guidText(9),
 		"type":       "openapi",
 		"name":       "orders",
 		"settings":   map[string]any{"spec": "openapi: 3.1.0"},
-		"_author_id": "999",
+		"_author_id": "00000000-0000-0000-0000-000000000999",
 		"unexpected": "must-not-cross",
 	})
 	if err != nil {
 		t.Fatalf("create toolkit: %v", err)
 	}
-	if result.status != http.StatusCreated || repo.createCalls != 1 || repo.projectID != "9" {
+	if result.status != http.StatusCreated || repo.createCalls != 1 || repo.projectID != guidText(9) {
 		t.Fatalf("status=%d calls=%d project=%q body=%s",
 			result.status, repo.createCalls, repo.projectID, result.body)
 	}
-	if repo.createBody["_author_id"] != "41" || repo.createBody["type"] != "openapi" ||
+	if repo.createBody["_author_id"] != "00000000-0000-0000-0000-000000000041" || repo.createBody["type"] != "openapi" ||
 		repo.createBody["name"] != "orders" {
 		t.Fatalf("created body = %#v", repo.createBody)
 	}
@@ -165,8 +167,8 @@ func TestInternalToolkitUpdateIsPartialAndCannotReplaceThePathID(t *testing.T) {
 		"id": "17", "type": "openapi", "name": "renamed",
 	}}
 	executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-	result, err := executor.Execute(context.Background(), 9, 41, internalUpdateToolkit, map[string]any{
-		"toolkit_id": json.Number("17"),
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateToolkit, map[string]any{
+		"toolkit_id": guidText(17),
 		"name":       "renamed",
 		"id":         json.Number("999"),
 		"owner_id":   json.Number("999"),
@@ -174,7 +176,7 @@ func TestInternalToolkitUpdateIsPartialAndCannotReplaceThePathID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update toolkit: %v", err)
 	}
-	if result.status != http.StatusOK || repo.updateCalls != 1 || repo.toolkitID != "17" ||
+	if result.status != http.StatusOK || repo.updateCalls != 1 || repo.toolkitID != guidText(17) ||
 		repo.updateBody["name"] != "renamed" {
 		t.Fatalf("status=%d calls=%d id=%q update=%#v body=%s",
 			result.status, repo.updateCalls, repo.toolkitID, repo.updateBody, result.body)
@@ -188,8 +190,8 @@ func TestInternalToolkitUpdateIsPartialAndCannotReplaceThePathID(t *testing.T) {
 
 func TestInternalToolkitRelationPreservesAbsentVersusEmptySelection(t *testing.T) {
 	_, withoutSelection, failure := internalToolkitRelationBody(map[string]any{
-		"toolkit_id": json.Number("17"), "entity_id": json.Number("5"),
-		"entity_version_id": json.Number("33"), "has_relation": true,
+		"toolkit_id": guidText(17), "entity_id": guidText(5),
+		"entity_version_id": guidText(33), "has_relation": true,
 	})
 	if failure != nil {
 		t.Fatalf("relation without selection failed: %s", failure.body)
@@ -199,8 +201,8 @@ func TestInternalToolkitRelationPreservesAbsentVersusEmptySelection(t *testing.T
 	}
 
 	_, emptySelection, failure := internalToolkitRelationBody(map[string]any{
-		"toolkit_id": json.Number("17"), "entity_id": json.Number("5"),
-		"entity_version_id": json.Number("33"), "has_relation": true,
+		"toolkit_id": guidText(17), "entity_id": guidText(5),
+		"entity_version_id": guidText(33), "has_relation": true,
 		"selected_tools": []any{},
 	})
 	if failure != nil {
@@ -220,17 +222,17 @@ func TestInternalToolkitInputValidationStopsBeforeMutation(t *testing.T) {
 	}{
 		{"list limit", internalListToolkits, map[string]any{"limit": json.Number("101")}},
 		{"create type", internalCreateToolkit, map[string]any{"name": "orders"}},
-		{"update body", internalUpdateToolkit, map[string]any{"toolkit_id": json.Number("17")}},
+		{"update body", internalUpdateToolkit, map[string]any{"toolkit_id": guidText(17)}},
 		{"relation type", internalUpdateToolRelation, map[string]any{
-			"toolkit_id": json.Number("17"), "entity_id": json.Number("5"),
-			"entity_version_id": json.Number("33"), "has_relation": true, "entity_type": "pipeline",
+			"toolkit_id": guidText(17), "entity_id": guidText(5),
+			"entity_version_id": guidText(33), "has_relation": true, "entity_type": "pipeline",
 		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &fakeInternalToolkitRepo{}
 			executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo))
-			result, err := executor.Execute(context.Background(), 9, 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			if err != nil {
 				t.Fatalf("validate input: %v", err)
 			}

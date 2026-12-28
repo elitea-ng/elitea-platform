@@ -1,5 +1,5 @@
 /**
- * Admin › the page of a plan an agent made (ADR-0064, issue 3821), through the
+ * Console › the page of a plan an agent made (ADR-0064, issue 3821), through the
  * real admin router at `/plans/$planId`, from the `v2.yaml` example.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const EXAMPLE: AgentPlan = getGetAgentPlanResponseMock();
-const PLAN_URL = `*/admin/plans/${EXAMPLE.id}`;
+const PLAN_URL = `*/console/plans/${EXAMPLE.id}`;
 
 it('serves the visual spec the contract example', () => {
   // The pinned visual container mounts only this app, so the spec carries a copy.
@@ -47,7 +47,7 @@ function serve(plan: AgentPlan, after: AgentPlan | { readonly status: number; re
 }
 
 async function mount(): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EXAMPLE.id}`);
+  window.history.replaceState(null, '', `/console/plans/${EXAMPLE.id}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -79,6 +79,14 @@ afterEach(() => {
 });
 
 describe('the page of an agent plan', () => {
+  it('names the console assistant as the maker of its own plan', async () => {
+    serve({ ...EXAMPLE, client: 'console_assistant', via: 'assistant' });
+    await mount();
+    const summary = await screen.findByTestId('agent-plan-summary');
+    expect(within(summary).getByText('Console assistant')).toBeInTheDocument();
+    expect(within(summary).queryByText('console_assistant')).toBeNull();
+  });
+
   it('shows the steps, the comparison and the reach, and writes nothing when opened', async () => {
     serve(EXAMPLE);
     await mount();

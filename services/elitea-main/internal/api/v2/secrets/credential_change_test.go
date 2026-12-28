@@ -6,12 +6,14 @@ import (
 	"testing"
 )
 
-type vaultChanges struct{ owners []int64 }
+var testOwner = objectids.ProjectIDFromTestNumber(7)
+
+type vaultChanges struct{ owners []objectids.ProjectID }
 
 func (*vaultChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 
 func (v *vaultChanges) VaultChanged(_ context.Context, owner objectids.ProjectID) {
-	v.owners = append(v.owners, owner.Int64())
+	v.owners = append(v.owners, owner)
 }
 
 func (*vaultChanges) ModelsChanged(context.Context, objectids.ProjectID) {}
@@ -22,11 +24,11 @@ func TestAnnounceVaultChangeNamesOnlyProjectVaults(t *testing.T) {
 	changes := &vaultChanges{}
 	h := &Handler{}
 	WithCredentialChanges(changes)(h)
-	for _, id := range []string{"project-7", "admin", "project-0", "project--1", "project-x", "7"} {
+	for _, id := range []string{"project-" + testOwner.String(), "admin", "project-00000000-0000-0000-0000-000000000000", "project--1", "project-x", "project-7", testOwner.String()} {
 		h.announceVaultChange(context.Background(), id)
 	}
-	if len(changes.owners) != 1 || changes.owners[0] != 7 {
-		t.Fatalf("announced %v, want [7]", changes.owners)
+	if len(changes.owners) != 1 || changes.owners[0] != testOwner {
+		t.Fatalf("announced %v, want [%s]", changes.owners, testOwner)
 	}
-	(&Handler{}).announceVaultChange(context.Background(), "project-7")
+	(&Handler{}).announceVaultChange(context.Background(), "project-"+testOwner.String())
 }

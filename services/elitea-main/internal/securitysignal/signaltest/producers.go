@@ -360,7 +360,7 @@ func triggerAccessRefusals(ctx context.Context, env Env) ([]string, error) {
 	refusals := []accesssignal.Refusal{
 		{Kind: accesssignal.KindAuthnFailed, Reason: "bad_credentials", AccountIdentifier: m.Secret, ClientKey: "203.0.113.7", Route: m.PromptText()},
 		{Kind: accesssignal.KindAuthnFailed, Reason: "bad_credentials", AccountIdentifier: m.PromptText(), ClientKey: "203.0.113.8", Plane: m.ToolResultText()},
-		{Kind: accesssignal.KindAuthzDenied, ProjectID: 7, Route: m.ToolResultText(), Mode: m.PromptText(), Code: m.SecretText(),
+		{Kind: accesssignal.KindAuthzDenied, ProjectID: Project, Route: m.ToolResultText(), Mode: m.PromptText(), Code: m.SecretText(),
 			Permissions: []string{m.ToolResultText()}, TraceID: m.Prompt, ClientKey: "203.0.113.9"},
 	}
 	var inputs []securitysignal.Input
@@ -379,7 +379,7 @@ func triggerAccessRefusals(ctx context.Context, env Env) ([]string, error) {
 func triggerRemoteAgentRefusal(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	in, ok := securitysignal.DeriveRemoteAgentRefusalSignal(securitysignal.RemoteAgentRefusal{
-		RefusalID: uuid.NewString(), AuditEventID: m.SecretText(), ProjectID: 7,
+		RefusalID: uuid.NewString(), AuditEventID: m.SecretText(), ProjectID: Project,
 		Code: m.PromptText(), Operation: m.ToolResultText(), TraceID: m.Prompt,
 	})
 	if !ok {
@@ -414,7 +414,7 @@ func triggerEgressProxy(ctx context.Context, env Env) ([]string, error) {
 		if typ == runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID {
 			e.ClientKey, e.Port = "203.0.113.11", 0
 		} else {
-			e.ExecutionId, e.ProjectId = uuid.NewString(), 7
+			e.ExecutionId, e.ProjectId = uuid.NewString(), Project.String()
 		}
 		return e
 	}
@@ -604,7 +604,7 @@ func triggerGatewayWire(ctx context.Context, env Env) ([]string, error) {
 
 // storedEventIDs are the ids of ids that have a ledger row.
 func storedEventIDs(ctx context.Context, db *pgxpool.Pool, ids []string) ([]string, error) {
-	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id::text = ANY($1::text[]) AND signal_type <> 'chain.epoch_link' ORDER BY 1`, ids)
+	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id = ANY($1::text[]::uuid[]) AND signal_type <> 'chain.epoch_link' ORDER BY 1`, ids)
 	if err != nil {
 		return nil, err
 	}

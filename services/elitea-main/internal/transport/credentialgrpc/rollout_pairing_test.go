@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
@@ -56,7 +57,7 @@ func (f fixture) resolveScoped(t *testing.T, grant, scope string, refs ...*gatew
 // call refused: Main never widens it to the project scope (issue #3558).
 func TestPairing_GrantWithoutScopeTokenIsRefused(t *testing.T) {
 	f, minter := realGrants(t)
-	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
+	grant, _, err := minter.Mint(callerProject, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestPairing_GrantWithoutScopeTokenIsRefused(t *testing.T) {
 // (issue #3558).
 func TestPairing_StrippedScopeFieldIsRefused(t *testing.T) {
 	f, minter := realGrants(t)
-	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
+	grant, _, err := minter.Mint(callerProject, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func TestPairing_NewMainNewGateway(t *testing.T) {
 	own := &CallRowSet{}
 	own.AdmitRow(callerProject, rowOwn)
 	f.rows.callRows = map[string]*CallRowSet{"gpt-own": own}
-	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
+	grant, _, err := minter.Mint(callerProject, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,11 +142,11 @@ func TestPairing_NewMainNewGateway(t *testing.T) {
 // A token of another grant refuses the grant: it never widens a scope.
 func TestPairing_ASwappedTokenRefusesTheGrant(t *testing.T) {
 	f, minter := realGrants(t)
-	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
+	grant, _, err := minter.Mint(callerProject, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _, err := minter.Mint(callerProject, 3, time.Time{})
+	other, _, err := minter.Mint(callerProject, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

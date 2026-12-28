@@ -6,13 +6,14 @@ import ConversationsScreen from '@/app/(app)/(tabs)/chats/index';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 // The Chats list's "Local work" filter: the desktop's threads are a separate list (the server
 // leaves them out of the Chats listing), each with a badge for where it runs.
 
-const P = 90502;
+const P = gid(90502);
 const now = new Date().toISOString();
-const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id, name, updated_at: now, created_at: now, duration: -1, message_groups_count: 1, ...extra });
+const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id: gid(id), name, updated_at: now, created_at: now, duration: -1, message_groups_count: 1, ...extra });
 const mockLocalWorkEnabled = jest.fn();
 const mockSearchKind = jest.fn();
 
@@ -43,7 +44,7 @@ jest.mock('@/api/queries/conversations', () => ({
   },
   flattenConversationPages: (pages: { rows: unknown[] }[] | undefined) => (pages ?? []).flatMap((page) => page.rows),
 }));
-jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: 90502, noProject: false }) }));
+jest.mock('@/features/projects/useProjectSelection', () => ({ useProjectSelection: () => ({ projectId: require('@/test/ids').gid(90502), noProject: false }) }));
 jest.mock('@/features/chats/useChatListData', () => ({
   useListActionsAvailable: () => true,
   useArchivedListAvailable: () => false,

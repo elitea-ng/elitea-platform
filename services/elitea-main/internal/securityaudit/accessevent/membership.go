@@ -9,9 +9,9 @@ package accessevent
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -21,7 +21,7 @@ import (
 )
 
 // ProjectMemberRoles is the person's roles in the project, by name, sorted.
-func ProjectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
+func ProjectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID objectids.UserID) ([]string, error) {
 	rows, err := q.Query(ctx, `
 SELECT DISTINCT role.name
 FROM public.auth_core__project_user_role assignment
@@ -63,7 +63,7 @@ func SortedSet(names []string) []string {
 // The partition is the project's.
 func AppendMembershipChange(
 	ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, requestContext context.Context,
-	projectID objectids.ProjectID, userID int64, before []string, bulk bool,
+	projectID objectids.ProjectID, userID objectids.UserID, before []string, bulk bool,
 ) error {
 	if appender == nil {
 		return fmt.Errorf("accessevent: no security audit appender")
@@ -82,7 +82,7 @@ func AppendMembershipChange(
 	}
 	change := FromRequest(requestContext, securityaudit.AdminAccessChanged{
 		SubjectType:     "user",
-		SubjectID:       strconv.FormatInt(userID, 10),
+		SubjectID:       userID.String(),
 		TenantProjectID: projectID,
 		Change: securityaudit.AccessChange{
 			Kind:       securityaudit.AccessProjectMembership,
@@ -97,11 +97,11 @@ func AppendMembershipChange(
 // membershipFacts are the facts of a membership of userID in projectID
 // written by the request's actor, read in tx.
 func membershipFacts(
-	ctx context.Context, tx pgx.Tx, requestContext context.Context, projectID objectids.ProjectID, userID int64, bulk bool,
+	ctx context.Context, tx pgx.Tx, requestContext context.Context, projectID objectids.ProjectID, userID objectids.UserID, bulk bool,
 ) (securityaudit.MembershipFacts, error) {
 	facts := securityaudit.MembershipFacts{Bulk: bulk}
 	if principal, ok := auth.UserFromContext(requestContext); ok {
-		if actor, resolved := principal.OwningUserID(); resolved && actor > 0 {
+		if actor, resolved := principal.OwningUserID(); resolved && actor.Valid() {
 			var member bool
 			if err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
@@ -111,7 +111,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 			facts.ActorIsMember = member
 		}
 	}
-	held, err := adminaccess.UserCentralRoles(ctx, tx, int(userID), adminaccess.ModeAdministration)
+	held, err := adminaccess.UserCentralRoles(ctx, tx, userID, adminaccess.ModeAdministration)
 	if err != nil {
 		return facts, err
 	}

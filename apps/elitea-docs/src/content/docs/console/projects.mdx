@@ -1,0 +1,78 @@
+---
+title: "Projects"
+description: "Create, suspend, delete, and manage membership for every project on the deployment."
+---
+
+The admin **Projects** page is the deployment-wide project list. Every project — team or personal — appears here, regardless of who owns it. This is the one place an administrator sees and acts on every project at once, rather than one project's own Settings page at a time.
+
+## Manage an existing project
+
+<Steps>
+  <Step title="Find the project">
+    Search the table by name.
+  </Step>
+  <Step title="Suspend or unsuspend it">
+    A suspended project's members lose access until it is unsuspended.
+  </Step>
+  <Step title="Add a project admin, change a member's role, or remove a member">
+    All three are in **Manage project member**, from the project's row menu. Type the member's email address: for someone already in the project the dialog offers **Update role** and **Remove from project** (select it twice to confirm). Removing a member keeps their account; only their roles in this project go.
+  </Step>
+  <Step title="Export">
+    **Export to CSV** downloads the current list.
+  </Step>
+</Steps>
+
+<Screenshot id="admin-projects-table" alt="Console Projects table with row actions" />
+
+## A project's security signals
+
+A project administrator sees the project's own security signals in the project's **Settings › Security**, without the console. See [The project security view](/console/enterprise-controls/security-signals#the-project-security-view).
+
+## Administer a project you are not a member of
+
+You do not need to be a member of a project to manage it from here. The **Project administrator** role, and the **Admin** and **Super admin** roles, can:
+
+- **Manage the members of any project** (`projects.members.manage`): list them, add someone, change a role, or remove someone.
+- **Read and change the guarded settings of any project** (`projects.settings.view` to read, `projects.settings.manage` to change): the cloud executor, worker egress, AI disclosure, browser and computer-use settings. These five are the only configurations this reaches. A project's credentials, model configurations and toolkit configurations stay with its members.
+
+None of this reaches the project's content: its conversations, artifacts and secret values still need a membership.
+
+Every change you make to a project you are not a member of is recorded in the [audit trail](/console/audit-trail) as a **central override**, so the project's own members can see that an administrator, not one of them, made it.
+
+You cannot use member management to widen your own permissions: adding yourself to a project, or giving yourself a role there, with permissions you do not already hold is refused. The refusal names two ways in: ask a member of the project who manages its members, or ask an operator of the deployment to run `elitea-main admin-role`. Leaving a project is always allowed.
+
+## Create or delete a project
+
+Both actions run a multi-step process rather than a single database write: creating a project provisions its record, quota, dedicated schema, permission set, a system user and token, vault secrets and storage buckets together (vectors need no per-project store: they live in the platform's vector store, keyed by project); deleting one reverses the same steps (including every storage bucket, the hidden ones the platform keeps for conversation workspaces and index results among them, with the objects in them), deletes the project's vectors, and ends in dropping the project's schema. Each step's status is tracked individually, and a failed attempt is compensated rather than left half-applied.
+
+<Warning>
+Deleting a project destroys its data irreversibly. There is no undo.
+</Warning>
+
+### Create a project and its team from an AI client
+
+With *Allow plans* on (see [Agentic administration](/console/agentic-administration#plans)), a client you have signed in can prepare a new project and the people who join it through the `plan_onboard_team` tool. You give the project name, each person's e-mail address with one project role, and optionally a monthly budget and existing projects that the same people join too. The tool changes nothing. It checks that the name is free, that each role exists and that nobody has joined already, and it answers a plan with one step for the project, one for each role and one for the budget. The plan shows the project name beside each project id and what each role allows. A custom role that holds an administrator right is refused. The steps after the new project use the id of the project that the first step made.
+
+An invitation and a project role give access, so every plan of this tool waits for you: you confirm it on [its page](/console/agentic-administration#the-page-of-a-plan) whatever its size, and the client cannot apply it alone. Each step runs the console's own route as you (the project create, the members route with its invitation, the budget), so the same checks and the same permission apply. The tool has no step that gives an administration role, and a role that the project does not have is refused when the plan is made.
+
+The plan is stale, and `apply_plan` answers `admin_mcp.plan_stale`, when the name is taken, an address joins or a role is removed before the plan is applied.
+
+## Approving a member's project request
+
+A member does not have to ask you directly. From the project switcher, **+ Request a project** opens a small form — a name and a justification — that files a request the same way the App and project requests moderation pattern already handles application access (see [App requests and toolkit types](/console/app-requests-and-toolkit-types)). It lands on **this same App and project requests page**, under the "Project Request" issue type.
+
+<Steps>
+  <Step title="Filter the queue">
+    On [App and project requests](/console/app-requests-and-toolkit-types), set the Issue Type filter to **Project Request**.
+  </Step>
+  <Step title="Approve or reject">
+    **Approve** asks you to confirm, and says that a project will be created with the requester as its administrator. After you confirm, it runs the same multi-step creation process described above — schema, permissions, vault, the lot — with the requester made the new project's admin. **Reject** requires a reason, exactly like any other app request, and creates nothing.
+  </Step>
+  <Step title="The requester is notified either way">
+    Approving names the new project's id in the queue and in the requester's notification; rejecting delivers your reason.
+  </Step>
+</Steps>
+
+<Note>
+Unlike every other request this queue handles, approving a "Project Request" is not clerical: it is the one decision on this page that creates something rather than only recording an answer.
+</Note>

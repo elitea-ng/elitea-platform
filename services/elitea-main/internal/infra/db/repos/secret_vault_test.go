@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -31,7 +32,7 @@ func TestCurrentSecretVaultRepositoryMutatesExistingProjectAtomically(t *testing
 		t.Fatal(err)
 	}
 
-	err = repository.MutateProject(context.Background(), 7, []centrysecrets.Mutation{
+	err = repository.MutateProject(context.Background(), objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "new_hidden", Value: "new-hidden-value"},
 		{Collection: centrysecrets.RegularSecrets, Name: "default_embedding_model_name", Value: "embedding-current"},
 	})
@@ -44,7 +45,7 @@ func TestCurrentSecretVaultRepositoryMutatesExistingProjectAtomically(t *testing
 	if !strings.Contains(store.query, "FOR UPDATE OF k, d") || !strings.Contains(store.query, "centry.secrets_key") || !strings.Contains(store.execSQL, "centry.secrets_data") {
 		t.Fatalf("query=%q update=%q", store.query, store.execSQL)
 	}
-	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-7" || len(store.execArgs) != 2 || store.execArgs[0] != "project-7" {
+	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-"+objectids.ProjectIDFromTestNumber(7).String() || len(store.execArgs) != 2 || store.execArgs[0] != "project-"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("query args=%#v update args=%#v", store.queryArgs, store.execArgs)
 	}
 
@@ -93,7 +94,7 @@ func TestCurrentSecretVaultRepositoryAdminRoutingAndMutationValidation(t *testin
 		{{Collection: centrysecrets.SecretCollection(99), Name: "valid", Value: "must-not-appear"}},
 	}
 	for _, mutations := range invalid {
-		err := repository.MutateProject(context.Background(), 7, mutations)
+		err := repository.MutateProject(context.Background(), objectids.ProjectIDFromTestNumber(7), mutations)
 		if !errors.Is(err, ErrInvalidCurrentVaultMutation) {
 			t.Fatalf("invalid mutation error=%v", err)
 		}
@@ -101,7 +102,7 @@ func TestCurrentSecretVaultRepositoryAdminRoutingAndMutationValidation(t *testin
 			t.Fatalf("invalid mutation leaked value: %v", err)
 		}
 	}
-	if err := repository.MutateProject(context.Background(), 0, []centrysecrets.Mutation{{Collection: centrysecrets.RegularSecrets, Name: "valid"}}); !errors.Is(err, ErrInvalidCurrentVaultMutation) {
+	if err := repository.MutateProject(context.Background(), objectids.ProjectID{}, []centrysecrets.Mutation{{Collection: centrysecrets.RegularSecrets, Name: "valid"}}); !errors.Is(err, ErrInvalidCurrentVaultMutation) {
 		t.Fatalf("project identity error=%v", err)
 	}
 	if len(store.options) != before+1 {
@@ -127,7 +128,7 @@ func TestCurrentSecretVaultRepositoryMapsStorageFailuresAndCancellation(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = repository.MutateProject(context.Background(), 7, []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "must-not-appear"}})
+			err = repository.MutateProject(context.Background(), objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "must-not-appear"}})
 			if !errors.Is(err, ErrCurrentVaultUnavailable) || strings.Contains(err.Error(), "sensitive-detail") || strings.Contains(err.Error(), "must-not-appear") {
 				t.Fatalf("mapped error=%v", err)
 			}
@@ -141,7 +142,7 @@ func TestCurrentSecretVaultRepositoryMapsStorageFailuresAndCancellation(t *testi
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err = repository.MutateProject(ctx, 7, []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "value"}})
+	err = repository.MutateProject(ctx, objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "value"}})
 	if !errors.Is(err, context.Canceled) || len(store.options) != 0 {
 		t.Fatalf("canceled error=%v transactions=%d", err, len(store.options))
 	}
@@ -186,7 +187,7 @@ func TestCurrentSecretVaultRepositoryRefusesAnUnknownKeyIDByName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = repository.MutateProject(context.Background(), 7, []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "value"}})
+	err = repository.MutateProject(context.Background(), objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "value"}})
 	var unknown *vaultkey.UnknownKeyIDError
 	if !errors.As(err, &unknown) || unknown.KeyID != gone || !errors.Is(err, ErrCurrentVaultUnavailable) {
 		t.Fatalf("MutateProject on an unknown kid = %v; want the typed unknown-kid error", err)

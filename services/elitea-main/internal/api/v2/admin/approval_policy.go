@@ -86,9 +86,8 @@ func approvalPolicySection() map[string]any {
 		"title":  "Approval Policy",
 		"description": "Which tool calls need a human approval, by the agent's risk tier and the tool's category " +
 			"(read, write, delete, external_send, payment, code_execution). The default asks for an approval of " +
-			"delete, external_send and payment tools at the high and critical tiers. Save this section only " +
-			"after every worker runs this release: until the first save, the category rules are off and only " +
-			"the Sensitive Action Tools list applies.",
+			"delete, external_send and payment tools at the high and critical tiers, and it applies " +
+			"without a save. Save this section only to change it: a tier saved with an empty list asks for nothing.",
 		"order":          7,
 		"icon":           "rule",
 		"always_visible": true,

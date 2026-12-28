@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
+ * Console › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
  * the REAL admin router: the filters change the request, the list pages by
  * cursor, the actor-role and origin labels, the drawer of a derived signal
  * and its Audit Trail link, and the project mode that never calls a central
@@ -8,6 +8,7 @@
  */
 import { useState } from 'react';
 
+import { isObjectId } from '@elitea/client-core/ids';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -26,8 +27,10 @@ import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { SecuritySignalList } from './SecuritySignalList';
 
-const LIST = '*/admin/security_signals';
-const [AFFECTED, PLATFORM] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
+const LIST = '*/console/security_signals';
+const [AFFECTED, OTHER] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
+// The platform partition has no project: null.
+const PLATFORM: SecuritySignalSummary = { ...OTHER, project_id: null };
 const DERIVED = getGetSecuritySignalResponseMock();
 
 function summary(id: string, patch: Partial<SecuritySignalSummary>): SecuritySignalSummary {
@@ -62,7 +65,7 @@ function serveDetail(detail: SecuritySignalDetail): void {
 /** The project view's use: the selection in its own state. */
 function ProjectHarness() {
   const [selected, setSelected] = useState<string | null>(null);
-  return <SecuritySignalList projectId={7} selectedId={selected} onSelect={setSelected} />;
+  return <SecuritySignalList projectId={'00000007-0000-4000-8001-000000000000'} selectedId={selected} onSelect={setSelected} />;
 }
 
 function row(id: string): HTMLElement {
@@ -85,12 +88,18 @@ afterEach(() => {
 
 describe('the Signals tab', () => {
   it('serves the visual spec the contract examples', () => {
-    expect(SECURITY_SIGNAL_LIST_EXAMPLE).toEqual(getListSecuritySignalsResponseMock());
-    expect(SECURITY_SIGNAL_DETAIL_EXAMPLE).toEqual(getGetSecuritySignalResponseMock());
+    // The generated mock draws its project ids at random; the rest is the contract example.
+    // The project id of each example is checked on its own: null (the platform) or a GUID.
+    for (const signal of [...SECURITY_SIGNAL_LIST_EXAMPLE.signals, SECURITY_SIGNAL_DETAIL_EXAMPLE]) {
+      expect(signal.project_id === null || isObjectId(signal.project_id)).toBe(true);
+    }
+    const noProject = (signal: SecuritySignalSummary): SecuritySignalSummary => ({ ...signal, project_id: null });
+    expect(SECURITY_SIGNAL_LIST_EXAMPLE.signals.map((signal) => noProject(signal as SecuritySignalSummary))).toEqual(getListSecuritySignalsResponseMock().signals.map(noProject));
+    expect({ ...SECURITY_SIGNAL_DETAIL_EXAMPLE, project_id: null }).toEqual({ ...getGetSecuritySignalResponseMock(), project_id: null });
   });
 
   it('opens as the Signals tab and lists the contract example', async () => {
-    serveList(() => getListSecuritySignalsResponseMock());
+    serveList(() => ({ ...getListSecuritySignalsResponseMock(), signals: [AFFECTED, PLATFORM] }));
     await openSignals();
     expect(screen.getByTestId('admin-security-signals-tab-signals')).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('security-signals-table')).toBeInTheDocument();
@@ -117,8 +126,8 @@ describe('the Signals tab', () => {
     fireEvent.change(screen.getByTestId('security-signals-type'), { target: { value: 'content.jailbreak' } });
     fireEvent.change(screen.getByTestId('security-signals-severity'), { target: { value: 'high' } });
     fireEvent.change(screen.getByTestId('security-signals-minConfidence'), { target: { value: 'medium' } });
-    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '7' } });
-    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: '31' } });
+    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '00000007-0000-4000-8001-000000000000' } });
+    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: '0000001f-0000-4000-8001-000000000000' } });
     fireEvent.change(screen.getByTestId('security-signals-actorRole'), { target: { value: 'affected' } });
     fireEvent.change(screen.getByTestId('security-signals-triage'), { target: { value: 'open' } });
 
@@ -130,8 +139,8 @@ describe('the Signals tab', () => {
     expect(query.get('type')).toBe('content.jailbreak');
     expect(query.getAll('severity')).toEqual(['high']);
     expect(query.get('min_confidence')).toBe('medium');
-    expect(query.get('project_id')).toBe('7');
-    expect(query.get('agent_id')).toBe('31');
+    expect(query.get('project_id')).toBe('00000007-0000-4000-8001-000000000000');
+    expect(query.get('agent_id')).toBe('0000001f-0000-4000-8001-000000000000');
     expect(query.get('actor_role')).toBe('affected');
     expect(screen.getByTestId('security-signals-empty')).toHaveTextContent('No signal matches these filters.');
 
@@ -139,15 +148,16 @@ describe('the Signals tab', () => {
     await waitFor(() => expect(queries.at(-1)?.toString()).toBe('limit=50'));
   }, testTimeout(30_000));
 
-  it('sends the platform partition as project 0, and reads nothing while an id is malformed', async () => {
+  it('sends the platform partition as include_platform, and reads nothing while an id is malformed', async () => {
     const queries = serveList(() => ({ signals: [], next_cursor: null }));
     await openSignals();
     await screen.findByTestId('security-signals-empty');
-    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '0' } });
-    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('0'));
+    fireEvent.change(screen.getByTestId('security-signals-platform'), { target: { value: 'include' } });
+    await waitFor(() => expect(queries.at(-1)?.get('include_platform')).toBe('true'));
+    expect(queries.at(-1)?.has('project_id')).toBe(false);
     const before = queries.length;
     // Never an unfiltered list under a filter that looks applied.
-    for (const value of ['12a', '-3', '1.5']) {
+    for (const value of ['12a', '-3', '1.5', '7']) {
       fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value } });
       expect(await screen.findByTestId('security-signals-invalid-id')).toBeInTheDocument();
       expect(screen.queryByTestId('security-signals-table')).toBeNull();
@@ -186,7 +196,7 @@ describe('the Signals tab', () => {
     const view = renderAdminRoute(<SecuritySignalList selectedId={null} onSelect={() => undefined} />);
     await screen.findByTestId('security-signals-table');
     const keys = view.queryClient.getQueryCache().getAll().map((query) => query.queryKey);
-    const list = keys.find((key) => key[0] === '/admin/security_signals');
+    const list = keys.find((key) => key[0] === '/console/security_signals');
     expect(list?.at(-1)).toBe('pages');
   }, testTimeout(30_000));
 
@@ -311,9 +321,9 @@ describe('the signal drawer', () => {
     expect(within(drawer).getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'new');
     // No trace id: the project and the hour either side of the signal.
     const href = new URL(within(drawer).getByTestId('security-signal-audit-link').getAttribute('href')!, 'https://x');
-    expect(href.pathname).toBe('/admin/app/audit');
+    expect(href.pathname).toBe('/console/audit');
     expect(href.searchParams.get('trace_id')).toBeNull();
-    expect(href.searchParams.get('project_id')).toBe('7');
+    expect(href.searchParams.get('project_id')).toBe(DERIVED.project_id);
     expect(href.searchParams.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
     expect(href.searchParams.get('date_to')).toBe('2026-12-07T10:45:00.000Z');
     // The drawer is in the address, so a reload reopens it.
@@ -403,7 +413,7 @@ describe('the signal drawer', () => {
     await mountAdmin(`/security/signals/${DERIVED.signal_id}`);
     const drawer = await screen.findByTestId('security-signal-drawer', undefined, { timeout: 15_000 });
     expect(drawer).toHaveAttribute('data-signal-id', DERIVED.signal_id);
-    await waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals/list'));
+    await waitFor(() => expect(window.location.pathname).toBe('/console/security/signals/list'));
   }, testTimeout(30_000));
 });
 
@@ -425,8 +435,8 @@ describe('the project mode', () => {
     fireEvent.click(await screen.findByTestId(`security-signal-open-${AFFECTED.signal_id}`));
     await screen.findByTestId('security-signal-contributing');
     expect(screen.queryByTestId('security-signals-project')).toBeNull();
-    expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
-    expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/7/${AFFECTED.signal_id}`))).toBe(true);
+    expect(paths.filter((path) => path.includes('/console/'))).toEqual([]);
+    expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${AFFECTED.signal_id}`))).toBe(true);
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 });

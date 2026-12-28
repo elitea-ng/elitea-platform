@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -28,7 +29,7 @@ func (s standingResolver) ResolveStandingAdministration(context.Context, auth.Us
 
 func elevatedResolution() auth.PermissionResolution {
 	return auth.PermissionResolution{
-		UserID:              7,
+		UserID:              objectids.UserIDFromTestNumber(7),
 		Permissions:         []string{"a", "b", "super"},
 		ElevatedPermissions: []string{"super"},
 		ElevationIDs:        []string{"e1"},
@@ -62,14 +63,14 @@ func TestResolveStandingAdministrationNeverAnswersAnElevation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(fallback.Permissions, []string{"a", "b"}) || fallback.Elevated() || fallback.UserID != 7 ||
+	if !slices.Equal(fallback.Permissions, []string{"a", "b"}) || fallback.Elevated() || fallback.UserID != objectids.UserIDFromTestNumber(7) ||
 		fallback.ElevationID != "" {
 		t.Fatalf("the fallback answers %+v", fallback)
 	}
 
 	// Even a standing call that (wrongly) reported an elevation is cleaned.
 	direct, err := auth.ResolveStandingAdministration(context.Background(), standingResolver{
-		plainResolver: plainResolver{resolution: auth.PermissionResolution{UserID: 7, Permissions: []string{"wrong"}}},
+		plainResolver: plainResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{"wrong"}}},
 		standing:      elevatedResolution(),
 	}, auth.User{})
 	if err != nil {

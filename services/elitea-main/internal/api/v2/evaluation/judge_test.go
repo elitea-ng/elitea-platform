@@ -43,7 +43,7 @@ func TestAIJudgeParsesTheScoreSchema(t *testing.T) {
 
 	completer := &stubCompleter{answer: `{"score": 4, "reason": "it answered the question"}`}
 	verdict, err := NewAIJudge(completer).Score(context.Background(), JudgeRequest{
-		ProjectID: "7", UserID: "42", Model: "gpt-4o",
+		ProjectID: "7", UserID: "00000000-0000-0000-0000-000000000042", Model: "gpt-4o",
 		Dimension: aiDimension(), Input: "hello", Output: "hi",
 	})
 	if err != nil {
@@ -148,7 +148,7 @@ func TestAIJudgeSendsADeterministicRequestWithTheCallerIdentity(t *testing.T) {
 
 	completer := &stubCompleter{answer: `{"score": 5}`}
 	if _, err := NewAIJudge(completer).Score(context.Background(), JudgeRequest{
-		ProjectID: "7", UserID: "42", Model: "qwen", Dimension: aiDimension(),
+		ProjectID: "7", UserID: "00000000-0000-0000-0000-000000000042", Model: "qwen", Dimension: aiDimension(),
 		Input: "what is 2+2", Output: "4",
 	}); err != nil {
 		t.Fatalf("Score: %v", err)
@@ -160,7 +160,7 @@ func TestAIJudgeSendsADeterministicRequestWithTheCallerIdentity(t *testing.T) {
 	if request.Temperature == nil || *request.Temperature != 0 {
 		t.Errorf("temperature = %v, want an explicit 0", request.Temperature)
 	}
-	if request.ProjectID != "7" || request.UserID != "42" {
+	if request.ProjectID != "7" || request.UserID != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("identity = project %q user %q, want 7 / 42", request.ProjectID, request.UserID)
 	}
 	if request.Model != "qwen" {

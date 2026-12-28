@@ -123,7 +123,7 @@ export function ScopeFields({
         error={errors.scopeProjectIds !== undefined}
         helperText={
           errors.scopeProjectIds ??
-          t('pages.admin.governance.field.projectIdsHelp', 'Comma-separated project ids. Empty means every project.')
+          t('pages.admin.governance.field.projectIdsHelp', 'Comma-separated project GUIDs. Empty means every project.')
         }
         value={draft.scopeProjectIds}
         onChange={(event) => onChange({ scopeProjectIds: event.target.value })}

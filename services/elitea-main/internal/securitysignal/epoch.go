@@ -33,7 +33,7 @@ const ProjectEpochMonths = 1
 // calendar month (UTC, time.AddDate normalisation) for a project partition.
 func EpochBoundary(partition string, start time.Time) time.Time {
 	start = start.UTC()
-	if partition == PlatformPartition {
+	if IsPlatformPartition(partition) {
 		return start.Add(PlatformEpochLength)
 	}
 	return start.AddDate(0, ProjectEpochMonths, 0)

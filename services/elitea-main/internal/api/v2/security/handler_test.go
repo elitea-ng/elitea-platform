@@ -60,7 +60,7 @@ var fixtureTime = time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
 func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) Record {
 	t.Helper()
-	c.Form, c.Partition, c.ProjectID = securitysignal.CanonicalForm, securitysignal.PartitionFor(objectids.ProjectIDFromInt64(project)), objectids.ProjectIDFromInt64(project)
+	c.Form, c.Partition, c.ProjectGUID = securitysignal.CanonicalForm, securitysignal.PartitionFor(objectids.ProjectIDFromTestNumber(uint64(project))), objectids.ProjectIDFromTestNumber(uint64(project)).String()
 	if c.EventID == "" {
 		c.EventID = uuid.NewString()
 	}
@@ -73,7 +73,7 @@ func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) R
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Record{ID: id, EventID: c.EventID, ProjectID: objectids.ProjectIDFromInt64(project), OccurredAt: at, RecordedAt: at, Canonical: raw}
+	return Record{ID: id, EventID: c.EventID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), OccurredAt: at, RecordedAt: at, Canonical: raw}
 }
 
 func signal(typ string, severity securitysignal.Severity) securitysignal.Signal {
@@ -87,8 +87,8 @@ func signal(typ string, severity securitysignal.Severity) securitysignal.Signal 
 // internal/api prove them).
 func router(h *Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminListPath, h.AdminList)
-	r.Get("/admin"+AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+AdminListPath, h.AdminList)
+	r.Get("/console"+AdminDetailPath, h.AdminDetail)
 	r.Get("/elitea_core"+ProjectListPath, h.ProjectList)
 	r.Get("/elitea_core"+ProjectDetailPath, h.ProjectDetail)
 	return r
@@ -124,20 +124,20 @@ func TestProjectAdministratorReadsOnlyThatProject(t *testing.T) {
 	store, own, other, platform := threePartitions(t)
 	r := router(NewHandler(store))
 
-	rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7")
+	rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("project list = %d: %s", rec.Code, rec.Body.String())
 	}
-	if store.last.ProjectID == nil || *store.last.ProjectID != 7 {
+	if store.last.ProjectID == nil || *store.last.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("the project list asked the store for partition %v, want 7", store.last.ProjectID)
 	}
 	list := decodeBody[SignalList](t, rec)
-	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID != 7 {
+	if len(list.Signals) != 1 || list.Signals[0].SignalID != own.EventID || list.Signals[0].ProjectID == nil || *list.Signals[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) {
 		t.Fatalf("project list = %+v, want only the project's signal", list.Signals)
 	}
 
 	for name, foreign := range map[string]Record{"another project": other, "the platform partition": platform} {
-		rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/"+foreign.EventID)
+		rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+foreign.EventID)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("detail of a signal of %s on the project route = %d, want 404", name, rec.Code)
 		}
@@ -145,7 +145,7 @@ func TestProjectAdministratorReadsOnlyThatProject(t *testing.T) {
 			t.Fatalf("the 404 for %s names the signal", name)
 		}
 	}
-	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/"+own.EventID); rec.Code != http.StatusOK {
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+own.EventID); rec.Code != http.StatusOK {
 		t.Fatalf("detail of the project's own signal = %d", rec.Code)
 	}
 	for _, p := range store.gets {
@@ -155,11 +155,14 @@ func TestProjectAdministratorReadsOnlyThatProject(t *testing.T) {
 	}
 
 	// A parameter cannot widen the project surface.
-	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7?project_id=8"); rec.Code != http.StatusBadRequest {
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007?project_id=00000000-0000-0000-0000-000000000008"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("project_id on the project route = %d, want 400", rec.Code)
 	}
-	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/0"); rec.Code != http.StatusBadRequest {
-		t.Fatalf("project 0 on the project route = %d, want 400", rec.Code)
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000000"); rec.Code != http.StatusNotFound {
+		t.Fatalf("the nil GUID on the project route = %d, want 404, as an unknown project", rec.Code)
+	}
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7"); rec.Code != http.StatusNotFound {
+		t.Fatalf("a number on the project route = %d, want 404, as an unknown project", rec.Code)
 	}
 }
 
@@ -167,44 +170,111 @@ func TestCentralSurfaceReadsEveryPartitionAndNarrows(t *testing.T) {
 	store, _, other, platform := threePartitions(t)
 	r := router(NewHandler(store))
 
-	list := decodeBody[SignalList](t, get(t, r, "/admin/security_signals"))
+	list := decodeBody[SignalList](t, get(t, r, "/console/security_signals"))
 	if len(list.Signals) != 3 || store.last.ProjectID != nil {
 		t.Fatalf("central list = %d signals (partition %v), want all 3", len(list.Signals), store.last.ProjectID)
 	}
-	list = decodeBody[SignalList](t, get(t, r, "/admin/security_signals?project_id=0"))
+	list = decodeBody[SignalList](t, get(t, r, "/console/security_signals?project_id=00000000-0000-0000-0000-000000000000"))
 	if len(list.Signals) != 1 || list.Signals[0].SignalID != platform.EventID || !list.Signals[0].Floor {
 		t.Fatalf("central list of the platform partition = %+v", list.Signals)
 	}
-	if rec := get(t, r, "/admin/security_signals/"+other.EventID); rec.Code != http.StatusOK {
+	if rec := get(t, r, "/console/security_signals/"+other.EventID); rec.Code != http.StatusOK {
 		t.Fatalf("central detail of another project's signal = %d", rec.Code)
 	}
-	if rec := get(t, r, "/admin/security_signals/not-a-uuid"); rec.Code != http.StatusNotFound {
+	if rec := get(t, r, "/console/security_signals/not-a-uuid"); rec.Code != http.StatusNotFound {
 		t.Fatalf("a malformed signal id = %d, want 404", rec.Code)
+	}
+}
+
+func TestIncludePlatformWidensTheCentralListAndIsRefusedOnTheProjectSurface(t *testing.T) {
+	store, _, _, _ := threePartitions(t)
+	r := router(NewHandler(store))
+	project := "00000000-0000-0000-0000-000000000007"
+	for _, tc := range []struct {
+		query    string
+		project  string
+		platform bool
+		noMatch  bool
+	}{
+		{"", "", false, false},
+		{"?include_platform=false", "", false, false},
+		{"?include_platform=true", "", true, false},
+		{"?project_id=" + project, project, false, false},
+		{"?project_id=" + project + "&include_platform=true", project, true, false},
+		{"?project_id=7&include_platform=true", "", true, false},
+	} {
+		if rec := get(t, r, "/console/security_signals"+tc.query); rec.Code != http.StatusOK {
+			t.Fatalf("%q = %d", tc.query, rec.Code)
+		}
+		q := store.last
+		if got := q.ProjectID != nil; got != (tc.project != "") || got && q.ProjectID.String() != tc.project {
+			t.Fatalf("%q: project filter %v, want %q", tc.query, q.ProjectID, tc.project)
+		}
+		if q.IncludePlatform != tc.platform || q.NoMatch != tc.noMatch {
+			t.Fatalf("%q: include_platform %v no_match %v, want %v %v", tc.query, q.IncludePlatform, q.NoMatch, tc.platform, tc.noMatch)
+		}
+	}
+	if rec := get(t, r, "/console/security_signals?include_platform=maybe"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform=maybe = %d, want 400", rec.Code)
+	}
+	if rec := get(t, r, "/elitea_core/security_signals/prompt_lib/"+project+"?include_platform=true"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("include_platform on a project's list = %d, want 400", rec.Code)
+	}
+}
+
+func TestPartitionTextsCoverTheThreeShapes(t *testing.T) {
+	nilGUID := objectids.ProjectID{}.String()
+	p := objectids.ProjectIDFromTestNumber(7)
+	for name, tc := range map[string]struct {
+		project  *objectids.ProjectID
+		platform bool
+		want     []string
+	}{
+		"every partition":      {nil, false, []string{}},
+		"platform only":        {nil, true, []string{nilGUID}},
+		"one project":          {&p, false, []string{p.String()}},
+		"project and platform": {&p, true, []string{p.String(), nilGUID}},
+	} {
+		if got := partitionTexts(tc.project, tc.platform); !slices.Equal(got, tc.want) {
+			t.Fatalf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
 
 func TestListFiltersAreParsedAndBounded(t *testing.T) {
 	store, _, _, _ := threePartitions(t)
 	r := router(NewHandler(store))
-	rec := get(t, r, "/admin/security_signals?since=2026-12-01T00:00:00Z&until=2026-12-08T00:00:00Z"+
+	rec := get(t, r, "/console/security_signals?since=2026-12-01T00:00:00Z&until=2026-12-08T00:00:00Z"+
 		"&category=prompt&type=prompt.injection&severity=high,critical&severity=high&min_confidence=medium"+
-		"&agent_id=31&actor_role=affected&triage_state=open&limit=2")
+		"&agent_id="+objectids.ApplicationIDFromTestNumber(31).String()+"&actor_role=affected&triage_state=open&limit=2")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("filters = %d: %s", rec.Code, rec.Body.String())
 	}
 	q := store.last
 	if q.Since == nil || q.Until == nil || q.Category != "prompt" || q.Type != "prompt.injection" ||
 		!slices.Equal(q.Severities, []string{"high", "critical"}) || q.MinConfidence == nil || *q.MinConfidence != 1 ||
-		q.AgentID == nil || *q.AgentID != 31 || q.ActorRole != ActorRoleAffected || q.TriageState != TriageOpen || q.Limit != 3 {
+		q.AgentID == nil || *q.AgentID != objectids.ApplicationIDFromTestNumber(uint64(31)) || q.ActorRole != ActorRoleAffected || q.TriageState != TriageOpen || q.Limit != 3 {
 		t.Fatalf("query = %+v", q)
 	}
 	for _, bad := range []string{
 		"since=yesterday", "since=2026-12-08T00:00:00Z&until=2026-12-01T00:00:00Z", "severity=severe",
-		"min_confidence=certain", "agent_id=0", "actor_role=source", "limit=0", "limit=201", "cursor=%25%25",
-		"project_id=-1", "cursor=" + strings.Repeat("A", 80), "triage_state=closed",
+		"min_confidence=certain", "actor_role=source", "limit=0", "limit=201", "cursor=%25%25",
+		"cursor=" + strings.Repeat("A", 80), "triage_state=closed",
 	} {
-		if rec := get(t, r, "/admin/security_signals?"+bad); rec.Code != http.StatusBadRequest {
+		if rec := get(t, r, "/console/security_signals?"+bad); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", bad, rec.Code)
+		}
+	}
+	// A number where an id is expected answers like an unknown GUID: an empty
+	// list, and the store is not asked.
+	for _, number := range []string{"project_id=-1", "project_id=7", "agent_id=0", "agent_id=31"} {
+		store.last = Query{Limit: -1}
+		rec := get(t, r, "/console/security_signals?"+number)
+		if got := decodeBody[SignalList](t, rec); rec.Code != http.StatusOK || len(got.Signals) != 0 {
+			t.Errorf("%s = %d with %d signals, want 200 and none", number, rec.Code, len(got.Signals))
+		}
+		if store.last.Limit != -1 {
+			t.Errorf("%s asked the store", number)
 		}
 	}
 }
@@ -215,7 +285,7 @@ func TestPagingHandsBackACursor(t *testing.T) {
 		store.records = append(store.records, record(t, i, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")}))
 	}
 	r := router(NewHandler(store))
-	list := decodeBody[SignalList](t, get(t, r, "/admin/security_signals?limit=2"))
+	list := decodeBody[SignalList](t, get(t, r, "/console/security_signals?limit=2"))
 	if len(list.Signals) != 2 || list.NextCursor == nil {
 		t.Fatalf("first page = %d signals, cursor %v", len(list.Signals), list.NextCursor)
 	}
@@ -223,11 +293,11 @@ func TestPagingHandsBackACursor(t *testing.T) {
 	if !ok || c.ID != 2 || !c.Time.Equal(store.records[1].OccurredAt) {
 		t.Fatalf("cursor %q decodes to %+v (%v), want the second row", *list.NextCursor, c, ok)
 	}
-	rec := get(t, r, "/admin/security_signals?limit=2&cursor="+*list.NextCursor)
+	rec := get(t, r, "/console/security_signals?limit=2&cursor="+*list.NextCursor)
 	if rec.Code != http.StatusOK || store.last.After == nil || store.last.After.ID != 2 {
 		t.Fatalf("second page = %d, after %+v", rec.Code, store.last.After)
 	}
-	last := decodeBody[SignalList](t, get(t, r, "/admin/security_signals?limit=5"))
+	last := decodeBody[SignalList](t, get(t, r, "/console/security_signals?limit=5"))
 	if len(last.Signals) != 5 || last.NextCursor != nil {
 		t.Fatalf("a full last page = %d signals, cursor %v", len(last.Signals), last.NextCursor)
 	}
@@ -252,12 +322,12 @@ func TestDetailOfADerivedSignalAndAnAffectedActor(t *testing.T) {
 	coalesced := record(t, 3, 7, securitysignal.Canonical{Signal: plain})
 	r := router(NewHandler(&fakeStore{records: []Record{derivedRow, affected, coalesced}}))
 
-	d := decodeBody[SignalDetail](t, get(t, r, "/elitea_core/security_signals/prompt_lib/7/"+derivedRow.EventID))
+	d := decodeBody[SignalDetail](t, get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+derivedRow.EventID))
 	if !d.Derived || !slices.Equal(d.ContributingSignalIDs, contributing) || d.Count != 2 {
 		t.Fatalf("derived detail = derived %v, contributing %v, count %d", d.Derived, d.ContributingSignalIDs, d.Count)
 	}
 
-	a := decodeBody[SignalDetail](t, get(t, r, "/admin/security_signals/"+affected.EventID))
+	a := decodeBody[SignalDetail](t, get(t, r, "/console/security_signals/"+affected.EventID))
 	if a.Actor.Role != ActorRoleAffected {
 		t.Fatalf("affected actor = %+v, want role affected", a.Actor)
 	}
@@ -265,14 +335,14 @@ func TestDetailOfADerivedSignalAndAnAffectedActor(t *testing.T) {
 		t.Fatalf("correlation = %+v, want the run and the conversation", a.Correlation)
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(get(t, r, "/admin/security_signals/"+affected.EventID).Body.Bytes(), &raw); err != nil {
+	if err := json.Unmarshal(get(t, r, "/console/security_signals/"+affected.EventID).Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
 	if actor, _ := raw["actor"].(map[string]any); actor["role"] != ActorRoleAffected {
 		t.Fatalf("the wire actor is %v", raw["actor"])
 	}
 
-	c := decodeBody[SignalDetail](t, get(t, r, "/admin/security_signals/"+coalesced.EventID))
+	c := decodeBody[SignalDetail](t, get(t, r, "/console/security_signals/"+coalesced.EventID))
 	if c.Derived || len(c.ContributingSignalIDs) != 0 || c.Actor.Role != ActorRoleSubject {
 		t.Fatalf("a non-derived signal = derived %v, contributing %v, role %q", c.Derived, c.ContributingSignalIDs, c.Actor.Role)
 	}
@@ -282,7 +352,7 @@ func TestANilStoreAnswers503(t *testing.T) {
 	var nilStore *PostgresStore
 	for _, h := range []*Handler{nil, NewHandler(nil), NewHandler(nilStore)} {
 		r := router(h)
-		for _, path := range []string{"/admin/security_signals", "/elitea_core/security_signals/prompt_lib/7"} {
+		for _, path := range []string{"/console/security_signals", "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007"} {
 			if rec := get(t, r, path); rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("%s with no store = %d, want 503", path, rec.Code)
 			}
@@ -389,7 +459,7 @@ func TestAnEmptyStoredTargetReadsAsNull(t *testing.T) {
 	})
 	r := router(NewHandler(&fakeStore{records: []Record{empty}}))
 	var raw map[string]any
-	if err := json.Unmarshal(get(t, r, "/admin/security_signals/"+empty.EventID).Body.Bytes(), &raw); err != nil {
+	if err := json.Unmarshal(get(t, r, "/console/security_signals/"+empty.EventID).Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
 	if target, ok := raw["target"]; !ok || target != nil {
@@ -401,12 +471,12 @@ func TestAnEmptyStoredTargetReadsAsNull(t *testing.T) {
 // and the cursor past it still come back.
 func TestAnUndecodableRowIsLeftOutOfTheList(t *testing.T) {
 	good := record(t, 1, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
-	bad := Record{ID: 2, EventID: uuid.NewString(), ProjectID: 7, OccurredAt: fixtureTime.Add(-2 * time.Minute),
+	bad := Record{ID: 2, EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), OccurredAt: fixtureTime.Add(-2 * time.Minute),
 		RecordedAt: fixtureTime, Canonical: []byte("not json")}
 	older := record(t, 3, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "low")})
 	r := router(NewHandler(&fakeStore{records: []Record{good, bad, older}}))
 
-	rec := get(t, r, "/admin/security_signals?limit=2")
+	rec := get(t, r, "/console/security_signals?limit=2")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d, want 200", rec.Code)
 	}
@@ -436,11 +506,11 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 	}
 	owner := int64(0)
 	if got.Signal != nil {
-		owner = got.Signal.ProjectID.Int64()
+		owner = numberOfTestProject(got.Signal.ProjectID)
 	} else if got.Window != nil {
-		owner = got.Window.ProjectID.Int64()
+		owner = numberOfTestProject(got.Window.ProjectID)
 	}
-	if projectID != nil && objectids.ProjectIDFromInt64(owner) != *projectID {
+	if projectID != nil && objectids.ProjectIDFromTestNumber(uint64(owner)) != *projectID {
 		return ResolvedReference{}, ErrNotFound
 	}
 	return got, nil
@@ -448,8 +518,8 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 
 func referenceRouter(h *Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminDetailPath, h.AdminDetail)
-	r.Get("/admin"+AdminReferencePath, h.AdminReference)
+	r.Get("/console"+AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+AdminReferencePath, h.AdminReference)
 	r.Get("/elitea_core"+ProjectDetailPath, h.ProjectDetail)
 	r.Get("/elitea_core"+ProjectReferencePath, h.ProjectReference)
 	return r
@@ -464,11 +534,11 @@ func TestAnEventIDInAReferencePositionIsRefusedBeforeAnyLookup(t *testing.T) {
 	r := referenceRouter(NewHandler(store))
 	eventID := own.EventID // a uuid with dashes: an event id of a stored signal
 	for _, path := range []string{
-		"/admin/security_signals/references/" + eventID,
-		"/elitea_core/security_signals/prompt_lib/7/references/" + eventID,
-		"/admin/security_signals/references/" + strings.ReplaceAll(eventID, "-", "")[:31],
-		"/admin/security_signals/references/" + strings.ReplaceAll(eventID, "-", "") + "0",
-		"/admin/security_signals/references/zz" + strings.ReplaceAll(eventID, "-", "")[2:],
+		"/console/security_signals/references/" + eventID,
+		"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/" + eventID,
+		"/console/security_signals/references/" + strings.ReplaceAll(eventID, "-", "")[:31],
+		"/console/security_signals/references/" + strings.ReplaceAll(eventID, "-", "") + "0",
+		"/console/security_signals/references/zz" + strings.ReplaceAll(eventID, "-", "")[2:],
 	} {
 		if rec := get(t, r, path); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d, want 400", path, rec.Code)
@@ -482,14 +552,14 @@ func TestAnEventIDInAReferencePositionIsRefusedBeforeAnyLookup(t *testing.T) {
 	// one of another project answer the same 404 body.
 	ref := securitysignal.NewReference()
 	store.found[ref] = ResolvedReference{Signal: &own}
-	if rec := get(t, r, "/admin/security_signals/references/"+strings.ToUpper(ref)); rec.Code != http.StatusOK {
+	if rec := get(t, r, "/console/security_signals/references/"+strings.ToUpper(ref)); rec.Code != http.StatusOK {
 		t.Fatalf("a known reference: %d %s", rec.Code, rec.Body.String())
 	}
 	if got := store.lookups[len(store.lookups)-1]; got != ref {
 		t.Fatalf("looked up %q, want the lower-case form %q", got, ref)
 	}
-	unknown := get(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+securitysignal.NewReference())
-	otherProject := get(t, r, "/elitea_core/security_signals/prompt_lib/8/references/"+ref)
+	unknown := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/"+securitysignal.NewReference())
+	otherProject := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000008/references/"+ref)
 	if unknown.Code != http.StatusNotFound || otherProject.Code != http.StatusNotFound || unknown.Body.String() != otherProject.Body.String() {
 		t.Fatalf("unknown %d %q, other project %d %q: want the same 404", unknown.Code, unknown.Body.String(),
 			otherProject.Code, otherProject.Body.String())
@@ -497,7 +567,7 @@ func TestAnEventIDInAReferencePositionIsRefusedBeforeAnyLookup(t *testing.T) {
 
 	// A reference is never a signal id either: the detail route refuses it
 	// as "not found" without treating it as a reference.
-	if rec := get(t, r, "/admin/security_signals/"+ref); rec.Code != http.StatusNotFound {
+	if rec := get(t, r, "/console/security_signals/"+ref); rec.Code != http.StatusNotFound {
 		t.Fatalf("a reference on the detail route: %d, want 404", rec.Code)
 	}
 }
@@ -605,7 +675,7 @@ func refersToReference(expr ast.Expr) bool {
 func TestTheReferenceResolutionNamesWhatItResolvedTo(t *testing.T) {
 	base, own, _, _ := threePartitions(t)
 	summary := record(t, 9, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
-	window := &WindowSummary{ProjectID: 7, Type: "prompt.injection", Count: 49,
+	window := &WindowSummary{ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Type: "prompt.injection", Count: 49,
 		WindowStart: fixtureTime.Truncate(time.Minute), WindowEnd: fixtureTime.Truncate(time.Minute).Add(time.Minute)}
 	closed := *window
 	at := fixtureTime
@@ -618,7 +688,7 @@ func TestTheReferenceResolutionNamesWhatItResolvedTo(t *testing.T) {
 	}}
 	r := referenceRouter(NewHandler(store))
 	for ref, want := range map[string]string{signalRef: ResolvedSignal, summaryRef: ResolvedWindowSummary, openRef: ResolvedOpenWindow} {
-		rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+ref)
+		rec := get(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/"+ref)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", want, rec.Code, rec.Body.String())
 		}
@@ -647,6 +717,6 @@ func projectOrNil(id *objectids.ProjectID) *int64 {
 	if id == nil {
 		return nil
 	}
-	value := id.Int64()
+	value := numberOfTestProject(*id)
 	return &value
 }

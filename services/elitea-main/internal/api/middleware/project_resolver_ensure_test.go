@@ -22,25 +22,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // recordingEnsurer records the ids it was asked to provision.
 type recordingEnsurer struct {
 	mu       sync.Mutex
-	askedFor []int64
+	askedFor []objectids.UserID
 }
 
-func (e *recordingEnsurer) EnsureAsync(userID int64) {
+func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.askedFor = append(e.askedFor, userID)
 }
 
-func (e *recordingEnsurer) calls() []int64 {
+func (e *recordingEnsurer) calls() []objectids.UserID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]int64(nil), e.askedFor...)
+	return append([]objectids.UserID(nil), e.askedFor...)
 }
 
 // callerContext is the principal shape the Project middleware puts on the
@@ -72,15 +73,15 @@ func TestPersonalProjectIDAsksForAPersonalProjectTheCallerDoesNotHave(t *testing
 	ensurer := &recordingEnsurer{}
 	resolver := newResolver(noPersonalProject(t)).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// The answer is still "none": provisioning happens off this call.
-	if id != 0 {
-		t.Fatalf("got project %d, want 0 while provisioning is still in flight", id)
+	if id.Valid() {
+		t.Fatalf("got project %s, want 0 while provisioning is still in flight", id)
 	}
-	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != 5 {
+	if calls := ensurer.calls(); len(calls) != 1 || calls[0] != objectids.UserIDFromTestNumber(5) {
 		t.Fatalf("ensurer asked for %v, want [5]", calls)
 	}
 }
@@ -92,7 +93,7 @@ func TestPersonalProjectIDAsksForNothingWhenTheProjectResolves(t *testing.T) {
 	resolver := newResolver(func(sql string, _ ...any) pgx.Row {
 		switch {
 		case strings.Contains(sql, "FROM centry.project"):
-			return fakeRow{vals: []any{77}}
+			return fakeRow{vals: []any{pid(77)}}
 		case strings.Contains(sql, "project_user_role"):
 			return fakeRow{vals: []any{true}}
 		}
@@ -100,9 +101,9 @@ func TestPersonalProjectIDAsksForNothingWhenTheProjectResolves(t *testing.T) {
 		return nil
 	}).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 77 {
-		t.Fatalf("got (%d,%v), want (77,nil)", id, err)
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
+	if err != nil || id != pid(77) {
+		t.Fatalf("got (%s,%v), want (77,nil)", id, err)
 	}
 	if calls := ensurer.calls(); len(calls) != 0 {
 		t.Fatalf("ensurer was asked for %v, want none", calls)
@@ -118,15 +119,15 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 		case strings.Contains(sql, "FROM centry.project"):
 			return fakeRow{err: pgx.ErrNoRows}
 		case strings.Contains(sql, "FROM auth_core__user"):
-			return fakeRow{vals: []any{"system_user_9@centry.user"}}
+			return fakeRow{vals: []any{"system_user_" + pid(9).String() + "@centry.user"}}
 		}
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	}).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 9 {
-		t.Fatalf("got (%d,%v), want (9,nil)", id, err)
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
+	if err != nil || id != pid(9) {
+		t.Fatalf("got (%s,%v), want (9,nil)", id, err)
 	}
 	if calls := ensurer.calls(); len(calls) != 0 {
 		t.Fatalf("ensurer was asked for %v, want none", calls)
@@ -141,11 +142,11 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 func TestPersonalProjectIDAsksForNothingWhenThePrincipalIsNotAnOwningUser(t *testing.T) {
 	for name, principal := range map[string]auth.User{
 		// A token that resolved no owner: ID carries the token row's id.
-		"unresolved token principal": {ID: "5", TokenID: "5", AuthType: "token"},
+		"unresolved token principal": {ID: objectids.TokenIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"},
 		// A development stub or forwarded header with a non-numeric id.
 		"non-numeric principal": {ID: "dev-user", UserID: "dev-user"},
 		// The principal names a different account than the id under resolution.
-		"principal for another account": {ID: "6", UserID: "6"},
+		"principal for another account": {ID: objectids.TokenIDFromTestNumber(6).String(), UserID: objectids.UserIDFromTestNumber(6).String()},
 	} {
 		ensurer := &recordingEnsurer{}
 		resolver := newResolver(noPersonalProject(t)).WithPersonalProjectEnsurer(ensurer)
@@ -166,8 +167,8 @@ func TestPersonalProjectIDAsksForNothingWhenThePrincipalIsNotAnOwningUser(t *tes
 func TestPersonalProjectIDWithoutAnEnsurerStillResolves(t *testing.T) {
 	resolver := newResolver(noPersonalProject(t))
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
-	if err != nil || id != 0 {
-		t.Fatalf("got (%d,%v), want (0,nil)", id, err)
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
+	if err != nil || id.Valid() {
+		t.Fatalf("got (%s,%v), want (0,nil)", id, err)
 	}
 }

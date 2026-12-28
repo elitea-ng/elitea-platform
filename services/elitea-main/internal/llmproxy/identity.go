@@ -22,7 +22,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -122,8 +121,8 @@ type identity struct {
 func identityFromContext(ctx context.Context) identity {
 	var id identity
 
-	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID > 0 {
-		id.projectID = strconv.Itoa(int(pc.ProjectID.Int64()))
+	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID.Valid() {
+		id.projectID = pc.ProjectID.String()
 	}
 	if u, ok := auth.UserFromContext(ctx); ok {
 		id.userID = u.ID

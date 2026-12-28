@@ -1,7 +1,7 @@
 /**
  * The words of the security signal posture card (ADR-0058 decision 9, E5.3,
  * issue 2405): a title per entry reason of `GET
- * /admin/security_signals/posture` (E5.18; the reasons are the
+ * /console/security_signals/posture` (E5.18; the reasons are the
  * `SecuritySignalPostureEntry.reason` list of v2.yaml), and the names of
  * the severities. The finding itself is the server's `message`.
  *

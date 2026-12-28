@@ -84,7 +84,7 @@ export async function signInWithPat(rawToken: string, options: DevSignInOptions 
   try {
     await setSecureItemIn(workspaceId, SECURE_KEYS.pat, token);
     await setSecureItemIn(workspaceId, SECURE_KEYS.credentialKind, 'pat');
-    await setSecureItemIn(workspaceId, SECURE_KEYS.projectSelected, String(projectId));
+    await setSecureItemIn(workspaceId, SECURE_KEYS.projectSelected, projectId);
   } catch (error) {
     log.warn('developer sign-in could not store the token', { error });
     await Promise.allSettled([

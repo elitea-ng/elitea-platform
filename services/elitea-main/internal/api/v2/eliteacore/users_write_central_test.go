@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -32,7 +33,7 @@ const centralCallerEmail = "e2e-central@autotest.local"
 // centralResolver answers `central` in the administration mode and nothing in
 // any project: the caller is a member of none.
 type centralResolver struct {
-	userID  int64
+	userID  objectids.UserID
 	central []string
 }
 
@@ -56,11 +57,11 @@ func projectAdministratorSet(t *testing.T) []string {
 
 // centralEnvironment seeds the escalation fixture and one account that is a
 // member of no project.
-func centralEnvironment(t *testing.T) (*pgxpool.Pool, int) {
+func centralEnvironment(t *testing.T) (*pgxpool.Pool, objectids.UserID) {
 	t.Helper()
 	pool := newUsersWritePostgresPool(t)
 	prepareEscalationFixture(t, pool)
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Central') RETURNING id`,
 		centralCallerEmail).Scan(&id); err != nil {
@@ -90,13 +91,13 @@ func auditedRouter(handler *eliteacore.Handler, principal auth.User) (chi.Router
 	}
 }
 
-func centralRouter(pool *pgxpool.Pool, id int, central []string) (chi.Router, func() audit.Annotation) {
+func centralRouter(pool *pgxpool.Pool, id objectids.UserID, central []string) (chi.Router, func() audit.Annotation) {
 	handler := eliteacore.NewHandler(pool,
-		eliteacore.WithPermissionResolver(centralResolver{userID: int64(id), central: central}))
+		eliteacore.WithPermissionResolver(centralResolver{userID: id, central: central}))
 	return auditedRouter(handler, auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id)})
 }
 
-var centralMembersPath = fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+var centralMembersPath = fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 
 // A holder of the project administrator set adds another person to a project
 // it is not a member of, and the audit record says it was a central override.
@@ -170,7 +171,7 @@ func TestASuperAdminAddsItselfAndAnyoneElseIsToldTheWaysIn(t *testing.T) {
 		Error           string   `json:"error"`
 		WaysIn          []string `json:"ways_in"`
 		OperatorCommand string   `json:"operator_command"`
-		ProjectID       int      `json:"project_id"`
+		ProjectID       string   `json:"project_id"`
 	}
 	if err := json.Unmarshal(refused.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode %q: %v", refused.Body.String(), err)
@@ -181,8 +182,8 @@ func TestASuperAdminAddsItselfAndAnyoneElseIsToldTheWaysIn(t *testing.T) {
 	if !slices.Equal(body.WaysIn, []string{adminaccess.WayInProjectMember, adminaccess.WayInOperatorCommand}) {
 		t.Fatalf("ways_in = %v, want the project member and the operator command", body.WaysIn)
 	}
-	if body.OperatorCommand != "elitea-main admin-role" || body.ProjectID != usersWriteProjectID {
-		t.Fatalf("operator_command = %q, project_id = %d", body.OperatorCommand, body.ProjectID)
+	if body.OperatorCommand != "elitea-main admin-role" || body.ProjectID != usersWriteProjectID.String() {
+		t.Fatalf("operator_command = %q, project_id = %s", body.OperatorCommand, body.ProjectID)
 	}
 	if roles := projectRolesOf(t, pool, id); len(roles) != 0 {
 		t.Fatalf("the refused caller holds %v", roles)
@@ -200,7 +201,7 @@ func TestAMembersManageHolderRemovesAMemberCentrally(t *testing.T) {
 	router, recorded := centralRouter(pool, id, []string{adminaccess.ProjectsMembersManage})
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("%s?id[]=%d", centralMembersPath, memberID), nil)
+		fmt.Sprintf("%s?id[]=%s", centralMembersPath, memberID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s, want 200", recorder.Code, recorder.Body.String())
 	}

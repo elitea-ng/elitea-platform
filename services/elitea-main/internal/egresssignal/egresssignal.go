@@ -125,16 +125,17 @@ func decodeSignal(e *runtimev1.EgressSignalV1) (Signal, bool) {
 	if validText(e.GetHost(), maxHostBytes) {
 		signal.Host = e.GetHost()
 	}
-	runKnown := e.GetExecutionId() != "" || e.GetProjectId() != 0
+	runKnown := e.GetExecutionId() != "" || e.GetProjectId() != ""
 	switch {
 	case runKnown && want == refusalsignal.TokenInvalid:
 		// A token refusal never has a verified run.
 		return Signal{}, false
 	case runKnown:
-		if !validID(e.GetExecutionId()) || e.GetProjectId() <= 0 || e.GetClientKey() != "" {
+		project, ok := objectids.Param[objectids.ProjectID](e.GetProjectId())
+		if !validID(e.GetExecutionId()) || !ok || e.GetClientKey() != "" {
 			return Signal{}, false
 		}
-		signal.ExecutionID, signal.ProjectID = e.GetExecutionId(), objectids.ProjectIDFromInt64(e.GetProjectId())
+		signal.ExecutionID, signal.ProjectID = e.GetExecutionId(), project
 	default:
 		key, ok := ClientKey(e.GetClientKey())
 		if !ok {

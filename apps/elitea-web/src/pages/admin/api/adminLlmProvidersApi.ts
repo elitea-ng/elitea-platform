@@ -1,6 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's **Providers** tab —
- * `/api/v2/admin/gateway/providers`.
+ * `/api/v2/console/gateway/providers`.
  * ## What a "global provider" is
  *
  * A platform-wide provider credential is a row in the PUBLIC project's schema
@@ -78,7 +78,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { reasonFields, reasonHeaders, type Reasoned } from '../adminDangerousAction';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const PROVIDERS_URL = '/admin/gateway/providers';
+const PROVIDERS_URL = '/console/gateway/providers';
 
 /**
  * Every credential type this app knows how to draw a form for.
@@ -125,8 +125,7 @@ interface LlmProviderSecret {
 }
 
 export interface LlmProvider {
-  readonly id: number;
-  readonly uuid: string;
+  readonly id: string;
   readonly elitea_title: string;
   readonly label: string;
   readonly type: string;
@@ -190,7 +189,7 @@ function invalidateProviderResource(queryClient: ReturnType<typeof useQueryClien
   void queryClient.invalidateQueries({ queryKey: platformModelKeys.all });
 }
 
-/** `GET /admin/gateway/providers`. */
+/** `GET /console/gateway/providers`. */
 export function useAdminLlmProviders(): UseQueryResult<LlmProviderList, Error> {
   return useQuery({
     queryKey: providerKeys.all,
@@ -201,7 +200,7 @@ export function useAdminLlmProviders(): UseQueryResult<LlmProviderList, Error> {
       return {
         items: body?.items ?? [],
         total: body?.total ?? 0,
-        public_project_id: body?.public_project_id ?? 0,
+        public_project_id: body?.public_project_id ?? '',
         provider_types: body?.provider_types ?? [],
       };
     },
@@ -209,7 +208,7 @@ export function useAdminLlmProviders(): UseQueryResult<LlmProviderList, Error> {
 }
 
 /**
- * `POST /admin/gateway/providers`.
+ * `POST /console/gateway/providers`.
  *
  * `shared` is NOT sent. The server forces it — and refuses an explicit `false`
  * rather than overriding it — so a client that sent the field would either be
@@ -222,7 +221,7 @@ export function useCreateAdminLlmProvider(): UseMutationResult<void, Error, Reas
       await eliteaFetch<unknown>(PROVIDERS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, ...reasonFields('POST /api/v2/admin/gateway/providers', reason) }),
+        body: JSON.stringify({ ...draft, ...reasonFields('POST /api/v2/console/gateway/providers', reason) }),
       });
     },
     onSuccess: () => { invalidateProviderResource(queryClient); },
@@ -230,7 +229,7 @@ export function useCreateAdminLlmProvider(): UseMutationResult<void, Error, Reas
 }
 
 /**
- * `PUT /admin/gateway/providers/{id}` — a PARTIAL update.
+ * `PUT /console/gateway/providers/{id}` — a PARTIAL update.
  *
  * Only the fields the body carries are written, and on this surface that holds
  * INSIDE `data` too: the server lays the stored `data` under the body's, so a
@@ -239,7 +238,7 @@ export function useCreateAdminLlmProvider(): UseMutationResult<void, Error, Reas
 export function useUpdateAdminLlmProvider(): UseMutationResult<
   void,
   Error,
-  Reasoned<{ id: number; draft: Partial<LlmProviderDraft> }>
+  Reasoned<{ id: string; draft: Partial<LlmProviderDraft> }>
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -249,7 +248,7 @@ export function useUpdateAdminLlmProvider(): UseMutationResult<
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...draft,
-          ...reasonFields('PUT /api/v2/admin/gateway/providers/{configID} route', reason),
+          ...reasonFields('PUT /api/v2/console/gateway/providers/{configID} route', reason),
         }),
       });
     },
@@ -258,20 +257,20 @@ export function useUpdateAdminLlmProvider(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/gateway/providers/{id}`.
+ * `DELETE /console/gateway/providers/{id}`.
  *
  * Deleting a platform credential withdraws it from EVERY project at once,
  * including projects whose models name it. There is no cheap way to count those
  * — they live in one schema per project — so the dialog says so rather than
  * reporting a number it would have to invent.
  */
-export function useDeleteAdminLlmProvider(): UseMutationResult<void, Error, Reasoned<{ id: number }>> {
+export function useDeleteAdminLlmProvider(): UseMutationResult<void, Error, Reasoned<{ id: string }>> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(`${PROVIDERS_URL}/${String(id)}`, {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/gateway/providers/{configID}', reason),
+        ...reasonHeaders('DELETE /api/v2/console/gateway/providers/{configID}', reason),
       });
     },
     onSuccess: () => { invalidateProviderResource(queryClient); },
@@ -308,7 +307,7 @@ function asProviderCheckResult(body: unknown): LlmProviderCheckResult | undefine
 }
 
 /**
- * `POST /admin/gateway/providers/{id}/check` — a real provider round trip for
+ * `POST /console/gateway/providers/{id}/check` — a real provider round trip for
  * a row that is already saved, with no request body: the secret is sealed in
  * the public project's vault, so this screen has no copy of it to resend, and
  * the server reads and redeems the row itself.
@@ -319,9 +318,9 @@ function asProviderCheckResult(body: unknown): LlmProviderCheckResult | undefine
  * `isError` is exactly the signal for "the check could not be run" as
  * distinct from "the check ran and failed".
  */
-export function useCheckAdminLlmProvider(): UseMutationResult<LlmProviderCheckResult, Error, number> {
+export function useCheckAdminLlmProvider(): UseMutationResult<LlmProviderCheckResult, Error, string> {
   return useMutation({
-    mutationFn: async (id: number): Promise<LlmProviderCheckResult> => {
+    mutationFn: async (id: string): Promise<LlmProviderCheckResult> => {
       try {
         const body = unwrapBody(
           await eliteaFetch<unknown>(`${PROVIDERS_URL}/${String(id)}/check`, { method: 'POST' }),
@@ -355,7 +354,7 @@ function asRevalidateResult(body: unknown): LlmProviderRevalidateResult {
 }
 
 /**
- * `POST /admin/gateway/providers/{id}/revalidate` — re-runs admission for a
+ * `POST /console/gateway/providers/{id}/revalidate` — re-runs admission for a
  * saved row and persists `status_ok`. No provider is contacted.
  *
  * The response is the full `Configuration` row the delegated Go handler
@@ -372,10 +371,10 @@ function asRevalidateResult(body: unknown): LlmProviderRevalidateResult {
  * row (its endpoint, its settings, its secrets) came from the listing, and
  * revalidation does not touch any of it.
  */
-export function useRevalidateAdminLlmProvider(): UseMutationResult<LlmProviderRevalidateResult, Error, number> {
+export function useRevalidateAdminLlmProvider(): UseMutationResult<LlmProviderRevalidateResult, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number): Promise<LlmProviderRevalidateResult> =>
+    mutationFn: async (id: string): Promise<LlmProviderRevalidateResult> =>
       asRevalidateResult(
         unwrapBody(await eliteaFetch<unknown>(`${PROVIDERS_URL}/${String(id)}/revalidate`, { method: 'POST' })),
       ),

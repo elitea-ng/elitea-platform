@@ -17,6 +17,7 @@ use elitea_inventory_engine::ingest::ids::entity_id;
 use elitea_inventory_engine::ingest::source::Source;
 use elitea_inventory_engine::ingest::{self, ingest_tree};
 use elitea_inventory_engine::store::{self, GraphKey, sources};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_repo_ingest::IngestSettings;
 use elitea_repo_ingest::artifact::ArtifactCaps;
 use elitea_repo_ingest::egress::EgressPolicy;
@@ -416,7 +417,11 @@ async fn a_source_is_cloned_ingested_and_re_ingested_incrementally() {
     let root = scratch("e2e");
     repository(&root);
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let settings = settings(&root.join("jobs"), "127.0.0.1");
     let (context, mut lines, _) = context();
 
@@ -522,7 +527,11 @@ async fn a_failed_full_rebuild_keeps_the_previous_graph() {
     let root = scratch("rebuild");
     repository(&root);
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let allowed = settings(&root.join("jobs"), "127.0.0.1");
     let (context, _lines, _) = context();
     ingest::run(
@@ -598,7 +607,11 @@ async fn a_refused_clone_is_recorded_and_commits_nothing() {
     let root = scratch("refused");
     repository(&root);
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let (context, _lines, _) = context();
     // The allowlist names another host: the clone is refused before any
     // request leaves.
@@ -672,7 +685,11 @@ async fn overlapping_sources_keep_each_other_s_relations() {
         )],
     );
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let settings = settings(&root.join("jobs"), "127.0.0.1");
     let (context, _lines, _) = context();
     let repo = loopback_source(port);
@@ -851,7 +868,11 @@ async fn one_ingestion_per_graph_at_a_time() {
     let Some(pool) = database("lease").await else {
         return;
     };
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let held = sources::lease(&pool, key)
         .await
         .expect("lease")
@@ -861,10 +882,17 @@ async fn one_ingestion_per_graph_at_a_time() {
         "held"
     );
     assert!(
-        sources::lease(&pool, GraphKey::new(1, 11).expect("key"))
-            .await
-            .expect("lease")
-            .is_some(),
+        sources::lease(
+            &pool,
+            GraphKey::new(
+                ProjectId::from_test_number(1),
+                ToolkitId::from_test_number(11)
+            )
+            .expect("key")
+        )
+        .await
+        .expect("lease")
+        .is_some(),
         "another graph is free"
     );
     drop(held);
@@ -889,7 +917,11 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
     let Some(pool) = database("stale_run").await else {
         return;
     };
-    let key = GraphKey::new(3, 30).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(3),
+        ToolkitId::from_test_number(30),
+    )
+    .expect("key");
     let status = sources::SourceStatus {
         toolkit_id: "5".to_owned(),
         toolkit_name: "repo".to_owned(),
@@ -923,9 +955,16 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
     // Looking did not take the lease: another graph's lease is not seen as
     // this one's, and this one is still refused to a second run.
     assert!(
-        !sources::lease_held(&pool, GraphKey::new(3, 31).expect("key"))
-            .await
-            .expect("held")
+        !sources::lease_held(
+            &pool,
+            GraphKey::new(
+                ProjectId::from_test_number(3),
+                ToolkitId::from_test_number(31)
+            )
+            .expect("key")
+        )
+        .await
+        .expect("held")
     );
     assert!(sources::lease(&pool, key).await.expect("lease").is_none());
 
@@ -1210,7 +1249,11 @@ async fn a_source_with_a_model_gets_entities_facts_and_relations() {
         ..ingest::RunOptions::default()
     };
 
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let outcome = ingest::run(
         &pool,
         key,
@@ -1345,7 +1388,11 @@ async fn a_file_the_model_failed_on_is_read_again_by_the_next_run() {
         &[("docs/refunds.md", Some(refund_policy().as_str()))],
     );
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let settings = settings(&root.join("jobs"), "127.0.0.1");
     let (context, _lines, _) = context();
     let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -1428,7 +1475,11 @@ async fn a_spent_budget_stops_the_run_at_once() {
         &[("docs/refunds.md", Some(refund_policy().as_str()))],
     );
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let (context, _lines, _) = context();
     let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let spent = scripted_model(std::sync::Arc::clone(&calls), |_| {
@@ -1497,7 +1548,11 @@ async fn a_refusal_after_the_files_are_read_keeps_what_was_read() {
         &[("docs/refunds.md", Some(refund_policy().as_str()))],
     );
     let port = serve(&root).await;
-    let key = GraphKey::new(1, 10).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(10),
+    )
+    .expect("key");
     let settings = settings(&root.join("jobs"), "127.0.0.1");
     let (context, _lines, _) = context();
 
@@ -1851,7 +1906,11 @@ async fn an_investigation_checkout_reads_the_clone_and_is_removed() {
     let jobs = root.join("jobs");
     std::fs::create_dir_all(&jobs).expect("jobs");
     let ingest_settings = settings(&jobs, "127.0.0.1");
-    let key = GraphKey::new(7, 74).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(7),
+        ToolkitId::from_test_number(74),
+    )
+    .expect("key");
     let opener: Opener = Arc::new(move |source: Source| {
         let ingest_settings = ingest_settings.clone();
         Box::pin(async move {

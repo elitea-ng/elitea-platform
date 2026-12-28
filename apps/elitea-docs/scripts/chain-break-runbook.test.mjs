@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const OPERATIONS = fileURLToPath(new URL('../src/content/docs/deployment/operations.mdx', import.meta.url));
-const AUDIT_TRAIL = fileURLToPath(new URL('../src/content/docs/admin/audit-trail.mdx', import.meta.url));
+const AUDIT_TRAIL = fileURLToPath(new URL('../src/content/docs/console/audit-trail.mdx', import.meta.url));
 
 // slug is the anchor Starlight derives from a heading.
 const slug = (heading) =>
@@ -42,9 +42,9 @@ describe('the chain-break runbook', () => {
 
   for (const [part, pattern] of [
     ['what the alert means', /EliteaSecurityChainBroken/],
-    ['how to read the state', /GET \/api\/v2\/admin\/audit_export\/chain_state/],
+    ['how to read the state', /GET \/api\/v2\/console\/audit_export\/chain_state/],
     ['corruption or tampering', /[Cc]orruption or tampering/],
-    ['how to re-anchor', /POST \/api\/v2\/admin\/audit_export\/chain_reanchor/],
+    ['how to re-anchor', /POST \/api\/v2\/console\/audit_export\/chain_reanchor/],
     ['what the receiver sees', /chain\.link/],
   ]) {
     it(`says ${part}`, () => {
@@ -62,7 +62,7 @@ describe('the tamper-evidence statement', () => {
   const statement = section(readFileSync(AUDIT_TRAIL, 'utf8'), 'tamper-evidence-needs-an-external-receiver');
 
   it('says an external checkpoint receiver is needed against a database writer', () => {
-    assert.notEqual(statement, null, 'admin/audit-trail.mdx has no #tamper-evidence-needs-an-external-receiver section');
+    assert.notEqual(statement, null, 'console/audit-trail.mdx has no #tamper-evidence-needs-an-external-receiver section');
     assert.match(statement, /external sink that receives the signed checkpoints/);
     assert.match(statement, /outside the database/);
   });

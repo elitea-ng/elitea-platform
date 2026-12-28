@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
-	"math"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -151,14 +150,14 @@ func (s *CodeWorkspaceReadServer) read(ctx context.Context, authority CodeWorksp
 	var scope SandboxBundleScope
 	var selected CodePreparedRequest
 	validate := func(ctx context.Context, tx CodeTransaction, visit OriginalCodeVisit, job CodePreparedRequest) error {
-		if job.Workspace == nil || job.Workspace.ManifestSHA256 != root || visit.ResourceProjectID <= 0 || visit.ResourceProjectID > math.MaxInt32 {
+		if job.Workspace == nil || job.Workspace.ManifestSHA256 != root || !visit.ResourceProjectID.Valid() {
 			return ErrContentUnauthorized
 		}
 		if err := s.workspaces.verifyWorkspaceVisit(ctx, tx, visit, job); err != nil {
 			return err
 		}
 		var err error
-		scope, err = NewSandboxBundleScope(visit.TenantID, int32(visit.ResourceProjectID))
+		scope, err = NewSandboxBundleScope(visit.TenantID, visit.ResourceProjectID)
 		if err == nil {
 			selected = job
 		}

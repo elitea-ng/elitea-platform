@@ -1,12 +1,12 @@
 /**
- * Data layer of Admin > Security signals > Overview (ADR-0058 decision 9,
+ * Data layer of Console > Security signals > Overview (ADR-0058 decision 9,
  * E5.3, issue 2405). Every call goes through the GENERATED fetchers; this
  * module peels the transport envelope (`eliteaFetch` resolves the envelope,
  * not the body).
  *
- *   GET /admin/security_signals/aggregates   the counts (E5.2b)
- *   GET /admin/security_signals/posture      the posture entries (E5.18)
- *   GET /admin/security_signals/client_health  the Client health card (E9.12)
+ *   GET /console/security_signals/aggregates   the counts (E5.2b)
+ *   GET /console/security_signals/posture      the posture entries (E5.18)
+ *   GET /console/security_signals/client_health  the Client health card (E9.12)
  *
  * All three are gated on `security.signals.view`. The card's access entries are
  * `useAccessPosture` (`./adminAccessPostureApi`), read by
@@ -30,7 +30,7 @@ import { useAdminConsole } from './adminConsoleApi';
 
 export type { ClientHealth, SecuritySignalAggregates, SecuritySignalPostureEntry };
 
-/** `GET /admin/security_signals/aggregates` over the 24 hours before now, in 1 hour buckets. */
+/** `GET /console/security_signals/aggregates` over the 24 hours before now, in 1 hour buckets. */
 export function useSecuritySignalAggregates(): UseQueryResult<SecuritySignalAggregates, Error> {
   const params = { bucket: '1h' };
   return useQuery({
@@ -40,7 +40,7 @@ export function useSecuritySignalAggregates(): UseQueryResult<SecuritySignalAggr
   });
 }
 
-/** `GET /admin/security_signals/posture`: the entries, in the server's order. */
+/** `GET /console/security_signals/posture`: the entries, in the server's order. */
 export function useSecuritySignalPosture(): UseQueryResult<readonly SecuritySignalPostureEntry[], Error> {
   return useQuery({
     queryKey: getGetSecuritySignalPostureQueryKey(),
@@ -67,7 +67,7 @@ export function useSecurityAccessPosture(): AccessPostureRead {
 }
 
 /**
- * `GET /admin/security_signals/client_health` (ADR-0058 E9.12): the
+ * `GET /console/security_signals/client_health` (ADR-0058 E9.12): the
  * aggregates of the client error report window. Asked only of a caller the
  * console document opens the Security signals item for (the item carries
  * `security.signals.view`): an unknown document, or one without the item,

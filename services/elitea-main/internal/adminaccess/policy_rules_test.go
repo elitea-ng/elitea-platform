@@ -6,6 +6,8 @@ package adminaccess
 import (
 	"fmt"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Every seeded_only name of the registry is refused on every role, in every
@@ -43,14 +45,14 @@ func TestEverySeededOnlyNameIsReserved(t *testing.T) {
 }
 
 func TestSelfAssignmentIsRefusedExceptForAGlobalAdministrator(t *testing.T) {
-	refusal := CheckSelfAssignment(7, false, 7, "editor")
+	refusal := CheckSelfAssignment(objectids.UserIDFromTestNumber(7), false, objectids.UserIDFromTestNumber(7), "editor")
 	if refusal == nil || refusal.Code != CodeSelfAssignment || refusal.Role != "editor" {
 		t.Fatalf("refusal = %+v, want %s on editor", refusal, CodeSelfAssignment)
 	}
-	if CheckSelfAssignment(7, true, 7, "editor") != nil {
+	if CheckSelfAssignment(objectids.UserIDFromTestNumber(7), true, objectids.UserIDFromTestNumber(7), "editor") != nil {
 		t.Fatal("a global administrator was refused its own role")
 	}
-	if CheckSelfAssignment(7, false, 8, "editor") != nil {
+	if CheckSelfAssignment(objectids.UserIDFromTestNumber(7), false, objectids.UserIDFromTestNumber(8), "editor") != nil {
 		t.Fatal("an assignment to another user was refused")
 	}
 }

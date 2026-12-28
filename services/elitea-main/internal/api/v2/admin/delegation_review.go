@@ -2,9 +2,10 @@ package admin
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -137,7 +138,7 @@ func (h *Handler) readDelegationReview(ctx context.Context) (DelegationReview, e
 	return review, nil
 }
 
-// DelegationReviewList serves `GET /admin/delegation_review`.
+// DelegationReviewList serves `GET /console/delegation_review`.
 func (h *Handler) DelegationReviewList(w http.ResponseWriter, r *http.Request) {
 	if h.delegationReview == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "the delegation review is not available"})
@@ -152,7 +153,7 @@ func (h *Handler) DelegationReviewList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, review)
 }
 
-// DelegationReviewScan serves `POST /admin/delegation_review/scan`: the migration
+// DelegationReviewScan serves `POST /console/delegation_review/scan`: the migration
 // again, for every project, writing only the pending grants that are missing. It
 // approves nothing.
 func (h *Handler) DelegationReviewScan(w http.ResponseWriter, r *http.Request) {

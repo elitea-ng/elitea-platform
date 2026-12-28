@@ -1,0 +1,91 @@
+---
+title: "Branding"
+description: "Re-theme the platform in your organization's colors, typography, and assets, with a live preview before saving."
+---
+
+Branding is a runtime setting, not a build step: changes reach every user on their next page load, with no rebuild or restart required. The brand pack you edit here is what the platform serves to every client on the deployment — there is no per-project or per-user brand.
+
+## Edit the brand pack
+
+<Steps>
+  <Step title="Open Console › Branding">
+    The form is grouped into identity, color/type/shape, assets, and font faces.
+  </Step>
+  <Step title="Set identity and colors">
+    Every field can inherit from the platform default instead of being set explicitly, and the form says what it would inherit and from where.
+  </Step>
+  <Step title="Upload assets and declare font faces">
+    Logos and other assets are uploaded directly; self-hosted font faces are declared here rather than linked externally.
+  </Step>
+  <Step title="Check the preview">
+    A sample surface renders in both light and dark under a theme built from your current draft, including the derived color swatches and a text-on-primary contrast check. The check is a warning only — it does not block saving.
+  </Step>
+  <Step title="Save">
+    The merged pack becomes what every user's next page load receives.
+  </Step>
+</Steps>
+
+<Screenshot id="admin-branding-preview" alt="Branding page with the live preview panel" />
+
+## Import, export, and restore a package
+
+<Steps>
+  <Step title="Export">
+    Download the current brand as a package.
+  </Step>
+  <Step title="Import">
+    Uploading a package runs a dry run first, so you see what would change before committing it.
+  </Step>
+  <Step title="Restore a previous version">
+    Kept versions can be restored from the package panel.
+  </Step>
+</Steps>
+
+<Note>
+An unsaved draft is respected by the import and restore controls — neither silently discards edits you have not saved yet.
+</Note>
+
+## Plan a branding change from an AI client
+
+The `plan_branding_and_email` tool prepares a change of the branding for an AI client. It is listed only while *Allow plans* is on, and it needs the permission of the Branding page. The plan names the fields to change, with the value now and the value after; the fields it does not name stay as they are. The page's own checks run while planning, so a value that the page refuses is refused before there is a plan.
+
+A save is an ordinary plan: the client applies it when you ask it to. A **reset** deletes every stored field, so each inherits its default again. It is dangerous: the plan lists every field that goes, and you confirm it on its page before the client applies it. The same tool plans the e-mail settings; see [E-mail](/console/features-and-configuration#plan-the-e-mail-settings-from-an-ai-client).
+
+## What is inherited by default
+
+Every branding field defaults to the platform's own look unless you override it. This means a fresh deployment already looks complete without any editing here — Branding is where you replace that default with your organization's identity, one field at a time, not something you must fully populate before it is usable.
+
+
+## The default look: Elitea AI
+
+When you do not set a field, the platform uses the Elitea AI brand (brand guide v3). The full guide is at [the Elitea AI brand guide](https://elitea-ng.github.io/elitea-platform/brand/).
+
+| Part | Default |
+| --- | --- |
+| Product name | Elitea AI |
+| Logo | The LE-03 mark: four rounded bars in cyan, violet, orange and indigo. The full logo adds the "Elitea AI" wordmark. |
+| Dark scheme ("Ink") | Near-black canvas `#0B0B18`, with lighter surface steps for raised areas. Raised areas do not use shadows. |
+| Light scheme ("Paper") | White canvas `#FFFFFF`, light grey surfaces and near-black text. |
+| Primary colour | Indigo `#4A4DE8`, with white text, in both schemes. It is the only colour for primary actions. |
+| Brand colour as text | `role.primaryText`: the brand colour for text, icons and thin edges on a surface. Indigo `#4A4DE8` on light; on dark the same hue made lighter, `#7E91FF`, because indigo itself is too dark there to read. |
+| Signal colour | Cyan `#00BFE6` on dark for links, focus rings and the active navigation item. On light, the signal colour is indigo, because cyan text on white is not legible. |
+| AI colour | Violet `#7A5CFF` marks AI only, for example model badges. |
+| Dot | Orange `#FF6B1A` is only a small notification or live marker. It is never a text background. |
+| Typefaces | Manrope for UI text, Sora for headings and JetBrains Mono for code. The font files are part of the platform, so no external font service is used. |
+| Shape | Corner radii of 6, 10 and 14 px, and pill shapes. Keyboard focus shows a 2 px ring in the signal colour, 2 px from the control. |
+| Surfaces | Flat. There are no gradients. |
+| Sign-in pages and e-mail | The same look: indigo button with white text, Ink or Paper surfaces, the LE-03 logo. |
+
+A hand-tuned scheme token can set the focus colour separately: the token `focus.ring` holds the ring colour for each scheme (by default the signal colour).
+
+The scheme tokens also hold the 28 colour roles of the brand guide as `role.*` tokens (for example `role.textMuted` or `role.primary`). Thirteen roles each have one older token of the same meaning, for example `role.textMuted` and `text.primary`; a hand-tuned older token also sets its role, unless you tune the role itself. If you tune a role, give its older token the same colour. The upgrade note `docs/upgrading/2026-11-27-3091-colour-roles-hand-tuned-legacy-ids.md` lists the pairs.
+
+### Readable colours from a hue
+
+If you set only the brand hue, the platform derives every other colour from it, and a derived colour is kept readable. The brand colour as text (`role.primaryText`) is the derived primary colour, made as much lighter (dark scheme) or darker (light scheme) as it takes to reach a contrast of 4.5:1 on the page, card and raised surfaces. The signal colour (links), the AI text colour, and the danger, success and warning colours get the same treatment, against the pairs that the brand guide lists; the border colour for controls is held to 3:1. Only the lightness changes, so the hue stays. A yellow brand therefore shows olive links and status text on the light scheme, and a navy brand shows lighter links on the dark one.
+
+A colour you state yourself is never changed. If you set `primary.main`, `role.primaryText` follows it, readable; if you set `role.primaryText` or the colour of any role, or its older token, your value is used as it is, even when its contrast is low. The branding preview warns about low contrast and does not block saving.
+
+<Note>
+A deployment that has its own brand pack, or its own scheme tokens, keeps its look after an upgrade. Only fields that inherit the default show the Elitea AI look. To start again from the default, reset the field.
+</Note>

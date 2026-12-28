@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -29,10 +28,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/cache"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 // Instruments created in init() bind to the FIRST meter provider a process
@@ -110,7 +109,7 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 	}
 	// The exporter's start reconciles the sink records (ADR-0058 E4.1a), so
 	// it needs the migrated database; without one, only the case above runs.
-	if testpg.DSN(os.Getenv(migrateTestDatabaseURLEnv)) != "" {
+	if dbtest.ServerURL() != "" {
 		pool, _ := newMigrateTestDatabase(t)
 		cases["with an audit exporter"] = struct {
 			env  map[string]string
@@ -202,7 +201,7 @@ func TestEachInstrumentGroupIsExportedAfterItRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.Get(cache.PartitionKey{TenantProjectID: 1}, nil, time.Now())
+			c.Get(cache.PartitionKey{TenantProjectID: objectids.ProjectIDFromTestNumber(1)}, nil, time.Now())
 		}, "elitea_credential_cache_lookups_total"},
 		{"security audit", func(t *testing.T) {
 			relay, err := securityaudit.NewRelay(failingRelayDB{}, securityaudit.RelayConfig{

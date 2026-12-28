@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -57,7 +56,7 @@ FOR UPDATE OF visit,action`, claim.ExecutionID, int64(claim.Generation), current
 		}
 		hash := sha256.Sum256(raw)
 		var action recoveryAction
-		if receipt.ActivationID != current.activation || receipt.JournalRevision != current.revision || json.Unmarshal(actionBytes, &action) != nil || action.ActivationID != receipt.ActivationID || action.ExpectedRevision != receipt.JournalRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != hex.EncodeToString(hash[:]) || !bytes.Equal(digest, hash[:]) || actor != strconv.FormatInt(scope.actorID, 10) {
+		if receipt.ActivationID != current.activation || receipt.JournalRevision != current.revision || json.Unmarshal(actionBytes, &action) != nil || action.ActivationID != receipt.ActivationID || action.ExpectedRevision != receipt.JournalRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != hex.EncodeToString(hash[:]) || !bytes.Equal(digest, hash[:]) || actor != scope.actorID.String() {
 			return storage.ErrContentRejected
 		}
 		if status == "AUTHORIZED" {

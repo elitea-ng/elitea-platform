@@ -66,7 +66,7 @@ const GITHUB_TYPE_SCHEMA = {
 function mockRealToolkit(): void {
   server.use(
     ...toolkitReads(() =>
-      HttpResponse.json({ rows: [{ id: 'tk-1', type: 'github', name: 'My GitHub', description: '', settings: { selected_tools: ['search_index'] }, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: 'tk-1', type: 'github', name: 'My GitHub', description: '', settings: { selected_tools: ['search_index'] }, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }], total: 1 }),
     ),
     http.get(TOOLKIT_TYPES_URL, () => HttpResponse.json({ github: GITHUB_TYPE_SCHEMA })),
     http.get(INDEX_META_URL, () => HttpResponse.json([{ id: 'idx-1', metadata: { collection: 'my-index', state: 'completed', indexed: 5 } }])),

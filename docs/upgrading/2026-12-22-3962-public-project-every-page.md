@@ -4,4 +4,4 @@ What changed: the web app used to decide "is this the public project" in many pl
 
 Who is affected: a deployment where `ELITEA_AI_PROJECT_ID` and `VITE_PUBLIC_PROJECT_ID` name different projects. The Helm chart already refuses such a values file (`platform.aiProjectId` fills both). On a hand-written compose or manifest the pages now follow `ELITEA_AI_PROJECT_ID`.
 
-What to do: make the two variables name the same project. Nothing else changes; the API, the database and the permission checks are untouched. The e2e stack now uses project 99 (`e2e-public`) for both, and project 1 is a private project there.
+What to do: make the two variables name the same project. After the upgrade to GUIDs both hold the GUID of the project. Nothing else changes; the API, the database and the permission checks are untouched. The e2e stack now uses project 99 (`e2e-public`) for both, and project 1 is a private project there.

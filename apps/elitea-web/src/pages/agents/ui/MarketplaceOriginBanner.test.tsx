@@ -19,7 +19,7 @@ const ORIGIN: MarketplaceOrigin = {
   listing_id: '7',
   listing_name: 'Changelog Writer',
   listing_state: 'listed',
-  version_id: '311',
+  version_id: '00000311-0000-4000-8001-000000000000',
   version_name: 'v2.3',
   version_state: 'available',
   digest: 'abc',
@@ -70,7 +70,7 @@ describe('MarketplaceOriginBanner', () => {
         latest_version: { id: '400', name: 'v2.4', published_at: '2026-11-01T00:00:00Z' },
         update_widening: [{ kind: 'tool_added', detail: 'github: create_issue' }],
       },
-      { projectId: '5', applicationId: 88 },
+      { projectId: '00000005-0000-4000-8001-000000000000', applicationId: '00000088-0000-4000-8001-000000000000' },
     );
     expect(getByTestId('marketplace-upgrade-to').textContent).toBe('Upgrade to...');
     expect(getByTestId('upgrade-auto-waiting').textContent).toContain('A new tool: github: create_issue');
@@ -80,7 +80,7 @@ describe('MarketplaceOriginBanner', () => {
   it('offers Review update to a fork when upstream has a newer version, and no policy', async () => {
     const { getByTestId, queryByTestId } = await renderBanner(
       { ...ORIGIN, mode: 'forked', latest_version: { id: '400', name: 'v2.4', published_at: '2026-11-01T00:00:00Z' } },
-      { projectId: '5', applicationId: 88 },
+      { projectId: '00000005-0000-4000-8001-000000000000', applicationId: '00000088-0000-4000-8001-000000000000' },
     );
     expect(getByTestId('marketplace-origin-update').textContent).toContain('Upstream update available: v2.4.');
     expect(getByTestId('marketplace-review-update').textContent).toBe('Review update');
@@ -98,7 +98,7 @@ describe('MarketplaceOriginBanner', () => {
 /** The banner inside a real router with the listing route, so its links build real hrefs. */
 async function renderBanner(
   origin: MarketplaceOrigin,
-  ids?: { readonly projectId: string; readonly applicationId: number },
+  ids?: { readonly projectId: string; readonly applicationId: string },
 ) {
   const root = createRootRoute({ component: Outlet });
   const index = createRoute({

@@ -22,7 +22,7 @@
  * `nav-types.ts` (the shared `NavPage`/`NavGroup`/`NavTab` shapes), so a
  * new page touches one small file.
  */
-import { adminTab } from './nav/admin';
+import { consoleTab } from './nav/console';
 import { deploymentTab } from './nav/deployment';
 import { developmentTab } from './nav/development';
 import { gettingStartedTab } from './nav/getting-started';
@@ -40,5 +40,5 @@ export const nav: readonly NavTab[] = [
   guidesTab,
   integrationsTab,
   deploymentTab,
-  adminTab,
+  consoleTab,
 ];

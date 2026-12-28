@@ -26,7 +26,7 @@ import {
 import type { ObjectId } from '@/api/ids';
 
 export interface RecentChat {
-  id: number;
+  id: ObjectId;
   title: string;
   /** "9:41", "Yesterday", "Sep 28". */
   age: string;

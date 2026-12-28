@@ -171,10 +171,10 @@ describe('resolveToolModalLanguage', () => {
  * is allowed to make, and the three cases in which it must make none.
  */
 describe('ToolModal on a restored trace pin', () => {
-  const restored = { name: 'mock_tool_status', traceStepId: 11, traceMessageGroupId: 1121 } as const;
+  const restored = { name: 'mock_tool_status', traceStepId: '00000011-0000-4000-8001-000000000000', traceMessageGroupId: '00001121-0000-4000-8001-000000000000' } as const;
 
   function renderUnderLoader(
-    load: (stepId: number, groupId: number) => Promise<{ toolInputs: unknown; output: string }>,
+    load: (stepId: string, groupId: string) => Promise<{ toolInputs: unknown; output: string }>,
     toolAction: Record<string, unknown> = restored,
   ) {
     return renderWithTheme(
@@ -189,7 +189,7 @@ describe('ToolModal on a restored trace pin', () => {
     renderUnderLoader(load);
 
     expect(await screen.findByText('tool.unavailable')).toBeInTheDocument();
-    expect(load).toHaveBeenCalledExactlyOnceWith(11, 1121);
+    expect(load).toHaveBeenCalledExactlyOnceWith('00000011-0000-4000-8001-000000000000', '00001121-0000-4000-8001-000000000000');
     expect(within(screen.getByTestId('tool-modal-pane-input')).getByText(/response_search/)).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe('ToolModal on a restored trace pin', () => {
     await vi.waitFor(() => {
       expect(screen.getByTestId('tool-modal-pane-output')).toHaveTextContent('file_not_found');
     });
-    expect(load).toHaveBeenCalledExactlyOnceWith(11, 1121);
+    expect(load).toHaveBeenCalledExactlyOnceWith('00000011-0000-4000-8001-000000000000', '00001121-0000-4000-8001-000000000000');
   });
 
   it('asks for nothing for a live pin, which names no trace row', () => {
@@ -316,12 +316,12 @@ describe('ToolModal clickable artifact chips', () => {
     (globalThis as Record<string, unknown>)['elitea_ui_config'] = {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '42',
+      vite_public_project_id: '00000042-0000-4000-8001-000000000000',
     };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/artifacts/objects/42/ui-mocks/mockup.html', () =>
+      http.get('/api/v2/artifacts/objects/00000042-0000-4000-8001-000000000000/ui-mocks/mockup.html', () =>
         new HttpResponse('<!doctype html><html><head></head><body><div>Preview Body</div></body></html>', {
           status: 200,
           headers: { 'Content-Type': 'text/html' },
@@ -331,7 +331,7 @@ describe('ToolModal clickable artifact chips', () => {
 
     const user = userEvent.setup();
     renderWithTheme(
-      <CodeDebugProjectContext value="42">
+      <CodeDebugProjectContext value="00000042-0000-4000-8001-000000000000">
         <ToolModal
           open
           onClose={vi.fn()}

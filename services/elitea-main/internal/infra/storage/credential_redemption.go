@@ -209,8 +209,12 @@ func redeemRequestFields(request *runtimev1.RedeemCredentialRequestV1) (credenti
 		len(arguments.GetValue()) != len(digest) {
 		return credentialbroker.BoundToolInvocation{}, digest, false
 	}
+	toolkit, ok := objectids.Param[objectids.ToolkitID](message.GetToolkitId())
+	if !ok {
+		return credentialbroker.BoundToolInvocation{}, digest, false
+	}
 	invocation := credentialbroker.BoundToolInvocation{
-		InvocationID: message.GetInvocationId(), ToolCallID: message.GetToolCallId(), ToolkitID: objectids.ToolkitIDFromInt64(message.GetToolkitId()),
+		InvocationID: message.GetInvocationId(), ToolCallID: message.GetToolCallId(), ToolkitID: toolkit,
 		OperationID: message.GetOperationId(), ResourceRef: message.GetResourceRef(),
 		CredentialReferenceID: message.GetCredentialReferenceId(),
 	}

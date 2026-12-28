@@ -26,8 +26,8 @@ export interface PipelineStateMeta {
   readonly keys?: readonly string[] | undefined;
   readonly internalKeys?: readonly string[] | undefined;
   readonly truncated?: boolean | undefined;
-  readonly traceStepId?: number | undefined;
-  readonly traceMessageGroupId?: number | undefined;
+  readonly traceStepId?: string | undefined;
+  readonly traceMessageGroupId?: string | undefined;
   readonly writers?: Readonly<Record<string, string>> | undefined;
   readonly stateTypes?: Readonly<Record<string, string>> | undefined;
 }
@@ -261,8 +261,8 @@ interface PersistedToolActionShape {
   readonly parent_agent_name?: unknown;
   readonly parent_agent_call_id?: unknown;
   readonly parent_agent_path?: unknown;
-  readonly traceStepId?: number | undefined;
-  readonly traceMessageGroupId?: number | undefined;
+  readonly traceStepId?: string | undefined;
+  readonly traceMessageGroupId?: string | undefined;
   readonly toolOutputs?: unknown;
   readonly toolMeta?: Readonly<Record<string, unknown>> | undefined;
 }

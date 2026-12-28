@@ -64,9 +64,9 @@ export interface ToolCardContext {
   /** Replaces `viewModeFromUrl` (`useSearchParamValue`) + the permission-based fallback (`useCheckPermission`) — same `string` (not a union) contract `entities/application-form`'s `ApplicationConfigurationLayoutProps.viewMode` already established for this exact value, one layer up in the same slot tree. */
   readonly viewMode: string;
   /** Replaces `useFormikContext().values.version_details.id`. */
-  readonly versionId?: VersionId | string | undefined;
+  readonly versionId?: VersionId | undefined;
   /** Replaces `useFormikContext().values.version_details.meta.attachment_toolkit_id`. */
-  readonly attachmentToolkitId?: ToolkitId | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | undefined;
   /**
    * The guardrails blocklist, as canonical comparison keys.
    *

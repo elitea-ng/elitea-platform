@@ -11,10 +11,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   applyAgentPlan,
+  completeAgentPlanApproval,
   confirmAgentPlan,
   discardAgentPlan,
   getAgentPlan,
   getGetAgentPlanQueryKey,
+  startAgentPlanApproval,
 } from '@/shared/api/generated/admin/admin';
 import type { AgentPlan } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
@@ -60,7 +62,7 @@ export function useConfirmAgentPlan(planId: string) {
       await confirmAgentPlan(planId, {
         digest,
         typed_name: typedName,
-        ...reasonFields('POST /api/v2/admin/plans/{planID}/confirm', reason),
+        ...reasonFields('POST /api/v2/console/plans/{planID}/confirm', reason),
       }),
       200,
     ),
@@ -73,11 +75,41 @@ export function useApplyAgentPlan(planId: string) {
       await applyAgentPlan(planId, {
         digest,
         typed_name: typedName,
-        ...reasonFields('POST /api/v2/admin/plans/{planID}/apply', reason),
+        ...reasonFields('POST /api/v2/console/plans/{planID}/apply', reason),
       }),
       200,
     ),
   );
+}
+
+/**
+ * Ask to approve a critical plan: the server checks the plan and answers the
+ * sign-in of Main to send the browser to. Nothing is approved yet.
+ */
+export function useStartAgentPlanApproval(planId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ digest, typedName, reason }: AgentPlanDecision) => {
+      const answer = bodyOf(
+        await startAgentPlanApproval(planId, {
+          digest,
+          typed_name: typedName,
+          ...reasonFields('POST /api/v2/console/plans/{planID}/approval', reason),
+        }),
+        200,
+      );
+      // The sign-in is a route of Main's own origin: never another address.
+      if (!answer.url.startsWith('/') || answer.url.startsWith('//')) throw new Error('the sign-in is not on this origin');
+      return answer;
+    },
+    // The plan may have changed: the page shows it as it is now.
+    onError: () => queryClient.invalidateQueries({ queryKey: getGetAgentPlanQueryKey(planId) }),
+  });
+}
+
+/** The return from the sign-in: the approval is recorded now, and the plan replaces the page's copy. */
+export function useCompleteAgentPlanApproval(planId: string) {
+  return usePlanWrite(planId, async (flow: string) => bodyOf(await completeAgentPlanApproval(planId, { flow }), 200));
 }
 
 export function useDiscardAgentPlan(planId: string) {

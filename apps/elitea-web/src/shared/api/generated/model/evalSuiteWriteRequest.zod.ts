@@ -92,7 +92,7 @@ export const EvalSuiteWriteRequest = zod
       ),
     dimension_overrides: EvalSuiteDimensionOverrides.optional(),
     excluded_case_ids: zod
-      .array(zod.string())
+      .array(zod.uuid())
       .max(evalSuiteWriteRequestExcludedCaseIdsMax)
       .optional()
       .describe(

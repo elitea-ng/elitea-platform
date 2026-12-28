@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // ErrAmountVisibilityUnavailable reports an AmountVisibility built without a
@@ -35,7 +35,7 @@ func NewAmountVisibility(pool *pgxpool.Pool) *AmountVisibility {
 }
 
 // CanSeeAmounts reports whether userID may see cost figures for projectID.
-func (v *AmountVisibility) CanSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (v *AmountVisibility) CanSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	personal, err := v.IsPersonalProject(ctx, projectID, userID)
 	if err != nil {
 		return false, err
@@ -49,7 +49,7 @@ func (v *AmountVisibility) CanSeeAmounts(ctx context.Context, projectID objectid
 // IsProjectAdmin reports whether the user holds the project's `admin` role —
 // the check `admin_check_user_is_admin` performed in the reference, asked
 // directly of the tables legacyrbac.PostgresResolver reads.
-func (v *AmountVisibility) IsProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (v *AmountVisibility) IsProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	if v == nil || v.pool == nil {
 		return false, ErrAmountVisibilityUnavailable
 	}
@@ -75,17 +75,14 @@ SELECT EXISTS (
 // project. The predicate is the one the admin project listing uses
 // (internal/api/v2/admin/projects.go personalProjectPredicate) resolved to the
 // specific owner.
-func (v *AmountVisibility) IsPersonalProject(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (v *AmountVisibility) IsPersonalProject(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	if v == nil || v.pool == nil {
 		return false, ErrAmountVisibilityUnavailable
 	}
-	// The name is composed here rather than in SQL: `'project_user_' || $2` puts
-	// the parameter in a text context, and pgx then refuses to encode an int64
-	// as text at all ("cannot find encode plan").
 	var personal bool
 	err := v.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = $2)`,
-		projectID, "project_user_"+strconv.FormatInt(userID, 10)).Scan(&personal)
+		projectID, userref.PersonalProjectName(userID)).Scan(&personal)
 	if err != nil {
 		return false, fmt.Errorf("resolve personal project: %w", err)
 	}
@@ -121,7 +118,7 @@ func NewModelPriceRepository(pool *pgxpool.Pool) *ModelPriceRepository {
 // (configurationapp.MatchModelPrices) can resolve, or nothing at all when the
 // caller may not see amounts for the project.
 func (r *ModelPriceRepository) ModelPrices(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, names []string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, names []string,
 ) (map[string]configurationapp.ModelPrice, error) {
 	if r == nil || r.pool == nil || len(names) == 0 {
 		return nil, nil

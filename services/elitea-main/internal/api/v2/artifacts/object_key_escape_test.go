@@ -62,8 +62,8 @@ func TestObjectKeyRoutesDecodeEscapedNames(t *testing.T) {
 			t.Run(form+"/"+name, func(t *testing.T) {
 				h, _, store := newObjectTestHandler(t)
 				r := newObjectTestRouter(h)
-				store.seedContent("1", "reports", name, []byte("content of "+name), "text/plain")
-				path := "/objects/1/reports/" + encode(name)
+				store.seedContent("00000000-0000-0000-0000-000000000001", "reports", name, []byte("content of "+name), "text/plain")
+				path := "/objects/00000000-0000-0000-0000-000000000001/reports/" + encode(name)
 
 				get := httptest.NewRecorder()
 				r.ServeHTTP(get, httptest.NewRequest(http.MethodGet, path, nil))
@@ -91,12 +91,12 @@ func TestObjectKeyRoutesDecodeEscapedNames(t *testing.T) {
 // rules, so it never names anything outside the bucket.
 func TestObjectKeyRoutesRefuseEscapedTraversal(t *testing.T) {
 	for _, path := range []string{
-		"/objects/1/reports/..%2Fescape.txt",
-		"/objects/1/reports/%2E%2E/escape.txt",
-		"/objects/1/reports/a%2F..%2F..%2Fescape.txt",
-		"/objects/1/reports/%2Fescape.txt",
-		"/objects/1/reports/a%2F%2Fb.txt",
-		"/objects/1/reports/a%2F.%2Fb%40.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/..%2Fescape.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/%2E%2E/escape.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/a%2F..%2F..%2Fescape.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/%2Fescape.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/a%2F%2Fb.txt",
+		"/objects/00000000-0000-0000-0000-000000000001/reports/a%2F.%2Fb%40.txt",
 	} {
 		t.Run(path, func(t *testing.T) {
 			h, _, _ := newObjectTestHandler(t)
@@ -115,8 +115,8 @@ func TestDownloadObjectS3_DecodesEscapedNames(t *testing.T) {
 	for _, name := range []string{"report (final).txt", "at@x.txt", "100%.txt"} {
 		t.Run(name, func(t *testing.T) {
 			h, _, store := newObjectTestHandler(t)
-			store.seedContent("1", "reports", name, []byte("s3 "+name), "text/plain")
-			rr := getS3Object(t, h, "/artifacts/s3/reports/"+encodeKeyLikeTheUI(name)+"?project_id=1")
+			store.seedContent("00000000-0000-0000-0000-000000000001", "reports", name, []byte("s3 "+name), "text/plain")
+			rr := getS3Object(t, h, "/artifacts/s3/reports/"+encodeKeyLikeTheUI(name)+"?project_id=00000000-0000-0000-0000-000000000001")
 			if rr.Code != http.StatusOK || rr.Body.String() != "s3 "+name {
 				t.Fatalf("status = %d body = %q, want 200 with the object", rr.Code, rr.Body.String())
 			}

@@ -10,7 +10,7 @@ publish.workspace = true
 sha2 = "0.11.1"
 # No TLS feature here: the consuming service picks its TLS stack, and Cargo
 # unifies the features.
-sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 thiserror = "2.0.21"
 tracing = "0.1.44"
 

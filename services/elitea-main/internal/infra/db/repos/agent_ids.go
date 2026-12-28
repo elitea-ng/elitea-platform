@@ -1,10 +1,13 @@
 package repos
 
-import "math"
+// guidKind is the type set of the id types of libs/go/objectids.
+type guidKind interface {
+	~[16]byte
+	Valid() bool
+}
 
-func currentAgentDatabaseID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
+// currentAgentDatabaseID answers the id and whether it names an object: the nil
+// GUID and the zero id name none.
+func currentAgentDatabaseID[T guidKind](value T) (T, bool) {
+	return value, value.Valid()
 }

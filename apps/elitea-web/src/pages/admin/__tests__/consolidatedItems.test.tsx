@@ -36,11 +36,11 @@ function serveOnly(keep: readonly string[]): void {
   const areas = document.areas
     .map((area) => ({ ...area, items: area.items.filter((entry) => keep.includes(entry.id)) }))
     .filter((area) => area.items.length > 0);
-  server.use(http.get('*/admin/console', () => HttpResponse.json({ ...document, areas })));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json({ ...document, areas })));
 }
 
 function mountAdmin(path: string): void {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -86,7 +86,7 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
         await screen.findByTestId(`admin-${strip}-tab-${first[1]}`, undefined, { timeout: 15_000 });
         expect(screen.queryByTestId(`admin-${strip}-tab-${second[1]}`)).toBeNull();
         expect(screen.queryByTestId('admin-item-denied')).toBeNull();
-        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/admin/app${first[0]}`);
+        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/console${first[0]}`);
       },
       testTimeout(30_000),
     );
@@ -101,7 +101,7 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
           first[2],
         );
         // The nav link goes to the tab this caller may open, never to a denied page.
-        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/admin/app${second[0]}`);
+        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/console${second[0]}`);
       },
       testTimeout(30_000),
     );
@@ -137,8 +137,8 @@ describe('Agent registry (issue 4133)', () => {
     'opens %s as a tab of the item',
     async (path, key, heading) => {
       server.use(
-        http.get('*/admin/agent_identities', () => HttpResponse.json({ rows: [] })),
-        http.get('*/admin/mandates', () => HttpResponse.json({ rows: [] })),
+        http.get('*/console/agent_identities', () => HttpResponse.json({ rows: [] })),
+        http.get('*/console/mandates', () => HttpResponse.json({ rows: [] })),
       );
       serveOnly(['agent-registry']);
       mountAdmin(path);

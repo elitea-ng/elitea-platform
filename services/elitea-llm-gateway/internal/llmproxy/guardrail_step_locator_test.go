@@ -84,7 +84,7 @@ func serveSteps(t *testing.T, d trustDialect) ([]guardrail.Part, []guardrail.Ver
 	var parts []guardrail.Part
 	h.observeInputParts = func(p []guardrail.Part) { parts = p }
 	req := guardPost(d.path, d.body)
-	SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "7", "", "exec-1", "worker")
+	SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "00000000-0000-0000-0000-000000000007", "", "exec-1", "worker")
 	_, verdicts := serveLogged(t, d.serve(h), req)
 	if parts == nil {
 		t.Fatal("the input stage did not run")

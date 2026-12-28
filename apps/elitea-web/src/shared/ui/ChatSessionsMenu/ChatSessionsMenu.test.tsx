@@ -6,9 +6,9 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { ChatSessionsMenu, type ChatSessionSummary } from '.';
 
-const open: ChatSessionSummary = { id: '31', name: 'Services with no owner', updatedAt: 'Today', resumable: true };
-const other: ChatSessionSummary = { id: '27', name: 'Databases in billing', updatedAt: 'Yesterday', resumable: true };
-const stuck: ChatSessionSummary = { id: '12', name: 'First look', updatedAt: '2 December', resumable: false };
+const open: ChatSessionSummary = { id: '00000031-0000-4000-8001-000000000000', name: 'Services with no owner', updatedAt: 'Today', resumable: true };
+const other: ChatSessionSummary = { id: '00000027-0000-4000-8001-000000000000', name: 'Databases in billing', updatedAt: 'Yesterday', resumable: true };
+const stuck: ChatSessionSummary = { id: '00000012-0000-4000-8001-000000000000', name: 'First look', updatedAt: '2 December', resumable: false };
 
 function renderMenu() {
   const onResume = vi.fn();

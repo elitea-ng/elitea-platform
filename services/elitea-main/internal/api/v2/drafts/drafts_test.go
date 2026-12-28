@@ -502,11 +502,11 @@ func TestUnavailableEditIsRefusedBeforeGeneration(t *testing.T) {
 		route route
 		body  string
 	}{
-		{"skill", routes[0], `{"user_description":"tighten it","skill_id":3,"version_id":1}`},
+		{"skill", routes[0], `{"user_description":"tighten it","skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000001"}`},
 		{"application", routes[1], `{"user_description":"tighten it","application_id":3,"version_id":1}`},
 		// Half a pair is still edit intent, and legacy refuses it too (its
 		// model_validator demands both).
-		{"skill id alone", routes[0], `{"user_description":"tighten it","skill_id":3}`},
+		{"skill id alone", routes[0], `{"user_description":"tighten it","skill_id":"00000000-0000-0000-0000-000000000003"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			completer := &stubCompleter{content: tc.route.modelAnswer}

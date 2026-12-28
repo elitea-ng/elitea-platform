@@ -53,7 +53,7 @@ function validTarget(projectId: ObjectId, responseMessageId: string): boolean {
 }
 
 function path(projectId: ObjectId, responseMessageId: string) {
-  return { project_id: String(projectId), response_message_id: responseMessageId };
+  return { project_id: projectId, response_message_id: responseMessageId };
 }
 
 /** Runs one call; a network failure or timeout becomes `{ ok: false, status: undefined }`. */

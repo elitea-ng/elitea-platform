@@ -36,7 +36,7 @@ describe('WikiChatSessions', () => {
     renderWithTheme(
       <WikiChatSessions
         conversations={[conversation({ id: '1', name: 'Q1' }), conversation({ id: '2', name: 'Q2' })]}
-        currentConversationId="1"
+        currentConversationId={'00000001-0000-4000-8001-000000000000'}
         onResume={vi.fn()}
         onDelete={vi.fn()}
         disabled={false}
@@ -57,7 +57,7 @@ describe('WikiChatSessions', () => {
     renderWithTheme(
       <WikiChatSessions
         conversations={[conversation({ id: '2', name: 'Older question' })]}
-        currentConversationId="1"
+        currentConversationId={'00000001-0000-4000-8001-000000000000'}
         onResume={onResume}
         onDelete={vi.fn()}
         disabled={false}
@@ -151,7 +151,7 @@ describe('WikiChatSessions', () => {
     renderWithTheme(
       <WikiChatSessions
         conversations={[conversation()]}
-        currentConversationId="1"
+        currentConversationId={'00000001-0000-4000-8001-000000000000'}
         onResume={vi.fn()}
         onDelete={vi.fn()}
         disabled

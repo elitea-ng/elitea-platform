@@ -17,6 +17,13 @@ import (
 	"strings"
 )
 
+// ContractMinimum is the oldest native client version a server of client
+// contract 2.0 serves (ADR-0068): from that contract every id of a project,
+// chat, agent, toolkit or skill is a GUID, and an app built before it reads
+// none of them. A deployment can raise its minimum above this, never below.
+// A client under it gets the 426 answer of the minimum version gate.
+const ContractMinimum = "2.0.0"
+
 // MaxLength bounds an accepted version string. A header longer than this is
 // malformed, not truncated.
 const MaxLength = 64

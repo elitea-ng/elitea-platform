@@ -365,7 +365,7 @@ export interface GetIndexHistoryConversationDetailsParams {
  * those two fields) can consume this without a cast.
  */
 export interface ConversationDetailsWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly message_groups?: readonly MessageGroupWire[];
   readonly participants?: readonly ConversationParticipantWire[];
   readonly [key: string]: unknown;

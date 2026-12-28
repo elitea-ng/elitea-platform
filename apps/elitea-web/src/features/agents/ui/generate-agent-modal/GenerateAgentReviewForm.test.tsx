@@ -141,13 +141,13 @@ describe('GenerateAgentReviewForm', () => {
   it('renders suggested toolkits when present and reflects selection', () => {
     const draft: AgentDraft = {
       ...EMPTY_AGENT_DRAFT,
-      suggested_toolkits: [{ id: 1, name: 'GitHub', type: 'github' }],
+      suggested_toolkits: [{ id: '00000001-0000-4000-8001-000000000000', name: 'GitHub', type: 'github' }],
     };
     const props = baseProps({ draft });
     renderWithTheme(
       <GenerateAgentReviewForm
         {...props}
-        selection={{ ...props.selection, toolkits: { selectedIds: new Set([1]), onToggle: vi.fn() } }}
+        selection={{ ...props.selection, toolkits: { selectedIds: new Set(['00000001-0000-4000-8001-000000000000']), onToggle: vi.fn() } }}
       />,
     );
 
@@ -159,7 +159,7 @@ describe('GenerateAgentReviewForm', () => {
     const onToggleToolkit = vi.fn();
     const draft: AgentDraft = {
       ...EMPTY_AGENT_DRAFT,
-      suggested_toolkits: [{ id: 1, name: 'GitHub', type: 'github' }],
+      suggested_toolkits: [{ id: '00000001-0000-4000-8001-000000000000', name: 'GitHub', type: 'github' }],
     };
     const props = baseProps({ draft });
     renderWithTheme(
@@ -170,6 +170,6 @@ describe('GenerateAgentReviewForm', () => {
     );
 
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(onToggleToolkit).toHaveBeenCalledWith(1);
+    expect(onToggleToolkit).toHaveBeenCalledWith('00000001-0000-4000-8001-000000000000');
   });
 });

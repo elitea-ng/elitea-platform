@@ -198,12 +198,12 @@ func TestSeparationMatrixWritesProjectAdministratorStaysOffTheRoleSets(t *testin
 	for _, row := range selectWrites(t, rows, "", adminAPI+"/permissions/{scope}/{mode}", anyAction) {
 		expectRefused(t, row, pa)
 	}
-	for _, row := range selectWrites(t, rows, "", adminAPI+"/user_project_permissions/administration", anyAction) {
+	for _, row := range selectWrites(t, rows, "", adminAPI+"/user_project_permissions/console", anyAction) {
 		expectRefused(t, row, pa)
 	}
 	for _, route := range []string{
-		adminAPI + "/scim_group_bindings/administration",
-		adminAPI + "/scim_group_bindings/administration/{id}",
+		adminAPI + "/scim_group_bindings/console",
+		adminAPI + "/scim_group_bindings/console/{id}",
 	} {
 		for _, row := range selectWrites(t, rows, "", route, anyAction) {
 			expectRefused(t, row, pa)
@@ -219,10 +219,10 @@ func TestSeparationMatrixWritesTrustActionsNeedATrustName(t *testing.T) {
 	trust := func(action string) bool { return strings.HasPrefix(action, "trust:") }
 	var trustRows []writesRow
 	for _, route := range []string{
-		adminAPI + "/identity_providers/administration/{key}",
-		adminAPI + "/identity_providers/administration/{key}/rebind",
-		adminAPI + "/scim_clients/administration",
-		adminAPI + "/scim_clients/administration/{id}/rotate",
+		adminAPI + "/identity_providers/console/{key}",
+		adminAPI + "/identity_providers/console/{key}/rebind",
+		adminAPI + "/scim_clients/console",
+		adminAPI + "/scim_clients/console/{id}/rotate",
 	} {
 		trustRows = append(trustRows, selectWrites(t, rows, "", route, trust)...)
 	}
@@ -237,7 +237,7 @@ func TestSeparationMatrixWritesTrustActionsNeedATrustName(t *testing.T) {
 			t.Errorf("%s: super_admin is %q; the rows would measure nothing", row.key(), answer)
 		}
 	}
-	for _, row := range selectWrites(t, rows, "", adminAPI+"/identity_providers/administration/{key}",
+	for _, row := range selectWrites(t, rows, "", adminAPI+"/identity_providers/console/{key}",
 		func(action string) bool { return strings.HasPrefix(action, "settings:") }) {
 		if answer := row.Answers[writesSSOSettingsOnly]; !strings.HasPrefix(answer, "allowed ") {
 			t.Errorf("%s: %s is %q, want allowed", row.key(), writesSSOSettingsOnly, answer)
@@ -251,8 +251,8 @@ func TestSeparationMatrixWritesTrustActionsNeedATrustName(t *testing.T) {
 func TestSeparationMatrixWritesBindingNeedsTheBoundRole(t *testing.T) {
 	rows := readWritesMatrix(t)
 	for _, route := range []string{
-		adminAPI + "/scim_group_bindings/administration",
-		adminAPI + "/scim_group_bindings/administration/{id}",
+		adminAPI + "/scim_group_bindings/console",
+		adminAPI + "/scim_group_bindings/console/{id}",
 	} {
 		for _, row := range selectWrites(t, rows, "", route, anyAction) {
 			for _, actor := range []string{adminaccess.RoleAdmin, writesSSOSettingsOnly} {
@@ -277,21 +277,21 @@ func TestSeparationMatrixWritesProjectAdministratorCannotAddItself(t *testing.T)
 	pa := adminaccess.RoleProjectAdministrator
 	self := func(action string) bool { return strings.Contains(action, ":self") }
 	for _, route := range []string{
-		adminAPI + "/users/administration/{projectID}",
-		adminAPI + "/invites_bulk/administration",
+		adminAPI + "/users/console/{projectID}",
+		adminAPI + "/invites_bulk/console",
 	} {
 		for _, row := range selectWrites(t, rows, "", route, self) {
 			expectRefused(t, row, pa, adminaccess.CodeSelfEscalation)
 		}
 	}
-	if got := len(selectWrites(t, rows, "", adminAPI+"/users/administration/{projectID}", self)); got != 2 {
+	if got := len(selectWrites(t, rows, "", adminAPI+"/users/console/{projectID}", self)); got != 2 {
 		t.Errorf("the file has %d self rows on the central member routes, want the create and the update", got)
 	}
-	for _, row := range selectWrites(t, rows, "", adminAPI+"/user_project_permissions/administration",
+	for _, row := range selectWrites(t, rows, "", adminAPI+"/user_project_permissions/console",
 		func(action string) bool { return strings.Contains(action, "self") }) {
 		expectRefused(t, row, pa)
 	}
-	for _, row := range selectWrites(t, rows, "DELETE", adminAPI+"/users/administration/{projectID}", anyAction) {
+	for _, row := range selectWrites(t, rows, "DELETE", adminAPI+"/users/console/{projectID}", anyAction) {
 		if answer := row.Answers[pa]; !strings.HasPrefix(answer, "allowed ") {
 			t.Errorf("%s: %s is %q, want allowed", row.key(), pa, answer)
 		}

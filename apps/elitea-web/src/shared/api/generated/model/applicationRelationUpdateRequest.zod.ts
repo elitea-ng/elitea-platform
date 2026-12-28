@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const ApplicationRelationUpdateRequest = zod
   .object({
-    application_id: zod.union([zod.string(), zod.int()]).optional(),
-    version_id: zod.union([zod.string(), zod.int()]).optional(),
+    application_id: zod.uuid().optional(),
+    version_id: zod.uuid().optional(),
     has_relation: zod.boolean().optional(),
   })
   .describe(

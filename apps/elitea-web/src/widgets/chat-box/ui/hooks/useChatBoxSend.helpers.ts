@@ -6,7 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
-import { wireId, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, idOrNone, parseObjectId, sameId, type ProjectId, type SkillId, type UserId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -15,7 +15,7 @@ export type UploadAttachmentsOutcome = Awaited<ReturnType<UploadAttachments>>;
 
 /** The conversation-lifecycle and attachment-upload slices `useChatBoxSend` adapts. */
 export interface SendDeps {
-  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
+  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string } | undefined>;
   readonly uploadAttachments: (input: UploadAttachmentsParams) => Promise<UploadAttachmentsOutcome>;
 }
 
@@ -94,17 +94,16 @@ export function resolveSendModelName(settings: Readonly<Record<string, unknown>>
  * retired models fallen back to `model`, and incompatible sampling/reasoning
  * parameters stripped.
  */
-function matchesCandidateProject(candidateProject: string | number | undefined, configuredProject: unknown): boolean {
+function matchesCandidateProject(candidateProject: string | undefined, configuredProject: unknown): boolean {
   if (configuredProject == null) return true;
-  if (typeof configuredProject !== 'string' && typeof configuredProject !== 'number') return false;
-  return String(candidateProject) === String(configuredProject);
+  return sameId(candidateProject, idOrNone(configuredProject));
 }
 
 function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>, model: SendSelectedModel | null | undefined): Readonly<Record<string, unknown>> | undefined {
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
   if (model?.name === undefined) return cleaned;
   const { model_project_id: _staleProject, integration_uid: _uid, ...rest } = cleaned ?? {};
-  return withModelProject({ ...rest, model_name: model.name }, wireId(model.projectId));
+  return withModelProject({ ...rest, model_name: model.name }, model.projectId);
 }
 
 function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: ProjectId | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
@@ -117,7 +116,7 @@ function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unkn
     return hasCrossProjectModel(availableModels, configuredName, configuredProject) ? settings : fallbackRetiredSendSettings(settings, model);
   }
   const cleaned = stripIncompatibleModelParams(settings, matched.supports_reasoning);
-  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? wireId(matched.project_id)) : cleaned;
+  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? matched.project_id) : cleaned;
 }
 
 export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown>> | undefined, model: SendSelectedModel | null | undefined, configuredModelProjectId?: ProjectId, availableModels?: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
@@ -127,7 +126,7 @@ export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown
     return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
   }
   const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
-  return model?.name === undefined ? cleaned : withModelProject(cleaned, wireId(model.projectId));
+  return model?.name === undefined ? cleaned : withModelProject(cleaned, model.projectId);
 }
 
 /** `settings` naming `projectId` as the model's project, when it is set. */
@@ -135,8 +134,7 @@ function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
   projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  // The server still reads a number here: text that is not a whole number above zero never goes out.
-  const id = wireIdOrNone(projectId);
+  const id = projectId;
   if (id === undefined) return settings;
   return { ...settings, model_project_id: id };
 }
@@ -186,43 +184,32 @@ export function resolveStartContract(target: unknown, orchestratorEnabled?: bool
 }
 
 /**
- * The mention list the start route parses, as NUMBERS.
- *
- * `route.go`'s `parseMentionedUserIDs` unmarshals `user_ids` into `[]int64`
- * and answers 400 for anything else, so a list of strings — which is what the
- * composer's payload holds, `ResolvedUserMention.userId` being a string —
- * would refuse the whole turn rather than the mention. Anything that is not a
- * positive integer is dropped HERE: it cannot name a user, and including it
- * would trade a lost notification for a lost message.
+ * The mention list the start route parses (`user_ids`): user GUIDs, each once. Anything else is dropped HERE: it
+ * cannot name a user, and the route would refuse the whole turn for it.
  */
-function positiveIntegerList(raw: unknown): number[] {
+function mentionedUserIDs(raw: unknown): UserId[] {
   if (!Array.isArray(raw)) return [];
-  const ids: number[] = [];
-  for (const value of raw) {
-    const numeric = Number(value);
-    if (Number.isInteger(numeric) && numeric > 0 && !ids.includes(numeric)) ids.push(numeric);
-  }
-  return ids;
+  return [...new Set(raw.map(parseObjectId).filter(hasId))];
 }
-function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /**
- * The project skill ids as NUMBERS, each once. Anything that is not a
- * positive integer is dropped: it cannot name a skill. A list past the five a
+ * The project skill ids as GUIDs, each once. Anything that is not a GUID
+ * (an old number included) is dropped: it cannot name a skill. A list past the five a
  * turn may use is NOT cut here: the start route answers 400 and the person
  * sees the refusal, rather than a message that silently ran without a skill.
  */
-function projectSkillIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
+function projectSkillIDs(raw: unknown): SkillId[] {
+  const parsed = Array.isArray(raw) ? (raw as unknown[]).map((value) => parseObjectId(value)) : [];
+  return [...new Set(parsed.filter((id): id is SkillId => id !== null))];
+}
 
 /** Project skill picks by id: an agent turn and, since skills epic 2169 (ADR-0050 amendment 1, A1.4), a model chat. */
-function projectSkillsField(ids: readonly number[]): { skills?: { source: 'project'; id: number }[] } {
+function projectSkillsField(ids: readonly SkillId[]): { skills?: { source: 'project'; id: SkillId }[] } {
   return ids.length > 0 ? { skills: ids.map((id) => ({ source: 'project' as const, id })) } : {};
 }
 
 interface StartBodyBaseParams {
   readonly mcpTokens?: Readonly<Record<string, unknown>>;
-  readonly conversationUuid: string;
-  readonly projectId: string | undefined;
   readonly payload: Record<string, unknown>;
   readonly isApplicationTurn: boolean;
   /** The "Run to completion" grant (ADR-0045, `ChatUnattendedRequest`); absent while the control is off. */
@@ -230,14 +217,14 @@ interface StartBodyBaseParams {
 }
 
 /** The start body of a message for people alone: the text, its mentions and attachments; no participant, no model settings (Main starts no turn). */
-export function buildPeopleMessageBody(params: Pick<StartBodyBaseParams, 'conversationUuid' | 'projectId' | 'payload'>): Record<string, unknown> {
+export function buildPeopleMessageBody(params: Pick<StartBodyBaseParams, 'payload'>): Record<string, unknown> {
   return startBodyBase({ ...params, isApplicationTurn: false });
 }
 
 export function buildStartBody(params: StartBodyBaseParams & {
   readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
   readonly modelName: string | undefined;
-  readonly participantId: number | undefined;
+  readonly participantId: string | undefined;
   readonly orchestratorEnabled?: boolean | undefined;
 }): Record<string, unknown> | undefined {
   const base = startBodyBase(params);
@@ -247,7 +234,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
   }
   return {
     ...base,
-    participant_id: params.participantId ?? 0,
+    ...(params.participantId === undefined ? {} : { participant_id: params.participantId }),
     llm_settings: {
       ...modelRequestSettings(params.llmSettings),
       ...(params.modelName !== undefined ? { model_name: params.modelName } : {}),
@@ -260,7 +247,6 @@ export function buildStartBody(params: StartBodyBaseParams & {
 function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   const { payload } = params;
   const question = typeof payload['question'] === 'string' ? payload['question'] : '';
-  const numericProjectID = wireId(params.projectId);
   // THE @MENTIONS, which used to stop here.
   //
   // The composer resolves an `@` into `isSendingToUser`/`userIds` and puts
@@ -282,8 +268,6 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
     ...(mentionsEveryone ? { is_mentioning_everyone: true } : {}),
   };
   const base = {
-    project_id: numericProjectID,
-    conversation_uuid: params.conversationUuid,
     question_id: payload['question_id'],
     interaction_uuid: crypto.randomUUID(),
     mcp_tokens: params.mcpTokens ?? {},
@@ -300,7 +284,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   return base;
 }
 
-export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: number | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
+export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: string | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
   // THE TEXT THIS REGENERATION RUNS FROM. An edited question runs from the
   // text the user just typed, not from the question the transcript still
   // holds (issue 980); a retry runs from the stored one. Reading it off the
@@ -311,8 +295,7 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const edited = editedQuestionText(params.updatedItems);
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
-  const numericProjectID = wireIdOrNone(params.projectId);
-  if (numericProjectID === undefined) return undefined;
+  if (!hasId(params.projectId)) return undefined;
   return {
     payload: {
       user_input: userInput,
@@ -328,15 +311,12 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
           }
         : {}),
     },
-    project_id: numericProjectID,
-    participant_id: params.participantId ?? 0,
+    ...(params.participantId === undefined ? {} : { participant_id: params.participantId }),
     conversation_uuid: params.conversationUuid,
     question_id: params.questionId,
-    message_id: params.responseMessageId,
-    stream_id: params.responseMessageId,
     regeneration_id: crypto.randomUUID(),
     // The edit itself, in the shape the regenerate route parses (one
-    // `text_message` entry, its `uuid` only when the message carries a stored
+    // `text_message` entry, its `id` only when the message carries a stored
     // item). Empty for a retry, which is what every regeneration sent before
     // the route learned to accept one.
     updated_items: params.updatedItems ?? [],
@@ -362,7 +342,7 @@ function editedQuestionText(updatedItems: readonly unknown[] | undefined): strin
 export function adhocParticipants(input: { readonly userId: string | undefined; readonly modelName: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined }): { readonly entity_name: string; readonly entity_meta?: Record<string, unknown>; readonly entity_settings?: Record<string, unknown> }[] {
   const llmSettings = { ...modelRequestSettings(input.llmSettings), model_name: input.modelName, stream: true };
   return [
-    ...(input.userId !== undefined ? [{ entity_name: 'user', entity_meta: { id: Number(input.userId) } }] : []),
+    ...(input.userId !== undefined ? [{ entity_name: 'user', entity_meta: { id: input.userId } }] : []),
     { entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: llmSettings } },
   ];
 }

@@ -37,7 +37,7 @@ fn pipeline_version(yaml: &str, tools: &[serde_json::Value]) -> serde_json::Valu
         "tools": tools,
         "llm_settings": {
             "model_name": "child-model",
-            "model_project_id": 23,
+            "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -60,7 +60,7 @@ fn nested_pipeline_runtime_context(
             let mut cycle = vec![
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -106,11 +106,19 @@ fn nested_pipeline_outcomes() -> Vec<TestModelGatewayOutcome> {
     vec![
         model_response_for(
             "fixture-model",
-            saved_agent_call_response("call_orchestrator", "elitea_agent_31_v_41", "Review it"),
+            saved_agent_call_response(
+                "call_orchestrator",
+                "elitea_agent_b8da75fd4ad41254fab02070",
+                "Review it",
+            ),
         ),
         model_response_for(
             "orchestrator-model",
-            saved_agent_call_response("call_review", "elitea_agent_32_v_42", "ship it"),
+            saved_agent_call_response(
+                "call_review",
+                "elitea_agent_2fff8df93d84de7cd81251b2",
+                "ship it",
+            ),
         ),
         model_response_for("orchestrator-model", text_response("orchestrated")),
         model_response_for(
@@ -377,11 +385,19 @@ async fn the_delegation_depth_cap_refuses_the_pipeline_before_it_can_pause() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_31_v_41", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_review", "elitea_agent_32_v_42", "ship it"),
+                saved_agent_call_response(
+                    "call_review",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "ship it",
+                ),
             ),
             model_response_for("orchestrator-model", text_response("refused")),
             model_response_for("fixture-model", text_response("root after refusal")),
@@ -437,7 +453,7 @@ fn third_tier_pipeline_runtime_context(cycles: usize, wrapped: bool) -> RuntimeC
             let mut cycle = vec![
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -506,17 +522,25 @@ async fn deepest_tier_round_trip() {
                     "fixture-model",
                     saved_agent_call_response(
                         "call_orchestrator",
-                        "elitea_agent_31_v_41",
+                        "elitea_agent_b8da75fd4ad41254fab02070",
                         "Review it",
                     ),
                 ),
                 model_response_for(
                     "orchestrator-model",
-                    saved_agent_call_response("call_reviewer", "elitea_agent_32_v_42", "Review"),
+                    saved_agent_call_response(
+                        "call_reviewer",
+                        "elitea_agent_2fff8df93d84de7cd81251b2",
+                        "Review",
+                    ),
                 ),
                 model_response_for(
                     "reviewer-model",
-                    saved_agent_call_response("call_review", "elitea_agent_33_v_43", "ship it"),
+                    saved_agent_call_response(
+                        "call_review",
+                        "elitea_agent_9ab319ba14f3ad33742e9bd7",
+                        "ship it",
+                    ),
                 ),
                 model_response_for("reviewer-model", text_response("reviewed")),
                 model_response_for("orchestrator-model", text_response("orchestrated")),
@@ -587,7 +611,7 @@ fn over_owner_path_bound_runtime_context(
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(
@@ -662,11 +686,19 @@ async fn a_pause_past_the_owner_path_bound_is_skipped_before_the_run() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_31_v_41", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_reviewer", "elitea_agent_32_v_42", "Review"),
+                saved_agent_call_response(
+                    "call_reviewer",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "Review",
+                ),
             ),
             model_response_for("reviewer-model", text_response("no gate offered")),
             model_response_for("orchestrator-model", text_response("orchestrated")),
@@ -707,7 +739,7 @@ async fn a_pause_past_the_owner_path_bound_is_skipped_before_the_run() {
             .as_array()
             .into_iter()
             .flatten()
-            .all(|tool| tool["function"]["name"] != "elitea_agent_33_v_43"),
+            .all(|tool| tool["function"]["name"] != "elitea_agent_9ab319ba14f3ad33742e9bd7"),
         "the pipeline past the owner path bound is not offered: {reviewer}"
     );
 }
@@ -721,15 +753,27 @@ async fn a_pause_past_the_delegation_depth_is_refused_typed() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_31_v_41", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_reviewer", "elitea_agent_32_v_42", "Review"),
+                saved_agent_call_response(
+                    "call_reviewer",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "Review",
+                ),
             ),
             model_response_for(
                 "reviewer-model",
-                saved_agent_call_response("call_review", "elitea_agent_33_v_43", "ship it"),
+                saved_agent_call_response(
+                    "call_review",
+                    "elitea_agent_9ab319ba14f3ad33742e9bd7",
+                    "ship it",
+                ),
             ),
             model_response_for("reviewer-model", text_response("refused")),
             model_response_for("orchestrator-model", text_response("orchestrated")),

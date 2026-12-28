@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -40,7 +41,7 @@ const (
 // who holds admin and one who holds super_admin, the elevation ledger, and an
 // active super_admin-level elevation of the admin bound to
 // elevatedMemberSession.
-func elevatedMemberEnvironment(t *testing.T) (*pgxpool.Pool, map[string]int) {
+func elevatedMemberEnvironment(t *testing.T) (*pgxpool.Pool, map[string]objectids.UserID) {
 	t.Helper()
 	pool := newUsersWritePostgresPool(t)
 	prepareEscalationFixture(t, pool)
@@ -71,7 +72,7 @@ func elevatedMemberEnvironment(t *testing.T) (*pgxpool.Pool, map[string]int) {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
-	ids := map[string]int{}
+	ids := map[string]objectids.UserID{}
 	for _, email := range []string{elevatedAdminEmail, standingSuperEmail} {
 		_, ids[email] = escalationRouter(t, pool, email)
 	}
@@ -98,7 +99,7 @@ VALUES ($1, $2, 'super_admin', 'approved', 'incident', 'R2.1b: project self-memb
 	return pool, ids
 }
 
-func sessionMemberRouter(pool *pgxpool.Pool, id int, sessionRef int64) (chi.Router, auth.User) {
+func sessionMemberRouter(pool *pgxpool.Pool, id objectids.UserID, sessionRef int64) (chi.Router, auth.User) {
 	principal := auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id), CredentialKind: auth.CredentialKindSession,
 		BrowserSessionRef: sessionRef}
 	handler := eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))

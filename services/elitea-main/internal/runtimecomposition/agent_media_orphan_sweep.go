@@ -34,7 +34,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
@@ -68,7 +67,7 @@ var errAgentMediaOrphanSweepInvalidOccurrence = errors.New("invalid agent media 
 // agentMediaReferences is the slice of repos.AgentMediaReferencesRepository
 // the sweep needs.
 type agentMediaReferences interface {
-	TenantProjects(ctx context.Context) ([]int64, error)
+	TenantProjects(ctx context.Context) ([]objectids.ProjectID, error)
 	Referenced(ctx context.Context) (map[string]struct{}, error)
 }
 
@@ -128,11 +127,11 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 		if deleted >= agentMediaOrphanMaxDeletesPerTick {
 			break
 		}
-		count, err := s.sweepProject(ctx, objectids.ProjectIDFromInt64(project), referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
+		count, err := s.sweepProject(ctx, project, referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
 		deleted += count
 		if err != nil {
 			// One project's backend error does not stop the others.
-			failures = append(failures, fmt.Errorf("project %d: %w", project, err))
+			failures = append(failures, fmt.Errorf("project %s: %w", project, err))
 		}
 	}
 	if deleted > 0 {
@@ -142,7 +141,7 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 }
 
 func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project objectids.ProjectID, referenced map[string]struct{}, cutoff time.Time, budget int) (int, error) {
-	projectID := strconv.FormatInt(project.Int64(), 10)
+	projectID := project.String()
 	bucket, err := storage.NewBucketRef(projectID, agentmediaapi.Bucket)
 	if err != nil {
 		return 0, err

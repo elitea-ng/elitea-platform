@@ -20,9 +20,9 @@ import { signInThroughOidc } from '../../fixtures/session';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 const REDIRECT_URI = 'http://127.0.0.1/callback';
-const RESOURCE = `${BASE_URL}/mcp/admin`;
+const RESOURCE = `${BASE_URL}/mcp/console`;
 const READ_SCOPE = 'admin:people_access:read';
-const CLIENTS_URL = `${API_BASE}/admin/native_clients/administration`;
+const CLIENTS_URL = `${API_BASE}/console/native_clients/console`;
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -48,7 +48,7 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
   await signInThroughOidc(page, 'e2e-admin@autotest.local');
 
   /* ── register, with a reason ────────────────────────────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/client-applications`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/client-applications`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-native-clients-add').click();
   const dialog = page.getByTestId('native-client-dialog');
   await openMuiSelect(dialog.getByRole('combobox', { name: 'Kind' }));
@@ -112,9 +112,11 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
   expect((await call()).status()).toBe(200);
 
   /* ── the administrator's drawer shows the session ───────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/users`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-users-search').fill('e2e-admin@autotest.local');
   const userRow = page.getByRole('row').filter({ hasText: 'e2e-admin@autotest.local' });
+  // The search answers after a pause and moves the buttons of the row: click when only this row is left.
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
   await userRow.getByRole('button', { name: 'Devices' }).click();
   await expect(page.getByTestId(`native-device-row-${grant.device_id}`)).toContainText(READ_SCOPE, { timeout: 15_000 });
 

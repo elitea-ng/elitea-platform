@@ -2,6 +2,7 @@ use super::super::code_runtime::{CodeInvocation, CodeSandboxRuntime};
 use super::super::{code::CodeNodeDefinition, code_runtime::CodeNode};
 use adk_rust::graph::{ExecutionConfig, GraphError, Node, NodeContext, State};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -15,7 +16,7 @@ fn source(workspace: &str) -> String {
 }
 fn selection() -> String {
     format!(
-        "workspace:\n  toolkit_id: 12\n  toolkit_reference_sha256: '{}'\n  repository_id: '123'\n  commit: '{}'\n  mode: read\n  include: [src]\n",
+        "workspace:\n  toolkit_id: '00000000-0000-0000-0000-000000000012'\n  toolkit_reference_sha256: '{}'\n  repository_id: '123'\n  commit: '{}'\n  mode: read\n  include: [src]\n",
         "1".repeat(64),
         "2".repeat(40)
     )
@@ -68,7 +69,7 @@ fn workspace_is_exact_saved_policy_and_requires_the_owning_compiler_pin() {
     assert!(definition.workspace_selection(&context()).is_err());
     definition.bind_debug_definition([3; 32], [4; 32]);
     let call = definition.workspace_selection(&context()).unwrap().unwrap();
-    assert_eq!(call.selection.toolkit_id, 12);
+    assert_eq!(call.selection.toolkit_id, ToolkitId::from_test_number(12));
     assert_eq!(call.selection.commit, "2".repeat(40));
     assert_eq!(call.selection.include, ["src"]);
     assert!(

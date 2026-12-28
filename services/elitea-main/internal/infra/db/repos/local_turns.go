@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -40,19 +39,19 @@ func NewLocalTurnsRepo(pool *pgxpool.Pool) *LocalTurnsRepo {
 
 type localTurnTarget struct {
 	conversationID    objectids.ConversationID
-	userParticipantID int64
-	targetID          int64
+	userParticipantID objectids.ParticipantID
+	targetID          objectids.ParticipantID
 }
 
 // resolveLocalTurnTarget applies the admission's own rule: the caller must
 // be a mapped `user` participant of the conversation, and the answering
-// participant must be a mapped `application` (participantID > 0) or the
-// conversation's `dummy` model participant (participantID 0).
+// participant must be a mapped `application` (participantID set) or the
+// conversation's `dummy` model participant (no participantID).
 func resolveLocalTurnTarget(
-	ctx context.Context, tx pgx.Tx, schema, conversationUUID string, actorUserID, participantID int64,
+	ctx context.Context, tx pgx.Tx, schema, conversationUUID string, actorUserID objectids.UserID, participantID objectids.ParticipantID,
 ) (localTurnTarget, error) {
 	var target localTurnTarget
-	var targetID *int64
+	var targetID *objectids.ParticipantID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.id, author.id, answering.id
 FROM %[1]s.chat_conversations AS conversation
@@ -61,21 +60,21 @@ JOIN %[1]s.chat_participant_mapping AS author_mapping
 JOIN %[1]s.chat_participants AS author
   ON author.id = author_mapping.participant_id
  AND author.entity_name = 'user'
- AND author.entity_meta ->> 'id' = ($2::bigint)::text
+ AND author.entity_meta ->> 'id' = ($2::uuid)::text
 LEFT JOIN LATERAL (
     SELECT participant.id
     FROM %[1]s.chat_participant_mapping AS mapping
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     WHERE mapping.conversation_id = conversation.id
       AND (
-          ($3::bigint > 0 AND participant.id = $3::bigint AND participant.entity_name IN ('application', 'dummy'))
-          OR ($3::bigint = 0 AND participant.entity_name = 'dummy')
+          (participant.id = $3::uuid AND participant.entity_name IN ('application', 'dummy'))
+          OR ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid AND participant.entity_name = 'dummy')
       )
-    ORDER BY participant.id
+    ORDER BY participant.seq
     LIMIT 1
 ) AS answering ON TRUE
-WHERE conversation.uuid = $1::uuid
-ORDER BY author.id
+WHERE conversation.id = $1::uuid
+ORDER BY author.seq
 LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 		Scan(&target.conversationID, &target.userParticipantID, &targetID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -94,7 +93,7 @@ LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 // StartLocalTurn opens the execution, or replays the one this caller already
 // opened for the same question.
 func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.StartRecord) (localturn.StartedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.StartedTurn{}, localturn.ErrInvalid
 	}
@@ -128,7 +127,7 @@ func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.St
 	if err != nil {
 		return localturn.StartedTurn{}, err
 	}
-	actor := strconv.FormatInt(record.ActorUserID, 10)
+	actor := record.ActorUserID.String()
 	// Where the agent runs, pinned like its version (ADR-0050 decision 7f).
 	executor, err := localTurnExecutor(ctx, tx, schema, target.conversationID, target.targetID)
 	if err != nil {
@@ -144,7 +143,7 @@ func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.St
 		return localturn.StartedTurn{}, err
 	}
 	turn := localturn.StartedTurn{Created: true}
-	var storedTargets []int32
+	var storedTargets []objectids.ParticipantID
 	var storedQuestion *string
 	err = tx.QueryRow(ctx, `
 INSERT INTO elitea_runtime.local_turn_executions (
@@ -166,7 +165,7 @@ RETURNING execution_id, response_message_id::text, target_participant_id, expire
 	if errors.Is(err, pgx.ErrNoRows) {
 		turn, err = replayLocalTurnStart(ctx, tx, record, actor, target.targetID)
 	} else if err == nil {
-		turn.FloorTargets = widenIDs(storedTargets)
+		turn.FloorTargets = storedTargets
 		if storedQuestion != nil {
 			turn.FloorQuestionID = *storedQuestion
 		}
@@ -235,7 +234,7 @@ func continueKind(kind string) string {
 }
 
 func replayLocalTurnStart(
-	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID int64,
+	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID objectids.ParticipantID,
 ) (localturn.StartedTurn, error) {
 	var (
 		turn           localturn.StartedTurn
@@ -246,7 +245,7 @@ func replayLocalTurnStart(
 		nativeClientID string
 	)
 	var (
-		storedTargets  []int32
+		storedTargets  []objectids.ParticipantID
 		storedQuestion *string
 	)
 	err := tx.QueryRow(ctx, `
@@ -262,7 +261,7 @@ FOR UPDATE`, record.ProjectID, actor, record.QuestionID).
 	if err != nil {
 		return localturn.StartedTurn{}, fmt.Errorf("local turn: read replayed start: %w", err)
 	}
-	turn.FloorTargets = widenIDs(storedTargets)
+	turn.FloorTargets = storedTargets
 	if storedQuestion != nil {
 		turn.FloorQuestionID = *storedQuestion
 	}
@@ -289,7 +288,7 @@ UPDATE elitea_runtime.local_turn_executions SET memories_used = $2 WHERE executi
 
 // CommitLocalTurn writes the finished turn, once per execution.
 func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.CommitRecord) (localturn.CommittedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.CommittedTurn{}, localturn.ErrInvalid
 	}
@@ -315,7 +314,7 @@ func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.C
 	var (
 		turn         = localturn.CommittedTurn{ExecutionID: record.ExecutionID}
 		questionID   string
-		participant  int64
+		participant  objectids.ParticipantID
 		committedAt  *time.Time
 		storedDigest []byte
 		expired      bool
@@ -323,7 +322,7 @@ func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.C
 		executor     string
 		floorOf      *string
 		floorAt      int
-		floorTargets []int32
+		floorTargets []objectids.ParticipantID
 	)
 	err = tx.QueryRow(ctx, `
 SELECT conversation_uuid::text, question_id::text, response_message_id::text,
@@ -332,7 +331,7 @@ SELECT conversation_uuid::text, question_id::text, response_message_id::text,
        executor, floor_question_id::text, floor_position, floor_targets
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3
-FOR UPDATE`, record.ExecutionID, record.ProjectID, strconv.FormatInt(record.ActorUserID, 10)).
+FOR UPDATE`, record.ExecutionID, record.ProjectID, record.ActorUserID.String()).
 		Scan(&turn.ConversationUUID, &questionID, &turn.ResponseMessageID, &participant,
 			&turn.MemoriesUsed, &committedAt, &storedDigest, &expired,
 			&credential.TokenID, &credential.NativeClientID,
@@ -401,7 +400,7 @@ FOR UPDATE`, record.ExecutionID, record.ProjectID, strconv.FormatInt(record.Acto
 	// is read in the SESSION time zone, which dated the answer hours before
 	// its question on a non-UTC server.
 	var (
-		questionGroup int64
+		questionGroup objectids.MessageID
 		questionAt    time.Time
 	)
 	if laterFloorTurn {
@@ -413,7 +412,7 @@ SELECT question.id, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) FROM %[1]s.chat_message_group WHERE conversation_id = $2))
 FROM %[1]s.chat_message_group AS question
-WHERE question.uuid = $1::uuid AND question.conversation_id = $2
+WHERE question.id = $1::uuid AND question.conversation_id = $2
   AND question.author_participant_id = $3`, schema),
 			*floorOf, target.conversationID, target.userParticipantID,
 		).Scan(&questionGroup, &questionAt)
@@ -434,11 +433,11 @@ WHERE question.uuid = $1::uuid AND question.conversation_id = $2
 		// trigger derives {target} when it is not routed.
 		addressed := floorTargets
 		if addressed == nil {
-			addressed = []int32{}
+			addressed = []objectids.ParticipantID{}
 		}
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, addressed_to)
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at, addressed_to)
 VALUES ($1::uuid, $2, $3, $4, $5::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond'
@@ -481,10 +480,10 @@ RETURNING id, created_at`, schema),
 			return localturn.CommittedTurn{}, localturn.ErrInvalid
 		}
 	}
-	var responseGroup int64
+	var responseGroup objectids.MessageID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_message_group
-    (uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at, task_id)
+    (id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at, task_id)
 VALUES ($1::uuid, $2, $3, $4, $5::jsonb, FALSE, $7::timestamp + interval '1 millisecond', $6)
 RETURNING id`, schema),
 		turn.ResponseMessageID, target.targetID, target.conversationID, questionGroup,
@@ -524,7 +523,7 @@ RETURNING committed_at`, record.ExecutionID, record.Digest[:]).Scan(&turn.Commit
 	// The turn's answered questions in the approval ledger, and the chain's
 	// end (ADR-0045 decisions 3 and 4), with the commit.
 	if err := recordLocalTurnExchanges(ctx, tx, record, localTurnLedgerScope{
-		projectID: record.ProjectID, actorID: strconv.FormatInt(record.ActorUserID, 10),
+		projectID: record.ProjectID, actorID: record.ActorUserID.String(),
 		conversationUUID: turn.ConversationUUID, responseMessageID: turn.ResponseMessageID,
 	}); err != nil {
 		return localturn.CommittedTurn{}, err
@@ -585,10 +584,10 @@ func withAgentExecutor(meta []byte, executor string) (string, error) {
 	return string(encoded), err
 }
 
-func insertLocalTurnText(ctx context.Context, tx pgx.Tx, schema string, groupID int64, content string) error {
+func insertLocalTurnText(ctx context.Context, tx pgx.Tx, schema string, groupID objectids.MessageID, content string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
-    INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
     RETURNING id
 )
@@ -610,14 +609,14 @@ func insertLocalTurnSteering(
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH steering_group AS (
     INSERT INTO %[1]s.chat_message_group
-        (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
+        (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at)
     VALUES (gen_random_uuid(), $1, $2, $3,
             jsonb_build_object('steering', jsonb_build_object(
                 'origin', 'local', 'response_message_id', $4::text)),
             FALSE, $5::timestamp)
     RETURNING id
 ), steering_item AS (
-    INSERT INTO %[1]s.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, steering_group.id, now() AT TIME ZONE 'UTC'
     FROM steering_group
     RETURNING id
@@ -649,7 +648,7 @@ func localTurnWriteError(step string, err error) error {
 // toolkit call serves only this project's agents. Start pins the answer on the
 // execution row, so the turn keeps the version it started with.
 func readLocalTurnAgent(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, projectID objectids.ProjectID,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, projectID objectids.ProjectID,
 ) (*objectids.ApplicationID, *objectids.ApplicationVersionID, error) {
 	var (
 		applicationID      *objectids.ApplicationID
@@ -657,12 +656,12 @@ func readLocalTurnAgent(
 		applicationProject *objectids.ProjectID
 	)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT CASE WHEN participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (participant.entity_meta ->> 'id')::bigint END,
-       CASE WHEN participant.entity_meta ->> 'project_id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (participant.entity_meta ->> 'project_id')::bigint END,
-       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,9}$'
-            THEN (mapping.entity_settings ->> 'version_id')::bigint END
+SELECT CASE WHEN participant.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (participant.entity_meta ->> 'id')::uuid END,
+       CASE WHEN participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (participant.entity_meta ->> 'project_id')::uuid END,
+       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (mapping.entity_settings ->> 'version_id')::uuid END
 FROM %[1]s.chat_participant_mapping AS mapping
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
@@ -677,10 +676,8 @@ LIMIT 1`, schema), conversationID, participantID).Scan(&applicationID, &applicat
 	// The project must be stated and equal, as the cloud admission requires
 	// (agent_start.go compares entity_meta.project_id): an id alone could name
 	// a catalogue agent that shares its number with one of this project's.
-	// Both ids fit the INTEGER columns: the patterns admit at most 10 digits,
-	// and an id above MaxInt32 is no agent.
-	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID ||
-		*applicationID > 2147483647 || *versionID > 2147483647 {
+	// An id that is not a GUID reads as no agent.
+	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID {
 		return nil, nil, nil
 	}
 	return applicationID, versionID, nil
@@ -694,10 +691,10 @@ var _ localturn.BindingStore = (*LocalTurnsRepo)(nil)
 func (r *LocalTurnsRepo) ReadLocalTurnBinding(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	executionID string,
 ) (localturn.StoredBinding, error) {
-	if _, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10)); err != nil {
+	if _, err := tenantSchema(projectID.String()); err != nil {
 		return localturn.StoredBinding{}, localturn.ErrInvalid
 	}
 	var (
@@ -710,7 +707,7 @@ SELECT application_id, version_id, committed_at IS NOT NULL, expires_at <= clock
        token_id, native_client_id, executor
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3`,
-		executionID, projectID, strconv.FormatInt(actorUserID, 10)).
+		executionID, projectID, actorUserID.String()).
 		Scan(&applicationID, &versionID, &binding.Committed, &binding.Expired,
 			&binding.Credential.TokenID, &binding.Credential.NativeClientID, &binding.Executor)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -893,7 +890,7 @@ func recordLocalTurnApprovalEntry(
 	ctx context.Context, tx pgx.Tx, turn localTurnLedgerScope, executionID, interruptID, phase, outcome string,
 	call localturn.ConfirmationLedgerCall, grantID string,
 ) error {
-	actor, _ := strconv.ParseInt(turn.actorID, 10, 64)
+	actor, _ := objectids.ParseUserID(turn.actorID)
 	digest := ""
 	if call.ArgumentsSHA256 != "" {
 		digest = "sha256:" + call.ArgumentsSHA256

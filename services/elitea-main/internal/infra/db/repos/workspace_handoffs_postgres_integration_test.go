@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +52,7 @@ type recordingCanceller struct {
 	cancelled []string
 }
 
-func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _ objectids.ProjectID, _ int64, responseMessageID string) error {
+func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, responseMessageID string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancelled = append(c.cancelled, responseMessageID)
@@ -89,16 +88,16 @@ func newHandoffHarness(t *testing.T, pool *pgxpool.Pool) handoffHarness {
 		canceller: canceller, recorder: recorder}
 }
 
-func beginRequest(thread workspacestore.Thread, owner int64) workspacehandoff.BeginRequest {
+func beginRequest(thread workspacestore.Thread, owner objectids.UserID) workspacehandoff.BeginRequest {
 	return workspacehandoff.BeginRequest{
-		Thread: thread, ActorUserID: owner, TokenID: "91", DeviceID: "device-1", HistoryMode: "none",
+		Thread: thread, ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000091", DeviceID: "device-1", HistoryMode: "none",
 		Stats: workspacehandoff.Stats{Files: 42, Bytes: 1234, UnpackedBytes: 5555, Excluded: []string{"./.env", "id_rsa"}},
 		Note:  "Fixed the parser; tests pass.",
 	}
 }
 
 // publishSnapshot uploads and publishes base + handoff/1 for a HANDING_OFF thread.
-func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thread, owner, epoch int64, seed string) string {
+func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thread, owner objectids.UserID, epoch int64, seed string) string {
 	t.Helper()
 	content := []byte("snapshot " + seed)
 	sha := uploadSegment(t, h.store, thread, content, time.Now())
@@ -111,16 +110,16 @@ func (h handoffHarness) publishSnapshot(t *testing.T, thread workspacestore.Thre
 	return snapshot
 }
 
-func eventMessages(t *testing.T, pool *pgxpool.Pool, conversationID int64) []string {
+func eventMessages(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT p.entity_name, t.content, g.meta ->> 'workspace_event'
-FROM p_1.chat_message_group g
-JOIN p_1.chat_participants p ON p.id = g.author_participant_id
-JOIN p_1.chat_message_items i ON i.message_group_id = g.id
-JOIN p_1.chat_messages_text t ON t.id = i.id
+FROM p_00000000000000000000000000000001.chat_message_group g
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = g.author_participant_id
+JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
+JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 WHERE g.conversation_id = $1
-ORDER BY g.created_at, g.id`, conversationID)
+ORDER BY g.created_at, g.seq`, conversationID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +142,7 @@ ORDER BY g.created_at, g.id`, conversationID)
 func TestPostgresWorkspaceHandoffLifecycle(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner, stranger int64 = 5201, 5202
+	owner, stranger := objectids.UserIDFromTestNumber(5201), objectids.UserIDFromTestNumber(5202)
 	h := newHandoffHarness(t, pool)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
@@ -180,8 +179,8 @@ func TestPostgresWorkspaceHandoffLifecycle(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
-VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 1, $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
-        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, strconv.FormatInt(owner, 10), thread.ConversationUUID); err != nil {
+VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '00000000-0000-0000-0000-000000000001', $1::text, '00000000-0000-0000-0000-000000000091', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
+        gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 0, clock_timestamp() + interval '1 hour')`, owner.String(), thread.ConversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.service.Begin(ctx, beginRequest(thread, owner)); !errors.Is(err, workspacehandoff.ErrLocalTurnInProgress) {
@@ -212,7 +211,7 @@ WHERE execution_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'`); err != nil {
 
 	// HANDING_OFF → CLOUD_IDLE needs the refs.
 	complete := workspacehandoff.CompleteRequest{
-		ProjectID: 1, HandoffID: began.Handoff.HandoffID, ActorUserID: owner, Epoch: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID, ActorUserID: owner, Epoch: 1,
 		HandoffRef: workspacestore.RefHandoff1, SHA: sha1Of("nothing"),
 	}
 	if _, err := h.service.Complete(ctx, complete); !errors.Is(err, workspacehandoff.ErrRefsMissing) {
@@ -311,7 +310,7 @@ WHERE execution_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'`); err != nil {
 func TestPostgresWorkspaceHandoffConcurrentSendsOneWinner(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5211
+	var owner = objectids.UserIDFromTestNumber(5211)
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	for round := 0; round < 3; round++ {
@@ -357,7 +356,7 @@ func TestPostgresWorkspaceHandoffConcurrentSendsOneWinner(t *testing.T) {
 func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner, admin, stranger int64 = 5221, 5222, 5223
+	owner, admin, stranger := objectids.UserIDFromTestNumber(5221), objectids.UserIDFromTestNumber(5222), objectids.UserIDFromTestNumber(5223)
 	h := newHandoffHarness(t, pool)
 	fixture := seedLocalWorkThread(t, pool, owner, "local_work")
 	thread := fixture.thread
@@ -366,7 +365,7 @@ func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := h.publishSnapshot(t, thread, owner, 1, "erase")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: sha}); err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +417,7 @@ func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 func TestPostgresWorkspaceHandoffSweeperTimedTransitions(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5231
+	var owner = objectids.UserIDFromTestNumber(5231)
 	h := newHandoffHarness(t, pool)
 
 	// HANDING_OFF past 15 minutes → LOCAL.
@@ -457,8 +456,8 @@ WHERE conversation_uuid = $1::uuid`, graced.thread.ConversationUUID); err != nil
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '31 days' WHERE conversation_uuid = $1::uuid`, idle.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '2 days' WHERE conversation_uuid = $1::uuid`, recent.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '28 days' WHERE conversation_uuid = $1::uuid`, expiringIdle.thread.ConversationUUID},
-		{`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_1.chat_conversations WHERE uuid = $1::uuid)`, orphan.thread.ConversationUUID},
-		{`DELETE FROM p_1.chat_conversations WHERE uuid = $1::uuid`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, orphan.thread.ConversationUUID},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.uuid); err != nil {
 			t.Fatalf("%s: %v", statement.sql, err)
@@ -479,11 +478,11 @@ WHERE conversation_uuid = $1::uuid`, graced.thread.ConversationUUID); err != nil
 	var meta map[string]any
 	if err := pool.QueryRow(ctx, `
 SELECT meta FROM centry.notifications
-WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conversation_uuid' = $2`,
+WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conversation_id' = $2`,
 		owner, expiringIdle.thread.ConversationUUID).Scan(&meta); err != nil {
 		t.Fatalf("idle warning notification: %v", err)
 	}
-	if meta["conversation_id"] != expiringIdle.thread.ConversationUUID || meta["delete_after"] == nil ||
+	if meta["conversation_uuid"] != nil || meta["delete_after"] == nil ||
 		!strings.Contains(fmt.Sprint(meta["message"]), "erased on") {
 		t.Fatalf("idle warning meta = %v", meta)
 	}
@@ -535,7 +534,7 @@ WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conver
 func TestPostgresWorkspaceHandoffTransitionTable(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5241
+	var owner = objectids.UserIDFromTestNumber(5241)
 	const response = "6d5a8c0e-3f4b-4a2b-9c1d-0e2f3a4b5c6d"
 	h := newHandoffHarness(t, pool)
 	type result struct {
@@ -631,7 +630,7 @@ func TestPostgresWorkspaceHandoffTransitionTable(t *testing.T) {
 func TestPostgresWorkspaceHandoffCancelSend(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5251
+	var owner = objectids.UserIDFromTestNumber(5251)
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work").thread
 	if _, err := h.service.Begin(ctx, beginRequest(thread, owner)); err != nil {
@@ -674,7 +673,7 @@ func TestPostgresWorkspaceHandoffSweeperErasesOnUserOffboarding(t *testing.T) {
 	ctx := context.Background()
 	withWorkspaceUsersTable(t, pool)
 	h := newHandoffHarness(t, pool)
-	const active, suspended, deleted int64 = 5291, 5292, 5293
+	active, suspended, deleted := objectids.UserIDFromTestNumber(5291), objectids.UserIDFromTestNumber(5292), objectids.UserIDFromTestNumber(5293)
 	kept := seedLocalWorkThread(t, pool, active, "local_work")
 	seedHandoffRow(t, pool, kept.thread, active, workspacestore.StateCloudIdle, 2, false, "")
 	running := seedLocalWorkThread(t, pool, suspended, "local_work")
@@ -735,7 +734,7 @@ func TestPostgresWorkspaceHandoffReleaseAfterEraseIsRefused(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
-	const owner int64 = 5295
+	var owner = objectids.UserIDFromTestNumber(5295)
 	erasedFirst := seedLocalWorkThread(t, pool, owner, "local_work")
 	seedHandoffRow(t, pool, erasedFirst.thread, owner, workspacestore.StateReclaiming, 3, false, "")
 	if _, err := h.service.Erase(ctx, workspacehandoff.EraseRequest{Thread: erasedFirst.thread, ActorUserID: owner}); err != nil {

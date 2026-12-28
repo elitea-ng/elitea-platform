@@ -17,7 +17,7 @@ type internalToolkitExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalToolkitOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -37,28 +37,28 @@ func newHandlerInternalToolkitExecutor(handler *toolkitsapi.Handler) internalToo
 func (executor *handlerInternalToolkitExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalToolkitOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal toolkit executor is unavailable")
 	}
-	if ctx == nil || projectID <= 0 || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal toolkit request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	params := map[string]string{"projectID": project}
 
 	switch operation {
 	case internalAvailableTools:
-		toolkitID, err := requiredPositiveID(arguments, "toolkit_id")
+		toolkitID, err := requiredIDArgument(arguments, "toolkit_id")
 		if err != nil {
 			return internalToolkitBadRequest(err.Error())
 		}
@@ -87,7 +87,7 @@ func (executor *handlerInternalToolkitExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodPost, nil, body, params, executor.handler.Create)
 	case internalUpdateToolkit:
-		toolkitID, err := requiredPositiveID(arguments, "toolkit_id")
+		toolkitID, err := requiredIDArgument(arguments, "toolkit_id")
 		if err != nil {
 			return internalToolkitBadRequest(err.Error())
 		}
@@ -177,17 +177,17 @@ func internalToolkitWriteBody(
 func internalToolkitRelationBody(
 	arguments map[string]any,
 ) (string, map[string]any, *internalApplicationExecution) {
-	toolkitID, err := requiredPositiveID(arguments, "toolkit_id")
+	toolkitID, err := requiredIDArgument(arguments, "toolkit_id")
 	if err != nil {
 		result, _ := internalToolkitBadRequest(err.Error())
 		return "", nil, &result
 	}
-	entityID, err := requiredPositiveID(arguments, "entity_id")
+	entityID, err := requiredIDArgument(arguments, "entity_id")
 	if err != nil {
 		result, _ := internalToolkitBadRequest(err.Error())
 		return "", nil, &result
 	}
-	entityVersionID, err := requiredPositiveID(arguments, "entity_version_id")
+	entityVersionID, err := requiredIDArgument(arguments, "entity_version_id")
 	if err != nil {
 		result, _ := internalToolkitBadRequest(err.Error())
 		return "", nil, &result

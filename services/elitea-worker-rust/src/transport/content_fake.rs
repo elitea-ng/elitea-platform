@@ -287,6 +287,20 @@ impl<R: ContextRoutes> ContentFake for Routes<R> {
             .await?;
         reply(pb::HandFloorResponseV1 { response_json })
     }
+    async fn use_webhook_grant(
+        &self,
+        request: Request<pb::UseWebhookGrantRequestV1>,
+    ) -> Result<Response<pb::UseWebhookGrantResponseV1>, Status> {
+        let response_json = self
+            .json(
+                request,
+                "webhook-grants/use".to_owned(),
+                |message| message.scope.clone(),
+                |message| (message.request_json, Vec::new()),
+            )
+            .await?;
+        reply(pb::UseWebhookGrantResponseV1 { response_json })
+    }
     async fn propose_agent(
         &self,
         request: Request<pb::ProposeAgentRequestV1>,
@@ -484,6 +498,7 @@ content_fake! {
     recall_agent_memory(RecallAgentMemoryRequestV1) -> RecallAgentMemoryResponseV1;
     forget_agent_memory(ForgetAgentMemoryRequestV1) -> ForgetAgentMemoryResponseV1;
     hand_floor(HandFloorRequestV1) -> HandFloorResponseV1;
+    use_webhook_grant(UseWebhookGrantRequestV1) -> UseWebhookGrantResponseV1;
     propose_agent(ProposeAgentRequestV1) -> ProposeAgentResponseV1;
     propose_dismissal(ProposeDismissalRequestV1) -> ProposeDismissalResponseV1;
     marketplace_workforce(MarketplaceWorkforceRequestV1) -> MarketplaceWorkforceResponseV1;

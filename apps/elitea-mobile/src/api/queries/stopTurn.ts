@@ -56,7 +56,7 @@ export async function stopTurn(
   let response: Response;
   try {
     ({ response } = await client.DELETE('/elitea_core/task/prompt_lib/{project_id}/{response_message_id}', {
-      params: { path: { project_id: String(projectId), response_message_id: responseMessageId } },
+      params: { path: { project_id: projectId, response_message_id: responseMessageId } },
     }));
   } catch (error) {
     if (error instanceof ApiError && (error.kind === 'network' || error.kind === 'timeout')) throw new StopError('retry');

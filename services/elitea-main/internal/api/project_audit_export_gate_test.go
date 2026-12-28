@@ -16,13 +16,13 @@ import (
 
 func TestProjectAuditExportRoutesNeedProjectSettingsEdit(t *testing.T) {
 	routes := []platformGateRoute{
-		{method: http.MethodGet, path: "/api/v2/projects/7/audit_export/sinks"},
-		{method: http.MethodPost, path: "/api/v2/projects/7/audit_export/sinks", body: `{"name":"siem","target":"https://r.example/in"}`},
-		{method: http.MethodGet, path: "/api/v2/projects/7/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11"},
-		{method: http.MethodPut, path: "/api/v2/projects/7/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11", body: `{"enabled":false}`},
-		{method: http.MethodDelete, path: "/api/v2/projects/7/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11"},
-		{method: http.MethodPost, path: "/api/v2/projects/7/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11/test"},
-		{method: http.MethodGet, path: "/api/v2/projects/7/audit_export/settings"},
+		{method: http.MethodGet, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks"},
+		{method: http.MethodPost, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks", body: `{"name":"siem","target":"https://r.example/in"}`},
+		{method: http.MethodGet, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11"},
+		{method: http.MethodPut, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11", body: `{"enabled":false}`},
+		{method: http.MethodDelete, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11"},
+		{method: http.MethodPost, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11/test"},
+		{method: http.MethodGet, path: "/api/v2/projects/00000000-0000-0000-0000-000000000007/audit_export/settings"},
 	}
 	admin := newModeRouter(t, modeResolver{member: []string{v2configs.ProjectSettingsEditPermission}})
 	member := newModeRouter(t, modeResolver{member: []string{"models.applications.applications.view"}})

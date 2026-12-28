@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
 )
 
@@ -52,10 +53,10 @@ func (r *ProjectSkillsRepo) ResolveCurrentProjectSkills(
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if projectID <= 0 || len(skillIDs) == 0 {
+	if !projectID.Valid() || len(skillIDs) == 0 {
 		return nil, agentexecutionapp.ErrProjectSkillUnknown
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -78,15 +79,15 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
-       COALESCE(sv.author_id, 0)::bigint
+       COALESCE(sv.author_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
-WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
+WHERE sk.id = ANY($1::uuid[])%[2]s`, schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills: read: %w", err)
 	}
 	defer rows.Close()
-	found := make(map[int64]agentexecutionapp.CurrentProjectSkill, len(skillIDs))
+	found := make(map[objectids.SkillID]agentexecutionapp.CurrentProjectSkill, len(skillIDs))
 	versionIDs := make([]objectids.SkillVersionID, 0, len(skillIDs))
 	publishers := trustedSkillPublishers(ctx, r.pool)
 	for rows.Next() {
@@ -100,7 +101,7 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 			&parentProject, &manifestSHA, &frontmatterRaw, &runSettingsRaw, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills: scan: %w", err)
 		}
-		skill.SkillID, skill.BaseVersionID = objectids.SkillIDFromInt64(int64(skillID)), objectids.SkillVersionIDFromInt64(int64(versionID))
+		skill.SkillID, skill.BaseVersionID = skillID, versionID
 		skill.IconMeta = json.RawMessage(icon)
 		skill.ManifestSHA256 = manifestSHA
 		skill.DisableModelInvocation, skill.ArgumentHint, skill.AllowedTools = parseSkillFrontmatterFields(frontmatterRaw)
@@ -112,7 +113,7 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 			skill.Untrusted = !skilltrust.Trusted(skill.Instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
 		}
 		versionIDs = append(versionIDs, skill.BaseVersionID)
-		found[skill.SkillID.Int64()] = skill
+		found[skill.SkillID] = skill
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: read: %w", err)
@@ -123,11 +124,11 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 	}
 	result := make([]agentexecutionapp.CurrentProjectSkill, 0, len(skillIDs))
 	for _, id := range skillIDs {
-		skill, ok := found[id.Int64()]
+		skill, ok := found[id]
 		if !ok || skill.Instructions == "" {
 			return nil, agentexecutionapp.ErrProjectSkillUnknown
 		}
-		skill.FilesManifest = filesByVersion[skill.BaseVersionID.Int64()]
+		skill.FilesManifest = filesByVersion[skill.BaseVersionID]
 		result = append(result, skill)
 	}
 	return result, nil
@@ -143,12 +144,12 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
-       COALESCE(sv.author_id, 0)::bigint
+       COALESCE(sv.author_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
 WHERE COALESCE(sv.instructions, '') <> ''
   AND LOWER(COALESCE(sv.frontmatter_json ->> 'disable-model-invocation', sv.frontmatter_json ->> 'disable_model_invocation', sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'%[2]s
-ORDER BY sk.id ASC
+ORDER BY sk.created_at ASC, sk.id ASC
 LIMIT $1`, schema, predicate)
 }
 
@@ -160,16 +161,33 @@ LIMIT $1`, schema, predicate)
 func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	personUserID int64,
+	personUserID objectids.UserID,
 	limit int,
+) ([]agentexecutionapp.CurrentProjectSkill, error) {
+	return r.listVisible(ctx, projectID, personUserID, limit, nil, true)
+}
+
+// searchMatch adds a skill match to a list: the predicate to append, whose
+// placeholders start at first, and its arguments.
+type searchMatch func(first int) (string, []any)
+
+// listVisible is ListActorVisibleProjectSkills with an optional match and
+// the choice to read the package manifests.
+func (r *ProjectSkillsRepo) listVisible(
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	personUserID objectids.UserID,
+	limit int,
+	match searchMatch,
+	withFiles bool,
 ) ([]agentexecutionapp.CurrentProjectSkill, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if projectID <= 0 || personUserID <= 0 || limit <= 0 {
+	if !projectID.Valid() || !personUserID.Valid() || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -183,13 +201,18 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 		predicate = " AND " + foldervisibility.ExclusionSQL(schema, "sk.id", "$2", "$3")
 		args = append(args, []string{"skill"}, access.ActorID)
 	}
+	if match != nil {
+		matchPredicate, matchArgs := match(len(args) + 1)
+		predicate += " AND " + matchPredicate
+		args = append(args, matchArgs...)
+	}
 	rows, err := r.pool.Query(ctx, listProjectSkillsSQL(schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills list: read: %w", err)
 	}
 	defer rows.Close()
-	result := make([]agentexecutionapp.CurrentProjectSkill, 0, limit)
-	versionIDs := make([]objectids.SkillVersionID, 0, limit)
+	result := make([]agentexecutionapp.CurrentProjectSkill, 0, min(limit, 64))
+	versionIDs := make([]objectids.SkillVersionID, 0, min(limit, 64))
 	publishers := trustedSkillPublishers(ctx, r.pool)
 	for rows.Next() {
 		var skill agentexecutionapp.CurrentProjectSkill
@@ -202,7 +225,7 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 			&parentProject, &manifestSHA, &frontmatterRaw, &runSettingsRaw, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills list: scan: %w", err)
 		}
-		skill.SkillID, skill.BaseVersionID = objectids.SkillIDFromInt64(int64(skillID)), objectids.SkillVersionIDFromInt64(int64(versionID))
+		skill.SkillID, skill.BaseVersionID = skillID, versionID
 		skill.IconMeta = json.RawMessage(icon)
 		skill.ManifestSHA256 = manifestSHA
 		skill.DisableModelInvocation, skill.ArgumentHint, skill.AllowedTools = parseSkillFrontmatterFields(frontmatterRaw)
@@ -220,15 +243,68 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills list: read: %w", err)
 	}
-	if len(versionIDs) > 0 {
+	if withFiles && len(versionIDs) > 0 {
 		filesByVersion, err := r.querySkillVersionFiles(ctx, schema, versionIDs)
 		if err != nil {
 			return nil, err
 		}
 		for i := range result {
-			result[i].FilesManifest = filesByVersion[result[i].BaseVersionID.Int64()]
+			result[i].FilesManifest = filesByVersion[result[i].BaseVersionID]
 		}
 	}
+	return result, nil
+}
+
+// SearchActorVisibleProjectSkills searches, by name and description, every
+// project skill personUserID can read that the model may load (#3656): the
+// catalogue's reach without its read window. The exclusions are the
+// catalogue's: disable_model_invocation, folder access, and a skill the
+// project has not trusted (never answered, so a search cannot show text the
+// project has not accepted). The query is matched word by word; a skill with
+// none of the query's words, and whose whole name is not inside the query, is
+// not answered. An empty query answers every readable skill. The answer holds
+// at most projectskills.SearchMaxHits skills, oldest first, and counts the
+// matches in all; the worker ranks them.
+func (r *ProjectSkillsRepo) SearchActorVisibleProjectSkills(
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	personUserID objectids.UserID,
+	query string,
+) (projectskills.SearchResult, error) {
+	var match searchMatch
+	if terms := projectskills.SearchTerms(query); len(terms) > 0 || strings.TrimSpace(query) != "" {
+		lowered := strings.ToLower(query)
+		patterns := make([]string, 0, len(terms))
+		for _, term := range terms {
+			patterns = append(patterns, "%"+term+"%")
+		}
+		match = func(first int) (string, []any) {
+			return fmt.Sprintf(
+				"((sk.name <> '' AND position(lower(sk.name) in $%[1]d::text) > 0) OR sk.name ILIKE ANY($%[2]d::text[]) OR COALESCE(sk.description, '') ILIKE ANY($%[2]d::text[]))",
+				first, first+1), []any{lowered, patterns}
+		}
+	}
+	skills, err := r.listVisible(ctx, projectID, personUserID, projectskills.SearchScanCap, match, false)
+	if err != nil {
+		return projectskills.SearchResult{}, err
+	}
+	result := projectskills.SearchResult{Hits: make([]projectskills.SearchHit, 0, min(len(skills), projectskills.SearchMaxHits))}
+	seenNames := make(map[string]bool, len(skills))
+	for _, skill := range skills {
+		name := strings.ToLower(strings.TrimSpace(skill.Name))
+		if skill.Untrusted || seenNames[name] {
+			continue
+		}
+		seenNames[name] = true
+		result.Total++
+		if len(result.Hits) < projectskills.SearchMaxHits {
+			result.Hits = append(result.Hits, projectskills.SearchHit{
+				SkillID: skill.SkillID, VersionID: skill.BaseVersionID, Name: skill.Name,
+				Description: skill.Description, ArgumentHint: skill.ArgumentHint,
+			})
+		}
+	}
+	result.Capped = len(skills) >= projectskills.SearchScanCap
 	return result, nil
 }
 
@@ -238,11 +314,11 @@ func (r *ProjectSkillsRepo) ResolveSkillPackageMetadata(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	versionIDs []objectids.SkillVersionID,
-) (map[int64]agentexecutionapp.CurrentSkillPackageMetadata, error) {
-	if r == nil || r.pool == nil || projectID <= 0 || len(versionIDs) == 0 {
+) (map[objectids.SkillVersionID]agentexecutionapp.CurrentSkillPackageMetadata, error) {
+	if r == nil || r.pool == nil || !projectID.Valid() || len(versionIDs) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -264,13 +340,13 @@ SELECT sv.id, COALESCE(sv.instructions, ''), COALESCE(sv.meta ->> 'parent_projec
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[])
 FROM %[1]s.skill_versions sv
 JOIN %[1]s.skills sk ON sk.id = sv.skill_id
-WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
+WHERE sv.id = ANY($1::uuid[])%[2]s`, schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills: package metadata: %w", err)
 	}
 	defer rows.Close()
 	publishers := trustedSkillPublishers(ctx, r.pool)
-	out := make(map[int64]agentexecutionapp.CurrentSkillPackageMetadata, len(versionIDs))
+	out := make(map[objectids.SkillVersionID]agentexecutionapp.CurrentSkillPackageMetadata, len(versionIDs))
 	foundIDs := make([]objectids.SkillVersionID, 0, len(versionIDs))
 	for rows.Next() {
 		var versionID objectids.SkillVersionID
@@ -294,7 +370,7 @@ WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
 			meta.Untrusted = !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
 		}
 		foundIDs = append(foundIDs, versionID)
-		out[versionID.Int64()] = meta
+		out[versionID] = meta
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: package metadata rows: %w", err)
@@ -322,14 +398,14 @@ func (r *ProjectSkillsRepo) ResolveSkillVersionTrust(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	versionIDs []objectids.SkillVersionID,
-) (map[int64]agentexecutionapp.CurrentSkillVersionTrust, error) {
+) (map[objectids.SkillVersionID]agentexecutionapp.CurrentSkillVersionTrust, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if projectID <= 0 || len(versionIDs) == 0 {
+	if !projectID.Valid() || len(versionIDs) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -338,13 +414,13 @@ SELECT sv.id, COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sv.skill_id AND st.revoked_at IS NULL), '{}'::text[])
 FROM %[1]s.skill_versions sv
-WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
+WHERE sv.id = ANY($1::uuid[])`, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("project skills: version trust: %w", err)
 	}
 	defer rows.Close()
 	publishers := trustedSkillPublishers(ctx, r.pool)
-	out := make(map[int64]agentexecutionapp.CurrentSkillVersionTrust, len(versionIDs))
+	out := make(map[objectids.SkillVersionID]agentexecutionapp.CurrentSkillVersionTrust, len(versionIDs))
 	for rows.Next() {
 		var versionID objectids.SkillVersionID
 		var parentProject string
@@ -359,7 +435,7 @@ WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
 			fact.PublisherTrusted = skilltrust.PublisherTrusted(publisher, publishers)
 			fact.TrustedRevisions = trusted
 		}
-		out[versionID.Int64()] = fact
+		out[versionID] = fact
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: version trust rows: %w", err)
@@ -371,20 +447,20 @@ func (r *ProjectSkillsRepo) querySkillVersionFiles(
 	ctx context.Context,
 	schema string,
 	versionIDs []objectids.SkillVersionID,
-) (map[int64][]agentexecutionapp.CurrentSkillFileManifestEntry, error) {
+) (map[objectids.SkillVersionID][]agentexecutionapp.CurrentSkillFileManifestEntry, error) {
 	if len(versionIDs) == 0 {
 		return nil, nil
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT skill_version_id, path, size_bytes, is_text, sha256
 FROM %s.skill_version_files
-WHERE skill_version_id = ANY($1::bigint[])
+WHERE skill_version_id = ANY($1::uuid[])
 ORDER BY skill_version_id ASC, path ASC`, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("project skills: query files: %w", err)
 	}
 	defer rows.Close()
-	byVersion := make(map[int64][]agentexecutionapp.CurrentSkillFileManifestEntry, len(versionIDs))
+	byVersion := make(map[objectids.SkillVersionID][]agentexecutionapp.CurrentSkillFileManifestEntry, len(versionIDs))
 	for rows.Next() {
 		var versionID objectids.SkillVersionID
 		var entry agentexecutionapp.CurrentSkillFileManifestEntry
@@ -395,7 +471,7 @@ ORDER BY skill_version_id ASC, path ASC`, schema), versionIDs)
 		if size > 0 {
 			entry.SizeBytes = uint64(size)
 		}
-		byVersion[versionID.Int64()] = append(byVersion[versionID.Int64()], entry)
+		byVersion[versionID] = append(byVersion[versionID], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: query files rows: %w", err)

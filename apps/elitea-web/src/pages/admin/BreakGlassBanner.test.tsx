@@ -20,6 +20,7 @@ import { server } from '@/test/setup';
 import { AdminWritable } from './AdminWritable';
 import { BreakGlassBanner } from './BreakGlassBanner';
 import { useAdminWriteControl } from './adminWriteAccess';
+import { useSealedSessionEnded } from './api/adminBreakGlassApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const ELEVATION_ID = '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a';
@@ -42,6 +43,7 @@ function elevationEndingIn(seconds: number): AdminConsoleElevation {
 /** The document: `configuration` at `level` (or closed), and the elevation. */
 function documentOf(level: 'write' | null, elevation: AdminConsoleElevation | null): AdminConsoleDocument {
   return {
+    assistant_available: false,
     areas: [
       {
         id: 'security',
@@ -76,7 +78,7 @@ function serveConsole(
 ): { reads: number } {
   const calls = { reads: 0 };
   server.use(
-    http.get('*/admin/console', () => {
+    http.get('*/console/capabilities', () => {
       calls.reads += 1;
       return HttpResponse.json(ended() ? after : elevated);
     }),
@@ -94,9 +96,16 @@ function SaveProbe(): ReactNode {
   );
 }
 
+/** What AdminLayout does with the flag: the console is replaced when the session ended. */
+function SignedOutProbe(): ReactNode {
+  const ended = useSealedSessionEnded();
+  return <span data-testid="break-glass-signed-out-probe">{ended ? 'ended' : 'live'}</span>;
+}
+
 function renderConsole(): void {
   renderAdminRoute(
     <>
+      <SignedOutProbe />
       <BreakGlassBanner />
       <AdminWritable itemId="configuration">
         <SaveProbe />
@@ -154,7 +163,7 @@ describe('the break-glass banner', () => {
     const ends: string[] = [];
     serveConsole(documentOf('write', elevationEndingIn(3600)), documentOf(null, null), () => ends.length > 0);
     server.use(
-      http.post('*/admin/access/elevations/:id/end', ({ params }) => {
+      http.post('*/console/access/elevations/:id/end', ({ params }) => {
         ends.push(String(params.id));
         return HttpResponse.json({ id: ELEVATION_ID, state: 'review_pending' });
       }),
@@ -172,11 +181,11 @@ describe('the break-glass banner', () => {
     const next: AdminConsoleElevation = { ...elevationEndingIn(3600), id: '0193a1c4-7a5e-7cc1-9a51-00000000000b' };
     const expiry = Date.now() + 2000;
     server.use(
-      http.get('*/admin/console', () => {
+      http.get('*/console/capabilities', () => {
         if (ends.length > 0) return HttpResponse.json(documentOf(null, null));
         return HttpResponse.json(documentOf('write', Date.now() >= expiry ? next : elevationEndingIn(2)));
       }),
-      http.post('*/admin/access/elevations/:id/end', ({ params }) => {
+      http.post('*/console/access/elevations/:id/end', ({ params }) => {
         ends.push(String(params.id));
         return HttpResponse.json({ id: String(params.id), state: 'review_pending' });
       }),
@@ -198,4 +207,69 @@ describe('the break-glass banner', () => {
     await waitFor(() => expect(screen.getByTestId('probe-save')).toBeEnabled());
     expect(screen.queryByTestId('break-glass-banner')).not.toBeInTheDocument();
   });
+
+  it('keeps the reason on screen when End now is refused, although the document is read again', async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    server.use(
+      // Every read answers a new server time, as the server's clock moves:
+      // the banner is rebuilt from each new document.
+      http.get('*/console/capabilities', () => {
+        reads += 1;
+        const elevation = { ...elevationEndingIn(3600), server_time: new Date(SERVER_NOW + reads * 1000).toISOString() };
+        return HttpResponse.json(documentOf('write', elevation));
+      }),
+      http.post('*/console/access/elevations/:id/end', () =>
+        HttpResponse.json({ error: { code: 'unauthenticated', message: 'authentication required' } }, { status: 401 }),
+      ),
+    );
+    renderConsole();
+    const end = await screen.findByTestId('break-glass-banner-end');
+    const readsAtClick = reads;
+    await user.click(end);
+    // The document is read again after the refusal, and the banner is rebuilt.
+    await waitFor(() => expect(reads).toBeGreaterThan(readsAtClick));
+    const reason = await screen.findByTestId('break-glass-banner-end-error');
+    expect(reason).toHaveTextContent('Your sign-in has ended');
+    expect(reason).toHaveAttribute('role', 'alert');
+    // The banner stays, with its button, so the person can try again.
+    expect(screen.getByTestId('break-glass-banner-end')).toBeEnabled();
+  });
+
+  it('says in words why the server refused the end', async () => {
+    const user = userEvent.setup();
+    serveConsole(documentOf('write', elevationEndingIn(3600)), documentOf('write', elevationEndingIn(3600)), () => false);
+    server.use(
+      http.post('*/console/access/elevations/:id/end', () =>
+        HttpResponse.json({ code: 'elevation_end_forbidden', error: 'refused' }, { status: 403 }),
+      ),
+    );
+    renderConsole();
+    await user.click(await screen.findByTestId('break-glass-banner-end'));
+    expect(await screen.findByTestId('break-glass-banner-end-error')).toHaveTextContent(
+      'Only the holder or an approver can end this elevation.',
+    );
+  });
+
+  it('marks a break-glass session as ended after End now, and reads the document no more', async () => {
+    const user = userEvent.setup();
+    const calls = serveConsole(
+      documentOf('write', elevationEndingIn(3600)),
+      documentOf('write', elevationEndingIn(3600)),
+      () => false,
+    );
+    server.use(
+      http.post('*/console/access/elevations/:id/end', ({ params }) =>
+        HttpResponse.json({ id: String(params.id), state: 'review_pending', path: 'sealed' }),
+      ),
+    );
+    renderConsole();
+    await screen.findByTestId('break-glass-banner');
+    const readsBefore = calls.reads;
+    await user.click(screen.getByTestId('break-glass-banner-end'));
+    await waitFor(() => expect(screen.getByTestId('break-glass-signed-out-probe')).toHaveTextContent('ended'));
+    // The cookie is gone: another read of the document would be refused.
+    expect(calls.reads).toBe(readsBefore);
+  });
 });
+

@@ -43,7 +43,7 @@ func TestAPlanAppliesEachStepOnceAndLeavesReceipts(t *testing.T) {
 	if rows := h.audit.withPlan(plan.ID); len(rows) != 3 {
 		t.Fatalf("%d audit rows name the plan, want 3", len(rows))
 	}
-	if !strings.HasPrefix(done.ConsoleURL, "https://console.test/admin/plans/pl_") {
+	if !strings.HasPrefix(done.ConsoleURL, "https://console.test/console/plans/pl_") {
 		t.Fatalf("console url %q", done.ConsoleURL)
 	}
 }

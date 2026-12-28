@@ -14,6 +14,7 @@ package pgtest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -55,6 +56,15 @@ func Skip(t testing.TB, format string, args ...any) {
 // so a leftover from an interrupted run says which package made it.
 func Database(t testing.TB, prefix string, maxConns int32) *pgxpool.Pool {
 	t.Helper()
+	return create(t, prefix, maxConns, func(ctx context.Context, admin *pgxpool.Pool, name, identifier string) error {
+		_, err := admin.Exec(ctx, "CREATE DATABASE "+identifier)
+		return err
+	})
+}
+
+// create is Database with the way the new database is made left to build.
+func create(t testing.TB, prefix string, maxConns int32, build func(ctx context.Context, admin *pgxpool.Pool, name, identifier string) error) *pgxpool.Pool {
+	t.Helper()
 	raw := os.Getenv(DatabaseURLEnv)
 	if raw == "" {
 		Skip(t, "set %s to run this Postgres integration test", DatabaseURLEnv)
@@ -75,8 +85,12 @@ func Database(t testing.TB, prefix string, maxConns int32) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("pgtest: connect to %s: %v", DatabaseURLEnv, err)
 	}
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+identifier)
+	err = build(ctx, admin, name, identifier)
 	admin.Close()
+	var broken *convertedError
+	if errors.As(err, &broken) {
+		t.Fatalf("pgtest: %v", broken)
+	}
 	if err != nil {
 		Skip(t, "cannot create a private database (%v); point %s at a server where the user may CREATE DATABASE", err, DatabaseURLEnv)
 	}

@@ -47,6 +47,9 @@ be reviewed for what it did NOT change.
 
     python tools/build_descriptor_v1.py            rewrite the v1 fixture
     python tools/build_descriptor_v1.py --check    verify it is current
+
+legacy-v1 is frozen now: the host serves legacy-v2 (build_descriptor_v2.py,
+which owns the served copy).
 """
 
 from __future__ import annotations
@@ -61,18 +64,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "conformance" / "provider" / "fixtures" / "deepwiki" / "descriptor"
 V0 = FIXTURES / "legacy-v0" / "provider_descriptor.json"
 V1 = FIXTURES / "legacy-v1" / "provider_descriptor.json"
-
-#: The host serves this document; it is a byte copy with the service
-#: location substituted, pinned by a conformance test.
-SERVED = (
-    REPO_ROOT
-    / "services"
-    / "elitea-subapp-host"
-    / "internal"
-    / "apps"
-    / "deepwiki"
-    / "descriptor.json"
-)
 
 #: The tools that take a question, and so can take context in front of it.
 #: generate_wiki has no question; the wiki_query family resolves WHICH wiki
@@ -364,18 +355,11 @@ def main() -> int:
         if V1.read_text(encoding="utf-8") != built:
             print("legacy-v1 is not what this tool builds; re-run it", file=sys.stderr)
             return 1
-        if SERVED.read_text(encoding="utf-8") != built:
-            print(
-                f"{SERVED} has drifted from the legacy-v1 fixture; re-run this tool",
-                file=sys.stderr,
-            )
-            return 1
         print("ok")
         return 0
     V1.parent.mkdir(parents=True, exist_ok=True)
     V1.write_text(built, encoding="utf-8")
-    SERVED.write_text(built, encoding="utf-8")
-    print(f"wrote {V1} and {SERVED}")
+    print(f"wrote {V1}")
     return 0
 
 

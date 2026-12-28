@@ -19,9 +19,9 @@ type decisionItem struct {
 }
 
 const (
-	idp   = "/api/v2/admin/identity_providers/administration/{key}"
-	scim  = "/api/v2/admin/scim_clients/administration"
-	bind  = "/api/v2/admin/scim_group_bindings/administration"
+	idp   = "/api/v2/console/identity_providers/console/{key}"
+	scim  = "/api/v2/console/scim_clients/console"
+	bind  = "/api/v2/console/scim_group_bindings/console"
 	users = "POST " + adminaccess.AuthUsersActionPattern
 )
 
@@ -35,70 +35,72 @@ var decisionSixFirstList = []decisionItem{
 	{"create or change a SCIM group binding", adminaccess.DangerCritical, []string{
 		"POST " + bind, "PUT " + bind + "/{id}", "DELETE " + bind + "/{id}"}},
 	{"assign or remove an administrator role", adminaccess.DangerCritical, []string{
-		users + " set_admin_role", "PUT /api/v2/admin/user_project_permissions/administration"}},
+		users + " set_admin_role", "PUT /api/v2/console/user_project_permissions/console"}},
 	{"edit the role matrix", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/permissions/{scope}/{mode}", "PUT /api/v2/admin/permissions/{scope}/{mode}",
-		"DELETE /api/v2/admin/roles/{scope}/{mode}",
+		"POST /api/v2/console/permissions/{scope}/{mode}", "PUT /api/v2/console/permissions/{scope}/{mode}",
+		"DELETE /api/v2/console/roles/{scope}/{mode}",
 		// The early replacement of the legacy names (R4.5) is a matrix edit.
-		"POST /api/v2/admin/access/legacy_permissions/{role}/replace"}},
+		"POST /api/v2/console/access/legacy_permissions/{role}/replace"}},
 	{"bind a group to an administration role", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/modes/administration", "DELETE /api/v2/admin/modes/administration"}},
+		"POST /api/v2/console/modes/console", "DELETE /api/v2/console/modes/console"}},
 	{"delete a project", adminaccess.DangerCritical, []string{"DELETE /api/v2/projects/project/{mode}/{projectID}"}},
-	{"release a legal hold", adminaccess.DangerCritical, []string{"POST /api/v2/admin/legal_holds/{id}/release"}},
+	{"release a legal hold", adminaccess.DangerCritical, []string{"POST /api/v2/console/legal_holds/{id}/release"}},
 	{"shorten a retention policy", adminaccess.DangerCritical, []string{
-		"PUT /api/v2/admin/retention/policies/{dataClass} shorten",
-		"PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten",
-		"DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten"}},
+		"PUT /api/v2/console/retention/policies/{dataClass} shorten",
+		"PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten",
+		"DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten"}},
 	{"edit a guardrail rule or its fail mode", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/gateway/governance guardrail", "PUT /api/v2/admin/gateway/governance/{id} guardrail",
-		"DELETE /api/v2/admin/gateway/governance/{id} guardrail"}},
+		"POST /api/v2/console/gateway/governance guardrail", "PUT /api/v2/console/gateway/governance/{id} guardrail",
+		"DELETE /api/v2/console/gateway/governance/{id} guardrail"}},
 	{"change the endpoint, credential or keyless identity of a global provider", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/gateway/providers", "PUT /api/v2/admin/gateway/providers/{configID} route"}},
+		"POST /api/v2/console/gateway/providers", "PUT /api/v2/console/gateway/providers/{configID} route"}},
 	// Issue 4199: the key of a web search provider chooses the vendor account
 	// every project's search traffic goes to, the same reach as the credential
 	// of a global provider. ADR-0059 decision 6 carries a matching line.
 	{"set or replace the platform key of a web search provider", adminaccess.DangerCritical, []string{
-		"PUT /api/v2/admin/web-providers/{provider}"}},
+		"PUT /api/v2/console/web-providers/{provider}"}},
 	{"change the break_glass section", adminaccess.DangerCritical, []string{
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass"}},
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} break_glass"}},
 	// ADR-0064 section 9 (the amendment to decision 6): turning writes_enabled
 	// or critical_in_client on.
 	{"turn writes or the client apply of critical plans on in agentic administration", adminaccess.DangerCritical, []string{
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical"}},
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen_critical"}},
 	// ADR-0039 Amendment 2 (A2.6): the confirmation of a mode change is
 	// critical, because it may lower the mode.
 	{"confirm a change of the credential governance mode", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/credential_governance/changes/{id}:confirm"}},
+		"POST /api/v2/console/credential_governance/changes/{id}:confirm"}},
 	// dangerous
 	{"propose, decline or cancel a change of the credential governance mode", adminaccess.DangerDangerous, []string{
-		"POST /api/v2/admin/credential_governance/changes", "POST /api/v2/admin/credential_governance/changes/{id}:decline",
-		"POST /api/v2/admin/credential_governance/changes/{id}:cancel"}},
+		"POST /api/v2/console/credential_governance/changes", "POST /api/v2/console/credential_governance/changes/{id}:decline",
+		"POST /api/v2/console/credential_governance/changes/{id}:cancel"}},
 	{"turn another agentic administration setting on or raise a limit", adminaccess.DangerDangerous, []string{
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen"}},
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen"}},
 	// ADR-0064 Amendment 2, A2.11: the coding_clients section.
 	{"turn a coding client sign-in on, change the project MCP issuer or lengthen a lifetime", adminaccess.DangerDangerous, []string{
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} coding_clients:widen"}},
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} coding_clients:widen"}},
 	// ADR-0064 decision 4 (issue 3814): an agent client can act for a user.
 	{"register, enable or change an MCP client", adminaccess.DangerDangerous, []string{
-		"PUT /api/v2/admin/native_clients/administration/{clientID} widen"}},
+		"PUT /api/v2/console/native_clients/console/{clientID} widen"}},
 	{"apply a critical plan an agent made", adminaccess.DangerCritical, []string{
-		"POST /api/v2/admin/plans/{planID}/apply"}},
+		"POST /api/v2/console/plans/{planID}/apply"}},
 	{"confirm a dangerous plan an agent made", adminaccess.DangerDangerous, []string{
-		"POST /api/v2/admin/plans/{planID}/confirm"}},
+		"POST /api/v2/console/plans/{planID}/confirm"}},
+	{"ask to approve a critical plan an agent made", adminaccess.DangerDangerous, []string{
+		"POST /api/v2/console/plans/{planID}/approval"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
-		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
+		"PUT /api/v2/console/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{
 		"POST " + scim + "/{id}/revoke", "DELETE " + scim + "/{id}"}},
 	{"delete a provider or a platform model that projects use", adminaccess.DangerDangerous, []string{
-		"DELETE /api/v2/admin/gateway/providers/{configID}", "DELETE /api/v2/admin/gateway/platform_models/{configID}"}},
+		"DELETE /api/v2/console/gateway/providers/{configID}", "DELETE /api/v2/console/gateway/platform_models/{configID}"}},
 	{"withdraw the platform key of a web search provider", adminaccess.DangerDangerous, []string{
-		"DELETE /api/v2/admin/web-providers/{provider}"}},
-	{"platform-wide kill switch", adminaccess.DangerDangerous, []string{"POST /api/v2/admin/execution_suspensions platform"}},
+		"DELETE /api/v2/console/web-providers/{provider}"}},
+	{"platform-wide kill switch", adminaccess.DangerDangerous, []string{"POST /api/v2/console/execution_suspensions platform"}},
 	{"maintenance mode on", adminaccess.DangerDangerous, []string{
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on"}},
-	{"reset branding", adminaccess.DangerDangerous, []string{"DELETE /api/v2/admin/branding/administration"}},
-	{"revoke a credential", adminaccess.DangerDangerous, []string{"POST /api/v2/admin/credential_inventory/revoke"}},
-	{"bulk actions over more than one project", adminaccess.DangerDangerous, []string{"POST /api/v2/admin/invites_bulk/administration"}},
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} maintenance:on"}},
+	{"reset branding", adminaccess.DangerDangerous, []string{"DELETE /api/v2/console/branding/console"}},
+	{"revoke a credential", adminaccess.DangerDangerous, []string{"POST /api/v2/console/credential_inventory/revoke"}},
+	{"bulk actions over more than one project", adminaccess.DangerDangerous, []string{"POST /api/v2/console/invites_bulk/console"}},
 }
 
 func TestEveryItemOfDecisionSixHasAnEntryThatAsksForAReason(t *testing.T) {

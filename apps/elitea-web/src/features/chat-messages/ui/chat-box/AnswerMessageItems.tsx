@@ -24,7 +24,7 @@
  * (see `entities/message/lib/wire.ts`), so every other field is read
  * defensively here, the same way `ApplicationAnswer` and `UserMessage`
  * already read `item_type`. The canvas shape is not invented: the
- * conversation read serves `item_details` as `{id, item_type, uuid, name,
+ * conversation read serves `item_details` as `{id, item_type, name,
  * canvas_type, canvas_content, code_language, editors, latest_version:{id,
  * canvas_content, code_language, created_at}}`.
  *
@@ -34,10 +34,10 @@
  * item's own row id is carried for the same reason — it names the row the
  * create route splits, on the read that supplies one.
  *
- * The canvas is addressed by `item_details.uuid` — the message ITEM's uuid,
+ * The canvas is addressed by the message ITEM's `id`,
  * which is the id `PUT /elitea_core/canvas/prompt_lib/{p}/{canvasID}` takes
  * and the id the editor's own socket room is named after. An item whose
- * details carry no uuid renders read-only rather than opening an editor that
+ * details carry no id renders read-only rather than opening an editor that
  * could not save: a PUT to an undefined id is a 404 that would surface to
  * the user as a lost edit, which is the failure this whole area exists to
  * stop.
@@ -46,6 +46,7 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { Canvas } from '../canvas/Canvas';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
@@ -63,7 +64,7 @@ type CanvasKind = (typeof CANVAS_TYPES)[number];
 
 /** One rendered entry of an answer: a paragraph of text, or a canvas document. */
 export type AnswerItem =
-  | { readonly kind: 'text'; readonly key: string; readonly content: string; readonly messageItemId: number | undefined }
+  | { readonly kind: 'text'; readonly key: string; readonly content: string; readonly messageItemId: string | undefined }
   | {
       readonly kind: 'canvas';
       readonly key: string;
@@ -72,7 +73,7 @@ export type AnswerItem =
       readonly language: string;
       readonly canvasType: CanvasKind;
       readonly canvasId: string | undefined;
-      readonly messageItemId: number | undefined;
+      readonly messageItemId: string | undefined;
     };
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -101,8 +102,8 @@ function readCanvasItem(raw: Record<string, unknown>, index: number): AnswerItem
   const version = asRecord(details['latest_version']);
   const content = asString(version?.['canvas_content']) ?? asString(details['canvas_content']) ?? '';
   const language = asString(version?.['code_language']) ?? asString(details['code_language']) ?? 'markdown';
-  const canvasId = asString(details['uuid']) ?? asString(raw['uuid']);
-  const itemId = typeof raw['id'] === 'number' ? raw['id'] : undefined;
+  const canvasId = asString(raw['id']);
+  const itemId = idOrNone(raw['id']);
   return {
     kind: 'canvas',
     key: canvasId ?? `canvas-item-${String(index)}`,
@@ -124,13 +125,13 @@ export function readAnswerItems(messageItems: ChatMessage['messageItems']): read
       const details = asRecord(item['item_details']);
       items.push({
         kind: 'text',
-        key: asString(item['uuid']) ?? `text-item-${String(index)}`,
+        key: asString(item['id']) ?? `text-item-${String(index)}`,
         content: asString(details?.['content']) ?? '',
         // The row the canvas create SPLITS is named by this id. It is absent
         // on the paginated messages route, which collapses a group's text into
         // `content` and serves no text item at all — so the create resolves
         // the item itself when this is `undefined` rather than inventing one.
-        messageItemId: typeof item['id'] === 'number' ? item['id'] : undefined,
+        messageItemId: idOrNone(item['id']),
       });
       return;
     }

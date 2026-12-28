@@ -61,9 +61,9 @@ import { openMuiSelect } from '../fixtures/muiSelect';
 import type { LiveToolkitProvider } from './liveEnv';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
-const EVENTS_RE = /\/executions\/(\d+)\/[^/]+\/events/;
-const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/(\d+)\/([^/?]+)/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
+const EVENTS_RE = /\/executions\/([0-9a-f-]{36})\/[^/]+\/events/;
+const PARTICIPANTS_RE = /\/elitea_core\/participants\/prompt_lib\/([0-9a-f-]{36})\/([^/?]+)/;
 
 /** A short, unique tail for this process's rows. */
 export function runTag(): string {
@@ -151,7 +151,7 @@ export async function provisionLiveToolkit(
     `creating the ${provider.id} toolkit answered ${toolkit.status()}: ${(await toolkit.text()).slice(0, 300)}`,
   ).toBe(201);
   const toolkitBody = (await toolkit.json()) as {
-    id?: string | number;
+    id?: string;
     settings?: Record<string, { elitea_title?: string }>;
   };
   const toolkitId = String(toolkitBody.id ?? '');

@@ -16,7 +16,7 @@ func TestPostgresCloudExecutorAttestationIsAuditedOnce(t *testing.T) {
 	// migrations do not create. The columns are that file's.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS centry.audit_events (
-    id SERIAL PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), user_id INTEGER,
+    id SERIAL PRIMARY KEY, timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(), user_id UUID,
     user_email VARCHAR(256), project_id INTEGER, event_type VARCHAR(32) NOT NULL, action VARCHAR(512) NOT NULL,
     http_method VARCHAR(10), http_route VARCHAR(512), status_code SMALLINT, duration_ms DOUBLE PRECISION,
     is_error BOOLEAN NOT NULL DEFAULT FALSE, entity_type VARCHAR(32), entity_id INTEGER, entity_name VARCHAR(256),

@@ -6,6 +6,8 @@
 //! was over HTTP; an HTTP refusal of the endpoint (a bad bearer, no project
 //! access, MCP disabled) is [`ToolCallError::Refused`].
 
+use std::str::FromStr;
+
 use bytes::Bytes;
 use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, SkillVersionId};
 use elitea_trace_grpc::TraceClient;
@@ -13,8 +15,8 @@ use tonic::transport::Channel;
 
 use crate::pb::internal_tool_service_client::InternalToolServiceClient;
 use crate::{
-    Bearer, INTERNAL_OBO_METADATA_HEADER, InternalRunToken, MAX_MESSAGE_BYTES, pb,
-    scrub_internal_obo_tokens, trailer,
+    ADMIN_GRANT_METADATA_KEY, AdminGrant, Bearer, INTERNAL_OBO_METADATA_HEADER, InternalRunToken,
+    MAX_MESSAGE_BYTES, pb, scrub_internal_obo_tokens, trailer,
 };
 
 /// The trailer that carries a refusal (`InternalToolRefusalV1`).
@@ -31,7 +33,7 @@ pub struct Scope {
 impl Scope {
     fn message(&self) -> pb::InternalToolScopeV1 {
         pb::InternalToolScopeV1 {
-            project_id: self.project_id.as_i64(),
+            project_id: self.project_id.to_string(),
             scope: self.scope.clone(),
         }
     }
@@ -224,7 +226,7 @@ impl InternalToolClient {
     ///
     /// # Errors
     ///
-    /// A refusal, the hop failing, or an answer with neither outcome.
+    /// A refusal, the hop failing, or an answer with no result.
     pub async fn list_tools(
         &self,
         bearer: &Bearer,
@@ -261,6 +263,72 @@ impl InternalToolClient {
             Some(O::Error(error)) => Ok(Outcome::Error(rpc_error(&error))),
             None => Err(ToolCallError::Protocol("the tool listing has no outcome")),
         }
+    }
+
+    /// The admin assistant's `tools/list` (ADR-0064 section 4): the
+    /// administration tools of one turn, as the MCP result `{"tools": [...]}`.
+    /// The run's bearer and its `eio1.` token name the person; `grant` is the
+    /// turn's credential, sent in its own metadata key. Main decides again at
+    /// every call, so a grant that ended or an event that should end it is a
+    /// [`ToolCallError::Refused`] with HTTP status 403.
+    ///
+    /// # Errors
+    ///
+    /// A refusal, the hop failing, or an answer with no result.
+    pub async fn list_admin_tools(
+        &self,
+        bearer: &Bearer,
+        obo: &InternalRunToken,
+        grant: &AdminGrant,
+    ) -> Result<Outcome, ToolCallError> {
+        let mut request = bearer.request(pb::AdminToolListRequestV1 {});
+        attach_obo_metadata(&mut request, Some(obo));
+        attach_admin_grant(&mut request, grant);
+        let answer = self
+            .inner
+            .clone()
+            .list_admin_tools(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        if answer.result_json.is_empty() {
+            return Err(ToolCallError::Protocol(
+                "the admin tool listing has no result",
+            ));
+        }
+        Ok(Outcome::Result(answer.result_json))
+    }
+
+    /// The admin assistant's `tools/call` of `name` with `arguments` (a JSON
+    /// object; empty is `{}`): the MCP result of the tool, as JSON bytes. A
+    /// tool that writes, `apply_plan` included, is refused whatever the person
+    /// holds.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or the hop failing.
+    pub async fn call_admin_tool(
+        &self,
+        bearer: &Bearer,
+        obo: &InternalRunToken,
+        grant: &AdminGrant,
+        name: &str,
+        arguments: Bytes,
+    ) -> Result<Bytes, ToolCallError> {
+        let mut request = bearer.request(pb::AdminToolCallRequestV1 {
+            name: name.to_owned(),
+            arguments_json: arguments,
+        });
+        attach_obo_metadata(&mut request, Some(obo));
+        attach_admin_grant(&mut request, grant);
+        let answer = self
+            .inner
+            .clone()
+            .call_admin_tool(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(answer.result_json)
     }
 
     /// `tools/call` of `name` with `arguments` (a JSON object; empty is
@@ -339,7 +407,7 @@ impl InternalToolClient {
     ) -> Result<Bytes, ToolCallError> {
         use pb::internal_tool_invoke_frame_v1::Frame;
         let mut request = bearer.request(pb::InternalToolInvokeRequestV1 {
-            project_id: invoke.project_id.as_i64(),
+            project_id: invoke.project_id.to_string(),
             toolkit_id: invoke.toolkit_id,
             tool_name: invoke.tool_name,
             tool_params_json: invoke.tool_params,
@@ -374,7 +442,7 @@ impl InternalToolClient {
         req: SearchCapabilitiesRequest,
     ) -> Result<SearchCapabilitiesResponse, ToolCallError> {
         let request = bearer.request(pb::SearchCapabilitiesRequestV1 {
-            project_id: req.project_id.as_i64(),
+            project_id: req.project_id.to_string(),
             query: req.query,
             kinds: req.kinds,
             tags: req.tags,
@@ -416,7 +484,7 @@ impl InternalToolClient {
         req: DescribeCapabilityRequest,
     ) -> Result<DescribeCapabilityResponse, ToolCallError> {
         let request = bearer.request(pb::DescribeCapabilityRequestV1 {
-            project_id: req.project_id.as_i64(),
+            project_id: req.project_id.to_string(),
             kind: req.kind,
             id: req.id,
             version_id: req.version_id,
@@ -450,18 +518,20 @@ impl InternalToolClient {
         req: AdmitDelegatedLaunchRequest,
     ) -> Result<AdmitDelegatedLaunchResponse, ToolCallError> {
         let request = bearer.request(pb::AdmitDelegatedLaunchRequestV1 {
-            project_id: req.project_id.as_i64(),
+            project_id: req.project_id.to_string(),
             parent_execution_id: req.parent_execution_id,
             parent_generation: req.parent_generation,
             kind: req.kind,
-            id: req.id.as_i64(),
-            version_id: req.version_id.as_i64(),
+            id: req.id.to_string(),
+            // No version means the latest: an empty string, never the nil GUID.
+            version_id: req.version_id.map(|id| id.to_string()).unwrap_or_default(),
             active_ancestor_ids: req
                 .active_ancestor_ids
                 .into_iter()
-                .map(ApplicationId::as_i64)
+                .map(|id| id.to_string())
                 .collect(),
             current_depth: req.current_depth,
+            ..pb::AdmitDelegatedLaunchRequestV1::default()
         });
         let resp = self
             .inner
@@ -474,8 +544,16 @@ impl InternalToolClient {
             admitted: resp.admitted,
             refusal_code: resp.refusal_code,
             refusal_message: resp.refusal_message,
-            application_id: ApplicationId::from_i64(resp.application_id),
-            version_id: ApplicationVersionId::from_i64(resp.version_id),
+            application_id: optional_id(
+                &resp.application_id,
+                ApplicationId::is_valid,
+                "the admission answer holds an application id that is not a GUID",
+            )?,
+            version_id: optional_id(
+                &resp.version_id,
+                ApplicationVersionId::is_valid,
+                "the admission answer holds a version id that is not a GUID",
+            )?,
             kind: resp.kind,
             name: resp.name,
             frozen_application_json: resp.frozen_application_json,
@@ -496,9 +574,9 @@ impl InternalToolClient {
         req: ReadSkillFileRequest,
     ) -> Result<ReadSkillFileResponse, ToolCallError> {
         let request = bearer.request(pb::ReadSkillFileRequestV1 {
-            project_id: req.project_id.as_i64(),
-            skill_id: req.skill_id.as_i64(),
-            skill_version_id: req.skill_version_id.as_i64(),
+            project_id: req.project_id.to_string(),
+            skill_id: req.skill_id.to_string(),
+            skill_version_id: req.skill_version_id.to_string(),
             manifest_sha256: req.manifest_sha256,
             path: req.path,
             offset_bytes: req.offset_bytes,
@@ -525,13 +603,67 @@ impl InternalToolClient {
             truncated: resp.truncated,
         })
     }
+
+    /// Search the project skills the run's person can read, by name and
+    /// description (#3656): the skills past the ones the turn loaded too.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or transport failure; [`ToolCallError::Hop`] with
+    /// `Unimplemented` when elitea-main is older than the method; or an answer
+    /// that holds an id that is not a GUID.
+    pub async fn search_skills(
+        &self,
+        bearer: &Bearer,
+        req: SearchSkillsRequest,
+    ) -> Result<SearchSkillsResponse, ToolCallError> {
+        let request = bearer.request(pb::SearchSkillsRequestV1 {
+            project_id: req.project_id.to_string(),
+            query: req.query,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .search_skills(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        let skills = resp
+            .skills
+            .into_iter()
+            .map(|entry| {
+                Ok(SkillSearchEntry {
+                    skill_id: required_id(
+                        &entry.skill_id,
+                        SkillId::is_valid,
+                        "the skill search answer holds a skill id that is not a GUID",
+                    )?,
+                    skill_version_id: required_id(
+                        &entry.skill_version_id,
+                        SkillVersionId::is_valid,
+                        "the skill search answer holds a version id that is not a GUID",
+                    )?,
+                    name: entry.name,
+                    description: entry.description,
+                    argument_hint: entry.argument_hint,
+                })
+            })
+            .collect::<Result<Vec<_>, ToolCallError>>()?;
+        Ok(SearchSkillsResponse {
+            skills,
+            total_matching: resp.total_matching,
+            capped: resp.capped,
+        })
+    }
 }
 
 /// Stage 1 / `SearchCapabilities` capability descriptor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CapabilityEntry {
-    pub id: i64,
-    pub version_id: i64,
+    /// The canonical GUID text of the application or skill, by `kind`.
+    pub id: String,
+    /// The canonical GUID text of its version.
+    pub version_id: String,
     pub kind: String,
     pub name: String,
     pub tags: Vec<String>,
@@ -558,14 +690,16 @@ pub struct SearchCapabilitiesResponse {
 pub struct DescribeCapabilityRequest {
     pub project_id: ProjectId,
     pub kind: String,
-    pub id: i64,
-    pub version_id: i64,
+    /// The canonical GUID text of the application or skill, by `kind`.
+    pub id: String,
+    /// The canonical GUID text of the version; empty asks for the latest.
+    pub version_id: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DescribeCapabilityResponse {
-    pub id: i64,
-    pub version_id: i64,
+    pub id: String,
+    pub version_id: String,
     pub kind: String,
     pub name: String,
     pub trust: String,
@@ -581,7 +715,8 @@ pub struct AdmitDelegatedLaunchRequest {
     /// `agent` or `pipeline`: both are applications.
     pub kind: String,
     pub id: ApplicationId,
-    pub version_id: ApplicationVersionId,
+    /// `None` asks for the latest version.
+    pub version_id: Option<ApplicationVersionId>,
     pub active_ancestor_ids: Vec<ApplicationId>,
     pub current_depth: u32,
 }
@@ -591,8 +726,9 @@ pub struct AdmitDelegatedLaunchResponse {
     pub admitted: bool,
     pub refusal_code: String,
     pub refusal_message: String,
-    pub application_id: ApplicationId,
-    pub version_id: ApplicationVersionId,
+    /// `None` when the launch was refused.
+    pub application_id: Option<ApplicationId>,
+    pub version_id: Option<ApplicationVersionId>,
     pub kind: String,
     pub name: String,
     pub frozen_application_json: Bytes,
@@ -627,6 +763,36 @@ pub struct ReadSkillFileResponse {
     pub truncated: bool,
 }
 
+/// One skill search ([`InternalToolClient::search_skills`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSkillsRequest {
+    pub project_id: ProjectId,
+    /// Words of the model's request; empty matches every readable skill.
+    pub query: String,
+}
+
+/// One skill the search answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillSearchEntry {
+    pub skill_id: SkillId,
+    pub skill_version_id: SkillVersionId,
+    pub name: String,
+    pub description: String,
+    pub argument_hint: String,
+}
+
+/// The answer of one skill search.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSkillsResponse {
+    /// The skills Main answered, oldest first, a bounded number.
+    pub skills: Vec<SkillSearchEntry>,
+    /// How many skills matched in all.
+    pub total_matching: u32,
+    /// Main stopped reading before it had seen every readable skill:
+    /// `total_matching` is then "at least".
+    pub capped: bool,
+}
+
 /// One saved-toolkit tool run ([`InternalToolClient::invoke_toolkit`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeToolkit {
@@ -636,6 +802,32 @@ pub struct InvokeToolkit {
     /// The JSON object of the tool's arguments; empty is `{}`.
     pub tool_params: Bytes,
     pub request_id: String,
+}
+
+/// Reads an id the service answered: empty is no object, anything else must
+/// be a canonical GUID that is not the nil GUID.
+fn optional_id<T: FromStr + Copy>(
+    text: &str,
+    is_valid: fn(T) -> bool,
+    reason: &'static str,
+) -> Result<Option<T>, ToolCallError> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text.parse::<T>() {
+        Ok(id) if is_valid(id) => Ok(Some(id)),
+        _ => Err(ToolCallError::Protocol(reason)),
+    }
+}
+
+/// Reads an id the service answered where one is required: a canonical GUID
+/// that is not the nil GUID.
+fn required_id<T: FromStr + Copy>(
+    text: &str,
+    is_valid: fn(T) -> bool,
+    reason: &'static str,
+) -> Result<T, ToolCallError> {
+    optional_id(text, is_valid, reason)?.ok_or(ToolCallError::Protocol(reason))
 }
 
 pub(crate) fn attach_obo_metadata<T>(
@@ -649,6 +841,15 @@ pub(crate) fn attach_obo_metadata<T>(
     }
 }
 
+/// The grant of the admin assistant's turn, in its own sensitive metadata key.
+pub(crate) fn attach_admin_grant<T>(request: &mut tonic::Request<T>, grant: &AdminGrant) {
+    if let Some(value) = grant.metadata() {
+        request
+            .metadata_mut()
+            .insert(ADMIN_GRANT_METADATA_KEY, value);
+    }
+}
+
 #[cfg(test)]
 mod obo_tests {
     use super::*;
@@ -658,7 +859,7 @@ mod obo_tests {
         let token = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("valid");
         let mut req = tonic::Request::new(pb::InternalToolListRequestV1 {
             scope: Some(pb::InternalToolScopeV1 {
-                project_id: 7,
+                project_id: "00000000-0000-0000-0000-000000000007".to_owned(),
                 scope: "elitea_core/builder".to_owned(),
             }),
         });

@@ -169,7 +169,7 @@ impl McpConnector for PrebuiltConnector {
 fn frozen(tool_type: &str, settings: &Value) -> serde_json::Map<String, Value> {
     json!({
         "tools": [{
-            "id": 41,
+            "id": "00000000-0000-0000-0000-000000000041",
             "type": tool_type,
             "toolkit_name": "release intelligence",
             "settings": settings
@@ -576,7 +576,10 @@ async fn an_authorization_requirement_without_an_oauth_client_names_its_toolkit(
         .expect_err("authorization required");
     let requirement =
         delegated_authorization_requirement(&error).expect("typed authorization metadata");
-    assert_eq!(requirement.toolkit_id(), Some(41));
+    assert_eq!(
+        requirement.toolkit_id(),
+        Some(elitea_object_ids::ToolkitId::from_test_number(41))
+    );
 }
 
 #[tokio::test]
@@ -1457,7 +1460,7 @@ fn an_internal_builder_listing_is_never_cached() {
             "meta": {"mcp": true, "internal_builder": true},
             "settings": {
                 "server_name": "mcp_elitea_internal_chat",
-                "url": "https://elitea.example.invalid/app/7/mcp/chat",
+                "url": "https://elitea.example.invalid/app/00000000-0000-0000-0000-000000000007/mcp/chat",
                 "headers": {"Authorization": "Bearer per-execution-actor-token"},
                 "selected_tools": [],
                 "enable_caching": true,
@@ -1739,7 +1742,10 @@ async fn an_unauthorized_oauth_app_toolkit_names_its_app_its_id_and_never_the_se
         })
     );
     assert_eq!(metadata["configuration_uuid"], "cfg-1");
-    assert_eq!(metadata["toolkit_id"], "41", "Main loads the secret by id");
+    assert_eq!(
+        metadata["toolkit_id"], "00000000-0000-0000-0000-000000000041",
+        "Main loads the secret by id"
+    );
     assert_eq!(
         metadata["oauth_authorization_server"]["token_endpoint"],
         "https://login.example.invalid/token"
@@ -1766,7 +1772,7 @@ fn an_internal_builder_is_never_offered_an_oauth_app() {
             "meta": {"mcp": true, "internal_builder": true},
             "settings": {
                 "server_name": "mcp_elitea_internal_chat",
-                "url": "https://elitea.example.invalid/app/7/mcp/chat",
+                "url": "https://elitea.example.invalid/app/00000000-0000-0000-0000-000000000007/mcp/chat",
                 "headers": {"Authorization": "Bearer per-execution-actor-token"},
                 "client_id": "registered-app",
                 "client_secret": "super-secret-client-value",
@@ -1966,7 +1972,7 @@ async fn an_internal_builder_lists_and_calls_through_the_internal_tool_service()
             r#"{"content": [{"type": "text", "text": "two apps"}], "isError": false}"#,
         );
     let version = internal_builder(
-        "https://internal-tools.elitea.invalid/app/7/mcp/applications",
+        "https://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp/applications",
         &[],
         &["delete_application"],
     );
@@ -2001,7 +2007,7 @@ async fn an_internal_builder_lists_and_calls_through_the_internal_tool_service()
     assert_eq!(calls[0].bearer, "actor-token");
     assert_eq!(
         calls[0].project_id,
-        elitea_object_ids::ProjectId::from_i64(7)
+        elitea_object_ids::ProjectId::from_test_number(7)
     );
     assert_eq!(calls[0].scope, "applications");
     assert_eq!(calls[0].name, "list_applications");
@@ -2020,7 +2026,7 @@ async fn an_internal_builder_lists_and_calls_through_the_internal_tool_service()
 #[tokio::test]
 async fn an_internal_tool_error_result_and_rpc_error_reach_the_model_redacted() {
     let version = internal_builder(
-        "https://internal-tools.elitea.invalid/app/7/mcp/applications",
+        "https://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp/applications",
         &["run_application"],
         &[],
     );
@@ -2057,7 +2063,7 @@ async fn an_internal_tool_error_result_and_rpc_error_reach_the_model_redacted() 
 #[tokio::test]
 async fn a_refused_or_unserved_internal_builder_is_unavailable() {
     let version = internal_builder(
-        "https://internal-tools.elitea.invalid/app/7/mcp/applications",
+        "https://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp/applications",
         &[],
         &[],
     );
@@ -2104,7 +2110,11 @@ async fn an_internal_builder_on_the_old_platform_origin_is_still_served_internal
     let fake = elitea_platform_rpc::testing::FakeInternalTools::new("actor-token")
         .with_tools(internal_listing());
     let tools = internal_tools_for(
-        &internal_builder("https://elitea-main:9446/app/12/mcp", &[], &[]),
+        &internal_builder(
+            "https://elitea-main:9446/app/00000000-0000-0000-0000-000000000012/mcp",
+            &[],
+            &[],
+        ),
         Some(fake),
     )
     .await
@@ -2117,21 +2127,24 @@ fn only_the_reserved_origin_and_an_app_mcp_path_name_an_internal_category() {
     use super::mcp_internal::{is_internal_tools_endpoint, scope_of};
     for (endpoint, internal) in [
         (
-            "https://internal-tools.elitea.invalid/app/7/mcp/applications",
+            "https://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp/applications",
             true,
         ),
         ("https://internal-tools.elitea.invalid", true),
-        ("http://internal-tools.elitea.invalid/app/7/mcp", false),
         (
-            "https://internal-tools.elitea.invalid:8443/app/7/mcp",
+            "http://internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp",
             false,
         ),
         (
-            "https://user@internal-tools.elitea.invalid/app/7/mcp",
+            "https://internal-tools.elitea.invalid:8443/app/00000000-0000-0000-0000-000000000007/mcp",
             false,
         ),
         (
-            "https://internal-tools.elitea.invalid.evil.example/app/7/mcp",
+            "https://user@internal-tools.elitea.invalid/app/00000000-0000-0000-0000-000000000007/mcp",
+            false,
+        ),
+        (
+            "https://internal-tools.elitea.invalid.evil.example/app/00000000-0000-0000-0000-000000000007/mcp",
             false,
         ),
         ("https://mcp.example.com/mcp", false),
@@ -2140,27 +2153,51 @@ fn only_the_reserved_origin_and_an_app_mcp_path_name_an_internal_category() {
     }
     for (endpoint, scope) in [
         (
-            "https://h/app/7/mcp/applications",
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp/applications",
             Some((7, "applications")),
         ),
         (
-            "https://h/app/7/mcp/applications/",
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp/applications/",
             Some((7, "applications")),
         ),
-        ("https://h/app/7/mcp", Some((7, ""))),
-        ("https://h/app/7/mcp/a/b", Some((7, "a/b"))),
-        ("https://h/app/0/mcp", None),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp",
+            Some((7, "")),
+        ),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp/a/b",
+            Some((7, "a/b")),
+        ),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000000/mcp",
+            None,
+        ),
         ("https://h/app/x/mcp", None),
-        ("https://h/app/7/mcpx", None),
-        ("https://h/app/7/mcp/a//b", None),
-        ("https://h/app/7/mcp/../x", None),
-        ("https://h/app/7/mcp?x=1", None),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcpx",
+            None,
+        ),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp/a//b",
+            None,
+        ),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp/../x",
+            None,
+        ),
+        (
+            "https://h/app/00000000-0000-0000-0000-000000000007/mcp?x=1",
+            None,
+        ),
         ("https://h/other", None),
     ] {
         assert_eq!(
             scope_of(endpoint).map(|s| (s.project_id, s.scope)),
-            scope.map(|(id, scope): (i64, &str)| {
-                (elitea_object_ids::ProjectId::from_i64(id), scope.to_owned())
+            scope.map(|(id, scope): (u128, &str)| {
+                (
+                    elitea_object_ids::ProjectId::from_test_number(id),
+                    scope.to_owned(),
+                )
             }),
             "{endpoint}"
         );
@@ -2220,7 +2257,7 @@ fn an_internal_category_carries_no_assertion() {
     let mint = Arc::new(RefusedMint(AtomicUsize::new(0)));
     let config = direct_config(json!({}), &Map::new())
         .with_endpoint_for_test(&format!(
-            "{}/app/7/mcp",
+            "{}/app/00000000-0000-0000-0000-000000000007/mcp",
             super::mcp_internal::INTERNAL_TOOLS_ORIGIN
         ))
         .with_assertions(Some(crate::remote_assertion::DelegationAssertions::new(

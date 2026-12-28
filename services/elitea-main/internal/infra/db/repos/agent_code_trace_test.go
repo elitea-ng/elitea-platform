@@ -8,6 +8,8 @@ import (
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func codeTraceFixture(status string) (currentAgentCodeLifecycle, currentAgentToolCall) {
@@ -50,7 +52,7 @@ func TestCodeTracePhaseMetadataMatchesSignedFrameForAllLanguages(t *testing.T) {
 					if err := validateCurrentAgentCodeTraceDelta(delta, codeTraceFrame()); err != nil {
 						t.Fatal(err)
 					}
-					rows, err := mergeCurrentAgentTraceRows(17, nil, delta)
+					rows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), nil, delta)
 					if err != nil || len(rows) != 1 || rows[0].kind != "tool_call" || rows[0].toolOutput != nil {
 						t.Fatalf("rows=%#v err=%v", rows, err)
 					}
@@ -114,18 +116,18 @@ func TestCodeTraceRejectsForgedFrameAndPayloadMetadata(t *testing.T) {
 
 func TestCodeTraceReplayDoesNotDuplicateOrEraseTerminalRows(t *testing.T) {
 	_, start := codeTraceFixture("started")
-	rows, err := mergeCurrentAgentTraceRows(17, nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{start}})
+	rows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{start}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, end := codeTraceFixture("completed")
-	rows, err = mergeCurrentAgentTraceRows(17, rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{end}})
+	rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{end}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	start.entry["timestamp_start"] = "2026-10-02T12:00:02Z"
 	for _, replay := range []currentAgentToolCall{end, start, end} {
-		rows, err = mergeCurrentAgentTraceRows(17, rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{replay}})
+		rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{replay}})
 		if err != nil || len(rows) != 1 || rows[0].finishedAt == nil || rows[0].isError {
 			t.Fatalf("terminal replay: %#v %v", rows, err)
 		}
@@ -158,11 +160,11 @@ func TestCodeTraceMixedSiblingAndLoopVisitRemainDistinct(t *testing.T) {
 	secondProof.GraphStep = "5"
 	second := currentAgentToolCall{key: secondProof.runID(), entry: codeTraceEntry(secondProof)}
 	ordinary := currentAgentToolCall{key: "ordinary-sibling", entry: map[string]any{"tool_name": "search", "tool_run_id": "ordinary-sibling", "tool_output": "existing response"}}
-	rows, err := mergeCurrentAgentTraceRows(17, nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{ordinary, first, second}})
+	rows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{ordinary, first, second}})
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("mixed traces: %#v %v", rows, err)
 	}
-	rows, err = mergeCurrentAgentTraceRows(17, rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{first}})
+	rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(17), rows, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{first}})
 	if err != nil || len(rows) != 3 || rows[0].toolOutput == nil || *rows[0].toolOutput != "existing response" || rows[1].runID == rows[2].runID {
 		t.Fatalf("sibling/loop changed: %#v %v", rows, err)
 	}

@@ -32,7 +32,7 @@ function show(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <WikiPageView
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           wiki={wiki}
           page={page}
           {...(renderContent === undefined ? {} : { renderContent })}

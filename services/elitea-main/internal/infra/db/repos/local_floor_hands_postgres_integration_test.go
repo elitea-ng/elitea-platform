@@ -13,6 +13,7 @@ package repos
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,12 +27,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const localHandsUser int64 = 4532
+var localHandsUser = objectids.UserIDFromTestNumber(4532)
 
 // localHands is one seeded desktop thread with a user and agents.
 type localHands struct {
@@ -40,24 +42,24 @@ type localHands struct {
 	service      *localturn.Service
 	hands        *localturn.Hands
 	credential   localturn.Credential
-	conversation int64
+	conversation objectids.ConversationID
 	uuid         string
-	ids          map[string]int64
+	ids          map[string]objectids.ParticipantID
 	next         int
 }
 
 func newLocalHands(t *testing.T, pool *pgxpool.Pool, agents ...[3]string) *localHands {
 	t.Helper()
 	ctx := context.Background()
-	h := &localHands{t: t, pool: pool, ids: map[string]int64{},
-		credential: localturn.Credential{TokenID: "78", NativeClientID: "ai.elitea.desktop"}}
+	h := &localHands{t: t, pool: pool, ids: map[string]objectids.ParticipantID{},
+		credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000078", NativeClientID: "ai.elitea.desktop"}}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'team', $1, 'local_work', now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != nil {
+RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	h.seed("user", "user", fmt.Sprintf(`{"id": %d}`, localHandsUser), `{}`)
+	h.seed("user", "user", fmt.Sprintf(`{"id": %q}`, localHandsUser), `{}`)
 	for _, agent := range agents {
 		h.seedAgent(agent[0], agent[1], agent[2])
 	}
@@ -65,7 +67,9 @@ RETURNING id, uuid::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err !
 	service, err := localturn.NewService(repo, &localTurnPolicy{allowed: true}, NewMemoriesRepo(pool), &localTurnAudit{},
 		func() (string, error) {
 			h.next++
-			return fmt.Sprintf("%016x%016x", localHandsUser, uint64(h.next)+uint64(h.conversation)<<20), nil
+			// The execution id carries the low half of the conversation GUID, so two
+			// threads on one pool never mint the same id.
+			return fmt.Sprintf("%016x%016x", 4532, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
 		}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -78,17 +82,17 @@ RETURNING id, uuid::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err !
 }
 
 // seed maps one participant into the thread.
-func (h *localHands) seed(key, entity, meta, settings string) int64 {
+func (h *localHands) seed(key, entity, meta, settings string) objectids.ParticipantID {
 	h.t.Helper()
 	ctx := context.Background()
-	var id int64
+	var id objectids.ParticipantID
 	if err := h.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, entity, meta).Scan(&id); err != nil {
 		h.t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, h.conversation, id, settings); err != nil {
 		h.t.Fatalf("map participant: %v", err)
 	}
@@ -97,24 +101,26 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, h.conversation, id, setti
 }
 
 // seedAgent maps an application agent, local or cloud, into the thread.
-func (h *localHands) seedAgent(key, name, executor string) int64 {
+func (h *localHands) seedAgent(key, name, executor string) objectids.ParticipantID {
 	index := len(h.ids)
-	settings := fmt.Sprintf(`{"version_id": %d}`, 60+index)
+	version := objectids.ApplicationVersionIDFromTestNumber(uint64(60 + index))
+	settings := fmt.Sprintf(`{"version_id": %q}`, version)
 	if executor == "cloud" {
-		settings = fmt.Sprintf(`{"version_id": %d, "executor": "cloud"}`, 60+index)
+		settings = fmt.Sprintf(`{"version_id": %q, "executor": "cloud"}`, version)
 	}
-	return h.seed(key, "application", fmt.Sprintf(`{"id": %d, "project_id": 1, "name": %q}`, 49+index, name), settings)
+	return h.seed(key, "application", fmt.Sprintf(`{"id": %q, "project_id": %q, "name": %q}`,
+		objectids.ApplicationIDFromTestNumber(uint64(49+index)), objectids.ProjectIDFromTestNumber(1), name), settings)
 }
 
-func (h *localHands) start(participant int64, addressed []int64, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {
+func (h *localHands) start(participant objectids.ParticipantID, addressed []objectids.ParticipantID, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {
 	return h.service.Start(context.Background(), localturn.StartRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, TokenID: h.credential.TokenID, NativeClientID: h.credential.NativeClientID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, TokenID: h.credential.TokenID, NativeClientID: h.credential.NativeClientID,
 		ConversationUUID: h.uuid, QuestionID: uuid.NewString(), UserInput: "Fix the build",
 		ParticipantID: participant, AddressedTo: addressed, FloorTurn: floor,
 	})
 }
 
-func (h *localHands) mustStart(participant int64, addressed []int64, floor *localturn.FloorTurnRef) localturn.StartOutcome {
+func (h *localHands) mustStart(participant objectids.ParticipantID, addressed []objectids.ParticipantID, floor *localturn.FloorTurnRef) localturn.StartOutcome {
 	h.t.Helper()
 	started, err := h.start(participant, addressed, floor)
 	if err != nil {
@@ -123,16 +129,16 @@ func (h *localHands) mustStart(participant int64, addressed []int64, floor *loca
 	return started
 }
 
-func (h *localHands) hand(execution string, to []int64, consults ...turntaking.Turn) (localturn.HandResult, error) {
+func (h *localHands) hand(execution string, to []objectids.ParticipantID, consults ...turntaking.Turn) (localturn.HandResult, error) {
 	return h.hands.Hand(context.Background(), localturn.HandRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
 		ParticipantIDs: to, Message: "over to you", Consults: consults,
 	})
 }
 
 func (h *localHands) commit(execution, user string, consults ...localturn.Consult) error {
 	_, err := h.service.Commit(context.Background(), localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
 		UserMessage: user, AssistantMessage: "done", Consults: consults,
 	})
 	return err
@@ -145,7 +151,7 @@ func (h *localHands) mustCommit(execution string, consults ...localturn.Consult)
 	}
 }
 
-func (h *localHands) queued(question string, to int64) string {
+func (h *localHands) queued(question string, to objectids.ParticipantID) string {
 	h.t.Helper()
 	var id string
 	if err := h.pool.QueryRow(context.Background(), `
@@ -176,8 +182,8 @@ func (h *localHands) systemMessages() int {
 	h.t.Helper()
 	var count int
 	if err := h.pool.QueryRow(context.Background(), `
-SELECT count(*) FROM p_1.chat_message_group message
-JOIN p_1.chat_participants author ON author.id = message.author_participant_id
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group message
+JOIN p_00000000000000000000000000000001.chat_participants author ON author.id = message.author_participant_id
 WHERE message.conversation_id = $1 AND author.entity_name = 'system' AND author.entity_meta ->> 'kind' = 'turn_taking'`,
 		h.conversation).Scan(&count); err != nil {
 		h.t.Fatal(err)
@@ -192,12 +198,12 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 		[3]string{"cloudy", "Cloudy", "cloud"})
 	mira, doctor, cloudy := h.ids["mira"], h.ids["doctor"], h.ids["cloudy"]
 
-	first := h.mustStart(mira, []int64{mira}, nil)
-	if first.Floor == nil || len(first.Floor.Agents) != 3 || first.Floor.Agents[0].ApplicationID != 50 {
+	first := h.mustStart(mira, []objectids.ParticipantID{mira}, nil)
+	if first.Floor == nil || len(first.Floor.Agents) != 3 || first.Floor.Agents[0].ApplicationID != objectids.ApplicationIDFromTestNumber(50) {
 		t.Fatalf("first floor = %+v", first.Floor)
 	}
 	question := first.QuestionID
-	handed, err := h.hand(first.ExecutionID, []int64{doctor})
+	handed, err := h.hand(first.ExecutionID, []objectids.ParticipantID{doctor})
 	if err != nil || len(handed.HandedTo) != 1 || handed.HandedTo[0].ParticipantID != doctor ||
 		handed.HandedTo[0].Name != "CI Doctor" || !localturn.ValidUUID(handed.HandedTo[0].HandID) || handed.Stopped != "" {
 		t.Fatalf("hand = %+v, %v", handed, err)
@@ -211,17 +217,17 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 	}
 	h.mustCommit(first.ExecutionID)
 	// A committed turn cannot hand off any more.
-	if _, err := h.hand(first.ExecutionID, []int64{doctor}); !errors.Is(err, localturn.ErrNotLive) {
+	if _, err := h.hand(first.ExecutionID, []objectids.ParticipantID{doctor}); !errors.Is(err, localturn.ErrNotLive) {
 		t.Fatalf("a committed turn's hand = %v, want ErrNotLive", err)
 	}
 	// Another user's or another credential's execution is not found.
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: 1, ActorUserID: localHandsUser + 1, Credential: h.credential,
-		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(987651), Credential: h.credential,
+		ExecutionID: first.ExecutionID, ParticipantIDs: []objectids.ParticipantID{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's hand = %v, want ErrNotFound", err)
 	}
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: 1, ActorUserID: localHandsUser,
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser,
 		Credential:  localturn.Credential{TokenID: "other", NativeClientID: h.credential.NativeClientID},
-		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
+		ExecutionID: first.ExecutionID, ParticipantIDs: []objectids.ParticipantID{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another credential's hand = %v, want ErrNotFound", err)
 	}
 	// Another agent cannot take the hand-off.
@@ -244,7 +250,7 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 	}
 
 	// The handed turn hands to the cloud member, which is a leaf.
-	toCloud, err := h.hand(received.ExecutionID, []int64{cloudy})
+	toCloud, err := h.hand(received.ExecutionID, []objectids.ParticipantID{cloudy})
 	if err != nil || len(toCloud.HandedTo) != 1 {
 		t.Fatalf("hand to the cloud member = %+v, %v", toCloud, err)
 	}
@@ -253,9 +259,9 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	var (
-		author        int64
+		author        objectids.ParticipantID
 		cause, side   string
-		addressed     []int32
+		addressed     []objectids.ParticipantID
 		text          string
 		answerCause   string
 		answerReplies bool
@@ -263,16 +269,16 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT question.author_participant_id, question.cause, question.visibility, question.addressed_to, text.content,
        answer.cause, answer.reply_to_id = question.id
-FROM p_1.chat_message_group AS question
-JOIN p_1.chat_message_items AS item ON item.message_group_id = question.id
-JOIN p_1.chat_messages_text AS text ON text.id = item.id
-JOIN p_1.chat_message_group AS answer ON answer.uuid = $2::uuid
-WHERE question.uuid = $1::uuid`, received.QuestionID, received.ResponseMessageID).
+FROM p_00000000000000000000000000000001.chat_message_group AS question
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.message_group_id = question.id
+JOIN p_00000000000000000000000000000001.chat_messages_text AS text ON text.id = item.id
+JOIN p_00000000000000000000000000000001.chat_message_group AS answer ON answer.id = $2::uuid
+WHERE question.id = $1::uuid`, received.QuestionID, received.ResponseMessageID).
 		Scan(&author, &cause, &side, &addressed, &text, &answerCause, &answerReplies); err != nil {
 		t.Fatal(err)
 	}
 	if author != mira || cause != turntaking.CauseAgentMention || side != "side" ||
-		!slices.Equal(addressed, []int32{int32(doctor)}) || text != "over to you" ||
+		!slices.Equal(addressed, []objectids.ParticipantID{doctor}) || text != "over to you" ||
 		answerCause != turntaking.CauseAgentMention || !answerReplies {
 		t.Fatalf("handed turn rows: author=%d cause=%s visibility=%s addressed=%v text=%q answer cause=%s replies=%v",
 			author, cause, side, addressed, text, answerCause, answerReplies)
@@ -282,7 +288,7 @@ WHERE question.uuid = $1::uuid`, received.QuestionID, received.ResponseMessageID
 		t.Fatalf("cloud member's turn = %+v", cloudTurn)
 	}
 	// A cloud member cannot hand off to a local one, nor consult.
-	if _, err := h.hand(cloudTurn.ExecutionID, []int64{mira}); !errors.Is(err, localturn.ErrFloorTurn) {
+	if _, err := h.hand(cloudTurn.ExecutionID, []objectids.ParticipantID{mira}); !errors.Is(err, localturn.ErrFloorTurn) {
 		t.Fatalf("a cloud member's hand = %v, want ErrFloorTurn", err)
 	}
 	if err := h.commit(cloudTurn.ExecutionID, "x", localturn.Consult{ParticipantID: mira, Question: "q", Reply: "r"}); !errors.Is(err, localturn.ErrInvalid) {
@@ -290,13 +296,13 @@ WHERE question.uuid = $1::uuid`, received.QuestionID, received.ResponseMessageID
 	}
 
 	// A newer message supersedes the older one's queued hand-offs.
-	again := h.mustStart(mira, []int64{mira}, nil)
-	queuedAgain, err := h.hand(again.ExecutionID, []int64{doctor})
+	again := h.mustStart(mira, []objectids.ParticipantID{mira}, nil)
+	queuedAgain, err := h.hand(again.ExecutionID, []objectids.ParticipantID{doctor})
 	if err != nil || len(queuedAgain.HandedTo) != 1 {
 		t.Fatal(queuedAgain, err)
 	}
 	h.mustCommit(again.ExecutionID)
-	newer := h.mustStart(doctor, []int64{doctor}, nil)
+	newer := h.mustStart(doctor, []objectids.ParticipantID{doctor}, nil)
 	if _, err := h.start(doctor, nil, &localturn.FloorTurnRef{QuestionID: again.QuestionID, HandID: queuedAgain.HandedTo[0].HandID}); !errors.Is(err, localturn.ErrFloorTurn) && !errors.Is(err, localturn.ErrFloorSuperseded) {
 		t.Fatalf("a superseded hand-off's start = %v", err)
 	}
@@ -304,11 +310,11 @@ WHERE question.uuid = $1::uuid`, received.QuestionID, received.ResponseMessageID
 		t.Fatalf("superseded statuses = %v", got)
 	}
 	// And a live turn of the older message hands off no more.
-	older := h.mustStart(mira, []int64{mira}, nil)
+	older := h.mustStart(mira, []objectids.ParticipantID{mira}, nil)
 	_ = newer
-	evenNewer := h.mustStart(doctor, []int64{doctor}, nil)
+	evenNewer := h.mustStart(doctor, []objectids.ParticipantID{doctor}, nil)
 	_ = evenNewer
-	if _, err := h.hand(older.ExecutionID, []int64{doctor}); !errors.Is(err, localturn.ErrFloorSuperseded) {
+	if _, err := h.hand(older.ExecutionID, []objectids.ParticipantID{doctor}); !errors.Is(err, localturn.ErrFloorSuperseded) {
 		t.Fatalf("an older message's hand = %v, want ErrFloorSuperseded", err)
 	}
 }
@@ -321,17 +327,17 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	mira, doctor, writer := h.ids["mira"], h.ids["doctor"], h.ids["writer"]
 
 	// Skip: the person skips one queued hand-off; the other stays.
-	first := h.mustStart(mira, []int64{mira, doctor}, nil)
-	handed, err := h.hand(first.ExecutionID, []int64{writer, doctor})
+	first := h.mustStart(mira, []objectids.ParticipantID{mira, doctor}, nil)
+	handed, err := h.hand(first.ExecutionID, []objectids.ParticipantID{writer, doctor})
 	if err != nil || len(handed.HandedTo) != 2 {
 		t.Fatal(handed, err)
 	}
-	skipped, err := h.hands.Skip(ctx, 1, localHandsUser, first.QuestionID, []string{handed.HandedTo[0].HandID},
+	skipped, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), localHandsUser, first.QuestionID, []string{handed.HandedTo[0].HandID},
 		localturn.SkipStoppedByPerson)
 	if err != nil || !slices.Equal(skipped, []string{handed.HandedTo[0].HandID}) {
 		t.Fatalf("skip = %v, %v", skipped, err)
 	}
-	if _, err := h.hands.Skip(ctx, 1, localHandsUser+1, first.QuestionID, []string{handed.HandedTo[1].HandID},
+	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(987651), first.QuestionID, []string{handed.HandedTo[1].HandID},
 		localturn.SkipSkippedByPerson); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's skip = %v", err)
 	}
@@ -341,12 +347,12 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	// Doctor already had the routed turn: a second hand-off to it is its
 	// second turn, a third passes the guard: the stop is written once and
 	// the queued hand-off is skipped with the guard's code.
-	stopped, err := h.hand(first.ExecutionID, []int64{doctor})
+	stopped, err := h.hand(first.ExecutionID, []objectids.ParticipantID{doctor})
 	if err != nil || stopped.Stopped != turntaking.StopAgentTurns || len(stopped.HandedTo) != 0 ||
 		!strings.HasSuffix(stopped.Message, "Answer the person yourself.") {
 		t.Fatalf("stop = %+v, %v", stopped, err)
 	}
-	if again, err := h.hand(first.ExecutionID, []int64{writer}); err != nil || again.Stopped != turntaking.StopAgentTurns ||
+	if again, err := h.hand(first.ExecutionID, []objectids.ParticipantID{writer}); err != nil || again.Stopped != turntaking.StopAgentTurns ||
 		len(again.HandedTo) != 0 {
 		t.Fatalf("after the stop = %+v, %v", again, err)
 	}
@@ -361,31 +367,31 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	// A consult of no local agent of the thread (outside it, the agent
 	// itself, a cloud member) is left out; the answer is still stored.
 	cloudy := h.seedAgent("cloudy", "Cloudy", "cloud")
-	stray := h.mustStart(mira, []int64{mira}, nil)
+	stray := h.mustStart(mira, []objectids.ParticipantID{mira}, nil)
 	h.mustCommit(stray.ExecutionID,
-		localturn.Consult{ParticipantID: 999999, Question: "q", Reply: "r"},
+		localturn.Consult{ParticipantID: objectids.ParticipantIDFromTestNumber(999999), Question: "q", Reply: "r"},
 		localturn.Consult{ParticipantID: mira, Question: "q", Reply: "r"},
 		localturn.Consult{ParticipantID: cloudy, Question: "q", Reply: "r"})
 	var strays int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id = $1 AND cause = 'delegation'`,
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND cause = 'delegation'`,
 		h.conversation).Scan(&strays); err != nil || strays != 0 {
 		t.Fatalf("stray consult rows = %d, %v", strays, err)
 	}
-	second := h.mustStart(mira, []int64{mira}, nil)
+	second := h.mustStart(mira, []objectids.ParticipantID{mira}, nil)
 	h.mustCommit(second.ExecutionID,
 		localturn.Consult{ParticipantID: doctor, Question: "Is lint-web green?", Reply: "Yes."},
 		localturn.Consult{ParticipantID: writer, Question: "Draft the note", Reply: "Done."})
 	rows, err := pool.Query(ctx, `
 SELECT author_participant_id, cause, visibility, addressed_to[1], reply_to_id IS NOT NULL
-FROM p_1.chat_message_group WHERE conversation_id = $1 AND cause = 'delegation' ORDER BY created_at, id`, h.conversation)
+FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND cause = 'delegation' ORDER BY created_at, id`, h.conversation)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type row struct {
-		author    int64
+		author    objectids.ParticipantID
 		cause     string
 		side      string
-		addressed int64
+		addressed objectids.ParticipantID
 		reply     bool
 	}
 	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
@@ -405,8 +411,8 @@ FROM p_1.chat_message_group WHERE conversation_id = $1 AND cause = 'delegation' 
 	}
 	var beforeAnswer bool
 	if err := pool.QueryRow(ctx, `
-SELECT max(consult.created_at) < (SELECT created_at FROM p_1.chat_message_group WHERE uuid = $2::uuid)
-FROM p_1.chat_message_group AS consult WHERE consult.conversation_id = $1 AND consult.cause = 'delegation'`,
+SELECT max(consult.created_at) < (SELECT created_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2::uuid)
+FROM p_00000000000000000000000000000001.chat_message_group AS consult WHERE consult.conversation_id = $1 AND consult.cause = 'delegation'`,
 		h.conversation, second.ResponseMessageID).Scan(&beforeAnswer); err != nil || !beforeAnswer {
 		t.Fatalf("consults before the answer = %v, %v", beforeAnswer, err)
 	}
@@ -467,17 +473,17 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			// The local route.
 			h := newLocalHands(t, pool, [3]string{"1", "Ada", "local"}, [3]string{"2", "Bo", "local"}, [3]string{"3", "Cy", "local"})
-			id := func(n int) int64 {
+			id := func(n int) objectids.ParticipantID {
 				if v, ok := h.ids[strconv.Itoa(n)]; ok {
 					return v
 				}
-				return 999999
+				return objectids.ParticipantIDFromTestNumber(999999)
 			}
-			index := map[int64]int{}
+			index := map[objectids.ParticipantID]int{}
 			for n := 1; n <= 3; n++ {
 				index[id(n)] = n
 			}
-			addressed := []int64{id(c.First)}
+			addressed := []objectids.ParticipantID{id(c.First)}
 			for _, r := range c.Routed {
 				addressed = append(addressed, id(r))
 			}
@@ -494,7 +500,7 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 					live = h.mustStart(id(step.From), nil, &localturn.FloorTurnRef{QuestionID: question, HandID: h.queued(question, id(step.From))})
 					liveAgent = step.From
 				}
-				targets := make([]int64, 0, len(step.To))
+				targets := make([]objectids.ParticipantID, 0, len(step.To))
 				for _, to := range step.To {
 					targets = append(targets, id(to))
 				}
@@ -522,21 +528,21 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 			}
 			f := newFloorHarness(t)
 			// The harness's first agent has no name; the fixture's is Ada.
-			f.exec(`UPDATE p_1.chat_participants SET meta = json_build_object('name', 'Ada') WHERE id = $1`, f.agents[0])
-			cloudID := func(n int) int64 {
+			f.exec(`UPDATE p_00000000000000000000000000000001.chat_participants SET meta = json_build_object('name', 'Ada') WHERE id = $1`, f.agents[0])
+			cloudID := func(n int) objectids.ParticipantID {
 				if n >= 1 && n <= 3 {
 					return f.agents[n-1]
 				}
-				return 999999
+				return objectids.ParticipantIDFromTestNumber(999999)
 			}
-			cloudIndex := map[int64]int{f.agents[0]: 1, f.agents[1]: 2, f.agents[2]: 3}
+			cloudIndex := map[objectids.ParticipantID]int{f.agents[0]: 1, f.agents[1]: 2, f.agents[2]: 3}
 			cloudQuestion := uuid.NewString()
-			var routed []int64
+			var routed []objectids.ParticipantID
 			for _, r := range c.Routed {
 				routed = append(routed, cloudID(r))
 			}
 			f.admitExchange(cloudQuestion, cloudID(c.First), routed...)
-			run := storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: cloudID(c.First),
+			run := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: cloudID(c.First),
 				ExecutionID: f.runOf(cloudID(c.First), cloudQuestion)}
 			var cloud answer
 			for index2, step := range c.Steps {
@@ -549,12 +555,12 @@ WHERE question_id = $1::uuid AND to_participant_id = $2 AND state = 'QUEUED' ORD
 						cloudQuestion, cloudID(step.From)).Scan(&position, &turnQuestion); err != nil {
 						t.Fatalf("cloud step %d: the queued turn: %v", index2, err)
 					}
-					run = storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: cloudID(step.From),
+					run = storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: cloudID(step.From),
 						ExecutionID: f.runOf(cloudID(step.From), turnQuestion)}
 					f.exec(`UPDATE elitea_runtime.agent_floor_turns SET state = 'STARTED', execution_id = $1
 WHERE question_id = $2::uuid AND position = $3`, run.ExecutionID, cloudQuestion, position)
 				}
-				targets := make([]int64, 0, len(step.To))
+				targets := make([]objectids.ParticipantID, 0, len(step.To))
 				for _, to := range step.To {
 					targets = append(targets, cloudID(to))
 				}
@@ -587,7 +593,7 @@ func TestPostgresLocalFloorHandsParallelCallsDoNotDeadlock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	h := newLocalHands(t, pool, [3]string{"mira", "Mira", "local"}, [3]string{"doctor", "CI Doctor", "local"},
 		[3]string{"writer", "Writer", "local"})
-	first := h.mustStart(h.ids["mira"], []int64{h.ids["mira"]}, nil)
+	first := h.mustStart(h.ids["mira"], []objectids.ParticipantID{h.ids["mira"]}, nil)
 	const calls = 6
 	errs := make(chan error, calls)
 	for index := range calls {
@@ -596,7 +602,7 @@ func TestPostgresLocalFloorHandsParallelCallsDoNotDeadlock(t *testing.T) {
 			to = h.ids["writer"]
 		}
 		go func() {
-			_, err := h.hand(first.ExecutionID, []int64{to})
+			_, err := h.hand(first.ExecutionID, []objectids.ParticipantID{to})
 			errs <- err
 		}()
 	}

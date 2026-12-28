@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
@@ -101,7 +102,7 @@ func TestHostOutsideTheAllowlistIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Open(context.Background(), 1, source, "owner/name"); !errors.Is(err, ErrEgressRefused) {
+	if _, err := client.Open(context.Background(), objectids.ProjectIDFromTestNumber(1), source, "owner/name"); !errors.Is(err, ErrEgressRefused) {
 		t.Fatalf("open = %v", err)
 	}
 	if len(fake.seen()) != 0 {
@@ -135,7 +136,7 @@ func TestSnapshotPagesSendsETagsAndReusesNotModified(t *testing.T) {
 		return 200, http.Header{"Etag": {`"c` + page + `"`}}, map[string]any{"total_count": 207, "check_runs": runs}
 	}
 	client := testClient(t, fake)
-	session, err := client.Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := client.Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +177,7 @@ func TestSnapshotStopsAtFivePages(t *testing.T) {
 		}
 		return 200, nil, map[string]any{"total_count": 10000, "check_runs": runs}
 	}}
-	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +212,7 @@ func TestErrorsAreTypedAndRateLimitsWait(t *testing.T) {
 		fake := &fakeGitHub{reply: func(*http.Request) (int, http.Header, any) {
 			return tc.status, tc.header, map[string]any{"message": "BODY-MUST-NOT-LEAK"}
 		}}
-		session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+		session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +236,7 @@ func TestRequiredChecksReadRulesetsOnly(t *testing.T) {
 				"required_status_checks": []any{map[string]any{"context": "go-test"}, map[string]any{"context": "lint"}}}},
 		}
 	}}
-	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +279,7 @@ func TestAppPollMintsANarrowedTokenAndRevokesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := testClient(t, fake).Open(context.Background(), 1, source, "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), source, "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +329,7 @@ func TestDefaultAllowlistPollsGitHubWithNoCodeWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := client.Open(context.Background(), 1, source, "owner/name")
+	session, err := client.Open(context.Background(), objectids.ProjectIDFromTestNumber(1), source, "owner/name")
 	if err != nil {
 		t.Fatalf("api.github.com refused by default: %v", err)
 	}
@@ -343,7 +344,7 @@ func TestDefaultAllowlistPollsGitHubWithNoCodeWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newClient(narrowed, nil, fake).Open(context.Background(), 1, source, "owner/name"); !errors.Is(err, ErrEgressRefused) {
+	if _, err := newClient(narrowed, nil, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), source, "owner/name"); !errors.Is(err, ErrEgressRefused) {
 		t.Fatalf("api.github.com outside the operator's list = %v", err)
 	}
 	if _, err := egress.ParseExternalConditionAllowlist("not a host!"); err == nil {
@@ -365,7 +366,7 @@ func TestSinglePageNotModifiedReusesTheLastState(t *testing.T) {
 		return 200, http.Header{"Etag": {`"c"`}}, map[string]any{"total_count": 1,
 			"check_runs": []any{map[string]any{"id": 1, "name": "ci", "status": "queued"}}}
 	}
-	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +389,7 @@ func TestRefWithASlashIsEscapedOnce(t *testing.T) {
 		}
 		return 200, nil, map[string]any{"sha": testSHA}
 	}}
-	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,7 +415,7 @@ func TestHeadSendsTheETagAndAnswers304WithoutASHA(t *testing.T) {
 		}
 		return 200, http.Header{"Etag": {`"v1"`}}, map[string]any{"sha": testSHA}
 	}}
-	session, err := testClient(t, fake).Open(context.Background(), 1, tokenSource(t), "owner/name")
+	session, err := testClient(t, fake).Open(context.Background(), objectids.ProjectIDFromTestNumber(1), tokenSource(t), "owner/name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,5 +433,27 @@ func TestHeadSendsTheETagAndAnswers304WithoutASHA(t *testing.T) {
 	fake.reply = func(*http.Request) (int, http.Header, any) { return 200, nil, map[string]any{"sha": "not-a-sha"} }
 	if _, _, err := session.Head(context.Background(), "main", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a body without a commit SHA = %v", err)
+	}
+}
+
+// A minted token no session will own is revoked with the token itself, on the
+// host it was minted on, and a host the allowlist refuses is not called.
+func TestRevokeTokenEndsAnUnusedAppToken(t *testing.T) {
+	fake := &fakeGitHub{reply: func(*http.Request) (int, http.Header, any) { return 204, nil, nil }}
+	client := testClient(t, fake)
+	base, err := ParseBase("https://ghe.example/api/v3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.RevokeToken(context.Background(), base, "minted")
+	seen := fake.seen()
+	if len(seen) != 1 || seen[0] != "DELETE /api/v3/installation/token" || fake.headers[0].Get("Authorization") != "Bearer minted" {
+		t.Fatalf("calls %v", seen)
+	}
+	other, _ := ParseBase("https://elsewhere.example")
+	client.RevokeToken(context.Background(), other, "minted")
+	client.RevokeReadToken(context.Background(), "https://elsewhere.example", "minted")
+	if len(fake.seen()) != 1 {
+		t.Fatalf("a host outside the allowlist was called: %v", fake.seen())
 	}
 }

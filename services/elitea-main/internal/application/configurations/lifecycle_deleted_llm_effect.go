@@ -65,7 +65,7 @@ func NewCurrentDeletedLLMReferenceEffect(
 	applications CurrentDeletedLLMApplicationRepository,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentDeletedLLMReferenceEffect, error) {
-	if projects == nil || catalog == nil || applications == nil || publicProjectID <= 0 {
+	if projects == nil || catalog == nil || applications == nil || !publicProjectID.Valid() {
 		return nil, ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}
 	return &CurrentDeletedLLMReferenceEffect{
@@ -113,7 +113,7 @@ func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 	unique := make(map[objectids.ProjectID]struct{}, len(projectIDs)+1)
 	unique[e.publicProjectID] = struct{}{}
 	for _, projectID := range projectIDs {
-		if projectID <= 0 {
+		if !projectID.Valid() {
 			return nil, ErrInvalidCurrentConfigurationLifecycleInternalEffect
 		}
 		unique[projectID] = struct{}{}
@@ -126,7 +126,7 @@ func (e *CurrentDeletedLLMReferenceEffect) currentDeletedLLMTargetProjects(
 	for projectID := range unique {
 		result = append(result, projectID)
 	}
-	sort.Slice(result, func(left, right int) bool { return result[left] < result[right] })
+	sort.Slice(result, func(left, right int) bool { return result[left].Compare(result[right]) < 0 })
 	return result, nil
 }
 
@@ -208,7 +208,7 @@ func (e *CurrentDeletedLLMReferenceEffect) repairCurrentDeletedLLMProject(
 		}
 	}
 	if catalog.DefaultModelName == nil || *catalog.DefaultModelName == "" ||
-		catalog.DefaultModelProjectID == nil || *catalog.DefaultModelProjectID <= 0 || !defaultAvailable {
+		catalog.DefaultModelProjectID == nil || !catalog.DefaultModelProjectID.Valid() || !defaultAvailable {
 		return ErrCurrentDeletedLLMDefaultUnavailable
 	}
 
@@ -243,10 +243,10 @@ func validCurrentDeletedLLMEffect(
 	effect CurrentDeletedLLMEffect,
 ) bool {
 	return ctx != nil && service != nil && service.projects != nil && service.catalog != nil &&
-		service.applications != nil && service.publicProjectID > 0 &&
+		service.applications != nil && service.publicProjectID.Valid() &&
 		validCurrentConfigurationLifecycleIdentity(effect.EffectID) &&
 		validCurrentConfigurationLifecycleIdentity(effect.EventID) && effect.Revision > 0 &&
-		effect.ProjectID > 0 && effect.ModelName != "" &&
+		effect.ProjectID.Valid() && effect.ModelName != "" &&
 		len(effect.ModelName) <= MaxCurrentDeletedLLMModelNameBytes &&
 		effect.ModelName == strings.TrimSpace(effect.ModelName) &&
 		!strings.ContainsRune(effect.ModelName, '\x00')

@@ -58,7 +58,7 @@ let asked: URL[] = [];
 
 function answer(...bodies: AuditChainVerification[]): void {
   server.use(
-    http.get('*/elitea_core/audit_chain_verify/administration', async ({ request }) => {
+    http.get('*/elitea_core/audit_chain_verify/console', async ({ request }) => {
       asked.push(new URL(request.url));
       await delay(20);
       return HttpResponse.json(bodies[Math.min(asked.length - 1, bodies.length - 1)]);
@@ -73,7 +73,7 @@ beforeEach(() => {
 
 afterEach(() => tearDownAccess());
 
-describe('Admin › Audit Trail › Verify integrity', () => {
+describe('Console › Audit Trail › Verify integrity', () => {
   it('is not offered without the audit trail permission', async () => {
     setActions(['access_read']);
     answer(HOLDS);
@@ -180,7 +180,7 @@ describe('Admin › Audit Trail › Verify integrity', () => {
   it('says the check could not run when the server refuses it', async () => {
     setActions(['audit_trail_view']);
     server.use(
-      http.get('*/elitea_core/audit_chain_verify/administration', () =>
+      http.get('*/elitea_core/audit_chain_verify/console', () =>
         HttpResponse.json({ error: 'unavailable' }, { status: 503 }),
       ),
     );

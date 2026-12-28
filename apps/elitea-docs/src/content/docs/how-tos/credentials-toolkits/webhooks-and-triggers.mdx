@@ -3,22 +3,34 @@ title: "Webhooks and pipeline triggers"
 description: "Start a pipeline from an external system with a signed webhook URL, on a cron schedule, or from a chat message."
 ---
 
-A pipeline has two unattended ways to start without a person watching a chat: an inbound webhook trigger and a cron schedule. Both live together in the pipeline editor's **Triggers & schedules** section, and both exist so you can wire a pipeline into an external process — a CI job, an issue-tracker automation, a recurring maintenance task — without anyone opening a conversation to kick it off.
+An agent or a pipeline has unattended ways to start without a person watching a chat. Both have inbound webhooks, and a pipeline also has a cron schedule. They exist so you can wire the work into an external process — a CI job, an issue-tracker automation, a recurring maintenance task — without anyone opening a conversation to kick it off. In the pipeline editor, the webhooks and the schedule are in the **Triggers & schedules** section, and in the **Entrypoint** node's **Trigger** list. In the agent editor, the webhooks are in the **Webhooks** section.
 
-## Pipeline triggers
+## Make a webhook in the editor
 
 <Steps>
-1. Open a pipeline's configuration and expand **Triggers & schedules**.
-2. Reveal the trigger's secret URL (hidden until you explicitly show it) or rotate it if you suspect it's been exposed.
-3. Configure the external system (GitHub, GitLab, or any custom sender) to POST to that URL when the event you want fires.
-4. Under **Webhook type**, choose the sender: Custom, GitHub or GitLab. The help line under the choice says what that sender must send. For a Custom trigger, send the secret as an `Authorization: Bearer` header where the sender supports it — a token embedded in the URL itself is accepted as a fallback, but it's the less safe option since URLs get written to proxy and browser logs.
+1. Open the agent or the pipeline and expand **Webhooks** (agent) or **Triggers & schedules** (pipeline). On a pipeline's **Entrypoint** node, choose **Webhook** in the **Trigger** list to open the same list in a window.
+2. Select **Create webhook**. Give it a name, choose the sender (**Custom sender**, **GitHub** or **GitLab**) and, for a custom or GitLab sender, how the call proves itself. The help line under the choice says what the sender must send. Choose what a run does at a step that needs an approval, and which events it admits.
+3. Select **Create webhook**. The address and the secret are shown once, each with a copy button. Copy the secret now: it is never shown again, and you can only replace it.
+4. Configure the external system (GitHub, GitLab, or any custom sender) to POST to the address when the event you want fires. For a custom sender, send the secret as an `Authorization: Bearer` header where the sender supports it — a token embedded in the URL itself is accepted as a fallback, but it's the less safe option since URLs get written to proxy and browser logs.
 </Steps>
+
+Each row of the list shows the name, the sender and how it proves itself, the state, the address with a copy button, and when it was last called. The **Actions** menu of a row has:
+
+- **Pause** and **Resume.** A paused webhook answers like an address that does not exist, and starts nothing.
+- **Rotate secret.** Makes a new secret and keeps the old one working for the hours you choose (24 by default, 168 at most), so you can update the sender without a gap. The row says when the overlap ends.
+- **Regenerate secret.** Makes a new secret and cuts the old one at once.
+- **Move to version.** Binds the webhook to another version of the same agent or pipeline. The address and the secret stay.
+- **Revoke.** Asks you to confirm, then stops the address for good. The row stays in the history.
+
+A webhook that is **Suspended** shows why. If its owner can no longer run the version, give the owner access again and choose **Resume**. Resume makes a new secret and shows it once. If a connection of the version cannot be used without a person, the list names each connection and why, and nothing is created. Only the owner of a webhook changes it; others see a message that says so.
+
+The address of a trigger made before webhooks were their own resource stopped answering with the upgrade. Make a webhook for a sender that still called it. See [Move a sender to a webhook](/how-tos/credentials-toolkits/move-a-sender-to-a-webhook). All the webhooks of a project are on one page, described in [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page).
 
 <Screenshot id="pipeline-trigger-schedule-panel" alt="Triggers and schedules panel on a pipeline's configuration form" mask="trigger-url" />
 
 ### Webhook types
 
-The **Webhook type** in the trigger's settings dialog, and in **Triggers & schedules**, sets how an inbound call proves it knows the secret. Changing the type rotates the secret, so give the sender the new one.
+The **Sender** and **Authentication** choices in **Create webhook** set how an inbound call proves it knows the secret. A webhook keeps its type for its whole life. To change it, revoke the webhook and make a new one.
 
 | Type | What the sender sends | Where to configure it |
 | --- | --- | --- |
@@ -35,7 +47,7 @@ The run's first message tells you what started it. It reads `[Webhook triggered:
 
 ### How the last run ended
 
-Under **Next run**, the schedule card says what its last fire did. "The last run started." means the fire started a run; a skipped fire says why it started none. Once the run has written its answer, the card says how that run ended instead, and the trigger card does the same for the run its last call started:
+Under **Next run**, the schedule card says what its last fire did. "The last run started." means the fire started a run; a skipped fire says why it started none. Once the run has written its answer, the card says how that run ended instead, and a webhook row shows when it was last called. A trigger made before the switch is read the same way through the API:
 
 | Line | Meaning |
 | --- | --- |
@@ -44,6 +56,7 @@ Under **Next run**, the schedule card says what its last fire did. "The last run
 | The last run finished. | The run ended with an answer. |
 | The last run was stopped. | A person stopped the run. |
 | The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |
+| The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting). | The webhook already has as many waiting runs as its limit, so this run ended as failed without waiting. Answer the waiting runs. |
 | The last run failed (code). | The run ended with an error; the code names it. |
 
 **Open the run** opens the run's chat, "Schedule: *pipeline name*" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
@@ -69,18 +82,18 @@ When a schedule starts a pipeline run and has no input of its own, the run's fir
 
 ### Run on a handed-off workspace
 
-A schedule or a webhook trigger can start a turn on a desktop thread that you sent to the cloud, in place of a run of the pipeline. Use it for recurring work in a real repository: a nightly check, or a fix that an alert starts. Set it up in the app or through the API (`savePipelineSchedule` or `rotatePipelineInboundTrigger`).
+A schedule or a webhook trigger can start a turn on a desktop thread that you sent to the cloud, in place of a run of the pipeline. Use it for recurring work in a real repository: a nightly check, or a fix that an alert starts. Set a schedule up in the app. Make a webhook for a thread through the API: the Webhooks list shows it, with the line "Continues a chat thread when it is called", but its create dialog does not offer a thread target.
 
 #### Set it up in the app
 
 <Steps>
 1. On the desktop, send the thread to the cloud.
-2. Open the pipeline. On the **Entrypoint** node, open the **Schedule** or the **Webhook** settings. For an agent, open **Triggers** in the agent's configuration.
+2. Open the pipeline. On the **Entrypoint** node, open the **Schedule** settings.
 3. Under **Runs**, select **A handed-off workspace thread**. The other choice, **This pipeline** or **This agent**, runs the version.
 4. In **Thread**, select the thread. The list shows only your threads that are in the cloud now.
 5. In **Message**, type the message that each run starts with (1 to 32768 characters).
 6. Optional: open the **Run to completion** settings. Change the chain limits, or turn off the goal check. If you change nothing, the app sends no grant, and the platform default applies.
-7. For a schedule, select **Apply**. For a webhook, select **Apply and rotate**. This replaces the secret: give the new secret to the sender.
+7. Select **Apply**.
 </Steps>
 
 If the save is refused, the app shows the reason on the field. A thread that you never sent to the cloud, or a thread that is not yours, is refused on **Thread**. When credential governance is on, the thread's agent must be this version. The schedule and the trigger then show **Runs on** and the thread's name. Select the name to open the conversation. A schedule that found the thread busy shows **Skipped: the thread was busy**.
@@ -89,15 +102,17 @@ If the save is refused, the app shows the reason on the field. A thread that you
 
 <Steps>
 1. On the desktop, send the thread to the cloud (see [Send a thread to the cloud](/menus/settings/desktop-account-menu#send-a-thread-to-the-cloud)).
-2. Save the schedule or the trigger with `target_kind: workspace_thread`, the thread's `conversation_uuid`, and a `prompt` (1 to 32768 characters).
+2. Save the schedule, or create the webhook (`POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks`), with `target_kind: workspace_thread`, the thread's `conversation_uuid`, and a `prompt` (1 to 32768 characters). The version in the path only anchors the webhook: it may be a pipeline or an agent, and it does not run.
 3. Optional: add a `grant` with the `continue` and `chain` parts. Without a grant, each turn runs to completion: it continues at the step and output limits, inside the platform's chain limits, with the goal check.
 </Steps>
 
 The save checks three things. The conversation must be in this project, you must be a participant of it (else `404 thread_not_found`), and it must have been sent to the cloud at least once (else `422 not_handed_off`). When credential governance is on, a governed run is bound to the version, so the thread's next turn must address an agent at that version. A model thread, or an agent at another version, is refused with `422 thread_not_governable`. If the thread's participant changes after the save, the occurrence records `skipped_mandate_scope`, and the security audit records `MANDATE_SCOPE_MISMATCH`. A mandate's `schedule.input` scope covers the `prompt` of a thread schedule, not its `input`, both when an administrator attaches the mandate and at each occurrence.
 
-A `target_kind` that the row cannot hold is refused with `400`. A schedule takes `pipeline` or `workspace_thread`. A trigger takes `workspace_thread`, `external_condition_recheck` (see [Make a wait for CI end sooner](#make-a-wait-for-ci-end-sooner)) or the version's own kind (`pipeline` or `agent`). A GitHub or GitLab trigger with a thread target admits only push and pull or merge request events, as an agent trigger does, unless you set `events`.
+A `target_kind` that the row cannot hold is refused with `400`. A schedule takes `pipeline` or `workspace_thread`. A webhook takes `workspace_thread`, `external_condition_recheck` (see [Make a wait for CI end sooner](#make-a-wait-for-ci-end-sooner)) or the version's own kind (`pipeline` or `agent`). A GitHub or GitLab webhook with a thread target admits only push and pull or merge request events, as an agent webhook does, unless you set `events`.
 
-A save that does not name `target_kind` keeps the stored thread. It checks the thread again only when it sets `active` to true. So you can pause a schedule whose thread was erased. The schedule or the trigger stays on its pipeline or agent version: the version keeps the setting, the people who can change it, and its mandate. The version does not run.
+A thread webhook has the owner, the secret, the replay protection, the delivery list and the rate limit of every webhook. The owner is the person whose turn it is, and must still be a participant of the thread at each call. A signed delivery that repeats is answered with the first answer and starts no second turn. A thread that is busy answers `409` and starts nothing. The webhook can never have a grant of run without asking, and the list of tools in the grant dialog leaves it out. Its stored grant of the turn is shown as `thread_grant`; it holds only the `continue` and `chain` parts.
+
+A schedule save that does not name `target_kind` keeps the stored thread. It checks the thread again only when it sets `active` to true. So you can pause a schedule whose thread was erased. The kind of a webhook is chosen when it is made and does not change. A schedule or a webhook stays on its pipeline or agent version: the version keeps the setting, the people who can change it, and its mandate. The version does not run. A webhook can move to another version of the same pipeline or agent, of either kind.
 
 Each occurrence starts a turn on the thread as a message that you post there starts one. It addresses the agent or the model that the thread's last turn addressed, and it runs as the schedule's author or the trigger's creator. A schedule's message is the `prompt`. A webhook's message is the `prompt`, then the call's `input`, or its payload in the untrusted-data envelope. Each occurrence starts a new chain. Its `run_finished` notification goes to you, with the thread's conversation, so you can open the result or take the thread back.
 
@@ -113,7 +128,7 @@ Each occurrence starts a turn on the thread as a message that you post there sta
 A posted message and an occurrence never both start a turn: the check that the thread is idle and the start happen in one transaction.
 
 <Note>
-No person is there when an occurrence starts. So the grant cannot name sensitive tools, hook asks or remote confirmations: the save refuses them with `422 unattended_grant_refused`. A step that needs an approval takes the schedule's or the trigger's **On approval required** action. The action is fixed when the turn starts, in the same transaction: a later change to the setting, or an occurrence that the thread refuses, does not change the action of a turn that runs. When an administrator turns **Unattended Grants** off, an occurrence runs with no grant and is not refused.
+No person is there when an occurrence starts. So the grant cannot name sensitive tools, hook asks or remote confirmations: the save refuses them with `422 unattended_grant_refused`. A step that needs an approval takes the schedule's or the trigger's **On approval required** action. The action is fixed when the turn starts, in the same transaction: a later change to the setting, or an occurrence that the thread refuses, does not change the action of a turn that runs. When an administrator turns **Allow unattended grants** off, an occurrence runs with no grant and is not refused.
 </Note>
 
 ### Wake an agent when CI finishes
@@ -123,13 +138,13 @@ A GitHub trigger on an agent version starts a run of that agent for each deliver
 1. Create the trigger on the agent's version with the GitHub type and an event filter. Through the API:
 
    ```http
-   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks
    Content-Type: application/json
 
-   { "type": "github", "events": ["workflow_run", "pull_request_review"], "on_approval_required": "fail" }
+   { "name": "CI wake-up", "target_kind": "agent", "type": "github", "events": ["workflow_run", "pull_request_review"], "on_approval_required": "fail" }
    ```
 
-   The answer has `secret_url` and `secret`. It shows them only once.
+   The answer has `address`, `secret_url` and `secret`. It shows the last two only once. In the editor, choose the **GitHub** sender and fill in **Events** instead.
 2. In the GitHub repository, open **Settings**, then **Webhooks**, and select **Add webhook**. Set **Payload URL** to `secret_url` (it ends in `/github`), **Content type** to `application/json`, and **Secret** to `secret`.
 3. Select **Let me select individual events**. Select **Workflow runs** and, if the agent reads reviews, **Pull request reviews**. Clear **Pushes**.
 4. Tell the agent in its instructions which deliveries to act on. For example: "Act only when `action` is `completed` and the workflow `name` is `CI`. For any other delivery, end the turn at once."
@@ -139,7 +154,7 @@ What each part does:
 - **The event filter.** Without `events`, a GitHub trigger on an agent admits only `push` and `pull_request`. The filter takes any GitHub event name, up to 32 names; `["*"]` admits every event. A delivery of another event is answered `204` and starts no run. GitHub sends the event name in `X-GitHub-Event`, which is not signed, so the filter controls cost. It is not an authentication step.
 - **The signing secret.** GitHub signs the body with the secret in `X-Hub-Signature-256`. A delivery with a wrong signature is refused with `401`. A GitHub trigger never accepts the secret alone.
 - **The payload.** The agent gets the payload inside the untrusted-data envelope, up to 64 KiB, with `<`, `>` and `&` escaped so that the payload cannot close the envelope. A `pull_request_review` payload holds the review text and the pull request's body, which anyone can write on a public repository. The agent must read them as data.
-- **Approvals.** No person is there when a delivery starts a run, so nothing can approve a sensitive tool for it. A step that needs an approval takes the trigger's `on_approval_required` action: `fail` (the default) ends the run, `skip` refuses the step and continues, and `notify_and_wait` pauses the run and notifies the trigger's creator. See [Approval evidence and unattended runs](/admin/enterprise-controls/runtime-safety#approval-evidence-and-unattended-runs).
+- **Approvals.** No person is there when a delivery starts a run, so nothing can approve a sensitive tool for it. A step that needs an approval takes the trigger's `on_approval_required` action: `fail` (the default) ends the run, `skip` refuses the step and continues, and `notify_and_wait` pauses the run and notifies the trigger's creator. See [Approval evidence and unattended runs](/console/enterprise-controls/runtime-safety#approval-evidence-and-unattended-runs).
 - **Cost.** GitHub sends a `workflow_run` delivery when a run is requested, when it starts and when it completes, for every workflow of the repository. Each delivery that the filter admits starts a run, even one that the agent ends at once. An agent trigger starts at most 30 runs in 10 minutes, and has at most 4 runs that still stream. A delivery past either limit is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
 
 The run writes its answer in its own conversation. The trigger's `last_run_conversation_uuid` names it.
@@ -152,25 +167,191 @@ You do not need this recipe for an agent that waits for CI. An agent with the Gi
 
 This is optional, and it works only where GitHub can reach Elitea. A run that waits for CI continues when Elitea's own check of GitHub finds CI done, which can be up to five minutes after CI ends. A webhook can make that check happen at once. It never continues a run. It only moves the next check of the waiting runs of that repository and commit to now, at most once per 30 seconds for each commit, and the check reads GitHub with the toolkit's own credential and decides. A webhook that claims `success` while GitHub says pending changes nothing. If it is off, or GitHub cannot reach Elitea, the runs continue at the next scheduled check.
 
-1. An administrator turns on **Waits for CI: Webhook Re-check** in **Configuration › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
-2. Create a trigger of the re-check kind on an agent or pipeline version in the project that has no trigger yet (the version only anchors the trigger; it does not run). A version has one trigger, so a create that would replace a trigger of another kind is refused with `409`; revoke the old one first. It is GitHub-signed only: a bearer secret is refused.
+1. An administrator turns on **Recheck on webhook** in **Agents › Agent rules › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
+2. Create a webhook of the re-check kind on an agent or pipeline version of the project (the version only anchors the webhook; it does not run). It is GitHub-signed only: a custom sender, a bearer secret and GitLab are refused with `400`, and so are `allow_variable_overrides: true` and `on_approval_required`, because a re-check reads no variables and starts no run. It has no run limits to set, and a grant of run without asking is never made for it.
 
    ```http
-   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks
    Content-Type: application/json
 
-   { "type": "github", "target_kind": "external_condition_recheck" }
+   { "name": "CI re-check", "type": "github", "target_kind": "external_condition_recheck" }
    ```
 
-   `events` is optional and takes any of `check_suite`, `check_run`, `workflow_run` and `status`; by default it is all four. Rotating the trigger with no body keeps the kind.
+   `events` is optional and takes any of `check_suite`, `check_run`, `workflow_run` and `status`; by default, and for `["*"]`, it is all four. Any other event is refused with `400`. Rotating the secret keeps the kind. The Webhooks list shows the webhook with the line "Only asks for an early check of a wait for CI"; the create dialog does not offer it.
 3. In the GitHub repository, add a webhook as in the recipe above, with **Payload URL** `secret_url`, **Content type** `application/json` and the secret. Select **Check suites** (or the other three events you chose).
 
 What it does and does not do:
 
 - It reads only the repository's full name and the commit SHA of the event. Nothing else of the payload is read or stored.
 - It starts no run, and it matches only waiting runs of the trigger's own project.
-- A repeated delivery (the same signed body) is answered and does nothing a second time. A trigger accepts at most 120 deliveries a minute on each replica; a delivery past that is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
-- A delivery that names no repository and commit, or an event the trigger does not take, is answered `204`.
+- A repeated delivery (the same signed body) is answered and does nothing a second time. A webhook accepts at most 120 deliveries a minute on each replica; a delivery past that is answered `429` with `Retry-After`, and GitHub does not send it again by itself. It has the owner, the secret, the replay protection and the delivery list of every webhook.
+- A delivery that names no repository and commit, an event the webhook does not take, or a delivery while **Webhook Re-check** is off, is answered `204`.
+
+## Inbound webhooks
+
+The list of the project, the grant of run without asking, and the runs that wait have a screen: [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page). The delivery list, the run with a sample, the limits of a webhook and the change of owner are available through the API now, and the screens for them follow. The routes are listed below.
+
+An inbound webhook is a named address that runs one agent version when a sender calls it. A version can hold many webhooks, for example one for the monitor and one for the build, and each has its own secret that you can rotate on its own.
+
+- **Address.** A new webhook is addressed by its GUID: `/api/v2/hooks/<id>`, and `/api/v2/hooks/<id>/github` or `/gitlab` for a provider preset. The id is part of the address and does not change when you rotate the secret or move the webhook to another version.
+- **Owner.** The owner is the person who created the webhook. A run uses the owner's authority, so the owner must hold the right to run the agent. This is checked when you create the webhook, and again on every delivery. Only the owner changes, rotates or revokes a webhook. A project administrator can also pause it, set its limits and change its owner (see below).
+- **Secret.** The secret is shown once, in the answer to create, rotate, regenerate, or the resume of a suspended webhook. It is never in a read or a list.
+- **States.** A webhook is active, paused, suspended or revoked (and pending acceptance, while a new owner has not yet accepted). You see your own webhooks, and the ones that wait for you to accept, in the project list and in the version list. A project administrator sees all of them. Delete is a revoke: the record stays, the address stops working at once, and the name is free again. The platform then removes the secrets from its credential store; if that store cannot be reached at that moment, it keeps trying until the secrets are gone. Each list shows at most 500 webhooks, newest first. When there are more, the answer has `truncated: true`; revoke webhooks you no longer use, or list one version.
+- **Unknown addresses.** The hook route answers every unknown address in the same way. A revoked, paused or suspended webhook, a wrong secret, a wrong provider suffix and an id that never existed all get the one answer.
+
+Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate`, `:regenerate` and `:run_with_sample`. `GET inbound_webhooks/{id}/deliveries` is the delivery list.
+
+### Limits on the runs of a webhook
+
+A webhook, for an agent or for a pipeline, has four limits. A call over a limit is not run.
+
+| Limit | Default | What happens past it |
+| --- | --- | --- |
+| Runs in flight, per webhook | 4 | `429` with `Retry-After` |
+| Runs started in 10 minutes, per webhook | 30 | `429` with `Retry-After` |
+| Runs in flight, per project (all its webhooks) | 10 | `429` with `Retry-After` |
+| Runs that wait for an approval, per webhook | 10 | The next run that would wait ends as failed, with the reason `too_many_waiting` and a message that says why |
+
+A run that waits for an approval is not a run in flight: it counts against the fourth limit only. The sender gets `Retry-After` of 60 seconds with each `429`, and a `429` is a normal answer that a sender can retry, so it is not an error of the webhook.
+
+The first, second and fourth limits have a default and a ceiling that an administrator sets (see the approvals section in [Runtime safety](/console/enterprise-controls/runtime-safety)). The owner can lower any of them for one webhook: send `max_in_flight`, `max_per_window` or `max_waiting_approval` in the `PATCH`, and send `null` to take the default again. The read of a webhook shows its own values, and `null` means the default. A value never passes the ceiling.
+
+Two webhooks on one version can have different limits, because each limit belongs to one webhook.
+
+**The check is not a lock.** It reads the transcript of the runs, so it needs no counter that can drift. Deliveries that arrive in the same instant can each pass it, and a webhook can briefly go a little over its limit. Use the limits to keep a sender from filling the project, not as an exact count.
+
+A pipeline webhook had no limit before. A sender that called a pipeline webhook more than 4 times in a row while the runs were still going, or more than 30 times in 10 minutes, now gets `429`.
+
+### The version and the release of a run
+
+The `202` answer of a call names the `version_id` the run executes. When the run executes a release, it also has a `release_id`. The same two values are in the delivery record of the call.
+
+### The delivery list
+
+`GET inbound_webhooks/{id}/deliveries` lists the last 100 deliveries of the last 30 days, newest first. A row holds metadata only:
+
+| Field | Meaning |
+| --- | --- |
+| `received_at`, `http_status` | When the call came and what it was answered |
+| `outcome` | `accepted`, `duplicate`, `ignored`, `refused`, `refused_owner_access`, `too_many_runs` or `start_failed` |
+| `event`, `sender_delivery_id` | The event name and the id the sender gave the delivery. They are labels for a person; the platform never uses them as a key |
+| `body_bytes` | The size of the body. The body itself is not kept |
+| `execution_id`, `version_id`, `release_id` | The run, the version it executed and the release, when it executed one |
+| `signature_result` | `verified` for a signed delivery, `not_signed` for a bearer one |
+
+Only a delivery that showed the right secret is listed. A call with a wrong secret, or to an unknown address, leaves no row, so a flood of those cannot push real deliveries out of the list.
+
+The run keeps the body of a delivery in its transcript as it arrived, inside a block that tells the agent to treat it as data from an outside system. The content controls of the platform (the AI disclosure marker, the platform preamble and the read-untrusted-then-act approval rule) do not remove anything from that body. Do not send a secret in the body of a delivery.
+
+**The payload counts as an untrusted read from the first call.** The text a webhook delivers may have been written by an outsider, so every run that a webhook starts begins as if it had already read untrusted content, with or without a grant. Where the read-untrusted-then-act rule is on for the agent's tier, a call of a tool that sends, deletes or pays asks for approval from the first call, and not only after the first tool result. A tool that the approval policy already names asks as before, and the same agent started by a person is not changed. Under the platform defaults the policy already names those three kinds of tool at the high and critical tiers, so a default installation sees no new question. The change shows when an administrator has made the rule wider than the policy, for example by adding the low tier to the rule or by taking a kind of tool out of the policy. The platform sets the flag from its own record of how the run started. The payload and the headers of the delivery cannot set or clear it, and a retry, a resume, a continuation, an agent that the run calls and a pipeline node of the same run keep it.
+
+### The replay set
+
+A signed delivery that was admitted is remembered for 72 hours, and a copy of it is answered with the first run and starts no second run. The set is kept under the id of the webhook and not under its secret, so a rotation or a regeneration does not empty it: the same signed body is still a repeat after the secret changes.
+
+A webhook that has a grant of "run without asking" keeps these keys for as long as its secret is valid. When the secret changes, the keys of the old secret are kept until its overlap ends. A regeneration, or a revoke, ends them at once. The webhook keeps this rule after the grant has ended. A scheduled job deletes the keys that are past their end.
+
+### Run with a sample
+
+`POST inbound_webhooks/{id}:run_with_sample` runs the webhook once with a body you type, so you can try it without the sender. The request has a `body` (what the sender would post) and, for a webhook with an event filter, an `event`. The whole request may hold at most 512 KB.
+
+The run goes through the same admission as a delivery, with the same limits and the same approval action, and it is labelled "Webhook (sample)". It runs as you, and you must be able to run the agent. It never uses the identity of the owner, and it never uses a grant. It is not a delivery: it needs no secret, it writes no row of the delivery list, and it does not touch the replay set.
+
+### Who sees and manages a webhook
+
+A member sees the webhooks they own, and the ones that wait for them to accept. A project administrator holds the permission `models.applications.webhooks.manage` and sees every webhook of the project. The list of an administrator can be narrowed with `owner_id`. A project role that was made with its own permission list needs this permission added by hand.
+
+With the permission an administrator can:
+
+- pause another member's webhook;
+- set the limits of a webhook, also above the platform default and up to the ceiling;
+- change the owner of a webhook, and resume a suspended webhook;
+- cancel a request to change an owner.
+
+An administrator cannot answer a run that waits for an approval, and cannot cancel it. Only the owner of the webhook answers it, and approves or rejects the step in the chat of the run.
+
+An administrator cannot change the name, the filters or the secret of a webhook that is not theirs, and cannot revoke it. The owner of a webhook has no right to give it to another member.
+
+### Change the owner
+
+A webhook runs with the authority of its owner, so nobody gets a webhook without saying yes.
+
+1. An administrator calls `POST inbound_webhooks/{id}:change_owner` with the `owner_id` of a member who may run the agent. The webhook goes to `pending_acceptance`. **It runs for nobody while it waits**, the old owner included. The request does not expire. The list shows how long it has waited.
+2. The new owner reads what they would take: `GET inbound_webhooks/{id}/owner_change` shows the agent or pipeline, the version, the toolkits, the connections of the new owner that do not work, the filters and the last deliveries.
+3. The new owner calls `:accept_owner` or `:decline_owner`. The administrator can call `:cancel_owner_change`.
+
+When the change takes effect, four things happen together:
+
+- every connection of the version is checked for the new owner, and a connection that does not work stops the change;
+- the approval setting goes back to the platform default, which pauses and asks;
+- every grant of the webhook is void;
+- the secret is replaced at once, with no overlap, and shown once to the new owner. The address stays. The sender must get the new secret.
+
+When an administrator makes themself the owner, no acceptance is needed: the change takes effect at once and the answer holds the new secret. An administrator who resumes a suspended webhook of another member does the same.
+
+A decline or a cancel returns the webhook to the state it had, when the former owner can still run the agent. If not, the webhook is suspended. Nothing is replaced. A suspended webhook does not run again when its owner regains access: it must be resumed.
+
+Each step is in the audit log: asked, accepted, declined, cancelled, and the new secret.
+
+### Run without asking
+
+The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. The owner makes it in a dialog; the steps are in [Run without asking](/how-tos/credentials-toolkits/run-without-asking). Private data can be posted to a place the outsider can read. The content of what a tool sends to an allowed target is not bounded. A schedule does not have this choice. It is off until two switches allow it: the platform setting **Webhook grants** in the approvals section of the agent policies is `allowed` (it is `allowed` on a new installation), and the project turns webhook grants on for itself. The project switch is off on a new installation, so no grant is made until a project turns it on. An administrator can set the platform setting to `forbidden` to refuse every grant.
+
+A grant names at most 16 tools. It has an end date (30 days by default, 90 at most), and it has limits: runs started per hour, uses of the named tools per day, and spend per day. An owner can lower a limit and cannot raise it above the platform maximum. Each use of a named tool is a row in the approval ledger with the reason `webhook_grant`, the id of the webhook and the owner.
+
+**A grant ends** when a switch goes off, when its end date passes, when the owner withdraws it, and when what the owner accepted no longer holds: the owner changes, the owner loses access, the webhook moves to another version, the tools of the version change, the webhook is suspended or revoked, or its secret changes. The webhook goes on after a grant ends. Its runs ask for approval again, as they did before. The owner gets a notice and each end is in the audit log.
+
+The server checks the grant again at every delivery. A grant that is not active, is past its end, or whose switch is off is not used, even if it has not been marked as ended yet.
+
+**Make a grant.** Only the owner of an agent webhook makes a grant, with `POST /projects/{project_id}/inbound_webhooks/{webhook_id}/grant`. The owner names the tools, confirms that the data the agent can read may leave through them, and may set an end date. The platform refuses the grant, with a reason, when:
+
+- the webhook is not active, is not an agent webhook, or does not sign each request (a secret sent only as a bearer token is not enough);
+- the version is the draft. A grant is made for a released version;
+- a tool is not one the version can call, or it is a delete, a payment or a code run. Only a tool that writes or sends can be named;
+- the agent is at the critical tier, the approval policy requires a person at its tier for that kind of tool, or an administrator withholds the category;
+- the tool asks only after the agent has read content from outside. A grant cannot cover it;
+- the agent version calls another agent, or two of its toolkits have the same name. The run finds a tool by the name of its toolkit, so a grant could reach a tool that nobody named. The grant is also tied to the id of each toolkit: a toolkit that is renamed, or another toolkit that takes its name, ends the grant;
+- a toolkit has a list of allowed targets and the owner did not confirm exactly that list, or the toolkit has no list and the owner did not confirm that it may reach every target its credential reaches. Under credential governance a toolkit with no list is refused.
+
+Making a grant replaces the secret of the webhook at once and keeps no overlap. A request that was signed under the old secret is refused. The new secret is in the answer, and it is shown once. The webhook then keeps its delivery keys for as long as the secret lasts.
+
+**Limits.** Each grant has three limits, and the platform sets the highest value of each: runs started per hour, uses of the named tools per day, and spend per day. The database counts a run with one conditional statement when the delivery is admitted, so deliveries that arrive together get at most the places that are left. A use is counted in the same step that writes its row in the approval ledger. That row has the reason `webhook_grant`, the id of the grant, the id of the webhook, the tool, a digest of the arguments, and the target of the call where the tool has one. When a limit is reached, the grant stops for the rest of the period and the runs of the webhook ask for approval. The owner gets one notice for the period, and a notice once a day with the number of uses of the day before.
+
+The worker asks the platform at every call of a granted tool, and the platform answers in one step that also writes the row and takes the place of the day. Calls that ask at the same moment get at most the places that are left, and a call that finds the limit leaves no row. That call asks a person. The run is not stopped by the limit.
+
+The limits of a grant count in clock hours and calendar days (UTC), not in a sliding window. A delivery that is counted for a run but does not start it (the start failed, or the run starts without the grant) gives its place back, so a sender that tries again is not counted twice.
+
+**Credential governance.** A grant is made inside the mandate of the webhook. The webhook needs an active mandate, and the grant never ends later than the mandate. When the mandate is revoked, suspended or expired, the grant ends at the next delivery. A tool with no list of allowed targets is not allowed. If governance is switched on after such a grant was made, the grant ends.
+
+**What happens to a run that is already going.** The worker checks the grant with the platform at each call of a granted tool, so a call that starts after the grant has ended asks a person. This holds for a withdrawal, an end date that has passed, a switch of the platform or the project that is off, and a limit of the day. A call that is already in progress when the grant ends can finish. When the grant ends, the platform also stops the runs that started under it, within minutes: the scheduled job ends an expired grant every five minutes, and a worker learns of the stop when it renews its lease. If the platform cannot be reached, or does not answer in time, or the answer is not understood, the call asks a person. The check lifts only the approval pause. Deny rules, guardrails, target lists, run caps, budgets and the circuit breaker still apply to the call. The record of a use names the target of the call as the worker resolved it, for a toolkit that has targets.
+
+**Withdraw and renew.** The owner, or a project administrator, withdraws the grant with `DELETE` on the same path. A run that started under the grant is stopped. When an administrator withdraws a grant, the owner gets a notice. A project administrator can also withdraw every grant of the project at once, and turn the grants of the project on or off; both are in the audit log. The owner renews a grant to move its end date; a renewal needs no body, and then moves the end by the default period. A renewal widens nothing, and it is refused if anything the grant was made for has changed.
+
+**What the server checks at every run.** Before a run starts, the server reads the grant again and compares it with what the webhook is now: the switches, the owner, the version, the tools and credentials of the version (by a digest), how the webhook is signed, the secret, the risk tier and the rules of the approval policy. If one is different, the grant ends, the audit log gets a row, the owner gets a notice, and the run still starts, as a run that asks. The start of the run checks the same rules again against the toolkits of that run. A failed check is the same as a difference: the run asks.
+
+### Before a webhook is made
+
+The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.
+
+### Rotate with an overlap
+
+**Rotate** makes a new secret and keeps the previous one working for `overlap_hours`: 24 hours by default and 7 days at most. Update the sender inside that time. Only one rotation runs at a time. A background job ends the overlap and removes the old secret, and the read shows when the window ends in `previous_secret_valid_until`. A signed delivery made with the previous secret is accepted until the same moment.
+
+**Regenerate** replaces the secret and cuts the old one, and any previous one, at once. Use it when you think a secret was exposed. A suspended webhook is resumed with a new secret for the same reason.
+
+A GitLab signing token is made by GitLab, not by the platform. For that webhook, paste the new token as `secret` when you create, rotate or regenerate.
+
+### Move to another version
+
+**Move to version** binds the webhook to another version of the same agent. The address and the secret stay. The connections of the target version are checked first. If the target version has different tools, or different tools selected, the webhook's approval setting goes back to the platform default, which pauses and asks.
+
+### The routes of the old trigger
+
+The routes that made, read, showed and revoked one trigger per version, `/api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}`, and the two administrator routes that attached a mandate to such a trigger, are removed. A webhook is made, read, rotated and revoked on the routes of the webhook resource, and a mandate is attached to a webhook with its own setting. The agent and pipeline editors have no row for an old trigger.
+
+### The address of an old trigger
+
+After the switch to GUIDs, an address of the form `/api/v2/pipeline_trigger/{project}/{token}` answers the same refusal as an address of a webhook that does not exist: `401` and `this webhook cannot be used`. This holds for every method, for a number or a GUID in the project place, for a token that exists and one that does not, and for a provider suffix. The call is not looked up, does not say whether the trigger ever existed, and does not reach the web app. The rows of the old triggers stay as evidence and nothing reads them to serve a call, to count what an agent is bound to, or to find a mandate. The secrets of the old triggers are deleted from the vault by the scheduled sweep. Give each sender the address and the secret of a webhook.
 
 ## Webhooks
 
@@ -229,7 +410,7 @@ Every delivery's JSON body has the same envelope, regardless of event:
 ```json
 {
   "type": "conversation.created",
-  "project_id": "42",
+  "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
   "payload": { "conversation_id": "c1a2...", "name": "Support triage" },
   "timestamp": "2026-09-09T02:00:00Z"
 }

@@ -8,6 +8,8 @@
  */
 import type { ReactNode } from 'react';
 
+import { idOrNone } from '@elitea/client-core/ids';
+
 import Button from '@mui/material/Button';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -28,7 +30,7 @@ export interface RunHistoryListProps {
   /** Needed to read each run's first message (#1981); without it a row shows its title. */
   readonly projectId?: string | undefined;
   readonly rows: readonly ConversationSummary[];
-  readonly selectedId: number | undefined;
+  readonly selectedId: string | undefined;
   readonly onSelect: (row: ConversationSummary) => void;
   readonly onRestoreConversation?: ((conversationId: string) => void) | undefined;
   /**
@@ -56,8 +58,9 @@ function versionNameOf(row: ConversationSummary, versionNameById: ReadonlyMap<st
   const singleParticipant = row.meta?.['single_participant'] as Record<string, unknown> | undefined;
   const entitySettings = singleParticipant?.['entity_settings'] as Record<string, unknown> | undefined;
   const versionId = entitySettings?.['version_id'];
-  if (typeof versionId !== 'string' && typeof versionId !== 'number') return undefined;
-  return versionNameById.get(String(versionId));
+  // A version is a GUID; a number saved by an older version names none.
+  const id = idOrNone(versionId);
+  return id === undefined ? undefined : versionNameById.get(id);
 }
 
 function secondaryOf(row: ConversationSummary, versionName: string | undefined): string {

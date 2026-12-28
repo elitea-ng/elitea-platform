@@ -85,7 +85,7 @@ describe('meta.subagents_v1 after a reload', () => {
     { agent_id: 'a_2', parent_call_id: 'call-spawn', ordinal: 2, status: 'running', items: [] },
   ];
   const row = (streaming: boolean): MessageGroupWire =>
-    ({ id: '4', uuid: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: streaming, meta: { subagents_v1: lanes } }) as unknown as MessageGroupWire;
+    ({ id: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: streaming, meta: { subagents_v1: lanes } }) as unknown as MessageGroupWire;
 
   it('reads the stored lanes, a settled answer stopping a child left running', () => {
     const [answer] = convertMessagesToChatHistory([row(false)], []);

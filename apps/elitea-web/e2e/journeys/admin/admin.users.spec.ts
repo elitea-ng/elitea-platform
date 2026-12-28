@@ -11,14 +11,14 @@
  * `sessionStorage` under `el.admin.rolePermissions`, and a `user_email`
  * fallback of `'admin@example.com'`. The two journeys here were narrowed to
  * match: J27 asserted the injected `window.admin_ui_config` and that the words
- * "Elitea Admin" appeared; J28 asserted that a roles matrix rendered. Their
+ * "Elitea Console" appeared; J28 asserted that a roles matrix rendered. Their
  * headers said, in as many words, "do NOT add persistence or
  * permission-semantics assertions here until a real admin backend exists —
  * they would be asserting the placeholder."
  *
- * That backend now exists. `GET /admin/auth_users/administration` reads
- * `auth_core__user`; `POST /admin/auth_users/administration` and
- * `PUT /admin/user_suspend/administration/{id}` write it, gated server-side on
+ * That backend now exists. `GET /console/auth_users/console` reads
+ * `auth_core__user`; `POST /console/auth_users/console` and
+ * `PUT /console/user_suspend/console/{id}` write it, gated server-side on
  * the `admin.auth.users` permission resolved from `auth_core__user_role`. So
  * the constraint the old headers described is lifted, and both journeys now
  * assert against the database instead of against a placeholder.
@@ -36,6 +36,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -80,7 +81,7 @@ function suspendFixture(projectName: string): string {
     : 'e2e-suspend-webkit@autotest.local';
 }
 
-/** One row of `GET /admin/auth_users/administration`, reduced to what J28 reads. */
+/** One row of `GET /console/auth_users/console`, reduced to what J28 reads. */
 interface ListedUser {
   readonly email: string;
   readonly suspended: boolean;
@@ -107,7 +108,7 @@ async function serverUsers(page: Page): Promise<ListedUser[]> {
   // ignored and answers the default 20 rows, which held every seeded person
   // only while the seed had fewer than 21 (issue 2547 added two).
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0`,
+    `${BASE_URL}/api/v2/console/auth_users/console?limit=100&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
   return ((await listing.json()) as { rows: ListedUser[] }).rows;
@@ -118,13 +119,13 @@ async function serverUsers(page: Page): Promise<ListedUser[]> {
  * before the journey asserts that baseline on screen.
  */
 async function restoreSuspendFixture(page: Page, email: string): Promise<void> {
-  const row = ((await serverUsers(page)) as (ListedUser & { id: number })[]).find(
+  const row = ((await serverUsers(page)) as (ListedUser & { id: string })[]).find(
     (r) => r.email === email,
   );
   expect(row, `the seed must carry ${email}`).toBeTruthy();
   if (row?.suspended !== true) return;
   const restored = await page.request.put(
-    `${BASE_URL}/api/v2/admin/user_suspend/administration/${row.id}`,
+    `${BASE_URL}/api/v2/console/user_suspend/console/${row.id}`,
     { data: { suspended: false } },
   );
   expect(restored.status(), await restored.text()).toBe(200);
@@ -150,7 +151,7 @@ function suspendedInListing(rows: ListedUser[], email: string): boolean {
 }
 
 adminTest('J27: the admin SPA is served with injected config and lists database users', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
 
   // The Go handler must actually serve it. A 404 here means the route mount or
   // the static dir is broken.
@@ -164,7 +165,7 @@ adminTest('J27: the admin SPA is served with injected config and lists database 
     () => (window as unknown as { admin_ui_config?: AdminUIConfig }).admin_ui_config,
   );
   expect(config, 'window.admin_ui_config must be injected by adminui/handler.go').toBeDefined();
-  expect(config?.vite_base_uri, 'vite_base_uri must name the admin base path').toContain('/admin');
+  expect(config?.vite_base_uri, 'vite_base_uri must name the base path of the console').toBe('/console');
   expect(config?.access, 'the handler marks the admin persona granted').toBe('granted');
   // R4.9 (issue 2623): the page carries no permission list; the console reads
   // only the capability document.
@@ -230,7 +231,7 @@ adminTest('J28: suspending a user is written to the database and survives a relo
   // baseline is still ASSERTED below, on the row the server reports.
   await restoreSuspendFixture(page, subject);
 
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   const subjectRow = await searchedUserRow(page, subject);
   await expect(subjectRow).toBeVisible({ timeout: 15_000 });
 
@@ -247,7 +248,7 @@ adminTest('J28: suspending a user is written to the database and survives a relo
   // permission, so this same click produced a 403 while the page still listed
   // users perfectly — a stack that looks working and is not.
   const [suspendResponse] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/admin/user_suspend/administration/') && r.request().method() === 'PUT'),
+    page.waitForResponse((r) => r.url().includes('/console/user_suspend/console/') && r.request().method() === 'PUT'),
     // Suspending is a dangerous action, confirmed with a reason and the
     // account's email (ADR-0059 R3.8b); unsuspending below is not.
     suspend.click().then(() => confirmDangerousAction(page, subject)),
@@ -276,7 +277,7 @@ adminTest('J28: suspending a user is written to the database and survives a relo
 
   // Restore, so this journey leaves the stack as it found it and can be re-run.
   const [unsuspendResponse] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/admin/user_suspend/administration/') && r.request().method() === 'PUT'),
+    page.waitForResponse((r) => r.url().includes('/console/user_suspend/console/') && r.request().method() === 'PUT'),
     afterReload.getByRole('button', { name: 'Unsuspend user' }).click(),
   ]);
   expect(unsuspendResponse.status()).toBe(200);
@@ -291,14 +292,14 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // to `users[0]` would query for the wrong person AND head itself with that
   // same wrong person, and every assertion below would agree with itself.
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0&search=${SEEDED_MEMBER}`,
+    `${BASE_URL}/api/v2/console/auth_users/console?limit=100&offset=0&search=${SEEDED_MEMBER}`,
   );
   expect(listing.status(), 'the listing must answer before the drawer can be checked').toBe(200);
-  const listed = (await listing.json()) as { rows?: { id: number; email: string }[] };
+  const listed = (await listing.json()) as { rows?: { id: string; email: string }[] };
   const expectedId = listed.rows?.find((entry) => entry.email === SEEDED_MEMBER)?.id;
-  expect(expectedId, `${SEEDED_MEMBER} must be a seeded row`).toBeGreaterThan(0);
+  expect(expectedId, `${SEEDED_MEMBER} must be a seeded row`).toBeTruthy();
 
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   const row = page.getByRole('row').filter({ hasText: SEEDED_MEMBER });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
 
@@ -309,13 +310,13 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // was ported, so "it is enabled and it queries" is the claim under test.
   const traceListing = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
+      r.url().includes('/elitea_core/audit_traces/console') && r.request().method() === 'GET',
   );
   // The activity summary strip (ADR-0058 E10.4b) reads the request log for
   // the same person over the same window.
   const summaryListing = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/user_activity_summary/administration') && r.request().method() === 'GET',
+      r.url().includes('/elitea_core/user_activity_summary/console') && r.request().method() === 'GET',
   );
   await row.getByRole('button', { name: 'User activity' }).click();
 
@@ -329,7 +330,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // to a different account whose id merely starts with these digits.
   const userId = new URL(traceResponse.url()).searchParams.get('user_id');
   expect(userId, 'the listing must be scoped to the clicked user').toBe(String(expectedId));
-  await expect(page.getByText(`(ID: ${userId})`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`(ID: ${String(userId).slice(0, 8)}…)`)).toBeVisible({ timeout: 15_000 });
 
   // The seeded member is an ordinary user, whose drawer is usually empty: it
   // records administrative and security actions, not chats or model calls. The
@@ -352,7 +353,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // must carry the same pin; a chart filtered differently from its table is a
   // lie about the same data.
   const heatmap = page.waitForResponse((r) =>
-    r.url().includes('/elitea_core/audit_trace_heatmap/administration'),
+    r.url().includes('/elitea_core/audit_trace_heatmap/console'),
   );
   await page.getByRole('button', { name: 'Refresh' }).click();
   const heatmapResponse = await heatmap;
@@ -362,7 +363,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // Spans is the strictly per-user view: with `user_id` pinned, a TRACE is any
   // trace containing one of this user's spans, so it can carry somebody else's.
   const spanListing = page.waitForResponse(
-    (r) => r.url().includes('/elitea_core/audit/administration') && r.request().method() === 'GET',
+    (r) => r.url().includes('/elitea_core/audit/console') && r.request().method() === 'GET',
   );
   await page.getByRole('tab', { name: 'Spans' }).click();
   const spanResponse = await spanListing;
@@ -373,7 +374,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
 /*
  * The listing is an authorisation boundary, not a UI-visibility one.
  *
- * `GET /admin/auth_users/{mode}` used to have no permission middleware at all:
+ * `GET /console/auth_users/{mode}` used to have no permission middleware at all:
  * any authenticated session could read every row of `auth_core__user` — id,
  * name, email, last_login, suspended, administration role — while its legacy
  * original gates `get()` on `admin.auth.users`, the same permission it requires
@@ -395,7 +396,7 @@ adminTest.describe('member persona', () => {
   // branch was open.
   adminTest('J33: a member without admin.auth.users cannot read the global user list', async ({ page }) => {
     const response = await page.request.get(
-      `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0`,
+      `${BASE_URL}/api/v2/console/auth_users/console?limit=100&offset=0`,
     );
 
     expect(response.status(), 'the listing must be refused, not merely hidden').toBe(403);
@@ -411,7 +412,7 @@ adminTest.describe('member persona', () => {
 /*
  * ── J39: the cross-project bulk membership invite (issue 247) ────────────────
  *
- * The legacy runtime served this as two admin console pages,
+ * The legacy runtime served this as two console pages,
  * `invites_bulkusers` and `invites_bulkprojects`. This platform had no path at
  * all: membership was one address at a time. The route the dialog posts to
  * answers **200 even when pairs fail**, so the only thing that separates "forty
@@ -434,8 +435,8 @@ const BULK_INVITEE_B = 'e2e-bulkinvite-b@autotest.local';
 
 /** One pair of the bulk-invite report. */
 interface BulkPair {
-  readonly user_id: number;
-  readonly project_id: number;
+  readonly user_id: string;
+  readonly project_id: string;
   readonly status: string;
   readonly outcome: string;
 }
@@ -450,38 +451,38 @@ interface BulkReport {
 }
 
 /** The project the journey acts on, resolved by NAME rather than by page. */
-async function bulkProjectId(page: Page, name: string): Promise<number> {
+async function bulkProjectId(page: Page, name: string): Promise<string> {
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/projects/administration?search=${name}&limit=20&offset=0`,
+    `${BASE_URL}/api/v2/console/projects/console?search=${name}&limit=20&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
-  const rows = ((await listing.json()) as { rows: { id: number; name: string }[] }).rows;
+  const rows = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows;
   const project = rows.find((row) => row.name === name);
   expect(project, `the seed must carry the project ${name}`).toBeTruthy();
-  return project?.id ?? 0;
+  return project?.id ?? '';
 }
 
 /** The account ids the batch names, resolved by address. */
-async function bulkUserIds(page: Page): Promise<number[]> {
-  const ids: number[] = [];
+async function bulkUserIds(page: Page): Promise<string[]> {
+  const ids: string[] = [];
   for (const email of [BULK_INVITEE_A, BULK_INVITEE_B]) {
     const listing = await page.request.get(
-      `${BASE_URL}/api/v2/admin/auth_users/administration?limit=20&offset=0&search=${email}`,
+      `${BASE_URL}/api/v2/console/auth_users/console?limit=20&offset=0&search=${email}`,
     );
     expect(listing.status(), await listing.text()).toBe(200);
-    const row = ((await listing.json()) as { rows: { id: number; email: string }[] }).rows.find(
+    const row = ((await listing.json()) as { rows: { id: string; email: string }[] }).rows.find(
       (entry) => entry.email === email,
     );
     expect(row, `the seed must carry ${email}`).toBeTruthy();
-    ids.push(row?.id ?? 0);
+    ids.push(row?.id ?? '');
   }
   return ids;
 }
 
 /** The project's member addresses, read from the SERVER. */
-async function projectMemberEmails(page: Page, projectId: number): Promise<string[]> {
+async function projectMemberEmails(page: Page, projectId: string): Promise<string[]> {
   const members = await page.request.get(
-    `${BASE_URL}/api/v2/admin/users/administration/${projectId}`,
+    `${BASE_URL}/api/v2/console/users/console/${projectId}`,
   );
   expect(members.status(), await members.text()).toBe(200);
   const body = (await members.json()) as { rows?: { email: string }[] } | { email: string }[];
@@ -508,10 +509,10 @@ async function dismissOptionList(page: Page): Promise<void> {
 
 async function postBulkInvite(
   page: Page,
-  payload: { users: number[]; projects: number[]; role: string },
+  payload: { users: string[]; projects: string[]; role: string },
 ): Promise<BulkReport> {
   const response = await page.request.post(
-    `${BASE_URL}/api/v2/admin/invites_bulk/administration`,
+    `${BASE_URL}/api/v2/console/invites_bulk/console`,
     { headers: API_REASON_HEADERS, data: payload },
   );
   expect(response.status(), await response.text()).toBe(200);
@@ -526,7 +527,7 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   // The batch, through the DIALOG. What the UI does is the claim: the API is
   // covered by the Go integration tests, and a dialog that posts nothing is
   // the #130/#180 defect this suite exists to catch.
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   // Scoped to <main>, as in the listing journey above: the nav footer shows
   // the signed-in operator's own address too, so an unscoped match is a
   // strict-mode violation once the grid has rendered the row.
@@ -560,7 +561,7 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   const [inviteResponse] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/invites_bulk/administration') && r.request().method() === 'POST',
+        r.url().includes('/console/invites_bulk/console') && r.request().method() === 'POST',
     ),
     page
       .getByTestId('bulk-invite-submit')
@@ -594,7 +595,7 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   // sure the first one landed actually does, and the legacy write REPLACED the
   // role set — so a second run there could quietly demote somebody.
   const second = await postBulkInvite(page, {
-    users: [userA ?? 0, userB ?? 0],
+    users: [userA ?? '', userB ?? ''],
     projects: [projectId],
     role: 'editor',
   });
@@ -608,14 +609,14 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
 
 adminTest('J39b: a bulk invite refuses a personal project and an unknown account, and writes neither', async ({ page }) => {
   const [userA] = await bulkUserIds(page);
-  // `project_user_90001`, seeded for admin.projects.spec.ts's personal tab. A
+  // The personal project of the seeded user, seeded for admin.projects.spec.ts's personal tab. A
   // personal project is one account's own space; the legacy "add every user"
   // form would have written the whole platform into it.
-  const personalProjectId = await bulkProjectId(page, 'project_user_90001');
-  const unknownUserId = 90999901;
+  const personalProjectId = await bulkProjectId(page, `project_user_${testGuid(90001)}`);
+  const unknownUserId = testGuid(90999901);
 
   const report = await postBulkInvite(page, {
-    users: [userA ?? 0, unknownUserId],
+    users: [userA ?? '', unknownUserId],
     projects: [personalProjectId],
     role: 'editor',
   });

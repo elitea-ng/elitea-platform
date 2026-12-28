@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -98,22 +97,22 @@ func (r *Resolver) WorkerRunCaps(ctx context.Context, command *runtimev1.WorkerC
 	if err != nil {
 		return nil, fmt.Errorf("worker run caps: read the platform setting: %w", err)
 	}
-	projectID, _ := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
+	projectID, _ := objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
 	applicationID, author, err := r.rootAgent(ctx, command)
 	if err != nil {
 		return nil, err
 	}
 	tier := agentlifecycle.TierLow
-	if applicationID > 0 && projectID > 0 {
-		if tier, err = workerapprovalpolicy.ReadTier(ctx, r.tiers, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)); err != nil {
+	if applicationID.Valid() && projectID.Valid() {
+		if tier, err = workerapprovalpolicy.ReadTier(ctx, r.tiers, projectID, applicationID); err != nil {
 			return nil, fmt.Errorf("worker run caps: %w", err)
 		}
 	}
 	caps := Effective(settings.For(tier), author)
-	if r.binder != nil && command.GetExecutionId() != "" && command.GetGeneration() > 0 && projectID > 0 {
+	if r.binder != nil && command.GetExecutionId() != "" && command.GetGeneration() > 0 && projectID.Valid() {
 		caps, err = r.binder.BindRunCaps(ctx, Binding{
 			ExecutionID: command.GetExecutionId(), Generation: command.GetGeneration(),
-			ProjectID: objectids.ProjectIDFromInt64(projectID), Caps: caps, WorkerCapsSent: settings.TierCapsStored,
+			ProjectID: projectID, Caps: caps, WorkerCapsSent: settings.TierCapsStored,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("worker run caps: record the run's caps: %w", err)
@@ -141,18 +140,18 @@ func Proto(caps platformconfig.TierRunCaps) *runtimev1.WorkerRunCapsV1 {
 
 // rootAgent reads the run's root agent from the command's input: its id and
 // its author's caps. An ad hoc conversation names no agent.
-func (r *Resolver) rootAgent(ctx context.Context, command *runtimev1.WorkerCommandV1) (int64, platformconfig.TierRunCaps, error) {
+func (r *Resolver) rootAgent(ctx context.Context, command *runtimev1.WorkerCommandV1) (objectids.ApplicationID, platformconfig.TierRunCaps, error) {
 	bundle := command.GetInputBundleRef().GetInputBundleId()
 	entryID := command.GetAgentExecution().GetRequestEntryId()
 	if bundle == "" || entryID == "" {
-		return 0, platformconfig.TierRunCaps{}, nil
+		return objectids.ApplicationID{}, platformconfig.TierRunCaps{}, nil
 	}
 	contents, err := r.inputs.InputEntries(ctx, bundle, []string{entryID})
 	if err != nil {
-		return 0, platformconfig.TierRunCaps{}, fmt.Errorf("worker run caps: read the command's input: %w", err)
+		return objectids.ApplicationID{}, platformconfig.TierRunCaps{}, fmt.Errorf("worker run caps: read the command's input: %w", err)
 	}
 	content := contents[entryID]
-	return workerdelegation.ApplicationID(content).Int64(), AuthorCapsFromInput(content), nil
+	return workerdelegation.ApplicationID(content), AuthorCapsFromInput(content), nil
 }
 
 // AuthorCapsFromInput reads the author's caps from an agent execution input:

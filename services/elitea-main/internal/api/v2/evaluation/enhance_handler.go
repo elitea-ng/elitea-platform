@@ -1,10 +1,8 @@
 package evaluation
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -52,10 +50,10 @@ func (h *EnhanceHandler) Enhance(w http.ResponseWriter, r *http.Request) {
 
 	// The PINNED definition: the frozen agent a gate run holds, else the
 	// version row the run names. Never the agent's current default.
-	version := AgentVersion{ID: int((*run.ApplicationVersionID).Int64())}
+	version := AgentVersion{ID: *run.ApplicationVersionID}
 	if frozen := run.Snapshot.Agent; frozen != nil {
 		version.Instructions, version.ModelName = frozen.Instructions, frozen.ModelName
-	} else if version, err = h.runs.AgentVersion(r.Context(), projectID, objectids.ApplicationVersionIDFromInt64(int64(int((*run.ApplicationVersionID).Int64())))); err != nil {
+	} else if version, err = h.runs.AgentVersion(r.Context(), projectID, *run.ApplicationVersionID); err != nil {
 		apierr.Write(w, err)
 		return
 	}
@@ -130,7 +128,7 @@ func (h *EnhanceHandler) allResults(r *http.Request, projectID, runID string) ([
 
 func callerUserIDString(r *http.Request) string {
 	if id := callerUserID(r); id != nil {
-		return strconv.Itoa(*id)
+		return id.String()
 	}
 	return ""
 }

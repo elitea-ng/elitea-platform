@@ -31,7 +31,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -100,34 +99,34 @@ type filterView struct {
 // sinkView is what a read returns (v2.yaml ProjectAuditExportSink). It has
 // no field that can hold a secret.
 type sinkView struct {
-	ID             string         `json:"id"`
-	Name           string         `json:"name"`
-	Type           string         `json:"type"`
-	Enabled        bool           `json:"enabled"`
-	Target         string         `json:"target"`
-	Format         string         `json:"format"`
-	Framing        string         `json:"framing"`
-	MaxBatchBytes  *int           `json:"max_batch_bytes"`
-	AuthMode       string         `json:"auth_mode"`
-	Options        map[string]any `json:"options"`
-	IdentityMode   string         `json:"identity_mode"`
-	Filter         filterView     `json:"filter"`
-	ContentLevel   string         `json:"content_level"`
-	Secrets        []secretStatus `json:"secrets"`
-	SecretsSet     []string       `json:"secrets_set"`
-	Delivery       string         `json:"delivery"`
-	Health         string         `json:"health"`
-	PausedReason   *string        `json:"paused_reason"`
-	PausedSince    *time.Time     `json:"paused_since"`
-	LastErrorClass *string        `json:"last_error_class"`
-	LastErrorAt    *time.Time     `json:"last_error_at"`
-	LastSuccessAt  *time.Time     `json:"last_success_at"`
-	DeadLetters    int64          `json:"dead_letters"`
-	Version        int64          `json:"version"`
-	CreatedBy      *int64         `json:"created_by"`
-	UpdatedBy      *int64         `json:"updated_by"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Type           string            `json:"type"`
+	Enabled        bool              `json:"enabled"`
+	Target         string            `json:"target"`
+	Format         string            `json:"format"`
+	Framing        string            `json:"framing"`
+	MaxBatchBytes  *int              `json:"max_batch_bytes"`
+	AuthMode       string            `json:"auth_mode"`
+	Options        map[string]any    `json:"options"`
+	IdentityMode   string            `json:"identity_mode"`
+	Filter         filterView        `json:"filter"`
+	ContentLevel   string            `json:"content_level"`
+	Secrets        []secretStatus    `json:"secrets"`
+	SecretsSet     []string          `json:"secrets_set"`
+	Delivery       string            `json:"delivery"`
+	Health         string            `json:"health"`
+	PausedReason   *string           `json:"paused_reason"`
+	PausedSince    *time.Time        `json:"paused_since"`
+	LastErrorClass *string           `json:"last_error_class"`
+	LastErrorAt    *time.Time        `json:"last_error_at"`
+	LastSuccessAt  *time.Time        `json:"last_success_at"`
+	DeadLetters    int64             `json:"dead_letters"`
+	Version        int64             `json:"version"`
+	CreatedBy      *objectids.UserID `json:"created_by"`
+	UpdatedBy      *objectids.UserID `json:"updated_by"`
+	CreatedAt      time.Time         `json:"created_at"`
+	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
 func toView(s auditexport.AdminSink) sinkView {
@@ -272,7 +271,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sinks, err := h.sinks.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	sinks, err := h.sinks.List(r.Context(), projectID)
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -290,7 +289,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sink, err := h.sinks.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"))
+	sink, err := h.sinks.Get(r.Context(), projectID, chi.URLParam(r, "sink_id"))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -308,7 +307,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), auditexport.ProjectSinkInput{
+	sink, err := h.sinks.Create(r.Context(), projectID, auditexport.ProjectSinkInput{
 		Name: body.Name, Type: body.Type, Target: body.Target, Format: body.Format, Framing: body.Framing,
 		AuthMode: body.AuthMode, MaxBatchBytes: body.MaxBatchBytes, Options: body.Options, Enabled: body.Enabled,
 		Filter: body.Filter.stored(), ContentLevel: body.ContentLevel, IdentityMode: body.IdentityMode,
@@ -331,7 +330,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
+	sink, err := h.sinks.Update(r.Context(), projectID, chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
 		Target: body.Target, Format: body.Format, Framing: body.Framing, AuthMode: body.AuthMode, Options: body.Options,
 		Enabled: body.Enabled, Filter: body.Filter.patch(), ContentLevel: body.ContentLevel,
 		IdentityMode: body.IdentityMode, Secrets: body.Secrets.sealed(), ClearSecrets: body.ClearSecrets, Reason: body.Reason,
@@ -355,7 +354,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, true) {
 		return
 	}
-	if err := h.sinks.Delete(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
+	if err := h.sinks.Delete(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
 		writeServiceError(w, r, err)
 		return
 	}
@@ -368,7 +367,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.sinks.Test(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r))
+	result, err := h.sinks.Test(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -395,22 +394,23 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 }
 
 // project answers the path project, or refuses.
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h == nil || h.sinks == nil {
 		writeError(w, http.StatusServiceUnavailable, ErrStoreUnavailable, "the export sink store is not available on this deployment")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		writeError(w, http.StatusBadRequest, ErrInvalidProject, "invalid project id")
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// A number or other text answers as a GUID that no project has.
+		writeError(w, http.StatusNotFound, auditexport.SinkErrNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }
 
 func actor(r *http.Request) auditexport.SinkActor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved {
 			return auditexport.SinkActor{UserID: id}
 		}
 	}

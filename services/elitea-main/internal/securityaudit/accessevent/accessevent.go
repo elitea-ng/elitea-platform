@@ -21,7 +21,7 @@ import (
 // never reads a credential value: the reference is the token or session ROW.
 func FromRequest(ctx context.Context, change securityaudit.AdminAccessChanged) securityaudit.AdminAccessChanged {
 	if principal, ok := auth.UserFromContext(ctx); ok {
-		if change.ActorUserID == 0 {
+		if change.ActorUserID.IsZero() {
 			change.ActorUserID, _ = principal.OwningUserID()
 		}
 		change.AuthenticationRef = CredentialRef(principal)

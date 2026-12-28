@@ -15,6 +15,7 @@
  *  4. **The delete confirmation says what it withdraws**, because a group
  *     binding removal takes access away from everybody the group granted.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,16 +31,17 @@ import { AdminScimGroupBindingsEditor } from "./AdminScimGroupBindingsEditor";
 import { confirmDangerousAction } from "./__tests__/dangerousDialog";
 import { renderAdminRoute } from "./__tests__/testRouter";
 
+
 const BINDING_TEMPLATE = {
   id: "7",
   display_name: "Platform Team",
   external_id: "grp-1",
-  project_id: 12,
+  project_id: '00000012-0000-4000-8001-000000000000',
   project_name: "Platform",
   role_name: "editor",
   members: [
-    { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-    { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+    { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+    { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
   ],
 };
 
@@ -48,12 +50,12 @@ const BINDINGS = [
     id: "7",
     display_name: "Platform Team",
     external_id: "grp-1",
-    project_id: 12,
+    project_id: '00000012-0000-4000-8001-000000000000',
     project_name: "Platform",
     role_name: "editor",
     members: [
-      { user_id: 1, user_name: "e2e-admin@autotest.local", granted: true },
-      { user_id: 2, user_name: "e2e-member@autotest.local", granted: false },
+      { user_id: '00000001-0000-4000-8001-000000000000', user_name: "e2e-admin@autotest.local", granted: true },
+      { user_id: '00000002-0000-4000-8001-000000000000', user_name: "e2e-member@autotest.local", granted: false },
     ],
   },
 ];
@@ -70,14 +72,14 @@ function useBindingHandlers(
   options: {
     saveStatus?: number;
     saveBody?: Record<string, string>;
-    bindings?: (typeof BINDINGS)[number][];
+    bindings?: (Omit<(typeof BINDINGS)[number], "project_id"> & { project_id: string | null })[];
     total?: number;
     projectRoles?: string[];
   } = {},
 ): void {
   server.use(
     http.get(
-      "*/admin/scim_group_bindings/administration/project_roles/*",
+      "*/console/scim_group_bindings/console/project_roles/*",
       ({ request }) => {
         recorded.push({ method: "GET", url: request.url, body: null });
         return HttpResponse.json({
@@ -93,10 +95,10 @@ function useBindingHandlers(
     ),
     // The administration targets (issue 2622): this caller may not bind one.
     http.get(
-      "*/admin/scim_group_bindings/administration/administration_roles",
+      "*/console/scim_group_bindings/console/administration_roles",
       () => HttpResponse.json({ caller_may_bind: false, caller_refusal_code: "scim_admin_binding_trust_required", roles: [] }),
     ),
-    http.get("*/admin/scim_group_bindings/administration", ({ request }) => {
+    http.get("*/console/scim_group_bindings/console", ({ request }) => {
       recorded.push({ method: "GET", url: request.url, body: null });
       const url = new URL(request.url);
       const offset = Number(url.searchParams.get("offset") ?? "0");
@@ -110,7 +112,7 @@ function useBindingHandlers(
       });
     }),
     http.post(
-      "*/admin/scim_group_bindings/administration",
+      "*/console/scim_group_bindings/console",
       async ({ request }) => {
         recorded.push({
           method: "POST",
@@ -126,7 +128,7 @@ function useBindingHandlers(
       },
     ),
     http.put(
-      "*/admin/scim_group_bindings/administration/*",
+      "*/console/scim_group_bindings/console/*",
       async ({ request }) => {
         recorded.push({
           method: "PUT",
@@ -142,7 +144,7 @@ function useBindingHandlers(
       },
     ),
     http.delete(
-      "*/admin/scim_group_bindings/administration/*",
+      "*/console/scim_group_bindings/console/*",
       ({ request }) => {
         recorded.push({
           method: "DELETE",
@@ -154,13 +156,13 @@ function useBindingHandlers(
     ),
     // The project picker's sources. They are separate permissions from the
     // binding surface, which is why the dialog has a fallback for their absence.
-    http.get("*/admin/projects/administration", () =>
-      HttpResponse.json({ rows: [{ id: 12, name: "Platform" }], total: 1 }),
+    http.get("*/console/projects/console", () =>
+      HttpResponse.json({ rows: [{ id: "00000012-0000-4000-8001-000000000000", name: "Platform" }], total: 1 }),
     ),
     // The GENERAL role listing, which answers a hardcoded admin/editor/viewer
     // for a project with no roles. It is stubbed with a set this screen must
     // never render, so a test fails if the dialog reads it.
-    http.get("*/admin/roles/administration/*", () =>
+    http.get("*/console/roles/console/*", () =>
       HttpResponse.json({
         rows: [{ id: "9", name: "from-the-general-listing" }],
         total: 1,
@@ -183,12 +185,12 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe("Admin › Authentication › SCIM group bindings", () => {
+describe("Console › Authentication › SCIM group bindings", () => {
   it("lists a binding with the project and the role it grants", async () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText("Platform (#12)")).toBeInTheDocument();
+    expect(screen.getByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`)).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -198,7 +200,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
       id: "8",
       display_name: "LLM Managers",
       mode: "administration",
-      project_id: 0,
+      project_id: null,
       project_name: "",
       role_name: "llm_manager",
     };
@@ -225,7 +227,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await screen.findByText("Platform Team");
 
     expect(recorded[0]?.url).toContain(
-      "/admin/scim_group_bindings/administration",
+      "/console/scim_group_bindings/console",
     );
   });
 
@@ -238,7 +240,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -253,7 +255,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(created?.body).toEqual({
       display_name: "Finance",
       mode: "project",
-      project_id: 12,
+      project_id: '00000012-0000-4000-8001-000000000000',
       role_name: "viewer",
       reason_code: "incident",
       reason: "ticket 42",
@@ -262,7 +264,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     // And the same screen, editing the existing row, addresses it by id.
     const row = screen.getByText("Platform Team").closest("tr");
     const edit = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Edit",
+      (button) => button.getAttribute("aria-label")?.startsWith("Edit:"),
     );
     await user.click(edit as HTMLElement);
     await user.click(screen.getByTestId("admin-scim-binding-save"));
@@ -274,7 +276,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(writes()[1]?.body).toMatchObject({ reason_code: "correction" });
     expect(writes()[1]?.method).toBe("PUT");
     expect(writes()[1]?.url).toContain(
-      "/admin/scim_group_bindings/administration/7",
+      "/console/scim_group_bindings/console/7",
     );
   });
 
@@ -289,7 +291,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
     const row = screen.getByText("Platform Team").closest("tr");
     const edit = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Edit",
+      (button) => button.getAttribute("aria-label")?.startsWith("Edit:"),
     );
     await user.click(edit as HTMLElement);
     await user.click(screen.getByTestId("admin-scim-binding-save"));
@@ -309,7 +311,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
     const row = screen.getByText("Platform Team").closest("tr");
     const remove = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Remove",
+      (button) => button.getAttribute("aria-label")?.startsWith("Remove:"),
     );
     await user.click(remove as HTMLElement);
 
@@ -323,7 +325,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     });
     expect(writes()[0]?.method).toBe("DELETE");
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_group_bindings/administration/7",
+      "/console/scim_group_bindings/console/7",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
@@ -339,7 +341,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -362,7 +364,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save
@@ -400,7 +402,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
   it('does not report "no group is bound" while the listing is failing', async () => {
     server.use(
-      http.get("*/admin/scim_group_bindings/administration", () =>
+      http.get("*/console/scim_group_bindings/console", () =>
         HttpResponse.json({ error: "nope" }, { status: 503 }),
       ),
     );

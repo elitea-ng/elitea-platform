@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { closestCenter, DndContext, DragOverlay, pointerWithin, rectIntersection, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
+import { closestCenter, DndContext, DragOverlay, pointerWithin, rectIntersection, type CollisionDetection, type DragEndEvent, type UniqueIdentifier } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -15,7 +15,7 @@ import { entityFolderAccess } from '../lib/access';
 import { EntityFolderDndContext, entityAnnouncementLabels, entityDndPolicy, entityDragId, entityIdOfDragId } from '../lib/entityDnd';
 import type { FolderOrder } from '../lib/useFolderOrder';
 import { useFolderReorder, type FolderReorder } from '../lib/useFolderReorder';
-import { wireId, type EntityId } from '@elitea/client-core/ids';
+import { type EntityId } from '@elitea/client-core/ids';
 
 export interface EntityFolderDndProps {
   readonly projectId: string | undefined;
@@ -29,7 +29,7 @@ export interface EntityFolderDndProps {
   readonly children: ReactNode;
 }
 
-const isCard = (id: string | number): boolean => entityIdOfDragId(id) !== undefined;
+const isCard = (id: UniqueIdentifier): boolean => entityIdOfDragId(id) !== undefined;
 
 /**
  * The pointer first (the row under the cursor), then the overlap with a folder,
@@ -84,11 +84,11 @@ function ActiveDnd({
 }: Omit<EntityFolderDndProps, 'permissions'> & { readonly selectedIds: readonly string[]; readonly enabled: boolean }): ReactNode {
   const folders = useEntityFolders(projectId, kind).data;
   const { moveQuiet, refreshEntities } = useEntityFolderMutations(projectId, kind);
-  const names = useRef(new Map<number, string>());
+  const names = useRef(new Map<EntityId, string>());
   const register = useCallback((entityId: EntityId, name: string): void => {
-    names.current.set(wireId(entityId), name);
+    names.current.set(entityId, name);
   }, []);
-  const nameOf = useCallback((entityId: EntityId): string => names.current.get(wireId(entityId)) ?? String(entityId), []);
+  const nameOf = useCallback((entityId: EntityId): string => names.current.get(entityId) ?? String(entityId), []);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const moved = useRef(0);

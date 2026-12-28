@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,7 +29,7 @@ type gatedStartUseCase struct {
 }
 
 func (g *gatedStartUseCase) check(ctx context.Context) error {
-	return g.gate.Check(ctx, safety.Subject{ProjectID: 7, ApplicationID: 42})
+	return g.gate.Check(ctx, safety.Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(42)})
 }
 
 func (g *gatedStartUseCase) StartCurrentApplication(ctx context.Context, request agentexecutionapp.CurrentApplicationStartRequest) (agentexecutionapp.CurrentApplicationStartOutcome, error) {
@@ -50,9 +51,9 @@ func (f fixedNoticeSettings) NoticeSettings(context.Context) platformconfig.Secu
 // (a JSON walk), and the rest of the refusal body is unchanged.
 func TestAStartRefusedBySuspensionCarriesTheSuspendedNotice(t *testing.T) {
 	for _, scope := range []safety.Suspension{
-		{ID: 901, Target: safety.Target{Scope: safety.ScopePlatform}, Reason: "incident 4711 at acme", Source: safety.SourceManual},
-		{ID: 902, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 7}, Reason: "incident 4711 at acme", Source: safety.SourceManual},
-		{ID: 903, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: 7, ApplicationID: 42}, Reason: "incident 4711 at acme", Source: safety.SourceBreaker},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](901), Target: safety.Target{Scope: safety.ScopePlatform}, Reason: "incident 4711 at acme", Source: safety.SourceManual},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](902), Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)}, Reason: "incident 4711 at acme", Source: safety.SourceManual},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](903), Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(42)}, Reason: "incident 4711 at acme", Source: safety.SourceBreaker},
 	} {
 		for _, reported := range []bool{true, false} {
 			gate, err := safety.NewGate(activeSuspensions{scope}, safety.GateOptions{})
@@ -99,7 +100,7 @@ func TestAStartRefusedBySuspensionCarriesTheSuspendedNotice(t *testing.T) {
 // Without the notice settings the notice reads the default: the default
 // disclosure is shown, so reported is true.
 func TestASuspendedStartNoticeDefaultsToReported(t *testing.T) {
-	gate, err := safety.NewGate(activeSuspensions{{ID: 1, Target: safety.Target{Scope: safety.ScopePlatform}}}, safety.GateOptions{})
+	gate, err := safety.NewGate(activeSuspensions{{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Target: safety.Target{Scope: safety.ScopePlatform}}}, safety.GateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +125,11 @@ func TestASuspendedStartNoticeDefaultsToReported(t *testing.T) {
 // The suspended answer keeps the package writer's status and every member
 // of its body; it only adds the notice.
 func TestASuspendedStartAnswersAsThePackageWriterPlusTheNotice(t *testing.T) {
-	gate, err := safety.NewGate(activeSuspensions{{ID: 5, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 7}}}, safety.GateOptions{})
+	gate, err := safety.NewGate(activeSuspensions{{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)}}}, safety.GateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	refusal := gate.Check(context.Background(), safety.Subject{ProjectID: 7, ApplicationID: 42})
+	refusal := gate.Check(context.Background(), safety.Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(42)})
 	plain := httptest.NewRecorder()
 	writeStartError(plain, refusal)
 	route, err := NewCurrentApplicationStartRoute(&gatedStartUseCase{gate: gate}, currentStartAuthConfig(), allowCurrentStartPermission())

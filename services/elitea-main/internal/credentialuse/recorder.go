@@ -34,7 +34,6 @@ import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -154,14 +153,6 @@ func (r *Recorder) Touch(kind Kind, credentialID string, projectID objectids.Pro
 	}
 	r.marks[k] = now
 	r.pending[k] = Use{Kind: kind, CredentialID: credentialID, ProjectID: projectID, At: now.UTC()}
-}
-
-// TouchID records one use of a credential with a numeric id.
-func (r *Recorder) TouchID(kind Kind, id int64, projectID objectids.ProjectID) {
-	if id <= 0 {
-		return
-	}
-	r.Touch(kind, strconv.FormatInt(id, 10), projectID)
 }
 
 // Flush writes the queued uses in one statement. A failed write re-queues

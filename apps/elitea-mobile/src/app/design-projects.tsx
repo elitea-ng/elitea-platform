@@ -6,6 +6,7 @@ import { DesignProvider } from '@/design/DesignProvider';
 import { GALLERY_BRANDS, parseGalleryParams } from '@/features/designGallery/DesignGallery';
 import { SAMPLE_ORIGIN } from '@/features/designGallery/fixtures';
 import { ProjectsSheet } from '@/features/projects/ProjectsSheet';
+import { sampleId } from '@/features/designGallery/sampleIds';
 
 /**
  * Development builds only: the project switcher sheet with sample projects, rendering the real
@@ -14,7 +15,7 @@ import { ProjectsSheet } from '@/features/projects/ProjectsSheet';
 export default function DesignProjectsRoute() {
   const params = useLocalSearchParams<{ brand?: string }>();
   const [brand] = useState(() => GALLERY_BRANDS[parseGalleryParams(params).brand]);
-  const [selected, setSelected] = useState<ObjectId>(90504);
+  const [selected, setSelected] = useState<ObjectId>(sampleId(90504));
   if (!__DEV__) return <Redirect href="/" />;
   const sheet = (
     <ProjectsSheet
@@ -22,11 +23,11 @@ export default function DesignProjectsRoute() {
       loading={false}
       failed={false}
       onRetry={() => {}}
-      personal={{ id: 90501, name: 'project_user_8', suspended: false }}
+      personal={{ id: sampleId(90501), name: 'project_user_8', suspended: false }}
       team={[
-        { id: 90504, name: 'Northwind Team', suspended: false },
-        { id: 90510, name: 'Marketing', suspended: false },
-        { id: 90511, name: 'Customer Success EMEA', suspended: false },
+        { id: sampleId(90504), name: 'Northwind Team', suspended: false },
+        { id: sampleId(90510), name: 'Marketing', suspended: false },
+        { id: sampleId(90511), name: 'Customer Success EMEA', suspended: false },
       ]}
       selectedId={selected}
       onSelect={setSelected}

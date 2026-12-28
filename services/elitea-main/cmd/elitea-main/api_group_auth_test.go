@@ -97,7 +97,7 @@ func TestAPIGroupOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) {
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, apiGroupTestSecret, "42", time.Now().Add(time.Hour),
+					t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()
@@ -317,7 +317,7 @@ func (v *countingTokens) ValidateToken(_ context.Context, token string) (auth.Us
 	if token != apiGroupTestToken {
 		return auth.User{}, auth.ErrCredentialRejected
 	}
-	return auth.User{ID: "42", UserID: "42", TokenID: "7", AuthType: "token"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token"}, nil
 }
 
 func (v *countingTokens) consulted() int { return v.calls }

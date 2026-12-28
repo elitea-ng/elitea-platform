@@ -37,7 +37,7 @@ import { disableSupportAssistant, enableSupportAssistant } from './helpers';
 test.use({ storageState: STORAGE_STATE.admin });
 test.describe.configure({ mode: 'serial' });
 
-const SUPPORT_PROJECT_ID = Number(DEFAULT_PROJECT_ID);
+const SUPPORT_PROJECT_ID = DEFAULT_PROJECT_ID;
 const RUN_ID = Date.now();
 const AGENT_NAME = `${AUTOTEST_PREFIX}sup_ep_${String(RUN_ID).slice(-6)}`;
 const ASSISTANT_NAME = `${AUTOTEST_PREFIX}Entrypoints`;
@@ -103,7 +103,7 @@ test('the launcher is visible on every main application page', async ({ page }) 
   await withPlatformFlagLock(async () => {
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -131,7 +131,7 @@ test('the sidebar entry is present, distinct from the nav group, and survives co
   await withPlatformFlagLock(async () => {
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -164,7 +164,7 @@ test('the sidebar entry and the launcher share one session, on a close and reope
   await withPlatformFlagLock(async () => {
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -226,7 +226,7 @@ test('the session is shared across a page navigation, not scoped to one page', a
   await withPlatformFlagLock(async () => {
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -274,7 +274,7 @@ test('the config route reports the operator strings and the live enabled state',
 
     await enableSupportAssistant(request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -304,7 +304,7 @@ test('the Send button stays inactive while the composer is empty', async ({ page
   await withPlatformFlagLock(async () => {
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: ASSISTANT_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,
@@ -350,7 +350,7 @@ test('the panel header shows the operator-configured assistant name, not a hardc
     const CUSTOM_NAME = `${AUTOTEST_PREFIX}CustomBrand${RUN_ID}`;
     await enableSupportAssistant(page.request, {
       projectId: SUPPORT_PROJECT_ID,
-      agentId: Number(agentId),
+      agentId: agentId,
       name: CUSTOM_NAME,
       welcomeMessage: WELCOME_MESSAGE,
       placeholder: PLACEHOLDER,

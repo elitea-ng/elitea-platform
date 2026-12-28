@@ -105,7 +105,7 @@ WITH gone AS (
        AND NOT EXISTS (SELECT 1 FROM centry.audit_events a WHERE a.plan_id = p.id)`
 	planDeleteHold = `
        AND NOT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds h
-                        WHERE h.scope = 'user' AND h.user_id = p.person_id AND h.released_at IS NULL)`
+                        WHERE h.scope = 'user' AND h.user_guid = p.person_id AND h.released_at IS NULL)`
 	planDeleteTail = `
      ORDER BY p.closed_at
      LIMIT $2

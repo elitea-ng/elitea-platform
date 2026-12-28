@@ -1,5 +1,5 @@
 /**
- * The native client registry editor (Admin › Configuration › Native clients).
+ * The native client registry editor (Console › Configuration › Native clients).
  *
  * What each case guards, and why a status-code test would miss it:
  *
@@ -79,20 +79,20 @@ let recorded: RecordedRequest[] = [];
 
 function useHandlers(options: { saveStatus?: number; saveBody?: Record<string, unknown>; listStatus?: number } = {}): void {
   server.use(
-    http.get('*/admin/native_clients/administration', () => {
+    http.get('*/console/native_clients/console', () => {
       if (options.listStatus !== undefined) {
         return HttpResponse.json({ error: 'not_found' }, { status: options.listStatus });
       }
       return HttpResponse.json({ rows: CLIENTS });
     }),
-    http.put('*/admin/native_clients/administration/:clientId', async ({ request }) => {
+    http.put('*/console/native_clients/console/:clientId', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       if (options.saveStatus !== undefined) {
         return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       }
       return HttpResponse.json({ client_id: 'x', revoked_devices: 0 });
     }),
-    http.delete('*/admin/native_clients/administration/:clientId', ({ request }) => {
+    http.delete('*/console/native_clients/console/:clientId', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ client_id: 'x', revoked_devices: 3 });
     }),
@@ -137,12 +137,12 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
 
     const fileRow = rowOf('com.example.mobile');
     expect(within(fileRow).getByText('Read-only: set in the NATIVE_CLIENTS_PATH file.')).toBeVisible();
-    expect(within(fileRow).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(within(fileRow).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(within(fileRow).queryByRole('button', { name: /^Edit:/ })).not.toBeInTheDocument();
+    expect(within(fileRow).queryByRole('button', { name: /^Remove:/ })).not.toBeInTheDocument();
     expect(within(fileRow).getByRole('switch', { name: 'Enable Example Mobile' })).toBeDisabled();
 
     const dbRow = rowOf('com.example.desktop');
-    expect(within(dbRow).getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(within(dbRow).getByRole('button', { name: /^Edit:/ })).toBeEnabled();
   });
 
   it('registers a client with every field in the body', async () => {
@@ -161,7 +161,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(screen.getByTestId('native-client-save'));
 
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/admin\/native_clients\/administration\/com\.acme\.app$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/native_clients\/console\/com\.acme\.app$/);
     expect(recorded[0]!.body).toEqual({
       display_name: 'Acme',
       redirect_uris: ['com.acme.app:/oauth/callback', 'http://127.0.0.1/cb'],
@@ -233,7 +233,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Agent');
-    await user.click(within(rowOf('com.example.agent')).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf('com.example.agent')).getByRole('button', { name: /^Edit:/ }));
     expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -273,7 +273,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Edit:/ }));
     expect(screen.getByTestId('native-client-id')).toBeDisabled();
     await user.click(screen.getByTestId('native-client-save'));
 
@@ -309,12 +309,12 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Remove' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Remove:/ }));
     const dialog = await screen.findByTestId('native-client-confirm-dialog');
     await user.click(within(dialog).getByTestId('native-client-confirm'));
 
     await waitFor(() => expect(recorded.map((entry) => entry.method)).toEqual(['DELETE']));
-    expect(recorded[0]!.url).toMatch(/\/admin\/native_clients\/administration\/com\.example\.desktop$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/native_clients\/console\/com\.example\.desktop$/);
     expect(await screen.findByTestId('admin-native-clients-notice')).toHaveTextContent(
       'signed-in devices were signed out.',
     );
@@ -361,10 +361,10 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(screen.getByTestId('native-client-save'));
 
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/administration\/com\.example\.mobile$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/com\.example\.mobile$/);
   });
 
-  // Regression: a blank id PUT `/administration/`, which no route matches —
+  // Regression: a blank id PUT `/console/`, which no route matches —
   // the operator got "Failed to save" and no hint which field was wrong.
   it('refuses a blank client id beside the field, without a PUT', async () => {
     useHandlers();
@@ -385,7 +385,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
   // string, because the fallback came AFTER `error`.
   it('never shows a machine error code: a 503 reads as the translated sentence', async () => {
     server.use(
-      http.get('*/admin/native_clients/administration', () =>
+      http.get('*/console/native_clients/console', () =>
         HttpResponse.json({ error: 'store_unavailable' }, { status: 503 }),
       ),
     );
@@ -398,7 +398,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
 
   it('says a 403 is a missing permission, in this app\'s words', async () => {
     server.use(
-      http.get('*/admin/native_clients/administration', () =>
+      http.get('*/console/native_clients/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -440,7 +440,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Remove' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Remove:/ }));
     await user.click(within(await screen.findByTestId('native-client-confirm-dialog')).getByTestId('native-client-confirm'));
 
     expect(await screen.findByTestId('admin-native-clients-notice')).toHaveTextContent(
@@ -465,7 +465,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
       min_client_version: '2.0.0',
     };
     server.use(
-      http.get('*/admin/native_clients/administration', () => HttpResponse.json({ rows: [edited, CLIENTS[1]] })),
+      http.get('*/console/native_clients/console', () => HttpResponse.json({ rows: [edited, CLIENTS[1]] })),
     );
 
     await user.click(within(rowOf('com.example.desktop')).getByRole('switch', { name: 'Enable Example Desktop' }));
@@ -488,7 +488,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    server.use(http.get('*/admin/native_clients/administration', () => HttpResponse.json({ rows: [CLIENTS[1]] })));
+    server.use(http.get('*/console/native_clients/console', () => HttpResponse.json({ rows: [CLIENTS[1]] })));
 
     await user.click(within(rowOf('com.example.desktop')).getByRole('switch', { name: 'Enable Example Desktop' }));
     await user.click(within(await screen.findByTestId('native-client-confirm-dialog')).getByTestId('native-client-confirm'));
@@ -512,8 +512,8 @@ describe('AdminNativeClientsEditor - view only', () => {
     await screen.findByText('Example Desktop');
     await findViewOnlyNotice();
     const dbRow = rowOf('com.example.desktop');
-    await waitFor(() => expect(within(dbRow).getByRole('button', { name: 'Edit' })).toBeDisabled());
-    expect(within(dbRow).getByRole('button', { name: 'Remove' })).toBeDisabled();
+    await waitFor(() => expect(within(dbRow).getByRole('button', { name: /^Edit:/ })).toBeDisabled());
+    expect(within(dbRow).getByRole('button', { name: /^Remove:/ })).toBeDisabled();
     expect(within(dbRow).getByRole('switch', { name: 'Enable Example Desktop' })).toBeDisabled();
     expect(screen.getByTestId('admin-native-clients-add')).toBeDisabled();
     expect(screen.getByTestId('native-client-devices-com.example.desktop')).toHaveTextContent('3');

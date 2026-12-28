@@ -283,15 +283,15 @@ describe('sessionAuthContext.getSelectedProjectId', () => {
   });
 
   it('resolves the persisted selected project', () => {
-    writePersistedProject({ id: '42', name: 'Default Project' });
-    expect(sessionAuthContext.getSelectedProjectId()).toBe('42');
+    writePersistedProject({ id: '00000042-0000-4000-8001-000000000000', name: 'Default Project' });
+    expect(sessionAuthContext.getSelectedProjectId()).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('prefers the per-tab session selection over the local one', () => {
-    writePersistedProject({ id: '7', name: 'Local' });
-    sessionStorage.setItem('el.project.id', '9');
+    writePersistedProject({ id: '00000007-0000-4000-8001-000000000000', name: 'Local' });
+    sessionStorage.setItem('el.project.id', '00000009-0000-4000-8001-000000000000');
     sessionStorage.setItem('el.project.name', 'This Tab');
-    expect(sessionAuthContext.getSelectedProjectId()).toBe('9');
+    expect(sessionAuthContext.getSelectedProjectId()).toBe('00000009-0000-4000-8001-000000000000');
   });
 
   it('defers with undefined when nothing is selected but a personal project exists', () => {
@@ -347,7 +347,7 @@ describe('createSessionStore permissions', () => {
   });
 
   it('reads the list for the SELECTED project, not the personal one', async () => {
-    writePersistedProject({ id: 'proj-77', name: 'Team' });
+    writePersistedProject({ id: '00000077-0000-4000-8001-000000000000', name: 'Team' });
     let askedFor: string | undefined;
     server.use(
       http.get(INFO, () => HttpResponse.json({ authenticated: true, user_id: 'u-42' })),
@@ -360,8 +360,8 @@ describe('createSessionStore permissions', () => {
     const store = createSessionStore({ apiBaseUrl: API_BASE });
     await store.getState().fetchSession();
 
-    expect(askedFor).toBe('proj-77');
-    expect(store.getState().user?.permissionsProjectId).toBe('proj-77');
+    expect(askedFor).toBe('00000077-0000-4000-8001-000000000000');
+    expect(store.getState().user?.permissionsProjectId).toBe('00000077-0000-4000-8001-000000000000');
   });
 
   it('leaves permissions undefined when the list cannot be read', async () => {
@@ -390,7 +390,7 @@ describe('createSessionStore permissions', () => {
       author('proj-9'),
       http.get(PERMISSIONS, ({ params }) =>
         HttpResponse.json(
-          params.projectId === 'proj-77'
+          params.projectId === '00000077-0000-4000-8001-000000000000'
             ? [{ name: 'configuration.artifacts.artifacts.view', enabled: true }]
             : [{ name: 'models.chat.folders.get', enabled: true }],
         ),
@@ -400,10 +400,10 @@ describe('createSessionStore permissions', () => {
     await store.getState().fetchSession();
     expect(store.getState().user?.permissions).toEqual(['models.chat.folders.get']);
 
-    writePersistedProject({ id: 'proj-77', name: 'Team' });
+    writePersistedProject({ id: '00000077-0000-4000-8001-000000000000', name: 'Team' });
     await store.getState().refreshPermissions();
 
     expect(store.getState().user?.permissions).toEqual(['configuration.artifacts.artifacts.view']);
-    expect(store.getState().user?.permissionsProjectId).toBe('proj-77');
+    expect(store.getState().user?.permissionsProjectId).toBe('00000077-0000-4000-8001-000000000000');
   });
 });

@@ -13,13 +13,14 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 func sampleElevationRecord() adminaccess.ElevationRecord {
 	return adminaccess.ElevationRecord{
-		ID: uuid.MustParse("0b7c2d4e-0000-4000-8000-000000000001"), UserID: 42, BrowserSessionRef: 9,
+		ID: uuid.MustParse("0b7c2d4e-0000-4000-8000-000000000001"), UserID: objectids.UserIDFromTestNumber(42), BrowserSessionRef: 9,
 		Level: adminaccess.ElevationLevelSuperAdmin, Path: adminaccess.ElevationPathApproved,
 		ReasonCode: adminaccess.ElevationReasonIdentityOutage, Reason: "MARKER-REASON the IdP is down",
 		StartedAt: elevationClock, ExpiresAt: elevationClock.Add(time.Hour),
@@ -80,7 +81,7 @@ func TestTheElevationEventCarriesNoText(t *testing.T) {
 // reason codes and end reasons, and the event's sources: a value added on one
 // side only fails here, not in a SIEM that validates the export.
 func TestTheExportSchemaListsTheLedgerValues(t *testing.T) {
-	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v1/event.schema.json")
+	raw, err := os.ReadFile("../../../../libs/jsonschema/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

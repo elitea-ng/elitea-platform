@@ -31,12 +31,12 @@ describe('messageList', () => {
   it('GETs with limit/offset computed from page * pageSize', async () => {
     let capturedUrl = '';
     server.use(
-      http.get(`${BASE}/elitea_core/messages/prompt_lib/7/1`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
         return HttpResponse.json([]);
       }),
     );
-    await messageList({ projectId: 7, conversationId: 1, page: 2, pageSize: 10 });
+    await messageList({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', page: 2, pageSize: 10 });
     expect(capturedUrl).toContain('limit=10');
     expect(capturedUrl).toContain('offset=20');
   });
@@ -44,12 +44,12 @@ describe('messageList', () => {
   it('defaults pageSize to 10', async () => {
     let capturedUrl = '';
     server.use(
-      http.get(`${BASE}/elitea_core/messages/prompt_lib/7/1`, ({ request }) => {
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
         return HttpResponse.json([]);
       }),
     );
-    await messageList({ projectId: 7, conversationId: 1, page: 0 });
+    await messageList({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', page: 0 });
     expect(capturedUrl).toContain('limit=10');
     expect(capturedUrl).toContain('offset=0');
   });
@@ -57,14 +57,14 @@ describe('messageList', () => {
 
 describe('useMessageListQuery', () => {
   it('fetches and resolves', async () => {
-    server.use(http.get(`${BASE}/elitea_core/messages/prompt_lib/7/1`, () => HttpResponse.json([{ id: 'm1' }])));
-    const { result } = renderHook(() => useMessageListQuery({ projectId: 7, conversationId: 1, page: 0 }), { wrapper: createWrapper() });
+    server.use(http.get(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: 'm1' }])));
+    const { result } = renderHook(() => useMessageListQuery({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', page: 0 }), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([{ id: 'm1' }]);
   });
 
   it('stays disabled when explicitly disabled', () => {
-    const { result } = renderHook(() => useMessageListQuery({ projectId: 7, conversationId: 1, page: 0 }, { enabled: false }), {
+    const { result } = renderHook(() => useMessageListQuery({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000', page: 0 }, { enabled: false }), {
       wrapper: createWrapper(),
     });
     expect(result.current.fetchStatus).toBe('idle');
@@ -73,8 +73,8 @@ describe('useMessageListQuery', () => {
 
 describe('deleteMessageFromConversation', () => {
   it('DELETEs elitea_core/message/prompt_lib/{projectId}/{id}', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/message/prompt_lib/7/m1`, () => HttpResponse.json({ deleted: ['m1'] })));
-    await expect(deleteMessageFromConversation({ projectId: 7, id: 'm1' })).resolves.toEqual({ deleted: ['m1'] });
+    server.use(http.delete(`${BASE}/elitea_core/message/prompt_lib/00000007-0000-4000-8001-000000000000/m1`, () => HttpResponse.json({ deleted: ['m1'] })));
+    await expect(deleteMessageFromConversation({ projectId: '00000007-0000-4000-8001-000000000000', id: 'm1' })).resolves.toEqual({ deleted: ['m1'] });
   });
 
   // One delete removes the answer AND the question it replies to. Both ids have
@@ -82,10 +82,10 @@ describe('deleteMessageFromConversation', () => {
   // question stays on screen until a reload.
   it('returns every group id the server reports it deleted', async () => {
     server.use(
-      http.delete(`${BASE}/elitea_core/message/prompt_lib/7/answer-uid`, () =>
+      http.delete(`${BASE}/elitea_core/message/prompt_lib/00000007-0000-4000-8001-000000000000/answer-uid`, () =>
         HttpResponse.json({ deleted: ['answer-uid', 'question-uid'] })),
     );
-    await expect(deleteMessageFromConversation({ projectId: 7, id: 'answer-uid' })).resolves.toEqual({
+    await expect(deleteMessageFromConversation({ projectId: '00000007-0000-4000-8001-000000000000', id: 'answer-uid' })).resolves.toEqual({
       deleted: ['answer-uid', 'question-uid'],
     });
   });
@@ -98,14 +98,14 @@ describe('deleteMessageFromConversation', () => {
     ['a body with no deleted field', () => HttpResponse.json({})],
     ['an empty deleted list', () => HttpResponse.json({ deleted: [] })],
   ])('falls back to the requested id given %s', async (_label, responder) => {
-    server.use(http.delete(`${BASE}/elitea_core/message/prompt_lib/7/m1`, responder));
-    await expect(deleteMessageFromConversation({ projectId: 7, id: 'm1' })).resolves.toEqual({ deleted: ['m1'] });
+    server.use(http.delete(`${BASE}/elitea_core/message/prompt_lib/00000007-0000-4000-8001-000000000000/m1`, responder));
+    await expect(deleteMessageFromConversation({ projectId: '00000007-0000-4000-8001-000000000000', id: 'm1' })).resolves.toEqual({ deleted: ['m1'] });
   });
 });
 
 describe('deleteAllMessagesFromConversation', () => {
   it('DELETEs elitea_core/messages/prompt_lib/{projectId}/{conversationId}', async () => {
-    server.use(http.delete(`${BASE}/elitea_core/messages/prompt_lib/7/1`, () => HttpResponse.json({})));
-    await expect(deleteAllMessagesFromConversation({ projectId: 7, conversationId: 1 })).resolves.toEqual({});
+    server.use(http.delete(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
+    await expect(deleteAllMessagesFromConversation({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000001-0000-4000-8001-000000000000' })).resolves.toEqual({});
   });
 });

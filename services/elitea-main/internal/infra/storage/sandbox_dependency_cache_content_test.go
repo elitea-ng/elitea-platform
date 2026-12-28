@@ -21,6 +21,12 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
+// The project of the dependency cache tests, and the tenant text the fake store
+// returns for it.
+var depCacheTestProject = objectids.ProjectIDFromTestNumber(2)
+
+const depCacheTestTenant = "tenant-a"
+
 type depCacheFakeStore struct {
 	mu           sync.Mutex
 	order        []string
@@ -53,9 +59,9 @@ func (f *depCacheFakeStore) ResolveClaimScope(_ context.Context, _ ContentClaim)
 	defer f.mu.Unlock()
 	f.order = append(f.order, "resolve")
 	if f.resolveErr != nil {
-		return SandboxBundleScope{}, "", 0, f.resolveErr
+		return SandboxBundleScope{}, "", objectids.ProjectID{}, f.resolveErr
 	}
-	return f.resolveScope, "tenant-a", 2, nil
+	return f.resolveScope, depCacheTestTenant, depCacheTestProject, nil
 }
 
 func (f *depCacheFakeStore) Lookup(_ context.Context, _ ContentClaim, _ string, _ []byte) (SandboxDependencyCacheEntry, bool, error) {
@@ -138,7 +144,7 @@ func newDepCacheTestEnv(t *testing.T) (*ContentServer, *depCacheFakeStore, *Sand
 	require.NoError(t, os.Mkdir(spoolDir, 0o700))
 	bundleStore, err := NewSandboxBundleStore(backend, spoolDir, 4)
 	require.NoError(t, err)
-	scope, err := NewSandboxBundleScope("tenant-a", 2)
+	scope, err := NewSandboxBundleScope("tenant-a", depCacheTestProject)
 	require.NoError(t, err)
 	fake := &depCacheFakeStore{resolveScope: scope, recordResult: true}
 	svc, err := NewSandboxDependencyCacheService(fake, bundleStore, 24*time.Hour)
@@ -263,7 +269,7 @@ func TestLookupSandboxDependencyCacheFlows(t *testing.T) {
 		server, fake, _, backend, scope, ctx, _ := newDepCacheTestEnv(t)
 		bundle, total := putDepCachePythonFixture(t, backend, scope)
 		fake.lookupHit = true
-		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: 2, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
+		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: depCacheTestProject, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
 		resp, err := server.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: reqScope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: key})
 		require.NoError(t, err)
 		require.True(t, resp.GetHit())
@@ -275,7 +281,7 @@ func TestLookupSandboxDependencyCacheFlows(t *testing.T) {
 		server, fake, _, backend, scope, ctx, _ := newDepCacheTestEnv(t)
 		bundle, total := putDepCacheNativeFixture(t, backend, scope)
 		fake.lookupHit = true
-		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: 2, Kind: SandboxDepCacheKindNative, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
+		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: depCacheTestProject, Kind: SandboxDepCacheKindNative, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
 		resp, err := server.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: reqScope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_NATIVE, CacheKey: key})
 		require.NoError(t, err)
 		require.True(t, resp.GetHit())
@@ -289,7 +295,7 @@ func TestLookupSandboxDependencyCacheFlows(t *testing.T) {
 			bundle, total := putDepCachePythonFixture(t, backend, scope)
 			backend.getErr = missingErr
 			fake.lookupHit = true
-			fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: 2, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
+			fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: depCacheTestProject, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
 			resp, err := server.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: reqScope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: key})
 			require.NoError(t, err)
 			require.False(t, resp.GetHit())
@@ -304,7 +310,7 @@ func TestLookupSandboxDependencyCacheFlows(t *testing.T) {
 		server, fake, _, backend, scope, ctx, _ := newDepCacheTestEnv(t)
 		bundle, total := putDepCachePythonFixture(t, backend, scope)
 		fake.lookupHit = true
-		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: 2, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: []byte(`{"tampered":true}`), ContentBytes: total}
+		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: depCacheTestProject, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: []byte(`{"tampered":true}`), ContentBytes: total}
 		_, err := server.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: reqScope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: key})
 		requireContentCode(t, err, codes.Internal)
 		require.False(t, fake.marked.called)
@@ -317,7 +323,7 @@ func TestLookupSandboxDependencyCacheFlows(t *testing.T) {
 		require.NoError(t, err)
 		backend.objects[ref] = []byte("not-json")
 		fake.lookupHit = true
-		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: 2, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
+		fake.lookupEntry = SandboxDependencyCacheEntry{TenantID: "tenant-a", ProjectID: depCacheTestProject, Kind: SandboxDepCacheKindPython, BundleRoot: bundle.Digest(), BundleJSON: bundle.nativeBytes(), ContentBytes: total}
 		_, err = server.LookupSandboxDependencyCache(ctx, &runtimev1.LookupSandboxDependencyCacheRequestV1{Scope: reqScope, Kind: runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON, CacheKey: key})
 		requireContentCode(t, err, codes.Internal)
 	})
@@ -502,7 +508,7 @@ func TestSweepSandboxDependencyCacheSkipsCompleteOnDeleteError(t *testing.T) {
 	evictor := &depCacheFakeEvictor{
 		claims: []SandboxDependencyCacheGCClaim{{
 			TenantID:      "tenant-a",
-			ProjectID:     2,
+			ProjectID:     depCacheTestProject,
 			Kind:          SandboxDepCacheKindPython,
 			CacheKey:      bytes.Repeat([]byte{0x99}, 32),
 			BundleRoot:    bundle.Digest(),

@@ -2,8 +2,6 @@ package main
 
 import (
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -34,7 +32,20 @@ type currentConfigurationsConfig struct {
 func currentConfigurationsConfigFromEnv(
 	lookup func(string) (string, bool),
 ) (currentConfigurationsConfig, error) {
-	if lookup == nil {
+	return currentConfigurationsConfigFrom(lookup, lookup)
+}
+
+// currentConfigurationsConfigFrom is the loader with two views of the
+// environment. lookup is what the process reads (after upgradesettings.Apply
+// put the stored public project in place of an empty setting). declared is what
+// the operator wrote: the refusal of settings with the plane off looks at that
+// one, because the default that the upgrade stored is no setting of a person and
+// is read with the plane off too (every reader of publicproject.ID).
+func currentConfigurationsConfigFrom(
+	lookup func(string) (string, bool),
+	declared func(string) (string, bool),
+) (currentConfigurationsConfig, error) {
+	if lookup == nil || declared == nil {
 		return currentConfigurationsConfig{}, errors.New("current Configurations environment lookup is required")
 	}
 	enabled, _ := lookup("ELITEA_CONFIGURATIONS_ENABLED")
@@ -53,7 +64,7 @@ func currentConfigurationsConfigFromEnv(
 			// deployment cannot look configured while being ignored.
 			"ELITEA_LITELLM_ALLOW_PROJECT_OWN_LLMS",
 		} {
-			if value, present := lookup(name); present && value != "" {
+			if value, present := declared(name); present && value != "" {
 				return currentConfigurationsConfig{}, errors.New("current Configurations settings require explicit enablement")
 			}
 		}
@@ -75,11 +86,11 @@ func currentConfigurationsConfigFromEnv(
 
 	publicProject, present := lookup("ELITEA_AI_PROJECT_ID")
 	if !present || publicProject == "" || publicProject != strings.TrimSpace(publicProject) {
-		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is required")
+		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is required: it is empty and the upgrade job stored no public project; run elitea-upgrade, or set the GUID of the public project")
 	}
-	parsed, err := strconv.ParseInt(publicProject, 10, 32)
-	if err != nil || parsed <= 0 || parsed > math.MaxInt32 {
-		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is invalid")
+	parsed, err := objectids.ParseProjectID(publicProject)
+	if err != nil || !parsed.Valid() {
+		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is invalid: it must be the GUID of the public project")
 	}
 
 	// The vault key ring is validated here but not required here: start-up
@@ -128,7 +139,7 @@ func currentConfigurationsConfigFromEnv(
 	return currentConfigurationsConfig{
 		Enabled:             true,
 		MutationEnabled:     mutationEnabled,
-		PublicProjectID:     objectids.ProjectIDFromInt64(int64(parsed)),
+		PublicProjectID:     parsed,
 		VaultRing:           ring,
 		AllowProjectOwnLLMs: allowProjectOwnLLMs,
 	}, nil

@@ -15,12 +15,12 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -43,14 +43,14 @@ var Kinds = []Kind{KindAgent, KindPipeline, KindSkill, KindToolkit, KindMCP}
 
 // Folder is one project folder with the ids of the entities inside it.
 type Folder struct {
-	ID        string    `json:"id"`
-	Kind      Kind      `json:"kind"`
-	Name      string    `json:"name"`
-	Position  int       `json:"position"`
-	ItemIDs   []int     `json:"item_ids"`
-	CreatedBy string    `json:"created_by,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string               `json:"id"`
+	Kind      Kind                 `json:"kind"`
+	Name      string               `json:"name"`
+	Position  int                  `json:"position"`
+	ItemIDs   []objectids.ObjectID `json:"item_ids"`
+	CreatedBy string               `json:"created_by,omitempty"`
+	CreatedAt time.Time            `json:"created_at"`
+	UpdatedAt time.Time            `json:"updated_at"`
 }
 
 // Repository is the storage the handler needs. Every method is scoped to one
@@ -68,17 +68,17 @@ type Repository interface {
 	// Move puts the entity into the folder, or at the root when folderID is nil.
 	// Inside a folder it lands at the top, or between the two named neighbour
 	// entities when either is set (neighbour ids win, as for the folders).
-	Move(ctx context.Context, projectID string, kind Kind, entityID int, folderID *string, place Placement) error
+	Move(ctx context.Context, projectID string, kind Kind, entityID objectids.ObjectID, folderID *string, place Placement) error
 	// Pinned is the ids the CALLER pinned in this list (private to them).
-	Pinned(ctx context.Context, projectID string, kind Kind) ([]int, error)
+	Pinned(ctx context.Context, projectID string, kind Kind) ([]objectids.ObjectID, error)
 	// SetPin pins or unpins the entity for the caller only.
-	SetPin(ctx context.Context, projectID string, kind Kind, entityID int, pinned bool) error
+	SetPin(ctx context.Context, projectID string, kind Kind, entityID objectids.ObjectID, pinned bool) error
 }
 
 // Placement is where a moved entity sits inside its target folder: between the
 // entity displayed above and the one displayed below. Both nil means the top.
 type Placement struct {
-	Above, Below *int
+	Above, Below *objectids.ObjectID
 }
 
 type Handler struct{ repo Repository }
@@ -114,7 +114,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pinned == nil {
-		pinned = []int{}
+		pinned = []objectids.ObjectID{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "pinned_ids": pinned})
 }
@@ -279,7 +279,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 // and `neighbor_below_id` (entity ids, the ones displayed around the drop) when
 // either is sent. The neighbours are ignored at the root.
 func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
-	kind, entityID, err := kindAndEntity(r)
+	kind, entityID, entityOK, err := kindAndEntity(r)
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -294,15 +294,21 @@ func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 		folderID = &id
 	}
 	place := Placement{}
-	for field, slot := range map[string]**int{"neighbor_above_id": &place.Above, "neighbor_below_id": &place.Below} {
+	for field, slot := range map[string]**objectids.ObjectID{"neighbor_above_id": &place.Above, "neighbor_below_id": &place.Below} {
 		if id, ok := optionalID(raw[field]); ok {
-			n, convErr := strconv.Atoi(id)
-			if convErr != nil || n <= 0 || n > math.MaxInt32 {
-				apierr.Write(w, apierr.BadRequest(field+" must be a positive 32-bit integer"))
+			n, parseErr := objectids.ParseObjectID(id)
+			if parseErr != nil || !n.Valid() {
+				apierr.Write(w, apierr.BadRequest(field+" must be the GUID of an entity"))
 				return
 			}
 			*slot = &n
 		}
+	}
+	// A malformed entity id answers as a GUID no entity has: the same 404, after
+	// the same body checks.
+	if !entityOK {
+		apierr.Write(w, apierr.NotFound(string(kind)+" not found"))
+		return
 	}
 	if err := h.repo.Move(r.Context(), chi.URLParam(r, "projectID"), kind, entityID, folderID, place); err != nil {
 		apierr.Write(w, err)
@@ -316,7 +322,7 @@ func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 // means true. The pin is the caller's own: it is gated on the list permission,
 // not on update rights, because it changes nothing the project sees.
 func (h *Handler) SetPin(w http.ResponseWriter, r *http.Request) {
-	kind, entityID, err := kindAndEntity(r)
+	kind, entityID, entityOK, err := kindAndEntity(r)
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -333,6 +339,15 @@ func (h *Handler) SetPin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !entityOK {
+		// A malformed id is a GUID no entity has: unpinning it is a no-op, pinning it is a 404.
+		if !pinned {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		apierr.Write(w, apierr.NotFound(string(kind)+" not found"))
+		return
+	}
 	if err := h.repo.SetPin(r.Context(), chi.URLParam(r, "projectID"), kind, entityID, pinned); err != nil {
 		apierr.Write(w, err)
 		return
@@ -340,27 +355,26 @@ func (h *Handler) SetPin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func kindAndEntity(r *http.Request) (Kind, int, error) {
-	kind, err := KindOf(r)
+// kindAndEntity reads the kind and the entity of the path. ok is false when the
+// entity is not a GUID; the caller answers it as it answers an unknown GUID.
+func kindAndEntity(r *http.Request) (kind Kind, entityID objectids.ObjectID, ok bool, err error) {
+	kind, err = KindOf(r)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ObjectID{}, false, err
 	}
-	entityID, err := strconv.Atoi(chi.URLParam(r, "entityID"))
-	if err != nil || entityID <= 0 || entityID > math.MaxInt32 {
-		return "", 0, apierr.BadRequest("entity id must be a positive 32-bit integer")
-	}
-	return kind, entityID, nil
+	entityID, ok = objectids.Param[objectids.ObjectID](chi.URLParam(r, "entityID"))
+	return kind, entityID, ok, nil
 }
 
 // annotateMove gives the audit row of a move its meaning: which entity went to
 // which folder (the middleware only knows the route). The surface is audited
 // as a whole (middleware.auditedSurfaces), so every successful write is a row.
-func annotateMove(ctx context.Context, kind Kind, entityID int, folderID *string) {
+func annotateMove(ctx context.Context, kind Kind, entityID objectids.ObjectID, folderID *string) {
 	action := "Moved " + string(kind) + " to the root"
 	if folderID != nil {
 		action = "Moved " + string(kind) + " into folder " + *folderID
 	}
-	audit.Annotate(ctx, audit.Annotation{Action: action, EntityType: string(kind), EntityID: audit.ID(int64(entityID))})
+	audit.Annotate(ctx, audit.Annotation{Action: action, EntityType: string(kind), EntityGUID: audit.GUID(entityID)})
 }
 
 func cleanName(raw string) (string, error) {

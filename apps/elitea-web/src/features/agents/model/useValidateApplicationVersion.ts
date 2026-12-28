@@ -12,7 +12,7 @@ import type { ApplicationVersionDetail as ApplicationVersionDetailWire } from '@
 import type { AgentToolAssociation } from '../lib/types';
 
 import { buildVersionValidationKey, useApplicationsStore, type VersionValidationEntry } from './applicationsStore';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`.
@@ -72,7 +72,7 @@ export function useValidateApplicationVersion(
 ): ReturnType<UseValidateVersion> {
   const { projectId, applicationId, versionId } = args;
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
-  const queryOptions = getValidateApplicationVersionQueryOptions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
+  const queryOptions = getValidateApplicationVersionQueryOptions(projectId ?? '', applicationId ?? '', versionId ?? '', {
     query: { enabled },
   });
   const query = useQuery(queryOptions);
@@ -93,7 +93,8 @@ export interface UseManualValidateApplicationVersionInput {
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
   readonly tools: readonly AgentToolAssociation[] | undefined;
-  readonly toolId: ToolkitId | undefined;
+  /** The id of the attached tool (`AgentToolAssociation.id`). */
+  readonly toolId: string | undefined;
   /** Baseline default: `true`. */
   readonly needValidateTheWholeAgent?: boolean;
 }
@@ -101,29 +102,29 @@ export interface UseManualValidateApplicationVersionInput {
 /** What the caller should do with its own form state after `doValidateVersion` resolves — see the module doc comment's "no Formik" note and `model/types.ts`'s established "plain data out, caller owns the form mechanism" convention. */
 export type ManualValidateOutcome =
   | { readonly kind: 'skipped' }
-  | { readonly kind: 'availableToolsPatch'; readonly toolId: ToolkitId; readonly availableTools: readonly unknown[] }
+  | { readonly kind: 'availableToolsPatch'; readonly toolId: string; readonly availableTools: readonly unknown[] }
   | { readonly kind: 'toolsReplacement'; readonly tools: readonly AgentToolAssociation[] };
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
 async function validateSubApplicationIfPresent(
   subApplication: AgentToolAssociation | undefined,
   projectId: string,
-  validateOne: (pid: string, appId: number, verId: number) => Promise<void>,
+  validateOne: (pid: string, appId: string, verId: string) => Promise<void>,
 ): Promise<void> {
   const appId = subApplication?.settings?.application_id;
   const verId = subApplication?.settings?.application_version_id;
   if (appId === undefined || verId === undefined) return;
-  await validateOne(projectId, wireId(appId), wireId(verId));
+  await validateOne(projectId, appId, verId);
 }
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
 function resolveManualValidateOutcome(
   detailTools: readonly AgentToolAssociation[],
   dirty: boolean,
-  toolId: ToolkitId | undefined,
+  toolId: string | undefined,
 ): ManualValidateOutcome {
   if (dirty && toolId !== undefined) {
-    const availableTools = detailTools.find((tool) => tool.id !== toolId)?.settings?.available_tools ?? [];
+    const availableTools = detailTools.find((tool) => tool.id === toolId)?.settings?.available_tools ?? [];
     return { kind: 'availableToolsPatch', toolId, availableTools };
   }
   return { kind: 'toolsReplacement', tools: detailTools };
@@ -131,7 +132,7 @@ function resolveManualValidateOutcome(
 
 function findSubApplication(
   tools: readonly AgentToolAssociation[] | undefined,
-  toolId: ToolkitId | undefined,
+  toolId: string | undefined,
 ): AgentToolAssociation | undefined {
   return tools?.find(
     (tool) =>
@@ -161,14 +162,14 @@ export function useManualValidateApplicationVersion(
   const subApplication = useMemo(() => findSubApplication(tools, toolId), [tools, toolId]);
 
   const recordValidation = useCallback(
-    (pid: string | undefined, appId: number | string | undefined, verId: number | string | undefined, entries: readonly VersionValidationEntry[]) => {
+    (pid: string | undefined, appId: string | undefined, verId: string | undefined, entries: readonly VersionValidationEntry[]) => {
       setVersionValidationInfo(buildVersionValidationKey(pid, appId, verId), entries);
     },
     [setVersionValidationInfo],
   );
 
   const validateOne = useCallback(
-    async (pid: string, appId: number, verId: number): Promise<void> => {
+    async (pid: string, appId: string, verId: string): Promise<void> => {
       try {
         const response = await queryClient.query({ ...getValidateApplicationVersionQueryOptions(pid, appId, verId), staleTime: 0 });
         recordValidation(pid, appId, verId, response.status === 200 ? (response.data.toolkit_errors ?? []) : []);
@@ -193,14 +194,14 @@ export function useManualValidateApplicationVersion(
       return { kind: 'skipped' };
     }
 
-    await validateOne(projectId, wireId(applicationId), wireId(versionId));
+    await validateOne(projectId, applicationId, versionId);
     await validateSubApplicationIfPresent(subApplication, projectId, validateOne);
 
     if (!needValidateTheWholeAgent) {
       return { kind: 'skipped' };
     }
 
-    const versionOptions = getGetApplicationVersionDetailQueryOptions(projectId, wireId(applicationId), wireId(versionId));
+    const versionOptions = getGetApplicationVersionDetailQueryOptions(projectId, applicationId, versionId);
     const response = await queryClient.query(versionOptions);
     const detail = (response as { data: ApplicationVersionDetailWire }).data;
     const detailTools = (detail.tools ?? []) as readonly AgentToolAssociation[];
@@ -234,10 +235,10 @@ export function useToolsValidationInfo(
     (versionValidationInfo[key] ?? []).forEach((entry) => {
       const loc = (entry as { loc?: readonly unknown[] }).loc;
       const id = loc?.[1];
-      const found = tools.find((tool) => tool.id === id);
+      const found = tools.find((tool) => tool.tool_id === id);
       const msg = (entry as { msg?: unknown }).msg;
-      if ((typeof id === 'string' || typeof id === 'number') && found !== undefined && typeof msg === 'string') {
-        info[String(id)] = msg;
+      if (typeof id === 'string' && found !== undefined && typeof msg === 'string') {
+        info[id] = msg;
       }
     });
     return info;
@@ -250,6 +251,7 @@ export interface UseToolValidationInfoInput {
   readonly applicationId: AgentId | undefined;
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
+  /** The attached toolkit's GUID (`AgentToolAssociation.tool_id`): `loc[1]` of a stored entry. */
   readonly toolId: ToolkitId | undefined;
 }
 

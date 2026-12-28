@@ -20,7 +20,7 @@ const pending = { items: [] as SteeringItem[] };
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-const steer = (id: string, content: string): SteeringItem => ({ id, responseMessageId: 'r1', authorId: 1, content, state: 'pending', revision: 1, queueOrder: 1, messageId: null });
+const steer = (id: string, content: string): SteeringItem => ({ id, responseMessageId: 'r1', authorId: '00000001-0000-4000-8001-000000000000', content, state: 'pending', revision: 1, queueOrder: 1, messageId: null });
 
 function setup(overrides: Partial<ComposerQueueRowsProps> = {}) {
   const queue: ChatBoxQueuedMessagesModel = {

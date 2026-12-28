@@ -20,6 +20,8 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // allowDecision is the verdict an under-budget project gets.
@@ -104,10 +106,10 @@ func startBudgetLoad(t *testing.T, h *Handler, workers int) *budgetLoad {
 				default:
 				}
 				rec := httptest.NewRecorder()
-				h.Chat(rec, chatReqWithProject(t, "42", false))
-				h.publishUnbilledStreamEvent("42", "openai", "gpt-4o", "test", "test", 0)
-				h.publishSoftAlertEvent(ctx, h.budget().alerts, 42, budgetScopeProject, "42", 1, 1)
-				_ = h.budgetFractionFunc(ctx, 42)
+				h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
+				h.publishUnbilledStreamEvent("00000000-0000-0000-0000-000000000042", "openai", "gpt-4o", "test", "test", 0)
+				h.publishSoftAlertEvent(ctx, h.budget().alerts, objectids.ProjectIDFromTestNumber(42), budgetScopeProject, "00000000-0000-0000-0000-000000000042", 1, 1)
+				_ = h.budgetFractionFunc(ctx, objectids.ProjectIDFromTestNumber(42))
 				l.requests.Add(1)
 			}
 		}()
@@ -241,7 +243,7 @@ func TestInstallBudgetEnforcement_RefusesAfterInstall(t *testing.T) {
 
 	// Before the install the gateway meters nothing and the provider runs.
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != 200 {
 		t.Fatalf("pre-install status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -256,7 +258,7 @@ func TestInstallBudgetEnforcement_RefusesAfterInstall(t *testing.T) {
 
 	router.called.Store(false)
 	rec = httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != 402 {
 		t.Fatalf("post-install status = %d, want 402 — the installed gate did not refuse", rec.Code)
 	}

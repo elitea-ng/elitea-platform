@@ -71,7 +71,7 @@ func TestEveryRefusedSCIMBearerGivesOneSignal(t *testing.T) {
 			require.Equal(t, SignalPlaneBearer, got[0].Plane)
 			require.Equal(t, signalClientKey, got[0].ClientKey)
 			require.Zero(t, got[0].ProjectID)
-			require.Zero(t, got[0].UserID)
+			require.Zero(t, got[0].UserGUID)
 			require.True(t, slices.Contains(SignalReasons, got[0].Reason))
 		})
 	}

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplacePublisher = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     name: zod.string(),
   })
   .describe(

@@ -32,7 +32,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/skill_trust/prompt_lib/:projectId/:skillId`, () =>
-      HttpResponse.json({ skill_id: 1, name: 'Reviewer', foreign: false, revision: 'a'.repeat(64), state: 'not_required', history: [] }),
+      HttpResponse.json({ skill_id: '00000001-0000-4000-8001-000000000000', name: 'Reviewer', foreign: false, revision: 'a'.repeat(64), state: 'not_required', history: [] }),
     ),
     http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, () => HttpResponse.json(detail)),
     http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId/:versionId`, () => HttpResponse.json(detail)),

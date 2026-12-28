@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"github.com/go-chi/chi/v5"
 
@@ -58,13 +59,15 @@ func (f *consentFlow) Callback(ctx context.Context, r provideroauth.CallbackRequ
 	}, nil
 }
 
-func (f *consentFlow) RecordRefusal(context.Context, int64, string, string) error { return nil }
+func (f *consentFlow) RecordRefusal(context.Context, objectids.UserID, string, string) error {
+	return nil
+}
 
 // consentUse grants models.credentials.governed.use to whoever asks.
 type consentUse struct{}
 
 func (consentUse) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(user.UserID)
 	return auth.PermissionResolution{UserID: id, Permissions: []string{credentialgrant.PermissionUse}}, nil
 }
 
@@ -80,9 +83,9 @@ func consentRoutes(t *testing.T, flow *consentFlow, refs *governedmcp.References
 	return r
 }
 
-func asCaller(router http.Handler, userID int64, method, path, body string) *httptest.ResponseRecorder {
+func asCaller(router http.Handler, userID objectids.UserID, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: id, UserID: id}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -111,14 +114,14 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 
 	flow := &consentFlow{tokens: tokens, token: a.token, started: map[string]provideroauth.StartRequest{}}
 	router := consentRoutes(t, flow, refs)
-	body := fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q}`, tTenant, denial.AuthorizationReference)
+	body := fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)).String(), denial.AuthorizationReference)
 
-	if rec := asCaller(router, tUser+1, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.starts != 0 {
+	if rec := asCaller(router, objectids.UserIDFromTestNumber(987651), http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.starts != 0 {
 		t.Fatalf("another user's start: status %d, starts %d", rec.Code, flow.starts)
 	}
 	for name, refused := range map[string]string{
-		"with binding ids": fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q,"target_binding_id":%q}`, tTenant, denial.AuthorizationReference, tTargetB),
-		"another project":  fmt.Sprintf(`{"project_id":%d,"authorization_reference":%q}`, tTenant+1, denial.AuthorizationReference),
+		"with binding ids": fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q,"target_binding_id":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)).String(), denial.AuthorizationReference, tTargetB),
+		"another project":  fmt.Sprintf(`{"project_id":%q,"authorization_reference":%q}`, objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant+1)).String(), denial.AuthorizationReference),
 	} {
 		if rec := asCaller(router, tUser, http.MethodPost, "/credential_consent/mcp:start", refused); rec.Code != http.StatusBadRequest || flow.starts != 0 {
 			t.Fatalf("%s: status %d, starts %d", name, rec.Code, flow.starts)
@@ -143,7 +146,7 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := authURL.Query().Get("state")
-	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: objectids.ProjectIDFromInt64(tTenant), AgentBindingID: tBinding, TargetBindingID: tTargetA}
+	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), AgentBindingID: tBinding, TargetBindingID: tTargetA}
 	if got := flow.started[state]; got != want {
 		t.Fatalf("started %+v, want %+v", got, want)
 	}

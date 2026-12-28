@@ -45,7 +45,7 @@ export interface ChatMessage {
   /** The persisted assistant author name, independent of the composer selection. A persona's `display_name` wins over the agent's name. */
   readonly authorName?: string | undefined;
   /** The answering participant (`author_participant_id`), as a number; the key of its avatar state. */
-  readonly authorParticipantId?: number | undefined;
+  readonly authorParticipantId?: string | undefined;
   /** Who the row is addressed to, by name (`addressed_to`), for a side-talk label (ADR-0050 decision 7e). */
   readonly addresseeNames?: readonly string[] | undefined;
   /** The answer's rendering class (ADR-0050 decision 7e, `classifyMessage`). */
@@ -126,7 +126,7 @@ export interface ChatMessage {
    * differing from the live one as "this answer runs again".
    */
   readonly executionId?: string | undefined;
-  readonly originalId?: string | number | undefined;
+  readonly originalId?: string | undefined;
   /** How many persistent memories (#870) this turn's recall used — see `AssistantMessage.memoriesUsed`'s own comment. */
   readonly memoriesUsed?: number | undefined;
   /**

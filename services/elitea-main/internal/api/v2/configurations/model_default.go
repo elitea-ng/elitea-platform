@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"mime"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -80,7 +78,7 @@ type currentModelDefaultHandler struct {
 func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
-		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
+		writeCurrentConfigurationError(w, http.StatusNotFound, "project not found")
 		return
 	}
 
@@ -139,9 +137,13 @@ func decodeCurrentModelDefaultRequest(w http.ResponseWriter, r *http.Request) (c
 	if !ok {
 		return currentModelDefaultRequest{}, errors.New("target project is required")
 	}
-	targetProjectID, ok := currentPydanticInteger(targetRaw)
+	var targetText string
+	if err := json.Unmarshal(targetRaw, &targetText); err != nil {
+		return currentModelDefaultRequest{}, errors.New("target project must be a project id")
+	}
+	targetProjectID, ok := objectids.Param[objectids.ProjectID](strings.TrimSpace(targetText))
 	if !ok {
-		return currentModelDefaultRequest{}, errors.New("target project must be an integer")
+		return currentModelDefaultRequest{}, errors.New("target project must be a project id")
 	}
 
 	section := "llm"
@@ -157,43 +159,7 @@ func decodeCurrentModelDefaultRequest(w http.ResponseWriter, r *http.Request) (c
 
 	return currentModelDefaultRequest{
 		Name:            name,
-		TargetProjectID: objectids.ProjectIDFromInt64(targetProjectID),
+		TargetProjectID: targetProjectID,
 		Section:         section,
 	}, nil
-}
-
-func currentPydanticInteger(raw json.RawMessage) (int64, bool) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 {
-		return 0, false
-	}
-	if bytes.Equal(trimmed, []byte("true")) {
-		return 1, true
-	}
-	if bytes.Equal(trimmed, []byte("false")) {
-		return 0, true
-	}
-
-	value := string(trimmed)
-	quoted := trimmed[0] == '"'
-	if quoted {
-		if err := json.Unmarshal(trimmed, &value); err != nil {
-			return 0, false
-		}
-		value = strings.TrimSpace(value)
-		// Pydantic accepts integral decimal strings, but not exponent notation
-		// when the JSON value itself is a string.
-		if strings.ContainsAny(value, "eE") {
-			return 0, false
-		}
-	}
-	if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return parsed, true
-	}
-	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) ||
-		math.Trunc(parsed) != parsed || parsed < -float64(uint64(1)<<63) || parsed >= float64(uint64(1)<<63) {
-		return 0, false
-	}
-	return int64(parsed), true
 }

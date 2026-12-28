@@ -28,7 +28,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const sectionTitleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   fontSize: theme.typography.headingMedium.fontSize,
   fontWeight: 600,
   marginBottom: theme.spacing(1.5),
@@ -43,7 +43,7 @@ const itemSx = (theme: Theme) => ({
 });
 
 const nameSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   fontWeight: 600,
   marginBottom: theme.spacing(0.75),
   display: 'block',
@@ -63,14 +63,14 @@ const calcRowSx = (theme: Theme) => ({
 });
 
 const calcLabelSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   fontSize: theme.typography.labelSmall.fontSize,
   fontWeight: 600,
   flexShrink: 0,
 });
 
 const calcValueSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.link,
+  color: theme.vars.palette.role.signal,
   fontSize: theme.typography.bodyMedium.fontSize,
 });
 

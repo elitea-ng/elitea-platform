@@ -790,10 +790,12 @@
     },
     "properties": {
       "application_id": {
-        "type": "integer"
+        "format": "uuid",
+        "type": "string"
       },
       "application_version_id": {
-        "type": "integer"
+        "format": "uuid",
+        "type": "string"
       },
       "selected_tools": {
         "args_schemas": {

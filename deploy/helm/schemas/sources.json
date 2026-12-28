@@ -1,0 +1,67 @@
+{
+  "comment": "The JSON schemas that kubeconform checks the chart renders and the Argo CD Applications against (helm-lint.yml). They are kept here so that the check needs no network. `node scripts/ci/chart-schemas.mjs update` renews them from the pinned commits below; `check` proves that this folder holds exactly these files, unchanged. The files are the upstream ones without their `description` texts, which decide nothing in a validation and are most of the size. To validate a new kind, add its file name here and run `update`. To move to a new upstream version, change `version` and `commit` and run `update`.",
+  "sources": [
+    {
+      "name": "Kubernetes API",
+      "folder": "kubernetes",
+      "version": "1.30.0",
+      "commit": "f82dcba5de3856cb8b0e1ae87705480528cea81b",
+      "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/{commit}/v1.30.0-standalone-strict/{file}",
+      "home": "https://github.com/yannh/kubernetes-json-schema",
+      "licence": "Apache-2.0 (made from the OpenAPI definition of Kubernetes, https://github.com/kubernetes/kubernetes)",
+      "files": {
+        "clusterrole-rbac-v1.json": "cf2f371d40f394442022f755d37f5a901b589c7183af1cc76fbc5da9ed755e6c",
+        "clusterrolebinding-rbac-v1.json": "6b440716710f678ac03b6487754ae81fb57a752e7d2acac928fdf6bd15787435",
+        "configmap-v1.json": "e1dafef514a2d916efdf3d5813e1e329e8ac3bc307d0bcfa239dc51705b069b4",
+        "cronjob-batch-v1.json": "988c098e337a609f289eceb98b690f5575f4cef73a1d7dd8c6a49651b3042997",
+        "daemonset-apps-v1.json": "3914f2bf249950b1032f122ac83f5fc5c43f5b79958a55c490544688ddb9d8c4",
+        "deployment-apps-v1.json": "bd8251b0fe98f5e88e12053ac27ebbafa163cad087cfdf6e18bf54c42dbce045",
+        "horizontalpodautoscaler-autoscaling-v2.json": "b4343b53c96cb5d7a9672b8a108a4822bc162f9929aa1038432c040599b530fb",
+        "ingress-networking-v1.json": "a374796bdb4db1b66897dfcd03f988b4c0103c42f0d5ab18c38c27c2d6166f28",
+        "job-batch-v1.json": "86fcf57a07a3f7313969fe89588cc3a919fd6f5e241a4224c2dc72a4cae6e355",
+        "networkpolicy-networking-v1.json": "dd13e85896ac72e5dbbdde0aac310b0c25f03df818874d7b8155b60634e4f4ae",
+        "pod-v1.json": "7671a6e66bd7eaad51455b916357b145d8d6c8d3c2c9b4de2ff5a5a54a6c3268",
+        "poddisruptionbudget-policy-v1.json": "fa282c843acf7d30f177ee9323f55eff4ae8c1bf0c2af0f9389cb221c46c4be1",
+        "priorityclass-scheduling-v1.json": "6189ed2701ecbda21f12b1f8a6153663fa83e78f22207d1134366139e3ea52a8",
+        "role-rbac-v1.json": "56de9d9635fa4345afdcb7cace3d8bc20b3662538f6875c957cadd7838e9be90",
+        "rolebinding-rbac-v1.json": "dadd4c94b39cee2e06cb8c41c3e93b36def6502ace17d8ddf8a99a775563fb1a",
+        "runtimeclass-node-v1.json": "caf98ae468d06651c6b842ac741e0259c525bf0260f505ab76aac6a8f96f7817",
+        "secret-v1.json": "12edbef76628af50f982e8714b2fb10bf5975724332866bd44991b73869b42bb",
+        "service-v1.json": "cbb3073ff52aadb8b1f73efe50fcf870b9b334c51d3dcdeb4c2dcb9a3814e7ca",
+        "serviceaccount-v1.json": "9321deed215f2894965ca3a3564f8799258676533329d98906f7cf5a223a1cbe",
+        "statefulset-apps-v1.json": "ed4c08f7ef54c7dc09c1796bb23b6e00c2e1a63ec5badc304031b95d5e2b6281"
+      }
+    },
+    {
+      "name": "Custom resources",
+      "folder": "crds",
+      "version": "v0.0.12",
+      "commit": "a5b39fe3bdb274a784678b529238da324c1c6ed3",
+      "url": "https://raw.githubusercontent.com/datreeio/CRDs-catalog/{commit}/{file}",
+      "home": "https://github.com/datreeio/CRDs-catalog",
+      "licence": "MIT",
+      "files": {
+        "argoproj.io/application_v1alpha1.json": "c73ad4a56538815ee0b1b47d55a6683582aef88b713cd42127a91e556ae4fa82",
+        "cert-manager.io/certificate_v1.json": "446ce66af5f34fe4c9a14ce314e8655fb06f3bff6acaeede658ff41afaeaf9ca",
+        "cert-manager.io/issuer_v1.json": "45002e24eb7a43015e8ca328c76db168f7c99795476f785c078ca4d44584a998",
+        "cloud.google.com/backendconfig_v1.json": "93ec8371cf87d3876427c9a1797a25193300ab745e77be221ccb29f885777a37",
+        "keda.sh/scaledobject_v1alpha1.json": "cc0087e36fbcb7b14f15793ed73c0a5725574febe3a6858c1b5d0a5827e35ef0",
+        "keda.sh/triggerauthentication_v1alpha1.json": "d3c954b6b15726cbcef3f77f13d483914e3bf8ce6e9d6ccccd8f55172f742137",
+        "monitoring.coreos.com/podmonitor_v1.json": "4ec5dcc61dd0c3b5009ac908d07cd437401f23375ee70cdfeb513712b07e3bac",
+        "networking.gke.io/frontendconfig_v1beta1.json": "b73931fb68476ffabecc5455dcbbf3196a1dfdf6eb95b9786b20eee19f86ee91"
+      }
+    },
+    {
+      "name": "Custom resources that release v0.0.12 does not hold",
+      "folder": "crds",
+      "version": "the commit that added the approver-policy schema (after v0.0.12)",
+      "commit": "b2fd9c93e43e444946da75401bfa0eac8eeb9a38",
+      "url": "https://raw.githubusercontent.com/datreeio/CRDs-catalog/{commit}/{file}",
+      "home": "https://github.com/datreeio/CRDs-catalog",
+      "licence": "MIT",
+      "files": {
+        "policy.cert-manager.io/certificaterequestpolicy_v1alpha1.json": "056ea6b431a49c968e4d9178dc23c294a5d12e61eb3c4a208f990ec962e5a75f"
+      }
+    }
+  ]
+}

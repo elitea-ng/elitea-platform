@@ -8,11 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 )
@@ -29,15 +28,15 @@ const abandonedTurnsRead = 64
 // forked_messages map the first answer carried) when it was made of the
 // plan's source, fork point and mode, else ErrForkIDReused. The lookup is
 // tenant/0155's partial index.
-func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, request conversations.ForkRequest, plan forkPlan) (conversations.ForkResult, bool, error) {
-	var id int64
+func replayFork(ctx context.Context, q forkQuerier, s string, actorID objectids.UserID, request conversations.ForkRequest, plan forkPlan) (conversations.ForkResult, bool, error) {
+	var id objectids.ConversationID
 	var forkUUID string
 	var markerBytes []byte
-	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.uuid::text, c.meta->'%[2]s'
+	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, c.meta->'%[2]s'
 		FROM %[1]s.chat_conversations c
 		WHERE c.author_id = $1 AND (c.meta->'%[2]s'->>'fork_id') IS NOT NULL
 		  AND (c.meta->'%[2]s'->>'fork_id') = $2
-		ORDER BY c.id LIMIT 1`, s, conversations.ForkedFromMetaKey),
+		ORDER BY c.created_at, c.id LIMIT 1`, s, conversations.ForkedFromMetaKey),
 		actorID, request.ForkID).Scan(&id, &forkUUID, &markerBytes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conversations.ForkResult{}, false, nil
@@ -46,16 +45,16 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, req
 		return conversations.ForkResult{}, false, fmt.Errorf("conversations: fork: read fork_id: %w", err)
 	}
 	var marker struct {
-		ConversationUUID string `json:"conversation_uuid"`
-		MessageUUID      string `json:"message_uuid"`
-		Mode             string `json:"mode"`
+		ConversationID string `json:"conversation_id"`
+		MessageID      string `json:"message_id"`
+		Mode           string `json:"mode"`
 	}
 	_ = json.Unmarshal(markerBytes, &marker)
 	pointUUID := ""
 	if plan.point != nil && request.MessageID != "" {
 		pointUUID = plan.point.uuid
 	}
-	if marker.ConversationUUID != plan.src.uuid || marker.MessageUUID != pointUUID || forkMode(marker.Mode) != forkMode(request.Mode) {
+	if marker.ConversationID != plan.src.uuid || marker.MessageID != pointUUID || forkMode(marker.Mode) != forkMode(request.Mode) {
 		return conversations.ForkResult{}, true, conversations.ErrForkIDReused
 	}
 	messageUUIDs, err := replayedMessageUUIDs(ctx, q, s, id, plan.groups)
@@ -70,22 +69,22 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, req
 // the source's transcript order, so the n-th source group of one (created_at,
 // author) pairs with the n-th copy of it. A group added to either side since
 // pairs with nothing and is left out; so is one deleted since.
-func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID int64, groups []int64) (map[string]string, error) {
+func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID objectids.ConversationID, groups []objectids.MessageID) (map[string]string, error) {
 	out := map[string]string{}
 	if len(groups) == 0 {
 		return out, nil
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`WITH o AS (
-		  SELECT g.uuid, g.created_at, g.author_participant_id AS author,
+		  SELECT g.id, g.created_at, g.author_participant_id AS author,
 		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY src.ord) AS n
-		  FROM unnest($2::integer[]) WITH ORDINALITY AS src(id, ord)
+		  FROM unnest($2::uuid[]) WITH ORDINALITY AS src(id, ord)
 		  JOIN %[1]s.chat_message_group g ON g.id = src.id
 		), c AS (
-		  SELECT g.uuid, g.created_at, g.author_participant_id AS author,
-		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY g.id) AS n
+		  SELECT g.id, g.created_at, g.author_participant_id AS author,
+		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY g.seq) AS n
 		  FROM %[1]s.chat_message_group g WHERE g.conversation_id = $1
 		)
-		SELECT o.uuid::text, c.uuid::text
+		SELECT o.id::text, c.id::text
 		FROM o JOIN c ON c.created_at = o.created_at AND c.author IS NOT DISTINCT FROM o.author AND c.n = o.n`, s),
 		forkID, groups)
 	if err != nil {
@@ -113,9 +112,9 @@ func refuseForkWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID string, 
 	if src.source != conversations.LocalWorkSource {
 		return nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
-		return fmt.Errorf("conversations: fork: project id: %w", err)
+	project, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
+		return fmt.Errorf("conversations: fork: project id %q is not a GUID", projectID)
 	}
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.workspace_handoffs') IS NOT NULL`).Scan(&present); err != nil {
@@ -124,7 +123,7 @@ func refuseForkWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID string, 
 	if !present {
 		return nil
 	}
-	state, err := workspaceThreadState(ctx, tx, objectids.ProjectIDFromInt64(project), src.uuid)
+	state, err := workspaceThreadState(ctx, tx, project, src.uuid)
 	if err != nil {
 		return err
 	}
@@ -173,14 +172,14 @@ func abandonedTurns(ctx context.Context, tx pgx.Tx, s string, tables map[string]
 	text := `''`
 	join := ""
 	if tables["chat_messages_text"] != nil {
-		text = `COALESCE(string_agg(t.content, ' ' ORDER BY i.order_index, i.id), '')`
+		text = `COALESCE(string_agg(t.content, ' ' ORDER BY i.order_index, i.seq), '')`
 		join = fmt.Sprintf(`LEFT JOIN %[1]s.chat_message_items i ON i.message_group_id = g.id
 			LEFT JOIN %[1]s.chat_messages_text t ON t.id = i.id`, s)
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT g.reply_to_id IS NULL, %[2]s
 		FROM %[1]s.chat_message_group g %[3]s
-		WHERE g.conversation_id = $1 AND NOT (g.id = ANY($2::integer[])) AND NOT (g.meta ? 'parent_message_id')
-		GROUP BY g.id ORDER BY g.created_at, g.id LIMIT %[4]d`, s, text, join, abandonedTurnsRead),
+		WHERE g.conversation_id = $1 AND NOT (g.id = ANY($2::uuid[])) AND NOT (g.meta ? 'parent_message_id')
+		GROUP BY g.id ORDER BY g.created_at, g.seq LIMIT %[4]d`, s, text, join, abandonedTurnsRead),
 		plan.src.id, plan.groups)
 	if err != nil {
 		return nil, fmt.Errorf("conversations: fork: read abandoned turns: %w", err)

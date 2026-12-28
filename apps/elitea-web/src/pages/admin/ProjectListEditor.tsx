@@ -34,9 +34,10 @@ import TextField from '@mui/material/TextField';
 import { isPublicProject } from '@/entities/project';
 import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
+import { shortId } from '@/shared/ui/IdText';
 
 import { useAdminProjects, type AdminProjectRow } from './api/adminProjectsApi';
-import { sameId, wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId, sameId } from '@elitea/client-core/ids';
 
 /** The three-way filter this control adds on top of `useAdminProjects`'s own team/personal split. */
 export type ProjectListFilter = 'all' | 'team' | 'private' | 'public';
@@ -50,9 +51,9 @@ export function classifyProjectRow(row: AdminProjectRow, publicProjectId: string
 /** A selected id the current page did not return — shown by id rather than silently dropped; same precedent `PlatformModelGrantFields.tsx`'s own `placeholderProject` sets. */
 function placeholderProjectRow(id: ProjectId): AdminProjectRow {
   return {
-    id: wireId(id),
-    name: t('pages.admin.configuration.projectListEditor.projectById', 'Project {{id}}', { id }),
-    owner_id: 0,
+    id: id,
+    name: t('pages.admin.configuration.projectListEditor.projectById', 'Project {{id}}', { id: shortId(id) }),
+    owner_id: '',
     owner_name: '',
     admin_names: [],
     status: 'active',

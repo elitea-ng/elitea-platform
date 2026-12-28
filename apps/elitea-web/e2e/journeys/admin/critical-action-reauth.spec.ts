@@ -38,7 +38,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-const USERS_URL = `${API_BASE}/admin/auth_users/administration`;
+const USERS_URL = `${API_BASE}/console/auth_users/console`;
 const ADMIN_EMAIL = 'e2e-admin@autotest.local';
 const OIDC_HOST = new RegExp(`oidc\\.localhost:${process.env['E2E_OIDC_PORT'] ?? '9400'}`);
 const WINDOW_SECONDS = 900;
@@ -48,7 +48,7 @@ function subjectFor(projectName: string): string {
 }
 
 interface ListedUser {
-  readonly id: number;
+  readonly id: string;
   readonly email: string;
   readonly admin_roles: readonly string[];
 }
@@ -61,7 +61,7 @@ async function listedUser(request: APIRequestContext, email: string): Promise<Li
   return row!;
 }
 
-async function setRoles(request: APIRequestContext, userId: number, roleNames: readonly string[]): Promise<void> {
+async function setRoles(request: APIRequestContext, userId: string, roleNames: readonly string[]): Promise<void> {
   const response = await request.post(USERS_URL, {
     headers: API_REASON_HEADERS,
     data: { action: 'set_admin_role', user_id: userId, role_names: roleNames },
@@ -85,7 +85,7 @@ test('a critical action from an older sign-in goes through the sign-in and comes
   // The first set_admin_role is answered as the server answers a sign-in
   // older than the window; every later request reaches the server.
   let refused = 0;
-  await page.route('**/api/v2/admin/auth_users/administration', async (route) => {
+  await page.route('**/api/v2/console/auth_users/console', async (route) => {
     const sent = route.request();
     if (refused === 0 && sent.method() === 'POST' && (sent.postData() ?? '').includes('set_admin_role')) {
       refused += 1;
@@ -110,7 +110,7 @@ test('a critical action from an older sign-in goes through the sign-in and comes
   });
 
   try {
-    await signInThroughOidc(page, ADMIN_EMAIL, '/admin/app/users');
+    await signInThroughOidc(page, ADMIN_EMAIL, '/console/users');
     await page.getByTestId('admin-users-search').fill(subject);
     const pickers = page.getByRole('main').getByRole('combobox', { name: 'Administration roles' });
     const picker = page.getByRole('main').getByRole('row').filter({ hasText: subject }).getByRole('combobox', {
@@ -131,13 +131,13 @@ test('a critical action from an older sign-in goes through the sign-in and comes
     await page.getByRole('button', { name: 'Authorize', exact: true }).click();
 
     // Back on the Users page, the kept action is offered once.
-    await page.waitForURL(`${BASE_URL}/admin/app/users**`, { timeout: 20_000 });
+    await page.waitForURL(`${BASE_URL}/console/users**`, { timeout: 20_000 });
     const dialog = page.getByTestId('admin-critical-replay-dialog');
     await expect(dialog).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('admin-critical-replay-action')).toContainText('set_admin_role');
 
     const replayed = page.waitForResponse(
-      (answer) => answer.url().includes('/admin/auth_users/administration') && answer.request().method() === 'POST',
+      (answer) => answer.url().includes('/console/auth_users/console') && answer.request().method() === 'POST',
     );
     await dialog.getByRole('button', { name: 'Finish' }).click();
     const answer = await replayed;

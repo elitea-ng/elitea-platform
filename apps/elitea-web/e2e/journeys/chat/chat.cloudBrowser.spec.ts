@@ -37,9 +37,9 @@ const JPEG = Buffer.from(
 function messageRows(conversationId: string) {
   return {
     items: [
-      { id: '9001', uid: '00000000-0000-4000-8000-000000000001', role: 'user', content: 'Open the shop', conversation_id: conversationId, created_at: '2026-11-06T10:00:00Z' },
+      { id: '00000000-0000-4000-8000-000000000001', role: 'user', content: 'Open the shop', conversation_id: conversationId, created_at: '2026-11-06T10:00:00Z' },
       {
-        id: '9002', uid: '00000000-0000-4000-8000-000000000002', role: 'assistant', content: 'Opening the shop…', conversation_id: conversationId,
+        id: '00000000-0000-4000-8000-000000000002', role: 'assistant', content: 'Opening the shop…', conversation_id: conversationId,
         created_at: '2026-11-06T10:00:01Z', is_streaming: true, task_id: EXECUTION_ID,
         metadata: { tool_calls: { c1: { tool_name: 'browser_open', toolkit_name: 'Cloud Browser', toolkit_type: 'browser', tool_run_id: 'c1', timestamp_start: '2026-11-06 10:00:01', finish_reason: 'stop' } } },
       },

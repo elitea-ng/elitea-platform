@@ -26,7 +26,7 @@ var ErrChildTurnNotFound = errors.New("child turn not found")
 // ChildConversationRequest is one child start to prepare.
 type ChildConversationRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// ParentExecutionID is the live local turn the child runs under.
 	ParentExecutionID string
 	// IdempotencyKey is the desktop's key of this one call: a retry with it
@@ -45,7 +45,7 @@ type ChildConversationRequest struct {
 type ChildConversation struct {
 	ConversationUUID string
 	// ParticipantID is the child agent's participant, the start's target.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// Created: this call made the conversation; the turn is not started yet.
 	Created     bool
 	InputSHA256 string
@@ -111,5 +111,5 @@ type ChildTurnStore interface {
 	DiscardChildConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string)
 	// ReadChildTurn reads the child turn the caller started under the parent
 	// turn with that execution id, or ErrChildTurnNotFound.
-	ReadChildTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, parentExecutionID, childExecutionID string) (ChildTurnState, error)
+	ReadChildTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, parentExecutionID, childExecutionID string) (ChildTurnState, error)
 }

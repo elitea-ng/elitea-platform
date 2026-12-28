@@ -105,7 +105,7 @@ function overlayEntryOf(state: OverlayState, conversationId: string | undefined)
   if (conversationId === undefined) return undefined;
   // A route may hand the id over as a number at runtime.
   const id = String(conversationId);
-  return state.entries[state.uuids[id.toLowerCase()] ?? id];
+  return state.entries[id.toLowerCase()];
 }
 
 function isOnScreen(): boolean {

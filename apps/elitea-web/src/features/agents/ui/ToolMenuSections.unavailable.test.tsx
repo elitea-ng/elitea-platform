@@ -26,10 +26,10 @@ const REASON = "Agents, chats and pipelines can't use this toolkit yet: this dep
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const ROWS = [
-  { id: 1, name: 'Docs wiki', type: 'wikis_query' },
-  { id: 2, name: 'All wikis', type: 'wiki_query' },
-  { id: 3, name: 'Code graph', type: 'inventory_search' },
-  { id: 4, name: 'Repo', type: 'github' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Docs wiki', type: 'wikis_query' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'All wikis', type: 'wiki_query' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Code graph', type: 'inventory_search' },
+  { id: '00000004-0000-4000-8001-000000000000', name: 'Repo', type: 'github' },
 ];
 
 function unavailable(reason: string): Readonly<Record<string, unknown>> {
@@ -66,11 +66,11 @@ function renderPicker(onAttach: (toolkit: Toolkit) => void): void {
             isEntityUnsaved={false}
             tooltip=""
             isMcp={false}
-            projectId="1"
+            projectId={'00000001-0000-4000-8001-000000000000'}
             addedToolkitIds={new Set()}
             onAttach={onAttach}
             createRoute="/toolkits/create"
-            sourceApplicationId={7}
+            sourceApplicationId={'00000007-0000-4000-8001-000000000000'}
           />
         </ThemeProvider>
       </QueryClientProvider>
@@ -103,7 +103,7 @@ describe('agent toolkit picker — provider toolkits the worker cannot run (#398
     renderPicker(onAttach);
     await openPicker();
 
-    for (const id of ['1', '2', '3']) {
+    for (const id of ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']) {
       const row = await screen.findByTestId(`tool-menu-row-disabled-${id}`);
       expect(row).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(row);
@@ -120,9 +120,9 @@ describe('agent toolkit picker — provider toolkits the worker cannot run (#398
     const onAttach = vi.fn();
     renderPicker(onAttach);
     await openPicker();
-    await screen.findByTestId('tool-menu-row-disabled-2');
+    await screen.findByTestId('tool-menu-row-disabled-00000002-0000-4000-8001-000000000000');
 
-    expect(screen.queryByTestId('tool-menu-row-disabled-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tool-menu-row-disabled-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Docs wiki'));
     expect(onAttach).toHaveBeenCalledWith(expect.objectContaining({ name: 'Docs wiki', type: 'wikis_query' }));
   });
@@ -131,6 +131,6 @@ describe('agent toolkit picker — provider toolkits the worker cannot run (#398
     serve(null);
     renderPicker(vi.fn());
     await openPicker();
-    expect(screen.queryByTestId('tool-menu-row-disabled-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tool-menu-row-disabled-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 });

@@ -69,22 +69,22 @@ RETURNING journal.project_id, journal.entry_id, journal.application_id, journal.
 
 // Entries answers which of ids are active, non-cursor entries of the project
 // right now, by id. A project whose schema is gone has none.
-func (j *AgentMemoryVectorJournal) Entries(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]agentmemoryvector.Entry, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+func (j *AgentMemoryVectorJournal) Entries(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ObjectID) (map[objectids.ObjectID]agentmemoryvector.Entry, error) {
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := j.pool.Query(ctx, fmt.Sprintf(`
 SELECT id, application_id, kind, content, version
 FROM %s.agent_memory_entries
-WHERE id = ANY($1::bigint[]) AND status = 'active' AND kind <> 'cursor'`, schema), ids)
+WHERE id = ANY($1::uuid[]) AND status = 'active' AND kind <> 'cursor'`, schema), ids)
 	if err != nil {
 		if isUndefinedSchemaObject(err) {
-			return map[int64]agentmemoryvector.Entry{}, nil
+			return map[objectids.ObjectID]agentmemoryvector.Entry{}, nil
 		}
 		return nil, fmt.Errorf("agent memory vector journal: read entries: %w", err)
 	}
-	found := make(map[int64]agentmemoryvector.Entry, len(ids))
+	found := make(map[objectids.ObjectID]agentmemoryvector.Entry, len(ids))
 	for rows.Next() {
 		var entry agentmemoryvector.Entry
 		if err := rows.Scan(&entry.ID, &entry.ApplicationID, &entry.Kind, &entry.Content, &entry.Version); err != nil {
@@ -95,7 +95,7 @@ WHERE id = ANY($1::bigint[]) AND status = 'active' AND kind <> 'cursor'`, schema
 	}
 	if err := rows.Err(); err != nil {
 		if isUndefinedSchemaObject(err) {
-			return map[int64]agentmemoryvector.Entry{}, nil
+			return map[objectids.ObjectID]agentmemoryvector.Entry{}, nil
 		}
 		return nil, fmt.Errorf("agent memory vector journal: read entries: %w", err)
 	}
@@ -118,7 +118,7 @@ func (j *AgentMemoryVectorJournal) Complete(ctx context.Context, jobs []agentmem
 	projects, entries, generations := splitJobs(jobs)
 	_, err := j.pool.Exec(ctx, `
 DELETE FROM centry.agent_memory_vector_journal AS journal
-USING unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS done(project_id, entry_id, generation)
+USING unnest($1::uuid[], $2::uuid[], $3::bigint[]) AS done(project_id, entry_id, generation)
 WHERE journal.project_id = done.project_id AND journal.entry_id = done.entry_id
   AND journal.generation = done.generation`, projects, entries, generations)
 	if err != nil {
@@ -137,7 +137,7 @@ func (j *AgentMemoryVectorJournal) Fail(ctx context.Context, jobs []agentmemoryv
 	_, err := j.pool.Exec(ctx, `
 UPDATE centry.agent_memory_vector_journal AS journal
 SET last_error = $4, claimed_until = NULL, next_attempt_at = now() + make_interval(secs => $5)
-FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS failed(project_id, entry_id, generation)
+FROM unnest($1::uuid[], $2::uuid[], $3::bigint[]) AS failed(project_id, entry_id, generation)
 WHERE journal.project_id = failed.project_id AND journal.entry_id = failed.entry_id
   AND journal.generation = failed.generation`, projects, entries, generations, class, backoff.Seconds())
 	if err != nil {
@@ -169,7 +169,7 @@ RETURNING (xmax = 0)`, projectID, modelSlug).Scan(&inserted)
 // Requeue enqueues every active, non-cursor entry of the project again, at a
 // higher generation, due at once.
 func (j *AgentMemoryVectorJournal) Requeue(ctx context.Context, projectID objectids.ProjectID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -189,12 +189,12 @@ SET generation = journal.generation + 1, attempts = 0, last_error = NULL,
 	return nil
 }
 
-func splitJobs(jobs []agentmemoryvector.Job) (projects, entries, generations []int64) {
-	projects = make([]int64, len(jobs))
-	entries = make([]int64, len(jobs))
+func splitJobs(jobs []agentmemoryvector.Job) (projects []objectids.ProjectID, entries []objectids.ObjectID, generations []int64) {
+	projects = make([]objectids.ProjectID, len(jobs))
+	entries = make([]objectids.ObjectID, len(jobs))
 	generations = make([]int64, len(jobs))
 	for i, job := range jobs {
-		projects[i], entries[i], generations[i] = job.ProjectID.Int64(), job.EntryID, job.Generation
+		projects[i], entries[i], generations[i] = job.ProjectID, job.EntryID, job.Generation
 	}
 	return projects, entries, generations
 }

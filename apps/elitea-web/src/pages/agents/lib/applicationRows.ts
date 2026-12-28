@@ -1,3 +1,4 @@
+import { parseObjectId } from '@elitea/client-core/ids';
 import { authorDisplayName, isDeletedAuthor } from '@/entities/author';
 import type { Application } from '@/shared/api/generated/model';
 
@@ -16,7 +17,7 @@ export function applicationName(application: Application): string {
 function forkedFromId(application: Application): string | undefined {
   if (!application.is_forked) return undefined;
   const parentEntityId = application.meta?.['parent_entity_id'];
-  return typeof parentEntityId === 'string' || typeof parentEntityId === 'number' ? String(parentEntityId) : undefined;
+  return parseObjectId(parentEntityId) ?? undefined;
 }
 
 /** The uploaded icon the list row carries on `meta.icon_meta` (#1995). */

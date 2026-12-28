@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{
+    ActionRuleId, ApplicationId, ApplicationVersionId, ConfigurationId, ProjectId,
+};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1204,8 +1206,8 @@ pub fn admit_db_statement_with_options(
 #[derive(Clone)]
 pub struct DbActionFrozenSnapshotV1 {
     project_id: ProjectId,
-    application_id: String,
-    version_id: String,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     rules: BTreeMap<String, DbActionFrozenRuleV1>,
 }
 
@@ -1226,13 +1228,13 @@ impl fmt::Debug for DbActionFrozenSnapshotV1 {
 #[derive(Clone)]
 pub struct DbActionFrozenRuleV1 {
     name: String,
-    rule_id: i64,
+    rule_id: ActionRuleId,
     revision: i64,
     dialect: DbActionDialect,
     database_name: String,
     mode: DbActionMode,
     marker_table: Option<String>,
-    configuration_id: i32,
+    configuration_id: ConfigurationId,
     host: String,
     port: u16,
     username: String,
@@ -1262,7 +1264,7 @@ impl DbActionFrozenRuleV1 {
     }
 
     #[must_use]
-    pub const fn rule_id(&self) -> i64 {
+    pub const fn rule_id(&self) -> ActionRuleId {
         self.rule_id
     }
 
@@ -1292,7 +1294,7 @@ impl DbActionFrozenRuleV1 {
     }
 
     #[must_use]
-    pub const fn configuration_id(&self) -> i32 {
+    pub const fn configuration_id(&self) -> ConfigurationId {
         self.configuration_id
     }
 
@@ -1362,8 +1364,8 @@ impl DbActionFrozenRuleV1 {
 struct RawFrozenSnapshot {
     schema_version: String,
     project_id: ProjectId,
-    application_id: String,
-    version_id: String,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     rules: Vec<RawFrozenRule>,
 }
 
@@ -1371,14 +1373,14 @@ struct RawFrozenSnapshot {
 #[serde(deny_unknown_fields)]
 struct RawFrozenRule {
     name: String,
-    rule_id: i64,
+    rule_id: ActionRuleId,
     revision: i64,
     dialect: DbActionDialect,
     database_name: String,
     mode: DbActionMode,
     #[serde(default)]
     marker_table: Option<String>,
-    configuration_id: i32,
+    configuration_id: ConfigurationId,
     sql_configuration: Map<String, Value>,
     policy_digest: String,
     binding_digest: String,
@@ -1392,10 +1394,8 @@ impl DbActionFrozenSnapshotV1 {
             serde_json::from_value(value.clone()).map_err(|_| DbActionError::PolicyDenied)?;
         if raw.schema_version != DB_ACTION_SNAPSHOT_SCHEMA
             || !raw.project_id.is_valid()
-            || raw.application_id.is_empty()
-            || !raw.application_id.bytes().all(|b| b.is_ascii_digit())
-            || raw.version_id.is_empty()
-            || !raw.version_id.bytes().all(|b| b.is_ascii_digit())
+            || !raw.application_id.is_valid()
+            || !raw.version_id.is_valid()
             || raw.rules.is_empty()
             || raw.rules.len() > MAX_DB_RULES_PER_PROJECT
         {
@@ -1405,9 +1405,9 @@ impl DbActionFrozenSnapshotV1 {
         let mut rules = BTreeMap::new();
         for rule in raw.rules {
             if !valid_rule_name(&rule.name)
-                || rule.rule_id <= 0
+                || !rule.rule_id.is_valid()
                 || rule.revision <= 0
-                || rule.configuration_id <= 0
+                || !rule.configuration_id.is_valid()
                 || !valid_database_name(&rule.database_name)
                 || !valid_hex_64(&rule.policy_digest)
                 || !valid_hex_64(&rule.binding_digest)
@@ -1439,8 +1439,8 @@ impl DbActionFrozenSnapshotV1 {
                 return Err(DbActionError::PolicyDenied);
             }
             let expected_binding = compute_frozen_rule_binding_digest(
-                &raw.application_id,
-                &raw.version_id,
+                raw.application_id,
+                raw.version_id,
                 raw.project_id,
                 &rule.name,
                 rule.rule_id,
@@ -1488,13 +1488,13 @@ impl DbActionFrozenSnapshotV1 {
     }
 
     #[must_use]
-    pub fn application_id(&self) -> &str {
-        &self.application_id
+    pub const fn application_id(&self) -> ApplicationId {
+        self.application_id
     }
 
     #[must_use]
-    pub fn version_id(&self) -> &str {
-        &self.version_id
+    pub const fn version_id(&self) -> ApplicationVersionId {
+        self.version_id
     }
 
     #[must_use]
@@ -1507,8 +1507,8 @@ impl DbActionFrozenSnapshotV1 {
     pub fn verify_scope(
         &self,
         project_id: ProjectId,
-        application_id: &str,
-        version_id: &str,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<(), DbActionError> {
         if self.project_id != project_id
             || self.application_id != application_id
@@ -1542,8 +1542,8 @@ impl DbActionFrozenSnapshotV1 {
     #[must_use]
     pub fn from_test_rule(
         project_id: ProjectId,
-        application_id: &str,
-        version_id: &str,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         name: &str,
         dialect: DbActionDialect,
         database_name: &str,
@@ -1554,9 +1554,9 @@ impl DbActionFrozenSnapshotV1 {
         username: &str,
         password: &str,
     ) -> Self {
-        let rule_id = 1_i64;
+        let rule_id = ActionRuleId::from_uuid(uuid::Uuid::from_u128(1));
         let revision = 1_i64;
-        let configuration_id = 1_i32;
+        let configuration_id = ConfigurationId::from_uuid(uuid::Uuid::from_u128(1));
         let policy_digest = compute_rule_policy_digest(
             rule_id,
             project_id,
@@ -1600,8 +1600,8 @@ impl DbActionFrozenSnapshotV1 {
         );
         Self {
             project_id,
-            application_id: application_id.to_owned(),
-            version_id: version_id.to_owned(),
+            application_id,
+            version_id,
             rules,
         }
     }
@@ -1809,11 +1809,11 @@ fn reject_merge_keys(value: &serde_yaml_ng::Value) -> Result<(), DbActionConfigu
     reason = "Matches Go dbaction.Rule.PolicyWire canonical field set."
 )]
 fn compute_rule_policy_digest(
-    rule_id: i64,
+    rule_id: ActionRuleId,
     project_id: ProjectId,
     revision: i64,
     name: &str,
-    configuration_id: i32,
+    configuration_id: ConfigurationId,
     dialect: DbActionDialect,
     database_name: &str,
     mode: DbActionMode,
@@ -1822,7 +1822,7 @@ fn compute_rule_policy_digest(
     let mut fields = Map::new();
     fields.insert(
         "configuration_id".to_owned(),
-        Value::Number(configuration_id.into()),
+        Value::String(configuration_id.to_string()),
     );
     fields.insert(
         "database_name".to_owned(),
@@ -1833,7 +1833,7 @@ fn compute_rule_policy_digest(
         Value::String(dialect.as_str().to_owned()),
     );
     fields.insert("enabled".to_owned(), Value::Bool(true));
-    fields.insert("id".to_owned(), Value::Number(rule_id.into()));
+    fields.insert("id".to_owned(), Value::String(rule_id.to_string()));
     fields.insert(
         "marker_table".to_owned(),
         Value::String(marker_table.to_owned()),
@@ -1842,7 +1842,7 @@ fn compute_rule_policy_digest(
     fields.insert("name".to_owned(), Value::String(name.to_owned()));
     fields.insert(
         "project_id".to_owned(),
-        Value::Number(project_id.as_i64().into()),
+        Value::String(project_id.to_string()),
     );
     fields.insert("revision".to_owned(), Value::Number(revision.into()));
     fields.insert(
@@ -1861,24 +1861,25 @@ fn compute_rule_policy_digest(
     reason = "Matches Go dbaction.FrozenRuleBindingDigest exact framing."
 )]
 fn compute_frozen_rule_binding_digest(
-    application_id: &str,
-    version_id: &str,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     project_id: ProjectId,
     rule_name: &str,
-    rule_id: i64,
+    rule_id: ActionRuleId,
     revision: i64,
     policy_digest: &str,
-    configuration_id: i32,
+    configuration_id: ConfigurationId,
 ) -> String {
     let mut ctx = digest::Context::new(&digest::SHA256);
     ctx.update(FROZEN_RULE_BINDING_DOMAIN);
+    let (application_str, version_str) = (application_id.to_string(), version_id.to_string());
     let project_str = project_id.to_string();
     let rule_id_str = rule_id.to_string();
     let rev_str = revision.to_string();
     let cfg_str = configuration_id.to_string();
     for part in [
-        application_id,
-        version_id,
+        application_str.as_str(),
+        version_str.as_str(),
         project_str.as_str(),
         rule_name,
         rule_id_str.as_str(),

@@ -25,6 +25,7 @@ import { NewParticipantList } from '@/features/chat-recommendations';
 import { t } from '@/shared/i18n';
 import { useListKeyboardPick } from '@/shared/lib/hooks/useListKeyboardPick';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /** Mirrors `useChatBoxState`'s env read; the public project only scopes toolkits, which this picker never lists. */
 
@@ -48,9 +49,7 @@ interface CandidateWireRow {
 export function toHashSelection(item: ParticipantEntityItem, projectId: string | undefined): HashParticipantSelection {
   const row = item.data as CandidateWireRow;
   const id = typeof row.id === 'string' || typeof row.id === 'number' ? String(row.id) : item.label;
-  const rowProjectId = typeof row.project_id === 'string' || typeof row.project_id === 'number'
-    ? String(row.project_id)
-    : projectId;
+  const rowProjectId = parseObjectId(row.project_id) ?? projectId;
   return {
     ...item.data,
     id,

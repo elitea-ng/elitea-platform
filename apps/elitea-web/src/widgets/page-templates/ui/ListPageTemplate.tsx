@@ -4,6 +4,8 @@ import Box from '@mui/material/Box';
 
 import { PageToolbar, pageBodySx, pageSx, type PageToolbarProps } from '@/widgets/page-header';
 
+import { tabPanelProps } from '../lib/tabPanelProps';
+
 export interface ListPageTemplateProps {
   /**
    * The row at the top: tabs or a count, the search, Filters, the buttons.
@@ -41,11 +43,4 @@ export function ListPageTemplate({ toolbar, sidePanel, children, overlays }: Lis
       {overlays}
     </Box>
   );
-}
-
-/** Under tabs the body is the panel of the selected tab, with its name. With no tab selected it is no panel. */
-function tabPanelProps(tabs: PageToolbarProps['tabs']): { readonly role?: 'tabpanel'; readonly 'aria-label'?: string } {
-  const selectedIndex = tabs?.selectedIndex ?? false;
-  const label = selectedIndex === false ? undefined : tabs?.items[selectedIndex]?.label;
-  return label === undefined ? {} : { role: 'tabpanel', 'aria-label': label };
 }

@@ -47,7 +47,7 @@ export const listCredentialReferencesParamsLimitMax = 200;
 export const listCredentialReferencesParamsOffsetMin = 0;
 
 export const ListCredentialReferencesParams = zod.object({
-  project_id: zod.int().min(1),
+  project_id: zod.uuid(),
   state: zod.string().optional(),
   limit: zod
     .int()

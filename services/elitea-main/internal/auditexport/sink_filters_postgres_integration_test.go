@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -33,7 +33,7 @@ func appendTyped(t *testing.T, pool *pgxpool.Pool, projectID int64, typ, categor
 	var id string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		row, err := securitysignal.NewAppender(nil).Append(ctx, tx, securitysignal.Entry{
-			EventID: uuid.NewString(), Time: at, ProjectID: objectids.ProjectIDFromInt64(projectID),
+			EventID: uuid.NewString(), Time: at, ProjectID: testProject(projectID),
 			Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 			Signal: securitysignal.Signal{
 				Type: typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,
@@ -186,6 +186,14 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 	ctx := context.Background()
 	old := insertAudit(t, h.pool, 3, 30*24*time.Hour)
 	recent := insertAudit(t, h.pool, 2, 2*time.Hour)
+	// The catalogue starts with the events of the switch, which carry the
+	// transaction ids of the build, and a backfill rewinds to the first row
+	// in export order at or after its start. The history of this test is
+	// older than the switch in that order too, as a real history is: its
+	// rows take the order of their ids, ahead of the switch events.
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.audit_events SET export_txid = id WHERE id = ANY($1)`, append(slices.Clone(old), recent...)); err != nil {
+		t.Fatal(err)
+	}
 	oldSignal := appendTyped(t, h.pool, 9, "access.authz_denied", "access", securitysignal.SeverityMedium, securitysignal.DispositionRejected, time.Now().Add(-29*24*time.Hour))
 
 	receiver := exporttest.NewWebhookReceiver(t, registryKey)
@@ -255,7 +263,7 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 	var recorded int
 	backfills := &BackfillService{DB: h.pool, AdminAudit: countingRecorder{n: &recorded},
 		MaxAge: func() (time.Duration, error) { return 7 * 24 * time.Hour, nil }}
-	actor := SinkActor{UserID: 1}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(1)}
 	var refusal *BackfillError
 	if _, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-3*time.Hour), "  ", actor); !errors.As(err, &refusal) || refusal.Code != BackfillReasonRequired {
 		t.Fatalf("a backfill without a reason: %v", err)
@@ -368,7 +376,7 @@ func TestBackfillNotStartedLockAndLegacyRows(t *testing.T) {
 	}
 	var recorded int
 	backfills := &BackfillService{DB: h.pool, AdminAudit: countingRecorder{n: &recorded}}
-	actor := SinkActor{UserID: 1}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(1)}
 	var refusal *BackfillError
 	if _, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-4*time.Hour), "incident 7", actor); !errors.As(err, &refusal) || refusal.Code != BackfillNotStarted {
 		t.Fatalf("a backfill before the first pass: %v", err)

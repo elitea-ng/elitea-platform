@@ -12,6 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 )
@@ -292,7 +293,7 @@ func (c *countingChecker) Current(_ context.Context, keys []SecurityEpoch) ([]Se
 // run (no context) is remembered too and never checked.
 func TestRunCheckerReadsTheContextOnce(t *testing.T) {
 	encoded, ref, err := securitycontext.Context{
-		PolicyRevisionID: "r1", PolicyDigest: runtimedomain.SHA256([]byte("p")), TenantProjectID: 7,
+		PolicyRevisionID: "r1", PolicyDigest: runtimedomain.SHA256([]byte("p")), TenantProjectID: objectids.ProjectIDFromTestNumber(7),
 		AgentBindingID: idA, AgentBindingEpoch: 3, MandateID: idB, MandateEpoch: 4, IssuedAt: t0,
 		DefinitionDigest: runtimedomain.Digest{9},
 	}.Marshal("exec-governed")

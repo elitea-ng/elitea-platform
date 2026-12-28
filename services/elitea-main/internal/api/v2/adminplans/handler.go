@@ -32,10 +32,11 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // ConsolePath is the path of a plan's page in the admin console.
-func ConsolePath(planID string) string { return "/admin/app/plans/" + planID }
+func ConsolePath(planID string) string { return consoleaddr.UIPath("/plans/" + planID) }
 
 const (
 	maxBodyBytes = 16 << 10
@@ -60,6 +61,8 @@ type Handler struct {
 	resolver auth.PermissionResolver
 	// recent is the zero value in production: the deployment's own limit.
 	recent apimw.RecentAuthentication
+	// approval is the approval of critical plans from a client (approval.go).
+	approval Approval
 }
 
 // New builds the handler. A nil store answers 503: the routes exist, and say
@@ -78,6 +81,7 @@ func (h *Handler) Register(r chi.Router) {
 	gated.Get("/plans/{planID}/slots/{step}", h.GetSlot)
 	gated.Put("/plans/{planID}/slots/{step}", h.PutSlot)
 	gated.Delete("/plans/{planID}/slots/{step}", h.DeleteSlot)
+	h.registerApproval(gated)
 }
 
 // RequireBrowserSession refuses every credential but a server-side browser
@@ -282,10 +286,12 @@ type planBody struct {
 	Diff         json.RawMessage   `json:"diff"`
 	Digest       string            `json:"digest"`
 	Confirmation *confirmationBody `json:"confirmation"`
-	OutcomeCode  string            `json:"outcome_code"`
-	CreatedAt    time.Time         `json:"created_at"`
-	ExpiresAt    time.Time         `json:"expires_at"`
-	ClosedAt     *time.Time        `json:"closed_at"`
+	// Approval is where the approval of a critical plan that a client made is.
+	Approval    *approvalBody `json:"approval"`
+	OutcomeCode string        `json:"outcome_code"`
+	CreatedAt   time.Time     `json:"created_at"`
+	ExpiresAt   time.Time     `json:"expires_at"`
+	ClosedAt    *time.Time    `json:"closed_at"`
 }
 
 type stepBody struct {
@@ -316,6 +322,7 @@ func bodyOf(plan plans.Plan) planBody {
 	if len(body.Diff) == 0 {
 		body.Diff = json.RawMessage(`[]`)
 	}
+	body.Approval = approvalOf(plan)
 	if plan.Confirmation != nil {
 		body.Confirmation = &confirmationBody{Method: string(plan.Confirmation.Method), At: plan.Confirmation.At}
 	}
@@ -367,6 +374,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 		writeCoded(w, refused.Status, refused.Code, refused.Message)
+		return
+	}
+	var approval *plans.ApprovalError
+	if errors.As(err, &approval) {
+		writeApproval(w, approval)
 		return
 	}
 	var rate *plans.RateError

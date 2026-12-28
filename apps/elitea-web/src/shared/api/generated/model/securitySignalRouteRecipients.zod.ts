@@ -48,7 +48,7 @@ export const SecuritySignalRouteRecipients = zod
     permission: zod.string().nullable(),
     roles: zod.array(zod.string()),
     user_ids: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .describe(
         "The named users. A read answers them only to a caller who holds security.signals.manage; a reader gets an empty list and user_count.\n",
       ),

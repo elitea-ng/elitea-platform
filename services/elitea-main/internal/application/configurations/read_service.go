@@ -14,7 +14,7 @@ import (
 // this interface.
 type CurrentConfigurationBaseReader interface {
 	List(context.Context, CurrentConfigurationListRequest) (CurrentConfigurationListResult, error)
-	Get(context.Context, objectids.ProjectID, int32) (CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, objectids.ConfigurationID) (CurrentConfiguration, error)
 }
 
 // CurrentConfigurationReadService composes the current tenant-row read with
@@ -32,7 +32,7 @@ func NewCurrentConfigurationReadService(
 	options *CurrentConfigurationOptionsEnricher,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentConfigurationReadService, error) {
-	if base == nil || options == nil || publicProjectID <= 0 {
+	if base == nil || options == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current configuration read dependencies are required")
 	}
 	return &CurrentConfigurationReadService{
@@ -83,7 +83,7 @@ func (s *CurrentConfigurationReadService) List(
 
 func (s *CurrentConfigurationReadService) Get(
 	ctx context.Context,
-	projectID objectids.ProjectID, configurationID int32,
+	projectID objectids.ProjectID, configurationID objectids.ConfigurationID,
 ) (CurrentConfiguration, error) {
 	if s == nil || s.base == nil || s.options == nil {
 		return CurrentConfiguration{}, ErrInvalidCurrentConfigurationRequest

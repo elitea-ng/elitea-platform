@@ -11,7 +11,7 @@
  *
  * `warning_active` is answered by the server, not derived here. The threshold a
  * scope resolves is the project's own `soft_alert_pct`, else the platform value
- * an operator set through `PUT /admin/gateway/budget-alerts`, else 80 — a
+ * an operator set through `PUT /console/gateway/budget-alerts`, else 80 — a
  * three-step COALESCE this client cannot see. Comparing `percent_used` to
  * `warning_pct` here would also have to pick `>` or `>=` at the boundary and
  * would pick differently from the gateway's own soft-alert path.

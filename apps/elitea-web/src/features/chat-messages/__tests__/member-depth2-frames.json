@@ -194,9 +194,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -285,9 +285,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -404,9 +404,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -495,9 +495,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -659,7 +659,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_e80722351357f86ca4d8a101f2986358d3e738f73c52c45a4daffda526ee6101",
         "parent_agent_name": "FP child direct",
@@ -670,7 +670,7 @@
             "sibling_ordinal": 1
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -807,7 +807,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_e80722351357f86ca4d8a101f2986358d3e738f73c52c45a4daffda526ee6101",
         "parent_agent_name": "FP child direct",
@@ -818,7 +818,7 @@
             "sibling_ordinal": 1
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -1010,7 +1010,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_8bfa472392cf34a0b213d1dd9d33cb9a359dc801ce082664b260a47f3874975d",
         "parent_agent_name": "FP child direct",
@@ -1021,7 +1021,7 @@
             "sibling_ordinal": 2
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -1158,7 +1158,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_8bfa472392cf34a0b213d1dd9d33cb9a359dc801ce082664b260a47f3874975d",
         "parent_agent_name": "FP child direct",
@@ -1169,7 +1169,7 @@
             "sibling_ordinal": 2
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -1520,7 +1520,7 @@
       "content": "Parallel branches paused.",
       "thinking": null,
       "response_metadata": {
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "fanout_parked_v1": {
           "decision_revision_seen": 0,
           "pending": [
@@ -1553,7 +1553,7 @@
       "content": "Parallel branches paused.",
       "thinking": null,
       "response_metadata": {
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "fanout_parked_v1": {
           "decision_revision_seen": 0,
           "pending": [
@@ -1818,9 +1818,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -1909,9 +1909,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -2073,7 +2073,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_e80722351357f86ca4d8a101f2986358d3e738f73c52c45a4daffda526ee6101",
         "parent_agent_name": "FP child direct",
@@ -2084,7 +2084,7 @@
             "sibling_ordinal": 1
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [
           {
             "message": {
@@ -2221,7 +2221,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_e80722351357f86ca4d8a101f2986358d3e738f73c52c45a4daffda526ee6101",
         "parent_agent_name": "FP child direct",
@@ -2232,7 +2232,7 @@
             "sibling_ordinal": 1
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -2404,7 +2404,7 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
         "parent_agent_call_id": "fo1_e80722351357f86ca4d8a101f2986358d3e738f73c52c45a4daffda526ee6101",
         "parent_agent_name": "FP child direct",
@@ -2415,7 +2415,7 @@
             "sibling_ordinal": 1
           }
         ],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -2557,9 +2557,9 @@
       "thinking": null,
       "response_metadata": {
         "additional_response_meta": {},
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "invoked_skills": [],
-        "project_id": 118,
+        "project_id": "00000118-0000-4000-8001-000000000000",
         "thinking_steps": [],
         "thread_id": "ce98a755-347c-4373-8d1a-980ef969eb95",
         "tool_calls": {
@@ -2673,7 +2673,7 @@
       "content": "Parallel branches paused.",
       "thinking": null,
       "response_metadata": {
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "fanout_parked_v1": {
           "decision_revision_seen": 1,
           "pending": [
@@ -2702,7 +2702,7 @@
       "content": "Parallel branches paused.",
       "thinking": null,
       "response_metadata": {
-        "chat_project_id": 118,
+        "chat_project_id": "00000118-0000-4000-8001-000000000000",
         "fanout_parked_v1": {
           "decision_revision_seen": 1,
           "pending": [

@@ -43,11 +43,7 @@
 import * as zod from "zod";
 
 export const ConversationExportMessage = zod.object({
-  id: zod.string(),
-  uid: zod
-    .string()
-    .optional()
-    .describe("The message group's UUID, when it has one."),
+  id: zod.uuid(),
   role: zod
     .string()
     .describe(

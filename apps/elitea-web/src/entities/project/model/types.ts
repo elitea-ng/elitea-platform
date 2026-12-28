@@ -18,7 +18,7 @@
  * generated type.
  */
 export interface Project {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly suspended: boolean;
 }

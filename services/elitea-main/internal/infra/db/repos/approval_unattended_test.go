@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The owner notification id of a wait is reviewNotificationUUID over a
@@ -27,7 +29,7 @@ func TestApprovalNotificationIDIsThePrefixedReviewID(t *testing.T) {
 
 func TestUnattendedIntentNeedsAnOwnerAConversationAndAResponse(t *testing.T) {
 	entry := approvalEntry{ConversationUUID: "10000000-0000-4000-8000-000000000001", ResponseMessageID: "response-1"}
-	if !canKeepUnattendedIntent(entry, unattendedPolicy{OwnerUserID: 8}) {
+	if !canKeepUnattendedIntent(entry, unattendedPolicy{OwnerUserID: objectids.UserIDFromTestNumber(8)}) {
 		t.Fatal("a complete intent was refused")
 	}
 	if canKeepUnattendedIntent(entry, unattendedPolicy{}) {
@@ -38,7 +40,7 @@ func TestUnattendedIntentNeedsAnOwnerAConversationAndAResponse(t *testing.T) {
 	noResponse := entry
 	noResponse.ResponseMessageID = ""
 	for _, broken := range []approvalEntry{noConversation, noResponse} {
-		if canKeepUnattendedIntent(broken, unattendedPolicy{OwnerUserID: 8}) {
+		if canKeepUnattendedIntent(broken, unattendedPolicy{OwnerUserID: objectids.UserIDFromTestNumber(8)}) {
 			t.Fatalf("intent %+v was kept", broken)
 		}
 	}

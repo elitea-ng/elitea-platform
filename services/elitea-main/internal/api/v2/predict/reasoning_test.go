@@ -3,6 +3,7 @@ package predict
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,13 +77,13 @@ func TestEncodeChatCompletionsTranslatesTheSettingWithTheModelsForm(t *testing.T
 
 func TestPrepareReasoningReadsTheControlAndRefusesAConflict(t *testing.T) {
 	items := []configurationapp.CurrentModelCatalogItem{
-		{Name: "qwen3", ProjectID: 1, SupportsReasoning: boolRef(true), ReasoningControl: stringRef("toggle")},
-		{Name: "qwen3", ProjectID: 7, SupportsReasoning: boolRef(true), ReasoningControl: stringRef("fixed_on")},
-		{Name: "gpt-4o", ProjectID: 7, SupportsReasoning: boolRef(false)},
-		{Name: "mystery", ProjectID: 7},
+		{Name: "qwen3", ProjectID: objectids.ProjectIDFromTestNumber(1), SupportsReasoning: boolRef(true), ReasoningControl: stringRef("toggle")},
+		{Name: "qwen3", ProjectID: objectids.ProjectIDFromTestNumber(7), SupportsReasoning: boolRef(true), ReasoningControl: stringRef("fixed_on")},
+		{Name: "gpt-4o", ProjectID: objectids.ProjectIDFromTestNumber(7), SupportsReasoning: boolRef(false)},
+		{Name: "mystery", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 	}
 	catalog := &defaultCatalogStub{result: configurationapp.CurrentModelCatalogResponse{Items: items}}
-	completer, err := WithDefaultModel(&recordingCompleter{content: "ok"}, catalog, 1)
+	completer, err := WithDefaultModel(&recordingCompleter{content: "ok"}, catalog, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestPrepareReasoningReadsTheControlAndRefusesAConflict(t *testing.T) {
 		{model: "qwen3", setting: "max", wantControl: "fixed_on", wantSetting: "max"},
 		{model: "qwen3", setting: "extreme", refusal: "reasoning_effort must be one of"},
 	} {
-		req := CompletionRequest{ProjectID: "7", Model: tc.model, ReasoningEffort: tc.setting}
+		req := CompletionRequest{ProjectID: objectids.ProjectIDFromTestNumber(7).String(), Model: tc.model, ReasoningEffort: tc.setting}
 		got, err := PrepareReasoning(context.Background(), completer, req)
 		if tc.refusal != "" {
 			message, refused := IsReasoningError(err)
@@ -115,7 +116,7 @@ func TestPrepareReasoningReadsTheControlAndRefusesAConflict(t *testing.T) {
 	}
 	// A prepared request is not resolved again on dispatch.
 	calls := catalog.calls
-	prepared, err := PrepareReasoning(context.Background(), completer, CompletionRequest{ProjectID: "7", Model: "qwen3", ReasoningEffort: "auto"})
+	prepared, err := PrepareReasoning(context.Background(), completer, CompletionRequest{ProjectID: objectids.ProjectIDFromTestNumber(7).String(), Model: "qwen3", ReasoningEffort: "auto"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +131,10 @@ func TestPrepareReasoningReadsTheControlAndRefusesAConflict(t *testing.T) {
 func TestPredictLLMRefusesASettingTheModelCannotHonour(t *testing.T) {
 	t.Parallel()
 	catalog := &defaultCatalogStub{result: configurationapp.CurrentModelCatalogResponse{Items: []configurationapp.CurrentModelCatalogItem{
-		{Name: "qwq", ProjectID: 7, SupportsReasoning: boolRef(true), ReasoningControl: stringRef("fixed_on")},
+		{Name: "qwq", ProjectID: objectids.ProjectIDFromTestNumber(7), SupportsReasoning: boolRef(true), ReasoningControl: stringRef("fixed_on")},
 	}}}
 	next := &recordingCompleter{content: "never"}
-	completer, err := WithDefaultModel(next, catalog, 1)
+	completer, err := WithDefaultModel(next, catalog, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}

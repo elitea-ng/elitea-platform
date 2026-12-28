@@ -50,7 +50,7 @@ export const SkillTrustState = zod
     state: zod
       .string()
       .describe("`not_required` (not foreign), `trusted` or `untrusted`."),
-    publisher_project_id: zod.int().optional(),
+    publisher_project_id: zod.uuid().optional(),
     publisher_trusted: zod
       .boolean()
       .optional()

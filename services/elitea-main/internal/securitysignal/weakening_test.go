@@ -124,7 +124,7 @@ func TestValidateFloorRoute(t *testing.T) {
 		"floor types off": {Default: true, RecipientPermission: "security.signals.view"},
 		"no recipients":   {Default: true, AllFloorTypes: true},
 		"other holders":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.project.view"},
-		"projects only":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Projects: []objectids.ProjectID{4}},
+		"projects only":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Projects: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(uint64(4))}},
 		"categories only": {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Categories: []string{"access"}},
 	}
 	for name, after := range refused {
@@ -133,7 +133,7 @@ func TestValidateFloorRoute(t *testing.T) {
 		}
 	}
 	widened := defaultRoute()
-	widened.Recipients = []int64{9}
+	widened.Recipients = []objectids.UserID{objectids.UserIDFromTestNumber(9)}
 	for name, change := range map[string]RouteChange{
 		"widened":            {Before: defaultRoute(), After: widened},
 		"unchanged":          {Before: defaultRoute(), After: defaultRoute()},

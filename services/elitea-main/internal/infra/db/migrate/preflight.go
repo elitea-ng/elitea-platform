@@ -26,57 +26,73 @@ type Queryer interface {
 }
 
 // TenantProject is one create-successful project and whether its schema is
-// there.
+// there. Key is the id of the project as text: its number before the switch to
+// GUIDs (ADR-0068), its GUID after it.
 type TenantProject struct {
-	ID           int64
+	Key          string
 	SchemaExists bool
 }
 
-// TenantProjects returns the project ids -all-tenants must migrate.
+// TenantProjects returns the project keys -all-tenants must migrate: the number
+// of each project on a database that still has numbers, the GUID on a database
+// that the switch command converted. Pass a key to Runner.ApplyTenantProject.
 //
-// It reports an error, and no ids, when any create-successful project has no
+// It reports an error, and no keys, when any create-successful project has no
 // tenant schema. Migration then stops for the whole deployment, which is why
 // the delete path must never produce that state.
-func TenantProjects(ctx context.Context, queryer Queryer) ([]int64, error) {
-	rows, err := queryer.Query(ctx, `
-SELECT
-    project.id,
-    EXISTS (
-        SELECT 1
-        FROM pg_catalog.pg_namespace
-        WHERE nspname = `+tenantschema.SQLName("project.id")+`
-    ) AS schema_exists
-FROM centry.project AS project
-WHERE project.create_success = TRUE
-ORDER BY project.id`)
+func TenantProjects(ctx context.Context, queryer Queryer) ([]string, error) {
+	// The id is read as text, so the one query serves a bigint and a uuid column.
+	keys, err := readStrings(ctx, queryer, `SELECT project.id::text FROM centry.project AS project WHERE project.create_success = TRUE ORDER BY project.id`)
 	if err != nil {
-		return nil, fmt.Errorf("preflight legacy tenant projects: %w", err)
+		return nil, fmt.Errorf("preflight tenant projects: %w", err)
 	}
-	defer rows.Close()
-
-	projects := make([]TenantProject, 0)
-	for rows.Next() {
-		var project TenantProject
-		if err := rows.Scan(&project.ID, &project.SchemaExists); err != nil {
-			return nil, fmt.Errorf("scan legacy tenant project: %w", err)
+	// The schema names that exist are read apart, and the name of each project is
+	// built by tenantschema, so no code here knows how a name looks.
+	names, err := readStrings(ctx, queryer, `SELECT nspname::text FROM pg_catalog.pg_namespace WHERE `+tenantschema.SQLIsAnySchema("nspname"))
+	if err != nil {
+		return nil, fmt.Errorf("preflight tenant schemas: %w", err)
+	}
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		present[name] = true
+	}
+	projects := make([]TenantProject, 0, len(keys))
+	for _, key := range keys {
+		name, err := tenantschema.NameOfKey(key)
+		if err != nil {
+			return nil, fmt.Errorf("preflight tenant projects: project %q: %w", key, err)
 		}
-		projects = append(projects, project)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate legacy tenant projects: %w", err)
+		projects = append(projects, TenantProject{Key: key, SchemaExists: present[name]})
 	}
 	return validateTenantProjects(projects)
 }
 
+func readStrings(ctx context.Context, queryer Queryer, sql string) ([]string, error) {
+	rows, err := queryer.Query(ctx, sql)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err()
+}
+
 // validateTenantProjects is the decision the preflight makes, separated from
 // the read so a unit test can pin it without a database.
-func validateTenantProjects(projects []TenantProject) ([]int64, error) {
-	projectIDs := make([]int64, 0, len(projects))
-	missingSchemas := make([]int64, 0)
+func validateTenantProjects(projects []TenantProject) ([]string, error) {
+	keys := make([]string, 0, len(projects))
+	missingSchemas := make([]string, 0)
 	for _, project := range projects {
-		projectIDs = append(projectIDs, project.ID)
+		keys = append(keys, project.Key)
 		if !project.SchemaExists {
-			missingSchemas = append(missingSchemas, project.ID)
+			missingSchemas = append(missingSchemas, project.Key)
 		}
 	}
 	if len(missingSchemas) != 0 {
@@ -90,5 +106,5 @@ func validateTenantProjects(projects []TenantProject) ([]int64, error) {
 			shown,
 		)
 	}
-	return projectIDs, nil
+	return keys, nil
 }

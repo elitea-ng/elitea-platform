@@ -103,7 +103,8 @@ func TestRunRoutesMapRepositoryFailures(t *testing.T) {
 	}{
 		{"not found", errors.Join(domain.ErrNotFound), http.StatusNotFound, "run_not_found"},
 		{"bad id", domain.BadIDError("execution", "a b"), http.StatusBadRequest, "bad_run_id"},
-		{"bad project", domain.BadProjectError("x"), http.StatusBadRequest, "bad_project_id"},
+		// A project id that names no project answers like an unknown run (ADR-0068).
+		{"bad project", domain.BadProjectError("x"), http.StatusNotFound, "run_not_found"},
 		{"no source", domain.NoSourceError("execution analytics", "absent"), http.StatusNotImplemented, "no_data_source"},
 		{"query failed", errors.New("connection reset"), http.StatusInternalServerError, "query_failed"},
 	} {

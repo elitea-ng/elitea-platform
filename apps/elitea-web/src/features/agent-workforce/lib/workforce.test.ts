@@ -7,8 +7,8 @@ describe('workforce rules', () => {
   it('names the most severe state', () => {
     expect(agentStateLabel(workforceAgent())).toBe('Active');
     expect(agentStateLabel(workforceAgent({ under_review: true }))).toBe('Under review');
-    expect(agentStateLabel(workforceAgent({ under_review: true, suspension_id: 3 }))).toBe('Suspended');
-    expect(agentStateLabel(workforceAgent({ lifecycle_state: 'retired', suspension_id: 3 }))).toBe('Retired');
+    expect(agentStateLabel(workforceAgent({ under_review: true, suspension_id: '00000003-0000-4000-8001-000000000000' }))).toBe('Suspended');
+    expect(agentStateLabel(workforceAgent({ lifecycle_state: 'retired', suspension_id: '00000003-0000-4000-8001-000000000000' }))).toBe('Retired');
   });
 
   it('reinstates only a retired agent inside its window', () => {
@@ -20,24 +20,28 @@ describe('workforce rules', () => {
 
   it('gives each role its own actions', () => {
     const open = workforceProposal();
-    const manager = abilitiesFor(open, workforceAgent(), 4);
+    const manager = abilitiesFor(open, workforceAgent(), '00000004-0000-4000-8001-000000000000');
     expect(manager).toMatchObject({ decide: true, askOwner: true, comment: false, appeal: false });
-    const owner = abilitiesFor(workforceProposal({ status: 'asked_owner' }), workforceAgent({ can_manage: false, is_owner: true }), 5);
+    const owner = abilitiesFor(workforceProposal({ status: 'asked_owner' }), workforceAgent({ can_manage: false, is_owner: true }), '00000005-0000-4000-8001-000000000000');
     expect(owner).toMatchObject({ decide: true, askOwner: false, comment: true });
-    const approved = workforceProposal({ status: 'approved', decided_by_user_id: 4 });
-    expect(abilitiesFor(approved, workforceAgent({ can_manage: false, is_owner: true }), 5).appeal).toBe(true);
-    expect(abilitiesFor(workforceProposal({ status: 'approved', stage: 'delete' }), workforceAgent({ is_owner: true }), 5).appeal).toBe(false);
-    const appealed = workforceProposal({ status: 'approved', appeal_state: 'open', decided_by_user_id: 4 });
-    expect(abilitiesFor(appealed, workforceAgent(), 4).decideAppeal).toBe(false);
-    expect(abilitiesFor(appealed, workforceAgent(), 9).decideAppeal).toBe(true);
-    expect(abilitiesFor(appealed, workforceAgent({ is_owner: true }), 9).decideAppeal).toBe(false);
+    const approved = workforceProposal({ status: 'approved', decided_by_user_id: '00000004-0000-4000-8001-000000000000' });
+    expect(abilitiesFor(approved, workforceAgent({ can_manage: false, is_owner: true }), '00000005-0000-4000-8001-000000000000').appeal).toBe(true);
+    expect(abilitiesFor(workforceProposal({ status: 'approved', stage: 'delete' }), workforceAgent({ is_owner: true }), '00000005-0000-4000-8001-000000000000').appeal).toBe(false);
+    const appealed = workforceProposal({ status: 'approved', appeal_state: 'open', decided_by_user_id: '00000004-0000-4000-8001-000000000000' });
+    expect(abilitiesFor(appealed, workforceAgent(), '00000004-0000-4000-8001-000000000000').decideAppeal).toBe(false);
+    expect(abilitiesFor(appealed, workforceAgent(), '00000009-0000-4000-8001-000000000000').decideAppeal).toBe(true);
+    expect(abilitiesFor(appealed, workforceAgent({ is_owner: true }), '00000009-0000-4000-8001-000000000000').decideAppeal).toBe(false);
   });
 
   it('builds the exact narrowing of a demotion', () => {
     expect(narrowingOf(EMPTY_DEMOTION)).toBeUndefined();
-    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, x' })).toBeUndefined();
-    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, 12', removeLead: true, removeReviewAgents: true })).toEqual({
-      remove_toolkit_ids: [3, 12],
+    const t3 = '00000003-0000-4000-8001-000000000000';
+    const t12 = '00000012-0000-4000-8001-000000000000';
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: `${t3}, x` })).toBeUndefined();
+    // An old number names no toolkit: the whole narrowing is refused, nothing is sent.
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: '3, 12' })).toBeUndefined();
+    expect(narrowingOf({ ...EMPTY_DEMOTION, removeToolkitIds: `${t3}, ${t12}`, removeLead: true, removeReviewAgents: true })).toEqual({
+      remove_toolkit_ids: [t3, t12],
       remove_lead: true,
       remove_capabilities: ['can_review_agents'],
     });

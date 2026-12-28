@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #2095: the form's secret picker puts `{{secret.NAME}}` into the unsaved
@@ -22,7 +24,7 @@ func TestUnsavedCheckRedeemsASecretReferenceBeforeTheProbe(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s, want 200", recorder.Code, recorder.Body.String())
 	}
-	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != 7 {
+	if len(resolver.requests) != 1 || resolver.requests[0].ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("resolver requests = %+v, want one for project 7", resolver.requests)
 	}
 	if len(checker.data) != 1 || checker.data[0]["api_key"] != "sk-from-the-vault" {

@@ -193,7 +193,9 @@
   workload families, by app.kubernetes.io/name (In) and instance. Takes
   {ctx, components}; each component is admitted only while it runs:
     main        elitea-main's pods
-    mainJobs    elitea-main's migration Jobs (<name>-migrate, <name>-agentstate-migrate)
+    mainJobs    the upgrade pods (elitea-upgrade: the upgrade job, its open step, the
+                watchdog and the cleanup; they replaced <name>-migrate and
+                <name>-agentstate-migrate)
     scheduler, llmGateway, worker (the Deployment and its workload-session
     Jobs), deepwiki, inventory (each with its migration Job), vector
   Renders nothing when no listed component runs.
@@ -203,7 +205,7 @@
 {{- $names := list -}}
 {{- range .components -}}
 {{- if and (eq . "main") $v.main.enabled -}}{{- $names = append $names (include "elitea-main.name" $.ctx) -}}{{- end -}}
-{{- if and (eq . "mainJobs") $v.main.enabled -}}{{- $names = concat $names (list (printf "%s-migrate" (include "elitea-main.name" $.ctx)) (printf "%s-agentstate-migrate" (include "elitea-main.name" $.ctx))) -}}{{- end -}}
+{{- if and (eq . "mainJobs") (include "elitea.upgrade.enabled" $.ctx) -}}{{- $names = append $names (include "elitea.upgrade.appName" $.ctx) -}}{{- end -}}
 {{- if and (eq . "scheduler") $v.scheduler.enabled -}}{{- $names = append $names (include "elitea-scheduler.name" $.ctx) -}}{{- end -}}
 {{- if and (eq . "llmGateway") $v.llmGateway.enabled -}}{{- $names = append $names (include "elitea-llm-gateway.name" $.ctx) -}}{{- end -}}
 {{- if and (eq . "worker") $v.worker.enabled -}}{{- $names = append $names (include "elitea-worker.name" $.ctx) -}}{{- end -}}

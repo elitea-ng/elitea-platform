@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -39,16 +40,16 @@ func NewOwnershipCheck(pool *pgxpool.Pool) *OwnershipCheck {
 //
 // An unknown project answers false with no error. A malformed id answers
 // false with no error, because the route gate has already refused it.
-func (c *OwnershipCheck) IsOwnPersonalProject(ctx context.Context, projectID string, userID int64) (bool, error) {
-	if c == nil || c.db == nil || userID <= 0 {
+func (c *OwnershipCheck) IsOwnPersonalProject(ctx context.Context, projectID string, userID objectids.UserID) (bool, error) {
+	if c == nil || c.db == nil || !userID.Valid() {
 		return false, nil
 	}
-	id, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ProjectID](projectID)
+	if !ok {
 		return false, nil
 	}
 	var personal bool
-	err = c.db.QueryRow(ctx, `
+	err := c.db.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1
     FROM centry.project

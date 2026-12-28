@@ -47,7 +47,7 @@ func (v *recordingVault) DeleteAdminHiddenSecret(_ context.Context, name string)
 // request builds a request whose chi context carries {key}, which is how the
 // handlers read the catalogue key.
 func request(method, key, body string) *http.Request {
-	req := httptest.NewRequest(method, "/mcp_prebuilt_servers/administration/"+key, strings.NewReader(body))
+	req := httptest.NewRequest(method, "/mcp_prebuilt_servers/console/"+key, strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("key", key)
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, routeContext))

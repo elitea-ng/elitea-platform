@@ -31,6 +31,7 @@ import {
   type ActivityLabels,
   type AvatarStates,
 } from '@elitea/client-core/conversation';
+import { idOrNone, type ParticipantId } from '@elitea/client-core/ids';
 import { AgentAvatar, participantIconUrl } from '@/features/chat-messages';
 import { t } from '@/shared/i18n';
 
@@ -38,10 +39,9 @@ import type { ParticipantRowView } from './ParticipantRowControls';
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
-/** The participant row id of a conversation participant, when it is a positive integer. */
-function participantRowId(participant: unknown): number | undefined {
-  const id = Number((participant as { id?: unknown } | null)?.id);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+/** The participant row id of a conversation participant. */
+function participantRowId(participant: unknown): ParticipantId | undefined {
+  return idOrNone((participant as { id?: unknown } | null)?.id);
 }
 
 /** An agent participant's logo (`icon_meta`) and avatar pack, as a chat message reads them. */
@@ -61,7 +61,7 @@ const ROW_AVATAR_SIZE = '1.5rem';
  * without either animates too. The row's box lets the motion's ring draw outside it. The state's label stays on the
  * right, without a second avatar.
  */
-export function agentAvatarRenderer(participants: readonly unknown[] | undefined, rows: readonly ParticipantRowView[]): (props: { participantId: number }) => ReactNode {
+export function agentAvatarRenderer(participants: readonly unknown[] | undefined, rows: readonly ParticipantRowView[]): (props: { participantId: string }) => ReactNode {
   return ({ participantId }) => {
     const participant = (participants ?? []).find((candidate) => participantRowId(candidate) === participantId);
     if (participant === undefined) return null;
@@ -98,16 +98,16 @@ function activityLabels(): ActivityLabels {
 
 /** One agent of the thread, as the rows need it. */
 export interface PresenceAgent {
-  readonly participantId: number;
+  readonly participantId: string;
   readonly name: string;
   readonly cloud: boolean;
 }
 
 /** The row view of every agent, from the thread's avatar states. */
-export function agentRowViews(agents: readonly PresenceAgent[], states: AvatarStates, leadParticipantId: number, reducedMotion: boolean): ParticipantRowView[] {
+export function agentRowViews(agents: readonly PresenceAgent[], states: AvatarStates, leadParticipantId: ParticipantId | undefined, reducedMotion: boolean): ParticipantRowView[] {
   const now = newestSince(states);
   const labels = activityLabels();
-  const nameOf = (id: number) => agents.find((agent) => agent.participantId === id)?.name;
+  const nameOf = (id: string) => agents.find((agent) => agent.participantId === id)?.name;
   const active = motionAllowed({ reducedMotion }) ? activeAnimatedParticipant(states, now) : undefined;
   return agents.map((agent) => {
     const entry = states[agent.participantId];
@@ -123,12 +123,12 @@ export function agentRowViews(agents: readonly PresenceAgent[], states: AvatarSt
   });
 }
 
-export function useAgentRowViews(agents: readonly PresenceAgent[], states: AvatarStates, leadParticipantId: number): ParticipantRowView[] {
+export function useAgentRowViews(agents: readonly PresenceAgent[], states: AvatarStates, leadParticipantId: ParticipantId | undefined): ParticipantRowView[] {
   const reducedMotion = useMediaQuery(REDUCED_MOTION, { noSsr: true });
   return useMemo(() => agentRowViews(agents, states, leadParticipantId, reducedMotion), [agents, states, leadParticipantId, reducedMotion]);
 }
 
-type Announced = Map<number, { label: string; at: number }>;
+type Announced = Map<string, { label: string; at: number }>;
 
 /**
  * The lines to announce now for `rows`, recording them in `last`. A label repeated says nothing; a change within
@@ -181,17 +181,17 @@ export function AgentStateAnnouncer({ rows }: { readonly rows: readonly Particip
 }
 
 /** The hand-off a state map shows: the handing agent and its first receiver, or `undefined`. */
-export function handoffOf(states: AvatarStates): { from: number; to: number; since: number } | undefined {
-  let found: { from: number; to: number; since: number } | undefined;
+export function handoffOf(states: AvatarStates): { from: ParticipantId; to: ParticipantId; since: number } | undefined {
+  let found: { from: ParticipantId; to: ParticipantId; since: number } | undefined;
   for (const [key, entry] of Object.entries(states)) {
     const to = entry.activity?.handoff_to?.[0];
     if (entry.state !== 'success' || to === undefined) continue;
-    if (found === undefined || entry.since > found.since) found = { from: Number(key), to, since: entry.since };
+    if (found === undefined || entry.since > found.since) found = { from: key, to, since: entry.since };
   }
   return found;
 }
 
-function rowRect(container: HTMLElement, participantId: number): DOMRect | undefined {
+function rowRect(container: HTMLElement, participantId: string): DOMRect | undefined {
   const node = container.querySelector(`[data-testid="participant-lead"][data-participant-id="${String(participantId)}"]`);
   const rect = node?.getBoundingClientRect();
   if (rect === undefined || rect.height === 0) return undefined;

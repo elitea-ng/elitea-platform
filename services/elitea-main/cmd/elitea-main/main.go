@@ -5,19 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
-	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
-	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
-	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"log/slog"
 	"net/http"
 	"os"
@@ -26,6 +13,22 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
+	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
+	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
+	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -38,6 +41,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	v2adminassistant "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	applicationskillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
@@ -101,16 +106,15 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -125,6 +129,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
@@ -211,11 +216,11 @@ func main() {
 		os.Exit(code)
 	}
 
-	// The status of the GUID keys in the vector store (vector_guid_keys.go,
-	// #4472): it runs and exits.
-	if len(os.Args) > 1 && os.Args[1] == vectorGUIDKeysCommand {
+	// The report to read before the toolkit target scope is turned on
+	// (toolkit_targets_report.go, #4595): it prints and exits.
+	if len(os.Args) > 1 && os.Args[1] == toolkitTargetsReportCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		code := runVectorGUIDKeys(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		code := runToolkitTargetsReport(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -254,6 +259,13 @@ func main() {
 		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
+	}
+
+	// The check of the upgrade to GUIDs (selfcheck.go): the real composition
+	// root against the database in DATABASE_URL, a fixed list of routes called
+	// in process, and exit. It never listens on a port.
+	if len(os.Args) > 1 && os.Args[1] == selfCheckCommand {
+		runSelfCheckMain()
 	}
 
 	// The credential policy operator command (credential_governance.go).
@@ -341,11 +353,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The ONE public project id. See resolvePublicProject for why an
 	// environment that names two of them stops the process here rather than
 	// producing a deployment whose surfaces silently disagree.
-	publicProjectID, err := resolvePublicProject(logger, os.LookupEnv)
+	publicProjectID, err := resolvePublicProjectBeforeUpgrade(logger, os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	logger.Info("public project resolved", "public_project_id", publicProjectID)
+	logger.Info("public project resolved", "public_project_id", publicProjectID.String())
 
 	// The project vault's master key (#412).
 	//
@@ -460,6 +472,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// The settings that the upgrade to GUIDs translated (ADR-0068, A2.4): the
+	// stored value replaces the old number in the environment of the process, and
+	// the one public project id is settled again from it.
+	declaredEnv := snapshotLookup(os.LookupEnv, publicProjectVariables())
+	if err := upgradesettings.Apply(ctx, logger, pool, os.LookupEnv, setProcessEnv); err != nil {
+		return err
+	}
+	if publicProjectID, err = resolvePublicProject(logger, os.LookupEnv); err != nil {
+		return err
+	}
 	// The owner seam for tenant provisioning (issue 2965). Nil without
 	// DATABASE_OWNER_URL: the DDL then runs on the app pool, with a warning.
 	tenantOwnerPool, err := openTenantOwnerPool(ctx, os.LookupEnv, logger)
@@ -894,11 +916,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		setExportStepContent(nil, logger)
 	}
 
-	// The unversioned legacy bootstrap exists only for an empty local developer
-	// database. Production shared/tenant histories are owned by elitea-migrate.
+	// The development bootstrap exists only for an empty local developer database.
+	// Production histories are owned by elitea-migrate. The bootstrap ends in the
+	// catalog that a fresh installation has (GUIDs), by the same steps: the kind of
+	// database is read by the function elitea-migrate upgrade reads it with.
 	if bootstrapLegacySchema {
-		if err := infradb.RunMigrations(ctx, pool); err != nil {
-			return fmt.Errorf("bootstrap local legacy database schema: %w", err)
+		if err := freshdb.Bootstrap(ctx, pool, logger); err != nil {
+			return fmt.Errorf("bootstrap local development database: %w", err)
 		}
 	}
 
@@ -1089,6 +1113,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	defer stopSignalResponses()
 
+	// The fresh sign-in primitive (ADR-0064, issue 3835). Built before the
+	// planes, which each take it; the single sign-on handlers are named to it
+	// once they exist.
+	freshPlanes := &freshSignInPlanes{}
+	freshSignIn, err := freshSignInAtBoot(pool, freshPlanes)
+	if err != nil {
+		return err
+	}
+	startFreshSignInHousekeeping(ctx, pool, freshSignIn, logger)
+
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.
 	var authDocumentTrustedProxyCIDRs []string
@@ -1111,6 +1145,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			Brand:             brandingResolver,
 			FormSignInEnabled: formSignInEnabled,
 			LegacyFormat:      legacyPATFormat,
+			FreshSignIn:       freshSignIn,
 		})
 		if err != nil {
 			return fmt.Errorf("compose production Form authentication: %w", err)
@@ -1253,7 +1288,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		vault := v2secrets.NewHandler(pool)
 		oidcOIDCHandler = oidcOIDCHandler.
 			WithProviderStore(identityProviderStore, vault).
-			WithFirstLoginPolicy(firstLoginPolicy)
+			WithFirstLoginPolicy(firstLoginPolicy).
+			WithFreshSignIn(freshSignIn)
 		switch {
 		case storedOIDCProvider:
 			logger.Info("OIDC authentication enabled from an authored identity provider")
@@ -1271,7 +1307,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		oidcSAMLHandler = v2auth.NewSAMLHandler(
 			pool, appSecretKey, identityProviderStore, vault,
 			os.Getenv("COOKIE_SECURE") != "false",
-		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
+		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...).
+			WithFreshSignIn(freshSignIn)
+		freshPlanes.oidc, freshPlanes.saml = oidcOIDCHandler, oidcSAMLHandler
 		if storedSAMLProvider {
 			logger.Info("SAML authentication enabled from an authored identity provider")
 		}
@@ -1315,7 +1353,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// signer of remote calls (ADR-0044 decision 4). Empty unless
 	// ELITEA_AGENT_ASSERTION_CONFIG is set.
 	eliteaNative, err := eliteaNativeAgentIdentityAtBoot(ctx, credentialAdmission, credentialRevision,
-		os.LookupEnv, pool, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+		os.LookupEnv, pool, publicProjectID, logger)
 	if err != nil {
 		return err
 	}
@@ -1325,7 +1363,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	agentIdentity, err := agentIdentityAdmin(credentialAdmission, credentialRevision, pool, securityInvalidations,
 		agentIdentityProviderSources{
 			Native: eliteaNative.Provider,
-			Entra:  entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, entraGoverned, logger),
+			Entra: entraAgentIdentitySource(credentialAdmission, credentialRevision, os.LookupEnv, func(ctx context.Context) (map[int64]string, error) {
+				return upgradesettings.LoadProjectNumbers(ctx, pool)
+			}, entraGoverned, logger),
 		})
 	if err != nil {
 		return err
@@ -1752,7 +1792,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Info("current application-skills route enabled")
 	}
 
-	currentConfigurationsConfig, err := currentConfigurationsConfigFromEnv(os.LookupEnv)
+	currentConfigurationsConfig, err := currentConfigurationsConfigFrom(os.LookupEnv, declaredEnv)
 	if err != nil {
 		return fmt.Errorf("load current Configurations settings: %w", err)
 	}
@@ -1901,7 +1941,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1922,7 +1962,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1940,7 +1980,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -2040,7 +2080,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// currentAuth/currentPermissions, the one below passes
 		// chatConfigAuthConfig(...) and a fresh legacyrbac resolver — that no
 		// test and no deployment ever exercised.
-		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID)
+		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID.String())
 	}
 
 	// The chat-config read has to be composable WITHOUT the Configurations
@@ -2557,7 +2597,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A deleted project's legacy PgVector database (#1359): dropped through
 	// the old store's admin URL, or closed under the operator's retired switch
 	// (legacy_pgvector_config.go). Through a nil INTERFACE without a URL.
-	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv)
+	legacyPgvectorDropper, legacyPgvectorRetired, err := composeLegacyPgvector(logger, os.LookupEnv, pool)
 	if err != nil {
 		return fmt.Errorf("compose legacy PgVector cleanup: %w", err)
 	}
@@ -2627,6 +2667,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// would then wire a use case whose first call panics — the typed-nil trap
 	// this service has already been bitten by on /healthz.
 	var supportAssistantStart v2support.StartUseCase
+	// The stop of a run whose turn could not be bound; assigned under the same guard.
+	var consoleAssistantCancel v2adminassistant.CancelUseCase
+	// The catalogue the console assistant's model is checked against (a nil
+	// pointer must not become a non-nil interface).
+	var consoleAssistantModels v2adminassistant.ModelCatalog
+	if currentConfigurationsRoot != nil {
+		consoleAssistantModels = currentConfigurationsRoot.ModelCatalog()
+	}
 	// The MCP server's half of the same wiring, assigned under the same guard
 	// and for the same typed-nil reason. `tools/call` runs an agent through the
 	// SAME use case; left nil it keeps answering the refusal it always has.
@@ -2871,9 +2919,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// elitea-main's own vector token and the vector ranker of an
 			// agent's memory recall (issue 1657); both nil when off.
 			VectorPlatformTokens: agentMemoryVectorsRoot.Tokens,
-			// The GUIDs of new points, read from the platform database (#4472).
-			VectorObjectGUIDs: vectorguids.NewResolver(pool),
-			AgentMemoryRanker: agentMemoryVectorsRoot.Ranker,
+			AgentMemoryRanker:    agentMemoryVectorsRoot.Ranker,
 			// elitea-vector's Delete for the registry (ADR-0031 decision 4);
 			// nil keeps the deferred hook and an idle sweeper.
 			IndexVectorDeleter:      indexVectorDeleter,
@@ -2960,6 +3006,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose production runtime HTTP routes: %w", err)
 		}
+		productionRuntime.WithConsoleAssistantEvents(publicRoutes.ConsoleAssistantEvents)
 		// Every route below takes apiGroupAuth — the runtime routes the WEB APP
 		// calls directly (#93 Surface A: the index list, an index run and its
 		// cancel, and the chat stop button), and the index-schedule writes.
@@ -3031,6 +3078,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if publicRoutes.AgentStart != nil {
 			workspaceTurnStarter.bind(publicRoutes.AgentStart)
 			supportAssistantStart = publicRoutes.AgentStart
+			if publicRoutes.AgentCancel != nil {
+				consoleAssistantCancel = publicRoutes.AgentCancel
+				stopEnded := func(ctx context.Context, runs []assistantgrant.Running) {
+					v2adminassistant.StopRuns(ctx, pool, publicRoutes.AgentCancel, runs)
+				}
+				endedPanelRuns.Store(&stopEnded)
+			}
 			mcpAgentStart = publicRoutes.AgentStart
 			evalAgentStart = publicRoutes.AgentStart
 			childAgentStart = publicRoutes.AgentStart
@@ -3151,6 +3205,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				apiGroupAuth,
 				runTokens.Validator,
 				legacyrbac.NewPostgresResolver(pool),
+				// list_skills searches past the turn's read window (#3656).
+				v2skills.WithInternalSkillSearch(dbrepos.NewProjectSkillsRepo(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose internal skill-file read route: %w", err)
@@ -3300,7 +3356,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// CONFIGURING a pipeline's unattended entry points does not need the
 	// execution runtime, and #899 is what happens when it is treated as though
 	// it did: with `runtime.enabled` off the handler above was never built, so
-	// `/pipeline_triggers` and `/pipeline_schedules` were not mounted at all
+	// the webhook routes and `/pipeline_schedules` were not mounted at all
 	// and the editor's whole Schedule/Webhook surface 404ed — the "affordance
 	// the user cannot repair" the SPA's own capability module exists to
 	// prevent.
@@ -3326,6 +3382,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			pipelineRunsRepo,
 			v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 		)
+	}
+	// Every inbound webhook has its directory row and every directory row has
+	// its webhook (ADR-0069 decision 3). They are written and removed together,
+	// so a disagreement is a fault that would answer a sender's call with the
+	// single refusal and no word of why: the process does not start with it.
+	if err := pipelineTriggers.CheckWebhookDirectory(ctx); err != nil {
+		return fmt.Errorf("check the inbound webhook directory: %w", err)
 	}
 
 	// BF0.9c: the browser /llm surface over that client.
@@ -3390,7 +3453,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
 				completer, currentConfigurationsRoot.ModelCatalog(),
-				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+				currentConfigurationsConfig.PublicProjectID,
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)
@@ -3449,10 +3512,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// `created`, and the next process resumes it at startup; a process
 		// that dies without that write is re-queued once its heartbeat goes
 		// stale — which is what makes a restart lose nothing.
-		orchestrator.Start(ctx)
-		// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
-		// workers write their shutdown release while the pool is still open.
-		defer orchestrator.Stop(evalShutdownTimeout)
+		//
+		// The self-check of the upgrade to GUIDs composes this root on the copy of
+		// the database and must change nothing there: a started orchestrator
+		// picks up every created and stale run of the copy and runs it.
+		if selfCheckHook == nil {
+			orchestrator.Start(ctx)
+			// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
+			// workers write their shutdown release while the pool is still open.
+			defer orchestrator.Stop(evalShutdownTimeout)
+		}
 		evalOrchestrator = orchestrator
 	}
 
@@ -3486,6 +3555,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		// Run now goes through the same scheduler; without one it answers 503.
 		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
+			return err
+		}
+		if err := wireMonitoringAnalysis(agentMonitoringHandler, predictCompleter, pool); err != nil {
 			return err
 		}
 	}
@@ -3569,7 +3641,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		adminUICfg = &adminui.Config{
 			StaticDir:          dir,
 			ViteServerURL:      "/api/v2",
-			BasePath:           "/admin/app",
+			BasePath:           consoleaddr.UIBase,
 			SecretKey:          string(ssoSessionKeys.Key(keys.RawKey)),
 			PreviousSecretKeys: previousSecrets(ssoSessionKeys),
 			// The admin SPA needs the operator's REAL administration-mode
@@ -3691,7 +3763,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var deletionReconcilerErr error
 	startDeletionReconciler := func(provisioner *projectprovisioning.Provisioner) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		deletionReconcilerErr = startProjectDeletionReconciler(ctx, deletionReconciler, provisioner, logger)
+		// The admin assistant's hidden project (ADR-0064 section 4), made once
+		// per deployment by the same pipeline; it must not hold up the start.
+		go ensureAdminAssistantProject(ctx, pool, provisioner, logger)
 	}
 	// The toolkit-deletion reconciler (#1244) drains the toolkit cleanup
 	// journal the toolkit handler enqueues into, over the same journal, from
@@ -3702,6 +3780,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var toolkitReconcilerErr error
 	startToolkitReconciler := func(journal *toolkitcleanup.Journal) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		toolkitReconcilerErr = startToolkitDeletionReconciler(ctx, toolkitReconciler, journal, logger)
 	}
 
@@ -3728,7 +3809,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	startSkillBlobGC(ctx, pool, objectStore, logger)
 	startStorageGUIDCopies(ctx, pool, guidCopies, logger)
-	startVectorGUIDKeys(ctx, pool, vectorClient, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)
@@ -3801,7 +3881,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			projectImageModels = models
 		}
 	}
+	adminAssistant := adminmcp.NewAssistantSlot()
 	r := api.NewRouter(api.RouterConfig{
+		// The router fills it with the admin assistant's tools; the platform
+		// listener below serves them (ADR-0064 section 4).
+		AdminAssistant: adminAssistant,
+		// Nil in the service: the router reads the window from the database.
+		MaintenanceState: selfCheckMaintenanceState(),
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// The security signal live feed (ADR-0058 E5.12): the live-update
@@ -3883,6 +3969,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		Branding:                      brandingResolver,
 		DeploymentKind:                deploymentKind,
 		PublicOrigin:                  publicOrigin,
+		FreshSignIn:                   freshSignIn,
+		FreshSessions:                 freshSessionsOf(formGraph),
 		NativeClients:                 native.registry,
 		NativeStore:                   native.store,
 		PlanSlots:                     planSlots,
@@ -3966,6 +4054,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// project, and giving it its own executor is how the two would drift
 		// apart on tracing, budgets and cancellation.
 		SupportAssistantStart:          supportAssistantStart,
+		ConsoleAssistantCancel:         consoleAssistantCancel,
+		ConsoleAssistantModels:         consoleAssistantModels,
 		MCPAgentStart:                  mcpAgentStart,
 		MCPToolkitExecute:              mcpToolkitExecute,
 		MCPToolkitRun:                  mcpToolkitRun,
@@ -4107,6 +4197,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The check of the upgrade to GUIDs stops here: the composition root stands
+	// and the router exists, and nothing has started to serve or to poll.
+	if selfCheckHook != nil {
+		return selfCheckHook(ctx, selfCheckTarget{Handler: r, Pool: pool, Log: logger, PublicProjectID: publicProjectID})
+	}
 	desktopProviders.Bind(newDesktopProviderTools(r, logger))
 	// The Inventory auto-refresh poller (issue 4213, default off per source):
 	// started once the router exists, because it calls the facade through it.
@@ -4172,7 +4267,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runTokens.Validator != nil {
 			governedProviders = governedProviderHandler(governedToolkits, governedDeepwiki, governedInventory)
 		}
-		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, platformClientLists, logger)
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, adminAssistant, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4188,7 +4283,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// the provider secrets of one call through it.
 		var releaseCredentialVaults func()
 		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
-			pool, vaultRing.Ring, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+			pool, vaultRing.Ring, publicProjectID, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4210,7 +4305,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				Logger:        logger,
 				// elitea-main's own platform token (issue 1657).
 				PlatformTokens: agentMemoryVectorsRoot.Tokens,
-				ObjectGUIDs:    vectorguids.NewResolver(pool),
 			})
 	})
 	if err != nil {
@@ -4661,12 +4755,17 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// objectStoreReadinessProbeProject is the project GUID of the readiness
+// probe key: a fixed, valid GUID that no project is given (a project id is
+// random), so the key is never expected to exist.
+const objectStoreReadinessProbeProject = "00000000-0000-4000-8000-00000000fffe"
+
 // objectStoreReadinessProbe issues one Stat against a sentinel key that is
 // never expected to exist. ErrNotFound therefore means the backend is
 // reachable and authenticated; any other error (access denied, a transport
 // failure) means it is not, and the service should not start.
 func objectStoreReadinessProbe(ctx context.Context, store storage.ObjectStore) error {
-	ref, err := storage.NewObjectRef("1", "elitea-system", "readiness-probe")
+	ref, err := storage.NewObjectRef(objectStoreReadinessProbeProject, "elitea-system", "readiness-probe")
 	if err != nil {
 		return err
 	}
@@ -4798,6 +4897,17 @@ func startPipelineScheduleRunner(
 		PageSize:        1,
 		MaxPagesPerTick: 2,
 	}
+	// The second job of this runner ends the overlap of a rotated webhook
+	// secret (ADR-0069 decision 10, issue 4556). It reads and writes only the
+	// webhook rows and the vault, and runs inside this process.
+	sweepJob, err := v2pipelinetriggers.NewWebhookSecretSweepJob(handler)
+	if err != nil {
+		return fmt.Errorf("construct webhook secret sweep job: %w", err)
+	}
+	sweepCadence, err := schedulingapp.ParseCron(v2pipelinetriggers.WebhookSweepJobCadence)
+	if err != nil {
+		return fmt.Errorf("parse webhook secret sweep cadence: %w", err)
+	}
 	registry, err := schedulingapp.NewRegistry(config.LeaseDuration, schedulingapp.Job{
 		ID:       v2pipelinetriggers.ScheduleJobID,
 		Revision: v2pipelinetriggers.ScheduleJobRevision,
@@ -4808,6 +4918,17 @@ func startPipelineScheduleRunner(
 
 		Description: "Starts the pipeline runs whose schedules are due.",
 		Cadence:     v2pipelinetriggers.ScheduleJobCadence,
+		MinInterval: time.Minute,
+	}, schedulingapp.Job{
+		ID:       v2pipelinetriggers.WebhookSweepJobID,
+		Revision: v2pipelinetriggers.WebhookSweepJobRevision,
+		Mode:     schedulingapp.ModeLocalBounded,
+		Schedule: sweepCadence,
+		Timeout:  v2pipelinetriggers.WebhookSweepJobTimeout,
+		Handler:  sweepJob,
+
+		Description: "Ends the overlap of a rotated webhook secret and removes the old secret.",
+		Cadence:     v2pipelinetriggers.WebhookSweepJobCadence,
 		MinInterval: time.Minute,
 	})
 	if err != nil {

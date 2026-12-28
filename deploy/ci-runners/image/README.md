@@ -64,8 +64,8 @@ in the image.
 | `nats-server`, `nats` | 2.15.3 (the services still run 2.12.0 until this image is pinned, #3525), natscli 0.5.1 (the nats-box 0.20.2 CLI), GitHub releases | the `nats:2.12.0` service and nats-box bootstrap | ci-go, ci-gateway (the secured NATS tests read `ELITEA_TEST_NATS_SERVER_BIN`), governed scale, the E2E stacks |
 | `qdrant` | v1.20.3 (the services still run v1.19.2 until this image is pinned, #3525), GitHub release (musl static build: the glibc build of 1.20.x needs glibc 2.43, newer than Ubuntu 24.04's 2.39) | the `qdrant/qdrant:v1.19.2` service | ci-vector, the standalone lanes |
 | `bao` | OpenBao 2.7.3 (the services still run 2.4.1 until this image is pinned, #3525), GitHub release | the `openbao:2.4.1` service (`-dev`, no `IPC_LOCK` needed) | ci-go's SecretStore test, governed conformance |
-| `rustfs`, `rc` | rustfs 1.0.0 (musl build), rc v0.1.38 (`rustfs/cli`), GitHub releases | the rustfs and `rustfs/rc` containers | the db-storage shard, ci-contract, the E2E stacks |
-| `fake-gcs-server` | 1.56.1, GitHub release | the storage-test GCS emulator | the db-storage shard, ci-contract |
+| `rustfs`, `rc` | rustfs 1.0.0 (musl build), rc v0.1.38 (`rustfs/cli`), GitHub releases | the rustfs and `rustfs/rc` containers | the db-storage and db-repos shards, ci-contract, the E2E stacks |
+| `fake-gcs-server` | 1.56.1, GitHub release | the storage-test GCS emulator | the db-storage and db-repos shards, ci-contract |
 | `oidc-provider-mock` | 0.4.8, PyPI, a venv in `/opt/oidc-provider-mock`, every wheel pinned by hash | the `oidc-provider-mock` container | the E2E stacks |
 | `nginx` (`nginx-light`) | Ubuntu noble; `nginx-light` is `nginx` plus the echo module there | the elitea-web container's nginx | the E2E stacks |
 | Playwright browsers in `/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`) | 1.62.1: chromium, its headless shell, webkit and ffmpeg, copied out of `mcr.microsoft.com/playwright:v1.62.1-noble` by digest; firefox left out | the Playwright container of the E2E legs | the native E2E legs |

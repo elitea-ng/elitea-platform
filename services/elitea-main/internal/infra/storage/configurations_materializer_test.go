@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -34,14 +34,7 @@ type currentAgentPrebuiltMCPResolverStub struct {
 	calls    int
 }
 
-func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(
-	_ context.Context,
-	_ objectids.ProjectID,
-	_ int32,
-	toolType string,
-	settings map[string]any,
-	_ func(map[string]any) (map[string]any, error),
-) (map[string]any, bool, error) {
+func (stub *currentAgentPrebuiltMCPResolverStub) ResolveCurrentAgentPrebuiltMCP(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, toolType string, settings map[string]any, _ func(map[string]any) (map[string]any, error)) (map[string]any, bool, error) {
 	stub.calls++
 	stub.toolType = toolType
 	stub.settings = settings
@@ -74,13 +67,13 @@ func (s *currentMaterializationUnsecreterStub) Unsecret(
 
 func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithoutLookup(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {
+		objectids.ProjectIDFromTestNumber(7): {
 			"PROJECT_NOTE": "project-note",
 		},
-		1: {
+		objectids.ProjectIDFromTestNumber(1): {
 			"CONFLUENCE_TOKEN": "confluence-secret",
 		},
-		700: {
+		objectids.ProjectIDFromTestNumber(700): {
 			"PGVECTOR_CONN": "postgresql://personal-vectorstore",
 		},
 	}}
@@ -89,10 +82,10 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 		t.Fatal(err)
 	}
 
-	source := []byte(`{"id":19,"type":"confluence","toolkit_name":"wiki","settings":{"confluence_configuration":{"elitea_title":"wiki-credential","private":false,"url":"https://wiki.example","token":"{{secret.CONFLUENCE_TOKEN}}","configuration_uuid":"configuration-confluence","configuration_project_id":1,"configuration_type":"confluence","__elitea_frozen_configuration_v1":true,"vector":{"elitea_title":"personal-vectorstore","private":true,"connection_string":"{{secret.PGVECTOR_CONN}}","configuration_uuid":"configuration-pgvector","configuration_project_id":700,"configuration_type":"pgvector","__elitea_frozen_configuration_v1":true}},"note":"{{secret.PROJECT_NOTE}}","integer_id":9007199254740993}}`)
+	source := []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"confluence","toolkit_name":"wiki","settings":{"confluence_configuration":{"elitea_title":"wiki-credential","private":false,"url":"https://wiki.example","token":"{{secret.CONFLUENCE_TOKEN}}","configuration_uuid":"configuration-confluence","configuration_project_id":"00000000-0000-0000-0000-000000000001","configuration_type":"confluence","__elitea_frozen_configuration_v1":true,"vector":{"elitea_title":"personal-vectorstore","private":true,"connection_string":"{{secret.PGVECTOR_CONN}}","configuration_uuid":"configuration-pgvector","configuration_project_id":"00000000-0000-0000-0000-000000000700","configuration_type":"pgvector","__elitea_frozen_configuration_v1":true}},"note":"{{secret.PROJECT_NOTE}}","integer_id":9007199254740993}}`)
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolkitConfigurationRole,
 	}, source, 256*1024)
@@ -107,14 +100,14 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 	settings := actual["settings"].(map[string]any)
 	wiki := settings["confluence_configuration"].(map[string]any)
 	vector := wiki["vector"].(map[string]any)
-	if wiki["configuration_type"] != "confluence" || wiki["configuration_project_id"] != json.Number("1") ||
+	if wiki["configuration_type"] != "confluence" || wiki["configuration_project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		wiki["token"] != "confluence-secret" ||
-		vector["configuration_type"] != "pgvector" || vector["configuration_project_id"] != json.Number("700") ||
+		vector["configuration_type"] != "pgvector" || vector["configuration_project_id"] != objectids.ProjectIDFromTestNumber(700).String() ||
 		vector["connection_string"] != "postgresql://personal-vectorstore" ||
 		settings["note"] != "project-note" || settings["integer_id"] != json.Number("9007199254740993") {
 		t.Fatalf("unexpected materialized settings: %#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{700, 1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(700), objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [700 1 7]", unsecreter.projects)
 	}
 	if encoded, marshalErr := json.Marshal(unsecreter.inputs[1]); marshalErr != nil || strings.Contains(string(encoded), "PGVECTOR_CONN") {
@@ -134,11 +127,11 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 
 func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"PROJECT_NOTE": "project-note"},
-		1: {"SHAREPOINT_TOKEN": "sharepoint-secret"},
+		objectids.ProjectIDFromTestNumber(7): {"PROJECT_NOTE": "project-note"},
+		objectids.ProjectIDFromTestNumber(1): {"SHAREPOINT_TOKEN": "sharepoint-secret"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
-	application := []byte(`{"id":3,"version_id":4,"version_details":{"id":4,"tools":[{"id":2,"type":"sharepoint","settings":{"sharepoint_configuration":{"configuration_uuid":"configuration-sharepoint","configuration_project_id":1,"configuration_type":"sharepoint","__elitea_frozen_configuration_v1":true,"token":"{{secret.SHAREPOINT_TOKEN}}"},"note":"{{secret.PROJECT_NOTE}}"}}]}}`)
+	application := []byte(`{"id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000004","version_details":{"id":"00000000-0000-0000-0000-000000000004","tools":[{"id":"00000000-0000-0000-0000-000000000002","type":"sharepoint","settings":{"sharepoint_configuration":{"configuration_uuid":"configuration-sharepoint","configuration_project_id":"00000000-0000-0000-0000-000000000001","configuration_type":"sharepoint","__elitea_frozen_configuration_v1":true,"token":"{{secret.SHAREPOINT_TOKEN}}"},"note":"{{secret.PROJECT_NOTE}}"}}]}}`)
 	request := &runtimev1.AgentExecutionInputV1{
 		SchemaRevision:         "elitea.runtime.agent-execution-input.v1",
 		Llm:                    []byte(`{"kwargs":{}}`),
@@ -165,8 +158,8 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 		t.Fatal(err)
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentApplicationCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -188,7 +181,7 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "sharepoint-secret") {
@@ -198,8 +191,8 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 
 func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"PROJECT_NOTE": "project-note"},
-		1: {"AHA_TOKEN": "aha-secret"},
+		objectids.ProjectIDFromTestNumber(7): {"PROJECT_NOTE": "project-note"},
+		objectids.ProjectIDFromTestNumber(1): {"AHA_TOKEN": "aha-secret"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	request := &runtimev1.AgentExecutionInputV1{
@@ -208,13 +201,13 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 		ChatHistory:    []byte(`[]`),
 		UserInput:      []byte(`"hello"`),
 		Tools: []byte(`[{
-			"id":3,
+			"id":"00000000-0000-0000-0000-000000000003",
 			"type":"aha",
 			"toolkit_name":"aha",
 			"settings":{
 				"aha_configuration":{
 					"configuration_uuid":"configuration-aha",
-					"configuration_project_id":1,
+					"configuration_project_id":"00000000-0000-0000-0000-000000000001",
 					"configuration_type":"aha",
 					"__elitea_frozen_configuration_v1":true,
 					"api_key":"{{secret.AHA_TOKEN}}"
@@ -242,8 +235,8 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 		t.Fatal(err)
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -264,7 +257,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "aha-secret") {
@@ -274,7 +267,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 
 func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"GITHUB_TOKEN": "plain-token"},
+		objectids.ProjectIDFromTestNumber(7): {"GITHUB_TOKEN": "plain-token"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	request := &runtimev1.ToolkitExecuteReadInputV1{
@@ -282,7 +275,7 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 		ToolkitType:       "github",
 		ToolkitName:       "Source Control",
 		ToolName:          "get_issue",
-		Toolkit:           []byte(`{"id":19,"type":"github","toolkit_name":"Source Control","settings":{"token":"{{secret.GITHUB_TOKEN}}","selected_tools":["get_issue"]}}`),
+		Toolkit:           []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"Source Control","settings":{"token":"{{secret.GITHUB_TOKEN}}","selected_tools":["get_issue"]}}`),
 		Arguments:         []byte(`{"issue":7}`),
 		ToolkitGuardrails: []byte(`{"blocked_tools":{},"sensitive_tools":{}}`),
 	}
@@ -292,8 +285,8 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 	}
 
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "11",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000011",
 		CapabilityID:      executiondomain.ToolkitExecuteReadCapability,
 		SemanticRole:      executiondomain.ToolkitExecuteReadRequestRole,
 	}, source, executiondomain.MaxToolkitExecuteReadInputBytes)
@@ -323,7 +316,7 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 
 func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"CALLER_SECRET": "must-not-be-redeemed"},
+		objectids.ProjectIDFromTestNumber(7): {"CALLER_SECRET": "must-not-be-redeemed"},
 	}}
 	resolver := &currentAgentPrebuiltMCPResolverStub{
 		found: true,
@@ -343,7 +336,7 @@ func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing
 		t.Fatal(err)
 	}
 	request := currentAgentMaterializationRequest(`[{
-		"id":3,
+		"id":"00000000-0000-0000-0000-000000000003",
 		"type":"mcp_config",
 		"toolkit_name":"release intelligence",
 		"settings":{
@@ -359,8 +352,8 @@ func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing
 		t.Fatal(err)
 	}
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}, source, 256*1024)
@@ -393,14 +386,14 @@ func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing
 }
 
 func TestCurrentAgentMaterializerRejectsUnresolvedPrebuiltMCP(t *testing.T) {
-	request := currentAgentMaterializationRequest(`[{"id":3,"type":"mcp_config","settings":{"server_name":"missing"}}]`)
+	request := currentAgentMaterializationRequest(`[{"id":"00000000-0000-0000-0000-000000000003","type":"mcp_config","settings":{"server_name":"missing"}}]`)
 	source, err := proto.MarshalOptions{Deterministic: true}.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	authorization := ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.AgentAdhocCapability,
 		SemanticRole:      executiondomain.AgentExecutionRequestRole,
 	}
@@ -440,17 +433,17 @@ func TestCurrentConfigurationsMaterializerRejectsIncompleteFrozenConfigurationMe
 	unsecreter := &currentMaterializationUnsecreterStub{}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	authorization := ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolkitConfigurationRole,
 	}
 
 	for name, source := range map[string]string{
-		"missing marker": `{"id":19,"type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_project_id":7,"configuration_type":"github"}}}`,
-		"missing owner":  `{"id":19,"type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
-		"invalid owner":  `{"id":19,"type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_project_id":0,"configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
-		"invalid uuid":   `{"id":19,"type":"github","settings":{"credential":{"configuration_uuid":"","configuration_project_id":7,"configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
+		"missing marker": `{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_project_id":"00000000-0000-0000-0000-000000000007","configuration_type":"github"}}}`,
+		"missing owner":  `{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
+		"invalid owner":  `{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"credential":{"configuration_uuid":"uuid","configuration_project_id":"00000000-0000-0000-0000-000000000000","configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
+		"invalid uuid":   `{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"credential":{"configuration_uuid":"","configuration_project_id":"00000000-0000-0000-0000-000000000007","configuration_type":"github","__elitea_frozen_configuration_v1":true}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := materializer.MaterializeContent(context.Background(), authorization, []byte(source), 4096)
@@ -466,13 +459,13 @@ func TestCurrentConfigurationsMaterializerRejectsIncompleteFrozenConfigurationMe
 
 func TestCurrentConfigurationsMaterializerUnsecretsProjectInvocationObjects(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"QUERY": "resolved-query"},
+		objectids.ProjectIDFromTestNumber(7): {"QUERY": "resolved-query"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 
 	result, err := materializer.MaterializeContent(context.Background(), ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolParametersRole,
 	}, []byte(`{"index_name":"docs","query":"{{secret.QUERY}}"}`), 1024)
@@ -502,8 +495,8 @@ func TestCurrentConfigurationsMaterializerFailsClosedAndClassifiesDependencies(t
 	dependency := &currentMaterializationUnsecreterStub{err: errors.New("vault details must not escape")}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, dependency)
 	base := ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexToolParametersRole,
 	}
@@ -513,9 +506,11 @@ func TestCurrentConfigurationsMaterializerFailsClosedAndClassifiesDependencies(t
 	}
 
 	for name, mutate := range map[string]func(*ContentAuthorization){
-		"non-canonical project": func(value *ContentAuthorization) { value.ResourceProjectID = "07" },
-		"missing actor":         func(value *ContentAuthorization) { value.ActorID = "" },
-		"unknown role":          func(value *ContentAuthorization) { value.SemanticRole = "index.unknown" },
+		"project given as a number": func(value *ContentAuthorization) { value.ResourceProjectID = "7" },
+		"project in upper case":     func(value *ContentAuthorization) { value.ResourceProjectID = "0000000A-0000-4000-8000-00000000000B" },
+		"project is the nil GUID":   func(value *ContentAuthorization) { value.ResourceProjectID = "00000000-0000-0000-0000-000000000000" },
+		"missing actor":             func(value *ContentAuthorization) { value.ActorID = "" },
+		"unknown role":              func(value *ContentAuthorization) { value.SemanticRole = "index.unknown" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			authorization := base
@@ -545,8 +540,8 @@ func TestCurrentConfigurationsMaterializerValidatesConstructionAndModelShape(t *
 	}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 	authorization := ContentAuthorization{
-		ResourceProjectID: "7",
-		ActorID:           "42",
+		ResourceProjectID: "00000000-0000-0000-0000-000000000007",
+		ActorID:           "00000000-0000-0000-0000-000000000042",
 		CapabilityID:      executiondomain.IndexIngestCapability,
 		SemanticRole:      executiondomain.IndexLLMModelRole,
 	}

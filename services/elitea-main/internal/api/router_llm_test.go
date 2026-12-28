@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -28,11 +29,11 @@ func (s *stubTokenValidator) ValidateToken(_ context.Context, _ string) (auth.Us
 
 // stubProjectResolver satisfies apimw.PersonalProjectResolver.
 type stubProjectResolver struct {
-	id     int
+	id     objectids.ProjectID
 	called bool
 }
 
-func (s *stubProjectResolver) PersonalProjectID(_ context.Context, _ string) (int, error) {
+func (s *stubProjectResolver) PersonalProjectID(_ context.Context, _ string) (objectids.ProjectID, error) {
 	s.called = true
 	return s.id, nil
 }
@@ -138,13 +139,13 @@ func TestLLMRoute_UnauthenticatedReturns401(t *testing.T) {
 func TestLLMRoute_SystemProjectUserNameIsNotAnUncheckedClaim(t *testing.T) {
 	// System project-user name asks for project 42.
 	systemUser := auth.User{
-		ID:       "100",
-		UserID:   "100",
-		Name:     ":system:project:42:",
+		ID:       "00000000-0000-0000-0000-000000000100",
+		UserID:   "00000000-0000-0000-0000-000000000100",
+		Name:     ":system:project:" + extProject(42).String() + ":",
 		AuthType: "token",
 	}
 	validator := &stubTokenValidator{user: systemUser}
-	resolver := &stubProjectResolver{id: 999}
+	resolver := &stubProjectResolver{id: extProject(999)}
 	proxy := &recordingHandler{}
 
 	cfg := buildMinimalRouterConfig(t, validator, resolver, proxy)
@@ -155,7 +156,7 @@ func TestLLMRoute_SystemProjectUserNameIsNotAnUncheckedClaim(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
-	if proxy.project.ProjectID == 42 {
+	if proxy.project.ProjectID == extProject(42) {
 		t.Fatal("the proxy received project 42, which only the principal name asked for")
 	}
 	if rec.Code != http.StatusOK {
@@ -167,8 +168,8 @@ func TestLLMRoute_SystemProjectUserNameIsNotAnUncheckedClaim(t *testing.T) {
 	if !resolver.called {
 		t.Error("personal project resolver must run after a refused principal name")
 	}
-	if proxy.project.ProjectID != 999 {
-		t.Errorf("expected the caller's own project 999, got %d", proxy.project.ProjectID)
+	if proxy.project.ProjectID != extProject(999) {
+		t.Errorf("expected the caller's own project 999, got %s", proxy.project.ProjectID)
 	}
 }
 
@@ -176,12 +177,12 @@ func TestLLMRoute_SystemProjectUserNameIsNotAnUncheckedClaim(t *testing.T) {
 // user the Project middleware consults the resolver and injects the returned id.
 func TestLLMRoute_PersonalProjectFallback(t *testing.T) {
 	regularUser := auth.User{
-		ID:       "55",
+		ID:       "00000000-0000-0000-0000-000000000055",
 		Name:     "alice@example.com",
 		AuthType: "token",
 	}
 	validator := &stubTokenValidator{user: regularUser}
-	resolver := &stubProjectResolver{id: 77}
+	resolver := &stubProjectResolver{id: extProject(77)}
 	proxy := &recordingHandler{}
 
 	cfg := buildMinimalRouterConfig(t, validator, resolver, proxy)
@@ -201,8 +202,8 @@ func TestLLMRoute_PersonalProjectFallback(t *testing.T) {
 	if !resolver.called {
 		t.Error("personal project resolver should be called for non-system user")
 	}
-	if proxy.project.ProjectID != 77 {
-		t.Errorf("expected ProjectID 77 in proxy context, got %d", proxy.project.ProjectID)
+	if proxy.project.ProjectID != extProject(77) {
+		t.Errorf("expected ProjectID 77 in proxy context, got %s", proxy.project.ProjectID)
 	}
 }
 
@@ -213,11 +214,11 @@ func TestLLMRoute_SubpathPreserved(t *testing.T) {
 	// A regular user with a resolved personal project. The principal name is
 	// not a project source here (issue #459), so this test must not depend on
 	// one.
-	user := auth.User{ID: "1", UserID: "1", Name: "alice@example.com", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Name: "alice@example.com", AuthType: "token"}
 	validator := &stubTokenValidator{user: user}
 	proxy := &recordingHandler{}
 
-	cfg := buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: 5}, proxy)
+	cfg := buildMinimalRouterConfig(t, validator, &stubProjectResolver{id: extProject(5)}, proxy)
 	r := api.NewRouter(cfg)
 
 	for _, path := range []string{"/llm/v1/models", "/llm/v1/chat/completions", "/llm/v1/embeddings"} {
@@ -252,14 +253,14 @@ func TestForwardedHeadersAloneAreRefusedThroughTheRouter(t *testing.T) {
 		// No credential reader at all: the forwarded headers below are the
 		// only thing the caller presents, and they must not authenticate it.
 		LLMProxy:           proxy,
-		LLMProjectResolver: &stubProjectResolver{id: 10},
+		LLMProjectResolver: &stubProjectResolver{id: extProject(10)},
 	}
 	r := api.NewRouter(cfg)
 
 	for _, path := range []string{"/llm/v1/chat/completions", "/api/v2/projects"} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
 		req.RemoteAddr = "127.0.0.1:12345"
-		authtest.SignIn(req, "1")
+		authtest.SignIn(req, "00000000-0000-0000-0000-000000000001")
 		rec := httptest.NewRecorder()
 
 		r.ServeHTTP(rec, req)
@@ -304,8 +305,8 @@ func TestLLMRoute_APersonalTokenCannotClaimTheDesktopAssembler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pat := auth.User{ID: "55", UserID: "55", TokenID: "70", AuthType: "token"}
-	r := api.NewRouter(buildMinimalRouterConfig(t, &stubTokenValidator{user: pat}, &stubProjectResolver{id: 77}, proxy))
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000055", UserID: "00000000-0000-0000-0000-000000000055", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token"}
+	r := api.NewRouter(buildMinimalRouterConfig(t, &stubTokenValidator{user: pat}, &stubProjectResolver{id: extProject(77)}, proxy))
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"x"}`))
 	req.Header.Set("Authorization", "Bearer pat")

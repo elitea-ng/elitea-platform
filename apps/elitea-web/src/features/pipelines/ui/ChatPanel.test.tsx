@@ -30,7 +30,7 @@ afterEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1024 });
 });
 
-function renderChatPanel(props: Partial<ChatPanelProps> = {}, path = '/pipelines/latest/1', ref?: React.Ref<ChatPanelHandle>) {
+function renderChatPanel(props: Partial<ChatPanelProps> = {}, path = '/pipelines/latest/00000001-0000-4000-8001-000000000000', ref?: React.Ref<ChatPanelHandle>) {
   const rootRoute = createRootRoute({
     component: () => (
       <ThemeProvider
@@ -150,7 +150,7 @@ describe('ChatPanel', () => {
       setActiveConversation,
       settings: {
         activeConversation: {
-          id: 7,
+          id: '00000007-0000-4000-8001-000000000000',
           chat_history: [],
           meta: { context_strategy: { window: 10 } },
           instructions: 'be nice',
@@ -159,7 +159,7 @@ describe('ChatPanel', () => {
     });
     await screen.findByTestId('budget-slot');
     expect(renderContextBudget).toHaveBeenCalledWith({
-      conversationId: 7,
+      conversationId: '00000007-0000-4000-8001-000000000000',
       contextStrategy: { window: 10 },
       setActiveConversation,
       conversationInstructions: 'be nice',
@@ -228,7 +228,7 @@ describe('ChatPanel', () => {
           return <div data-testid="chat-slot" />;
         },
       },
-      '/pipelines/latest/1',
+      '/pipelines/latest/00000001-0000-4000-8001-000000000000',
       ref,
     );
 

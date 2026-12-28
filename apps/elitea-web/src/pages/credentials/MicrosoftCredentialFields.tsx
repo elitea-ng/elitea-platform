@@ -30,23 +30,18 @@ import { SingleSelect } from '@/shared/ui/SingleSelect';
 
 import { SchemaField } from '@/features/credentials';
 import type { ConfigSchemaNode, ConfigSchemaSubsection } from '@/features/credentials';
-import { wireId, parseObjectId } from '@elitea/client-core/ids';
-
-function numericProjectId(projectId: string): number | undefined {
-  const id = parseObjectId(projectId);
-  return id === null ? undefined : wireId(id);
-}
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /** The Default apps one credential type may use in this project. Same key as the toolkit form's read, so both share one request. */
 function useMicrosoftOffers(credentialType: string | undefined, projectId: string): UseQueryResult<MicrosoftAppOffers, Error> {
-  const id = numericProjectId(projectId);
+  const id = parseObjectId(projectId) ?? undefined;
   return useQuery({
     queryKey: ['microsoft-app-offers', id, credentialType] as const,
     enabled: id !== undefined && credentialType !== undefined && credentialType !== '',
     retry: false,
     staleTime: 30_000,
     queryFn: async ({ signal }) =>
-      unwrapBody(await listMicrosoftAppOffers(id ?? 0, { credential_type: credentialType ?? '' }, { signal })) as MicrosoftAppOffers,
+      unwrapBody(await listMicrosoftAppOffers(id ?? '', { credential_type: credentialType ?? '' }, { signal })) as MicrosoftAppOffers,
   });
 }
 

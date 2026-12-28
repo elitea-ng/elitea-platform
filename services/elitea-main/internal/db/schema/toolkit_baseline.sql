@@ -6,15 +6,15 @@
 -- shape.
 
 CREATE TABLE elitea_tools (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
     type varchar NOT NULL,
     name varchar(128),
     description varchar(1024),
     settings jsonb NOT NULL,
-    author_id integer NOT NULL,
-    shared_owner_id integer,
-    shared_id integer,
+    author_id uuid NOT NULL,
+    shared_owner_id uuid,
+    shared_id uuid,
     meta jsonb NOT NULL
 );

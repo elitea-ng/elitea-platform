@@ -13,7 +13,7 @@ function apps(rows: readonly { name: string; agentType: string }[]) {
   return {
     rows: rows.map((row, index) => ({
       project_id: 'public',
-      id: String(index + 1),
+      id: `${String(index + 1).padStart(8, '0')}-0000-4000-8001-000000000000`,
       name: row.name,
       description: `${row.name} description`,
       version_id: 'v1',
@@ -95,6 +95,6 @@ describe('Latest', () => {
 
     await user.click(await screen.findByText('Pipeline One'));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/latest/00000001-0000-4000-8001-000000000000'));
   });
 });

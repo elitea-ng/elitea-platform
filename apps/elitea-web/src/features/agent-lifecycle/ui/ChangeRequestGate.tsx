@@ -7,6 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest, ReleaseGate, ReleaseGateRegressedCase } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useReleaseGate } from '../api/governanceApi';
 import { formatUser, formatWhen } from './governanceLabels';
@@ -65,11 +66,11 @@ export function ChangeRequestGate({ projectId, applicationId, request }: ChangeR
           variant="bodySmall"
           color="text.secondary"
         >
-          {t('features.agentLifecycle.gate.overriddenBy', 'Overridden by {{who}} on {{when}}: {{reason}}', {
+          <ShortIds text={t('features.agentLifecycle.gate.overriddenBy', 'Overridden by {{who}} on {{when}}: {{reason}}', {
             who: formatUser(request.overridden_by),
             when: formatWhen(request.overridden_at),
             reason: request.override_reason,
-          })}
+          })} />
         </Typography>
       )}
     </Box>

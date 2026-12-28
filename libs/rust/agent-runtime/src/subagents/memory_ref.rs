@@ -12,16 +12,17 @@
 //! The tag's shape is Main's (`agentmemory.MarkTagLength`, its alphabet);
 //! change both together.
 
+use elitea_object_ids::AgentMemoryEntryId;
 use ring::rand::{SecureRandom, SystemRandom};
 
 /// The characters of a tag.
 pub const MEMORY_TAG_LENGTH: usize = 10;
 /// Lowercase base32: 5 bits a character, 50 a tag.
 const MEMORY_TAG_ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
-/// Joins an entry id and the tag: a middle dot, which no decimal id holds.
+/// Joins an entry id and the tag: a middle dot, which no id holds.
 pub const MEMORY_REF_SEPARATOR: char = '\u{00B7}';
-/// The most digits of an entry id (a positive `bigint`).
-const MAX_ENTRY_ID_DIGITS: usize = 19;
+/// The length of an entry id, a canonical GUID.
+pub const MEMORY_ENTRY_ID_LENGTH: usize = 36;
 
 /// A fresh tag from the operating system's CSPRNG, for a run Main sent
 /// none: the entries `recall` returns are then cited with it. `None` only
@@ -51,20 +52,24 @@ pub fn memory_ref(entry_id: &str, tag: &str) -> String {
     format!("{entry_id}{MEMORY_REF_SEPARATOR}{tag}")
 }
 
+/// Whether `id` is the id of a memory entry: a canonical GUID that is not the
+/// nil GUID.
+#[must_use]
+pub fn valid_entry_id(id: &str) -> bool {
+    id.parse::<AgentMemoryEntryId>()
+        .is_ok_and(AgentMemoryEntryId::is_valid)
+}
+
 /// The entry id `reference` cites under the run's `tag`, or `None`: a bare
-/// id, another tag, or anything but `N·TAG` with N a positive decimal id
-/// without a leading zero.
+/// id, another tag, or anything but `N·TAG` with N the GUID of
+/// an entry.
 #[must_use]
 pub fn cited_entry<'a>(reference: &'a str, tag: &str) -> Option<&'a str> {
     if !valid_memory_tag(tag) {
         return None;
     }
     let (id, cited) = reference.split_once(MEMORY_REF_SEPARATOR)?;
-    let numeric = !id.is_empty()
-        && id.len() <= MAX_ENTRY_ID_DIGITS
-        && !id.starts_with('0')
-        && id.bytes().all(|byte| byte.is_ascii_digit());
-    (numeric && cited == tag).then_some(id)
+    (valid_entry_id(id) && cited == tag).then_some(id)
 }
 
 #[cfg(test)]
@@ -75,26 +80,36 @@ mod tests {
 
     #[test]
     fn a_reference_cites_an_entry_only_with_the_run_tag() {
-        assert_eq!(memory_ref("42", TAG), "42·k7f2m6q3xz");
-        assert_eq!(cited_entry("42·k7f2m6q3xz", TAG), Some("42"));
+        assert_eq!(
+            memory_ref("00000000-0000-0000-0000-000000000042", TAG),
+            "00000000-0000-0000-0000-000000000042·k7f2m6q3xz"
+        );
+        assert_eq!(
+            cited_entry("00000000-0000-0000-0000-000000000042·k7f2m6q3xz", TAG),
+            Some("00000000-0000-0000-0000-000000000042")
+        );
         for refused in [
-            // A bare id: what a copied `[memory 42, ...]` line shows.
-            "42",
-            "[memory 42]",
+            // A bare id: what a copied `[memory 00000000-0000-0000-0000-000000000042, ...]` line shows.
+            "00000000-0000-0000-0000-000000000042",
+            "[memory 00000000-0000-0000-0000-000000000042]",
             // Another run's tag, or a guess.
-            "42·aaaaaaaaaa",
-            "42·K7F2M6Q3XZ",
-            "42·k7f2m6q3x",
-            "42·k7f2m6q3xz·k7f2m6q3xz",
-            "042·k7f2m6q3xz",
+            "00000000-0000-0000-0000-000000000042·aaaaaaaaaa",
+            "00000000-0000-0000-0000-000000000042·K7F2M6Q3XZ",
+            "00000000-0000-0000-0000-000000000042·k7f2m6q3x",
+            "00000000-0000-0000-0000-000000000042·k7f2m6q3xz·k7f2m6q3xz",
+            "00000000-0000-0000-0000-000000000000·k7f2m6q3xz",
+            "0000000A-0000-4000-8000-00000000000B·k7f2m6q3xz",
             "·k7f2m6q3xz",
-            "4a·k7f2m6q3xz",
-            "42.k7f2m6q3xz",
+            "4242·k7f2m6q3xz",
+            "00000000-0000-0000-0000-000000000042.k7f2m6q3xz",
         ] {
             assert_eq!(cited_entry(refused, TAG), None, "{refused}");
         }
         // No tag for the run: nothing is citable.
-        assert_eq!(cited_entry("42·", ""), None);
+        assert_eq!(
+            cited_entry("00000000-0000-0000-0000-000000000042·", ""),
+            None
+        );
     }
 
     #[test]

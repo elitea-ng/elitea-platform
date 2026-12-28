@@ -51,7 +51,7 @@ export const releaseGateCriterionMaxDropMax = 100;
 export const ReleaseGateCriterion = zod
   .object({
     dimension_id: zod
-      .string()
+      .uuid()
       .describe("The evaluation dimension the criterion scores."),
     kind: zod
       .enum(["threshold", "no_worse_than"])

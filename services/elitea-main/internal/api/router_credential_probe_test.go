@@ -2,9 +2,10 @@ package api
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -51,8 +52,8 @@ func TestCredentialProbeRouteIsUnmountedWhenTheDependencyIsNil(t *testing.T) {
 	if _, ok := walkRoutes(t, router)[credentialProbeRoute]; ok {
 		t.Fatal("the probe route is mounted with CredentialProbe nil")
 	}
-	unknown := serveStatus(t, router, http.MethodPost, "/api/v2/projects/7/no_such_surface_1120")
-	path := "/api/v2/projects/7/credential_references/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:probe"
+	unknown := serveStatus(t, router, http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/no_such_surface_1120")
+	path := "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:probe"
 	if got := serveStatus(t, router, http.MethodPost, path); got != unknown || got != http.StatusNotFound {
 		t.Fatalf("flag off: POST %s = %d, an unknown route answers %d (want 404)", path, got, unknown)
 	}
@@ -71,7 +72,7 @@ func TestCredentialProbeRouteIsMountedAndGatedWhenTheDependencyIsSet(t *testing.
 	if _, ok := walkRoutes(t, router)[credentialProbeRoute]; !ok {
 		t.Fatal("the probe route is not mounted")
 	}
-	got := serveStatus(t, router, http.MethodPost, "/api/v2/projects/7/credential_references/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:probe")
+	got := serveStatus(t, router, http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:probe")
 	if got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
 		t.Fatalf("probe without the permission = %d, want a gate refusal", got)
 	}

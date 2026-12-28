@@ -90,9 +90,9 @@ export const GroupWithNobodyWaiting: Story = {
 };
 
 const rows: readonly ActivityRowFields[] = [
-  { id: '1', activity: { state: 'needs_you' }, lastActivityAt: '2026-12-21T09:00:00Z' },
-  { id: '2', activity: { state: 'running' }, lastActivityAt: '2026-12-21T09:05:00Z' },
-  { id: '3', activity: { state: 'idle' }, lastActivityAt: '2026-12-20T15:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', activity: { state: 'needs_you' }, lastActivityAt: '2026-12-21T09:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', activity: { state: 'running' }, lastActivityAt: '2026-12-21T09:05:00Z' },
+  { id: '00000003-0000-4000-8001-000000000000', activity: { state: 'idle' }, lastActivityAt: '2026-12-20T15:00:00Z' },
 ];
 
 /** The same line, counted from the chats of the group. */

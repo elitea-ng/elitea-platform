@@ -67,8 +67,8 @@ export const SearchMarketplaceListingsParams = zod.object({
   query: zod.string().max(searchMarketplaceListingsParamsQueryMax).optional(),
   category: zod.string().optional(),
   tag: zod.string().optional(),
-  publisher_id: zod.string().optional(),
-  entity_id: zod.string().optional(),
+  publisher_id: zod.uuid().optional(),
+  entity_id: zod.uuid().optional(),
   max_tier: zod.string().optional(),
   requires: zod.string().optional(),
   min_rating: zod

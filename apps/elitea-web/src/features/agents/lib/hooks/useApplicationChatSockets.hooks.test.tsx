@@ -48,11 +48,11 @@ function setup(client: TestSocketClient, overrides: Partial<UseApplicationChatSo
 describe('useApplicationChatSockets — room membership', () => {
   it('joins chat_enter_room with conversation_uuid/project_id context once a conversationId is present', () => {
     const client = createTestSocketClient();
-    setup(client, { conversationId: 5, conversationUuid: 'uuid-5', projectId: 'proj-1' });
+    setup(client, { conversationId: '00000005-0000-4000-8001-000000000000', conversationUuid: 'uuid-5', projectId: 'proj-1' });
 
     expect(client.getEmitted('chat_enter_room')).toHaveLength(1);
     expect(client.getEmitted('chat_enter_room')[0]?.payload).toMatchObject({
-      conversation_id: '5',
+      conversation_id: '00000005-0000-4000-8001-000000000000',
       conversation_uuid: 'uuid-5',
       project_id: 'proj-1',
     });
@@ -66,7 +66,7 @@ describe('useApplicationChatSockets — room membership', () => {
 
   it('leaves the room on unmount', () => {
     const client = createTestSocketClient();
-    const { unmount } = setup(client, { conversationId: 7 });
+    const { unmount } = setup(client, { conversationId: '00000007-0000-4000-8001-000000000000' });
     expect(client.getEmitted('chat_leave_rooms')).toHaveLength(0);
     unmount();
     expect(client.getEmitted('chat_leave_rooms')).toHaveLength(1);

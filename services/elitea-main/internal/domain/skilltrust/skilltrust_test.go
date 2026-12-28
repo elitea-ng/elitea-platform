@@ -8,26 +8,28 @@ import (
 
 func TestForeign(t *testing.T) {
 	t.Parallel()
+	project := func(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
 	cases := []struct {
 		name          string
 		parent        string
-		project       int64
-		wantPublisher int64
+		project       objectids.ProjectID
+		wantPublisher objectids.ProjectID
 		wantForeign   bool
 	}{
-		{"no lineage", "", 7, 0, false},
-		{"null lineage", "null", 7, 0, false},
-		{"forked from another project", "1", 7, 1, true},
-		{"parent is this project", "7", 7, 0, false},
-		{"malformed lineage reads as foreign", "abc", 7, 0, true},
-		{"zero parent reads as foreign", "0", 7, 0, true},
-		{"negative parent reads as foreign", "-3", 7, 0, true},
-		{"whitespace", " 1 ", 7, 1, true},
+		{"no lineage", "", project(7), objectids.ProjectID{}, false},
+		{"null lineage", "null", project(7), objectids.ProjectID{}, false},
+		{"forked from another project", project(1).String(), project(7), project(1), true},
+		{"parent is this project", project(7).String(), project(7), objectids.ProjectID{}, false},
+		{"malformed lineage reads as foreign", "abc", project(7), objectids.ProjectID{}, true},
+		{"a number reads as foreign", "1", project(7), objectids.ProjectID{}, true},
+		{"nil GUID reads as foreign", "00000000-0000-0000-0000-000000000000", project(7), objectids.ProjectID{}, true},
+		{"upper case reads as foreign", "00000000-0000-0000-0000-00000000001A", project(7), objectids.ProjectID{}, true},
+		{"whitespace", " " + project(1).String() + " ", project(7), project(1), true},
 	}
 	for _, tc := range cases {
-		publisher, foreign := Foreign(tc.parent, objectids.ProjectIDFromInt64(tc.project))
-		if publisher.Int64() != tc.wantPublisher || foreign != tc.wantForeign {
-			t.Errorf("%s: Foreign(%q, %d) = (%d, %v), want (%d, %v)",
+		publisher, foreign := Foreign(tc.parent, tc.project)
+		if publisher != tc.wantPublisher || foreign != tc.wantForeign {
+			t.Errorf("%s: Foreign(%q, %s) = (%s, %v), want (%s, %v)",
 				tc.name, tc.parent, tc.project, publisher, foreign, tc.wantPublisher, tc.wantForeign)
 		}
 	}

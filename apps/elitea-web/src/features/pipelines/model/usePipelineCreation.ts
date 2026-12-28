@@ -26,10 +26,10 @@ import { ChatParticipantType } from '@/shared/lib/chat';
  */
 
 export interface CreatedPipelineResult {
-  readonly id: number | string;
+  readonly id: string;
   readonly name?: string;
   readonly version_details?: {
-    readonly id?: number | string;
+    readonly id?: string;
   };
   readonly entity_meta?: Readonly<Record<string, unknown>>;
   readonly meta?: Readonly<Record<string, unknown>>;

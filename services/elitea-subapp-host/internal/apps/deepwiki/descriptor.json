@@ -44,7 +44,7 @@
         ],
         "parameters": {
           "code_toolkit": {
-            "type": "Integer",
+            "type": "UUID",
             "required": true,
             "description": "Code toolkit ID for accessing repository data",
             "json_schema_extra": {
@@ -342,7 +342,7 @@
         ],
         "parameters": {
           "wikis_toolkit": {
-            "type": "Integer",
+            "type": "UUID",
             "required": true,
             "description": "ID of an existing Wikis toolkit to connect to",
             "json_schema_extra": {

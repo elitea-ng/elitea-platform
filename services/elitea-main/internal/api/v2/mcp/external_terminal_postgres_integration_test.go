@@ -24,7 +24,7 @@ func TestExternalAgentAndPipelineRefusePartialOutputAtContinuationBoundary(t *te
 			start.onStart = func(request agent.CurrentApplicationStartRequest) {
 				projectAnswer(t, pool, homeSchema, request.ConversationUUID, message, `{"is_error":false,"output_limit_reached":true}`, "PARTIAL_CANARY")
 			}
-			result := callTool(t, pool, start, "/app/1/mcp", "Bounded", "go")
+			result := callTool(t, pool, start, "/app/00000000-0000-0000-0000-000000000001/mcp", "Bounded", "go")
 			require.Equal(t, true, result["isError"])
 			text := resultText(t, result)
 			require.Contains(t, text, "output limit")
@@ -49,7 +49,7 @@ func TestExternalAgentAndPipelineReportBothPendingGuardKinds(t *testing.T) {
 			start.onStart = func(request agent.CurrentApplicationStartRequest) {
 				projectAnswer(t, pool, homeSchema, request.ConversationUUID, message, `{"is_error":false,"hitl_interrupt":{"interrupt_id":"sensitive-child"},"authorization_requests":[{"interrupt_id":"auth-child"}]}`, "PARTIAL_CANARY")
 			}
-			result := callTool(t, pool, start, "/app/1/mcp", "Bounded", "go")
+			result := callTool(t, pool, start, "/app/00000000-0000-0000-0000-000000000001/mcp", "Bounded", "go")
 			require.Equal(t, true, result["isError"])
 			text := resultText(t, result)
 			require.Contains(t, text, "human approval")

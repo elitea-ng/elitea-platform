@@ -352,6 +352,10 @@ func StartRun(existing *Row, run indexingapp.RegistryInitialRun) (Row, bool, err
 	next.Error = nil
 	next.ConvID = nil
 	next.IndexConf = configuration
+	// The target and branch this run reads replace the stored ones. A run of a
+	// family with no targets names none, and clears what was there.
+	next.Target = run.Target
+	next.TargetBranch = run.TargetBranch
 	// The counts describe the run in flight, as index_meta's initial write
 	// resets them. The embedding stamp is the index's, and is kept.
 	resetRunCounts(&next)

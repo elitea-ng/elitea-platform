@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const conversationForkPath = "/api/v2/elitea_core/conversation_fork/prompt_lib/7/1"
+const conversationForkPath = "/api/v2/elitea_core/conversation_fork/prompt_lib/00000000-0000-0000-0000-000000000007/1"
 
 func TestConversationForkNeedsTheCreateAndTheReadPermission(t *testing.T) {
 	for _, withheld := range []string{"models.chat.conversations.create", "models.chat.conversation.details"} {
@@ -23,8 +23,8 @@ func TestConversationForkNeedsTheCreateAndTheReadPermission(t *testing.T) {
 					granted = append(granted, permission)
 				}
 			}
-			router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-				fakePermissionResolver{granted: granted, forProject: "7"})
+			router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+				fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"})
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPost, conversationForkPath, nil)))
 			if recorder.Code != http.StatusForbidden {
@@ -34,8 +34,8 @@ func TestConversationForkNeedsTheCreateAndTheReadPermission(t *testing.T) {
 	}
 
 	t.Run("with both", func(t *testing.T) {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-			fakePermissionResolver{granted: []string{"models.chat.conversations.create", "models.chat.conversation.details"}, forProject: "7"})
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+			fakePermissionResolver{granted: []string{"models.chat.conversations.create", "models.chat.conversation.details"}, forProject: "00000000-0000-0000-0000-000000000007"})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPost, conversationForkPath, nil)))
 		// The empty repository does not fork, so the handler answers 501:
@@ -46,10 +46,10 @@ func TestConversationForkNeedsTheCreateAndTheReadPermission(t *testing.T) {
 	})
 
 	t.Run("another project", func(t *testing.T) {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"}, entitledForProjectSeven())
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"}, entitledForProjectSeven())
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPost,
-			"/api/v2/elitea_core/conversation_fork/prompt_lib/8/1", nil)))
+			"/api/v2/elitea_core/conversation_fork/prompt_lib/00000000-0000-0000-0000-000000000008/1", nil)))
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
 		}

@@ -481,7 +481,7 @@ func (h *Handler) billMetered(ctx context.Context, provider, operation string, b
 	}
 	projectID := identityProjectFromCtx(ctx)
 	pid := parseProjectID(projectID)
-	if pid < 0 {
+	if !pid.Valid() {
 		return billNotBillable
 	}
 	userID := identityUserFromCtx(ctx)

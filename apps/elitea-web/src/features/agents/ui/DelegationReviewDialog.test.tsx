@@ -21,8 +21,8 @@ const NAMES = new Map([
 
 function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview {
   return {
-    callee_application_id: 7,
-    callee_version_id: 70,
+    callee_application_id: '00000007-0000-4000-8001-000000000000',
+    callee_version_id: '00000070-0000-4000-8001-000000000000',
     callee_name: 'Git specialist',
     digest: 'abc',
     items: [GIT, GIT_PUSH, GIT_CREDENTIAL, DB, DB_ALL, HOST],
@@ -121,8 +121,8 @@ describe('DelegationReviewDialog', () => {
       preview: preview({
         governed: true,
         closure: [
-          { application_id: 7, name: 'Git specialist', depth: 0, items: [GIT] },
-          { application_id: 8, name: 'Deploy helper', depth: 1, items: [{ kind: 'toolkit', name: 'toolkit:20' }] },
+          { application_id: '00000007-0000-4000-8001-000000000000', name: 'Git specialist', depth: 0, items: [GIT] },
+          { application_id: '00000008-0000-4000-8001-000000000000', name: 'Deploy helper', depth: 1, items: [{ kind: 'toolkit', name: 'toolkit:20' }] },
         ],
       }),
     });
@@ -182,5 +182,36 @@ describe('DelegationReviewDialog', () => {
     });
 
     expect(screen.getByTestId('delegation-withheld-reason')).toHaveTextContent('Left out of the approval');
+  });
+  describe('the allowed targets of a toolkit', () => {
+    const TARGET: DelegationItem = { kind: 'target', name: 'acme/widgets', toolkit: 'toolkit:12' };
+    const KINDS = new Map([
+      ['toolkit:12', 'github'],
+      ['toolkit:13', 'github'],
+    ]);
+
+    it('shows the list of a toolkit that has one and any target for one that has none', () => {
+      renderDialog({ preview: preview({ items: [GIT, GIT_PUSH, TARGET, DB, DB_ALL] }), kinds: KINDS });
+
+      const rows = screen.getAllByTestId('delegation-targets');
+      expect(rows.map((row) => row.textContent)).toEqual([
+        'Allowed targets: acme/widgets',
+        'Allowed targets: any target the credential reaches',
+      ]);
+    });
+
+    it('says nothing about targets for a toolkit of a family that has no list', () => {
+      renderDialog({ kinds: new Map([['toolkit:12', 'jira']]) });
+      expect(screen.queryByTestId('delegation-targets')).toBeNull();
+    });
+
+    it('says re-approval is needed on the toolkit whose list grew, and on no other', () => {
+      renderDialog({ preview: preview({ items: [GIT, GIT_PUSH, TARGET, DB, DB_ALL] }), kinds: KINDS, grownTargets: new Set(['toolkit:12']) });
+
+      const grown = screen.getAllByTestId('delegation-targets-grown');
+      expect(grown).toHaveLength(1);
+      expect(grown[0]).toHaveTextContent('The list of allowed targets grew: re-approval needed.');
+      expect(within(grown[0]?.closest('[data-testid="delegation-toolkit"]') as HTMLElement).getByText('Allowed targets: acme/widgets')).toBeVisible();
+    });
   });
 });

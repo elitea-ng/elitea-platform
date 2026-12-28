@@ -2,11 +2,12 @@ package agentheartbeat
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,7 +37,7 @@ func (f *fakeStore) GetHeartbeatSettings(context.Context, objectids.ProjectID, o
 		return repos.HeartbeatSettings{}, repos.ErrHeartbeatNotFound
 	}
 	last := f.saved[len(f.saved)-1]
-	return repos.HeartbeatSettings{ApplicationID: 31, Enabled: last.Enabled, OwnerUserID: last.OwnerUserID, MandateID: last.MandateID}, nil
+	return repos.HeartbeatSettings{ApplicationID: objectids.ApplicationIDFromTestNumber(31), Enabled: last.Enabled, OwnerUserID: last.OwnerUserID, MandateID: last.MandateID}, nil
 }
 
 func (f *fakeStore) SaveHeartbeatSettings(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error) {
@@ -48,7 +49,7 @@ func (f *fakeStore) ListHeartbeats(context.Context, objectids.ProjectID, objecti
 	return []repos.HeartbeatEntry{}, 0, nil
 }
 
-func (f *fakeStore) HeartbeatGovernanceOf(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (repos.HeartbeatGovernance, error) {
+func (f *fakeStore) HeartbeatGovernanceOf(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID) (repos.HeartbeatGovernance, error) {
 	return f.governance, nil
 }
 
@@ -62,7 +63,7 @@ func (f *fakeStore) CurrentRelease(context.Context, heartbeat.Agent) (heartbeat.
 func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, error) {
 	return true, nil
 }
-func (f *fakeStore) SetProjectEnabled(context.Context, objectids.ProjectID, int64, bool) error {
+func (f *fakeStore) SetProjectEnabled(context.Context, objectids.ProjectID, objectids.UserID, bool) error {
 	return nil
 }
 func (f *fakeStore) Settings(context.Context) (platformconfig.ProactivitySettings, error) {
@@ -71,19 +72,19 @@ func (f *fakeStore) Settings(context.Context) (platformconfig.ProactivitySetting
 
 func put(t *testing.T, h *Handler, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPut, "/agent_heartbeat/prompt_lib/1/31", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPut, "/agent_heartbeat/prompt_lib/00000000-0000-0000-0000-000000000001/31", strings.NewReader(body))
 	route := chi.NewRouteContext()
-	route.URLParams.Add("projectID", "1")
-	route.URLParams.Add("applicationID", "31")
+	route.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
+	route.URLParams.Add("applicationID", "00000000-0000-0000-0000-000000000031")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, route)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "11", UserID: "11"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"})
 	recorder := httptest.NewRecorder()
 	h.Put(recorder, request.WithContext(ctx))
 	return recorder
 }
 
 func heartbeatRelease() *heartbeat.Release {
-	return &heartbeat.Release{ReleaseID: 5, VersionID: 42, Reviewed: true,
+	return &heartbeat.Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true,
 		Meta: map[string]any{"proactivity": map[string]any{"mode": "heartbeat"}}}
 }
 
@@ -103,7 +104,7 @@ func TestPutLetsAPersonalProjectSelfApprove(t *testing.T) {
 	store := &fakeStore{platform: platformconfig.DefaultProactivitySettings(),
 		governance: repos.HeartbeatGovernance{Tier: agentlifecycle.TierLow, Personal: true}, release: heartbeatRelease()}
 	recorder := put(t, NewHandler(store, nil), `{"enabled":true}`)
-	if recorder.Code != http.StatusOK || len(store.saved) != 1 || store.saved[0].OwnerUserID != 11 {
+	if recorder.Code != http.StatusOK || len(store.saved) != 1 || store.saved[0].OwnerUserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("answer = %d %s, saved %+v", recorder.Code, recorder.Body.String(), store.saved)
 	}
 	if !strings.Contains(recorder.Body.String(), `"acts_per_day":2`) {
@@ -122,7 +123,7 @@ func TestPutRefusesWithoutAHeartbeatRelease(t *testing.T) {
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":true}`); !strings.Contains(recorder.Body.String(), CodeNoRelease) {
 		t.Fatalf("answer = %s", recorder.Body.String())
 	}
-	store.release = &heartbeat.Release{ReleaseID: 5, VersionID: 42, Reviewed: true, Meta: map[string]any{}}
+	store.release = &heartbeat.Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true, Meta: map[string]any{}}
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":true}`); !strings.Contains(recorder.Body.String(), CodeBlockOff) {
 		t.Fatalf("answer = %s", recorder.Body.String())
 	}
@@ -136,10 +137,10 @@ func TestPutChecksTheMandate(t *testing.T) {
 	store := &fakeStore{platform: platformconfig.DefaultProactivitySettings(),
 		governance: repos.HeartbeatGovernance{Tier: agentlifecycle.TierMedium}, release: heartbeatRelease()}
 	mandates := runmandatetest.New()
-	mandates.PutBinding("binding-1", 1, 42)
+	mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	mine, other := "6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f", "7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f"
-	mandates.PutMandate(mine, 1, mandate.KindDelegatedBackground, "binding-1", 11)
-	mandates.PutMandate(other, 1, mandate.KindAutonomous, "binding-1", 0)
+	mandates.PutMandate(mine, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(11))
+	mandates.PutMandate(other, objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	h := NewHandler(store, mandates.Service())
 	if recorder := put(t, h, `{"enabled":true,"mandate_id":"`+other+`"}`); !strings.Contains(recorder.Body.String(), CodeMandateNotOwner) {
 		t.Fatalf("an autonomous mandate = %s", recorder.Body.String())
@@ -176,7 +177,7 @@ func TestPutRefusesAnUnreviewedTeamRelease(t *testing.T) {
 func TestPutKeepsAnEnabledHeartbeatWithItsOwner(t *testing.T) {
 	store := &fakeStore{platform: platformconfig.DefaultProactivitySettings(),
 		governance: repos.HeartbeatGovernance{Tier: agentlifecycle.TierMedium}, release: heartbeatRelease(),
-		stored: &repos.HeartbeatSettings{ApplicationID: 31, Enabled: true, OwnerUserID: 99}}
+		stored: &repos.HeartbeatSettings{ApplicationID: objectids.ApplicationIDFromTestNumber(31), Enabled: true, OwnerUserID: objectids.UserIDFromTestNumber(99)}}
 	recorder := put(t, NewHandler(store, nil), `{"enabled":true}`)
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), CodeNotOwner) {
 		t.Fatalf("takeover = %d %s", recorder.Code, recorder.Body.String())
@@ -185,13 +186,13 @@ func TestPutKeepsAnEnabledHeartbeatWithItsOwner(t *testing.T) {
 		t.Fatal("a refused takeover was stored")
 	}
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":false}`); recorder.Code != http.StatusOK ||
-		len(store.saved) != 1 || store.saved[0].OwnerUserID != 99 {
+		len(store.saved) != 1 || store.saved[0].OwnerUserID != objectids.UserIDFromTestNumber(99) {
 		t.Fatalf("disable = %d, saved %+v", recorder.Code, store.saved)
 	}
 	store.saved = nil
 	store.governance.Owner = true
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":true}`); recorder.Code != http.StatusOK ||
-		len(store.saved) != 1 || store.saved[0].OwnerUserID != 11 {
+		len(store.saved) != 1 || store.saved[0].OwnerUserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("an agent owner's takeover = %d, saved %+v", recorder.Code, store.saved)
 	}
 }

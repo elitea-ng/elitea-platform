@@ -8,8 +8,8 @@ package nativeauth
 import (
 	"context"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,7 +28,7 @@ var ErrProjectAccessLost = fmt.Errorf("%w: the person has no access to the proje
 // assignment, as in the platform's own membership read. A membership that an
 // active elevation gives is NOT counted: it is time-bound and a person under
 // elevation is not a person an MCP client may act for, so it fails closed.
-func projectRoles(ctx context.Context, q Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
+func projectRoles(ctx context.Context, q Querier, projectID objectids.ProjectID, userID objectids.UserID) ([]string, error) {
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT role.name
 		FROM public.auth_core__project_user_role AS assignment
@@ -52,7 +52,7 @@ func projectRoles(ctx context.Context, q Querier, projectID objectids.ProjectID,
 // resource. The answer is ErrInvalidTarget, the same as for a project that
 // does not exist, so that consent never says whether a project exists.
 func admitProjectMember(ctx context.Context, q Querier, resource Resource, person ResourcePerson) error {
-	if resource.ProjectID <= 0 {
+	if !resource.ProjectID.Valid() {
 		return ErrInvalidTarget
 	}
 	roles, err := projectRoles(ctx, q, resource.ProjectID, person.UserID)
@@ -67,7 +67,7 @@ func admitProjectMember(ctx context.Context, q Querier, resource Resource, perso
 
 // projectCall reads the live access of a call to a project resource: the
 // project and the roles the person holds in it now.
-func projectCall(ctx context.Context, q Querier, resource Resource, userID int64) (projectID string, roles []string, err error) {
+func projectCall(ctx context.Context, q Querier, resource Resource, userID objectids.UserID) (projectID string, roles []string, err error) {
 	roles, err = projectRoles(ctx, q, resource.ProjectID, userID)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", auth.ErrCredentialValidationUnavailable, err)
@@ -75,7 +75,7 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 	if len(roles) == 0 {
 		return "", nil, ErrProjectAccessLost
 	}
-	return strconv.FormatInt(resource.ProjectID.Int64(), 10), roles, nil
+	return resource.ProjectID.String(), roles, nil
 }
 
 // admitDefaultProject holds a session's default project to the audience it is
@@ -83,20 +83,20 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 // must belong to it now, in the transaction that makes the session; any other
 // audience has none. The answer is ErrInvalidTarget, which the token endpoint
 // reads as it reads an audience it does not serve, so it names no project.
-func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID int64, projectID objectids.ProjectID) error {
+func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID objectids.UserID, projectID objectids.ProjectID) error {
 	if audience == nil {
-		if projectID != 0 {
+		if projectID.Valid() {
 			return ErrInvalidTarget
 		}
 		return nil
 	}
 	if audience.Kind != ResourceModel {
-		if projectID != 0 {
+		if projectID.Valid() {
 			return ErrInvalidTarget
 		}
 		return nil
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return ErrInvalidTarget
 	}
 	roles, err := projectRoles(ctx, q, projectID, userID)

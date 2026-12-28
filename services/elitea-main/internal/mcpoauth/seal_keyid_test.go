@@ -2,6 +2,7 @@ package mcpoauth
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 func TestMCPOAuthSealKeyIDs(t *testing.T) {
 	raw := vaultsealtest.Raw(7)
 	for _, label := range []string{ClientsKeyLabel, TokensKeyLabel} {
-		aad := tokenAAD("r", TokenBinding{ProjectID: 1}, time.Unix(1, 0))
+		aad := tokenAAD("r", TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(1)}, time.Unix(1, 0))
 		s, err := vaultseal.New(vaultsealtest.Ring(raw), label)
 		if err != nil {
 			t.Fatal(err)

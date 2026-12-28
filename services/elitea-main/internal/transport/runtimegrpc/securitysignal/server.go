@@ -59,7 +59,7 @@ type Signal struct {
 	Disposition string
 	OccurredAt  time.Time
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Labels      []string
 	ClientKey   string
 	// Count is 1 for a single occurrence; above 1, FirstSeen is set and the
@@ -246,11 +246,25 @@ func toSignal(r *securityv1.ReportedSignalV1, now time.Time) (Signal, string) {
 	if !ok {
 		return Signal{}, ReasonTime
 	}
-	if r.GetProjectId() < 0 {
-		return Signal{}, ReasonProject
+	// An empty project is the platform partition; any other text is the
+	// canonical GUID of a project (an old number and the nil GUID are refused).
+	var project objectids.ProjectID
+	if text := r.GetProjectId(); text != "" {
+		parsed, ok := objectids.Param[objectids.ProjectID](text)
+		if !ok {
+			return Signal{}, ReasonProject
+		}
+		project = parsed
 	}
-	if r.GetActorUserId() < 0 {
-		return Signal{}, ReasonActor
+	// An empty person is no person; any other text is the canonical GUID of a
+	// user (an old number and the nil GUID are refused, never read as none).
+	var actor objectids.UserID
+	if text := r.GetActorUserId(); text != "" {
+		parsed, ok := objectids.Param[objectids.UserID](text)
+		if !ok {
+			return Signal{}, ReasonActor
+		}
+		actor = parsed
 	}
 	if len(r.GetLabels()) > MaxLabels {
 		return Signal{}, ReasonLabel
@@ -270,7 +284,7 @@ func toSignal(r *securityv1.ReportedSignalV1, now time.Time) (Signal, string) {
 		// Any spelling uuid.Parse reads, stored in its canonical form, so a
 		// retry spelled differently is still the same event.
 		EventID: id.String(), Type: typ, Disposition: disposition, OccurredAt: occurred,
-		ProjectID: objectids.ProjectIDFromInt64(r.GetProjectId()), ActorUserID: r.GetActorUserId(),
+		ProjectID: project, ActorUserID: actor,
 		Labels: append([]string(nil), r.GetLabels()...), ClientKey: key, Count: 1,
 	}
 	switch count := r.GetCount(); {

@@ -42,6 +42,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -66,7 +67,7 @@ var (
 type ElevationStartRequest struct {
 	ID uuid.UUID
 	// UserID is the caller: the requester.
-	UserID int64
+	UserID objectids.UserID
 	// BrowserSessionRef is the caller's session. It must be the session that
 	// asked.
 	BrowserSessionRef int64
@@ -94,7 +95,7 @@ func (s ElevationStartRequest) validate() error {
 		return fmt.Errorf("%w: no request", ErrElevationInvalid)
 	case s.BrowserSessionRef <= 0:
 		return ErrElevationNoSession
-	case s.UserID <= 0:
+	case !s.UserID.Valid():
 		return fmt.Errorf("%w: a person is missing", ErrElevationInvalid)
 	case s.At.IsZero():
 		return ErrElevationNoTimestamp
@@ -159,13 +160,13 @@ SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations WHERE id = $1 FOR 
 		return ElevationStarted{}, err
 	}
 	var approverLevel, elevated bool
-	approver := int64(0)
+	var approver objectids.UserID
 	if request.Path == ElevationPathApproved && request.Level == ElevationLevelSuperAdmin {
 		approver = request.ApproverUserID
 	}
 	if err := tx.QueryRow(ctx, `
 SELECT
-    $1::bigint = 0 OR EXISTS (
+    $1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
         SELECT 1 FROM public.auth_core__user account
         WHERE account.id = $1 AND account.suspended = false AND `+standingHolder("$2")+`),
     EXISTS (
@@ -258,12 +259,19 @@ var (
 type ElevationEndRequest struct {
 	ID uuid.UUID
 	// ActorUserID is the caller.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// ActorSessionRef is the caller's browser session, recorded on the event.
 	ActorSessionRef int64
 	// At is the end, from the caller's clock. Required.
 	At            time.Time
 	CorrelationID string
+	// SealedSessionRef is set when the caller is a sealed break-glass
+	// session: its own browser session reference. A sealed session ends
+	// ONLY the elevation bound to that reference, as the elevated person
+	// (end reason `holder`); an approver's right does not apply to it, and
+	// any other elevation is ErrElevationEndForbidden. Zero for every other
+	// caller.
+	SealedSessionRef int64
 }
 
 // EndElevationEarly ends the active elevation end.ID in the caller's
@@ -277,7 +285,7 @@ func EndElevationEarly(ctx context.Context, tx pgx.Tx, appender securityaudit.Ap
 	switch {
 	case end.ID == uuid.Nil:
 		return ElevationRecord{}, ErrElevationNotFound
-	case end.ActorUserID <= 0:
+	case !end.ActorUserID.Valid():
 		return ElevationRecord{}, fmt.Errorf("%w: no caller", ErrElevationInvalid)
 	case end.At.IsZero():
 		return ElevationRecord{}, ErrElevationNoTimestamp
@@ -294,6 +302,12 @@ SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations WHERE id = $1 FOR 
 	}
 	if err != nil {
 		return ElevationRecord{}, fmt.Errorf("end elevation: read it: %w", err)
+	}
+	if end.SealedSessionRef > 0 && (current.Path != ElevationPathSealed ||
+		current.BrowserSessionRef != end.SealedSessionRef || current.UserID != end.ActorUserID) {
+		// A sealed session ends its own elevation and no other: who is not
+		// the holder in this session learns nothing about the elevation.
+		return ElevationRecord{}, ErrElevationEndForbidden
 	}
 	reason := ElevationEndHolder
 	if current.UserID != end.ActorUserID {

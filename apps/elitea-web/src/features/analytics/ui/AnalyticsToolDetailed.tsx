@@ -7,6 +7,7 @@ import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useAnalyticsToolDetailQuery } from '../api/useAnalytics';
 import { fmtDuration, fmtNum } from '../lib/format';
@@ -96,9 +97,9 @@ function AnalyticsToolDetailedImpl({
                 return (
                   <Typography
                     noWrap
-                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}
+                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}
                   >
-                    {email || t('analytics.toolDetail.unnamedUser', 'User {{id}}', { id: strField(row, 'user_id') })}
+                    <ShortIds text={email || t('analytics.toolDetail.unnamedUser', 'User {{id}}', { id: strField(row, 'user_id') })} />
                   </Typography>
                 );
               },
@@ -107,7 +108,7 @@ function AnalyticsToolDetailedImpl({
               header: t('analytics.toolDetail.columnCalls', 'Calls'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtNum(numField(row, 'calls'))}
                 </Typography>
               ),
@@ -116,7 +117,7 @@ function AnalyticsToolDetailedImpl({
               header: t('analytics.toolDetail.columnAvgLatency', 'Avg Latency'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtDuration(numField(row, 'avg_duration_ms'))}
                 </Typography>
               ),
@@ -128,7 +129,7 @@ function AnalyticsToolDetailedImpl({
                 const errors = numField(row, 'errors');
                 return (
                   <Typography
-                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: errors > 0 ? theme.vars.palette.status.rejected : theme.vars.palette.text.secondary }}
+                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: errors > 0 ? theme.vars.palette.status.rejected : theme.vars.palette.role.text }}
                   >
                     {errors}
                   </Typography>
@@ -152,7 +153,7 @@ function AnalyticsToolDetailedImpl({
               render: (row) => (
                 <Typography
                   noWrap
-                  sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}
+                  sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}
                 >
                   {strField(row, 'entity_name')}
                 </Typography>
@@ -162,7 +163,7 @@ function AnalyticsToolDetailedImpl({
               header: t('analytics.toolDetail.columnCalls', 'Calls'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtNum(numField(row, 'calls'))}
                 </Typography>
               ),

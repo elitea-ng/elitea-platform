@@ -1,5 +1,5 @@
 /**
- * Admin › Secrets — the GLOBAL secret vault (unit A14, issue #200).
+ * Console › Secrets — the GLOBAL secret vault (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/SecretsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -55,12 +55,16 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
+import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
+import { useAdminItemAccess } from './adminWriteAccess';
+
 import { AdminSecretDialog } from './AdminSecretDialog';
 import { AdminSecretsTable } from './AdminSecretsTable';
+import { AdminToolbar } from './AdminToolbar';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { useAdminSecretsPage, type AdminSecretsPageState } from './useAdminSecretsPage';
-
 
 /**
  * A header action keeps its label on one line and does not give up width:
@@ -84,14 +88,6 @@ function errorText(message: string): string {
 }
 
 function SecretsBody({ state }: { readonly state: AdminSecretsPageState }) {
-  if (state.isError) {
-    return (
-      <Alert severity="warning" data-testid="admin-secrets-unavailable">
-        {state.unavailableReason ??
-          t('pages.admin.secrets.error.load', 'Failed to load the global secrets.')}
-      </Alert>
-    );
-  }
   return (
     <AdminSecretsTable
       secrets={state.rows}
@@ -102,11 +98,30 @@ function SecretsBody({ state }: { readonly state: AdminSecretsPageState }) {
       onDelete={state.onDelete}
       editDisabled={state.editDisabled}
       deleteDisabled={state.deleteDisabled}
+      error={
+        state.isError
+          ? {
+              message:
+                state.unavailableReason ?? t('pages.admin.secrets.error.load', 'Failed to load the global secrets.'),
+              onRetry: state.onRetry,
+            }
+          : undefined
+      }
     />
   );
 }
 
 export function AdminSecrets() {
+  // A caller who may read only the settings of this page gets them without the secrets list (issue 4788).
+  const secrets = useAdminItemAccess(ADMIN_ITEM.secrets) !== 'none';
+  if (!secrets) {
+    return (
+      <PageFrame>
+        <PageHeader title={t('pages.admin.nav.platformSecrets', 'Platform secrets')} />
+        <ConfigSectionsOnPage home="secrets" />
+      </PageFrame>
+    );
+  }
   return (
     <AdminWritable itemId={ADMIN_ITEM.secrets}>
       <SecretsPage />
@@ -119,45 +134,14 @@ function SecretsPage() {
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <SimpleSearchBar
-            value={state.search}
-            onChange={state.onSearchChange}
-            placeholder={t('pages.admin.secrets.search', 'Search by name')}
-            data-testid="admin-secrets-search"
-          />
-          {state.onCreate ? (
-            <Button
-              variant="elitea"
-              color="primary"
-              size="small"
-              startIcon={<AddIcon />}
-              disabled={state.createDisabled}
-              onClick={state.onCreate}
-              sx={headerActionSx}
-            >
-              {t('pages.admin.secrets.action.create', 'Create secret')}
-            </Button>
-          ) : null}
-        </Box>
-      </Box>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
+      </Typography>
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.secrets.subtitleDisambiguated',
-          'Platform secrets are shared across every project on this deployment. A project\'s own secrets are managed in that project, under Settings › Secrets.',
+          "Platform secrets are shared across every project on this deployment. A project's own secrets are managed in that project, under Settings › Secrets.",
         )}
       </Typography>
 
@@ -173,6 +157,34 @@ function SecretsPage() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      <AdminToolbar
+        search={
+          <SimpleSearchBar
+            value={state.search}
+            onChange={state.onSearchChange}
+            placeholder={t('pages.admin.secrets.search', 'Search by name')}
+            data-testid="admin-secrets-search"
+          />
+        }
+        actions={
+          <>
+            {state.onCreate ? (
+              <Button
+                variant="elitea"
+                color="primary"
+                size="small"
+                startIcon={<AddIcon />}
+                disabled={state.createDisabled}
+                onClick={state.onCreate}
+                sx={headerActionSx}
+              >
+                {t('pages.admin.secrets.action.create', 'Create secret')}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {state.activeTab === 1 ? (
         <Alert severity="info" data-testid="admin-secrets-internal-notice">
@@ -223,6 +235,7 @@ function SecretsPage() {
         copy={{ title: t('pages.admin.secrets.deleteModal.title', 'Delete secret') }}
         data-testid="admin-secrets-delete-modal"
       />
+      <ConfigSectionsOnPage home="secrets" belowOtherContent />
     </DrawerPage>
   );
 }

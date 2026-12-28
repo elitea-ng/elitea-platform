@@ -22,7 +22,7 @@ import (
 // with the project-wide skills list (#367/#395), and the panel showed every
 // skill in the project as attached. The skills block IS mounted here
 // (SkillsRepo is set), so a wildcard put back there fails this test.
-const attachedSkillsPath = "/api/v2/elitea_core/application_skills/prompt_lib/7/31"
+const attachedSkillsPath = "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31"
 
 func TestAttachedSkillsReadIsATypedJSON404WhenTheRouteIsNotComposed(t *testing.T) {
 	router := NewRouter(RouterConfig{

@@ -34,8 +34,7 @@ import (
 // caller. A nil Notifier is valid and announces nothing.
 type Notifier interface {
 	// RowChanged announces that one ai_credentials row of ownerProjectID
-	// changed or was deleted. configurationID is the row's
-	// COALESCE(uuid::text, id::text).
+	// changed or was deleted. configurationID is the id of the row.
 	RowChanged(ctx context.Context, ownerProjectID objectids.ProjectID, configurationID string)
 	// VaultChanged announces that the secret vault of ownerProjectID changed
 	// or was removed.

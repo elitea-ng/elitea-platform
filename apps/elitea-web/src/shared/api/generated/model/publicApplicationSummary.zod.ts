@@ -46,11 +46,11 @@ import { VersionMeta } from "./versionMeta.zod";
 
 export const PublicApplicationSummary = zod
   .object({
-    project_id: zod.string().describe("Always the public project id."),
-    id: zod.string(),
+    project_id: zod.uuid().describe("Always the public project id."),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     version_name: zod.string(),
     agent_type: zod.string(),
     meta: zod.union([VersionMeta, zod.null()]),

@@ -959,7 +959,7 @@ fn an_edit_opens_once_and_serialises_once() {
 
 fn docx_version() -> Value {
     json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "docx",
         "toolkit_name": "doc",
         "settings": {"bucket_name": "bucket", "selected_tools": ["read_document", "add_heading"]}
@@ -1061,13 +1061,13 @@ async fn an_office_toolkit_without_a_bucket_is_left_out_not_fatal() {
     let lent =
         ArtifactToolAuthority::new(platform).with_office(Arc::clone(&host) as SharedOfficeToolHost);
     let version = json!({"tools": [
-        {"id": 1, "type": "docx", "toolkit_name": "nobucket",
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "docx", "toolkit_name": "nobucket",
          "settings": {"selected_tools": ["read_document", "not_a_docx_tool"]}},
-        {"id": 2, "type": "xlsx", "toolkit_name": "blank",
+        {"id": "00000000-0000-0000-0000-000000000002", "type": "xlsx", "toolkit_name": "blank",
          "settings": {"bucket_name": "  "}},
-        {"id": 3, "type": "pptx", "toolkit_name": "deck",
+        {"id": "00000000-0000-0000-0000-000000000003", "type": "pptx", "toolkit_name": "deck",
          "settings": {"bucket_name": "bucket", "selected_tools": ["to_markdown", "not_a_pptx_tool"]}},
-        {"id": 4, "type": "artifact", "toolkit_name": "files", "settings": {}}
+        {"id": "00000000-0000-0000-0000-000000000004", "type": "artifact", "toolkit_name": "files", "settings": {}}
     ]});
     let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
         .expect("snapshot")

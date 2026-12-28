@@ -510,7 +510,7 @@ misspelling is visible at boot rather than at somebody's first sign-in.
 `EMAIL_FROM`, `EMAIL_REPLY_TO` and `PUBLIC_BASE_URL` are the DEFAULT layer.
 They are not the whole configuration any more.
 
-The relay is administered at **Admin → E-mail** (`/admin/app/email`, also the
+The relay is administered at **Console → E-mail** (`/console/email`, also the
 Configuration page's "E-mail" section). That page writes the `email` section of
 `centry.platform_config` and seals the SMTP password in the platform vault's
 hidden bucket. `internal/emailsettings` merges the two layers FIELD BY FIELD on
@@ -544,7 +544,7 @@ token carries none; see docs/upgrading/2026-11-23-2506-credential-decides-admini
 
 ```bash
 curl -s -H "Authorization: Bearer $ADMIN_PAT" \
-  https://elitea.example.com/api/v2/admin/email/administration | jq
+  https://elitea.example.com/api/v2/console/email/console | jq
 # .settings  — what the console stored
 # .effective — the merged document the next message uses
 # .sources   — per field: "database" | "environment" | "unset"
@@ -613,9 +613,9 @@ file whose capability set matches `docker-compose.standalone-full.yml`.
 | Flag | Default install | `values-standalone.yaml` | Prerequisite |
 |---|---|---|---|
 | `ELITEA_ARTIFACTS_ENABLED` | on | on | object storage configured |
-| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` |
+| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` (empty keeps the plane off) |
 | `ELITEA_PROJECT_INFO_ENABLED` | off | **on** | production authentication |
-| `ELITEA_AI_PROJECT_ID` | empty | **set** | must name a project that exists — set `platform.aiProjectId`, not this key |
+| `ELITEA_AI_PROJECT_ID` | empty | **set** | empty means the first project; to name another, set `platform.aiProjectId` (a GUID of a project that exists), not this key |
 | `ELITEA_CONFIGURATIONS_MUTATION_ENABLED` | off | off | `ELITEA_CONFIGURATIONS_ENABLED` **and** `runtime.enabled` — read below |
 | `ELITEA_INDEX_TYPES_ENABLED` | off | **on** | production authentication |
 | `ELITEA_APPLICATION_SKILLS_ENABLED` | off | **on** | production authentication |
@@ -634,8 +634,9 @@ prerequisites the chart can see:
 1. **Any authentication.** `fileConfig.authConfig` (the Form document) **or**
    `env.OIDC_ISSUER_URL` (the single-sign-on plane, which a SAML or typed
    identity provider composes through).
-2. **`env.ELITEA_AI_PROJECT_ID`.** The binary refuses to start without it once
-   the plane is on, so the chart refuses the manifest instead.
+2. **`env.ELITEA_AI_PROJECT_ID`.** Set, the chart turns the plane on. Empty,
+   the plane stays off unless you state `"true"`; the public project is then the
+   first project, whose GUID the upgrade job stores in the database.
 
 State `"true"` or `"false"` under `main.env` to decide it yourself. A stated
 value always wins.
@@ -990,8 +991,23 @@ driver.
 
 ```yaml
 platform:
-  aiProjectId: "1"   # the project whose `shared = true` configurations everyone uses
+  aiProjectId: "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"   # GUID of the project whose `shared = true` configurations everyone uses
 ```
+
+The value is the **GUID** of the project, in lower case with dashes (ADR-0068).
+There is no default and no project number any more. After a fresh install or an
+upgrade, the operator reads the GUID and sets it:
+
+```sql
+SELECT id, name FROM centry.project ORDER BY name;
+```
+
+On an upgrade of a platform that named its project by number you may leave the
+old number here for that one upgrade: the upgrade job translates it and stores
+the GUID, and the log of elitea-main names it. The chart gives an old number to
+elitea-main and to the upgrade job only. The LLM gateway and the SPA read the
+value themselves, so they get nothing while it is a number. Put the GUID here
+afterwards.
 
 Three components need this id, and each one used to take its own copy:
 `main.env.ELITEA_AI_PROJECT_ID`, `llmGateway.env.ELITEA_AI_PROJECT_ID` and the
@@ -999,8 +1015,8 @@ SPA's `web.env.VITE_PUBLIC_PROJECT_ID`. `platform.aiProjectId` fills all three.
 
 **Two copies that disagree produce no error.** elitea-main merges that project's
 configurations into every other project's option lookups and the admin provider
-surface WRITES a shared credential into `p_<id>`; the gateway RESOLVES shared
-credentials out of `p_<id>` (issue #316); the SPA decides which project is
+surface WRITES a shared credential into the schema of that project; the gateway
+RESOLVES shared credentials out of the same schema (issue #316); the SPA decides which project is
 public with a third copy. When they differ, the credential is stored, listed and
 reported healthy, and resolves for nobody — with every pod Ready and nothing
 logged.
@@ -1009,12 +1025,12 @@ logged.
 refuses to start when the environment names two different projects. A values
 file that still sets the component keys keeps working while the values agree.
 
-It must name a project that EXISTS: the id becomes the PostgreSQL schema name
-`p_<id>`, so an id with no schema fails every credential read. It ships **empty**
-for that reason. Empty also matters for a default install: with
+It must name a project that EXISTS: the GUID becomes part of the PostgreSQL
+schema name, so a GUID with no schema fails every credential read. It ships
+**empty** for that reason: empty means the first project, whose GUID the upgrade job stores in the database for elitea-main and the gateway. Empty also matters for a default install: with
 `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main refuses to start when
-`ELITEA_AI_PROJECT_ID` is present at all. The SPA still gets `"1"` when nothing
-names a project, which is what every reference deployment here uses.
+`ELITEA_AI_PROJECT_ID` is present at all. The SPA gets nothing when nothing
+names a project.
 
 The SPA no longer depends on its own copy for correctness. elitea-main publishes
 the resolved id on `GET /api/v2/elitea_core/platform_settings/prompt_lib`
@@ -1026,11 +1042,11 @@ is the fallback for a deployment too old to send the key.
 `llmGateway.env.GATEWAY_EGRESS_ALLOWLIST` names the hosts a provider credential's
 `api_base` may point at. It is the FLOOR. The gateway also reads
 `egress_allowlist` rows from `gateway.governance_config`, and it enforces the
-UNION of the two. Edit the rows at runtime in **Admin → LLM Proxy →
+UNION of the two. Edit the rows at runtime in **Console → LLM Proxy →
 Governance**; no chart edit and no pod restart are necessary.
 
 An authored row can only ADD a destination. Nothing an admin authors withdraws a
-host the chart named, because the chart and the admin console are different
+host the chart named, because the chart and the console are different
 authorities: a mistaken admin session must not cut the platform off from its own
 provider, when the recovery would then need a database edit rather than a chart
 rollback.
@@ -1082,7 +1098,7 @@ private destination is reachable at all.
 
 ### `GATEWAY_NATS_URL` — budgets are stored without it and enforced only with it
 
-Admin → Budgets writes `gateway.project_budget` and `gateway.user_budget`.
+Console → Budgets writes `gateway.project_budget` and `gateway.user_budget`.
 The LLM gateway is what enforces those rows, and it enforces them through a
 NATS JetStream counter. `GATEWAY_NATS_URL` names that cluster.
 
@@ -1098,10 +1114,10 @@ That is the failure this key produces. An operator sets a ceiling, sees it on
 the screen, and it stops nothing. Two surfaces report the real state:
 
 - the gateway's `GET /governance/status`, proxied at
-  `GET /api/v2/admin/gateway/status`. Its `rate_limits_enforceable` is false
+  `GET /api/v2/console/gateway/status`. Its `rate_limits_enforceable` is false
   exactly when the gateway holds no counter, and that counter is the one the
   budget path admits against too;
-- Admin → Budgets, which raises a warning banner from that field once any
+- Console → Budgets, which raises a warning banner from that field once any
   budget row exists.
 
 `deploy/docker-compose.standalone-full.yml` runs **no NATS service** and leaves
@@ -1496,6 +1512,8 @@ though the latter is what issue #240 asked for: that command needs API
 discovery from a live cluster (`couldn't get current server API group list`)
 and fails on a runner with no cluster, so it would gate nothing. kubeconform is
 the offline equivalent and is strictly stronger — `-strict` rejects fields the
-schema does not define, which client dry-run does not. Its CRD schema source is
-pinned to a catalog release tag (`CRD_SCHEMAS` in the workflow), so CI does not
-depend on a third-party branch.
+schema does not define, which client dry-run does not. Its schemas
+are in [`helm/schemas`](helm/schemas/sources.json), so the check needs no
+network. A kind with no schema there fails the check: add its file name to
+`sources.json` and run `node scripts/ci/chart-schemas.mjs update`, which also
+renews the files after you change a pinned version.

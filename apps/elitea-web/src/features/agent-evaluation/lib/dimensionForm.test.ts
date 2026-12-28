@@ -137,7 +137,7 @@ describe('validateDimensionForm', () => {
   it('refuses the agent tier with no agent in context', () => {
     const form = validForm({ tier: EVAL_TIER.agentAdhoc });
     expect(validateDimensionForm(form, undefined)?.key).toContain('agentScopeUnavailable');
-    expect(validateDimensionForm(form, 42)).toBeUndefined();
+    expect(validateDimensionForm(form, '00000042-0000-4000-8001-000000000000')).toBeUndefined();
   });
 });
 
@@ -167,10 +167,8 @@ describe('toWriteInput', () => {
   });
 
   it('sends the agent id only for the agent tier', () => {
-    expect(toWriteInput(validForm({ tier: EVAL_TIER.project }), 42).application_id).toBeNull();
-    expect(toWriteInput(validForm({ tier: EVAL_TIER.agentAdhoc }), 42).application_id).toBe(42);
-    // An agent id held as text goes out as the number the server reads.
-    expect(toWriteInput(validForm({ tier: EVAL_TIER.agentAdhoc }), '42').application_id).toBe(42);
+    expect(toWriteInput(validForm({ tier: EVAL_TIER.project }), '00000042-0000-4000-8001-000000000000').application_id).toBeNull();
+    expect(toWriteInput(validForm({ tier: EVAL_TIER.agentAdhoc }), '00000042-0000-4000-8001-000000000000').application_id).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('coerces the numeric fields exactly once, at save', () => {
@@ -201,7 +199,7 @@ describe('toFormState', () => {
     name: 'Toxicity',
     description: 'Lower is better',
     tier: EVAL_TIER.agentAdhoc,
-    application_id: 3,
+    application_id: '00000003-0000-4000-8001-000000000000',
     allowed_engines: [EVAL_ENGINE.ai],
     scale_type: EVAL_SCALE_TYPE.ordinal,
     scale_min: 1,
@@ -216,11 +214,11 @@ describe('toFormState', () => {
 
   it('round-trips a stored row into an editable, savable form', () => {
     const form = toFormState(stored);
-    expect(validateDimensionForm(form, 3)).toBeUndefined();
+    expect(validateDimensionForm(form, '00000003-0000-4000-8001-000000000000')).toBeUndefined();
     expect(form.scale_min).toBe('1');
     expect(form.default_target).toBe('2');
     expect(form.polarity).toBe(EVAL_POLARITY.lowerBetter);
-    expect(toWriteInput(form, 3).default_target).toBe(2);
+    expect(toWriteInput(form, '00000003-0000-4000-8001-000000000000').default_target).toBe(2);
   });
 
   it('renders an absent target as an empty field, not as zero', () => {
@@ -228,7 +226,7 @@ describe('toFormState', () => {
     // threshold the author never set.
     const form = toFormState({ ...stored, default_target: null, default_target_operator: '' });
     expect(form.default_target).toBe('');
-    expect(toWriteInput(form, 3).default_target).toBeNull();
+    expect(toWriteInput(form, '00000003-0000-4000-8001-000000000000').default_target).toBeNull();
   });
 
   it('returns the create defaults for no dimension', () => {

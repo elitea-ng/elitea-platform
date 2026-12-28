@@ -29,7 +29,7 @@ function setup(initial: readonly ChatMessage[], read: ChainSnapshotReader, props
   return renderHook((p: Props) => {
     const [messages, setChatHistory] = useState<readonly ChatMessage[]>(initial);
     const follow = useChatBoxChainFollow({
-      enabled: true, projectId: 7, conversationUuid: p.conversationUuid, messages, isStreaming: p.isStreaming,
+      enabled: true, projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: p.conversationUuid, messages, isStreaming: p.isStreaming,
       setChatHistory, granted: () => p.granted, readSnapshot: read,
     });
     return { messages, setChatHistory, follow };

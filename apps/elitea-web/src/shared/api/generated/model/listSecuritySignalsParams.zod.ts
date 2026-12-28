@@ -42,8 +42,6 @@
  */
 import * as zod from "zod";
 
-export const listSecuritySignalsParamsProjectIdMin = 0;
-
 export const listSecuritySignalsParamsCategoryMax = 64;
 
 export const listSecuritySignalsParamsTypeMax = 128;
@@ -54,14 +52,15 @@ export const listSecuritySignalsParamsLimitMax = 200;
 export const listSecuritySignalsParamsCursorMax = 64;
 
 export const ListSecuritySignalsParams = zod.object({
-  project_id: zod.int().min(listSecuritySignalsParamsProjectIdMin).optional(),
+  project_id: zod.uuid().optional(),
+  include_platform: zod.boolean().optional(),
   since: zod.iso.datetime({ offset: true }).optional(),
   until: zod.iso.datetime({ offset: true }).optional(),
   category: zod.string().max(listSecuritySignalsParamsCategoryMax).optional(),
   type: zod.string().max(listSecuritySignalsParamsTypeMax).optional(),
   severity: zod.array(zod.string()).optional(),
   min_confidence: zod.string().optional(),
-  agent_id: zod.int().min(1).optional(),
+  agent_id: zod.uuid().optional(),
   actor_role: zod.string().optional(),
   triage_state: zod
     .enum(["open", "new", "acknowledged", "resolved", "false_positive"])

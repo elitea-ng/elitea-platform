@@ -1,12 +1,13 @@
 import { bindSync } from '@/sync/appSync';
 import { INITIAL_SESSION, type SessionState } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 function setup(open = false) {
   let status: 'open' | 'closed' | 'unavailable' = open ? 'open' : 'closed';
   const storeListeners = new Set<() => void>();
-  let session: SessionState = { ...INITIAL_SESSION, projectId: 7 };
+  let session: SessionState = { ...INITIAL_SESSION, projectId: gid(7) };
   const sessionListeners = new Set<() => void>();
   let activity: ((s: 'active' | 'background') => void) | null = null;
   const manager = { requestSync: jest.fn() };
@@ -56,14 +57,14 @@ describe('bindSync', () => {
     t.setStore('open');
     t.setStore('open');
     expect(t.manager.requestSync).toHaveBeenCalledTimes(1);
-    expect(t.manager.requestSync).toHaveBeenCalledWith(7);
+    expect(t.manager.requestSync).toHaveBeenCalledWith(gid(7));
   });
 
   it('syncs at once when bound to an open store, on a project switch and on foreground', () => {
     const t = setup(true);
     expect(t.manager.requestSync).toHaveBeenCalledTimes(1);
-    t.setSession({ projectId: 9 });
-    expect(t.manager.requestSync).toHaveBeenLastCalledWith(9);
+    t.setSession({ projectId: gid(9) });
+    expect(t.manager.requestSync).toHaveBeenLastCalledWith(gid(9));
     t.setSession({ ending: false });
     expect(t.manager.requestSync).toHaveBeenCalledTimes(2);
     t.activity('background');

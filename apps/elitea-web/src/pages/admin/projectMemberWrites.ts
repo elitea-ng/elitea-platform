@@ -1,5 +1,5 @@
 /**
- * The project member writes of Admin › Projects, each through the read-only
+ * The project member writes of Console › Projects, each through the read-only
  * guard of the projects item (ADR-0059 decision 6; R3.4b, issue 2613): at
  * `read` a write sends nothing, whatever control reached it.
  */

@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -18,13 +19,13 @@ import (
 
 type currentNotificationReaderStub struct {
 	highWaterCalls int
-	users          []int64
+	users          []objectids.UserID
 	cursors        []int64
 	events         []notificationapp.Event
 	cancel         context.CancelFunc
 }
 
-func (stub *currentNotificationReaderStub) HighWater(_ context.Context, userID int64) (int64, error) {
+func (stub *currentNotificationReaderStub) HighWater(_ context.Context, userID objectids.UserID) (int64, error) {
 	stub.highWaterCalls++
 	stub.users = append(stub.users, userID)
 	return 4, nil
@@ -32,8 +33,7 @@ func (stub *currentNotificationReaderStub) HighWater(_ context.Context, userID i
 
 func (stub *currentNotificationReaderStub) ListAfter(
 	_ context.Context,
-	userID,
-	cursor int64,
+	userID objectids.UserID, cursor int64,
 	_ int32,
 ) ([]notificationapp.Event, error) {
 	stub.users = append(stub.users, userID)
@@ -45,7 +45,7 @@ func (stub *currentNotificationReaderStub) ListAfter(
 }
 
 type currentNotificationPermissionResolver struct {
-	userID      int64
+	userID      objectids.UserID
 	permissions []string
 	err         error
 }
@@ -80,9 +80,9 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		cancel: cancel,
 		events: []notificationapp.Event{{
 			Cursor:    5,
-			UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-			ProjectID: testProjectRef(objectids.ProjectIDFromInt64(8)),
-			UserID:    42,
+			ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2e"),
+			ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(8)),
+			UserID:    objectids.UserIDFromTestNumber(42),
 			Meta:      json.RawMessage(`{"message":"Scheduled indexing completed"}`),
 			EventType: "index_data_changed",
 			CreatedAt: eventTime,
@@ -91,12 +91,12 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 	handler := currentNotificationEventsHandler{
 		reader: reader,
 		permissions: currentNotificationPermissionResolver{
-			userID:      42,
+			userID:      objectids.UserIDFromTestNumber(42),
 			permissions: []string{CurrentNotificationEventsPermission},
 		},
 		admission: newCurrentNotificationAdmission(4, 2),
 	}
-	request := currentNotificationRequest(ctx, "7")
+	request := currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007")
 	response := newCurrentNotificationStreamingRecorder()
 
 	handler.serve(response, request)
@@ -111,18 +111,17 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		t.Fatalf("high-water/list calls = %d/%v, want 1/[4]", reader.highWaterCalls, reader.cursors)
 	}
 	for _, userID := range reader.users {
-		if userID != 42 {
-			t.Fatalf("reader user = %d, want resolved owner 42", userID)
+		if userID != objectids.UserIDFromTestNumber(42) {
+			t.Fatalf("reader user = %s, want resolved owner 42", userID)
 		}
 	}
 	body := response.Body.String()
 	for _, want := range []string{
 		"id: 4\nevent: notifications_ready\ndata: {\"cursor\":4}",
 		"id: 5\nevent: notifications_notify\ndata: ",
-		`"id":5`,
-		`"uuid":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
-		`"project_id":8`,
-		`"user_id":42`,
+		`"id":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
+		`"project_id":"00000000-0000-0000-0000-000000000008"`,
+		`"user_id":"00000000-0000-0000-0000-000000000042"`,
 		`"meta":{"message":"Scheduled indexing completed"}`,
 		`"created_at":"2026-07-31T16:30:00Z"`,
 		`"updated_at":null`,
@@ -132,6 +131,9 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 			t.Fatalf("SSE body %q does not contain %q", body, want)
 		}
 	}
+	if strings.Contains(body, `"uuid"`) {
+		t.Fatalf("SSE body %q names the notification twice", body)
+	}
 }
 
 func TestCurrentNotificationEventsResumesFromLastEventIDWithoutSnapshot(t *testing.T) {
@@ -140,12 +142,12 @@ func TestCurrentNotificationEventsResumesFromLastEventIDWithoutSnapshot(t *testi
 	handler := currentNotificationEventsHandler{
 		reader: reader,
 		permissions: currentNotificationPermissionResolver{
-			userID:      42,
+			userID:      objectids.UserIDFromTestNumber(42),
 			permissions: []string{CurrentNotificationEventsPermission},
 		},
 		admission: newCurrentNotificationAdmission(4, 2),
 	}
-	request := currentNotificationRequest(ctx, "7")
+	request := currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007")
 	request.Header.Set("Last-Event-ID", "19")
 	response := newCurrentNotificationStreamingRecorder()
 
@@ -167,9 +169,9 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 		events: []notificationapp.Event{
 			{
 				Cursor:    5,
-				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-				ProjectID: testProjectRef(objectids.ProjectIDFromInt64(7)),
-				UserID:    42,
+				ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2e"),
+				ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(7)),
+				UserID:    objectids.UserIDFromTestNumber(42),
 				Meta: json.RawMessage(
 					`{"message":"` + strings.Repeat("x", maxCurrentNotificationEventSize) + `"}`,
 				),
@@ -178,9 +180,9 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 			},
 			{
 				Cursor:    6,
-				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2f",
-				ProjectID: testProjectRef(objectids.ProjectIDFromInt64(7)),
-				UserID:    42,
+				ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2f"),
+				ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(7)),
+				UserID:    objectids.UserIDFromTestNumber(42),
 				Meta:      json.RawMessage(`{"message":"next"}`),
 				EventType: "budget_threshold",
 				CreatedAt: createdAt,
@@ -190,14 +192,14 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 	handler := currentNotificationEventsHandler{
 		reader: reader,
 		permissions: currentNotificationPermissionResolver{
-			userID:      42,
+			userID:      objectids.UserIDFromTestNumber(42),
 			permissions: []string{CurrentNotificationEventsPermission},
 		},
 		admission: newCurrentNotificationAdmission(4, 2),
 	}
 	response := newCurrentNotificationStreamingRecorder()
 
-	handler.serve(response, currentNotificationRequest(ctx, "7"))
+	handler.serve(response, currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007"))
 
 	body := response.Body.String()
 	if !strings.Contains(body, "id: 5\nevent: notifications_ready") {
@@ -222,10 +224,10 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 			name: "missing authenticated provenance",
 			request: func() *http.Request {
 				request := httptest.NewRequest(http.MethodGet, "/", nil)
-				return withCurrentNotificationProject(request, "7")
+				return withCurrentNotificationProject(request, "00000000-0000-0000-0000-000000000007")
 			},
 			resolver: currentNotificationPermissionResolver{
-				userID:      42,
+				userID:      objectids.UserIDFromTestNumber(42),
 				permissions: []string{CurrentNotificationEventsPermission},
 			},
 			wantStatus: http.StatusUnauthorized,
@@ -233,15 +235,15 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 		{
 			name: "permission missing",
 			request: func() *http.Request {
-				return currentNotificationRequest(context.Background(), "7")
+				return currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 			},
-			resolver:   currentNotificationPermissionResolver{userID: 42},
+			resolver:   currentNotificationPermissionResolver{userID: objectids.UserIDFromTestNumber(42)},
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name: "permission database fails",
 			request: func() *http.Request {
-				return currentNotificationRequest(context.Background(), "7")
+				return currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 			},
 			resolver: currentNotificationPermissionResolver{
 				err: errors.New("database unavailable"),
@@ -251,12 +253,12 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 		{
 			name: "negative cursor",
 			request: func() *http.Request {
-				request := currentNotificationRequest(context.Background(), "7")
+				request := currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 				request.Header.Set("Last-Event-ID", "-1")
 				return request
 			},
 			resolver: currentNotificationPermissionResolver{
-				userID:      42,
+				userID:      objectids.UserIDFromTestNumber(42),
 				permissions: []string{CurrentNotificationEventsPermission},
 			},
 			wantStatus: http.StatusBadRequest,
@@ -309,7 +311,7 @@ func currentNotificationRequest(ctx context.Context, projectID string) *http.Req
 	request = withCurrentNotificationProject(request, projectID)
 	request = request.WithContext(auth.ContextWithAuthenticatedUser(
 		request.Context(),
-		auth.User{ID: "42", UserID: "42"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"},
 		auth.AuthenticationSourceSession,
 	))
 	return request
@@ -323,4 +325,13 @@ func withCurrentNotificationProject(request *http.Request, projectID string) *ht
 		chi.RouteCtxKey,
 		routeContext,
 	))
+}
+
+// testNotification is a notification id in a fixture.
+func testNotification(text string) objectids.NotificationID {
+	id, ok := objectids.Param[objectids.NotificationID](text)
+	if !ok {
+		panic("the fixture holds no id: " + text)
+	}
+	return id
 }

@@ -8,9 +8,9 @@ package legacyrbac_test
 import (
 	"context"
 	"slices"
-	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -42,7 +42,7 @@ WHERE role.name = $1 AND role.mode = 'administration'`, name, role.Set()); err !
 	slices.Sort(want)
 	want = slices.Compact(want)
 
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('r08b-union@autotest.local', 'Union')
 RETURNING id`).Scan(&userID); err != nil {
@@ -51,7 +51,7 @@ RETURNING id`).Scan(&userID); err != nil {
 	// A user who holds one of the two first: the union must grow when the
 	// second arrives, and hold exactly both sets after it.
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	var previous []string
 	for count, name := range roles {

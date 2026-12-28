@@ -57,7 +57,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handlerCalls++
 		principal, ok := auth.RuntimePrincipalFromContext(request.Context())
-		if !ok || principal.ID != "7" || principal.UserID != "7" || principal.Email != "active@example.test" {
+		if !ok || principal.ID != "00000000-0000-0000-0000-000000000007" || principal.UserID != "00000000-0000-0000-0000-000000000007" || principal.Email != "active@example.test" {
 			t.Fatalf("runtime principal = %+v, present=%v", principal, ok)
 		}
 		source, ok := auth.AuthenticationSourceFromContext(request.Context())
@@ -68,7 +68,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	})
 	principal := productionRuntimePrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
 		principalCalls++
-		if user.ID != "7" || user.UserID != "7" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000007" || user.UserID != "00000000-0000-0000-0000-000000000007" || user.AuthType != "session" {
 			t.Fatalf("unverified principal shape = %+v", user)
 		}
 		user.Email = "active@example.test"
@@ -83,8 +83,8 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 	for _, request := range []*http.Request{
-		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", "10.0.0.8:43120"),
-		formSessionRuntimeRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", "10.0.0.8:43120"),
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -98,18 +98,18 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 
 	for name, request := range map[string]*http.Request{
 		"X-Auth-* headers without a session": func() *http.Request {
-			request := httptest.NewRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", nil)
+			request := httptest.NewRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", nil)
 			request.Header.Set("X-Auth-Type", "user")
 			request.Header.Set("X-Auth-ID", "7")
 			return request
 		}(),
 		"rejected Form session": func() *http.Request {
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 			authtest.SignIn(request, "not-a-session")
 			return request
 		}(),
 		"alternate bearer": func() *http.Request {
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
 			request.Header.Set("Authorization", "Bearer not-a-known-token")
 			return request
 		}(),
@@ -145,7 +145,7 @@ func TestProductionRuntimeRoutesRejectPrincipalValidationFailure(t *testing.T) {
 	response := httptest.NewRecorder()
 	NewRouter(RouterConfig{ProductionRuntime: routes}).ServeHTTP(
 		response,
-		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/42/revision-1", "10.0.0.8:43120"),
+		formSessionRuntimeRequest(http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000042/revision-1", "10.0.0.8:43120"),
 	)
 	if response.Code != http.StatusUnauthorized || handlerCalls != 0 {
 		t.Fatalf("status=%d handler calls=%d body=%s", response.Code, handlerCalls, response.Body.String())
@@ -180,7 +180,7 @@ func TestProductionRuntimeRoutesRejectDevelopmentFallback(t *testing.T) {
 	response := httptest.NewRecorder()
 	NewRouter(RouterConfig{ProductionRuntime: routes}).ServeHTTP(
 		response,
-		httptest.NewRequest(http.MethodGet, "/api/v2/executions/42/execution-1/events", nil),
+		httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil),
 	)
 	if response.Code != http.StatusUnauthorized || handlerCalls != 0 {
 		t.Fatalf("status=%d handler calls=%d body=%s", response.Code, handlerCalls, response.Body.String())
@@ -207,7 +207,7 @@ func TestProductionRuntimeRoutesKeepIndexStartUnmountedWithoutCompleteDataPlane(
 	// would admit work that has no authorized path to completion.
 	request := formSessionRuntimeRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false",
+		"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false",
 		"10.0.0.8:43120",
 	)
 	response := httptest.NewRecorder()
@@ -220,7 +220,7 @@ func TestProductionRuntimeRoutesKeepIndexStartUnmountedWithoutCompleteDataPlane(
 func formSessionRuntimeRequest(method, target, remoteAddress string) *http.Request {
 	request := httptest.NewRequest(method, target, nil)
 	request.RemoteAddr = remoteAddress
-	authtest.SignIn(request, "7")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000007")
 	return request
 }
 
@@ -241,7 +241,7 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handlerCalls++
 		principal, ok := auth.RuntimePrincipalFromContext(request.Context())
-		if !ok || principal.UserID != "10" {
+		if !ok || principal.UserID != "00000000-0000-0000-0000-000000000010" {
 			t.Errorf("runtime principal = %+v, present=%v", principal, ok)
 		}
 		source, _ := auth.AuthenticationSourceFromContext(request.Context())
@@ -254,7 +254,7 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 		if token != "pat-of-user-10" {
 			return auth.User{}, auth.ErrCredentialRejected
 		}
-		return auth.User{ID: "10", UserID: "10", TokenID: "3", AuthType: "token"}, nil
+		return auth.User{ID: "00000000-0000-0000-0000-000000000010", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000003", AuthType: "token"}, nil
 	})
 	principal := productionRuntimePrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
 		return user, nil
@@ -268,14 +268,14 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 	}
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
-	const eventsPath = "/api/v2/executions/6/c878ec191be8ebb35feb4315a65f695f/events"
+	const eventsPath = "/api/v2/executions/00000000-0000-0000-0000-000000000006/c878ec191be8ebb35feb4315a65f695f/events"
 	for _, test := range []struct {
 		name, method, path, header, value string
 		want                              int
 	}{
 		{"bearer PAT on the events stream", http.MethodGet, eventsPath, "Authorization", "Bearer pat-of-user-10", http.StatusOK},
 		{"API key on the events stream", http.MethodGet, eventsPath, "X-API-Key", "pat-of-user-10", http.StatusOK},
-		{"bearer PAT on configuration validation", http.MethodPost, "/api/v2/configurations/validation/6/revision-1", "Authorization", "Bearer pat-of-user-10", http.StatusOK},
+		{"bearer PAT on configuration validation", http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000006/revision-1", "Authorization", "Bearer pat-of-user-10", http.StatusOK},
 		{"an unknown bearer is still refused", http.MethodGet, eventsPath, "Authorization", "Bearer someone-else", http.StatusUnauthorized},
 	} {
 		t.Run(test.name, func(t *testing.T) {

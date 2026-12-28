@@ -195,9 +195,8 @@ func toolRunRequestDigest(
 	}
 	material := make([]byte, 0, 1024)
 	material = append(material, toolRunRequestDigestDomain...)
-	var toolkitID [8]byte
-	binary.BigEndian.PutUint64(toolkitID[:], uint64(binding.ToolkitID))
-	material = append(material, toolkitID[:]...)
+	// The canonical GUID text: always 36 bytes, so the frame stays fixed.
+	material = append(material, binding.ToolkitID.String()...)
 	for _, value := range values {
 		var length [8]byte
 		binary.BigEndian.PutUint64(length[:], uint64(len(value)))

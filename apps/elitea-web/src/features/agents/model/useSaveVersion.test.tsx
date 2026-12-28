@@ -26,7 +26,7 @@ afterEach(() => {
 
 const versionDetailWire = {
   id: '7',
-  application_id: '3',
+  application_id: '00000003-0000-4000-8001-000000000000',
   name: 'base',
   status: 'draft',
   agent_type: 'openai',
@@ -40,8 +40,8 @@ const versionDetailWire = {
 function baseInput(overrides: Partial<SaveVersionInput> = {}): SaveVersionInput {
   return {
     projectId: 'p1',
-    applicationId: 3,
-    versionId: 7,
+    applicationId: '00000003-0000-4000-8001-000000000000',
+    versionId: '00000007-0000-4000-8001-000000000000',
     version: { name: 'base', instructions: 'Be helpful' },
     ...overrides,
   };
@@ -58,7 +58,7 @@ describe('useSaveVersion', () => {
     });
 
     expect(saved?.versionDetail.id).toBe('7');
-    expect(saved?.versionDetail.application_id).toBe('3');
+    expect(saved?.versionDetail.application_id).toBe('00000003-0000-4000-8001-000000000000');
     expect(saved?.versionDetail.name).toBe('base');
     expect(saved?.application).toBeUndefined();
   });

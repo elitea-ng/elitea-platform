@@ -82,7 +82,7 @@ export interface InstructionsInputProps {
   readonly instructions: string | undefined;
   readonly onInstructionsChange: (value: string) => void;
   readonly disabled?: boolean | undefined;
-  readonly applicationId?: AgentId | string | undefined;
+  readonly applicationId?: AgentId | undefined;
   readonly entityProjectId?: string | undefined;
   /** The version whose `tools[]` populate the "/" mention list and gate the "~" skill list — `version_details.id` at the caller. */
   readonly versionId?: VersionId | undefined;

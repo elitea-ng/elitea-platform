@@ -4,24 +4,27 @@
  * design — without the read permission (403), on a deployment with no
  * database (503) or before the route exists, the fields keep the contract's
  * own limits and the save's 422 RUN_CAP_ABOVE_TIER names the cap.
+ *
+ * An agent that is not saved yet has no id: its tier is the one of a new agent
+ * (`getNewAgentRunCaps`), the tier an imported agent is checked against.
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
-import { getAgentRunCaps, getGetAgentRunCapsQueryKey } from '@/shared/api/generated/settings/settings';
+import { getAgentRunCaps, getGetAgentRunCapsQueryKey, getGetNewAgentRunCapsQueryKey, getNewAgentRunCaps } from '@/shared/api/generated/settings/settings';
 import type { AgentRunCaps } from '@/shared/api/generated/model';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /* manifest: settings.getAgentRunCaps */
-async function fetchTierRunCaps(projectId: string, applicationId: AgentId): Promise<AgentRunCaps> {
-  return ((await getAgentRunCaps(projectId, wireId(applicationId))) as unknown as { readonly data: AgentRunCaps }).data;
+async function fetchTierRunCaps(projectId: string, applicationId: AgentId | undefined): Promise<AgentRunCaps> {
+  const answer = applicationId === undefined ? await getNewAgentRunCaps(projectId) : await getAgentRunCaps(projectId, applicationId);
+  return (answer as unknown as { readonly data: AgentRunCaps }).data;
 }
 
 export function useTierRunCaps(projectId: string | undefined, applicationId: AgentId | undefined): UseQueryResult<AgentRunCaps> {
   const project = projectId ?? '';
-  const application = applicationId ?? 0;
   return useQuery<AgentRunCaps>({
-    queryKey: getGetAgentRunCapsQueryKey(project, wireId(application)),
-    queryFn: () => fetchTierRunCaps(project, application),
+    queryKey: applicationId === undefined ? getGetNewAgentRunCapsQueryKey(project) : getGetAgentRunCapsQueryKey(project, applicationId),
+    queryFn: () => fetchTierRunCaps(project, applicationId),
     enabled: project !== '',
     retry: false,
     staleTime: 60_000,

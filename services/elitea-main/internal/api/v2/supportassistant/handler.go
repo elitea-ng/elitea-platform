@@ -53,7 +53,7 @@
 //   - `PUT /support_assistant/config` (api/v2/config.py's `put`). The reference
 //     needs it because a legacy plugin owns its own YAML; here the admin
 //     Features page already writes this section into `centry.platform_config`
-//     through `/api/v2/admin/…/config_values`, with schema validation and an
+//     through `/api/v2/console/…/config_values`, with schema validation and an
 //     audited permission. A second writer over the same rows is a drift hazard
 //     with nothing to gain — the page and this package would have to agree
 //     forever about field names, types and defaults. The Features page is the

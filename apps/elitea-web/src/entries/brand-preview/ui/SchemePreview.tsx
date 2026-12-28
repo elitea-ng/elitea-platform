@@ -2,7 +2,9 @@
  * One scheme of the preview (ADR-0024 WP9): the sample shell under the
  * scoped theme, the derived-palette swatch strip and the WCAG AA check on
  * text-over-primary. The three read the SAME built theme, so they agree
- * with each other and with what the app would paint.
+ * with each other and with what the app would paint. The swatches and the
+ * check read the previous ids (`shared/brand/preview.ts`), the shell reads the
+ * roles: only a pack that states the two apart shows two colours.
  *
  * The theme is built under `PREVIEW_THEME_SCOPE` for the reason
  * `pages/admin/BrandingPreview.tsx` gives: the page's own chrome is a MUI
@@ -79,12 +81,12 @@ function SwatchStrip({ swatches, scheme }: { readonly swatches: readonly Swatch[
               width: '2rem',
               height: '2rem',
               borderRadius: theme.vars.shape.radiusSm,
-              border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+              border: `0.0625rem solid ${theme.vars.palette.role.border}`,
             })}
             // A computed value, never a literal: the swatch IS the derivation's answer.
             style={{ backgroundColor: swatch.value }}
           />
-          <Typography variant="labelSmall" color="text.secondary" sx={{ textAlign: 'center' }}>
+          <Typography variant="labelSmall" sx={{ textAlign: 'center' }}>
             {swatchLabel(swatch.id)}
           </Typography>
         </Box>
@@ -97,7 +99,7 @@ function ContrastNotice({ contrast }: { readonly contrast: PrimaryContrast }) {
   const ratio = contrast.ratio === undefined ? '—' : `${contrast.ratio.toFixed(2)}:1`;
   if (contrast.meetsAA) {
     return (
-      <Typography variant="bodySmall" color="text.secondary" data-testid={`brand-preview-contrast-${contrast.scheme}`}>
+      <Typography variant="bodySmall" data-testid={`brand-preview-contrast-${contrast.scheme}`}>
         {`${t('entries.brandPreview.contrast.ok', 'Text on primary meets WCAG AA')} (${ratio})`}
       </Typography>
     );

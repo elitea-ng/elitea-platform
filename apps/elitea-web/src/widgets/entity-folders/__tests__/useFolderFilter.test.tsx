@@ -10,10 +10,10 @@ import { BASE, PROJECT, renderInRouter, serveFolders } from './harness';
 
 function Probe({ projectId }: { readonly projectId: string | undefined }): React.ReactElement {
   const filter = useFolderFilter(projectId, 'skill');
-  return <div data-testid="probe">{`${String(filter.active)}|${String(filter.folderId)}|${String(filter.includes(11))}|${String(filter.includes(12))}`}</div>;
+  return <div data-testid="probe">{`${String(filter.active)}|${String(filter.folderId)}|${String(filter.includes('00000011-0000-4000-8001-000000000000'))}|${String(filter.includes('00000012-0000-4000-8001-000000000000'))}`}</div>;
 }
 
-const folder = { id: '1', name: 'A', position: 1, item_ids: [11] };
+const folder = { id: '1', name: 'A', position: 1, item_ids: ['00000011-0000-4000-8001-000000000000'] };
 
 describe('useFolderFilter', () => {
   it('narrows to the folder once the folders are known', async () => {

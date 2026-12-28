@@ -19,7 +19,6 @@ import (
 	"errors"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -60,10 +59,10 @@ type PlatformToolInfo struct {
 // caller: each operation checks its own permission when it is called.
 func (h *Handler) PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]PlatformToolInfo, error) {
 	builder, ok := mcpregistry.InternalBuilderForType(toolkitType)
-	if !ok || h == nil || projectID <= 0 {
+	if !ok || h == nil || !projectID.Valid() {
 		return nil, ErrNotPlatformTool
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, ErrNotPlatformTool
 	}
@@ -83,13 +82,13 @@ func (h *Handler) PlatformTools(ctx context.Context, projectID objectids.Project
 // object (empty means {}).
 func (h *Handler) CallPlatformTool(r *http.Request, projectID objectids.ProjectID, toolkitType, toolName string, arguments json.RawMessage) (PlatformToolOutcome, error) {
 	builder, ok := mcpregistry.InternalBuilderForType(toolkitType)
-	if !ok || h == nil || r == nil || projectID <= 0 {
+	if !ok || h == nil || r == nil || !projectID.Valid() {
 		return PlatformToolOutcome{}, ErrNotPlatformTool
 	}
 	if !h.mcpEnabled(r.Context()) {
 		return PlatformToolOutcome{Disabled: true, IsError: true, Text: mcpDisabledMessage}, nil
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return PlatformToolOutcome{}, ErrNotPlatformTool
 	}

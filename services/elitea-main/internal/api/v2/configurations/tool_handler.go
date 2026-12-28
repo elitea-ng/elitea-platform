@@ -23,7 +23,7 @@ func NewCurrentConfigurationToolHandler(
 	defaults CurrentModelDefaultWriter,
 	publicProjectID objectids.ProjectID,
 ) *CurrentConfigurationToolHandler {
-	if types == nil || models == nil || defaults == nil || publicProjectID <= 0 {
+	if types == nil || models == nil || defaults == nil || !publicProjectID.Valid() {
 		return nil
 	}
 	return &CurrentConfigurationToolHandler{

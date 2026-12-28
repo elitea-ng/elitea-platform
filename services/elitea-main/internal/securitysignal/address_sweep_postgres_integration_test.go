@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -56,6 +57,7 @@ func setClientKey(t *testing.T, pool *pgxpool.Pool, id int64, key string) {
 }
 
 func backdateRows(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, hours int) {
+	partition = part(partition)
 	t.Helper()
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET recorded_at = recorded_at - make_interval(hours => $3)
@@ -65,6 +67,7 @@ func backdateRows(t *testing.T, pool *pgxpool.Pool, partition string, epoch int6
 // clientKeysOf maps row id to client key ("" for NULL) for a partition's
 // rows that are not epoch links.
 func clientKeysOf(t *testing.T, pool *pgxpool.Pool, partition string) map[int64]string {
+	partition = part(partition)
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT id, coalesce(client_key, '') FROM elitea_runtime.security_signals
@@ -88,6 +91,7 @@ SELECT id, coalesce(client_key, '') FROM elitea_runtime.security_signals
 }
 
 func rowIDs(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) []int64 {
+	partition = part(partition)
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT id FROM elitea_runtime.security_signals
@@ -190,7 +194,7 @@ func TestAddressSweepTouchesOnlyTheSideColumn(t *testing.T) {
 	if _, err := pool.Exec(ctx, updateAddressBatchSQL, []int64{row.ID}, []*string{ptr("203.0.113.0/24")}); err != nil {
 		t.Fatalf("the sweep's own statement was refused: %v", err)
 	}
-	if report := verifyEpoch(t, pool, "3", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000003", 1); report.Break != nil {
 		t.Fatalf("the chain broke: %v", report.Break)
 	}
 }
@@ -288,9 +292,9 @@ func TestAddressSweepWaitsForAHoldAndErasureDoesNot(t *testing.T) {
 	ing := newTestIngester()
 	ctx := context.Background()
 
-	held := addressedInput(TypeAuthzDenied, 3301, "198.51.100.1")
+	held := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3301), "198.51.100.1")
 	ingestOne(t, pool, ing, held)
-	neighbour := addressedInput(TypeAuthzDenied, 3302, "2001:db8:5:6::/64")
+	neighbour := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3302), "2001:db8:5:6::/64")
 	neighbourRow, _ := ingestOne(t, pool, ing, neighbour)
 	backdateRows(t, pool, neighbourRow.Partition, neighbourRow.Epoch, 48)
 
@@ -307,7 +311,7 @@ func TestAddressSweepWaitsForAHoldAndErasureDoesNot(t *testing.T) {
 	}
 
 	// Erasure of the held person still nulls the clear key.
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 3301) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(3301)) }); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if k := clientKeyOf(t, pool, held.EventID); k != nil {

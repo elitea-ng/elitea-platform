@@ -29,9 +29,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,7 +43,7 @@ type ToolkitCredentialChecker interface {
 	CheckToolkitCredentialReference(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		userID *int32,
+		userID *objectids.UserID,
 		credentialType string,
 		reference map[string]any,
 	) configurations.ToolkitCredentialVerdict
@@ -79,7 +77,7 @@ var credentialPickerTitles = map[string]struct{}{
 
 // versionToolkit is one toolkit attached to a version.
 type versionToolkit struct {
-	id       int
+	id       objectids.ToolkitID
 	toolType string
 	settings map[string]any
 	meta     map[string]any
@@ -94,14 +92,14 @@ type toolkitCredentialReference struct {
 
 // loadVersionToolkits reads the toolkits attached to one version. A sub-agent
 // (type application) is not a toolkit and holds no credential.
-func (h *Handler) loadVersionToolkits(ctx context.Context, schema, versionID string) ([]versionToolkit, error) {
+func (h *Handler) loadVersionToolkits(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) ([]versionToolkit, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT t.id, t.type, COALESCE(t.settings::text, '{}'), COALESCE(t.meta::text, '{}')
 		FROM %s.entity_tool_mapping etm
 		JOIN %s.elitea_tools t ON t.id = etm.tool_id
 		WHERE etm.entity_version_id = $1
 		  AND t.type <> 'application'
-		ORDER BY t.id`, schema, schema), versionID)
+		ORDER BY t.created_at, t.id`, schema, schema), versionID)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +164,7 @@ func credentialReferences(toolkits []versionToolkit) []toolkitCredentialReferenc
 				continue
 			}
 			references = append(references, toolkitCredentialReference{
-				toolID: objectids.ToolkitIDFromInt64(int64(toolkit.id)), credentialType: credentialType, reference: reference,
+				toolID: toolkit.id, credentialType: credentialType, reference: reference,
 			})
 		}
 	}
@@ -179,7 +177,7 @@ func toolkitCredentialErrors(
 	ctx context.Context,
 	checker ToolkitCredentialChecker,
 	projectID objectids.ProjectID,
-	userID *int32,
+	userID *objectids.UserID,
 	toolkits []versionToolkit,
 ) []map[string]any {
 	errorsOut := make([]map[string]any, 0)
@@ -238,7 +236,7 @@ func toolkitCredentialErrors(
 func toolkitErrorEntry(toolID objectids.ToolkitID, verdict configurations.ToolkitCredentialVerdict) map[string]any {
 	entry := map[string]any{
 		"type": "value_error",
-		"loc":  []any{"tools", int(toolID.Int64()), "__root__"},
+		"loc":  []any{"tools", toolID.String(), "__root__"},
 		"msg":  verdict.Message,
 	}
 	if verdict.Failed {
@@ -248,31 +246,27 @@ func toolkitErrorEntry(toolID objectids.ToolkitID, verdict configurations.Toolki
 	return entry
 }
 
-// validatorProjectID is the {projectID} as the int32 the resolver takes;
-// tenantSchema already refused a non-decimal one.
-func validatorProjectID(projectID string) (int32, bool) {
-	parsed, err := strconv.Atoi(projectID)
-	if err != nil || parsed <= 0 || parsed > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(parsed), true
+// validatorProjectID is the {projectID} as the typed id the resolver takes;
+// tenantSchema already refused one that is not a project GUID.
+func validatorProjectID(projectID string) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](projectID)
 }
 
 // validatorUserID is the caller as the int32 a private reference resolves
 // against, or nil for a principal with no user id.
-func validatorUserID(ctx context.Context) *int32 {
+func validatorUserID(ctx context.Context) *objectids.UserID {
 	id := callerUserID(ctx)
-	if id <= 0 || id > math.MaxInt32 {
+	if !id.Valid() {
 		return nil
 	}
-	user := int32(id)
+	user := id
 	return &user
 }
 
 // versionToolkitErrors is the validator's whole toolkit check for one version.
 // A failed read reports nothing and is logged: the card then shows what it
 // showed before, rather than a warning about a credential nobody checked.
-func (h *Handler) versionToolkitErrors(ctx context.Context, schema, projectID, versionID string) []map[string]any {
+func (h *Handler) versionToolkitErrors(ctx context.Context, schema, projectID string, versionID objectids.ApplicationVersionID) []map[string]any {
 	if h.toolkitCredentials == nil || h.pool == nil {
 		return []map[string]any{}
 	}
@@ -283,8 +277,8 @@ func (h *Handler) versionToolkitErrors(ctx context.Context, schema, projectID, v
 	toolkits, err := h.loadVersionToolkits(ctx, schema, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "version_validator: read the version's toolkits failed",
-			"project_id", projectID, "version_id", versionID, "err", err)
+			"project_id", projectID, "version_id", versionID.String(), "err", err)
 		return []map[string]any{}
 	}
-	return toolkitCredentialErrors(ctx, h.toolkitCredentials, objectids.ProjectIDFromInt64(int64(project)), validatorUserID(ctx), toolkits)
+	return toolkitCredentialErrors(ctx, h.toolkitCredentials, project, validatorUserID(ctx), toolkits)
 }

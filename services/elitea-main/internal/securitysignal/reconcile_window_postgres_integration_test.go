@@ -94,7 +94,7 @@ func TestReconcileWindowShortenedToThreeDays(t *testing.T) {
 	if n := countSignals(t, pool, windowShortenedSQL); n != 1 {
 		t.Fatalf("%d reconcile_window_shortened signals after two replicas, want one", n)
 	}
-	if n := countSignals(t, pool, `event_id = $1::uuid AND project_id = 0 AND severity = 'high' AND `+windowShortenedSQL,
+	if n := countSignals(t, pool, `event_id = $1::uuid AND project_guid = '00000000-0000-0000-0000-000000000000' AND severity = 'high' AND `+windowShortenedSQL,
 		ReconcileWindowEventID(window)); n != 1 {
 		t.Fatalf("the signal is not the platform's high signal of the window's event id")
 	}

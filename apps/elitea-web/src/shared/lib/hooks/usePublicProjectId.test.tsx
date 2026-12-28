@@ -30,7 +30,7 @@ beforeEach(() => {
     config: {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '99',
+      vite_public_project_id: '00000099-0000-4000-8001-000000000000',
       allow_project_own_llms: false,
     },
   });
@@ -43,9 +43,9 @@ afterEach(() => {
 
 describe('useIsPublicProject', () => {
   it('prefers the server id over the build-time id', async () => {
-    server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: 1 })));
-    const server1 = renderHook(() => useIsPublicProject('1'), { wrapper });
-    const image99 = renderHook(() => useIsPublicProject('99'), { wrapper });
+    server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })));
+    const server1 = renderHook(() => useIsPublicProject('00000001-0000-4000-8001-000000000000'), { wrapper });
+    const image99 = renderHook(() => useIsPublicProject('00000099-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(server1.result.current).toBe(true);
     });
@@ -54,7 +54,7 @@ describe('useIsPublicProject', () => {
 
   it('falls back to the build-time id when the server cannot answer', async () => {
     server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ error: 'down' }, { status: 500 })));
-    const { result } = renderHook(() => usePublicProjectStatus('99'), { wrapper });
+    const { result } = renderHook(() => usePublicProjectStatus('00000099-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {
       expect(result.current.settled).toBe(true);
     });
@@ -64,8 +64,8 @@ describe('useIsPublicProject', () => {
 
 describe('usePublicProjectStatus', () => {
   it('is not settled while the server is still answering', async () => {
-    server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: 1 })));
-    const { result } = renderHook(() => usePublicProjectStatus('1'), { wrapper });
+    server.use(http.get(SETTINGS_URL, () => HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' })));
+    const { result } = renderHook(() => usePublicProjectStatus('00000001-0000-4000-8001-000000000000'), { wrapper });
     expect(result.current.settled).toBe(false);
     await waitFor(() => {
       expect(result.current.settled).toBe(true);

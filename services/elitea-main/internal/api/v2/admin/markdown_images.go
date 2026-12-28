@@ -3,7 +3,7 @@ package admin
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -101,15 +101,13 @@ func recordMarkdownImagesTx(ctx context.Context, tx pgx.Tx, section string, prio
 	return signalconfig.RecordMarkdownImagesConfigChangeTx(ctx, tx, prior, values, markdownImagesPrincipal(ctx, author))
 }
 
-// markdownImagesPrincipal names the author as "user:<id>", so the
+// markdownImagesPrincipal names the author as "user:<GUID>", so the
 // platform.control_disabled signal names the administrator as its actor; the
 // author string when the principal has no user id.
 func markdownImagesPrincipal(ctx context.Context, author string) string {
 	if principal, ok := auth.UserFromContext(ctx); ok {
-		for _, id := range []string{principal.UserID, principal.ID} {
-			if n, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64); err == nil && n > 0 {
-				return "user:" + strconv.FormatInt(n, 10)
-			}
+		if id, ok := principal.OwningUserID(); ok {
+			return userref.Ref(id)
 		}
 	}
 	return strings.TrimSpace(author)

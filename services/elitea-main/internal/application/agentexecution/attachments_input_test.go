@@ -19,14 +19,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
 
 func TestCurrentApplicationStartSendsTheTurnsAttachmentChunksConcatenatedInOrder(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	admissions := newCurrentAttachmentAdmissionStub()
@@ -52,7 +53,7 @@ func TestCurrentApplicationStartSendsTheTurnsAttachmentChunksConcatenatedInOrder
 
 func TestCurrentAdhocStartSendsTheTurnsAttachmentChunksConcatenatedInOrder(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved"}`),
 		Instructions:        "Project chat instructions",
 		Tools:               json.RawMessage(`[]`),
@@ -120,9 +121,9 @@ func assertCurrentTurnAttachmentsWereSent(
 
 func TestCurrentApplicationStartSendsAnEmptyListWhenTheTurnAttachedNothing(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-		ApplicationID: 31, ApplicationVersionID: 41,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	admissions := newCurrentAttachmentAdmissionStub()

@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use elitea_object_ids::UserId;
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -50,11 +51,15 @@ pub(crate) struct UnattendedGrant {
     grant_id: Arc<str>,
     /// The person who gave the grant. Main checks it; the worker keeps it
     /// only as part of the admitted value.
-    owner_user_id: i64,
+    owner_user_id: UserId,
     sensitive_tools: BTreeSet<(Box<str>, Box<str>)>,
     continue_step_limit: bool,
     /// Lowercase host names, at most `MAX_SUBMIT_HOSTS`.
     browser_submits: Vec<String>,
+    /// The grant of an inbound webhook (ADR-0069 decision 14.2a): the worker
+    /// asks Main at EVERY granted call and runs the call only on a yes. The
+    /// pause of the call is lifted by that answer and by nothing else.
+    webhook: bool,
 }
 
 impl UnattendedGrant {
@@ -83,6 +88,13 @@ impl UnattendedGrant {
         &self.browser_submits
     }
 
+    /// Whether this is the grant of an inbound webhook: each granted call is
+    /// checked with Main while the run is going.
+    #[must_use]
+    pub(crate) const fn is_webhook(&self) -> bool {
+        self.webhook
+    }
+
     /// Whether the run ends with `STEP_LIMIT_REACHED` at its step limit.
     #[must_use]
     pub(crate) const fn continue_step_limit(&self) -> bool {
@@ -94,14 +106,22 @@ impl UnattendedGrant {
     pub(crate) fn fixture(tools: &[(&str, &str)], continue_step_limit: bool) -> Self {
         Self {
             grant_id: Arc::from("0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4"),
-            owner_user_id: 42,
+            owner_user_id: UserId::from_test_number(42),
             sensitive_tools: tools
                 .iter()
                 .map(|(toolkit, tool)| (Box::from(*toolkit), Box::from(*tool)))
                 .collect(),
             continue_step_limit,
             browser_submits: Vec::new(),
+            webhook: false,
         }
+    }
+
+    /// A grant for tests that is the grant of an inbound webhook.
+    #[cfg(test)]
+    pub(crate) fn into_webhook(mut self) -> Self {
+        self.webhook = true;
+        self
     }
 
     /// A grant for tests that names browser submit hosts.
@@ -117,7 +137,7 @@ impl UnattendedGrant {
 /// # Errors
 ///
 /// Returns [`AgentProtocolError::InvalidInput`] for a malformed grant: an id
-/// that is not a lowercase canonical UUID, an owner that is not positive,
+/// that is not a lowercase canonical UUID, an owner that is not the canonical GUID of a user,
 /// more than [`MAX_GRANTED_TOOLS`] tools, an empty, long or control-character
 /// name, or a pair named twice.
 pub(crate) fn grant_from_input(
@@ -132,8 +152,13 @@ pub(crate) fn grant_from_input(
 
 fn grant_from(grant: &UnattendedGrantV1) -> Result<UnattendedGrant, AgentProtocolError> {
     let malformed = || AgentProtocolError::InvalidInput("the unattended grant is malformed");
+    let owner_user_id = grant
+        .owner_user_id
+        .parse::<UserId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or_else(malformed)?;
     if !canonical_uuid(&grant.grant_id)
-        || grant.owner_user_id <= 0
         || grant.sensitive_tools.len() > MAX_GRANTED_TOOLS
         || grant.browser_submits.len() > elitea_agent_runtime::toolkits::MAX_SUBMIT_HOSTS
         || !grant.browser_submits.iter().all(|host| valid_host(host))
@@ -163,10 +188,11 @@ fn grant_from(grant: &UnattendedGrantV1) -> Result<UnattendedGrant, AgentProtoco
     }
     Ok(UnattendedGrant {
         grant_id: Arc::from(grant.grant_id.as_str()),
-        owner_user_id: grant.owner_user_id,
+        owner_user_id,
         sensitive_tools,
         continue_step_limit: grant.continue_step_limit,
         browser_submits,
+        webhook: grant.webhook_grant,
     })
 }
 
@@ -208,6 +234,9 @@ pub(crate) struct GrantedApproval {
     /// The granted pair as the grant names it, not the model-visible name.
     toolkit_name: Box<str>,
     tool_name: Box<str>,
+    /// The grant of an inbound webhook: the call is checked with Main when it
+    /// is made, and Main writes the record. No approval event is projected.
+    live: bool,
 }
 
 impl GrantedApproval {
@@ -217,7 +246,35 @@ impl GrantedApproval {
             grant_id,
             toolkit_name: toolkit_name.into(),
             tool_name: tool_name.into(),
+            live: false,
         }
+    }
+
+    /// The approval of a webhook grant, checked with Main at each call.
+    #[must_use]
+    pub(crate) fn new_live(grant_id: Arc<str>, toolkit_name: &str, tool_name: &str) -> Self {
+        Self {
+            live: true,
+            ..Self::new(grant_id, toolkit_name, tool_name)
+        }
+    }
+
+    /// Whether Main is asked at each call (the grant of a webhook).
+    #[must_use]
+    pub(crate) const fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// The granted pair as the grant names it: the toolkit.
+    #[must_use]
+    pub(crate) fn toolkit_name(&self) -> &str {
+        &self.toolkit_name
+    }
+
+    /// The granted pair as the grant names it: the tool.
+    #[must_use]
+    pub(crate) fn tool_name(&self) -> &str {
+        &self.tool_name
     }
 
     /// The `response_metadata` of the approval event. `interrupt_id` is the
@@ -270,6 +327,7 @@ mod tests {
     use crate::protocol::elitea::runtime::v1::{
         AgentExecutionInputV1, UnattendedGrantToolV1, UnattendedGrantV1,
     };
+    use elitea_object_ids::UserId;
 
     fn tool(toolkit: &str, name: &str) -> UnattendedGrantToolV1 {
         UnattendedGrantToolV1 {
@@ -288,7 +346,7 @@ mod tests {
     fn valid() -> UnattendedGrantV1 {
         UnattendedGrantV1 {
             grant_id: "0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4".to_owned(),
-            owner_user_id: 7,
+            owner_user_id: "00000000-0000-0000-0000-000000000007".to_owned(),
             sensitive_tools: vec![tool("files", "delete_file")],
             continue_step_limit: true,
             ..UnattendedGrantV1::default()
@@ -308,11 +366,25 @@ mod tests {
         let grant = grant_from_input(&input(valid()))
             .expect("valid")
             .expect("present");
-        assert_eq!(grant.owner_user_id, 7);
+        assert_eq!(grant.owner_user_id, UserId::from_test_number(7));
         assert!(grant.names_tool("files", "delete_file"));
         assert!(!grant.names_tool("files", "read_file"));
         assert!(!grant.names_tool("other", "delete_file"));
         assert!(grant.continue_step_limit());
+    }
+
+    #[test]
+    fn the_webhook_marker_decodes_and_defaults_to_off() {
+        let plain = grant_from_input(&input(valid()))
+            .expect("valid")
+            .expect("present");
+        assert!(!plain.is_webhook());
+        let mut marked = valid();
+        marked.webhook_grant = true;
+        let decoded = grant_from_input(&input(marked))
+            .expect("valid")
+            .expect("present");
+        assert!(decoded.is_webhook());
     }
 
     #[test]
@@ -349,7 +421,14 @@ mod tests {
         let cases: Vec<Change> = vec![
             Box::new(|grant| grant.grant_id = "0B9E3F4C-1D2A-4B5C-8D6E-7F8091A2B3C4".to_owned()),
             Box::new(|grant| grant.grant_id = "not-a-uuid".to_owned()),
-            Box::new(|grant| grant.owner_user_id = 0),
+            Box::new(|grant| grant.owner_user_id = String::new()),
+            Box::new(|grant| grant.owner_user_id = "7".to_owned()),
+            Box::new(|grant| {
+                grant.owner_user_id = "0000000A-0000-0000-0000-000000000007".to_owned();
+            }),
+            Box::new(|grant| {
+                grant.owner_user_id = "00000000-0000-0000-0000-000000000000".to_owned();
+            }),
             Box::new(|grant| grant.sensitive_tools.push(tool("files", "delete_file"))),
             Box::new(|grant| grant.sensitive_tools.push(tool("", "x"))),
             Box::new(|grant| grant.sensitive_tools.push(tool("kit", "a\nb"))),

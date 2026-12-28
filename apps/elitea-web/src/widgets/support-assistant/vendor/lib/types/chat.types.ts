@@ -17,11 +17,10 @@ export type TMessage = {
 };
 
 export type TConversationListItem = {
-  id: number;
-  uuid: string;
+  id: string;
   name: string;
   is_private: boolean;
-  author_id: number;
+  author_id: string;
   created_at: string;
   updated_at: string;
   meta: {
@@ -63,7 +62,6 @@ type TRawMessageItem = {
 };
 
 export type TRawMessageGroup = {
-  uuid?: string;
   id?: string;
   /**
    * WHO THE GROUP WAS ADDRESSED TO, under BOTH names this widget can meet.
@@ -82,7 +80,6 @@ export type TRawMessageGroup = {
 };
 
 export type TRawConversation = {
-  uuid?: string;
   id?: string;
   name?: string;
   message_groups?: TRawMessageGroup[];

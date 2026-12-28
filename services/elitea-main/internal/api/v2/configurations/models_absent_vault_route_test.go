@@ -43,7 +43,7 @@ func TestCurrentModelCatalogRouteAnswersWithNoVault(t *testing.T) {
 	route := newCurrentModelCatalogRoute(t, service, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentModelCatalogPermission},
 			}, nil
 		},
@@ -55,7 +55,7 @@ func TestCurrentModelCatalogRouteAnswersWithNoVault(t *testing.T) {
 		response := httptest.NewRecorder()
 		route.ServeHTTP(response, currentReadRequest(
 			http.MethodGet,
-			"/api/v2/configurations/models/7?section="+section+"&include_shared=true",
+			"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section="+section+"&include_shared=true",
 			"10.0.0.8:43120",
 		))
 		if response.Code != http.StatusOK {

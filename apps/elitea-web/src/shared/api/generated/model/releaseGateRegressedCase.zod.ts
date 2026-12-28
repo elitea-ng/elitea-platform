@@ -44,13 +44,13 @@ import * as zod from "zod";
 
 export const ReleaseGateRegressedCase = zod
   .object({
-    case_id: zod.string(),
+    case_id: zod.uuid(),
     name: zod
       .string()
       .describe(
         "The start of the case input. Empty when the case was deleted.",
       ),
-    dimension_ids: zod.array(zod.string()),
+    dimension_ids: zod.array(zod.uuid()),
     dimension_names: zod
       .array(zod.string())
       .optional()

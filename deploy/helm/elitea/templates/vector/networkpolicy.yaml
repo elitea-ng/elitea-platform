@@ -77,6 +77,18 @@ spec:
           protocol: TCP
       from:
         {{- include "elitea.netpol.peer" (dict "ctx" . "labels" (include "elitea-vector.selectorLabels" .)) | nindent 8 }}
+        {{- if include "elitea.upgrade.enabled" . }}
+        # The elitea-vector sidecar of the upgrade job (templates/upgrade): the
+        # pass that stamps the GUID keys on the points of the store.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "elitea.upgrade.appName" . }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: upgrade
+        {{- end }}
     - ports:
         - port: 6335
           protocol: TCP

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -194,7 +195,7 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 	}
 	signals := f.signals.take()
 	if len(signals) != 1 || signals[0].Kind != accesssignal.KindAgentAdminClientAuthorized || signals[0].Reason != "read" ||
-		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
+		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserGUID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
 		t.Fatalf("signals = %+v", signals)
 	}
 	if !slices.Contains(f.audit.actions(), "Native sign-in approved: "+agentClientID+" on My laptop") {
@@ -216,7 +217,7 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 func TestTheAuthorizationEndpointStoresTheCanonicalResource(t *testing.T) {
 	f := newConsentFixture(t)
 	read := adminaccess.AgentScopeName(adminaccess.AreaPeopleAccess, adminaccess.ScopeRead)
-	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/admin", "https://elitea.example.test:443/mcp/admin/"} {
+	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/console", "https://elitea.example.test:443/mcp/console/"} {
 		c := f.open(map[string]string{"resource": spelling})
 		if c.page.Code != http.StatusOK || !strings.Contains(c.page.Body.String(), agentResource) {
 			t.Fatalf("%q: the page = %d %s", spelling, c.page.Code, c.page.Body.String())
@@ -241,11 +242,12 @@ func TestAnAgentAuthorizationRequestIsRefused(t *testing.T) {
 		"no resource":                 {map[string]string{"resource": ""}, "invalid_target"},
 		"a project that is no number": {map[string]string{"resource": testOrigin + "/app/one/mcp"}, "invalid_target"},
 		"a project of zero":           {map[string]string{"resource": testOrigin + "/app/0/mcp"}, "invalid_target"},
+		"the address of before":       {map[string]string{"resource": testOrigin + "/mcp/admin"}, "invalid_target"}, // Until 9.x
 		"an endpoint of none":         {map[string]string{"resource": testOrigin + "/api/v2"}, "invalid_target"},
 		"a dot segment":               {map[string]string{"resource": testOrigin + "/llm/../mcp/admin"}, "invalid_target"},
-		"an encoded slash":            {map[string]string{"resource": testOrigin + "/mcp%2Fadmin"}, "invalid_target"},
+		"an encoded slash":            {map[string]string{"resource": testOrigin + "/mcp%2Fconsole"}, "invalid_target"},
 		"a query":                     {map[string]string{"resource": agentResource + "?x=1"}, "invalid_target"},
-		"another deployment":          {map[string]string{"resource": "https://other.example.test/mcp/admin"}, "invalid_target"},
+		"another deployment":          {map[string]string{"resource": "https://other.example.test/mcp/console"}, "invalid_target"},
 		"a longer resource":           {map[string]string{"resource": agentResource + "/more"}, "invalid_target"},
 		"no challenge":                {map[string]string{"code_challenge": ""}, "invalid_request"},
 		"a plain challenge":           {map[string]string{"code_challenge_method": "plain"}, "invalid_request"},
@@ -494,7 +496,7 @@ func TestAnAgentClientThatEndsWhileThePageIsOpen(t *testing.T) {
 	open := f.open(nil)
 	disabled := agentClient()
 	disabled.Enabled = false
-	if _, err := f.store.UpsertClient(t.Context(), disabled, 0); err != nil {
+	if _, err := f.store.UpsertClient(t.Context(), disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatal(err)
 	}
 	f.registry.Invalidate()

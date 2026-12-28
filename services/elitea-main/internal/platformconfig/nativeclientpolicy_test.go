@@ -32,12 +32,33 @@ func TestNativeClientPolicyOverlay(t *testing.T) {
 	got := NativeClientPolicyFromValues(values)
 	want := DefaultNativeClientPolicy()
 	want.RequireDeviceLock, want.IdleLockSeconds, want.AllowScreenshots = true, 300, false
-	want.OfflineRetentionDays, want.OfflineMaxMB, want.OfflineAttachments, want.MinClientVersion = 0, 64, false, "1.4.0"
+	want.OfflineRetentionDays, want.OfflineMaxMB, want.OfflineAttachments = 0, 64, false
+	// The saved 1.4.0 is below the contract minimum, which wins.
+	want.MinClientVersion = "2.0.0"
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("overlay = %+v, want %+v", got, want)
 	}
 	if got.OfflineEnabled() {
 		t.Fatal("retention 0 disables offline storage")
+	}
+}
+
+func TestNativeClientPolicyMinimumIsNeverBelowTheContractMinimum(t *testing.T) {
+	for saved, want := range map[string]string{
+		"":             "2.0.0", // never saved
+		"1.4.0":        "2.0.0", // below: raised
+		"2.0.0-rc.1":   "2.0.0", // a pre-release of the minimum is below it
+		"2.0.0":        "2.0.0",
+		"3.1.0":        "3.1.0", // an admin can raise it
+		"not-a-number": "2.0.0", // junk is ignored, as before
+	} {
+		values := Values{}
+		if saved != "" {
+			values[KeyNativeMinClientVersion] = saved
+		}
+		if got := NativeClientPolicyFromValues(values).MinClientVersion; got != want {
+			t.Errorf("saved %q: minimum = %q, want %q", saved, got, want)
+		}
 	}
 }
 
@@ -64,7 +85,7 @@ func TestNativeClientPolicyJSONKeyOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"require_device_lock":false,"idle_lock_seconds":0,"allow_screenshots":true,` +
-		`"offline_retention_days":30,"offline_max_mb":512,"offline_attachments":true,"min_client_version":"",` +
+		`"offline_retention_days":30,"offline_max_mb":512,"offline_attachments":true,"min_client_version":"2.0.0",` +
 		`"allow_share_out":true,"allow_share_in":true,"allow_cloud_stt":false,"notification_preview":"none",` +
 		`"allow_notification_actions":true,"allow_system_surfaces":false,` +
 		`"local_work":{"allowed":false,"shell":true,"max_sandbox_mode":"workspace-write","network":false,` +

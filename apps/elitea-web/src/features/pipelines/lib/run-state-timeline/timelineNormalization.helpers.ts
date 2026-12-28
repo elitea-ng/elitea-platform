@@ -122,12 +122,19 @@ function resolveBranchOrMapGroupKey(metadata: TimelineEventMetadata | undefined)
   return undefined;
 }
 
+function scopedApplicationKey(callId: string | undefined, metadata: TimelineEventMetadata | undefined): string {
+  const base = applicationGroupId(callId);
+  if (!base) return '';
+  const structuredKey = resolveBranchOrMapGroupKey(metadata);
+  return structuredKey ? `${base}:${structuredKey}` : base;
+}
+
 function resolveGroupKey(
   metadata: TimelineEventMetadata | undefined,
   owner: TimelineAgentPathEntry | undefined,
   fallbackIndex: number,
 ): string {
-  if (owner) return applicationGroupId(owner.call_id) || `row:${fallbackIndex}`;
+  if (owner) return scopedApplicationKey(owner.call_id, metadata) || `row:${fallbackIndex}`;
 
   const structuredKey = resolveBranchOrMapGroupKey(metadata);
   if (structuredKey) return structuredKey;
@@ -188,8 +195,12 @@ function resolveGroupMeta(
   const wrapperOwner = resolveWrapperOwner(metadata, isNested, id);
   const effectiveOwner = hierarchy.owner ?? wrapperOwner;
   const effectiveScope = hierarchy.scope ?? wrapperOwner;
-  const groupId = resolveGroupKey(metadata, effectiveOwner, stepIndex);
-  const scopeId = applicationGroupId(effectiveScope?.call_id) || groupId;
+  const structuredKey = resolveBranchOrMapGroupKey(metadata);
+  const groupId =
+    effectiveScope && structuredKey
+      ? scopedApplicationKey(effectiveScope.call_id, metadata) || `row:${stepIndex}`
+      : resolveGroupKey(metadata, effectiveOwner, stepIndex);
+  const scopeId = scopedApplicationKey(effectiveScope?.call_id, metadata) || groupId;
   const groupLabel = effectiveOwner?.name || metadata?.langgraph_node || id;
   return { isNested, groupId, scopeId, groupLabel };
 }
@@ -258,7 +269,7 @@ function handleTransitionalEdge(
   const node = metadata?.langgraph_node;
   if (!node || node === 'StateDefaultNode') return;
 
-  const scopeId = applicationGroupId(hierarchy.scope?.call_id);
+  const scopeId = scopedApplicationKey(hierarchy.scope?.call_id, metadata);
   const namespace = metadata?.langgraph_checkpoint_ns;
   const stateCopy = event.response_metadata.state ? { ...event.response_metadata.state } : {};
 

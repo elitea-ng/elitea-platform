@@ -4,7 +4,7 @@ package adminaccess
 // decision 8, "Grant history" and "Reading it"; stories R0.10b and R3.17,
 // issues 2588 and 2621):
 //
-//	GET /api/v2/admin/access/history
+//	GET /api/v2/console/access/history
 //
 // One list, newest first, of four kinds of entry: a role assigned or removed
 // (elitea_auth.admin_role_grants), an elevation (the ledger), a central
@@ -44,12 +44,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AccessHistoryPath is the route, relative to the /api/v2/admin group.
+// AccessHistoryPath is the route, relative to the /api/v2/console group.
 const AccessHistoryPath = "/access/history"
 
 // The kinds of entry (v2.yaml AdministrationAccessHistoryEntry).
@@ -77,7 +78,7 @@ type HistoryFilter struct {
 	// UserID is the person an entry is about: the account whose role changed,
 	// the person elevated, the writer of a central override, or the person who
 	// ran an access review export.
-	UserID *int64
+	UserID *objectids.UserID
 	// Role is a role name. Only role grants carry one.
 	Role *string
 	// From is the first instant of the period, To the first instant after it.
@@ -126,7 +127,7 @@ type HistorySource interface {
 
 // StandingPermissionReader reports whether the person holds a permission
 // through a standing role.
-type StandingPermissionReader func(ctx context.Context, userID int64, permission string) (bool, error)
+type StandingPermissionReader func(ctx context.Context, userID objectids.UserID, permission string) (bool, error)
 
 // HistoryHandler serves the route.
 type HistoryHandler struct {
@@ -141,7 +142,7 @@ func NewHistoryHandler(sources []HistorySource, holds StandingPermissionReader) 
 	return &HistoryHandler{sources: sources, holds: holds}
 }
 
-// Register mounts the route on the /api/v2/admin router behind the gate of the
+// Register mounts the route on the /api/v2/console router behind the gate of the
 // Access reads.
 func (h *HistoryHandler) Register(r chi.Router, gate func(http.Handler) http.Handler) {
 	r.With(gate).Get(AccessHistoryPath, h.History)
@@ -205,7 +206,7 @@ func (h *HistoryHandler) readsElevationReason(r *http.Request) (bool, error) {
 		return false, nil
 	}
 	actor, ok := principal.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		return false, nil
 	}
 	return h.holds(r.Context(), actor, registry.AccessBreakglassReview)
@@ -340,9 +341,9 @@ func (h *HistoryHandler) parse(r *http.Request) (historyRequest, error) {
 func historyFilterOf(user, role, from, to string) (HistoryFilter, error) {
 	filter := HistoryFilter{}
 	if user != "" {
-		id, err := strconv.ParseInt(user, 10, 64)
-		if err != nil || id <= 0 {
-			return filter, errors.New("user_id must be a positive integer")
+		id, parsed := objectids.Param[objectids.UserID](user)
+		if !parsed {
+			return filter, errors.New("user_id must be the id of a user")
 		}
 		filter.UserID = &id
 	}

@@ -14,32 +14,32 @@ afterEach(() => resetGeneratedClient());
 
 describe('web push routes', () => {
   it('reads the push config out of the envelope eliteaFetch returns', async () => {
-    server.use(http.get(`${BASE}/notifications/push_config/prompt_lib/7`, () => HttpResponse.json({ enabled: true, public_key: 'BKey' })));
-    await expect(getPushConfig(7)).resolves.toEqual({ enabled: true, public_key: 'BKey' });
+    server.use(http.get(`${BASE}/notifications/push_config/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ enabled: true, public_key: 'BKey' })));
+    await expect(getPushConfig('00000007-0000-4000-8001-000000000000')).resolves.toEqual({ enabled: true, public_key: 'BKey' });
   });
 
   it('posts a subscription as JSON and returns its id', async () => {
     let posted: unknown;
     server.use(
-      http.post(`${BASE}/notifications/push_subscriptions/prompt_lib/7`, async ({ request }) => {
+      http.post(`${BASE}/notifications/push_subscriptions/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         posted = await request.json();
         return HttpResponse.json({ id: 's-1' }, { status: 201 });
       }),
     );
     const body = { endpoint: 'https://push.example/e', keys: { p256dh: 'p', auth: 'a' } };
-    await expect(postPushSubscription('7', body)).resolves.toEqual({ id: 's-1' });
+    await expect(postPushSubscription('00000007-0000-4000-8001-000000000000', body)).resolves.toEqual({ id: 's-1' });
     expect(posted).toEqual(body);
   });
 
   it('deletes by endpoint', async () => {
     let deleted: unknown;
     server.use(
-      http.delete(`${BASE}/notifications/push_subscriptions/prompt_lib/7`, async ({ request }) => {
+      http.delete(`${BASE}/notifications/push_subscriptions/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         deleted = await request.json();
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await deletePushSubscription('7', 'https://push.example/e');
+    await deletePushSubscription('00000007-0000-4000-8001-000000000000', 'https://push.example/e');
     expect(deleted).toEqual({ endpoint: 'https://push.example/e' });
   });
 });

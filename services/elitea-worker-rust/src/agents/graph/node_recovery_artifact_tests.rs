@@ -38,7 +38,7 @@ impl ContextRoutes for WriteListener {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(ContextAnswer::from(&json!({
             "schema_version": "elitea.runtime.artifact-write.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "test",
             "name": "verify-1ab920d-edge.txt",
             "media_type": "text/plain",

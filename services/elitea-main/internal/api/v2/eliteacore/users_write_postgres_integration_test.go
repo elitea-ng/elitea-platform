@@ -17,13 +17,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
 	"testing"
 	"time"
@@ -32,13 +27,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const usersWriteProjectID = 1
+var usersWriteProjectID = projectOf(1)
 
 type usersListBody struct {
 	Rows []struct {
@@ -58,7 +53,7 @@ type usersListBody struct {
 // which is exempt from the no-escalation rule (issue 2488); the rule itself is
 // covered by users_write_escalation_postgres_integration_test.go.
 func usersWriteRouter(handler *eliteacore.Handler) chi.Router {
-	return usersWriteRouterAs(handler, auth.User{ID: "1", UserID: "1"})
+	return usersWriteRouterAs(handler, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 }
 
 func usersWriteRouterAs(handler *eliteacore.Handler, principal auth.User) chi.Router {
@@ -68,13 +63,13 @@ func usersWriteRouterAs(handler *eliteacore.Handler, principal auth.User) chi.Ro
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/users/administration/{projectID}", handler.AdministrationUsersCreate)
-	router.Put("/admin/users/administration/{projectID}", handler.AdministrationUsersUpdate)
-	router.Delete("/admin/users/administration/{projectID}", handler.AdministrationUsersDelete)
-	router.Get("/admin/users/{mode}/{projectID}", handler.Users)
-	router.Post("/admin/users/{mode}/{projectID}", handler.UsersCreate)
-	router.Put("/admin/users/{mode}/{projectID}", handler.UsersUpdate)
-	router.Delete("/admin/users/{mode}/{projectID}", handler.UsersDelete)
+	router.Post("/console/users/console/{projectID}", handler.AdministrationUsersCreate)
+	router.Put("/console/users/console/{projectID}", handler.AdministrationUsersUpdate)
+	router.Delete("/console/users/console/{projectID}", handler.AdministrationUsersDelete)
+	router.Get("/console/users/{mode}/{projectID}", handler.Users)
+	router.Post("/console/users/{mode}/{projectID}", handler.UsersCreate)
+	router.Put("/console/users/{mode}/{projectID}", handler.UsersUpdate)
+	router.Delete("/console/users/{mode}/{projectID}", handler.UsersDelete)
 	return router
 }
 
@@ -102,7 +97,7 @@ func usersWriteDo(t *testing.T, router chi.Router, method, target string, body a
 func readMembers(t *testing.T, router chi.Router) usersListBody {
 	t.Helper()
 	recorder := usersWriteDo(t, router, http.MethodGet,
-		fmt.Sprintf("/admin/users/default/%d?limit=100&offset=0", usersWriteProjectID), nil)
+		fmt.Sprintf("/console/users/default/%s?limit=100&offset=0", usersWriteProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("re-read GET status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -139,7 +134,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		}
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{invited}, "roles": []string{"editor"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -174,7 +169,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{existing}, "roles": []string{"viewer"}})
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("POST for an existing member status = %d, want 400 (body %s)",
@@ -195,7 +190,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{"e2e-nobody@autotest.local"}, "roles": []string{"wizard"}})
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("POST with an unknown role status = %d, want 400", recorder.Code)
@@ -225,7 +220,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 
 		// The exact body the client sends: entities/user/model/useEditUser.ts:30.
 		recorder := usersWriteDo(t, router, http.MethodPut,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"userId": userID, "roles": []string{"admin"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -257,7 +252,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 
 		// useEditUser.ts:61 joins the selected ids with a comma into ONE string.
 		recorder := usersWriteDo(t, router, http.MethodPut,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"userId": ids[0] + "," + ids[1], "roles": []string{"viewer"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("batch PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -290,7 +285,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		// shared/api/generated/admin/admin.ts's getUserDeleteUrl stringifies the
 		// id array into ONE `id[]` occurrence.
 		recorder := usersWriteDo(t, router, http.MethodDelete,
-			fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+			fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
@@ -315,7 +310,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 	})
 
 	// Administration mode used to answer 501 here, and this case used to assert
-	// it. That was a hole, not a policy: `/admin/users/{mode}/{projectID}`
+	// it. That was a hole, not a policy: `/console/users/{mode}/{projectID}`
 	// carries the project id in its own path, the legacy users.py maps BOTH modes
 	// to the same body, and the admin Projects page's member dialog is exactly
 	// this call — so it reached a Not Implemented (unit A14, #200). It writes
@@ -326,7 +321,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		const invited = "e2e-admin-mode@autotest.local"
 		before := readMembers(t, router)
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/console/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{invited}, "roles": []string{"admin"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("administration-mode POST status = %d, want 200 (body %s)",
@@ -349,14 +344,16 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 
 	// Neither mode may write project 0's membership — the original reason the
 	// administration branch was closed off. The project id is still required to
-	// be a concrete positive integer.
+	// be a project GUID.
 	t.Run("administration mode still requires a real project id", func(t *testing.T) {
-		for _, badID := range []string{"0", "-1", "abc"} {
+		for _, badID := range []string{"0", "-1", "abc", "1", objectids.ProjectID{}.String()} {
 			recorder := usersWriteDo(t, router, http.MethodPost,
-				"/admin/users/administration/"+badID,
+				"/console/users/console/"+badID,
 				map[string]any{"emails": []string{"e2e-nowhere@autotest.local"}, "roles": []string{"admin"}})
-			if recorder.Code != http.StatusBadRequest {
-				t.Errorf("administration-mode POST to project %q status = %d, want 400", badID, recorder.Code)
+			// An id that is no project GUID (the nil GUID too) names no project: 404
+			// and nothing written (guide 14.4).
+			if recorder.Code != http.StatusNotFound {
+				t.Errorf("administration-mode POST to project %q status = %d, want 404", badID, recorder.Code)
 			}
 		}
 	})
@@ -370,7 +367,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 // a removal is a former member spending a project's keys. The cases below
 // bracket the sweep from both sides: it must remove the right rows, and it must
 // leave every other row alone.
-const otherProjectID = 4242
+var otherProjectID = projectOf(4242)
 
 func TestUsersDeleteRevokesTokenProjectBindingsForThatProjectOnly(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
@@ -391,7 +388,7 @@ func TestUsersDeleteRevokesTokenProjectBindingsForThatProjectOnly(t *testing.T) 
 	userID := memberUserID(t, before, leaving)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -403,19 +400,19 @@ func TestUsersDeleteRevokesTokenProjectBindingsForThatProjectOnly(t *testing.T) 
 	}
 
 	if projectID, found := boundProjectID(t, pool, revoked); found {
-		t.Errorf("token %d of the removed member still binds project %d — the key keeps "+
+		t.Errorf("token %d of the removed member still binds project %s — the key keeps "+
 			"spending a project its owner has left (spec §7 invariant 3)", revoked, projectID)
 	}
 
 	// Precision, the half a broad `DELETE ... WHERE project_id = $1` would fail.
 	if projectID, found := boundProjectID(t, pool, keptOtherProject); !found || projectID != otherProjectID {
-		t.Errorf("the removed member's binding for project %d was swept too (found=%v project=%d); "+
+		t.Errorf("the removed member's binding for project %s was swept too (found=%v project=%s); "+
 			"leaving one project must not unbind the keys of another",
 			otherProjectID, found, projectID)
 	}
 	// And the half a broad `DELETE ... WHERE token_id IN (...)` would fail.
 	if projectID, found := boundProjectID(t, pool, keptOtherUser); !found || projectID != usersWriteProjectID {
-		t.Errorf("a still-member's binding for project %d was swept (found=%v project=%d); "+
+		t.Errorf("a still-member's binding for project %s was swept (found=%v project=%s); "+
 			"removing one user must not touch another user's keys",
 			usersWriteProjectID, found, projectID)
 	}
@@ -442,7 +439,7 @@ func TestUsersUpdateRoleChangeKeepsTokenProjectBindings(t *testing.T) {
 	}
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+		fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": userID, "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -460,7 +457,7 @@ func TestUsersUpdateRoleChangeKeepsTokenProjectBindings(t *testing.T) {
 
 	projectID, bound := boundProjectID(t, pool, tokenID)
 	if !bound || projectID != usersWriteProjectID {
-		t.Fatalf("a role change unbound the member's access token (found=%v project=%d); "+
+		t.Fatalf("a role change unbound the member's access token (found=%v project=%s); "+
 			"the user never lost membership, so the binding must survive", bound, projectID)
 	}
 }
@@ -497,7 +494,7 @@ func TestUsersDeleteBindingRevocationRollsBackWithTheAssignment(t *testing.T) {
 	userID := memberUserID(t, before, member)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("DELETE status = %d with the assignment delete refused, want 500 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -517,7 +514,7 @@ func TestUsersDeleteBindingRevocationRollsBackWithTheAssignment(t *testing.T) {
 	// failed removal is the split this transaction exists to prevent.
 	projectID, bound := boundProjectID(t, pool, tokenID)
 	if !bound || projectID != usersWriteProjectID {
-		t.Errorf("the binding was revoked (found=%v project=%d) while the member kept membership; "+
+		t.Errorf("the binding was revoked (found=%v project=%s) while the member kept membership; "+
 			"the two writes are not atomic", bound, projectID)
 	}
 }
@@ -550,7 +547,7 @@ func TestUsersCreateBulkBatchIsPerAddress(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{
 				"emails": []string{fresh, alreadyMember, malformed, alsoFresh},
 				"roles":  []string{"viewer"},
@@ -635,7 +632,7 @@ func TestUsersCreateBulkBatchIsPerAddress(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{
 				"emails": []string{"bulk-blocked-a@autotest.local", "bulk-blocked-b@autotest.local"},
 				"roles":  []string{"viewer", "wizard"},
@@ -679,22 +676,21 @@ func prepareUsersWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	statements := []string{
-		`INSERT INTO public.auth_core__group (id, name) VALUES (1, 'Root')`,
-		`INSERT INTO public.auth_core__user (email, name) VALUES
-			('e2e-admin@autotest.local', 'E2E Admin'),
-			('e2e-member@autotest.local', 'E2E Member')`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES
+			('00000000-0000-0000-0000-000000000001', 'e2e-admin@autotest.local', 'E2E Admin'),
+			('00000000-0000-0000-0000-000000000002', 'e2e-member@autotest.local', 'E2E Member')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (project_id, name) VALUES
-			(%d, 'admin'), (%d, 'editor'), (%d, 'viewer')`,
+			('%s', 'admin'), ('%s', 'editor'), ('%s', 'viewer')`,
 			usersWriteProjectID, usersWriteProjectID, usersWriteProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT %d, u.id, r.id
+			SELECT '%s'::uuid, u.id, r.id
 			FROM public.auth_core__user u
-			JOIN public.auth_core__project_role r ON r.project_id = %d AND r.name = 'admin'
+			JOIN public.auth_core__project_role r ON r.project_id = '%s' AND r.name = 'admin'
 			WHERE u.email = 'e2e-admin@autotest.local'`, usersWriteProjectID, usersWriteProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT %d, u.id, r.id
+			SELECT '%s'::uuid, u.id, r.id
 			FROM public.auth_core__user u
-			JOIN public.auth_core__project_role r ON r.project_id = %d AND r.name = 'editor'
+			JOIN public.auth_core__project_role r ON r.project_id = '%s' AND r.name = 'editor'
 			WHERE u.email = 'e2e-member@autotest.local'`, usersWriteProjectID, usersWriteProjectID),
 	}
 	for _, statement := range statements {
@@ -706,88 +702,7 @@ func prepareUsersWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 
 func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_users_write_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
-		t.Fatalf("apply auth_core baseline projection: %v", err)
-	}
-
-	// The REAL migration, not a hand-written CREATE TABLE. UsersDelete revokes
-	// token bindings through this table on every removal, so a fixture shape
-	// that drifted from migrations/shared/0071 would let the revocation pass
-	// here and fail 42P01 in production. Reading the file means it cannot.
-	// The foreign key inside it is guarded by to_regclass and resolves, because
-	// the projection above created public.auth_core__token.
-	bindingSQL, err := infradb.TokenBindingMigrationSQL()
-	if err != nil {
-		t.Fatalf("read token binding migration: %v", err)
-	}
-	if _, err := pool.Exec(ctx, bindingSQL); err != nil {
-		t.Fatalf("apply token binding migration: %v", err)
-	}
-	// The security audit outbox (shared 0183): a central membership write
-	// appends its admin.access.changed event there and fails closed without
-	// it (ADR-0059 R1.5, issue 2994).
-	outboxSQL, err := fs.ReadFile(migrations.Files, "shared/0183_security_audit_outbox.sql")
-	if err != nil {
-		t.Fatalf("read the security audit outbox migration: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(outboxSQL)); err != nil {
-		t.Fatalf("apply the security audit outbox migration: %v", err)
-	}
-	return pool
+	return dbtest.NewBare(t).Pool
 }
 
 /* ── token binding helpers (spec-llm-project-scope §7 invariant 3) ────────── */
@@ -795,12 +710,12 @@ func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 // seedBoundPAT creates one access token for the named member and binds it to
 // projectID, the way internal/api/v2/auth/tokens.go does after its membership
 // check. It returns the token id.
-func seedBoundPAT(t *testing.T, pool *pgxpool.Pool, label, email string, projectID int) int {
+func seedBoundPAT(t *testing.T, pool *pgxpool.Pool, label, email string, projectID objectids.ProjectID) objectids.TokenID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var tokenID int
+	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
 SELECT $1, owner.id, $2
@@ -812,24 +727,24 @@ RETURNING id`, "pat-"+label, label, email).Scan(&tokenID); err != nil {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`,
 		tokenID, projectID); err != nil {
-		t.Fatalf("bind token %s to project %d: %v", label, projectID, err)
+		t.Fatalf("bind token %s to project %s: %v", label, projectID, err)
 	}
 	return tokenID
 }
 
 // boundProjectID answers what the /llm edge would resolve for this token: the
 // bound project, or nothing when the binding is gone.
-func boundProjectID(t *testing.T, pool *pgxpool.Pool, tokenID int) (int, bool) {
+func boundProjectID(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID) (objectids.ProjectID, bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var projectID int
+	var projectID objectids.ProjectID
 	err := pool.QueryRow(ctx,
 		`SELECT project_id FROM elitea_identity.token_project_binding WHERE token_id = $1`,
 		tokenID).Scan(&projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 	if err != nil {
 		t.Fatalf("read binding for token %d: %v", tokenID, err)

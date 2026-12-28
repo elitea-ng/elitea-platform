@@ -41,7 +41,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/argon2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -166,7 +168,7 @@ type SealedCredential struct {
 	Selector  string
 	Label     string
 	Level     string
-	UserID    int64
+	UserID    objectids.UserID
 	Split     bool
 	IssuedAt  time.Time
 	ExpiresAt time.Time
@@ -190,13 +192,13 @@ func (c SealedCredential) State(now time.Time) string {
 
 // SealedIssue is what issues a credential.
 type SealedIssue struct {
-	// UserID is the person the credential is bound to. 0 with Unbound: the
-	// issue binds it to the reserved account.
-	UserID int64
+	// UserID is the person the credential is bound to. The zero id with Unbound:
+	// the issue binds it to the reserved account.
+	UserID objectids.UserID
 	// Unbound issues the credential for the reserved break-glass account
 	// (ReservedBreakGlassEmail; story R2.6b), creating the account when it is
 	// absent: an envelope in a safe cannot name the person who will open it.
-	// It requires Ticket and Label, and UserID 0.
+	// It requires Ticket and Label, and the zero UserID.
 	Unbound bool
 	// Ticket is the change or incident ticket the issue is made under, an
 	// identifier (SealedTicketPattern); required with Unbound, optional
@@ -217,8 +219,8 @@ type SealedIssue struct {
 	Lifetime time.Duration
 	// Source is the source of the credential_issued event; "" is operator.
 	Source string
-	// ActorUserID is who issued it; 0 for an operator command.
-	ActorUserID int64
+	// ActorUserID is who issued it; the zero id for an operator command.
+	ActorUserID objectids.UserID
 }
 
 // IssuedSealedCredential is an issued credential with its secret, for the
@@ -284,13 +286,13 @@ const (
 // Validate checks an issue without touching the database.
 func (s SealedIssue) Validate() error {
 	switch {
-	case s.Unbound && s.UserID != 0:
+	case s.Unbound && !s.UserID.IsZero():
 		return fmt.Errorf("%w: an unbound credential names no person", ErrSealedCredentialInvalid)
 	case s.Unbound && strings.TrimSpace(s.Ticket) == "":
 		return fmt.Errorf("%w: an unbound credential needs the ticket it is issued under", ErrSealedCredentialInvalid)
 	case s.Unbound && strings.TrimSpace(s.Label) == "":
 		return fmt.Errorf("%w: an unbound credential needs a label naming its custodian", ErrSealedCredentialInvalid)
-	case !s.Unbound && s.UserID <= 0:
+	case !s.Unbound && !s.UserID.Valid():
 		return fmt.Errorf("%w: a credential is bound to a person", ErrSealedCredentialInvalid)
 	case s.Ticket != "" && !SealedTicketPattern.MatchString(s.Ticket):
 		return fmt.Errorf("%w: the ticket %q is not an identifier (letters, digits, '.', '_', ':' and '-', at most 64)",
@@ -310,9 +312,6 @@ func (s SealedIssue) Validate() error {
 	if label := s.Label; len([]rune(label)) > maxSealedLabelRunes || strings.IndexFunc(label, unicode.IsControl) >= 0 {
 		return fmt.Errorf("%w: the label is longer than %d characters or holds a control character",
 			ErrSealedCredentialInvalid, maxSealedLabelRunes)
-	}
-	if s.ActorUserID < 0 {
-		return fmt.Errorf("%w: a negative actor", ErrSealedCredentialInvalid)
 	}
 	if s.Source != "" && !knownElevationSource(s.Source) {
 		return fmt.Errorf("%w: unknown event source %q", ErrSealedCredentialInvalid, s.Source)
@@ -457,7 +456,7 @@ RETURNING `+sealedColumns,
 // the verifier or the digest. extra are further reason codes (an unbound
 // issue's marker and ticket).
 func appendSealedEvent(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender,
-	action securityaudit.ElevationAction, source string, actor int64, credential SealedCredential, extra ...string,
+	action securityaudit.ElevationAction, source string, actor objectids.UserID, credential SealedCredential, extra ...string,
 ) error {
 	reasons := append(sealedLevelReasons(credential), extra...)
 	return AppendElevationEvent(ctx, tx, appender, ElevationEvent{
@@ -474,8 +473,8 @@ func appendSealedEvent(ctx context.Context, tx pgx.Tx, appender securityaudit.Ap
 type SealedList struct {
 	// Source is the source recorded on the read; "" is operator.
 	Source string
-	// ActorUserID is who read; 0 for an operator command.
-	ActorUserID int64
+	// ActorUserID is who read; the zero id for an operator command.
+	ActorUserID objectids.UserID
 }
 
 // ListSealedCredentials answers every credential, active or not, newest
@@ -502,8 +501,8 @@ func ListSealedCredentials(ctx context.Context, tx pgx.Tx, appender securityaudi
 		return nil, fmt.Errorf("list sealed credentials: %w", err)
 	}
 	principal := ""
-	if list.ActorUserID > 0 {
-		principal = "user:" + strconv.FormatInt(list.ActorUserID, 10)
+	if list.ActorUserID.Valid() {
+		principal = userref.Ref(list.ActorUserID)
 	}
 	event := securityaudit.SecurityEvent{
 		Type:         securityaudit.TypeDecision,
@@ -526,8 +525,8 @@ type SealedRevoke struct {
 	At time.Time
 	// Source is the source of the credential_revoked event; "" is operator.
 	Source string
-	// ActorUserID is who revoked it; 0 for an operator command.
-	ActorUserID int64
+	// ActorUserID is who revoked it; the zero id for an operator command.
+	ActorUserID objectids.UserID
 }
 
 // RevokeSealedCredential sets the revoked time of an unused, unrevoked

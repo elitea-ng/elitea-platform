@@ -55,7 +55,7 @@ pub(crate) struct Binding {
     pub(crate) revision: u8,
     pub(crate) reuse_policy: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: String,
     pub(crate) base_prepared_request_sha256: ContentSha256,
     pub(crate) source_sha256: ContentSha256,
     pub(crate) compilation_image_digest: String,
@@ -71,6 +71,17 @@ pub(crate) struct Binding {
     pub(crate) adapter_sha256: ContentSha256,
     pub(crate) wrapper_sha256: ContentSha256,
     pub(crate) compiler_flags_sha256: ContentSha256,
+}
+/// The canonical text of a GUID: 36 characters, lower case, dashes in place,
+/// and not the all-zero GUID. A number or any other text is not an id.
+fn is_guid(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => *byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(byte),
+        })
+        && bytes.iter().any(|byte| !matches!(byte, b'0' | b'-'))
 }
 impl Binding {
     pub(crate) fn validate(&self) -> io::Result<()> {
@@ -88,7 +99,7 @@ impl Binding {
             || self.reuse_policy != "snapshot_v1"
             || !platform_target
             || self.compilation_image_digest != self.execution_image_digest
-            || self.project_id <= 0
+            || !is_guid(&self.project_id)
             || self.tenant_id.is_empty()
             || self.tenant_id.len() > 128
             || !self
@@ -423,7 +434,7 @@ mod tests {
             revision: 1,
             reuse_policy: "snapshot_v1".into(),
             tenant_id: "tenant".into(),
-            project_id: 1,
+            project_id: "00000000-0000-0000-0000-000000000001".into(),
             base_prepared_request_sha256: sha.clone(),
             source_sha256: sha.clone(),
             compilation_image_digest: format!("sha256:{}", sha.as_str()),
@@ -485,7 +496,7 @@ mod tests {
             let mut changed = encoded.clone();
             changed[field] = match field.as_str() {
                 "revision" => serde_json::json!(2),
-                "project_id" => serde_json::json!(2),
+                "project_id" => serde_json::json!("00000000-0000-0000-0000-000000000002"),
                 "compilation_image_digest" | "execution_image_digest" => {
                     serde_json::json!(format!("sha256:{}", "a".repeat(64)))
                 }

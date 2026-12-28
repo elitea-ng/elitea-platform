@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -49,9 +51,9 @@ func TestPostgresServiceBackedIndexIngestOutput(t *testing.T) {
 	request.Inputs.EmbeddingBinding = &indexingapp.EmbeddingBinding{
 		SchemaVersion:          indexingapp.CurrentEmbeddingBindingSchema,
 		ModelName:              "text-embedding-3-small",
-		ResolvedModelGroup:     "1_text-embedding-3-small",
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(1).String() + "_text-embedding-3-small",
 		Route:                  "public",
-		ConfigurationProjectID: 1,
+		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000111",
 		ConfigurationDigest:    runtimedomain.SHA256([]byte("configuration:output")),
 	}
@@ -232,13 +234,14 @@ WHERE execution_id = $1 AND generation = 1 AND event_type = 'index.ingest.comple
 		t.Fatalf("durable replay differs from current nested SDK result: got=%s want=%s", replayBytes, wantReplay)
 	}
 	assertPostgresCount(t, ctx, pool, 0, `SELECT count(*) FROM elitea_runtime.index_result_artifacts`)
-	var notificationProjectID, notificationUserID int32
+	var notificationProjectID objectids.ProjectID
+	var notificationUserID objectids.UserID
 	var notificationMeta []byte
 	if err := pool.QueryRow(ctx, `
 SELECT project_id, user_id, meta
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	).Scan(
 		&notificationProjectID,
 		&notificationUserID,
@@ -250,8 +253,8 @@ WHERE uuid = $1::text::uuid`,
 	if err := json.Unmarshal(notificationMeta, &notification); err != nil {
 		t.Fatal(err)
 	}
-	if notificationProjectID != 1 ||
-		notificationUserID != 7 ||
+	if notificationProjectID != objectids.ProjectIDFromTestNumber(1) ||
+		notificationUserID != objectids.UserIDFromTestNumber(7) ||
 		notification["state"] != "created" ||
 		notification["initiator"] != "user" ||
 		notification["indexed"] != float64(17) ||
@@ -259,7 +262,7 @@ WHERE uuid = $1::text::uuid`,
 		notification["message"] !=
 			`Index [inline]() is successfully created: {"indexed": 17}` {
 		t.Fatalf(
-			"current terminal notification changed: project=%d user=%d meta=%s",
+			"current terminal notification changed: project=%s user=%s meta=%s",
 			notificationProjectID,
 			notificationUserID,
 			notificationMeta,
@@ -268,8 +271,8 @@ WHERE uuid = $1::text::uuid`,
 	assertPostgresCount(t, ctx, pool, 1, `
 SELECT count(*)
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	)
 
 	settlements, err := NewSettlementsRepository(pool)

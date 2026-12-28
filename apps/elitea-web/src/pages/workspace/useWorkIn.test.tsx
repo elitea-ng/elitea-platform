@@ -90,8 +90,8 @@ describe('useWorkIn', () => {
   });
 
   it('hands the worktree\'s thread the agents chosen for the new thread with its message (#3128)', async () => {
-    const team = { id: 3, name: 'Review crew', lead: true, primary: { applicationId: 6, versionId: 10, name: 'Reviewer' }, others: [{ applicationId: 5, versionId: 9, name: 'Coder' }] };
-    const seed: SelectionSeed = { projectId: 42, agentId: '6', versionId: '10', companions: [{ agentId: '5', name: 'Coder', versionId: 9, agentType: '', cloud: false }], team };
+    const team = { id: '00000003-0000-4000-8001-000000000000', name: 'Review crew', lead: true, primary: { applicationId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000', name: 'Reviewer' }, others: [{ applicationId: '00000005-0000-4000-8001-000000000000', versionId: '00000009-0000-4000-8001-000000000000', name: 'Coder' }] };
+    const seed: SelectionSeed = { projectId: '00000042-0000-4000-8001-000000000000', agentId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000', companions: [{ agentId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', agentType: '', cloud: false }], team };
     const { result, send } = renderWorkIn('f9', true, vi.fn(() => Promise.resolve(true)), vi.fn(), () => seed);
     act(() => result.current.choose('worktree'));
     await act(async () => {

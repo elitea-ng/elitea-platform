@@ -31,7 +31,7 @@ export type ImagePolicy =
       readonly hosts: readonly string[];
     };
 
-/** Every image loads: the default of a caller that provides no policy (stories, the admin console). */
+/** Every image loads: the default of a caller that provides no policy (stories, the console). */
 export const OPEN_IMAGE_POLICY: ImagePolicy = { mode: 'open' };
 
 /**

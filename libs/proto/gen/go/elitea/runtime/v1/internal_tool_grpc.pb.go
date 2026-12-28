@@ -26,8 +26,11 @@ const (
 	InternalToolService_DescribeCapability_FullMethodName   = "/elitea.runtime.v1.InternalToolService/DescribeCapability"
 	InternalToolService_AdmitDelegatedLaunch_FullMethodName = "/elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch"
 	InternalToolService_ReadSkillFile_FullMethodName        = "/elitea.runtime.v1.InternalToolService/ReadSkillFile"
+	InternalToolService_SearchSkills_FullMethodName         = "/elitea.runtime.v1.InternalToolService/SearchSkills"
 	InternalToolService_ListProviderTools_FullMethodName    = "/elitea.runtime.v1.InternalToolService/ListProviderTools"
 	InternalToolService_InvokeProviderTool_FullMethodName   = "/elitea.runtime.v1.InternalToolService/InvokeProviderTool"
+	InternalToolService_ListAdminTools_FullMethodName       = "/elitea.runtime.v1.InternalToolService/ListAdminTools"
+	InternalToolService_CallAdminTool_FullMethodName        = "/elitea.runtime.v1.InternalToolService/CallAdminTool"
 )
 
 // InternalToolServiceClient is the client API for InternalToolService service.
@@ -89,6 +92,13 @@ type InternalToolServiceClient interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(ctx context.Context, in *ReadSkillFileRequestV1, opts ...grpc.CallOption) (*ReadSkillFileResponseV1, error)
+	// SearchSkills searches the project skills the person of the run's bearer
+	// can read, by name and description, beyond the skills the turn loaded
+	// (#3656). It applies the catalogue's exclusions: a skill the model may
+	// not load (disable_model_invocation), one the person cannot read (folder
+	// access) and one the project has not trusted are never answered. It
+	// returns at most a bounded number of skills and says how many matched.
+	SearchSkills(ctx context.Context, in *SearchSkillsRequestV1, opts ...grpc.CallOption) (*SearchSkillsResponseV1, error)
 	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
 	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
 	// agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -108,6 +118,21 @@ type InternalToolServiceClient interface {
 	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
 	// the provider's invocation (#3992).
 	InvokeProviderTool(ctx context.Context, in *ProviderToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ProviderToolInvokeFrameV1], error)
+	// ListAdminTools lists the administration tools of one turn of the admin
+	// assistant (ADR-0064 section 4): the read tools, as MCP
+	// `tools/list` answers them. The turn's execution grant credential travels
+	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
+	// run; the run token itself carries no claim for it. Main decides again on
+	// every call from the database, so a grant that ended, a session that ended,
+	// an elevation or a switch that went off refuses the call. A refusal is a
+	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
+	ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*AdminToolListResponseV1, error)
+	// CallAdminTool runs one administration tool of the turn, as the person of
+	// the grant and within that person's live standing set, read only: a tool
+	// that changes the platform, apply_plan included, is refused whatever the
+	// person holds. The grant credential is accepted by this RPC and by no other
+	// route or service of the platform.
+	CallAdminTool(ctx context.Context, in *AdminToolCallRequestV1, opts ...grpc.CallOption) (*AdminToolCallResponseV1, error)
 }
 
 type internalToolServiceClient struct {
@@ -206,6 +231,16 @@ func (c *internalToolServiceClient) ReadSkillFile(ctx context.Context, in *ReadS
 	return out, nil
 }
 
+func (c *internalToolServiceClient) SearchSkills(ctx context.Context, in *SearchSkillsRequestV1, opts ...grpc.CallOption) (*SearchSkillsResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchSkillsResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_SearchSkills_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *internalToolServiceClient) ListProviderTools(ctx context.Context, in *ProviderToolListRequestV1, opts ...grpc.CallOption) (*ProviderToolListResponseV1, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ProviderToolListResponseV1)
@@ -234,6 +269,26 @@ func (c *internalToolServiceClient) InvokeProviderTool(ctx context.Context, in *
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeProviderToolClient = grpc.ServerStreamingClient[ProviderToolInvokeFrameV1]
+
+func (c *internalToolServiceClient) ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*AdminToolListResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminToolListResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_ListAdminTools_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalToolServiceClient) CallAdminTool(ctx context.Context, in *AdminToolCallRequestV1, opts ...grpc.CallOption) (*AdminToolCallResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminToolCallResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_CallAdminTool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 // InternalToolServiceServer is the server API for InternalToolService service.
 // All implementations must embed UnimplementedInternalToolServiceServer
@@ -294,6 +349,13 @@ type InternalToolServiceServer interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error)
+	// SearchSkills searches the project skills the person of the run's bearer
+	// can read, by name and description, beyond the skills the turn loaded
+	// (#3656). It applies the catalogue's exclusions: a skill the model may
+	// not load (disable_model_invocation), one the person cannot read (folder
+	// access) and one the project has not trusted are never answered. It
+	// returns at most a bounded number of skills and says how many matched.
+	SearchSkills(context.Context, *SearchSkillsRequestV1) (*SearchSkillsResponseV1, error)
 	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
 	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
 	// agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -313,6 +375,21 @@ type InternalToolServiceServer interface {
 	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
 	// the provider's invocation (#3992).
 	InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error
+	// ListAdminTools lists the administration tools of one turn of the admin
+	// assistant (ADR-0064 section 4): the read tools, as MCP
+	// `tools/list` answers them. The turn's execution grant credential travels
+	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
+	// run; the run token itself carries no claim for it. Main decides again on
+	// every call from the database, so a grant that ended, a session that ended,
+	// an elevation or a switch that went off refuses the call. A refusal is a
+	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
+	ListAdminTools(context.Context, *AdminToolListRequestV1) (*AdminToolListResponseV1, error)
+	// CallAdminTool runs one administration tool of the turn, as the person of
+	// the grant and within that person's live standing set, read only: a tool
+	// that changes the platform, apply_plan included, is refused whatever the
+	// person holds. The grant credential is accepted by this RPC and by no other
+	// route or service of the platform.
+	CallAdminTool(context.Context, *AdminToolCallRequestV1) (*AdminToolCallResponseV1, error)
 	mustEmbedUnimplementedInternalToolServiceServer()
 }
 
@@ -344,11 +421,20 @@ func (UnimplementedInternalToolServiceServer) AdmitDelegatedLaunch(context.Conte
 func (UnimplementedInternalToolServiceServer) ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadSkillFile not implemented")
 }
+func (UnimplementedInternalToolServiceServer) SearchSkills(context.Context, *SearchSkillsRequestV1) (*SearchSkillsResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchSkills not implemented")
+}
 func (UnimplementedInternalToolServiceServer) ListProviderTools(context.Context, *ProviderToolListRequestV1) (*ProviderToolListResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProviderTools not implemented")
 }
 func (UnimplementedInternalToolServiceServer) InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error {
 	return status.Errorf(codes.Unimplemented, "method InvokeProviderTool not implemented")
+}
+func (UnimplementedInternalToolServiceServer) ListAdminTools(context.Context, *AdminToolListRequestV1) (*AdminToolListResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAdminTools not implemented")
+}
+func (UnimplementedInternalToolServiceServer) CallAdminTool(context.Context, *AdminToolCallRequestV1) (*AdminToolCallResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CallAdminTool not implemented")
 }
 func (UnimplementedInternalToolServiceServer) mustEmbedUnimplementedInternalToolServiceServer() {}
 func (UnimplementedInternalToolServiceServer) testEmbeddedByValue()                             {}
@@ -483,6 +569,24 @@ func _InternalToolService_ReadSkillFile_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_SearchSkills_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchSkillsRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).SearchSkills(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_SearchSkills_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).SearchSkills(ctx, req.(*SearchSkillsRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _InternalToolService_ListProviderTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ProviderToolListRequestV1)
 	if err := dec(in); err != nil {
@@ -512,6 +616,42 @@ func _InternalToolService_InvokeProviderTool_Handler(srv interface{}, stream grp
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeProviderToolServer = grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]
 
+func _InternalToolService_ListAdminTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminToolListRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).ListAdminTools(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_ListAdminTools_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).ListAdminTools(ctx, req.(*AdminToolListRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalToolService_CallAdminTool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminToolCallRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).CallAdminTool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_CallAdminTool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).CallAdminTool(ctx, req.(*AdminToolCallRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InternalToolService_ServiceDesc is the grpc.ServiceDesc for InternalToolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -540,8 +680,20 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _InternalToolService_ReadSkillFile_Handler,
 		},
 		{
+			MethodName: "SearchSkills",
+			Handler:    _InternalToolService_SearchSkills_Handler,
+		},
+		{
 			MethodName: "ListProviderTools",
 			Handler:    _InternalToolService_ListProviderTools_Handler,
+		},
+		{
+			MethodName: "ListAdminTools",
+			Handler:    _InternalToolService_ListAdminTools_Handler,
+		},
+		{
+			MethodName: "CallAdminTool",
+			Handler:    _InternalToolService_CallAdminTool_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

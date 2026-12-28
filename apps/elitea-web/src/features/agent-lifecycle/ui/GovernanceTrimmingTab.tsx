@@ -42,7 +42,7 @@ export function GovernanceTrimmingTab({ projectId, applicationId }: GovernanceTr
   const onRemove = (item: PermissionTrimmingItem): void => {
     setRemovingKey(trimmingItemKey(item));
     remove.mutate(
-      { application_id: item.application_id, kind: item.kind, key: item.key },
+      { application_id: item.application_id ?? undefined, kind: item.kind, key: item.key },
       { onSettled: () => setRemovingKey(undefined) },
     );
   };

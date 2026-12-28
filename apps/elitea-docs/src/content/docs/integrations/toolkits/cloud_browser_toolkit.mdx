@@ -3,7 +3,7 @@ title: "Cloud Browser"
 description: "Let an agent open, read and act on web pages in a cloud browser: what the toolkit does, the browser engine, when it asks a person, egress, time limits and unattended runs."
 ---
 
-The **Cloud Browser** toolkit (`browser`) gives an agent that runs on the platform a real browser. The agent opens pages, reads them, clicks, types and fills in forms. The tools are the same as the desktop app's browser pane, with the same names and arguments. Each run gets its own browser session. The session is never shared and never used again.
+The **Cloud browser** toolkit (`browser`) gives an agent that runs on the platform a real browser. The agent opens pages, reads them, clicks, types and fills in forms. The tools are the same as the desktop app's browser pane, with the same names and arguments. Each run gets its own browser session. The session is never shared and never used again.
 
 An operator must first install the browser on the cluster. See [Cloud browser on Kubernetes](/deployment/cloud-browser-kubernetes). Without it, every browser tool answers `browser_unavailable`.
 
@@ -11,7 +11,7 @@ An operator must first install the browser on the cluster. See [Cloud browser on
 
 1. In the project's settings, open **Cloud browser** and set **Enabled**.
 2. Optional: add **Allowed domains**, the hosts the browser may reach when the platform limits browser egress. You can add at most 128.
-3. Add the **Cloud Browser** toolkit to an agent, or hand a thread off to the cloud. A handed-off thread gets the browser tools automatically when its project has the browser enabled.
+3. Add the **Cloud browser** toolkit to an agent, or hand a thread off to the cloud. A handed-off thread gets the browser tools automatically when its project has the browser enabled.
 
 ## The engine
 
@@ -46,7 +46,7 @@ A wait that runs out because the page never shows what it waits for is the page'
 
 ## Available tools
 
-The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 | Tool | Category |
 |---|---|
@@ -139,7 +139,7 @@ Treat the view like the conversation itself: whoever may read the conversation s
 
 ## Egress
 
-The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Admin › Agents and governance › Agent rules › Cloud Browser**:
+The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Console › Agents › Agent rules › Toolkits and runtime › Cloud browser**:
 
 | `browser_egress` | The browser may reach |
 |---|---|
@@ -152,7 +152,7 @@ One run token carries at most 128 allowed hosts: the platform worker egress allo
 
 ## Time limits and metering
 
-Browser time is metered per engine second, through the gateway (provider `browser`, operation `engine_seconds`, unit `second`). The price starts at $0 per second. Set your own in **Admin › Models and spend › Tool prices**. If an administrator removes the price, a browser call answers `browser_unpriced`.
+Browser time is metered per engine second, through the gateway (provider `browser`, operation `engine_seconds`, unit `second`). The price starts at $0 per second. Set your own in **Console › Models and spend › Tool prices**. If an administrator removes the price, a browser call answers `browser_unpriced`.
 
 | Limit | Where | Default | At the limit |
 |---|---|---|---|

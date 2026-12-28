@@ -29,12 +29,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -52,7 +54,6 @@ import (
 )
 
 const projectRequestDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-const projectRequestBootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
 
 var projectRequestTemplate string
 
@@ -62,12 +63,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(projectRequestBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -75,11 +70,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    string(bootstrap),
-		Tenants: []int64{1},
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -160,9 +151,9 @@ func newProjectRequestHandler(t *testing.T, pool *pgxpool.Pool) *moderation.Hand
 }
 
 const (
-	projectRequestCreateURL = "/admin/moderation_status/project_request"
-	projectRequestMineURL   = "/admin/moderation_status/project_requests/mine"
-	projectRequestDecideURL = "/admin/moderation_status/administration"
+	projectRequestCreateURL = "/console/moderation_status/project_request"
+	projectRequestMineURL   = "/console/moderation_status/project_requests/mine"
+	projectRequestDecideURL = "/console/moderation_status/console"
 )
 
 func projectRequestRouter(handler *moderation.Handler, principal auth.User) chi.Router {
@@ -204,16 +195,16 @@ func doJSON(t *testing.T, router chi.Router, method, target string, body any) *h
 // eligibility read and the moderation queue's email join both have something
 // real to find. Ids are chosen far from p_1's seeded users (1, and whatever
 // the corpus itself creates) to avoid colliding with the template's own rows.
-func seedUser(t *testing.T, pool *pgxpool.Pool, id int64, email string) {
+func seedUser(t *testing.T, pool *pgxpool.Pool, id objectids.UserID, email string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES ($1, $2, $3, false)
 ON CONFLICT (id) DO NOTHING`, id, email, email); err != nil {
-		t.Fatalf("seed user %d: %v", id, err)
+		t.Fatalf("seed user %s: %v", id, err)
 	}
 }
 
-func projectRow(t *testing.T, pool *pgxpool.Pool, id int64) (name string, ok bool) {
+func projectRow(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) (name string, ok bool) {
 	t.Helper()
 	err := pool.QueryRow(context.Background(),
 		`SELECT name FROM centry.project WHERE id = $1`, id).Scan(&name)
@@ -223,7 +214,7 @@ func projectRow(t *testing.T, pool *pgxpool.Pool, id int64) (name string, ok boo
 	return name, true
 }
 
-func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) bool {
+func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) bool {
 	t.Helper()
 	var exists bool
 	err := pool.QueryRow(context.Background(), `
@@ -253,7 +244,7 @@ func countProjectsNamed(t *testing.T, pool *pgxpool.Pool, name string) int {
 func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID int64 = 90001
+	var userID = objectids.UserIDFromTestNumber(90001)
 	seedUser(t, pool, userID, "requester-scope@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID), Email: "requester-scope@example.com"}
 	router := projectRequestRouter(handler, principal)
@@ -266,11 +257,11 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	var created struct {
-		ID        int64  `json:"id"`
-		ProjectID int64  `json:"project_id"`
-		IssueType string `json:"issue_type"`
-		EntityID  string `json:"entity_id"`
-		Status    string `json:"status"`
+		ID        objectids.ObjectID  `json:"id"`
+		ProjectID objectids.ProjectID `json:"project_id"`
+		IssueType string              `json:"issue_type"`
+		EntityID  string              `json:"entity_id"`
+		Status    string              `json:"status"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -284,13 +275,13 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	if created.Status != "pending" {
 		t.Errorf("status = %q, want pending", created.Status)
 	}
-	if created.ProjectID <= 0 {
-		t.Fatalf("project_id = %d, want the requester's own personal project", created.ProjectID)
+	if created.ProjectID.IsZero() {
+		t.Fatalf("project_id = %s, want the requester's own personal project", created.ProjectID)
 	}
 	// The row's project_id really is a project: the ensurer provisioned it
 	// (this user had none) rather than the handler inventing a number.
 	if _, ok := projectRow(t, pool, created.ProjectID); !ok {
-		t.Fatalf("project_id %d names no row in centry.project", created.ProjectID)
+		t.Fatalf("project_id %s names no row in centry.project", created.ProjectID)
 	}
 
 	// The requester's own read agrees.
@@ -301,7 +292,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	var mineBody struct {
 		Total int `json:"total"`
 		Rows  []struct {
-			ID int64 `json:"id"`
+			ID objectids.ObjectID `json:"id"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(mine.Body.Bytes(), &mineBody); err != nil {
@@ -315,7 +306,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID int64 = 90002
+	var userID = objectids.UserIDFromTestNumber(90002)
 	seedUser(t, pool, userID, "requester-empty@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID)}
 	router := projectRequestRouter(handler, principal)
@@ -335,14 +326,14 @@ func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90011
-	const operatorID int64 = 90012
+	var requesterID = objectids.UserIDFromTestNumber(90011)
+	var operatorID = objectids.UserIDFromTestNumber(90012)
 	seedUser(t, pool, requesterID, "requester-reserved@example.com")
 	seedUser(t, pool, operatorID, "operator-reserved@example.com")
 	requester := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)})
 	operator := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(operatorID), UserID: fmt.Sprint(operatorID)})
 
-	for _, name := range []string{"project_user_90012", " Project_User_90012 "} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000090012", " Project_User_90012 "} {
 		refused := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
 			map[string]string{"name": name, "description": "Reserved."})
 		if refused.Code != http.StatusBadRequest {
@@ -355,12 +346,12 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	created := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
 		map[string]string{"name": "Ordinary name", "description": "Filed earlier."})
 	var row struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || created.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, err = %v, body = %s", created.Code, err, created.Body.String())
 	}
-	const reserved = "project_user_900129"
+	const reserved = "project_user_00000000-0000-0000-0000-000000900129"
 	if _, err := pool.Exec(t.Context(), `UPDATE centry.moderation_state SET entity_id = $1 WHERE id = $2`, reserved, row.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -383,8 +374,8 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90101
-	const operatorID int64 = 90102
+	var requesterID = objectids.UserIDFromTestNumber(90101)
+	var operatorID = objectids.UserIDFromTestNumber(90102)
 	seedUser(t, pool, requesterID, "requester-approve@example.com")
 	seedUser(t, pool, operatorID, "operator-approve@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -397,7 +388,7 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -411,8 +402,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 		t.Fatalf("approve: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		Status           string `json:"status"`
-		CreatedProjectID int64  `json:"created_project_id"`
+		Status           string              `json:"status"`
+		CreatedProjectID objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)
@@ -420,26 +411,26 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 	if decided.Status != "approved" {
 		t.Fatalf("status = %q, want approved", decided.Status)
 	}
-	if decided.CreatedProjectID <= 0 {
-		t.Fatalf("created_project_id = %d, want a real project id", decided.CreatedProjectID)
+	if decided.CreatedProjectID.IsZero() {
+		t.Fatalf("created_project_id = %s, want a real project id", decided.CreatedProjectID)
 	}
 
 	// The project is REAL: it has the requested name, and it exists as more
-	// than a bare row — the same pipeline POST /projects/project/administration
+	// than a bare row — the same pipeline POST /projects/project/console
 	// uses provisions a tenant schema, a vault and RBAC roles for it too.
 	name, ok := projectRow(t, pool, decided.CreatedProjectID)
 	if !ok {
-		t.Fatalf("project %d does not exist", decided.CreatedProjectID)
+		t.Fatalf("project %s does not exist", decided.CreatedProjectID)
 	}
 	if name != projectName {
 		t.Errorf("project name = %q, want %q", name, projectName)
 	}
 	if !isProjectAdmin(t, pool, decided.CreatedProjectID, requesterID) {
-		t.Errorf("requester %d is not an admin of project %d", requesterID, decided.CreatedProjectID)
+		t.Errorf("requester %s is not an admin of project %s", requesterID, decided.CreatedProjectID)
 	}
 	// The operator who approved it did NOT thereby become its admin.
 	if isProjectAdmin(t, pool, decided.CreatedProjectID, operatorID) {
-		t.Errorf("operator %d was made an admin of a project it only approved", operatorID)
+		t.Errorf("operator %s was made an admin of a project it only approved", operatorID)
 	}
 }
 
@@ -453,8 +444,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90401
-	const operatorID int64 = 90402
+	var requesterID = objectids.UserIDFromTestNumber(90401)
+	var operatorID = objectids.UserIDFromTestNumber(90402)
 	seedUser(t, pool, requesterID, "requester-queue@example.com")
 	seedUser(t, pool, operatorID, "operator-queue@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -467,7 +458,7 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -480,13 +471,13 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		t.Fatalf("approve: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		CreatedProjectID int64 `json:"created_project_id"`
+		CreatedProjectID objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)
 	}
-	if decided.CreatedProjectID <= 0 {
-		t.Fatalf("created_project_id = %d, want a real project id", decided.CreatedProjectID)
+	if decided.CreatedProjectID.IsZero() {
+		t.Fatalf("created_project_id = %s, want a real project id", decided.CreatedProjectID)
 	}
 
 	// THE ASSERTION #882 CI CAUGHT: the SAME id, read back through the
@@ -500,13 +491,13 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 		}
 	}
 	if found == nil {
-		t.Fatalf("request %d not found in the approved queue (rows: %+v)", createdRow.ID, listing.Rows)
+		t.Fatalf("request %s not found in the approved queue (rows: %+v)", createdRow.ID, listing.Rows)
 	}
 	if found.CreatedProjectID == nil {
-		t.Fatalf("queue row for request %d carries no created_project_id", createdRow.ID)
+		t.Fatalf("queue row for request %s carries no created_project_id", createdRow.ID)
 	}
 	if *found.CreatedProjectID != decided.CreatedProjectID {
-		t.Errorf("queue row created_project_id = %d, want %d (the decide response's own answer)",
+		t.Errorf("queue row created_project_id = %s, want %s (the decide response's own answer)",
 			*found.CreatedProjectID, decided.CreatedProjectID)
 	}
 }
@@ -516,8 +507,8 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90201
-	const operatorID int64 = 90202
+	var requesterID = objectids.UserIDFromTestNumber(90201)
+	var operatorID = objectids.UserIDFromTestNumber(90202)
 	seedUser(t, pool, requesterID, "requester-reject@example.com")
 	seedUser(t, pool, operatorID, "operator-reject@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -531,7 +522,7 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)
@@ -543,9 +534,9 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 		t.Fatalf("reject: status = %d, body = %s", decision.Code, decision.Body.String())
 	}
 	var decided struct {
-		Status           string `json:"status"`
-		RejectionComment string `json:"rejection_comment"`
-		CreatedProjectID *int64 `json:"created_project_id"`
+		Status           string               `json:"status"`
+		RejectionComment string               `json:"rejection_comment"`
+		CreatedProjectID *objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(decision.Body.Bytes(), &decided); err != nil {
 		t.Fatalf("decode decision response: %v", err)
@@ -569,8 +560,8 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 func TestApprovingAProjectRequestTwiceProvisionsOnlyOnce(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90301
-	const operatorID int64 = 90302
+	var requesterID = objectids.UserIDFromTestNumber(90301)
+	var operatorID = objectids.UserIDFromTestNumber(90302)
 	seedUser(t, pool, requesterID, "requester-twice@example.com")
 	seedUser(t, pool, operatorID, "operator-twice@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -583,7 +574,7 @@ func TestApprovingAProjectRequestTwiceProvisionsOnlyOnce(t *testing.T) {
 		t.Fatalf("create: status = %d, body = %s", created.Code, created.Body.String())
 	}
 	var createdRow struct {
-		ID int64 `json:"id"`
+		ID objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &createdRow); err != nil {
 		t.Fatalf("decode create response: %v", err)

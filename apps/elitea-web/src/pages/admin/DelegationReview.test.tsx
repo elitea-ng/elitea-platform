@@ -1,5 +1,5 @@
 /**
- * Admin › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
+ * Console › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
  * story S6): the queue per project with the calling agents to open, what the
  * migration did and did not do, what the mode means during it, and the scan.
  */
@@ -27,12 +27,12 @@ const REVIEW: DelegationReview = {
   report_window_days: 14,
   projects: [
     {
-      project_id: 7,
+      project_id: '00000007-0000-4000-8001-000000000000',
       project_name: 'Support',
       pending: 3,
       legacy: 2,
       stale: 1,
-      callers: [{ application_id: 31, name: 'Triage agent', pending: 3, stale: 1 }],
+      callers: [{ application_id: '00000031-0000-4000-8001-000000000000', name: 'Triage agent', pending: 3, stale: 1 }],
     },
   ],
 };
@@ -45,8 +45,8 @@ beforeEach(() => {
   scans = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/delegation_review', () => HttpResponse.json(review)),
-    http.post('*/admin/delegation_review/scan', () => {
+    http.get('*/console/delegation_review', () => HttpResponse.json(review)),
+    http.post('*/console/delegation_review/scan', () => {
       scans += 1;
       review = { ...REVIEW, pending: 4, legacy: 3 };
       return HttpResponse.json({ projects: 1, scanned: 1, failed: 0, edges: 5, created: 1, notified: 2 });
@@ -59,14 +59,14 @@ afterEach(() => resetGeneratedClient());
 describe('AdminDelegationReview', () => {
   it('counts what awaits review per project and links each calling agent', async () => {
     renderAdminRoute(<AdminDelegationReview />);
-    const row = await screen.findByTestId('delegation-review-project-7');
+    const row = await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent('Support');
-    expect(screen.getByTestId('delegation-review-pending-7')).toHaveTextContent('3');
+    expect(screen.getByTestId('delegation-review-pending-00000007-0000-4000-8001-000000000000')).toHaveTextContent('3');
     expect(screen.getByTestId('delegation-review-count')).toHaveTextContent(
       '3 delegations await a first approval (2 from the migration of existing compositions) and 1 need re-approval, in 1 projects.',
     );
     expect(screen.getByTestId('delegation-review-count')).toHaveTextContent('Nothing was approved by the migration');
-    expect(screen.getByTestId('delegation-review-open-7-31')).toHaveAttribute('href', '/app/7/agents/all/31');
+    expect(screen.getByTestId('delegation-review-open-00000007-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000')).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
   });
 
   it('says that an installation with no saved mode enforces and how to use the report window', async () => {
@@ -94,7 +94,7 @@ describe('AdminDelegationReview', () => {
   it('scans the compositions again and refreshes the queue', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminDelegationReview />);
-    await screen.findByTestId('delegation-review-project-7');
+    await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     await user.click(screen.getByTestId('delegation-review-scan'));
     expect(await screen.findByTestId('delegation-review-scanned')).toHaveTextContent(
       'Scanned 5 compositions; 1 pending grants were written.',
@@ -104,7 +104,7 @@ describe('AdminDelegationReview', () => {
   });
 
   it('shows a failed read as an error, never as an empty queue', async () => {
-    server.use(http.get('*/admin/delegation_review', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    server.use(http.get('*/console/delegation_review', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     renderAdminRoute(<AdminDelegationReview />);
     expect(await screen.findByText('Could not read the delegations awaiting review.')).toBeInTheDocument();
     expect(screen.queryByTestId('delegation-review-clear')).not.toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('ConfigurationDelegationStatus', () => {
   it('shows the pending count, the way to the queue and the report window next to the Delegation settings', () => {
     render(<ConfigurationDelegationStatus status={{ pending: 3, legacy: 2, stale: 1, report_window_days: 14 }} />);
     expect(screen.getByTestId('admin-delegation-pending')).toHaveTextContent('4 delegations await review (2 from the migration');
-    expect(screen.getByTestId('admin-delegation-review-link')).toHaveAttribute('href', '/admin/app/delegation-review');
+    expect(screen.getByTestId('admin-delegation-review-link')).toHaveAttribute('href', '/console/delegation-review');
     expect(screen.getByTestId('admin-delegation-window')).toHaveTextContent('about 14 days');
   });
 
@@ -133,7 +133,7 @@ describe('view only', () => {
   it('disables the writes at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'delegation-review');
     renderAdminRoute(<AdminDelegationReview />);
-    await screen.findByTestId('delegation-review-project-7');
+    await screen.findByTestId('delegation-review-project-00000007-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('delegation-review-scan')).toBeDisabled());
     expect(enabledWriteControls()).toEqual([]);

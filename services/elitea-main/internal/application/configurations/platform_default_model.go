@@ -161,7 +161,7 @@ type PlatformModelDefaultRowQuery struct {
 	// SharedOnly counts shared rows only.
 	SharedOnly bool
 	// ExcludeID leaves one row out: the row that is about to be deleted.
-	ExcludeID int32
+	ExcludeID objectids.ConfigurationID
 }
 
 // PlatformModelDefaultRows reads the model rows of a project.
@@ -175,8 +175,8 @@ type PlatformModelDefaultModelRow struct {
 	OwnerProjectID objectids.ProjectID
 	// RowID is the id of the row. A usage count reads it before the delete
 	// and does not count the row itself as a survivor. A release reads it
-	// after the delete, where it is 0.
-	RowID   int32
+	// after the delete, where it is empty.
+	RowID   objectids.ConfigurationID
 	Section CurrentModelSection
 	Name    string
 	Shared  bool
@@ -252,7 +252,7 @@ func NewPlatformModelDefaultService(
 	vaults PlatformModelDefaultVaultCreator,
 	publicProjectID objectids.ProjectID,
 ) (*PlatformModelDefaultService, error) {
-	if candidates == nil || store == nil || writer == nil || projects == nil || rows == nil || publicProjectID <= 0 {
+	if candidates == nil || store == nil || writer == nil || projects == nil || rows == nil || !publicProjectID.Valid() {
 		return nil, ErrInvalidPlatformModelDefault
 	}
 	return &PlatformModelDefaultService{
@@ -347,7 +347,7 @@ func (s *PlatformModelDefaultService) Clear(ctx context.Context, section Current
 // stored one is no longer eligible: the project then reads the precedence at
 // request time.
 func (s *PlatformModelDefaultService) SeedProjectModelDefault(ctx context.Context, projectID objectids.ProjectID) error {
-	if ctx == nil || projectID <= 0 || projectID.Int64() > int64(^uint32(0)>>1) {
+	if ctx == nil || !projectID.Valid() {
 		return ErrInvalidPlatformModelDefault
 	}
 	if projectID == s.publicProjectID {
@@ -530,7 +530,7 @@ func (s *PlatformModelDefaultService) fansOut(row PlatformModelDefaultModelRow) 
 }
 
 func (s *PlatformModelDefaultService) validModelRow(row PlatformModelDefaultModelRow) bool {
-	return row.OwnerProjectID > 0 && row.RowID >= 0 && IsSupportedCurrentModelSection(row.Section) && row.Name != ""
+	return row.OwnerProjectID.Valid() && IsSupportedCurrentModelSection(row.Section) && row.Name != ""
 }
 
 func (s *PlatformModelDefaultService) match(row PlatformModelDefaultModelRow) CurrentModelDefault {
@@ -641,7 +641,7 @@ func (s *PlatformModelDefaultService) forEachAffectedProject(
 	if ownerProjectID != s.publicProjectID {
 		return s.forEachProject(ctx, []objectids.ProjectID{ownerProjectID}, fn)
 	}
-	after, seen := objectids.ProjectID(0), 0
+	after, seen := objectids.ProjectID{}, 0
 	for {
 		page, err := s.projects.ListActiveProjectIDsAfter(ctx, after, PlatformModelDefaultProjectPage)
 		if err != nil {
@@ -653,7 +653,7 @@ func (s *PlatformModelDefaultService) forEachAffectedProject(
 		}
 		projectIDs := make([]objectids.ProjectID, 0, len(page))
 		for _, projectID := range page {
-			if projectID <= after {
+			if projectID.Compare(after) <= 0 {
 				return errors.New("the active project page is not in ascending order")
 			}
 			after = projectID
@@ -714,9 +714,5 @@ func containsPlatformModelDefaultCandidate(candidates []PlatformModelDefaultCand
 }
 
 func parsePlatformModelDefaultProjectID(value string) (objectids.ProjectID, bool) {
-	parsed, err := objectids.ParseProjectID32(value)
-	if err != nil || !parsed.Valid() {
-		return 0, false
-	}
-	return parsed, true
+	return objectids.Param[objectids.ProjectID](value)
 }

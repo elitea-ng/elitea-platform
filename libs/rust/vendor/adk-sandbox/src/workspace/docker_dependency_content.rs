@@ -153,7 +153,7 @@ impl DockerClient {
         reader: &mut (dyn AsyncRead + Unpin + Send),
         writer: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<(), SandboxError> {
-        if !matches!(kind, "deno" | "cargo")
+        if !native_kind_admitted(kind)
             || root.len() != 64
             || !root
                 .bytes()
@@ -338,9 +338,23 @@ impl DockerClient {
     }
 }
 
+/// Elitea patch: the native bundle kinds the Code runtimes prepare.
+fn native_kind_admitted(kind: &str) -> bool {
+    matches!(kind, "deno" | "cargo" | "node")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_bundle_kinds_include_node() {
+        for kind in ["deno", "cargo", "node"] {
+            assert!(native_kind_admitted(kind));
+        }
+        for kind in ["", "python", "Node", "node "] {
+            assert!(!native_kind_admitted(kind));
+        }
+    }
     #[test]
     fn binary_header_has_no_path_or_unbounded_length() {
         assert_eq!(

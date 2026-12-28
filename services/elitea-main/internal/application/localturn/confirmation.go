@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
-	"strconv"
 )
 
 // A sensitive remote toolkit call's confirmation (ADR-0029 decision 5b) is
@@ -51,9 +50,9 @@ func (c ConfirmationCall) Digest() string {
 	_, _ = digest.Write([]byte(confirmationCallDomain))
 	for _, part := range []string{
 		c.ExecutionID,
-		strconv.FormatInt(c.ToolkitID.Int64(), 10),
-		strconv.FormatInt(c.ApplicationID.Int64(), 10),
-		strconv.FormatInt(c.VersionID.Int64(), 10),
+		c.ToolkitID.String(),
+		c.ApplicationID.String(),
+		c.VersionID.String(),
 		c.ToolName,
 		c.ArgumentsSHA256,
 	} {

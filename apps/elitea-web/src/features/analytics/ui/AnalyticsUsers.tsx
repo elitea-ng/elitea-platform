@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 
 import type { UserActivity } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useAnalyticsUsersListQuery } from '../api/useAnalytics';
 import { fmtNum, fmtTimestamp } from '../lib/format';
@@ -64,7 +65,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -78,7 +79,7 @@ const subtitleSx = (theme: Theme) => ({
 
 const cellSx = (theme: Theme) => ({
   fontSize: theme.typography.bodyMedium.fontSize,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -208,7 +209,7 @@ function AnalyticsUsersImpl({ projectId, dateFrom, dateTo, initialUserId, onBack
             noWrap
             sx={cellSx}
           >
-            {label || t('analytics.users.unnamedUser', 'User {{id}}', { id: String(row['user_id']) })}
+            <ShortIds text={label || t('analytics.users.unnamedUser', 'User {{id}}', { id: String(row['user_id']) })} />
           </Typography>
         );
       },

@@ -77,7 +77,7 @@ func TestPostgresServiceBackedIndexRuntimeFailureSettlement(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT event_type, event_bytes, event_digest
 FROM elitea_runtime.execution_replay_events
-WHERE execution_id = $1 AND projection_project_id = 1`, expected.ExecutionID).Scan(
+WHERE execution_id = $1 AND projection_project_id = '00000000-0000-0000-0000-000000000001'`, expected.ExecutionID).Scan(
 		&eventType, &eventBytes, &eventDigest,
 	); err != nil {
 		t.Fatal(err)

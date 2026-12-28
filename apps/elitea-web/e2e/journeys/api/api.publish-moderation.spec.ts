@@ -249,9 +249,9 @@ async function agentsNamed(
 
 /** One row of the operator's published-agents dashboard. */
 interface DashboardEntry extends Record<string, unknown> {
-  readonly public_agent_id?: number;
+  readonly public_agent_id?: string;
   readonly name?: string;
-  readonly author_project_id?: number | null;
+  readonly author_project_id?: string | null;
   readonly total_published_versions?: number;
   readonly published_versions?: readonly Record<string, unknown>[];
   readonly adoption?: Record<string, unknown>;
@@ -280,7 +280,7 @@ async function dashboard(
   pageSize = 100,
 ): Promise<Dashboard> {
   const response = await request.get(
-    `${API_BASE}/elitea_core/admin_published_agents/administration`,
+    `${API_BASE}/elitea_core/published_agents/console`,
     { params: { page_size: pageSize } },
   );
   expect(response.status(), await refusal(response)).toBe(200);

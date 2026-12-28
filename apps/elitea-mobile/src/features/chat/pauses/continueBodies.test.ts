@@ -14,9 +14,10 @@ import {
   type PauseTarget,
 } from '@/features/chat/pauses/continueBodies';
 import { pauseOf, type HitlInterrupt, type TurnPause } from '@/features/chat/toolActivity';
+import { PROJECT, gid } from '@/test/ids';
 
 const CONV = '0b6c1f8e-1d2a-4f3b-8c4d-5e6f7a8b9c0d';
-const target: PauseTarget = { projectId: 7, conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
+const target: PauseTarget = { projectId: gid(7), conversationUuid: CONV, messageId: 'resp-1', threadId: 'thread-1' };
 
 function hitl(pause: TurnPause | null): Extract<TurnPause, { kind: 'hitl' }> {
   if (pause?.kind !== 'hitl') throw new Error('expected a hitl pause');
@@ -39,8 +40,6 @@ describe('buildHitlContinueBody (the web client bodies)', () => {
   it('a tool-call pause answers with one hitl_decisions entry (thread_id at the top)', () => {
     const [interrupt] = pythonPause().interrupts;
     expect(buildHitlContinueBody(target, [{ interrupt, action: 'approve' }])).toEqual({
-      project_id: 7,
-      conversation_uuid: CONV,
       message_id: 'resp-1',
       thread_id: 'thread-1',
       hitl_resume: true,
@@ -58,8 +57,6 @@ describe('buildHitlContinueBody (the web client bodies)', () => {
   it('a root (pipeline node) pause answers with hitl_action and hitl_value', () => {
     const [interrupt] = rustPause().interrupts;
     expect(buildHitlContinueBody(target, [{ interrupt, action: 'approve' }])).toEqual({
-      project_id: 7,
-      conversation_uuid: CONV,
       message_id: 'resp-1',
       thread_id: 'thread-1',
       hitl_resume: true,
@@ -159,8 +156,6 @@ describe('authorization and output limit', () => {
   it('Skip of one sign-in names the request (python golden frame)', () => {
     if (auth?.kind !== 'auth') throw new Error('expected an auth pause');
     expect(buildAuthSkipBody(target, auth.requests)).toEqual({
-      project_id: 7,
-      conversation_uuid: CONV,
       message_id: 'resp-1',
       thread_id: 'thread-1',
       hitl_resume: false,
@@ -205,7 +200,7 @@ describe('authorization and output limit', () => {
   });
 
   it('Continue after the output limit names the paused answer', () => {
-    expect(buildOutputLimitBody(target)).toEqual({ project_id: 7, conversation_uuid: CONV, message_id: 'resp-1' });
+    expect(buildOutputLimitBody(target)).toEqual({ message_id: 'resp-1' });
   });
 });
 
@@ -213,7 +208,7 @@ describe('authorization and output limit', () => {
 describe('the bodies that Main accepts', () => {
   const fixture = require('@/features/chat/__fixtures__/client-bodies/continue.json') as Record<string, { contract: string; body: unknown }>;
   const real: PauseTarget = {
-    projectId: 7,
+    projectId: PROJECT, // the project of the golden file
     conversationUuid: '8bc66e50-46c4-4e2c-94ec-daec6c596ac0',
     messageId: '30e0913e-10d4-43db-b8d0-c7b79480935a',
     threadId: 'thread-1',
@@ -249,7 +244,7 @@ describe('the bodies that Main accepts', () => {
 });
 
 describe('pauseFromGroup (after a reload)', () => {
-  const group = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: 12, uuid: 'resp-1', meta, ...extra });
+  const group = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: 'resp-1', meta, ...extra });
 
   it('rebuilds an ask_user pause from hitl_interrupts', () => {
     const pause = hitl(
@@ -279,7 +274,7 @@ describe('pauseFromGroup (after a reload)', () => {
   });
 
   it('rebuilds the output-limit offer, reading `metadata` too', () => {
-    expect(pauseFromGroup({ uid: 'resp-1', metadata: { output_limit_reached: true, thread_id: 'thread-1' } })).toEqual({
+    expect(pauseFromGroup({ id: 'resp-1', metadata: { output_limit_reached: true, thread_id: 'thread-1' } })).toEqual({
       kind: 'output_limit',
       threadId: 'thread-1',
       messageId: 'resp-1',

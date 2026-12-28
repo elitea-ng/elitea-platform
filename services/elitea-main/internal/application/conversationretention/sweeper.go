@@ -73,7 +73,7 @@ const (
 
 // Candidate is an expired conversation the store selected.
 type Candidate struct {
-	ID           int64
+	ID           objectids.ConversationID
 	LastActivity time.Time
 }
 
@@ -106,12 +106,12 @@ type Cleanup struct {
 // Policies is where the pass reads the policy.
 type Policies interface {
 	PlatformPolicy(ctx context.Context, class retention.DataClass) (retention.Policy, error)
-	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[int64]retention.Policy, error)
+	ProjectOverrides(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]retention.Policy, error)
 }
 
 // Store is the conversation side.
 type Store interface {
-	RetentionTenantProjects(ctx context.Context) ([]int64, error)
+	RetentionTenantProjects(ctx context.Context) ([]objectids.ProjectID, error)
 	ExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) ([]Candidate, error)
 	// HeldExpiredConversations counts the expired conversations a hold keeps.
 	// A full-tenant count, so the sweep asks once per project per pass.
@@ -253,7 +253,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 	if err != nil {
 		return stats, fmt.Errorf("read conversation policy: %w", err)
 	}
-	var overrides map[int64]retention.Policy
+	var overrides map[objectids.ProjectID]retention.Policy
 	if platform.AllowProjectOverride {
 		if overrides, err = s.policies.ProjectOverrides(ctx, retention.ClassConversation); err != nil {
 			return stats, fmt.Errorf("read conversation overrides: %w", err)
@@ -262,14 +262,14 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 
 	// Which projects can have anything to delete. With keep-forever on the
 	// platform only overridden projects can; otherwise every tenant.
-	var projects []int64
+	var projects []objectids.ProjectID
 	if platform.MaxAgeDays == nil {
 		for id, override := range overrides {
 			if retention.Effective(platform, &override) != nil {
 				projects = append(projects, id)
 			}
 		}
-		slices.Sort(projects)
+		slices.SortFunc(projects, objectids.ProjectID.Compare)
 	} else if projects, err = s.store.RetentionTenantProjects(ctx); err != nil {
 		return stats, fmt.Errorf("list tenants: %w", err)
 	}
@@ -294,7 +294,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		// Counted once per project per pass, before the batches: the held
 		// set does not shrink as they delete unheld rows, and the count
 		// reads the whole tenant.
-		if held, err := s.store.HeldExpiredConversations(ctx, objectids.ProjectIDFromInt64(projectID), cutoff); err != nil {
+		if held, err := s.store.HeldExpiredConversations(ctx, projectID, cutoff); err != nil {
 			stats.Errors++
 			s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "select")))
 			s.logger.Error("conversation retention: held count failed", "project_id", projectID, "err", err)
@@ -304,7 +304,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		}
 		for budget > 0 {
 			limit := min(s.cfg.BatchSize, budget)
-			candidates, err := s.store.ExpiredConversations(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, limit)
+			candidates, err := s.store.ExpiredConversations(ctx, projectID, cutoff, limit)
 			if err != nil {
 				stats.Errors++
 				s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "select")))
@@ -319,7 +319,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			progressed := false
 			for _, candidate := range candidates {
 				budget--
-				outcome, journalled, err := s.store.DeleteExpiredConversation(ctx, objectids.ProjectIDFromInt64(projectID), objectids.ConversationIDFromInt64(candidate.ID), cutoff)
+				outcome, journalled, err := s.store.DeleteExpiredConversation(ctx, projectID, candidate.ID, cutoff)
 				if err != nil {
 					stats.Errors++
 					s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "delete")))

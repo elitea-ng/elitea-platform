@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"net/http"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -41,11 +41,13 @@ var (
 )
 
 type Token struct {
-	ID      int64      `json:"id"`
-	UUID    *string    `json:"uuid"`
-	Expires *time.Time `json:"expires"`
-	UserID  int64      `json:"user_id"`
-	Name    *string    `json:"name"`
+	// ID is the token's GUID. The number inside the
+	// bearer (elitea_pat_<number>_<secret>) is an internal lookup number and
+	// never the id of the token.
+	ID      objectids.TokenID `json:"id"`
+	Expires *time.Time        `json:"expires"`
+	UserID  objectids.UserID  `json:"user_id"`
+	Name    *string           `json:"name"`
 	// ProjectID is the project this key bills, or null when the key is unbound.
 	// It is reported without omitempty so a client can tell "unbound" from "a
 	// server that does not know about bindings" (spec-llm-project-scope §4).
@@ -67,10 +69,13 @@ type Token struct {
 }
 
 type tokenRecord struct {
-	ID        int64
+	ID objectids.TokenID
+	// LookupNo is the number in the bearer of a v2 token. It finds the row and
+	// is shown nowhere but inside the bearer.
+	LookupNo  int64
 	UUID      *string
 	Expires   *time.Time
-	UserID    int64
+	UserID    objectids.UserID
 	Name      *string
 	ProjectID *objectids.ProjectID
 	Admin     tokenAdminAccess
@@ -85,7 +90,7 @@ type tokenRecord struct {
 // tokenCreateInput carries the create arguments as one value. ProjectID is nil
 // for an unbound token, which is the default and the current behaviour.
 type tokenCreateInput struct {
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	Name      *string
 	Expires   *time.Time
 	ProjectID *objectids.ProjectID
@@ -111,10 +116,10 @@ type tokenCreateInput struct {
 type tokenAdminAccessHook func(ctx context.Context, tx pgx.Tx, change tokenAdminAccessChange) error
 
 type tokenRepository interface {
-	List(context.Context, int64) ([]tokenRecord, error)
-	GetOwned(context.Context, int64, string) (tokenRecord, error)
+	List(context.Context, objectids.UserID) ([]tokenRecord, error)
+	GetOwned(context.Context, objectids.UserID, objectids.TokenID) (tokenRecord, error)
 	Create(context.Context, tokenCreateInput) (tokenRecord, error)
-	DeleteOwned(context.Context, int64, string) error
+	DeleteOwned(context.Context, objectids.UserID, objectids.TokenID) error
 	SetAdminAccess(context.Context, tokenAdminAccessUpdate) (tokenRecord, error)
 }
 
@@ -130,19 +135,18 @@ func newPostgresTokenRepository(pool *pgxpool.Pool) *postgresTokenRepository {
 	}
 }
 
-func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return nil, err
+func (r *postgresTokenRepository) List(ctx context.Context, userID objectids.UserID) ([]tokenRecord, error) {
+	if !userID.Valid() {
+		return nil, errPATOwnerInvalid
 	}
-	rows, err := r.queries.ListOwnedPATs(ctx, databaseUserID)
+	rows, err := r.queries.ListOwnedPATs(ctx, &userID)
 	if err != nil {
 		return nil, err
 	}
 	records := make([]tokenRecord, 0, len(rows))
-	ids := make([]int32, 0, len(rows))
+	ids := make([]objectids.TokenID, 0, len(rows))
 	for _, row := range rows {
-		record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
+		record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 		if err != nil {
 			return nil, err
 		}
@@ -155,19 +159,18 @@ func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tok
 		return nil, err
 	}
 	for i := range records {
-		records[i].Admin = admin[int32(records[i].ID)]
+		records[i].Admin = admin[records[i].ID]
 	}
 	return records, nil
 }
 
-func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, tokenUUID string) (tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return tokenRecord{}, err
+func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID objectids.UserID, tokenID objectids.TokenID) (tokenRecord, error) {
+	if !userID.Valid() {
+		return tokenRecord{}, errPATOwnerInvalid
 	}
 	row, err := r.queries.GetOwnedPAT(ctx, sqlcgen.GetOwnedPATParams{
-		Uuid:   tokenUUID,
-		UserID: databaseUserID,
+		ID:     tokenID,
+		UserID: &userID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return tokenRecord{}, errTokenNotFound
@@ -175,12 +178,12 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
+	record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}
 	record.Hashed = row.Hashed
-	admin, err := readTokenAdminAccess(ctx, r.pool, []int32{row.ID})
+	admin, err := readTokenAdminAccess(ctx, r.pool, []objectids.TokenID{row.ID})
 	if err != nil {
 		return tokenRecord{}, err
 	}
@@ -197,23 +200,19 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 // key bound to a project its owner cannot reach. A refused project therefore
 // creates no token row at all.
 func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateInput) (tokenRecord, error) {
-	databaseUserID, err := patDatabaseID(input.OwnerID)
-	if err != nil {
-		return tokenRecord{}, err
+	if !input.OwnerID.Valid() {
+		return tokenRecord{}, errPATOwnerInvalid
 	}
 	var boundProjectID *objectids.ProjectID
 	if input.ProjectID != nil {
-		databaseProjectID, err := patDatabaseProjectID((*input.ProjectID).Int64())
-		if err != nil {
-			return tokenRecord{}, err
+		if !input.ProjectID.Valid() {
+			return tokenRecord{}, errors.New("token project ID is not a project GUID")
 		}
-		bound := databaseProjectID
-		boundProjectID = new(objectids.ProjectIDFromInt64(int64(bound)))
+		bound := *input.ProjectID
+		boundProjectID = &bound
 	}
-	tokenUUID, err := generateUUID()
-	if err != nil {
-		return tokenRecord{}, err
-	}
+	tokenID := objectids.New[objectids.TokenID]()
+	var err error
 	var secret authsvc.PATv2Secret
 	var secretHash []byte
 	if input.V2 {
@@ -236,8 +235,8 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 
 	if boundProjectID != nil {
 		member, err := queries.IsCurrentUserProjectMember(ctx, sqlcgen.IsCurrentUserProjectMemberParams{
-			UserID:    databaseUserID,
-			ProjectID: int32(boundProjectID.Int64()),
+			UserID:    &input.OwnerID,
+			ProjectID: *boundProjectID,
 		})
 		if err != nil {
 			return tokenRecord{}, err
@@ -250,10 +249,10 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	row, err := queries.CreatePATForActiveUser(
 		ctx,
 		sqlcgen.CreatePATForActiveUserParams{
-			Uuid:       tokenUUID,
+			ID:         objectids.PG(tokenID),
 			Expires:    patDatabaseTimestamp(input.Expires),
 			Name:       input.Name,
-			UserID:     databaseUserID,
+			UserID:     input.OwnerID,
 			SecretHash: secretHash,
 			Purpose:    purpose,
 		},
@@ -267,7 +266,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	if boundProjectID != nil {
 		if err := queries.CreateTokenProjectBinding(ctx, sqlcgen.CreateTokenProjectBindingParams{
 			TokenID:   row.ID,
-			ProjectID: int32(boundProjectID.Int64()),
+			ProjectID: *boundProjectID,
 		}); err != nil {
 			return tokenRecord{}, err
 		}
@@ -279,16 +278,16 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	// minted (ELITEA-0755). auth_core__token is a legacy-era table and carries
 	// no creation timestamp, so the stamp lives in this corpus's own side table
 	// (shared migration 0125, and 0071's header for why a side table).
-	if err := repos.RecordPATIssued(ctx, tx, int64(row.ID), time.Now().UTC()); err != nil {
+	if err := repos.RecordPATIssued(ctx, tx, row.ID, time.Now().UTC()); err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, boundProjectID)
+	record, err := patRecord(row.ID, row.LookupNo, row.Uuid, row.Expires, row.UserID, row.Name, boundProjectID)
 	if err != nil {
 		return tokenRecord{}, err
 	}
 	record.Hashed = row.Hashed
 	if row.Hashed {
-		record.Bearer = secret.Bearer(int64(row.ID))
+		record.Bearer = secret.Bearer(row.LookupNo)
 	}
 	// The administration access goes in the SAME transaction, with its
 	// security audit event (ADR-0059 R1.3a): a scoped token never exists
@@ -302,7 +301,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 			return tokenRecord{}, errNoAdminAccessHook
 		}
 		if err := input.OnAdminAccess(ctx, tx, tokenAdminAccessChange{
-			TokenID: int64(row.ID), Before: record.Admin, After: input.Admin, Created: true,
+			TokenID: row.ID, Before: record.Admin, After: input.Admin, Created: true,
 		}); err != nil {
 			return tokenRecord{}, err
 		}
@@ -314,10 +313,9 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	return record, nil
 }
 
-func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64, tokenUUID string) error {
-	databaseUserID, err := patDatabaseID(userID)
-	if err != nil {
-		return err
+func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenID objectids.TokenID) error {
+	if !userID.Valid() {
+		return errPATOwnerInvalid
 	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -326,14 +324,14 @@ func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64,
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	queries := r.queries.WithTx(tx)
-	locked, err := queries.LockPATByUUID(ctx, tokenUUID)
+	locked, err := queries.LockPATByID(ctx, tokenID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errTokenNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if locked.UserID != databaseUserID {
+	if locked.UserID == nil || *locked.UserID != userID {
 		return errTokenForbidden
 	}
 	// Delete the binding explicitly rather than leaning on ON DELETE CASCADE.
@@ -355,23 +353,7 @@ func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64,
 	return tx.Commit(ctx)
 }
 
-func patDatabaseID(id int64) (int32, error) {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, fmt.Errorf("PAT owner ID is outside the baseline integer range")
-	}
-	return int32(id), nil
-}
-
-// patDatabaseProjectID repeats the range check the handler already applied.
-// The handler answers a bad project id with 400 invalid_project_id; this guard
-// exists so a future caller of the repository cannot write a binding that names
-// project 0 or an identifier the integer column cannot hold.
-func patDatabaseProjectID(id int64) (int32, error) {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, fmt.Errorf("token project ID is outside the baseline integer range")
-	}
-	return int32(id), nil
-}
+var errPATOwnerInvalid = errors.New("PAT owner is not a user id")
 
 func patDatabaseTimestamp(value *time.Time) pgtype.Timestamp {
 	if value == nil {
@@ -381,14 +363,15 @@ func patDatabaseTimestamp(value *time.Time) pgtype.Timestamp {
 }
 
 func patRecord(
-	id int32,
+	id objectids.TokenID,
+	lookupNo int64,
 	uuid *string,
 	expires pgtype.Timestamp,
-	userID int32,
+	userID *objectids.UserID,
 	name *string,
 	projectID *objectids.ProjectID,
 ) (tokenRecord, error) {
-	if id <= 0 || userID <= 0 || (uuid != nil && !validTokenUUID(*uuid)) {
+	if !id.Valid() || userID == nil || !userID.Valid() || lookupNo <= 0 || (uuid != nil && !validTokenUUID(*uuid)) {
 		return tokenRecord{}, errors.New("PAT row contains invalid identity data")
 	}
 	var expiration *time.Time
@@ -404,10 +387,11 @@ func patRecord(
 		boundProject = &value
 	}
 	return tokenRecord{
-		ID:        int64(id),
+		ID:        id,
+		LookupNo:  lookupNo,
 		UUID:      uuid,
 		Expires:   expiration,
-		UserID:    int64(userID),
+		UserID:    *userID,
 		Name:      name,
 		ProjectID: boundProject,
 	}, nil
@@ -448,12 +432,12 @@ func (h *Handler) TokenGet(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenUUID := chi.URLParam(r, "tokenUUID")
-	if !validTokenUUID(tokenUUID) {
-		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenID"))
+	if !parsed {
+		apierr.Write(w, apierr.BadRequest("invalid token id"))
 		return
 	}
-	record, err := h.tokens.GetOwned(r.Context(), ownerID, tokenUUID)
+	record, err := h.tokens.GetOwned(r.Context(), ownerID, tokenID)
 	if errors.Is(err, errTokenNotFound) {
 		apierr.Write(w, apierr.BadRequest("token not found"))
 		return
@@ -488,36 +472,25 @@ type tokenCreateRequest struct {
 //
 // Absent and explicit null both mean "unbound". Unbound is the current
 // behaviour and stays the default (spec-llm-project-scope §4). Every other
-// shape is refused: a JSON string, a float, a boolean, zero, a negative number,
-// and any value the integer column cannot hold. The refusal is deliberate
-// rather than a silent fallback to unbound, because a caller that typed a
-// project must not receive a key that bills somewhere else.
-func resolveTokenProjectID(raw json.RawMessage) (*int64, error) {
+// shape is refused: a number (the project number of before the switch), a
+// float, a boolean, text that is not a project GUID and the nil GUID. The
+// refusal is deliberate rather than a silent fallback to unbound, because a
+// caller that typed a project must not receive a key that bills somewhere else.
+func resolveTokenProjectID(raw json.RawMessage) (*objectids.ProjectID, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
 		return nil, nil
 	}
-	// A JSON string is refused before json.Number sees it. json.Number accepts
-	// a quoted number, so `"42"` would otherwise bind silently while `"abc"`
-	// failed — one field with two parsing rules. project_id is a JSON number.
-	if trimmed[0] == '"' {
+	// A project is its GUID, a JSON string. A number, any other text, upper
+	// case and the nil GUID are refused.
+	var id objectids.ProjectID
+	if err := json.Unmarshal(trimmed, &id); err != nil || !id.Valid() {
 		return nil, errInvalidTokenProjectID
 	}
-	var number json.Number
-	if err := json.Unmarshal(trimmed, &number); err != nil {
-		return nil, errInvalidTokenProjectID
-	}
-	value, err := strconv.ParseInt(number.String(), 10, 64)
-	if err != nil {
-		return nil, errInvalidTokenProjectID
-	}
-	if value <= 0 || value > math.MaxInt32 {
-		return nil, errInvalidTokenProjectID
-	}
-	return &value, nil
+	return &id, nil
 }
 
-var errInvalidTokenProjectID = errors.New("project_id must be a positive integer")
+var errInvalidTokenProjectID = errors.New("project_id must be a project GUID")
 
 // tokenNameField preserves the current distinction between a missing name
 // (400) and an explicit JSON null (stored and returned as SQL/JSON null).
@@ -613,7 +586,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 			http.StatusBadRequest,
 			"invalid_request_error",
 			"invalid_project_id",
-			"project_id must be a positive integer",
+			"project_id must be a project GUID",
 		)
 		return
 	}
@@ -661,7 +634,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 		OwnerID:       ownerID,
 		Name:          name,
 		Expires:       expires,
-		ProjectID:     objectIDPtr(projectID),
+		ProjectID:     projectID,
 		Admin:         admin,
 		OnAdminAccess: h.tokenAdminAccessEvent(r, ownerID),
 		V2:            true,
@@ -680,7 +653,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 			http.StatusForbidden,
 			"permission_error",
 			"project_forbidden",
-			fmt.Sprintf("token owner is not a member of project %d", *projectID),
+			fmt.Sprintf("token owner is not a member of project %s", projectID),
 		)
 		return
 	}
@@ -718,12 +691,12 @@ func (h *Handler) TokenDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenUUID := chi.URLParam(r, "tokenUUID")
-	if !validTokenUUID(tokenUUID) {
-		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenID"))
+	if !parsed {
+		apierr.Write(w, apierr.BadRequest("invalid token id"))
 		return
 	}
-	err := h.tokens.DeleteOwned(r.Context(), ownerID, tokenUUID)
+	err := h.tokens.DeleteOwned(r.Context(), ownerID, tokenID)
 	switch {
 	case errors.Is(err, errTokenNotFound):
 		apierr.Write(w, apierr.BadRequest("token not found"))
@@ -736,10 +709,10 @@ func (h *Handler) TokenDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func tokenOwnerID(r *http.Request) (int64, bool) {
+func tokenOwnerID(r *http.Request) (objectids.UserID, bool) {
 	user, ok := identity.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }
@@ -760,7 +733,6 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 	admin := record.Admin.normalized()
 	token := Token{
 		ID:          record.ID,
-		UUID:        record.UUID,
 		Expires:     record.Expires,
 		UserID:      record.UserID,
 		Name:        record.Name,
@@ -828,7 +800,7 @@ func (h *Handler) tokenValue(record tokenRecord, reveal bool) (string, error) {
 			}
 			return record.Bearer, nil
 		}
-		return authsvc.PATv2Display(record.ID), nil
+		return authsvc.PATv2Display(record.LookupNo), nil
 	}
 	if reveal {
 		return "", errors.New("a legacy token is never revealed: no route creates one")
@@ -862,39 +834,6 @@ func (expiration *tokenExpiration) resolve(now time.Time) (*time.Time, error) {
 }
 
 func validTokenUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index, char := range value {
-		if index == 8 || index == 13 || index == 18 || index == 23 {
-			if char != '-' {
-				return false
-			}
-			continue
-		}
-		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
-			return false
-		}
-	}
-	return true
-}
-
-// objectIDPtr types the bound project of a request, which the caller parsed as
-// a plain number.
-func objectIDPtr(id *int64) *objectids.ProjectID {
-	if id == nil {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(*id)
-	return &value
-}
-
-// patProject types the project a stored token is bound to. The column is an
-// integer that is NULL for an unbound token.
-func patProject(stored *int32) *objectids.ProjectID {
-	if stored == nil {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(int64(*stored))
-	return &value
+	_, ok := objectids.Param[objectids.TokenID](value)
+	return ok
 }

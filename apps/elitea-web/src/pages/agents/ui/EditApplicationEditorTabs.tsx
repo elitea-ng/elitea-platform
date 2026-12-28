@@ -138,7 +138,7 @@ export interface EditApplicationEditorTabsProps {
   /** ADR-0050 decision 6 — the Avatar tab's panel (the version's avatar pack), passed in for the same reason. */
   readonly avatarPanel?: ReactNode;
   /** #955 — this agent's own versions, so the History tab can name which one produced each run. */
-  readonly versions?: readonly { readonly id: string | number; readonly name: string }[] | undefined;
+  readonly versions?: readonly { readonly id: string; readonly name: string }[] | undefined;
   /**
    * Issue 3137 — the version state the Heartbeat schedule, Memory settings and
    * Workforce controls edit (meta blocks saved by the page's one Save). Absent

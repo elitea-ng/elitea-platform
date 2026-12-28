@@ -20,26 +20,24 @@ package analytics
 
 import (
 	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"os"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
 func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) {
 	pool := newSnapshotPool(t)
 	ctx := context.Background()
 
-	const projectID = 71
+	var projectID = objectids.ProjectIDFromTestNumber(71)
 	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	insertAccumulator(t, pool, projectID, "project", "71", start, end, "3.00000000")
+	insertAccumulator(t, pool, projectID, "project", projectID.String(), start, end, "3.00000000")
 
 	// The same transaction the handler opens.
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{
@@ -61,7 +59,7 @@ func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) 
 
 	// A committed write from OUTSIDE the transaction, landing between the two
 	// reads — what budgetwriteback does continuously.
-	insertAccumulator(t, pool, projectID, "user", "71:9", start, end, "1.00000000")
+	insertAccumulator(t, pool, projectID, "user", projectID.String()+":9", start, end, "1.00000000")
 
 	periods, truncated, err := periods(ctx, tx, projectID, start, end)
 	if err != nil {
@@ -93,7 +91,7 @@ func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) 
 }
 
 func insertAccumulator(
-	t *testing.T, pool *pgxpool.Pool, projectID int, scope, scopeID string,
+	t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, scope, scopeID string,
 	start, end time.Time, usd string,
 ) {
 	t.Helper()
@@ -108,69 +106,7 @@ VALUES ($1, $2, $3, $4, $5, $6::numeric)`, projectID, scope, scopeID, start, end
 
 func newSnapshotPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_costsnap_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	// More than one connection, so the transaction under test and the
-	// concurrent writer cannot be serialised onto the same connection by the
-	// pool — which would make the interleave untestable.
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	gatewaySQL, err := infradb.GatewayMigrationSQL()
-	if err != nil {
-		t.Fatalf("load gateway migrations: %v", err)
-	}
-	if _, err := pool.Exec(ctx, gatewaySQL); err != nil {
-		t.Fatalf("apply gateway migrations: %v", err)
-	}
-	return pool
+	database := dbtest.New(t)
+	database.CreateProject(t, objectids.ProjectIDFromTestNumber(71), "")
+	return database.Pool
 }

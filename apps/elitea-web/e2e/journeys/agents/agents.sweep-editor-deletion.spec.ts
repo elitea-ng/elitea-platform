@@ -38,7 +38,7 @@ test('SW-3421: an editor cannot delete an agent created by the project admin', a
     // role-change route the member dialog itself submits (PUT, not POST —
     // POST refuses an existing member with "already exists in project").
     const { id: editorUserId } = await readCallerIdentity(editor);
-    const roleChange = await admin.put(`${API_BASE}/admin/users/administration/${project.id}`, {
+    const roleChange = await admin.put(`${API_BASE}/console/users/console/${project.id}`, {
       data: { userId: editorUserId, roles: ['editor'] },
     });
     expect(

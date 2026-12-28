@@ -1,4 +1,5 @@
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 import { appliedSkillPresentation, SKILL_APPLIED_STEP } from './appliedSkills';
 import { contextLabel, isInstructionNotFound, skillLabel } from './instructionStep';
@@ -117,7 +118,7 @@ function resolveLaunchCapabilityTarget(action: {
   const rawId = inputs?.['id'];
   const hasObjectId = parseObjectId(typeof rawId === 'string' ? rawId.trim() : rawId) !== null;
   if (kind && hasObjectId) {
-    return `${kind} #${String(rawId).trim()}`;
+    return `${kind} #${shortId(String(rawId).trim())}`;
   }
   return '';
 }

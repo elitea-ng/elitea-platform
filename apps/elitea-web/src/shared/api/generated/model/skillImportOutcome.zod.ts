@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const SkillImportOutcome = zod.object({
-  skill_id: zod.string(),
+  skill_id: zod.uuid(),
   name: zod.string().describe("The final name of the skill."),
   outcome: zod.enum(["created", "replaced", "duplicated"]),
   saved_version_name: zod

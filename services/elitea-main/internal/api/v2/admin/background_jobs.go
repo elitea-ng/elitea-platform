@@ -38,11 +38,12 @@ package admin
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -112,7 +113,7 @@ func parsePositiveInt(raw string) (int, bool) {
 	return value, true
 }
 
-// BackgroundJobs serves GET /api/v2/admin/background_jobs/administration.
+// BackgroundJobs serves GET /api/v2/console/background_jobs/console.
 func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 	if h.backgroundJobs == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
@@ -127,13 +128,14 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 		Status: strings.TrimSpace(query.Get("status")),
 	}
 	if raw := query.Get("project_id"); raw != "" {
-		projectID, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || projectID <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id must be a positive integer"})
+		// A number or other text that is no project GUID names no project, so
+		// the page is empty, as for a GUID nobody has.
+		projectID, ok := objectids.Param[objectids.ProjectID](raw)
+		if !ok {
+			writeJSON(w, http.StatusOK, map[string]any{"total": 0, "rows": []backgroundJobJSON{}, "truncated": false})
 			return
 		}
-		typed := objectids.ProjectIDFromInt64(projectID)
-		filter.ProjectID = &typed
+		filter.ProjectID = &projectID
 	}
 	if limit, ok := parsePositiveInt(query.Get("limit")); ok {
 		filter.Limit = limit
@@ -175,7 +177,7 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 // CancelBackgroundJob serves
-// POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel.
+// POST /api/v2/console/background_jobs/console/{kind}/{jobID}:cancel.
 //
 // It DELEGATES per kind rather than writing one UPDATE that covers all of
 // them: a runtime job stops by its durable desired state, an evaluation run
@@ -199,7 +201,7 @@ func (h *Handler) CancelBackgroundJob(w http.ResponseWriter, r *http.Request) {
 		// scheduledOccurrencesLeg's comment. Disabling the SCHEDULE is the
 		// control that changes anything, and it lives on Admin › Schedules.
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "a scheduled occurrence cannot be cancelled; disable the schedule on Admin › Schedules & Tasks instead",
+			"error": "a scheduled occurrence cannot be cancelled; disable the schedule on Console › Schedules & Tasks instead",
 		})
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown job kind"})

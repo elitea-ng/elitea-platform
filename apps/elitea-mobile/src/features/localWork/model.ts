@@ -1,3 +1,5 @@
+import type { ObjectId } from '@/api/ids';
+
 /**
  * Local work threads (ADR-0029, ADR-0034): conversations a desktop agent ran over a folder on
  * someone's laptop (`source = 'local_work'`). A desktop can send one to the cloud; its
@@ -102,14 +104,14 @@ export interface LocalWorkThread {
 export function describeLocalWork(
   detail: { source?: unknown; meta?: unknown; created_by?: unknown } | null | undefined,
   executor: WorkspaceExecutor,
-  selfUserId: number | null,
+  selfUserId: ObjectId | null,
 ): LocalWorkThread | null {
   if (!isLocalWork(detail)) return null;
   const owner = detail?.created_by;
   return {
     executor,
     folderName: folderNameOf(detail?.meta),
-    isOwner: selfUserId !== null && owner !== undefined && owner !== null && String(owner) === String(selfUserId),
+    isOwner: selfUserId !== null && owner === selfUserId,
   };
 }
 

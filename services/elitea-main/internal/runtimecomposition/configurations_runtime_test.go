@@ -5,13 +5,14 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCurrentConfigurationsRuntimeIsIndependentOfWorkerRuntime(t *testing.T) {
-	runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, 1, nil)
+	runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +45,10 @@ func (currentConfigurationsSDKValidatorStub) ValidateCurrentSDKConfiguration(
 }
 
 func TestCurrentConfigurationsRuntimeRejectsMissingDatabase(t *testing.T) {
-	if runtime, err := NewCurrentConfigurationsRuntime(nil, 1, nil); runtime != nil || err == nil {
+	if runtime, err := NewCurrentConfigurationsRuntime(nil, objectids.ProjectIDFromTestNumber(1), nil); runtime != nil || err == nil {
 		t.Fatalf("runtime=%+v error=%v", runtime, err)
 	}
-	if runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, 0, nil); runtime != nil || err == nil {
+	if runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, objectids.ProjectID{}, nil); runtime != nil || err == nil {
 		t.Fatalf("runtime=%+v error=%v", runtime, err)
 	}
 }
@@ -64,7 +65,7 @@ func TestCurrentConfigurationsRuntimeGivesTheVaultKeyRingToTheVaultLoader(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, 1, ring)
+	runtime, err := NewCurrentConfigurationsRuntime(&pgxpool.Pool{}, objectids.ProjectIDFromTestNumber(1), ring)
 	if runtime == nil || err != nil {
 		t.Fatalf("runtime=%+v error=%v", runtime, err)
 	}

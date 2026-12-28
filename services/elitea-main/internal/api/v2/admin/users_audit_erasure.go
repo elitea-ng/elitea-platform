@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
@@ -21,19 +22,19 @@ type auditErasureTx interface {
 // auditErasurePeople reads each account's email while the account row is
 // still there, for eraseAuditEmails after the delete. An id with no account
 // gets an empty email: its own rows are still erased by id.
-func auditErasurePeople(ctx context.Context, tx auditErasureTx, ids []int) ([]audit.Person, error) {
+func auditErasurePeople(ctx context.Context, tx auditErasureTx, ids []objectids.UserID) ([]audit.Person, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	emails := make(map[int64]string, len(ids))
+	emails := make(map[objectids.UserID]string, len(ids))
 	rows, err := tx.Query(ctx,
-		`SELECT id, coalesce(email, '') FROM public.auth_core__user WHERE id = ANY($1::int[])`, ids)
+		`SELECT id, coalesce(email, '') FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the deleted accounts' email: %w", err)
 	}
 	for rows.Next() {
 		var (
-			id    int64
+			id    objectids.UserID
 			email string
 		)
 		if err := rows.Scan(&id, &email); err != nil {
@@ -48,7 +49,7 @@ func auditErasurePeople(ctx context.Context, tx auditErasureTx, ids []int) ([]au
 	}
 	people := make([]audit.Person, 0, len(ids))
 	for _, id := range ids {
-		people = append(people, audit.Person{UserID: int64(id), Email: emails[int64(id)]})
+		people = append(people, audit.Person{UserID: id, Email: emails[id]})
 	}
 	return people, nil
 }

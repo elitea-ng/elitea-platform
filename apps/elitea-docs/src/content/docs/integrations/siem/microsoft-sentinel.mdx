@@ -25,12 +25,12 @@ The settings blocks on this page are tested: CI loads each one as a sink entry a
 
 ### 1. The custom table
 
-Create a custom table (the DCR-based kind) named `EliteaAudit_CL` in the Log Analytics workspace of Sentinel, with these columns. Each one is a field of the `elitea.audit.v1` envelope (see [The envelope](/reference/audit-event-schema#the-envelope)); the objects are `dynamic`, so a field added to an object later arrives without a table change.
+Create a custom table (the DCR-based kind) named `EliteaAudit_CL` in the Log Analytics workspace of Sentinel, with these columns. Each one is a field of the `elitea.audit.v2` envelope (see [The envelope](/reference/audit-event-schema#the-envelope)); the objects are `dynamic`, so a field added to an object later arrives without a table change.
 
 | Column | Type | Envelope field |
 |---|---|---|
 | `TimeGenerated` | datetime | `time`, by the transform of the rule |
-| `schema` | string | `schema`, `elitea.audit.v1` |
+| `schema` | string | `schema`, `elitea.audit.v2` |
 | `event_id` | string | `event_id`, the key to deduplicate on |
 | `source` | string | `source` |
 | `event_type` | string | `event_type` |
@@ -118,7 +118,7 @@ Note the rule's **immutable id** (`dcr-` and 32 hex digits, on the rule's JSON v
 
 ### 3. The Entra application
 
-Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/admin/audit-trail#oauth2-client-credentials)). Use the first; the second where you cannot; avoid the secret:
+Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/console/audit-trail#oauth2-client-credentials)). Use the first; the second where you cannot; avoid the secret:
 
 - **A federated workload token** (`clientAuth: client_assertion_file`, recommended): Azure Workload Identity projects a short-lived Kubernetes service account token into the elitea-main pod, and the sink presents it to Entra on every token request. No long-term secret exists. Step 4 sets it up.
 - **A certificate** (`clientAuth: client_assertion_certificate`, the alternative): upload the certificate to the application and put the PEM private key and certificate in a file of the Secret. Only signatures leave the cluster. Use it where the cluster has no Azure Workload Identity (outside AKS without the webhook installed).
@@ -201,7 +201,7 @@ main:
 - **The public Azure cloud only.** Endpoints of a sovereign cloud (`ingest.monitor.azure.us`, `ingest.monitor.azure.cn`) are not recognised as Logs Ingestion targets: the sink would send no `api-version`, and every call would be refused. Use the syslog CEF path there.
 - **`format: elitea` with `json_array`**: each item of the array is one envelope event, the shape of the stream declaration. The batch id travels in the `X-Elitea-Batch-Id` header, which Azure Monitor ignores.
 
-**An administrator sink.** `ingest.monitor.azure.com` is a multi-tenant vendor domain, so an administrator sink needs an entry of `main.auditExport.allowedTargets[]` with the endpoint's host and both ids, and the token endpoint's host too. A sink whose rule id or tenant differs from the entry is refused when it is saved and before every send. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+**An administrator sink.** `ingest.monitor.azure.com` is a multi-tenant vendor domain, so an administrator sink needs an entry of `main.auditExport.allowedTargets[]` with the endpoint's host and both ids, and the token endpoint's host too. A sink whose rule id or tenant differs from the entry is refused when it is saved and before every send. See [Allowed sink targets](/console/audit-trail#allowed-sink-targets).
 
 ```yaml
 main:
@@ -331,7 +331,7 @@ EliteaAudit_CL | where tostring(signal.type) == "tool.definition_changed"
 
 ## Syslog CEF through the Azure Monitor Agent
 
-**Best effort.** Syslog has no acknowledgement: the sink counts an event as sent once its bytes are written to the TLS connection, and keeps the events of the last `replay_window` to write again after a reconnect (see [Syslog sink](/admin/audit-trail#syslog-sink)). Events written just before a restart of elitea-main to a forwarder that was failing may be lost. Use the Logs Ingestion API where every event must be acknowledged.
+**Best effort.** Syslog has no acknowledgement: the sink counts an event as sent once its bytes are written to the TLS connection, and keeps the events of the last `replay_window` to write again after a reconnect (see [Syslog sink](/console/audit-trail#syslog-sink)). Events written just before a restart of elitea-main to a forwarder that was failing may be lost. Use the Logs Ingestion API where every event must be acknowledged.
 
 1. On a Linux forwarder, install the Azure Monitor Agent with the **Common Event Format (CEF) via AMA** data connector of Sentinel, and a data collection rule that collects the facility `log_audit` (13, the sink's default) at the level you want.
 2. The agent reads from the local rsyslog or syslog-ng. Configure that daemon to receive RFC 5425 (syslog over TLS) on port 6514 with a certificate that elitea-main can verify, and to forward to the agent as the connector's setup says. The agent itself does not take TLS.
@@ -361,7 +361,7 @@ The Azure Monitor Agent parses the CEF line into `CommonSecurityLog`. The [CEF m
 |---|---|---|
 | Device Vendor | `DeviceVendor` | `Elitea` |
 | Device Product | `DeviceProduct` | `Elitea AI` |
-| Device Version | `DeviceVersion` | `elitea.audit.v1` |
+| Device Version | `DeviceVersion` | `elitea.audit.v2` |
 | Signature ID | `DeviceEventClassID` | `event_type` |
 | Name | `Activity` | the signal type of a signal, the `action` otherwise |
 | Severity | `LogSeverity` | 10 `critical`, 8 `high`, 5 `medium`, 3 `low`, 1 `info` |
@@ -372,7 +372,7 @@ The Azure Monitor Agent parses the CEF line into `CommonSecurityLog`. The [CEF m
 | `suid` | `SourceUserID` | `actor.id` |
 | `reason` | `Reason` | `signal.disposition` |
 | `request` | `RequestURL` | `signal.api` |
-| `cn1` | `DeviceCustomNumber1` | `tenant.project_id` (label `projectId`) |
+| `eliteaProjectId` | `AdditionalExtensions` | `tenant.project_id`, the project GUID |
 | `cn2` | `DeviceCustomNumber2` | `delivery_seq` (label `deliverySeq`) |
 | `cs3` | `DeviceCustomString3` | `chain.partition` (label `chainPartition`) |
 

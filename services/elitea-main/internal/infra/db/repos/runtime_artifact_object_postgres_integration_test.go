@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -165,7 +166,7 @@ func (*runtimeArtifactTestStore) Capabilities() storage.Capabilities {
 // the project and the actor from what THIS returns, never from the request,
 // which is the property every case below depends on.
 type runtimeArtifactAuthorizer struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   string
 	err       error
 }
@@ -177,7 +178,7 @@ func (authorizer runtimeArtifactAuthorizer) AuthorizeAgentRuntimeContext(
 		return storage.RuntimeContextAuthorization{}, authorizer.err
 	}
 	return storage.RuntimeContextAuthorization{
-		ResourceProjectID: objectids.ProjectID(authorizer.projectID),
+		ResourceProjectID: authorizer.projectID,
 		ActorID:           authorizer.actorID,
 		Initiator:         "user",
 		ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
@@ -192,18 +193,19 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 
+	project := pn(90411)
+	otherProject := pn(90412)
 	const (
-		project      = int64(90411)
-		otherProject = int64(90412)
-		actor        = int64(4711)
-		blockedActor = int64(4712)
-		adminActor   = int64(4713)
-		bucketName   = "agent-artifacts"
+		bucketName = "agent-artifacts"
 	)
+	blockedActor, adminActor := objectids.UserIDFromTestNumber(4712), objectids.UserIDFromTestNumber(4713)
 
 	// The project-admin bypass reads the auth tables, which this service does
 	// not own and the migration corpus therefore does not create.
 	seedAuthCoreTables(t, pool)
+	dbtest.On(pool).CreateProject(t, project, "artifact project")
+	dbtest.On(pool).CreateProject(t, otherProject, "other artifact project")
+	ensurePinUser(t, pool, adminActor)
 	seedProjectAdmin(t, pool, project, adminActor)
 
 	buckets, err := NewArtifactBucketsRepository(pool)
@@ -215,7 +217,7 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 		t.Fatalf("NewArtifactObjectsRepository: %v", err)
 	}
 	bucketRow, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectID(project), Name: bucketName, DisplayName: bucketName, BucketType: "local",
+		ProjectID: project, Name: bucketName, DisplayName: bucketName, BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("create bucket: %v", err)
@@ -223,13 +225,13 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	// Another tenant's bucket with the SAME name, so the project scope is
 	// proven to be a lookup key rather than a filter applied afterwards.
 	if _, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectID(otherProject), Name: bucketName, DisplayName: bucketName, BucketType: "local",
+		ProjectID: otherProject, Name: bucketName, DisplayName: bucketName, BucketType: "local",
 	}); err != nil {
 		t.Fatalf("create other tenant bucket: %v", err)
 	}
 	// The access list: one member explicitly blocked on this bucket ([] means
 	// "no access", which is NOT the same as having no row at all).
-	for _, blocked := range []int64{blockedActor, adminActor} {
+	for _, blocked := range []objectids.UserID{blockedActor, adminActor} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.bucket_permissions (project_id, user_id, bucket, permissions)
 VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
@@ -243,7 +245,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 		t.Fatalf("NewCurrentRuntimeArtifactRepository: %v", err)
 	}
 	service, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService: %v", err)
@@ -275,7 +277,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// The metadata row is what makes the project quota mean anything; a write
 	// that stored bytes and recorded nothing would leave SumProjectBytes at 0
 	// forever.
-	total, err := objects.SumProjectBytes(ctx, objectids.ProjectID(project))
+	total, err := objects.SumProjectBytes(ctx, project)
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -309,7 +311,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// Written behind the route, the way a person's upload would be: the read
 	// cap is about what reaches a prompt, not about who put the file there.
-	bigRef, err := storage.NewObjectRef("90411", bucketName, bigName)
+	bigRef, err := storage.NewObjectRef(project.String(), bucketName, bigName)
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -382,7 +384,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// Bytes with no metadata row (an upload whose row step failed) are still
 	// a file the delete removes, and it says so.
-	orphanRef, err := storage.NewObjectRef("90411", bucketName, "reports/orphan.txt")
+	orphanRef, err := storage.NewObjectRef(project.String(), bucketName, "reports/orphan.txt")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -402,7 +404,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// …and the metadata row went with the bytes, or the project's accounted
 	// usage would drift upward on every agent-authored file.
-	remaining, err := objects.SumProjectBytes(ctx, objectids.ProjectID(project))
+	remaining, err := objects.SumProjectBytes(ctx, project)
 	if err != nil {
 		t.Fatalf("SumProjectBytes after delete: %v", err)
 	}
@@ -412,7 +414,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 
 	// ── THE ACCESS LIST, AND THE PROJECT SCOPE ───────────────────────────
 	blocked, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4712"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004712"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(blocked): %v", err)
@@ -455,7 +457,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// exception written against an administrator's own account does not lock
 	// them out of their own project's bucket.
 	administrator, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4713"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004713"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(admin): %v", err)
@@ -469,7 +471,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// The claim's project is the only one addressable: a claim for another
 	// tenant cannot read this bucket even though the NAME exists there too.
 	foreign, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(foreign): %v", err)
@@ -496,15 +498,15 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// Review S1: a SYSTEM bucket (the chat attachment bucket) is not reached
 	// by name, whatever the access list says; the row's bucket_type decides.
 	if _, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: objectids.ProjectID(project), Name: storage.DefaultAttachmentBucket,
+		ProjectID: project, Name: storage.DefaultAttachmentBucket,
 		DisplayName: storage.DefaultAttachmentBucket, BucketType: "system",
 	}); err != nil {
 		t.Fatalf("create the attachment bucket: %v", err)
 	}
-	if system, err := source.RuntimeBucketIsSystem(ctx, objectids.ProjectID(project), storage.DefaultAttachmentBucket); err != nil || !system {
+	if system, err := source.RuntimeBucketIsSystem(ctx, project, storage.DefaultAttachmentBucket); err != nil || !system {
 		t.Fatalf("the attachment bucket is system = %v, %v", system, err)
 	}
-	if system, err := source.RuntimeBucketIsSystem(ctx, objectids.ProjectID(project), bucketName); err != nil || system {
+	if system, err := source.RuntimeBucketIsSystem(ctx, project, bucketName); err != nil || system {
 		t.Fatalf("a user bucket is system = %v, %v", system, err)
 	}
 	if _, err := service.List(ctx, claim, storage.RuntimeArtifactListRequest{

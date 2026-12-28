@@ -3,8 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -62,23 +60,23 @@ type RuntimeAgentMemoryRememberRequest struct {
 	// saved agent reached from the claimed execution (FU-353). Both must be
 	// omitted (0) for a root call, or both positive for a nested call. Main
 	// proves composition reachability and principal visibility server-side.
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryRecallRequest is the recall tool's body.
 type RuntimeAgentMemoryRecallRequest struct {
 	Query               string                         `json:"query"`
 	Limit               int                            `json:"limit"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // RuntimeAgentMemoryForgetRequest is the forget tool's body.
 type RuntimeAgentMemoryForgetRequest struct {
 	EntryID             string                         `json:"entry_id"`
-	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
-	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitzero"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitzero"`
 }
 
 // AgentMemoryTarget names a nested saved agent reached from the claimed run.
@@ -91,11 +89,11 @@ type AgentMemoryTarget struct {
 // parseAgentMemoryTarget enforces that either both target ids are omitted
 // (root call) or both are positive 32-bit application/version ids (nested).
 func parseAgentMemoryTarget(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (AgentMemoryTarget, error) {
-	if applicationID == 0 && versionID == 0 {
+	if applicationID.IsZero() && versionID.IsZero() {
 		return AgentMemoryTarget{}, nil
 	}
-	if applicationID <= 0 || applicationID > math.MaxInt32 ||
-		versionID <= 0 || versionID > math.MaxInt32 {
+	if !applicationID.Valid() ||
+		!versionID.Valid() {
 		return AgentMemoryTarget{}, ErrContentRejected
 	}
 	return AgentMemoryTarget{
@@ -144,7 +142,7 @@ type AgentMemoryRun struct {
 	// saved agent reached from a root application (FU-353); recorded in the
 	// security audit event's reasons for provenance.
 	DelegatedFromApplicationID objectids.ApplicationID
-	ActorID                    int64
+	ActorID                    objectids.UserID
 	// ConversationUUID and MessageID are the provenance of a write: the
 	// conversation and the response message of the run.
 	ConversationUUID string
@@ -158,14 +156,14 @@ type AgentMemoryRun struct {
 	Tainted bool
 	// Present are the people in the conversation, by user id, with the
 	// name a recalled entry shows.
-	Present map[int64]string
+	Present map[objectids.UserID]string
 }
 
 // AgentMemoryWrite is one entry to store.
 type AgentMemoryWrite struct {
 	Kind          agentmemory.Kind
 	Content       string
-	SubjectUserID int64
+	SubjectUserID objectids.UserID
 	Status        agentmemory.Status
 }
 
@@ -176,11 +174,11 @@ var ErrAgentMemorySubjectOptedOut = errors.New("the person opted out of this age
 // AgentMemorySink is the tenant side (repos.AgentMemory).
 type AgentMemorySink interface {
 	ResolveAgentMemoryRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, target AgentMemoryTarget) (AgentMemoryRun, error)
-	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (int64, error)
+	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (objectids.ObjectID, error)
 	ActiveAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentmemory.Candidate, error)
 	// ForgetAgentMemory deletes one entry of the run's agent, unless it is
 	// about a person not in present. It answers false for no such entry.
-	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID int64) (bool, error)
+	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID objectids.ObjectID) (bool, error)
 }
 
 // RuntimeAgentMemoryService serves the three memory routes.
@@ -220,11 +218,11 @@ func (service *RuntimeAgentMemoryService) run(ctx context.Context, claim Content
 	// nested target must resolve strictly to the requested application.
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		(target.ApplicationID > 0 && run.ApplicationID != target.ApplicationID) {
+		(target.ApplicationID.Valid() && run.ApplicationID != target.ApplicationID) {
 		return AgentMemoryRun{}, ErrContentUnauthorized
 	}
 	// No agent (an ad hoc chat) or memory off: there is no memory to reach.
-	if run.ApplicationID <= 0 || !run.Settings.Enabled {
+	if !run.ApplicationID.Valid() || !run.Settings.Enabled {
 		return AgentMemoryRun{}, ErrContentRejected
 	}
 	return run, nil
@@ -254,16 +252,16 @@ func (service *RuntimeAgentMemoryService) Remember(ctx context.Context, claim Co
 	if err != nil {
 		return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 	}
-	var subject int64
+	var subject objectids.UserID
 	if request.AboutUser {
-		if _, present := run.Present[run.ActorID]; run.ActorID <= 0 || !present {
+		if _, present := run.Present[run.ActorID]; !run.ActorID.Valid() || !present {
 			return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 		}
 		subject = run.ActorID
 	}
 	// The taint rule: what a personal read brought into this conversation
 	// may only go into an entry about that person.
-	if run.Tainted && subject == 0 {
+	if run.Tainted && subject.IsZero() {
 		return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 	}
 	id, err := service.sink.InsertAgentMemory(ctx, run, AgentMemoryWrite{
@@ -281,7 +279,7 @@ func (service *RuntimeAgentMemoryService) Remember(ctx context.Context, claim Co
 	return RuntimeAgentMemoryRemembered{
 		SchemaVersion: RuntimeAgentMemoryRememberSchemaVersion,
 		ProjectID:     run.ProjectID,
-		EntryID:       strconv.FormatInt(id, 10),
+		EntryID:       id.String(),
 		Status:        string(status),
 	}, nil
 }
@@ -311,7 +309,7 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 	if request.Limit > 0 {
 		settings.MaxEntries = request.Limit
 	}
-	present := make(map[int64]bool, len(run.Present))
+	present := make(map[objectids.UserID]bool, len(run.Present))
 	for id := range run.Present {
 		present[id] = true
 	}
@@ -319,14 +317,14 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 	entries := make([]RuntimeAgentMemoryEntry, 0, len(selected))
 	for _, entry := range selected {
 		about := ""
-		if entry.SubjectUserID > 0 {
+		if entry.SubjectUserID.Valid() {
 			about = run.Present[entry.SubjectUserID]
 			if about == "" {
 				about = "a person in this conversation"
 			}
 		}
 		entries = append(entries, RuntimeAgentMemoryEntry{
-			EntryID: strconv.FormatInt(entry.ID, 10), Kind: string(entry.Kind),
+			EntryID: entry.ID.String(), Kind: string(entry.Kind),
 			Content: entry.Content, AboutUser: about, Pinned: entry.Pinned,
 		})
 	}
@@ -344,8 +342,8 @@ func (service *RuntimeAgentMemoryService) Forget(ctx context.Context, claim Cont
 	if err != nil {
 		return RuntimeAgentMemoryForgotten{}, err
 	}
-	entryID, err := strconv.ParseInt(request.EntryID, 10, 64)
-	if err != nil || entryID <= 0 {
+	entryID, ok := objectids.Param[objectids.ObjectID](request.EntryID)
+	if !ok {
 		return RuntimeAgentMemoryForgotten{}, ErrContentRejected
 	}
 	run, err := service.run(ctx, claim, target)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -51,13 +53,13 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 	t.Run("object icon and distinct teammates excluding project system user", func(t *testing.T) {
 		request, err := http.NewRequest(
 			http.MethodGet,
-			publicServer.URL+"/api/v2/elitea_core/project_info/prompt_lib/1/project-info",
+			publicServer.URL+"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000001/project-info",
 			nil,
 		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 		response, err := publicServer.Client().Do(request)
 		if err != nil {
 			t.Fatal(err)
@@ -82,7 +84,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 		// User 12 has two role rows but is counted once. The current user,
 		// suspended member, wrong-permission member, global system user, and
 		// null-email member remain in the current baseline count. Only the
-		// project-specific system_user_1 identity is filtered.
+		// project-specific system_user_<project GUID> identity is filtered.
 		if body.TeammatesCount != 6 {
 			t.Fatalf("teammates=%d want=6 body=%s", body.TeammatesCount, payload)
 		}
@@ -98,10 +100,10 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 		response := httptest.NewRecorder()
 		publicRouter.ServeHTTP(response, currentProjectInfoRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/project_info/prompt_lib/3/project-info",
+			"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000003/project-info",
 			true,
 			"10.0.0.8:43120",
-			"11",
+			"00000000-0000-0000-0000-000000000011",
 		))
 		if response.Code != http.StatusOK ||
 			response.Body.String() != "{\"teammates_count\":2,\"icon_meta\":null}\n" {
@@ -117,22 +119,22 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 		{
 			name:      "cross-project membership is denied",
 			projectID: "2",
-			userID:    "11",
+			userID:    "00000000-0000-0000-0000-000000000011",
 		},
 		{
 			name:      "wrong permission is denied",
 			projectID: "1",
-			userID:    "15",
+			userID:    "00000000-0000-0000-0000-000000000015",
 		},
 		{
 			name:      "suspended principal is denied",
 			projectID: "1",
-			userID:    "14",
+			userID:    "00000000-0000-0000-0000-000000000014",
 		},
 		{
 			name:      "suspended project is denied",
 			projectID: "4",
-			userID:    "11",
+			userID:    "00000000-0000-0000-0000-000000000011",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -145,7 +147,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 				test.userID,
 			))
 			wantStatus := http.StatusForbidden
-			if test.userID == "14" {
+			if test.userID == "00000000-0000-0000-0000-000000000014" {
 				wantStatus = http.StatusUnauthorized
 			}
 			if response.Code != wantStatus ||
@@ -181,7 +183,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 			}
 		}()
 
-		result, err := repository.GetCurrentProjectInfo(ctx, 1)
+		result, err := repository.GetCurrentProjectInfo(ctx, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,142 +272,146 @@ func prepareCurrentProjectInfoProjects(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO centry.project (id, suspended) VALUES
-    (1, FALSE),
-    (2, FALSE),
-    (3, FALSE),
-    (4, TRUE);
+    ('00000000-0000-0000-0000-000000000001', FALSE),
+    ('00000000-0000-0000-0000-000000000002', FALSE),
+    ('00000000-0000-0000-0000-000000000003', FALSE),
+    ('00000000-0000-0000-0000-000000000004', TRUE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE,
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO public.auth_core__user (id, email, suspended) VALUES
-    (11, 'allowed@elitea.example', FALSE),
-    (12, 'multiple-roles@elitea.example', FALSE),
-    (13, 'system_user_1@centry.user', FALSE),
-    (14, 'suspended@elitea.example', TRUE),
-    (15, 'wrong-permission@elitea.example', FALSE),
-    (16, 'system@centry.user', FALSE),
-    (17, NULL, FALSE),
-    (18, 'project-three-member@elitea.example', FALSE),
-    (19, 'project-two-member@elitea.example', FALSE);
+    ('00000000-0000-0000-0000-000000000011', 'allowed@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000012', 'multiple-roles@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000013', 'system_user_00000000-0000-0000-0000-000000000001@centry.user', FALSE),
+    ('00000000-0000-0000-0000-000000000014', 'suspended@elitea.example', TRUE),
+    ('00000000-0000-0000-0000-000000000015', 'wrong-permission@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000016', 'system@centry.user', FALSE),
+    ('00000000-0000-0000-0000-000000000017', NULL, FALSE),
+    ('00000000-0000-0000-0000-000000000018', 'project-three-member@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000019', 'project-two-member@elitea.example', FALSE);
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL,
     UNIQUE (project_id, user_id, role_id)
 );
 
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 1, 'viewer'),
-    (102, 1, 'editor'),
-    (103, 1, 'without-project-context'),
-    (201, 2, 'viewer'),
-    (301, 3, 'viewer'),
-    (401, 4, 'viewer');
+    ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'viewer'),
+    ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'editor'),
+    ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000001', 'without-project-context'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000002', 'viewer'),
+    ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000003', 'viewer'),
+    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000004', 'viewer');
 INSERT INTO public.auth_core__project_role_permission (
     project_id, role_id, permission
 ) VALUES
-    (1, 101, 'models.project_context.view'),
-    (1, 102, 'models.project_context.view'),
-    (2, 201, 'models.project_context.view'),
-    (3, 301, 'models.project_context.view'),
-    (4, 401, 'models.project_context.view');
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000102', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000201', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000301', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000401', 'models.project_context.view');
 INSERT INTO public.auth_core__project_user_role (
     project_id, user_id, role_id
 ) VALUES
-    (1, 11, 101),
-    (1, 12, 101),
-    (1, 12, 102),
-    (1, 13, 101),
-    (1, 14, 101),
-    (1, 15, 103),
-    (1, 16, 101),
-    (1, 17, 101),
-    (2, 19, 201),
-    (3, 11, 301),
-    (3, 18, 301),
-    (4, 11, 401);
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000102'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000103'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000019', '00000000-0000-0000-0000-000000000201'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000301'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000018', '00000000-0000-0000-0000-000000000301'),
+    ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000401');
 
-CREATE SCHEMA p_1;
-CREATE SCHEMA p_2;
-CREATE SCHEMA p_3;
-CREATE SCHEMA p_4;
-CREATE TABLE p_1.configuration (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+CREATE SCHEMA p_00000000000000000000000000000001;
+CREATE SCHEMA p_00000000000000000000000000000002;
+CREATE SCHEMA p_00000000000000000000000000000003;
+CREATE SCHEMA p_00000000000000000000000000000004;
+CREATE TABLE p_00000000000000000000000000000001.configuration (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
+    project_id UUID NOT NULL,
     type TEXT NOT NULL,
     elitea_title TEXT NOT NULL,
     data JSONB NOT NULL
 );
-CREATE TABLE p_2.configuration (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+CREATE TABLE p_00000000000000000000000000000002.configuration (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
+    project_id UUID NOT NULL,
     type TEXT NOT NULL,
     elitea_title TEXT NOT NULL,
     data JSONB NOT NULL
 );
-CREATE TABLE p_3.configuration (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+CREATE TABLE p_00000000000000000000000000000003.configuration (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
+    project_id UUID NOT NULL,
     type TEXT NOT NULL,
     elitea_title TEXT NOT NULL,
     data JSONB NOT NULL
 );
-CREATE TABLE p_4.configuration (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+CREATE TABLE p_00000000000000000000000000000004.configuration (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
+    project_id UUID NOT NULL,
     type TEXT NOT NULL,
     elitea_title TEXT NOT NULL,
     data JSONB NOT NULL
 );
-INSERT INTO p_1.configuration (id, project_id, type, elitea_title, data)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, type, elitea_title, data)
 VALUES (
-    1,
-    1,
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000001',
     'project_icon',
-    'project_icon_1',
+    'project_icon_00000000-0000-0000-0000-000000000001',
     '{"icon_meta":{"url":"/project-icons/one.svg","type":"image/svg+xml"}}'
 );
-INSERT INTO p_2.configuration (id, project_id, type, elitea_title, data)
+INSERT INTO p_00000000000000000000000000000002.configuration (id, project_id, type, elitea_title, data)
 VALUES (
-    1,
-    2,
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000002',
     'project_icon',
-    'project_icon_2',
+    'project_icon_00000000-0000-0000-0000-000000000002',
     '{"icon_meta":{"url":"tenant-two-canary"}}'
 );
-INSERT INTO p_4.configuration (id, project_id, type, elitea_title, data)
+INSERT INTO p_00000000000000000000000000000004.configuration (id, project_id, type, elitea_title, data)
 VALUES (
-    1,
-    4,
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000004',
     'project_icon',
-    'project_icon_4',
+    'project_icon_00000000-0000-0000-0000-000000000004',
     '{"icon_meta":{"url":"suspended-project-canary"}}'
 );`); err != nil {
 		t.Fatalf("prepare current project-info projects: %v", err)

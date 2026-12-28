@@ -19,6 +19,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TTL is how long a person has to answer. The state also ends with its plan.
@@ -65,7 +67,7 @@ type Binding struct {
 	PlanID string
 	// ApprovalID is the approval of a critical plan ("" for none).
 	ApprovalID string
-	PersonID   int64
+	PersonID   objectids.UserID
 	ClientID   string
 	// TokenID is the grant: the device session of the client.
 	TokenID string

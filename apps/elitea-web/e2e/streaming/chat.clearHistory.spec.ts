@@ -42,15 +42,15 @@ import { expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } fr
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** The create and turn-start routes, matched on the pathname so a query string cannot break them. */
-const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/([0-9a-f-]{36})$/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /**
  * The clear-all route: PLURAL `messages`, and the conversation as the last
  * segment. Anchored so the singular per-message delete beside it
  * (`/message/prompt_lib/{projectID}/{messageID}`) can never satisfy it — a
  * clear that deleted one message would otherwise read as a working clear.
  */
-const CLEAR_RE = /\/elitea_core\/messages\/prompt_lib\/\d+\/[0-9a-zA-Z-]+$/;
+const CLEAR_RE = /\/elitea_core\/messages\/prompt_lib\/[0-9a-f-]{36}\/[0-9a-zA-Z-]+$/;
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -103,7 +103,7 @@ test('clearing the chat empties the stored transcript and keeps the conversation
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
   const createdBody = (await createdResponse.json()) as { id?: string; name?: string };
   const conversationId = createdBody.id ?? '';
-  expect(conversationId).toMatch(/^\d+$/);
+  expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
 
   const startResponse = await started;
   expect(startResponse.status(), `the turn was refused: ${(await startResponse.text()).slice(0, 300)}`).toBe(200);

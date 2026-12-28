@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /**
  * What scripts/e2e-stack.sh seeds for these journeys (project 90300).
@@ -27,21 +28,21 @@ import { openMuiSelect } from '../../fixtures/muiSelect';
  * assertion with a failure mode rather than a screenshot of a mounted panel.
  */
 export const SEEDED = {
-  projectId: '90300',
+  projectId: testGuid(90300),
   projectName: 'e2e-inventory',
   readOnly: {
-    toolkitId: '9101',
+    toolkitId: testGuid(9101),
     toolkitName: 'E2E Inventory',
     bucket: 'inventory-graph',
   },
   mutable: {
-    toolkitId: '9102',
+    toolkitId: testGuid(9102),
     toolkitName: 'E2E Inventory Mutable',
     bucket: 'inventory-graph-mutable',
   },
   /** The one source toolkit both Inventory toolkits name in `sources`. */
   source: {
-    toolkitId: '9110',
+    toolkitId: testGuid(9110),
     type: 'github',
     /**
      * The label an ingestion reports for it: `{type}:{id}`, built by
@@ -51,7 +52,7 @@ export const SEEDED = {
      * received an unexpanded `toolkit_id` would report a different label, and
      * one that received no source at all is refused by CheckSource.
      */
-    ingestedAs: 'github:9110',
+    ingestedAs: `github:${testGuid(9110)}`,
   },
   /** The canned graph, as the fixture runner answers it. */
   graph: {

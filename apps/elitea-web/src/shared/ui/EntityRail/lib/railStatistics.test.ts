@@ -33,7 +33,7 @@ describe('railStatForPath', () => {
   });
 
   it('matches by PREFIX, so every nested route under a domain keeps its statistic', () => {
-    expect(railStatForPath('/agents/latest/42/v1')?.kind).toBe('agents');
+    expect(railStatForPath('/agents/latest/00000042-0000-4000-8001-000000000000/v1')?.kind).toBe('agents');
   });
 
   it('returns undefined for a route the baseline map has no entry for', () => {

@@ -90,7 +90,7 @@ async function renderNotificationButton(options: RenderOptions = {}): Promise<An
  */
 function wireNotification(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     event_type: 'private_project_created',
     created_at: '2026-01-01T00:00:00Z',
     is_seen: false,
@@ -122,31 +122,31 @@ afterEach(() => {
 describe('NotificationButton — trigger + unread badge', () => {
   it('always renders the bell button, even before the badge query resolves', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     expect(screen.getByTestId('sidebar-notification-button')).toBeInTheDocument();
   });
 
   it('shows no unread dot when the on-mount badge query returns total: 0', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.queryByTestId('sidebar-notification-unread-dot')).toBeNull());
   });
 
   it('shows the unread dot once the on-mount badge query returns a positive total', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 3 })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     expect(await screen.findByTestId('sidebar-notification-unread-dot')).toBeInTheDocument();
   });
 
   it('subscribes to the project-scoped SSE notifications stream on mount', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
-    await renderNotificationButton({ personalProjectId: '7' });
-    expect(sse.getSources().map((source) => source.url)).toEqual([`${BASE}/notifications/events/prompt_lib/7`]);
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    expect(sse.getSources().map((source) => source.url)).toEqual([`${BASE}/notifications/events/prompt_lib/00000007-0000-4000-8001-000000000000`]);
   });
 
   it('flips the badge on immediately via a live "notifications_notify" SSE push', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     // Let the on-mount badge query genuinely SETTLE before firing the push
     // — `total: 0` renders identically to the component's own pre-settle
     // initial state, so asserting "no dot" alone (without first flushing
@@ -173,7 +173,7 @@ describe('NotificationButton — trigger + unread badge', () => {
   it('refetches the badge query on a "notifications_ready" SSE push', async () => {
     let total = 0;
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await new Promise((resolve) => setTimeout(resolve, 0));
     await waitFor(() => expect(screen.queryByTestId('sidebar-notification-unread-dot')).toBeNull());
 
@@ -205,7 +205,7 @@ describe('NotificationButton — trigger + unread badge', () => {
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await waitFor(() => expect(listCalls).toBe(1));
 
     vi.useFakeTimers();
@@ -244,7 +244,7 @@ describe('NotificationButton — trigger + unread badge', () => {
   it('degrades gracefully in a runtime with no EventSource (no crash, badge still driven by the query)', async () => {
     sse.restore();
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 1 })));
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     expect(await screen.findByTestId('sidebar-notification-unread-dot')).toBeInTheDocument();
   });
 
@@ -264,13 +264,13 @@ describe('NotificationButton — trigger + unread badge', () => {
         // (pageSize: 5) returns one unseen row so "Mark all as read" is
         // enabled and its mutation has something to invalidate/refetch.
         if (limit === '1') return HttpResponse.json({ rows: [], total: 0 });
-        return HttpResponse.json({ rows: [wireNotification({ id: 1, is_seen: false })], total: 1 });
+        return HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000', is_seen: false })], total: 1 });
       }),
     );
     server.use(http.put(LIST_PATH, () => HttpResponse.json({})));
 
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
 
     // Let the on-mount badge query genuinely settle first (see the "flips
     // the badge on immediately" test above for why this matters).
@@ -304,11 +304,11 @@ describe('NotificationButton — popover', () => {
   it('opens on click, showing up to POPOVER_PAGE_SIZE most-recent-unread rows via NotificationListItem', async () => {
     server.use(
       http.get(LIST_PATH, () =>
-        HttpResponse.json({ rows: [wireNotification({ id: 1 }), wireNotification({ id: 2, is_seen: true })], total: 2 }),
+        HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000' }), wireNotification({ id: '00000002-0000-4000-8001-000000000000', is_seen: true })], total: 2 }),
       ),
     );
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     expect(await screen.findAllByText('Project was successfully created.')).toHaveLength(2);
     expect(screen.getByText('Mark all as read')).toBeInTheDocument();
@@ -318,7 +318,7 @@ describe('NotificationButton — popover', () => {
   it('shows an empty state when there are no unread notifications', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     expect(await screen.findByText('No new notifications right now')).toBeInTheDocument();
     expect(screen.queryByText('Mark all as read')).toBeNull();
@@ -334,7 +334,7 @@ describe('NotificationButton — popover', () => {
       }),
     );
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     const markAllButton = await screen.findByText('Mark all as read');
     await user.click(markAllButton);
@@ -344,7 +344,7 @@ describe('NotificationButton — popover', () => {
   it('disables "Mark all as read" when every visible row is already seen', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [wireNotification({ is_seen: true })], total: 1 })));
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     expect(await screen.findByText('Mark all as read')).toBeDisabled();
   });
@@ -352,7 +352,7 @@ describe('NotificationButton — popover', () => {
   it('"View all" navigates to /settings/notifications and closes the popover', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [wireNotification()], total: 1 })));
     const user = userEvent.setup();
-    const router = await renderNotificationButton({ personalProjectId: '7' });
+    const router = await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     const viewAllButton = await screen.findByText('View all');
     await user.click(viewAllButton);
@@ -363,7 +363,7 @@ describe('NotificationButton — popover', () => {
   it('the close button in the popover header closes it', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [wireNotification()], total: 1 })));
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     await screen.findByText('Notifications');
     await user.click(screen.getByRole('button', { name: 'Close notifications' }));
@@ -384,7 +384,7 @@ describe('NotificationButton — popover', () => {
 describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => {
   const MESSAGE_TEXT = 'Project was successfully created.';
 
-  function makeGroup(startId: number, count: number): Record<string, unknown>[] {
+  function makeGroup(startId: string, count: number): Record<string, unknown>[] {
     return Array.from({ length: count }, (_, index) => wireNotification({ id: startId + index }));
   }
 
@@ -407,13 +407,13 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         // are the ones this test is about.
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 22 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 2), total: 22 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 22 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
         return HttpResponse.json({ rows: [], total: 22 });
       }),
     );
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
 
     // Group 1: 20 rows, nothing more loaded yet.
@@ -441,13 +441,13 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         const offset = url.searchParams.get('offset');
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 25 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 5), total: 25 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 25 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
         return HttpResponse.json({ rows: [], total: 25 });
       }),
     );
     const user = userEvent.setup();
-    await renderNotificationButton({ personalProjectId: '7' });
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
 
     await user.click(screen.getByTestId('sidebar-notification-button'));
     await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));

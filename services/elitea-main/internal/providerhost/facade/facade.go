@@ -31,6 +31,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -175,20 +176,12 @@ func parseSeconds(raw string) (time.Duration, error) {
 	return time.Duration(seconds) * time.Second, nil
 }
 
-// ValidProjectID accepts only a positive decimal id.
-//
-// THE LEADING-ZERO RULE IS THE POINT, and it is why this is not a bare
-// ParseInt. "007" parses to 7, so a caller could address one project by
-// several spellings — and the value reaches a permission resolver, which would
-// then be asked about a string the audit trail records differently from the
-// project it resolved. CodeQL flagged the same class on the numeric narrowing
-// in the invoke path (go/incorrect-integer-conversion).
+// ValidProjectID accepts only a canonical project GUID: lower case, 36
+// characters, not the nil GUID. One project has one spelling, so the value
+// that reaches the permission resolver is the one the audit trail records.
 func ValidProjectID(raw string) bool {
-	if raw == "" || (strings.HasPrefix(raw, "0") && raw != "0") {
-		return false
-	}
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return err == nil && value > 0
+	_, ok := objectids.Param[objectids.ProjectID](raw)
+	return ok
 }
 
 // ProjectFromPath reads the {project_id} segment and validates it.

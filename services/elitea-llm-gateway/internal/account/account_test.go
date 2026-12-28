@@ -43,7 +43,7 @@ func (d *fakeDB) Query(_ context.Context, sql string, _ ...any) (pgxRows, error)
 	}
 	rows := d.rows
 	if d.bySchema != nil {
-		rows = d.bySchema[schemaProjectOf(sql)]
+		rows = d.rowsOf(schemaProjectOf(sql))
 	}
 	// Model Postgres: when the statement carries `shared = true`, only published
 	// rows come back. Without this the fake would return rows the real database
@@ -74,7 +74,36 @@ func schemaProjectOf(sql string) string {
 	if j < 0 {
 		return ""
 	}
-	return rest[:j]
+	return guidOfHex(rest[:j])
+}
+
+// testNumber reads the number out of a fixture GUID. The fixtures are
+// 00000000-0000-0000-0000-0000000000NN (see objectids.ProjectIDFromTestNumber),
+// and the fakes key their rows by that number to stay short.
+func testNumber(guid string) string {
+	digits := strings.TrimLeft(strings.ReplaceAll(guid, "-", ""), "0")
+	if digits == "" {
+		return "0"
+	}
+	return digits
+}
+
+// rowsOf serves the rows of one project schema. A test keys bySchema by the
+// project's GUID or, to stay short, by the number in a fixture GUID (see
+// testNumber).
+func (d *fakeDB) rowsOf(guid string) [][]any {
+	if rows, ok := d.bySchema[guid]; ok {
+		return rows
+	}
+	return d.bySchema[testNumber(guid)]
+}
+
+// guidOfHex dashes the 32 hex digits of a schema name into a GUID.
+func guidOfHex(hex string) string {
+	if len(hex) != 32 {
+		return hex
+	}
+	return hex[0:8] + "-" + hex[8:12] + "-" + hex[12:16] + "-" + hex[16:20] + "-" + hex[20:]
 }
 
 // QueryRow is not used by the account (the gateway reads no vault).
@@ -221,7 +250,7 @@ func TestGetKeysForProvider_ResolvesLiteralKey(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("42"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000042"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -248,7 +277,7 @@ func TestGetKeysForProvider_ResolvesSecretRef(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, vault)
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("42"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000042"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -264,7 +293,7 @@ func TestGetKeysForProvider_LegacyAPITokenFallback(t *testing.T) {
 	vault := &fakeResolver{secrets: map[string]map[string]string{"7": {"TOK": "tok-val"}}}
 	a := newTestAccount(t, db, vault)
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("7"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000007"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -279,7 +308,7 @@ func TestGetKeysForProvider_OllamaCarriesURL(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Ollama)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.Ollama)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -297,7 +326,7 @@ func TestGetKeysForProvider_AzureCarriesEndpoint(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Azure)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.Azure)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -313,7 +342,7 @@ func TestGetKeysForProvider_UnmappedProviderYieldsNoKeys(t *testing.T) {
 	// Cohere is in no providerConfigTypes entry → loadCredentials returns nil.
 	db := &fakeDB{rows: [][]any{{"x", "y", []byte(`{}`)}}}
 	a := newTestAccount(t, db, &fakeResolver{})
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Cohere)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.Cohere)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -328,7 +357,7 @@ func TestGetKeysForProvider_SkipsMalformedRow(t *testing.T) {
 		{"good", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-ok"}`)},
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
 	}
@@ -345,7 +374,7 @@ func TestGetKeysForProvider_RejectsSelfReferential(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 
-	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	_, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if err == nil {
 		t.Fatal("expected self-referential rejection")
 	}
@@ -367,7 +396,7 @@ func TestGetKeysForProvider_SelfReferentialGuardBeforeVault(t *testing.T) {
 	resolver := &fakeResolver{}
 	a := newTestAccount(t, db, resolver, "http://legacy-main:8080/llm/v1")
 
-	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	_, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if !errors.Is(err, ErrSelfReferentialCredential) {
 		t.Fatalf("expected guard error before the resolve, got %v", err)
 	}
@@ -503,7 +532,7 @@ func TestIsSelfReferential_TrailingDotBypass(t *testing.T) {
 func TestGetKeysForProvider_QueryError(t *testing.T) {
 	db := &fakeDB{queryErr: errors.New("db down")}
 	a := newTestAccount(t, db, &fakeResolver{})
-	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); err == nil {
+	if _, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI); err == nil {
 		t.Fatal("expected query error to propagate")
 	}
 }
@@ -514,7 +543,7 @@ func TestGetKeysForProvider_ResolverError(t *testing.T) {
 	}}
 	resolver := &fakeResolver{err: ErrCredentialResolverUnavailable}
 	a := newTestAccount(t, db, resolver)
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if !errors.Is(err, ErrCredentialResolverUnavailable) || keys != nil {
 		t.Fatalf("keys=%v err=%v, want no key and ErrCredentialResolverUnavailable", keys, err)
 	}
@@ -532,10 +561,10 @@ func TestGetKeysForProvider_RowRefusal(t *testing.T) {
 		{"ok", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-ok"}`)},
 	}}
 	resolver := &fakeResolver{refuse: map[CredentialRef]error{
-		{OwnerProjectID: "1", ConfigurationID: "other"}: ErrCredentialNotPermitted,
+		{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "other"}: ErrCredentialNotPermitted,
 	}}
 	a := newTestAccount(t, db, resolver)
-	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI)
 	if err != nil || len(keys) != 1 || keys[0].ID != "ok" {
 		t.Fatalf("keys=%v err=%v, want only the permitted row", keys, err)
 	}
@@ -545,15 +574,15 @@ func TestGetKeysForProvider_RowRefusal(t *testing.T) {
 
 	only := &fakeDB{rows: db.rows[:1]}
 	a = newTestAccount(t, only, resolver)
-	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialNotPermitted) {
+	if _, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI); !errors.Is(err, ErrCredentialNotPermitted) {
 		t.Fatalf("err = %v, want ErrCredentialNotPermitted when no row is left", err)
 	}
 
 	broken := &fakeResolver{refuse: map[CredentialRef]error{
-		{OwnerProjectID: "1", ConfigurationID: "other"}: ErrCredentialSecretUnresolved,
+		{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "other"}: ErrCredentialSecretUnresolved,
 	}}
 	a = newTestAccount(t, db, broken)
-	if keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
+	if keys, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000001"), schemas.OpenAI); !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
 		t.Fatalf("keys=%v err=%v, want a broken secret to fail the call", keys, err)
 	}
 }

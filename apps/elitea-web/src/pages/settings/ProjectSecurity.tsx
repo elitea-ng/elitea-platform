@@ -4,7 +4,7 @@
  * `security.signals.project.view` there (the drawer row's gate,
  * `settingsSections.ts`).
  *
- * The list and its drawer are the admin console's own components
+ * The list and its drawer are the console's own components
  * (`SecuritySignalList` of E5.4a, issue 2406) bound to the project through
  * `projectId`: every read goes to the project routes, never a central one,
  * and the server answers only the project's own partition. A platform
@@ -25,12 +25,11 @@ import { SecuritySignalList } from '@/pages/admin/SecuritySignalList';
 import { t } from '@/shared/i18n';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
-import { type ProjectId, parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
-/** The selected project's id as a number, or undefined when none is selected (nothing is read). */
-function projectNumber(raw: string | number | undefined): number | undefined {
-  const id = parseObjectId(raw);
-  return id === null ? undefined : wireId(id);
+/** The selected project's id, or undefined when none is selected (nothing is read). */
+function selectedProjectId(raw: unknown): ProjectId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }
 
 function ProjectSignals({ projectId }: { readonly projectId: ProjectId }) {
@@ -39,7 +38,7 @@ function ProjectSignals({ projectId }: { readonly projectId: ProjectId }) {
 }
 
 export const ProjectSecurityContent = memo(function ProjectSecurityContent() {
-  const projectId = projectNumber(useSelectedProjectStore((s) => s.project?.id));
+  const projectId = selectedProjectId(useSelectedProjectStore((s) => s.project?.id));
   return (
     <Paper elevation={0} sx={styles.root}>
       <DrawerPageHeader title={t('pages.settings.security.title', 'Security')} />
@@ -47,7 +46,7 @@ export const ProjectSecurityContent = memo(function ProjectSecurityContent() {
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
           {t(
             'pages.settings.security.description',
-            "The security signals of this project: blocked prompt attacks, refused calls and other findings, as the platform recorded them. Only this project's signals are shown. Reviewing them is done by the security team in the admin console.",
+            "The security signals of this project: blocked prompt attacks, refused calls and other findings, as the platform recorded them. Only this project's signals are shown. Reviewing them is done by the security team in the console.",
           )}
         </Typography>
         {projectId === undefined ? null : <ProjectSignals key={projectId} projectId={projectId} />}

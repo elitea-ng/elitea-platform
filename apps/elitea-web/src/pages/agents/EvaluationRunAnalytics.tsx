@@ -19,7 +19,8 @@ import { applicationDetailDisplayName } from './lib/editApplicationMappers';
 import { useEditApplicationData } from './lib/useEditApplicationData';
 import { EVALUATION_RUNS_VIEW } from './lib/useEvaluationRunsLink';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
-import { wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
+
 
 interface RunAnalyticsParams {
   readonly tab?: string;
@@ -32,7 +33,7 @@ export function EvaluationRunAnalytics(): ReactNode {
   const { tab = 'latest', agentId = '', runId } = useParams({ strict: false }) as RunAnalyticsParams;
   const search = useSearch({ strict: false }) as { readonly tab?: string };
   const navigate = useNavigate();
-  const applicationId = /^\d+$/.test(agentId) ? wireId(agentId) : undefined;
+  const applicationId = parseObjectId(agentId) ?? undefined;
   const { detail, versions } = useEditApplicationData(projectId, applicationId, undefined);
   const title = t('pages.agents.runAnalytics.title', 'Run analytics');
 

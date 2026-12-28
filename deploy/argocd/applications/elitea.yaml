@@ -12,13 +12,15 @@
 # JetStream bootstrap (`natsBootstrap`): there are no separate nats and
 # nats-bootstrap Applications any more (docs/UPGRADING.md, "One chart: NATS
 # bundled", has the migration from that layout). Ordering is inside this one
-# release. PreSync hooks run first: the database preparation, the migration
-# (Helm blocks on it) and the workload-session provisioning. Then the Sync
+# release. PreSync hooks run first: the database preparation, the upgrade
+# (Helm blocks on it; it applies the migrations and, on a database of an older
+# release, converts it to GUIDs) and the workload-session provisioning. The
+# PostSync hook `upgrade-open` starts the platform again after a conversion. Then the Sync
 # phase, in waves: -10 is the NATS server, its certificates and the bootstrap
 # Job (a Sync hook, not PostSync — PostSync would wait for workloads that
 # wait for the streams it creates), -5 the vector store, 0 the platform, 1 the
-# worker. A failed migration aborts the sync and the previous pods keep
-# serving.
+# worker. A failed upgrade aborts the sync and the previous pods keep
+# serving (a conversion that failed before the swap puts them back itself).
 #
 # ── WHERE THE VALUES COME FROM (issue #475) ─────────────────────────────────
 #
@@ -204,3 +206,13 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+    # No automatic retry. The pre-sync hook Job `<release>-main-upgrade` is the
+    # upgrade to GUIDs (ADR-0068, Amendment 2): on a database of an older
+    # release it stops the old servers, converts a copy, and swaps the names.
+    # A failed sync before the swap returns the old servers by itself (the
+    # SyncFail hook `<release>-main-upgrade-return` makes sure); a new try is
+    # the operator's decision, after reading the log of the Job. A blind retry
+    # would start another window. Do not turn on automatic rollback either: an
+    # old image refuses a converted database.
+    retry:
+      limit: 0

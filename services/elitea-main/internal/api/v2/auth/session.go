@@ -13,10 +13,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/jackc/pgx/v5"
@@ -177,9 +177,9 @@ func (h *SessionHandler) Info(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var activeUserID int64
+	var activeUserID objectids.UserID
 	if err := h.users.QueryRow(r.Context(),
-		`SELECT id FROM public.auth_core__user WHERE id = $1 AND suspended = false`,
+		`SELECT id FROM public.auth_core__user WHERE id = $1::uuid AND suspended = false`,
 		userID,
 	).Scan(&activeUserID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -200,7 +200,7 @@ func (h *SessionHandler) Info(w http.ResponseWriter, r *http.Request) {
 
 	writeSessionJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
-		"user_id":       strconv.FormatInt(activeUserID, 10),
+		"user_id":       activeUserID.String(),
 		"email":         email,
 	})
 }
@@ -227,7 +227,7 @@ const (
 // be confused.
 func (h *SessionHandler) resolveCookie(
 	r *http.Request, value string,
-) (userID int64, email string, refusal sessionRefusal) {
+) (userID objectids.UserID, email string, refusal sessionRefusal) {
 	if h.sessions != nil && browsersession.LooksServerSide(value) {
 		session, err := h.sessions.Validate(r.Context(), value)
 		switch {
@@ -238,22 +238,22 @@ func (h *SessionHandler) resolveCookie(
 			errors.Is(err, browsersession.ErrRevoked),
 			errors.Is(err, browsersession.ErrExpired),
 			errors.Is(err, browsersession.ErrIdle):
-			return 0, "", sessionRefusalExpired
+			return objectids.UserID{}, "", sessionRefusalExpired
 		default:
 			slog.Error("session info: the browser session store could not be read", "err", err)
-			return 0, "", sessionRefusalUnavailable
+			return objectids.UserID{}, "", sessionRefusalUnavailable
 		}
 	}
 	if h.rejectLegacy {
-		return 0, "", sessionRefusalExpired
+		return objectids.UserID{}, "", sessionRefusalExpired
 	}
 	claims, err := h.parseSessionToken(value)
 	if err != nil {
-		return 0, "", sessionRefusalExpired
+		return objectids.UserID{}, "", sessionRefusalExpired
 	}
 	id, ok := sessionClaimUserID(claims)
 	if !ok {
-		return 0, "", sessionRefusalExpired
+		return objectids.UserID{}, "", sessionRefusalExpired
 	}
 	address, _ := claims["email"].(string)
 	return id, address, sessionRefusalNone
@@ -316,17 +316,12 @@ func (h *SessionHandler) WithPreviousSecrets(previous ...string) *SessionHandler
 	return h
 }
 
-func sessionClaimUserID(claims map[string]any) (int64, bool) {
-	switch value := claims["uid"].(type) {
-	case string:
-		id, err := strconv.ParseInt(value, 10, 64)
-		return id, err == nil && id > 0
-	case float64:
-		id := int64(value)
-		return id, value == float64(id) && id > 0
-	default:
-		return 0, false
+func sessionClaimUserID(claims map[string]any) (objectids.UserID, bool) {
+	value, isText := claims["uid"].(string)
+	if !isText {
+		return objectids.UserID{}, false
 	}
+	return objectids.Param[objectids.UserID](value)
 }
 
 func makeSessionToken(secretKey, userID, email string) string {

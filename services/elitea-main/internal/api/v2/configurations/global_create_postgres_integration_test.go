@@ -6,7 +6,7 @@ package configurations_test
 //
 // `global_row_label_test.go` proves the rewrite puts a label in the body. This
 // file proves the whole path a browser takes: the admin panel's own body,
-// through `/admin/gateway/providers`, past the schema-driven required-field
+// through `/console/gateway/providers`, past the schema-driven required-field
 // rule (required_fields.go), into a row that is stored, labelled, filed under
 // `ai_credentials` and shared — and then a platform MODEL naming that
 // credential, through the second surface, for the same reasons.
@@ -157,7 +157,7 @@ func storedLabel(t *testing.T, pool *pgxpool.Pool, title string) string {
 	t.Helper()
 	var label *string
 	statement := fmt.Sprintf(
-		"SELECT label FROM p_%d.configuration WHERE elitea_title = $1", globalScopeProject)
+		"SELECT label FROM %s.configuration WHERE elitea_title = $1", schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), statement, title).Scan(&label); err != nil {
 		t.Fatalf("read the stored label for %q: %v", title, err)
 	}

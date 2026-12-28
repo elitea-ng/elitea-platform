@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink/chainlinktest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -36,19 +37,23 @@ const (
 )
 
 var (
+	// chainTemplate is the database the chain of the old form lives in: the
+	// bootstrap schema and the migrations, before the switch to GUIDs. The
+	// tests of the old chain (partition '0', the row forms v1 to v4, the
+	// erasure and the re-anchor) are tests of history and stay on it; the
+	// tests that close '0' do it by hand, as the switch does.
 	chainTemplate string
-	chainDBSeq    atomic.Uint64
+	// convertedChainTemplate is the database after the switch: '0' is closed
+	// with its closing event, and every new row goes to the chain of the nil
+	// GUID or of its project.
+	convertedChainTemplate string
+	chainDBSeq             atomic.Uint64
 )
 
 func TestMain(m *testing.M) {
 	databaseURL := testpg.DSN(os.Getenv(chainDatabaseURLEnv))
 	if databaseURL == "" {
 		os.Exit(m.Run())
-	}
-	bootstrap, err := os.ReadFile(chainBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
 	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -57,10 +62,16 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	bootstrap, err := os.ReadFile(chainBootstrapSchema)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
+		cancel()
+		os.Exit(1)
+	}
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	if err == nil {
+		convertedChainTemplate, err = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
+	}
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -71,13 +82,26 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// newChainPool is a database before the switch (see chainTemplate).
 func newChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
+	t.Helper()
+	return newPoolFrom(t, maxConns, chainTemplate)
+}
+
+// newConvertedChainPool is a database after the switch (see
+// convertedChainTemplate).
+func newConvertedChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
+	t.Helper()
+	return newPoolFrom(t, maxConns, convertedChainTemplate)
+}
+
+func newPoolFrom(t *testing.T, maxConns int32, template string) *pgxpool.Pool {
 	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(chainDatabaseURLEnv))
 	if databaseURL == "" {
 		t.Skipf("set %s to run the audit chain integration tests", chainDatabaseURLEnv)
 	}
-	if chainTemplate == "" {
+	if template == "" {
 		t.Fatal("TestMain did not build the audit template")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -88,7 +112,7 @@ func newChainPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 	}
 	defer adminPool.Close()
 	databaseName := fmt.Sprintf("elitea_auditchain_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), chainDBSeq.Add(1))
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, chainTemplate, databaseName); err != nil {
+	if err := dbtest.CreateFromTemplate(ctx, adminPool, template, databaseName); err != nil {
 		t.Fatalf("create isolated database: %v", err)
 	}
 	config, err := pgxpool.ParseConfig(databaseURL)
@@ -469,9 +493,9 @@ func TestARowRecordedAfterTheCutOverStoresNoEmail(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	user := int64(42)
+	user := objectids.UserIDFromTestNumber(42)
 	status := int32(200)
-	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /a", UserID: &user, StatusCode: &status})
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /a", UserGUID: &user, StatusCode: &status})
 	recorder.Record(ctx, Event{EventType: "api", Action: "POST /scim", ActorLabel: "scim:Entra ID", StatusCode: &status,
 		CredentialKind: CredentialKindSCIM})
 	if err := recorder.Close(ctx); err != nil {
@@ -736,6 +760,8 @@ var (
 	InsertRowForTest       = insertRow
 	InsertPersonRowForTest = insertPersonRow
 	ChainV1RowsForTest     = chainV1Rows
+	MapPersonForTest       = mapPerson
+	AnaGUIDForTest         = anaGUID
 	PastTheGuardForTest    = pastTheGuard
 )
 
@@ -878,15 +904,15 @@ func TestTheRecorderWritesAnAgentsStepAndTheChainHashesIt(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	user := int64(7)
+	user := objectids.UserIDFromTestNumber(7)
 	status := int32(200)
 	// A fresh database hashes positions 1 and 2 in v2 and v3 (0276 and 0336
 	// each take one position when no row has been chained), and every later
 	// row in v4.
 	for _, action := range []string{"PUT /plain", "PUT /plain-2"} {
-		recorder.Record(ctx, Event{EventType: "api", Action: action, UserID: &user, StatusCode: &status})
+		recorder.Record(ctx, Event{EventType: "api", Action: action, UserGUID: &user, StatusCode: &status})
 	}
-	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /agent", UserID: &user, StatusCode: &status,
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /agent", UserGUID: &user, StatusCode: &status,
 		CredentialKind: CredentialKindMCP, Via: ViaMCP, MCPClient: "Example Client", Tool: "apply_plan",
 		PlanID: "plan-1", ApprovalID: "approval-1", CriticalApply: CriticalApplyConsole,
 		ConversationID: "c-1", TurnID: "t-1"})

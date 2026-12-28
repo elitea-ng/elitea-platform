@@ -1,0 +1,41 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The cleanup of the upgrade (ADR-0068 story 28), once a day. After
+  upgrade.keepDays (14) since the upgrade finished it drops the old databases
+  (<name>_pre_guid and any *_failed_*), removes the objects with the old names
+  after a last equality check, removes the numeric keys of the vector points and
+  the old counter subjects, and drops the state of the upgrade. Before that
+  time, and on a deployment that never ran the upgrade, it does nothing.
+
+  It uses the administrator DSN. An exempt workload, like the watchdog.
+*/ -}}
+{{- $c := (.Values.upgrade | default dict).cleanup | default dict }}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade-cleanup") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade-cleanup") | nindent 4 }}
+spec:
+  schedule: {{ $c.schedule | default "17 3 * * *" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-cleanup") | nindent 8 }}
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 14400
+      ttlSecondsAfterFinished: 86400
+      podReplacementPolicy: Failed
+      template:
+        metadata:
+          labels:
+            {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-cleanup") | nindent 12 }}
+        spec:
+          {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list "cleanup") "stored" false "noApi" true) | nindent 10 }}
+{{- end }}

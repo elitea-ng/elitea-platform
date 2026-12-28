@@ -48,14 +48,12 @@ export const modeRoleAssignRequestReasonMax = 2000;
 export const ModeRoleAssignRequest = zod
   .object({
     user_id: zod
-      .union([zod.int(), zod.string()])
-      .describe(
-        "A user id, or an email address to resolve one by — both spellings the reference accepts. A numeric string is read as an id.\n",
-      ),
+      .string()
+      .describe("A user id (a GUID), or an email address to resolve one by.\n"),
     mode: zod
       .string()
       .describe(
-        "Any mode except `default`: default-mode roles are project membership and are written through /admin/users/{mode}/{project_id}.\n",
+        "Any mode except `default`: default-mode roles are project membership and are written through /console/users/{mode}/{project_id}.\n",
       ),
     role: zod.string(),
     reason_code: ActionReasonCode.optional(),

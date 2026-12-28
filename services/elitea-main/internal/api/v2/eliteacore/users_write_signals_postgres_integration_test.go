@@ -21,10 +21,9 @@ import (
 func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
-	signaltest.ApplyLedger(t, pool)
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 
 	// The actor (user 1) is a member of the project: its invite raises none.
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,
@@ -40,7 +39,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 
 	// The actor leaves the project; its writes now reach in from outside.
 	if _, err := pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 1`, usersWriteProjectID); err != nil {
+		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000001'`, usersWriteProjectID); err != nil {
 		t.Fatal(err)
 	}
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,
@@ -49,7 +48,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	}
 	got := signaltest.Signals(t, pool)
 	if len(got) != 1 || got[0].Type != securitysignal.TypeAdminMembershipGranted ||
-		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID.Int64() != int64(usersWriteProjectID) {
+		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID != usersWriteProjectID {
 		t.Fatalf("signals after a non-member's invite = %+v, want one medium in the project", got)
 	}
 

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -99,7 +100,7 @@ func TestAnAcknowledgementMarksTheElevationAndKeepsItsState(t *testing.T) {
 	// operator acknowledgement, no note edited.
 	for name, statement := range map[string]string{
 		"second": `INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, note, note_source, acknowledgement, created_at)
-			VALUES ($1, 'note', 1, 'x', 'console', true, now())`,
+			VALUES ($1, 'note', '00000000-0000-0000-0000-000000000001', 'x', 'console', true, now())`,
 		"operator": `INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, note, note_source, acknowledgement, created_at)
 			VALUES ($1, 'note', 'x', 'operator', true, now())`,
 		"edit": `UPDATE elitea_auth.admin_elevation_items SET note = 'rewritten' WHERE elevation_id = $1 AND kind = 'note'`,
@@ -127,13 +128,13 @@ func TestAnOperatorNoteLeavesTheStateAsItIs(t *testing.T) {
 	}
 	notes, err := adminaccess.ElevationNotes(t.Context(), pool, active.ID)
 	if err != nil || len(notes) != 1 || notes[0].ID != result.NoteID || notes[0].Text != itemsNoteMarker ||
-		notes[0].AuthorUserID != 0 || notes[0].Source != adminaccess.NoteSourceOperator {
+		notes[0].AuthorUserID != objectids.UserIDFromTestNumber(0) || notes[0].Source != adminaccess.NoteSourceOperator {
 		t.Fatalf("notes = %+v (%v)", notes, err)
 	}
 	for name, note := range map[string]adminaccess.ElevationNote{
 		"empty":                 {ID: active.ID, Text: " ", Source: adminaccess.NoteSourceOperator, At: now},
 		"a NUL byte":            {ID: active.ID, Text: "a\x00b", Source: adminaccess.NoteSourceOperator, At: now},
-		"operator with person":  {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, AuthorUserID: 3, At: now},
+		"operator with person":  {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, AuthorUserID: objectids.UserIDFromTestNumber(3), At: now},
 		"operator acknowledges": {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceOperator, Acknowledge: true, At: now},
 		"console without one":   {ID: active.ID, Text: "x", Source: adminaccess.NoteSourceConsole, At: now},
 	} {

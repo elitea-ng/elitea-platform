@@ -54,10 +54,10 @@ function buildProdParityQueryClient(): QueryClient {
  */
 function moderationRow(status: string): ModerationRequestRow {
   return {
-    id: 1,
-    user_id: 7,
+    id: '00000001-0000-4000-8001-000000000000',
+    user_id: '00000007-0000-4000-8001-000000000000',
     user_email: 'requester@example.com',
-    project_id: 1,
+    project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',
     entity_id: 'inventory',
     description: 'I need this for onboarding',
@@ -90,7 +90,7 @@ describe('entity_id addressing', () => {
   it('addresses the catalogue entry by its raw key, not by a numeric hash', async () => {
     const seen: string[] = [];
     server.use(
-      http.get('*/admin/moderation_status/default/:projectId/:entityId', ({ params }) => {
+      http.get('*/console/moderation_status/default/:projectId/:entityId', ({ params }) => {
         seen.push(String(params['entityId']));
         return HttpResponse.json({ total: 0, rows: [] });
       }),
@@ -108,10 +108,10 @@ describe('entity_id addressing', () => {
     let postedBody: unknown;
     server.use(
       getModerationStatusMockHandler({ total: 0, rows: [] }),
-      http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
+      http.post('*/console/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
         postedTo = String(params['entityId']);
         postedBody = await request.json();
-        return HttpResponse.json({ id: 1, status: REQUEST_STATUS.PENDING }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: REQUEST_STATUS.PENDING }, { status: 201 });
       }),
     );
 
@@ -152,12 +152,12 @@ describe('useModerationRequests', () => {
     // state on a catalogue card was therefore unreachable. The card kept
     // offering "Request Access" after the request had been filed.
     server.use(
-      http.get('*/admin/moderation_status/default/:projectId/:entityId', () =>
+      http.get('*/console/moderation_status/default/:projectId/:entityId', () =>
         HttpResponse.json({
           total: 2,
           rows: [
-            { id: 2, status: REQUEST_STATUS.PENDING },
-            { id: 1, status: REQUEST_STATUS.REJECTED },
+            { id: '00000002-0000-4000-8001-000000000000', status: REQUEST_STATUS.PENDING },
+            { id: '00000001-0000-4000-8001-000000000000', status: REQUEST_STATUS.REJECTED },
           ],
         }),
       ),
@@ -175,7 +175,7 @@ describe('useModerationRequests', () => {
     // The stub's old shape. Only a legacy runtime answered with it, and this
     // hook no longer reads it: a body that is not the envelope is no answer.
     server.use(
-      http.get('*/admin/moderation_status/default/:projectId/:entityId', () =>
+      http.get('*/console/moderation_status/default/:projectId/:entityId', () =>
         HttpResponse.json({ status: REQUEST_STATUS.APPROVED }),
       ),
     );
@@ -189,7 +189,7 @@ describe('useModerationRequests', () => {
   it('reports NONE when the envelope carries no rows', async () => {
     // An entity nobody has asked about. The stub answered "approved" here.
     server.use(
-      http.get('*/admin/moderation_status/default/:projectId/:entityId', () =>
+      http.get('*/console/moderation_status/default/:projectId/:entityId', () =>
         HttpResponse.json({ total: 0, rows: [] }),
       ),
     );
@@ -249,7 +249,7 @@ describe('useModerationRequests', () => {
     let postCount = 0;
     server.use(
       getModerationStatusMockHandler({ total: 0, rows: [] }),
-      http.post('*/admin/moderation_status/default/:projectId/:entityId', () => {
+      http.post('*/console/moderation_status/default/:projectId/:entityId', () => {
         postCount += 1;
         return HttpResponse.json({ status: REQUEST_STATUS.APPROVED });
       }),
@@ -280,7 +280,7 @@ describe('useModerationRequests', () => {
     let postCount = 0;
     server.use(
       getModerationStatusMockHandler({ total: 0, rows: [] }),
-      http.post('*/admin/moderation_status/default/:projectId/:entityId', () => {
+      http.post('*/console/moderation_status/default/:projectId/:entityId', () => {
         postCount += 1;
         return HttpResponse.json({ error: 'boom' }, { status: 500 });
       }),

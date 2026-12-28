@@ -1,5 +1,5 @@
 /**
- * The Microsoft Default app registry editor (Admin › Configuration › Microsoft apps).
+ * The Microsoft Default app registry editor (Console › Configuration › Microsoft apps).
  *
  * What each case guards, and why a status-code test would miss it:
  *
@@ -116,7 +116,7 @@ function useHandlers(options: Options = {}): void {
     recorded.push({ method: request.method, url: request.url, body });
   };
   server.use(
-    http.get('*/admin/microsoft_oauth_apps', () => {
+    http.get('*/console/microsoft_oauth_apps', () => {
       if (options.listStatus !== undefined) {
         return HttpResponse.json({ error: 'the Microsoft app registry is not available on this deployment' }, { status: options.listStatus });
       }
@@ -128,28 +128,28 @@ function useHandlers(options: Options = {}): void {
         checklist: { redirect_uri: REDIRECT, types: TYPES },
       });
     }),
-    http.post('*/admin/microsoft_oauth_apps', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps', async ({ request }) => {
       await record(request);
       if (options.saveStatus !== undefined) return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       return HttpResponse.json(APP, { status: 201 });
     }),
-    http.put('*/admin/microsoft_oauth_apps/settings', async ({ request }) => {
+    http.put('*/console/microsoft_oauth_apps/settings', async ({ request }) => {
       await record(request);
       return HttpResponse.json({ custom_apps: false });
     }),
-    http.put('*/admin/microsoft_oauth_apps/:id', async ({ request }) => {
+    http.put('*/console/microsoft_oauth_apps/:id', async ({ request }) => {
       await record(request);
       return HttpResponse.json(APP);
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/disable', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/disable', async ({ request }) => {
       await record(request);
       return HttpResponse.json({ ...APP, state: 'disabled' });
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/enable', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/enable', async ({ request }) => {
       await record(request);
       return HttpResponse.json(APP);
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/test', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/test', async ({ request }) => {
       await record(request);
       return HttpResponse.json({
         ok: false,
@@ -213,7 +213,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
   it('warns that Microsoft refuses a plain http redirect URI', async () => {
     useHandlers();
     server.use(
-      http.get('*/admin/microsoft_oauth_apps', () =>
+      http.get('*/console/microsoft_oauth_apps', () =>
         HttpResponse.json({
           apps: [],
           total: 0,
@@ -271,7 +271,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const secretInput = await screen.findByTestId('microsoft-app-secret');
     expect(secretInput).toHaveValue('');
     expect(screen.getByText(/cannot be shown/)).toBeVisible();
@@ -283,7 +283,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(screen.getByTestId('microsoft-app-save'));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('PUT');
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}$`));
     expect(recorded[0]!.body).not.toHaveProperty('secret');
   });
 
@@ -292,7 +292,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await user.click(await screen.findByRole('checkbox', { name: /Remove the stored secret/ }));
     expect(screen.getByTestId('microsoft-app-secret')).toBeDisabled();
     await user.click(screen.getByTestId('microsoft-app-save'));
@@ -326,7 +326,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.type(screen.getByTestId('microsoft-app-project-ids'), '3, abc');
     await user.click(screen.getByTestId('microsoft-app-save'));
 
-    expect(await screen.findByText('Enter numeric project IDs separated by commas.')).toBeVisible();
+    expect(await screen.findByText('Enter project IDs separated by commas.')).toBeVisible();
     expect(recorded).toHaveLength(0);
   });
 
@@ -338,7 +338,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(await screen.findByRole('switch', { name: 'Enable Company Microsoft' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('POST');
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}/disable$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}/disable$`));
   });
 
   it('runs a Test and reports each check in words, never Entra text', async () => {
@@ -346,13 +346,13 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Test' }));
+    await user.click(await screen.findByRole('button', { name: /^Test:/ }));
 
     const panel = await screen.findByTestId('microsoft-app-test-result');
     expect(within(panel).getByTestId('microsoft-app-check-authority')).toHaveTextContent('could not reach login.microsoftonline.com');
     expect(within(panel).getByTestId('microsoft-app-check-client_id')).toBeVisible();
     expect(within(panel).getByText(/Consent cannot be tested without a person/)).toBeVisible();
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}/test$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}/test$`));
   });
 
   it('writes the Custom app switch to the settings route', async () => {
@@ -363,7 +363,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(await screen.findByRole('switch', { name: /Allow Custom app/ }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('PUT');
-    expect(recorded[0]!.url).toMatch(/\/admin\/microsoft_oauth_apps\/settings$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/microsoft_oauth_apps\/settings$/);
     expect(recorded[0]!.body).toEqual({ custom_apps: false });
   });
 

@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { governanceTime } from './agentGovernanceModel';
 import type {
@@ -169,7 +170,7 @@ export function PendingChangePanel({ change, locked, access, onDecide }: Pending
         {move}
       </Typography>
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
-        {t(
+        <ShortIds text={t(
           'pages.admin.credentialGovernance.pending.by',
           'Proposed by {{user}} on {{when}}. It expires on {{expires}}.',
           {
@@ -177,7 +178,7 @@ export function PendingChangePanel({ change, locked, access, onDecide }: Pending
             when: governanceTime(change.proposed_at),
             expires: governanceTime(change.expires_at ?? null),
           },
-        )}
+        )} />
       </Typography>
       <Typography variant="bodySmall" sx={{ overflowWrap: 'anywhere' }} data-testid={`${STEM}-pending-note`}>
         {change.note}

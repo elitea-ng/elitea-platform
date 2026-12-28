@@ -20,18 +20,18 @@ import (
 
 // fakeHeaderSecrets is one project's vault, by name.
 type fakeHeaderSecrets struct {
-	project int64
+	project objectids.ProjectID
 	secrets map[string]string
 	err     error
-	asked   []int64
+	asked   []objectids.ProjectID
 }
 
 func (f *fakeHeaderSecrets) ReadMCPHeaderSecret(_ context.Context, projectID objectids.ProjectID, name string) (string, bool, error) {
-	f.asked = append(f.asked, projectID.Int64())
+	f.asked = append(f.asked, projectID)
 	if f.err != nil {
 		return "", false, f.err
 	}
-	if projectID.Int64() != f.project {
+	if projectID != f.project {
 		return "", false, nil
 	}
 	value, found := f.secrets[name]
@@ -43,9 +43,9 @@ func projectSyncRequest(t *testing.T, body map[string]any) *http.Request {
 	t.Helper()
 	encoded, err := json.Marshal(body)
 	require.NoError(t, err)
-	request := httptest.NewRequest(http.MethodPost, "/mcp_sync_tools/prompt_lib/7", strings.NewReader(string(encoded)))
+	request := httptest.NewRequest(http.MethodPost, "/mcp_sync_tools/prompt_lib/"+objectids.ProjectIDFromTestNumber(7).String(), strings.NewReader(string(encoded)))
 	route := chi.NewRouteContext()
-	route.URLParams.Add("projectID", "7")
+	route.URLParams.Add("projectID", objectids.ProjectIDFromTestNumber(7).String())
 	return request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, route))
 }
 
@@ -87,7 +87,7 @@ func TestMCPSyncToolsResolvesHeaderSecretReferences(t *testing.T) {
 			var seen []string
 			server := headerEchoServer(t, "Bearer test-resolved-token", &seen)
 			defer server.Close()
-			vault := &fakeHeaderSecrets{project: 7, secrets: map[string]string{
+			vault := &fakeHeaderSecrets{project: objectids.ProjectIDFromTestNumber(7), secrets: map[string]string{
 				"sealed_header": "Bearer test-resolved-token",
 				"user_token":    "test-resolved-token",
 			}}
@@ -104,7 +104,7 @@ func TestMCPSyncToolsResolvesHeaderSecretReferences(t *testing.T) {
 			}
 			require.NotContains(t, recorder.Body.String(), "test-resolved-token")
 			for _, project := range vault.asked {
-				require.Equal(t, int64(7), project, "only the route's project vault is read")
+				require.Equal(t, objectids.ProjectIDFromTestNumber(7), project, "only the route's project vault is read")
 			}
 		})
 	}
@@ -117,7 +117,7 @@ func TestMCPSyncToolsNamesAMissingHeaderSecret(t *testing.T) {
 	server := headerEchoServer(t, "never", &seen)
 	defer server.Close()
 	recorder := httptest.NewRecorder()
-	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(&fakeHeaderSecrets{project: 7})).MCPSyncTools(recorder,
+	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(&fakeHeaderSecrets{project: objectids.ProjectIDFromTestNumber(7)})).MCPSyncTools(recorder,
 		projectSyncRequest(t, map[string]any{"url": server.URL + "/mcp", "headers": map[string]string{"Authorization": "Bearer {{secret.absent}}"}}))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Empty(t, seen, "nothing was sent to the server")
@@ -132,7 +132,7 @@ func TestMCPSyncToolsNamesAMissingHeaderSecret(t *testing.T) {
 // request rather than sending the placeholder.
 func TestMCPSyncToolsRefusesHeaderSecretsItCannotRead(t *testing.T) {
 	for name, option := range map[string]Option{
-		"unreadable vault": WithMCPHeaderSecrets(&fakeHeaderSecrets{project: 7, err: errors.New("vault key mismatch")}),
+		"unreadable vault": WithMCPHeaderSecrets(&fakeHeaderSecrets{project: objectids.ProjectIDFromTestNumber(7), err: errors.New("vault key mismatch")}),
 		"no vault reader":  WithMCPHeaderSecrets(nil),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -169,7 +169,7 @@ func TestMCPSyncToolsRefusesASealedSecretForAnUnboundURL(t *testing.T) {
 	var seen []string
 	server := headerEchoServer(t, "never", &seen)
 	defer server.Close()
-	vault := &fakeHeaderSecrets{project: 7, secrets: map[string]string{"0123456789abcdef0123456789abcdef": "test-sealed"}}
+	vault := &fakeHeaderSecrets{project: objectids.ProjectIDFromTestNumber(7), secrets: map[string]string{"0123456789abcdef0123456789abcdef": "test-sealed"}}
 	recorder := httptest.NewRecorder()
 	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(vault)).MCPSyncTools(recorder,
 		projectSyncRequest(t, map[string]any{"url": server.URL + "/mcp",
@@ -186,7 +186,7 @@ func TestMCPSyncToolsRefusesASecretWithALineBreak(t *testing.T) {
 	var seen []string
 	server := headerEchoServer(t, "never", &seen)
 	defer server.Close()
-	vault := &fakeHeaderSecrets{project: 7, secrets: map[string]string{"crlf": "a\r\nX-Injected: 1"}}
+	vault := &fakeHeaderSecrets{project: objectids.ProjectIDFromTestNumber(7), secrets: map[string]string{"crlf": "a\r\nX-Injected: 1"}}
 	recorder := httptest.NewRecorder()
 	NewHandler(nil, WithHTTPClient(server.Client()), WithMCPHeaderSecrets(vault)).MCPSyncTools(recorder,
 		projectSyncRequest(t, map[string]any{"url": server.URL + "/mcp", "headers": map[string]string{"X-Key": "{{secret.crlf}}"}}))

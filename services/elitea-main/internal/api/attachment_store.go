@@ -80,13 +80,13 @@ func (a *attachmentRepoAdapter) AttachmentPolicy(ctx context.Context, projectID 
 // expired once the project passed retentionDays after its FIRST attachment.
 // The retention sweeper then deleted it minutes after upload. The caller
 // stamps each attachment with its own deadline instead.
-func (a *attachmentRepoAdapter) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
+func (a *attachmentRepoAdapter) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (objectids.BucketID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return systemAttachmentBucket(row)
 	}
 	if !errors.Is(err, storage.ErrNotFound) {
-		return 0, err
+		return objectids.BucketID{}, err
 	}
 
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
@@ -106,11 +106,11 @@ func (a *attachmentRepoAdapter) RequireAttachmentBucket(ctx context.Context, pro
 		// the bucket now exists either way.
 		row, err = a.buckets.GetBucket(ctx, projectID, bucketName)
 		if err != nil {
-			return 0, err
+			return objectids.BucketID{}, err
 		}
 		return systemAttachmentBucket(row)
 	}
-	return 0, err
+	return objectids.BucketID{}, err
 }
 
 // errAttachmentBucketNotSystem is an attachment bucket name held by a bucket
@@ -123,11 +123,11 @@ var errAttachmentBucketNotSystem = storage.ErrSystemBucketNameTaken
 // systemAttachmentBucket is the attachment bucket only when it is a system
 // bucket; otherwise a WARN names the project and the bucket, and the upload
 // answers 409 (review round 3: no migration frees the name).
-func systemAttachmentBucket(row dbrepos.BucketRow) (int64, error) {
+func systemAttachmentBucket(row dbrepos.BucketRow) (objectids.BucketID, error) {
 	if row.BucketType != "system" {
 		slog.Warn("the attachment bucket name is held by a bucket that is not a system bucket",
 			"project_id", row.ProjectID, "bucket", row.Name, "bucket_type", row.BucketType)
-		return 0, errAttachmentBucketNotSystem
+		return objectids.BucketID{}, errAttachmentBucketNotSystem
 	}
 	return row.ID, nil
 }
@@ -137,10 +137,10 @@ func systemAttachmentBucket(row dbrepos.BucketRow) (int64, error) {
 // repository's storage.ErrNotFound untouched instead of creating one. The
 // delete path is its only caller and must not be able to mint a bucket row
 // for a project that never uploaded an attachment.
-func (a *attachmentRepoAdapter) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
+func (a *attachmentRepoAdapter) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (objectids.BucketID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
-		return 0, err
+		return objectids.BucketID{}, err
 	}
 	return row.ID, nil
 }
@@ -149,7 +149,7 @@ func (a *attachmentRepoAdapter) LookupAttachmentBucket(ctx context.Context, proj
 // keys alone — the delete path needs nothing else off the row, and returning
 // the full ObjectRow would drag dbrepos types across the interface boundary
 // that this whole adapter exists to keep closed (see the header comment).
-func (a *attachmentRepoAdapter) ListAttachmentObjectKeys(ctx context.Context, bucketID int64, keyPrefix string) ([]string, error) {
+func (a *attachmentRepoAdapter) ListAttachmentObjectKeys(ctx context.Context, bucketID objectids.BucketID, keyPrefix string) ([]string, error) {
 	rows, err := a.objects.ListObjects(ctx, bucketID, keyPrefix)
 	if err != nil {
 		return nil, err
@@ -184,15 +184,15 @@ func (a *attachmentRepoAdapter) AttachmentObject(ctx context.Context, projectID 
 	return v2convs.AttachmentObjectInfo{}, storage.ErrNotFound
 }
 
-func (a *attachmentRepoAdapter) DeleteAttachmentObjects(ctx context.Context, bucketID int64, keys []string) error {
+func (a *attachmentRepoAdapter) DeleteAttachmentObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error {
 	return a.objects.DeleteObjects(ctx, bucketID, keys)
 }
 
-func (a *attachmentRepoAdapter) ReserveAttachmentObject(ctx context.Context, bucketID int64, key string, mediaType string, expiresAt *time.Time) (bool, error) {
+func (a *attachmentRepoAdapter) ReserveAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, mediaType string, expiresAt *time.Time) (bool, error) {
 	return a.objects.ReserveObjectKey(ctx, bucketID, key, mediaType, expiresAt)
 }
 
-func (a *attachmentRepoAdapter) RecordAttachmentObject(ctx context.Context, bucketID int64, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
+func (a *attachmentRepoAdapter) RecordAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
 	_, err := a.objects.UpsertObject(ctx, dbrepos.NewObjectInput{
 		BucketID:   bucketID,
 		Key:        key,

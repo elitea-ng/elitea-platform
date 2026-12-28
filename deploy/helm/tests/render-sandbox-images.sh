@@ -19,11 +19,16 @@ helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" \
 python3 - "$work/default.yaml" "$work/audiences.yaml" <<'PYTEST'
 import sys, yaml
 for filename, expected in zip(sys.argv[1:], ["", "dns:sandbox.test,spiffe://elitea.test/sandbox/rust"]):
-    configs = [doc.get("data", {}) for doc in yaml.safe_load_all(open(filename))
-               if doc and doc.get("kind") == "ConfigMap"]
-    values = [config["ELITEA_RUNTIME_SANDBOX_AUDIENCES"] for config in configs
-              if "ELITEA_RUNTIME_SANDBOX_AUDIENCES" in config]
+    # The upgrade Job reads a hook copy of Main's ConfigMap (templates/upgrade/main-config.yaml):
+    # the copy must hold the same value, and is not a second source.
+    docs = [doc for doc in yaml.safe_load_all(open(filename)) if doc and doc.get("kind") == "ConfigMap"]
+    sources = [doc for doc in docs if not doc["metadata"]["name"].endswith("-upgrade")]
+    copies = [doc for doc in docs if doc["metadata"]["name"].endswith("-upgrade")]
+    values = [doc["data"]["ELITEA_RUNTIME_SANDBOX_AUDIENCES"] for doc in sources
+              if "ELITEA_RUNTIME_SANDBOX_AUDIENCES" in doc.get("data", {})]
     assert values == [expected], values
+    for doc in copies:
+        assert doc.get("data", {}).get("ELITEA_RUNTIME_SANDBOX_AUDIENCES", expected) == expected, doc["metadata"]["name"]
 PYTEST
 if grep -Fq 'kind: DaemonSet' "$work/default.yaml"; then
   echo "Unexpected default DaemonSet" >&2; exit 1

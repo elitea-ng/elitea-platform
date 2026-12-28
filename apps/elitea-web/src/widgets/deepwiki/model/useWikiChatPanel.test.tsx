@@ -21,8 +21,8 @@ import { useWikiChatPanel } from './useWikiChatPanel';
 
 const BASE = 'http://elitea.test/api/v2';
 const TARGET: WikiChatTarget = {
-  projectId: 7,
-  toolkitId: 42,
+  projectId: '00000007-0000-4000-8001-000000000000',
+  toolkitId: '00000042-0000-4000-8001-000000000000',
   toolkitName: 'wiki',
   toolkitType: 'deepwiki',
   settings: { toolkit_configuration_llm_model: 'gpt-5' },
@@ -67,7 +67,7 @@ describe('useWikiChatPanel: the answer as it is written', () => {
     await waitFor(() => {
       expect(registry.getOpen()).toHaveLength(1);
     });
-    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/7');
+    expect(registry.getSources()[0]?.url).toBe('/api/v2/events/prompt_lib/00000007-0000-4000-8001-000000000000');
     await waitFor(() => {
       expect(result.current.chat.state.isLoading).toBe(true);
     });

@@ -75,9 +75,9 @@ import {
 import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
-const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 /** The REST resume — `POST …/continue_predict/prompt_lib/{project}/{conversationUuid}`. */
-const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
+const CONTINUE_RE = /\/elitea_core\/continue_predict\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /**
  * The `[[mock:ask_user]]` contract, restated.
@@ -176,12 +176,12 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
   // ── 3. Chat with it ─────────────────────────────────────────────────────
   const conversationCreated = page.waitForResponse(
     (r) =>
-      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      /\/elitea_core\/conversations\/prompt_lib\/[0-9a-f-]{36}$/.test(new URL(r.url()).pathname) &&
       r.request().method() === 'POST',
     { timeout: 45_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number; uuid?: string };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });
@@ -358,7 +358,7 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
   expect(
     new URL(followUpResponse.url()).pathname.split('/').pop(),
     'the follow-up must be started against the conversation the clarification was answered in',
-  ).toBe(conversation.uuid ?? '');
+  ).toBe(conversation.id ?? '');
 
   // ── 8. Both answers, read from the store ───────────────────────────────
   //

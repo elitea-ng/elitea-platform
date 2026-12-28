@@ -9,13 +9,13 @@ describe('buildAuthorizationActions', () => {
       toolkit_type: toolkitType,
       resource_metadata: {
         configuration_uuid: 'config-1',
-        toolkit_id: '12',
+        toolkit_id: '00000012-0000-4000-8001-000000000000',
         authorization_servers: ['https://login.example.test'],
         provided_settings: { mcp_client_id: 'public-client', mcp_client_secret: '********' },
         oauth_authorization_server: { authorization_endpoint: 'https://login.example.test/authorize', token_endpoint: 'https://login.example.test/token' },
       },
     }, '', '2026-09-06T00:00:00Z');
-    expect(action?.toolMeta).toMatchObject({ resource_metadata: { toolkit_id: '12', provided_settings: { mcp_client_id: 'public-client', mcp_client_secret: '********' } } });
+    expect(action?.toolMeta).toMatchObject({ resource_metadata: { toolkit_id: '00000012-0000-4000-8001-000000000000', provided_settings: { mcp_client_id: 'public-client', mcp_client_secret: '********' } } });
     expect(action?.toolOutputs).toMatchObject({ server_url: 'config-1:https://login.example.test' });
   });
 

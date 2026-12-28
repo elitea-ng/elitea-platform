@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -221,7 +222,7 @@ func (q *switchingQuerier) QueryRow(context.Context, string, ...any) pgx.Row {
 // A start counts its path, once, and only a start that was written.
 func TestAStartCountsItsPathInTheActivationCounter(t *testing.T) {
 	start := validElevationStart()
-	start.Path, start.ApproverUserID = adminaccess.ElevationPathSealed, 0
+	start.Path, start.ApproverUserID = adminaccess.ElevationPathSealed, objectids.UserIDFromTestNumber(0)
 	before := adminaccess.BreakGlassActivations(adminaccess.ElevationPathSealed)
 	approvedBefore := adminaccess.BreakGlassActivations(adminaccess.ElevationPathApproved)
 	if _, err := adminaccess.StartElevation(t.Context(), newStartTx(start), okAppender{}, start); err != nil {

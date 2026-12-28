@@ -14,11 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -32,7 +33,7 @@ import (
 // the interface fails loudly instead of silently returning a zero value.
 type stubProvisioner struct {
 	provision   func(context.Context, projectprovisioning.Request) (projectprovisioning.Result, error)
-	deprovision func(context.Context, int64) (projectprovisioning.Result, error)
+	deprovision func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error)
 }
 
 func (s stubProvisioner) Provision(
@@ -43,7 +44,7 @@ func (s stubProvisioner) Provision(
 }
 
 func (s stubProvisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, _ ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
-	return s.deprovision(ctx, projectID.Int64())
+	return s.deprovision(ctx, projectID)
 }
 
 // provisionerFunc builds a stub whose Provision is the given function and whose
@@ -55,7 +56,7 @@ func provisionerFunc(
 	t.Helper()
 	return stubProvisioner{
 		provision: provision,
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			t.Fatal("the create route called Deprovision")
 			return projectprovisioning.Result{}, nil
 		},
@@ -70,7 +71,7 @@ func unreachableProvisioner(t *testing.T) stubProvisioner {
 			t.Fatal("provisioning ran for a request that must be refused")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			t.Fatal("deprovisioning ran for a request that must be refused")
 			return projectprovisioning.Result{}, nil
 		},
@@ -112,9 +113,9 @@ func grantingResolver(mode string, permissions ...string) auth.PermissionResolve
 		_ context.Context, _ auth.User, requestedMode, _ string,
 	) (auth.PermissionResolution, error) {
 		if requestedMode != mode {
-			return auth.PermissionResolution{UserID: 7}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7)}, nil
 		}
-		return auth.PermissionResolution{UserID: 7, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: permissions}, nil
 	})
 }
 
@@ -141,32 +142,32 @@ func TestCreateProjectIsGated(t *testing.T) {
 		// than run ungated.
 		"no resolver": {
 			resolver: nil,
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		"resolver grants nothing": {
 			resolver: grantingResolver(auth.PermissionModeAdministration),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// The caller holds a neighbouring projects permission but not create.
 		"wrong permission": {
 			resolver: grantingResolver(auth.PermissionModeAdministration, "projects.projects.project.view"),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// Holding the permission in the DEFAULT mode must not reach an
 		// administration-mode route. 0069 deliberately grants it only centrally.
 		"right permission in the wrong mode": {
 			resolver: grantingResolver(auth.PermissionModeDefault, handler.CreateProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			router := createRouter(t, test.resolver, unreachable)
 			request := httptest.NewRequest(
-				http.MethodPost, "/projects/project/administration",
+				http.MethodPost, "/projects/project/console",
 				createBody(t, map[string]any{"name": "Refused"}),
 			)
 			request.Header.Set("Content-Type", "application/json")
@@ -200,7 +201,7 @@ func TestCreateProjectAnswersOnlyTheAdministrationMode(t *testing.T) {
 			request := withUser(
 				httptest.NewRequest(http.MethodPost, "/projects/project/"+mode,
 					createBody(t, map[string]any{"name": "Wrong Mode"})),
-				auth.User{ID: "7", UserID: "7"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			)
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()
@@ -228,12 +229,12 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 			_ context.Context, request projectprovisioning.Request,
 		) (projectprovisioning.Result, error) {
 			captured = request
-			return projectprovisioning.Result{ProjectID: 42}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(42)}, nil
 		}),
 	)
 
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			createBody(t, map[string]any{
 				"name": "Owned Project",
 				// Both ignored on purpose.
@@ -242,7 +243,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 				// A bare string, which ProjectCreatePD also accepts.
 				"project_admin_email": "admin@example.test",
 			})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -252,8 +253,8 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if captured.OwnerID != 7 {
-		t.Errorf("owner id = %d, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
+	if captured.OwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Errorf("owner id = %s, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
 	}
 	if len(captured.AdminRoles) != 1 || captured.AdminRoles[0] != "admin" {
 		t.Errorf("admin roles = %v, want [admin]", captured.AdminRoles)
@@ -263,15 +264,15 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	}
 
 	var body struct {
-		ID            *int64 `json:"id"`
-		Steps         []any  `json:"steps"`
-		RollbackSteps []any  `json:"rollback_steps"`
+		ID            *string `json:"id"`
+		Steps         []any   `json:"steps"`
+		RollbackSteps []any   `json:"rollback_steps"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.ID == nil || *body.ID != 42 {
-		t.Errorf("response id = %v, want 42", body.ID)
+	if want := objectids.ProjectIDFromTestNumber(42).String(); body.ID == nil || *body.ID != want {
+		t.Errorf("response id = %v, want %s", body.ID, want)
 	}
 	if body.Steps == nil || body.RollbackSteps == nil {
 		t.Error("steps and rollback_steps must be arrays, never null")
@@ -289,16 +290,16 @@ func TestCreateProjectAppliesTheReferenceQuotaDefaults(t *testing.T) {
 			_ context.Context, request projectprovisioning.Request,
 		) (projectprovisioning.Result, error) {
 			captured = request
-			return projectprovisioning.Result{ProjectID: 1}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil
 		}),
 	)
 
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			// Only cpu_limit is supplied, and it is supplied as 0 — which must
 			// survive as 0 rather than being replaced by the -1 default.
 			createBody(t, map[string]any{"name": "Defaults", "cpu_limit": 0})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(httptest.NewRecorder(), request)
@@ -321,9 +322,9 @@ func TestCreateProjectRejectsAnEmptyName(t *testing.T) {
 
 	for _, payload := range []map[string]any{{}, {"name": ""}, {"name": "   "}} {
 		request := withUser(
-			httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+			httptest.NewRequest(http.MethodPost, "/projects/project/console",
 				createBody(t, payload)),
-			auth.User{ID: "7", UserID: "7"},
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
@@ -345,20 +346,20 @@ func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
 		grantingResolver(auth.PermissionModeAdministration, handler.CreateProjectPermission),
 		provisionerFunc(t, func(_ context.Context, request projectprovisioning.Request) (projectprovisioning.Result, error) {
 			provisioned = append(provisioned, request.Name)
-			return projectprovisioning.Result{ProjectID: 9}, nil
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(9)}, nil
 		}),
 	)
 	post := func(name string) *httptest.ResponseRecorder {
 		request := withUser(
-			httptest.NewRequest(http.MethodPost, "/projects/project/administration", createBody(t, map[string]any{"name": name})),
-			auth.User{ID: "7", UserID: "7"},
+			httptest.NewRequest(http.MethodPost, "/projects/project/console", createBody(t, map[string]any{"name": name})),
+			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		return recorder
 	}
-	for _, name := range []string{"project_user_5", "PROJECT_USER_5", "  Project_User_x", "\tproject_user_"} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000000005", "PROJECT_USER_5", "  Project_User_x", "\tproject_user_"} {
 		if recorder := post(name); recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
 			t.Errorf("%q: status %d %s", name, recorder.Code, recorder.Body.String())
 		}
@@ -390,26 +391,26 @@ func TestDeleteProjectIsGated(t *testing.T) {
 		},
 		"no resolver": {
 			resolver: nil,
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		// Holding CREATE does not confer DELETE. They are separate strings in
 		// the reference and separate rows in the grant migration.
 		"create permission only": {
 			resolver: grantingResolver(auth.PermissionModeAdministration, handler.CreateProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 		"right permission in the wrong mode": {
 			resolver: grantingResolver(auth.PermissionModeDefault, handler.DeleteProjectPermission),
-			user:     &auth.User{ID: "7", UserID: "7"},
+			user:     &auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 			want:     http.StatusForbidden,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			router := createRouter(t, test.resolver, unreachable)
 			request := httptest.NewRequest(
-				http.MethodDelete, "/projects/project/administration/42", nil)
+				http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil)
 			if test.user != nil {
 				request = withUser(request, *test.user)
 			}
@@ -434,11 +435,11 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(_ context.Context, projectID int64) (projectprovisioning.Result, error) {
-			if projectID != 42 {
-				t.Errorf("project id = %d, want 42", projectID)
+		deprovision: func(_ context.Context, projectID objectids.ProjectID) (projectprovisioning.Result, error) {
+			if projectID != objectids.ProjectIDFromTestNumber(42) {
+				t.Errorf("project id = %s, want %s", projectID, objectids.ProjectIDFromTestNumber(42))
 			}
-			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromInt64(projectID)},
+			return projectprovisioning.Result{ProjectID: projectID},
 				projectprovisioning.ErrProjectNotRemoved
 		},
 	}
@@ -447,8 +448,8 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 		failing,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/42", nil),
-		auth.User{ID: "7", UserID: "7"},
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -466,13 +467,13 @@ func deleteWith(t *testing.T, result projectprovisioning.Result, err error) *htt
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) { return result, err },
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) { return result, err },
 	}
 	router := createRouter(t,
 		grantingResolver(auth.PermissionModeAdministration, handler.DeleteProjectPermission), stub)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/42", nil),
-		auth.User{ID: "7", UserID: "7"},
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -507,7 +508,7 @@ func TestDeleteProjectAnswersNotFoundToTheLoserOfTwoDeletes(t *testing.T) {
 func TestDeleteProjectListsTheVectorStepItCouldNotFinish(t *testing.T) {
 	failed := false
 	result := projectprovisioning.Result{
-		ProjectID: 42,
+		ProjectID: objectids.ProjectIDFromTestNumber(42),
 		Pending:   []string{projectprovisioning.StepVectorData},
 		RollbackSteps: []projectprovisioning.StepStatus{
 			{Step: projectprovisioning.StepVectorData, Initialized: true, OK: &failed, Msg: "step vector_data did not complete"},
@@ -544,7 +545,7 @@ func TestDeleteProjectListsTheVectorStepItCouldNotFinish(t *testing.T) {
 func TestDeleteProjectListsEveryPendingStepWithoutLeakingErrors(t *testing.T) {
 	failed := false
 	result := projectprovisioning.Result{
-		ProjectID: 42,
+		ProjectID: objectids.ProjectIDFromTestNumber(42),
 		Pending: []string{
 			projectprovisioning.StepArtifactBuckets, projectprovisioning.StepProjectSchema,
 			projectprovisioning.StepVectorData,
@@ -590,7 +591,7 @@ func TestDeleteProjectListsEveryPendingStepWithoutLeakingErrors(t *testing.T) {
 // pending list: still 202. A delete with nothing pending is 200.
 func TestDeleteProjectAnswers202ForPendingWithoutAnErrorAnd200WhenDone(t *testing.T) {
 	pending := deleteWith(t, projectprovisioning.Result{
-		ProjectID: 42, Pending: []string{projectprovisioning.StepArtifactBuckets},
+		ProjectID: objectids.ProjectIDFromTestNumber(42), Pending: []string{projectprovisioning.StepArtifactBuckets},
 	}, nil)
 	if pending.Code != http.StatusAccepted {
 		t.Fatalf("pending without an error: status = %d, want 202; body=%s", pending.Code, pending.Body.String())
@@ -599,7 +600,7 @@ func TestDeleteProjectAnswers202ForPendingWithoutAnErrorAnd200WhenDone(t *testin
 		t.Fatalf("the 202 does not list the pending step: %s", pending.Body.String())
 	}
 
-	done := deleteWith(t, projectprovisioning.Result{ProjectID: 42}, nil)
+	done := deleteWith(t, projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(42)}, nil)
 	if done.Code != http.StatusOK {
 		t.Fatalf("nothing pending: status = %d, want 200; body=%s", done.Code, done.Body.String())
 	}
@@ -638,7 +639,7 @@ func TestDeleteProjectAnswersNotFoundForAnUnknownProject(t *testing.T) {
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			return projectprovisioning.Result{}, projectprovisioning.ErrProjectNotFound
 		},
 	}
@@ -647,8 +648,8 @@ func TestDeleteProjectAnswersNotFoundForAnUnknownProject(t *testing.T) {
 		missing,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/999", nil),
-		auth.User{ID: "7", UserID: "7"},
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/999", nil),
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
 
@@ -668,9 +669,9 @@ func TestCreateProjectWithoutAProvisionerIsUnavailable(t *testing.T) {
 		nil,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			createBody(t, map[string]any{"name": "No Backend"})),
-		auth.User{ID: "7", UserID: "7"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

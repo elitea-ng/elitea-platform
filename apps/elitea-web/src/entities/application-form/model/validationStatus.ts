@@ -16,8 +16,8 @@ import type { AgentId, VersionId } from '@elitea/client-core/ids';
 /** Cache/lookup key for one application-version's validation info. */
 export function buildApplicationValidationKey(
   projectId: string | undefined,
-  applicationId: AgentId | string | undefined,
-  versionId: VersionId | string | undefined,
+  applicationId: AgentId | undefined,
+  versionId: VersionId | undefined,
 ): string {
   return `${String(projectId)}_${String(applicationId)}_${String(versionId)}`;
 }

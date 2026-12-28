@@ -178,9 +178,11 @@ func mapCurrentConfigurationLifecycleEvent(
 	leaseToken string,
 ) (configurationapp.CurrentConfigurationLifecycleEvent, currentConfigurationLifecycleIdentity, bool) {
 	operation := configurationapp.CurrentConfigurationLifecycleOperation(row.Operation)
-	if !validCurrentPersistenceUUID(row.EventID, true) || row.ResourceProjectID <= 0 ||
+	resourceProjectID, resourceProjectOK := objectids.FromPG[objectids.ProjectID](row.ResourceProjectID)
+	actorID, actorOK := objectids.FromPG[objectids.UserID](row.ActorID)
+	if !validCurrentPersistenceUUID(row.EventID, true) || !resourceProjectOK || !resourceProjectID.Valid() ||
 		!validCurrentPersistenceUUID(row.ConfigurationUuid, false) || row.Revision <= 0 ||
-		!validCurrentConfigurationLifecycleOperationForStore(operation) || row.ActorID <= 0 ||
+		!validCurrentConfigurationLifecycleOperationForStore(operation) || !actorOK || !actorID.Valid() ||
 		len(row.SanitizedSnapshot) < 2 || len(row.SanitizedSnapshot) > maxCurrentLifecycleSnapshotBytes ||
 		len(row.SnapshotDigest) != 32 || row.AttemptCount <= 0 ||
 		row.AttemptCount > configurationapp.MaxCurrentConfigurationLifecycleAttempts ||
@@ -192,17 +194,17 @@ func mapCurrentConfigurationLifecycleEvent(
 	copy(digest[:], row.SnapshotDigest)
 	return configurationapp.CurrentConfigurationLifecycleEvent{
 		EventID:           row.EventID,
-		ProjectID:         objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)),
+		ProjectID:         resourceProjectID,
 		ConfigurationUUID: row.ConfigurationUuid,
 		Revision:          row.Revision,
 		Operation:         operation,
-		ActorID:           row.ActorID,
+		ActorID:           actorID,
 		Snapshot:          append([]byte(nil), row.SanitizedSnapshot...),
 		SnapshotDigest:    digest,
 		AttemptCount:      int(row.AttemptCount),
 		LeaseToken:        row.LeaseToken,
 	}, currentConfigurationLifecycleIdentity{
-		projectID: objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)), configurationUUID: row.ConfigurationUuid,
+		projectID: pgID[objectids.ProjectID](row.ResourceProjectID), configurationUUID: row.ConfigurationUuid,
 	}, true
 }
 

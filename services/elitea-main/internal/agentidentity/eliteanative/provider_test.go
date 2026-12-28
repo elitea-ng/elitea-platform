@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -105,7 +104,7 @@ func TestAssertionVerifiesAgainstThePublishedJWKS(t *testing.T) {
 				Issuer: origin + eliteanative.IssuerPath, Subject: "agent:" + externalID, Audience: tc.audience,
 				IssuedAt: fixedNow.Unix(), NotBefore: fixedNow.Unix(), Expiry: claims.Expiry, ID: claims.ID,
 				SubjectProfile: "ai_agent", AgentInstanceID: executionID + ":4", Tenant: "elitea.example.com",
-				Project: "7", Binding: bindingID, VersionDigest: "abcd" + strings.Repeat("00", 30),
+				Project: tenantProject.String(), Binding: bindingID, VersionDigest: "abcd" + strings.Repeat("00", 30),
 				PolicyRevision: "2026-10-r1", Epoch: 3,
 			}
 			if claims != want {
@@ -195,7 +194,7 @@ func assumeSpec(audience string, ttl time.Duration, sessionExpiry time.Time) age
 		Ref:      identity.ExternalRef{Provider: eliteanative.ProviderName, ProviderTenant: "elitea", Kind: eliteanative.RefKind, ID: externalID, Generation: 1},
 		Audience: audience, TTL: ttl, SessionID: "s-1",
 		Run: agentidentity.RunContext{
-			TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ExecutionID: executionID, Generation: 4, AgentBindingID: bindingID,
+			TenantProjectID: tenantProject, ExecutionID: executionID, Generation: 4, AgentBindingID: bindingID,
 			AgentBindingEpoch: 2, ExternalAgentIdentityID: externalID, ExternalEpoch: 3,
 			PolicyRevisionID: "2026-10-r1", SessionExpiresAt: sessionExpiry,
 		},
@@ -319,16 +318,16 @@ func TestAssertedUserIsStatedAsAssertedNeverVerified(t *testing.T) {
 	f := newFixture(t, baseConfig(), assertedAllowed{})
 	in := admission(30 * time.Minute)
 	in.MandateID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d01"
-	in.Evidence = agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:42", MandateID: in.MandateID}
+	in.Evidence = agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000042", MandateID: in.MandateID}
 	cred, err := f.credential(t, in, awsAudience)
 	if err != nil {
 		t.Fatal(err)
 	}
 	claims := verify(t, publishedKeys(t, f.provider.WellKnown()), cred.Token, awsAudience, fixedNow)
-	if claims.User == nil || *claims.User != (eliteanative.AssertedUser{Subject: "user:42", Evidence: "asserted"}) {
+	if claims.User == nil || *claims.User != (eliteanative.AssertedUser{Subject: "user:00000000-0000-0000-0000-000000000042", Evidence: "asserted"}) {
 		t.Fatalf("elitea_user = %+v", claims.User)
 	}
-	if cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:42" || cred.Actor.Fidelity != agentidentity.FidelityAttributed {
+	if cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:00000000-0000-0000-0000-000000000042" || cred.Actor.Fidelity != agentidentity.FidelityAttributed {
 		t.Fatalf("actor = %+v", cred.Actor)
 	}
 }

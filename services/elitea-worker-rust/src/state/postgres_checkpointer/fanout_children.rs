@@ -88,12 +88,13 @@ pub(super) fn child_thread_id(
         ))
     })?;
     let generation = generation.to_be_bytes();
-    let resource = authority.resource_project_id.to_be_bytes();
-    let projection = authority.projection_project_id.to_be_bytes();
+    // The canonical GUID text: the same bytes on every side that derives this id.
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let scope: [&[u8]; 5] = [
         authority.tenant_id.as_bytes(),
-        &resource,
-        &projection,
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         authority.definition_digest.as_slice(),
     ];
@@ -127,12 +128,14 @@ impl PostgresCheckpointer {
     pub(super) async fn activate_fanout_child(
         &self,
         thread_id: String,
+        budget_origin_execution_id: Option<&str>,
     ) -> Result<Self, GraphError> {
         let authority = self.scope.authority.for_thread(thread_id)?;
-        Self::activate_under_root(
+        Self::activate_under_root_for_origin(
             self.pool.clone(),
             authority,
             &self.run_root_thread_id,
+            budget_origin_execution_id,
             self.limits,
             Arc::clone(&self.state_writer_lease),
             &self.io,
@@ -146,12 +149,13 @@ impl PostgresCheckpointer {
 mod tests {
     use super::*;
     use crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID;
+    use elitea_object_ids::ProjectId;
 
     fn authority(execution: &str, generation: u64, claim: u64) -> CheckpointWriterAuthority {
         CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            8,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(8),
             APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "root-thread".to_owned(),
@@ -221,18 +225,23 @@ mod tests {
         .expect("derive")
     }
 
-    /// Golden vectors computed independently from the pre-unification hash
-    /// layout (length-prefixed SHA-256 fields): ids already stored stay valid.
+    /// Golden vectors computed independently with SHA-256 over the hash
+    /// layout (domain, then each field as an 8-byte big-endian length and its
+    /// bytes). The two project ids are hashed as their canonical GUID text
+    /// (`00000000-0000-0000-0000-000000000007` and `...008`); before the GUID
+    /// move they were 4-byte big-endian numbers, which gave `p1:Z8y5h_dA4Wo...`
+    /// and `m1:KRe5343ZNGV...` for the same writer, and a stored thread id of
+    /// that form is not derived any more.
     #[test]
     fn unified_derivation_keeps_the_pre_unification_ids() {
         let writer = authority("execution-1", 1, 1);
         assert_eq!(
             derive(FanoutFamily::Parallel, &writer),
-            "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q"
+            "p1:Ns7o5JcB-sb8l2wIvWSARP9raH9Mx6IMP0Qc3TbzlWA"
         );
         assert_eq!(
             derive(FanoutFamily::Map, &writer),
-            "m1:KRe5343ZNGVAvfuZ-MJ-RAfTgyFfIxbwR_9OVB4NU24"
+            "m1:VLwl9w65bBjXAxDkPeUyi_Uln_x5NtpKuzLfwKT83UI"
         );
     }
 

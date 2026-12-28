@@ -22,6 +22,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type staticGatewayKeys []GatewayPublicKey
@@ -136,8 +137,8 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 	for n := range ids {
 		ids[n] = fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 0xd0+n)
 		// A distinct agent each, so no two fold into one coalescing window.
-		body := fmt.Sprintf(`{"v":1,"event_id":%q,"type":"content.provider_refusal","disposition":"blocked","application_id":%d,"time":%q,"origin":"server"}`,
-			ids[n], 1001+n, now.Format(time.RFC3339Nano))
+		body := fmt.Sprintf(`{"v":1,"event_id":%q,"type":"content.provider_refusal","disposition":"blocked","application_id":%q,"time":%q,"origin":"server"}`,
+			ids[n], objectids.ApplicationIDFromTestNumber(uint64(1001+n)).String(), now.Format(time.RFC3339Nano))
 		subject := GatewaySignalSubject("content.provider_refusal")
 		msg := &nats.Msg{Subject: subject, Data: []byte(body), Header: nats.Header{}}
 		msg.Header.Set(HeaderEventID, ids[n])

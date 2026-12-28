@@ -1,5 +1,5 @@
 /**
- * Admin › Permission trimming (ADR-0044 decision 5, #1501): across projects,
+ * Console › Permission trimming (ADR-0044 decision 5, #1501): across projects,
  * every agent's selected tools, attached toolkits and credential use grants,
  * and the project and platform egress allowlist entries, against their use
  * in the step records and egress summaries of the window. An unused item is
@@ -25,6 +25,8 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
+import { AdminToolbar } from './AdminToolbar';
+import { useItemTabs } from './AdminItemTabs';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import {
@@ -49,6 +51,7 @@ export function AdminPermissionTrimming(): ReactNode {
 }
 
 function PermissionTrimmingPage(): ReactNode {
+  const itemTabs = useItemTabs();
   const [filters, setFilters] = useState<AdminTrimmingFilters>(EMPTY_TRIMMING_FILTERS);
   const [removingKey, setRemovingKey] = useState<string>();
   const report = useAdminPermissionTrimming(filters);
@@ -59,8 +62,8 @@ function PermissionTrimmingPage(): ReactNode {
     setRemovingKey(trimmingItemKey(item));
     remove.mutate(
       {
-        project_id: item.project_id,
-        application_id: item.application_id,
+        project_id: item.project_id ?? undefined,
+        application_id: item.application_id ?? undefined,
         kind: item.kind,
         key: item.key,
       },
@@ -69,7 +72,7 @@ function PermissionTrimmingPage(): ReactNode {
   };
 
   return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem' }}>
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
       <Typography variant="headingLarge" component="h1" sx={titleSx}>
         {t('pages.admin.permissionTrimming.title', 'Permission trimming')}
       </Typography>
@@ -82,45 +85,51 @@ function PermissionTrimmingPage(): ReactNode {
 
       <AdminViewOnlyNotice />
 
-      <Box sx={toolbarSx} data-testid="permission-trimming-filters">
-        <TextField
-          size="small"
-          label={t('pages.admin.permissionTrimming.filter.project', 'Project id')}
-          value={filters.projectId}
-          onChange={(event) => setFilters({ ...filters, projectId: event.target.value })}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'numeric',
-              'data-testid': 'permission-trimming-filter-project',
-            },
-          }}
-          sx={idSx}
-        />
-        <TextField
-          size="small"
-          label={t('pages.admin.permissionTrimming.filter.window', 'Window (days)')}
-          placeholder={String(report.data?.window_days ?? 30)}
-          value={filters.windowDays}
-          onChange={(event) => setFilters({ ...filters, windowDays: event.target.value })}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'numeric',
-              'data-testid': 'permission-trimming-filter-window',
-            },
-          }}
-          sx={idSx}
-        />
-        <FormControlLabel
-          control={
-            <BaseCheckbox
+      {itemTabs}
+
+      <AdminToolbar
+        filters={
+          <Box data-testid="permission-trimming-filters" sx={{ display: 'contents' }}>
+            <TextField
               size="small"
-              checked={filters.candidatesOnly}
-              onChange={(event) => setFilters({ ...filters, candidatesOnly: event.target.checked })}
+              label={t('pages.admin.permissionTrimming.filter.project', 'Project id')}
+              value={filters.projectId}
+              onChange={(event) => setFilters({ ...filters, projectId: event.target.value })}
+              slotProps={{
+                htmlInput: {
+                  inputMode: 'text',
+                  'data-testid': 'permission-trimming-filter-project',
+                },
+              }}
+              sx={idSx}
             />
-          }
-          label={t('pages.admin.permissionTrimming.filter.candidatesOnly', 'Removal candidates only')}
-        />
-      </Box>
+            <TextField
+              size="small"
+              label={t('pages.admin.permissionTrimming.filter.window', 'Window (days)')}
+              placeholder={String(report.data?.window_days ?? 30)}
+              value={filters.windowDays}
+              onChange={(event) => setFilters({ ...filters, windowDays: event.target.value })}
+              slotProps={{
+                htmlInput: {
+                  inputMode: 'numeric',
+                  'data-testid': 'permission-trimming-filter-window',
+                },
+              }}
+              sx={idSx}
+            />
+            <FormControlLabel
+              control={
+                <BaseCheckbox
+                  size="small"
+                  checked={filters.candidatesOnly}
+                  onChange={(event) => setFilters({ ...filters, candidatesOnly: event.target.checked })}
+                />
+              }
+              label={t('pages.admin.permissionTrimming.filter.candidatesOnly', 'Removal candidates only')}
+            />
+          </Box>
+        }
+      />
 
       {report.isFetching && <LinearProgress data-testid="permission-trimming-loading" />}
       {report.isError && (
@@ -150,11 +159,4 @@ function PermissionTrimmingPage(): ReactNode {
 
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
-const toolbarSx: SxProps<Theme> = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: '0.75rem',
-  marginBottom: '0.75rem',
-};
 const idSx: SxProps<Theme> = { width: '9rem' };

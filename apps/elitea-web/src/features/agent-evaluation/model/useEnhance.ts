@@ -37,7 +37,7 @@ function hasPatch(proposal: EvalEnhanceProposal | undefined): boolean {
   return proposal?.instruction_patch !== null && proposal?.instruction_patch !== undefined;
 }
 
-function isId(value: number | null | undefined): value is number {
+function isId(value: string | null | undefined): value is string {
   return value !== null && value !== undefined;
 }
 
@@ -47,7 +47,7 @@ export function useVersionBase(projectId: string | undefined, proposal: EvalEnha
   const versionId = proposal?.application_version_id;
   return useQuery({
     queryKey: ['evalRuns', projectId ?? '', 'versionInstructions', applicationId, versionId],
-    queryFn: () => fetchVersionBase(projectId ?? '', applicationId ?? 0, versionId ?? 0),
+    queryFn: () => fetchVersionBase(projectId ?? '', applicationId ?? '', versionId ?? ''),
     enabled: projectId !== undefined && projectId !== '' && isId(applicationId) && isId(versionId) && hasPatch(proposal),
     retry: false,
   });

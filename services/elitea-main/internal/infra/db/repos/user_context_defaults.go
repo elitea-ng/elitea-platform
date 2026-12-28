@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
 )
 
@@ -36,8 +37,8 @@ func NewUserContextDefaultsRepo(pool *pgxpool.Pool) *UserContextDefaultsRepo {
 // answers it with the contract's constants. Only a real query failure is
 // reported, so a caller cannot mistake "the database is down" for "this user
 // has no preferences".
-func (r *UserContextDefaultsRepo) ContextDefaults(ctx context.Context, userID int64) (contextsettings.UserDefaults, error) {
-	if r == nil || r.pool == nil || userID <= 0 {
+func (r *UserContextDefaultsRepo) ContextDefaults(ctx context.Context, userID objectids.UserID) (contextsettings.UserDefaults, error) {
+	if r == nil || r.pool == nil || !userID.Valid() {
 		return contextsettings.UserDefaults{}, nil
 	}
 
@@ -45,7 +46,7 @@ func (r *UserContextDefaultsRepo) ContextDefaults(ctx context.Context, userID in
 	err := r.pool.QueryRow(ctx, `
 		SELECT default_context_management, default_summarization
 		FROM centry.social_users
-		WHERE user_id = $1::integer
+		WHERE user_id = $1::uuid
 	`, userID).Scan(&contextManagement, &summarization)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -68,8 +69,8 @@ func (r *UserContextDefaultsRepo) ContextDefaults(ctx context.Context, userID in
 }
 
 // Personalization reads only the authenticated actor's defaults for new chats.
-func (r *UserContextDefaultsRepo) Personalization(ctx context.Context, userID int64) (map[string]any, error) {
-	if r == nil || r.pool == nil || userID <= 0 {
+func (r *UserContextDefaultsRepo) Personalization(ctx context.Context, userID objectids.UserID) (map[string]any, error) {
+	if r == nil || r.pool == nil || !userID.Valid() {
 		return nil, nil
 	}
 	var raw []byte

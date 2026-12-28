@@ -286,11 +286,11 @@ func putFolder(t *testing.T, repo *mockFolderRepo, folderID, body string) *httpt
 // descending.
 func TestFolderUpdate_ReorderToTop(t *testing.T) {
 	repo := &mockFolderRepo{folders: []handler.Folder{
-		{ID: "f-1", Name: "First", Position: pos(2 * handler.PositionGap)},
-		{ID: "f-2", Name: "Second", Position: pos(handler.PositionGap)},
+		{ID: "00000000-0000-0000-0000-000000000001", Name: "First", Position: pos(2 * handler.PositionGap)},
+		{ID: "00000000-0000-0000-0000-000000000002", Name: "Second", Position: pos(handler.PositionGap)},
 	}}
 
-	putFolder(t, repo, "f-2", `{"name":"Second","position":0,"neighbor_above_id":null,"neighbor_below_id":"f-1"}`)
+	putFolder(t, repo, "00000000-0000-0000-0000-000000000002", `{"name":"Second","position":0,"neighbor_above_id":null,"neighbor_below_id":"00000000-0000-0000-0000-000000000001"}`)
 
 	if repo.updated == nil || repo.updated.Position == nil {
 		t.Fatal("handler persisted no position")
@@ -306,11 +306,11 @@ func TestFolderUpdate_ReorderToTop(t *testing.T) {
 // the E2E reorder journey failed while returning 200.
 func TestFolderUpdate_NeighborsOverrideContradictoryPosition(t *testing.T) {
 	repo := &mockFolderRepo{folders: []handler.Folder{
-		{ID: "f-1", Name: "First", Position: pos(5000)},
-		{ID: "f-2", Name: "Second", Position: pos(1000)},
+		{ID: "00000000-0000-0000-0000-000000000001", Name: "First", Position: pos(5000)},
+		{ID: "00000000-0000-0000-0000-000000000002", Name: "Second", Position: pos(1000)},
 	}}
 
-	putFolder(t, repo, "f-2", `{"name":"Second","position":0,"neighbor_above_id":null,"neighbor_below_id":"f-1"}`)
+	putFolder(t, repo, "00000000-0000-0000-0000-000000000002", `{"name":"Second","position":0,"neighbor_above_id":null,"neighbor_below_id":"00000000-0000-0000-0000-000000000001"}`)
 
 	if got := *repo.updated.Position; got == 0 {
 		t.Error("contradictory position:0 was stored verbatim; neighbours must win")
@@ -320,12 +320,12 @@ func TestFolderUpdate_NeighborsOverrideContradictoryPosition(t *testing.T) {
 // Dropped between two folders → strictly between their positions.
 func TestFolderUpdate_ReorderBetweenNeighbors(t *testing.T) {
 	repo := &mockFolderRepo{folders: []handler.Folder{
-		{ID: "f-1", Name: "First", Position: pos(3000)},
-		{ID: "f-2", Name: "Second", Position: pos(1000)},
-		{ID: "f-3", Name: "Third", Position: pos(500)},
+		{ID: "00000000-0000-0000-0000-000000000001", Name: "First", Position: pos(3000)},
+		{ID: "00000000-0000-0000-0000-000000000002", Name: "Second", Position: pos(1000)},
+		{ID: "00000000-0000-0000-0000-000000000003", Name: "Third", Position: pos(500)},
 	}}
 
-	putFolder(t, repo, "f-3", `{"name":"Third","neighbor_above_id":"f-1","neighbor_below_id":"f-2"}`)
+	putFolder(t, repo, "00000000-0000-0000-0000-000000000003", `{"name":"Third","neighbor_above_id":"00000000-0000-0000-0000-000000000001","neighbor_below_id":"00000000-0000-0000-0000-000000000002"}`)
 
 	got := *repo.updated.Position
 	if got <= 1000 || got >= 3000 {
@@ -338,16 +338,16 @@ func TestFolderUpdate_ReorderBetweenNeighbors(t *testing.T) {
 func TestFolderUpdate_RebalancesWhenNoRoomBetweenNeighbors(t *testing.T) {
 	repo := &mockFolderRepo{
 		folders: []handler.Folder{
-			{ID: "f-1", Name: "First", Position: pos(1001)},
-			{ID: "f-2", Name: "Second", Position: pos(1000)},
+			{ID: "00000000-0000-0000-0000-000000000001", Name: "First", Position: pos(1001)},
+			{ID: "00000000-0000-0000-0000-000000000002", Name: "Second", Position: pos(1000)},
 		},
 		rebalanced: []handler.Folder{
-			{ID: "f-1", Name: "First", Position: pos(2 * handler.PositionGap)},
-			{ID: "f-2", Name: "Second", Position: pos(handler.PositionGap)},
+			{ID: "00000000-0000-0000-0000-000000000001", Name: "First", Position: pos(2 * handler.PositionGap)},
+			{ID: "00000000-0000-0000-0000-000000000002", Name: "Second", Position: pos(handler.PositionGap)},
 		},
 	}
 
-	putFolder(t, repo, "f-3", `{"name":"Third","neighbor_above_id":"f-1","neighbor_below_id":"f-2"}`)
+	putFolder(t, repo, "00000000-0000-0000-0000-000000000003", `{"name":"Third","neighbor_above_id":"00000000-0000-0000-0000-000000000001","neighbor_below_id":"00000000-0000-0000-0000-000000000002"}`)
 
 	if repo.rebalanceCalls != 1 {
 		t.Fatalf("expected exactly 1 rebalance, got %d", repo.rebalanceCalls)
@@ -385,18 +385,15 @@ func TestFolderUpdate_ExplicitPositionWithoutNeighborsIsStored(t *testing.T) {
 	}
 }
 
-// A numeric neighbour id — the wire shape when the client has not stringified
-// its ids — must resolve the same as the string form.
-func TestFolderUpdate_NumericNeighborID(t *testing.T) {
-	repo := &mockFolderRepo{folders: []handler.Folder{
-		{ID: "7", Name: "Seven", Position: pos(9000)},
-		{ID: "8", Name: "Eight", Position: pos(1000)},
-	}}
-
-	putFolder(t, repo, "8", `{"name":"Eight","neighbor_above_id":null,"neighbor_below_id":7}`)
-
-	if got := *repo.updated.Position; got <= 9000 {
-		t.Errorf("expected a position above 9000, got %d", got)
+// A number is not the id of a neighbour: it is refused, and nothing moves.
+func TestFolderUpdate_NumericNeighborIDIsRefused(t *testing.T) {
+	repo := &mockFolderRepo{folders: []handler.Folder{{ID: "00000000-0000-0000-0000-000000000008", Name: "Eight", Position: pos(1000)}}}
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/projects/proj-1/folders/00000000-0000-0000-0000-000000000008", bytes.NewReader([]byte(`{"name":"Eight","neighbor_above_id":null,"neighbor_below_id":7}`)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	setupFoldersRouter(repo).ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || repo.updated != nil {
+		t.Fatalf("status = %d, stored = %v, want 400 and no change", rec.Code, repo.updated)
 	}
 }
 

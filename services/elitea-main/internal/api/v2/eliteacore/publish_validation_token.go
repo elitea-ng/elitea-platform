@@ -163,7 +163,7 @@ const publishFingerprintVersion = "publish-fingerprint/3"
 // It returns the empty string when any of it cannot be read, which no token
 // can match: a token for a version that has since disappeared is refused rather
 // than accepted by default.
-func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID string) string {
+func (h *Handler) publishTokenContentHash(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) string {
 	parts := []string{publishFingerprintVersion}
 	row, ok := h.publishVersionFingerprint(ctx, schema, versionID, true)
 	if !ok {
@@ -188,7 +188,7 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 			tools.Close()
 			return ""
 		}
-		parts = append(parts, fmt.Sprintf("tool:%s:%d:%s:%s:%s", entityType, toolID, toolType, selected, settings))
+		parts = append(parts, fmt.Sprintf("tool:%s:%s:%s:%s:%s", entityType, toolID, toolType, selected, settings))
 	}
 	tools.Close()
 	if tools.Err() != nil {
@@ -198,8 +198,8 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 	// Sub-agents, walked per path like the validation: a version reached at a
 	// shallower depth than before is walked again with its remaining depth.
 	walked := map[string]bool{}
-	var walk func(parent string, depth int) bool
-	walk = func(parent string, depth int) bool {
+	var walk func(parent objectids.ApplicationVersionID, depth int) bool
+	walk = func(parent objectids.ApplicationVersionID, depth int) bool {
 		if depth > 5 {
 			return true
 		}
@@ -208,10 +208,10 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 			return false
 		}
 		sort.Slice(refs, func(i, j int) bool {
-			if refs[i].VersionID != refs[j].VersionID {
-				return refs[i].VersionID < refs[j].VersionID
+			if c := refs[i].VersionID.Compare(refs[j].VersionID); c != 0 {
+				return c < 0
 			}
-			return refs[i].ApplicationID < refs[j].ApplicationID
+			return refs[i].ApplicationID.Compare(refs[j].ApplicationID) < 0
 		})
 		for _, ref := range refs {
 			parts = append(parts, fmt.Sprintf("edge:%s>%s:%s", parent, ref.VersionID, ref.ApplicationID))
@@ -231,7 +231,7 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 			if !ok {
 				return false
 			}
-			parts = append(parts, "subagent:"+ref.VersionID+":"+ref.ApplicationID)
+			parts = append(parts, "subagent:"+ref.VersionID.String()+":"+ref.ApplicationID.String())
 			parts = append(parts, row...)
 			if !walk(ref.VersionID, depth+1) {
 				return false
@@ -253,7 +253,7 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 // publishVersionFingerprint reads what the validation judges of one version.
 // root adds what only the agent being published is judged on: the welcome
 // message, starters, run-affecting meta, tags and variables.
-func (h *Handler) publishVersionFingerprint(ctx context.Context, schema, versionID string, root bool) ([]string, bool) {
+func (h *Handler) publishVersionFingerprint(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, root bool) ([]string, bool) {
 	var appName, appDescription, name, instructions, welcome, agentType, starters, llmSettings, meta string
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE(app.name, ''), COALESCE(app.description, ''),
@@ -296,13 +296,13 @@ func (h *Handler) publishVersionFingerprint(ctx context.Context, schema, version
 		}
 	}
 	skills, ok := h.fingerprintStrings(ctx, fmt.Sprintf(`
-		SELECT mapping.skill_id::text || ':' || COALESCE(mapping.skill_version_id, 0)::text || ':' ||
+		SELECT mapping.skill_id::text || ':' || COALESCE(mapping.skill_version_id::text, '') || ':' ||
 		       COALESCE(skill.name, '') || ':' || COALESCE(version.instructions, '')
 		FROM %[1]s.entity_skill_mapping AS mapping
 		LEFT JOIN %[1]s.skills AS skill ON skill.id = mapping.skill_id
 		LEFT JOIN %[1]s.skill_versions AS version ON version.id = mapping.skill_version_id
 		WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'
-		ORDER BY mapping.skill_id, COALESCE(mapping.skill_version_id, 0)`, schema), versionID)
+		ORDER BY mapping.skill_id, mapping.skill_version_id`, schema), versionID)
 	if !ok {
 		return nil, false
 	}
@@ -313,7 +313,7 @@ func (h *Handler) publishVersionFingerprint(ctx context.Context, schema, version
 }
 
 // fingerprintStrings runs a one-column text query for the fingerprint.
-func (h *Handler) fingerprintStrings(ctx context.Context, query, versionID string) ([]string, bool) {
+func (h *Handler) fingerprintStrings(ctx context.Context, query string, versionID objectids.ApplicationVersionID) ([]string, bool) {
 	rows, err := h.pool.Query(ctx, query, versionID)
 	if err != nil {
 		return nil, false
@@ -337,16 +337,16 @@ func publishValidationSignature(key []byte, versionID, expiryHex, contentHash st
 }
 
 // issuePublishValidationToken mints the grant a passing check hands out.
-func issuePublishValidationToken(versionID, contentHash string, expiresAt time.Time) string {
+func issuePublishValidationToken(versionID objectids.ApplicationVersionID, contentHash string, expiresAt time.Time) string {
 	purpose := publishValidationPurpose.Load()
 	expiryHex := fmt.Sprintf("%016x", uint64(expiresAt.Unix())) //nolint:gosec // a unix second is never negative here
-	signature := publishValidationSignature(purpose.Key(publishValidationLabel), versionID, expiryHex, contentHash)
+	signature := publishValidationSignature(purpose.Key(publishValidationLabel), versionID.String(), expiryHex, contentHash)
 	return expiryHex + contentHash + signature + purpose.ActiveKeyIDTag()
 }
 
 // verifyPublishValidationToken says whether a token may stand in for the check
 // on this version, and why not when it may not.
-func verifyPublishValidationToken(token, versionID, contentHash string, now time.Time) publishTokenVerdict {
+func verifyPublishValidationToken(token string, versionID objectids.ApplicationVersionID, contentHash string, now time.Time) publishTokenVerdict {
 	if (len(token) != publishValidationTokenLen && len(token) != publishLegacyTokenLen) || !isLowerHex(token) {
 		return publishTokenMalformed
 	}
@@ -366,7 +366,7 @@ func verifyPublishValidationToken(token, versionID, contentHash string, now time
 	// changed" would tell a forger which part of their guess to change.
 	signed := false
 	for _, key := range publishValidationPurpose.Load().VerificationKeysByTag(tag, publishValidationLabel) {
-		if hmac.Equal([]byte(signature), []byte(publishValidationSignature(key, versionID, expiryHex, carriedHash))) {
+		if hmac.Equal([]byte(signature), []byte(publishValidationSignature(key, versionID.String(), expiryHex, carriedHash))) {
 			signed = true
 		}
 	}

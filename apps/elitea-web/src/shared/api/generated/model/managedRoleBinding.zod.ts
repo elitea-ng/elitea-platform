@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ManagedRoleBinding = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     display_name: zod
       .string()
       .describe("The group name at the identity provider."),

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -35,7 +36,7 @@ func (s *stack) setClientMinimum(minimum string) {
 	s.t.Helper()
 	client := fileClient()
 	client.MinClientVersion = minimum
-	if _, err := s.store.UpsertClient(context.Background(), client, 0); err != nil {
+	if _, err := s.store.UpsertClient(context.Background(), client, objectids.UserIDFromTestNumber(0)); err != nil {
 		s.t.Fatalf("upsert client: %v", err)
 	}
 	s.registry.Invalidate()
@@ -45,9 +46,9 @@ func TestNativeTokenResponseCarriesTheClientPolicy(t *testing.T) {
 	s := newStack(t)
 	s.setPolicy(map[string]string{
 		"require_device_lock": "true", "idle_lock_seconds": "120", "offline_retention_days": "7",
-		"min_client_version": `"1.0.0"`,
+		"min_client_version": `"2.0.0"`,
 	})
-	s.setClientMinimum("1.2.0")
+	s.setClientMinimum("2.1.0")
 	userID := s.seedUser("policy@example.test")
 	recorder, _ := s.token(url.Values{
 		"grant_type": {"authorization_code"}, "code": {s.signIn(userID, "policy@example.test")},
@@ -77,8 +78,8 @@ func TestNativeTokenResponseCarriesTheClientPolicy(t *testing.T) {
 		t.Fatalf("no client_policy in %s", recorder.Body.String())
 	}
 	if !p.RequireDeviceLock || p.IdleLockSeconds != 120 || !p.AllowScreenshots || p.OfflineRetentionDays != 7 ||
-		p.OfflineMaxMB != 512 || !p.OfflineAttachments || p.MinClientVersion != "1.2.0" {
-		t.Fatalf("client_policy = %+v (min must be the client's 1.2.0, the higher one)", *p)
+		p.OfflineMaxMB != 512 || !p.OfflineAttachments || p.MinClientVersion != "2.1.0" {
+		t.Fatalf("client_policy = %+v (min must be the client's 2.1.0, the higher one)", *p)
 	}
 
 	// A policy change reaches the next refresh.
@@ -140,15 +141,15 @@ func TestNativeAPIGateRefusesOnlyNativeCallersBelowTheMinimum(t *testing.T) {
 	s := newStack(t)
 	userID := s.seedUser("gate@example.test")
 	pair := s.exchange(s.signIn(userID, "gate@example.test"))
-	s.setPolicy(map[string]string{"min_client_version": `"1.0.0"`})
+	s.setPolicy(map[string]string{"min_client_version": `"2.0.0"`})
 
 	bearer := withHeader("Authorization", "Bearer "+pair.AccessToken)
 	if got := s.do(http.MethodGet, "/api/v2/gated", nil, bearer, withHeader(apimw.ClientVersionHeader, "0.0.1")); got.Code != http.StatusUpgradeRequired {
 		t.Fatalf("native 0.0.1 = %d %s, want 426", got.Code, got.Body.String())
 	}
-	ok := s.do(http.MethodGet, "/api/v2/gated", nil, bearer, withHeader(apimw.ClientVersionHeader, "1.0.0"))
+	ok := s.do(http.MethodGet, "/api/v2/gated", nil, bearer, withHeader(apimw.ClientVersionHeader, "2.0.0"))
 	if ok.Code != http.StatusOK {
-		t.Fatalf("native 1.0.0 = %d %s, want 200", ok.Code, ok.Body.String())
+		t.Fatalf("native 2.0.0 = %d %s, want 200", ok.Code, ok.Body.String())
 	}
 	var seen map[string]string
 	_ = json.Unmarshal(ok.Body.Bytes(), &seen)
@@ -194,7 +195,7 @@ func TestNativeClientMinimumIsValidatedAndStored(t *testing.T) {
 	s := newStack(t)
 	client := fileClient()
 	client.MinClientVersion = "latest"
-	_, err := s.store.UpsertClient(context.Background(), client, 0)
+	_, err := s.store.UpsertClient(context.Background(), client, objectids.UserIDFromTestNumber(0))
 	var invalid *domain.ClientValidationError
 	if !errors.As(err, &invalid) || invalid.Reasons["min_client_version"] == "" {
 		t.Fatalf("UpsertClient(latest) = %v, want a min_client_version reason", err)

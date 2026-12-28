@@ -23,14 +23,14 @@ import { AgentTestChat } from './AgentTestChat';
 const globals = globalThis as unknown as Record<string, unknown>;
 
 const IDENTITY = {
-  projectId: '9',
-  applicationId: '42',
+  projectId: '00000009-0000-4000-8001-000000000000',
+  applicationId: '00000042-0000-4000-8001-000000000000',
   agentName: 'My Agent',
-  versionId: '7',
+  versionId: '00000007-0000-4000-8001-000000000000',
   agentType: 'openai',
-  userId: '6',
+  userId: '00000006-0000-4000-8001-000000000000',
 };
-const USER = { id: '6', name: 'E2E Chat Driver', avatar: '' };
+const USER = { id: '00000006-0000-4000-8001-000000000000', name: 'E2E Chat Driver', avatar: '' };
 
 interface ParticipantRow {
   readonly entity_name?: string;
@@ -77,16 +77,15 @@ function installRoutes(): Routes {
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       reads.push(String(params['id']));
       return HttpResponse.json({
-        id: 501,
-        uuid: '00000000-0000-4000-8000-000000000abc',
+        id: '00000501-0000-4000-8001-000000000000',
         name: 'My Agent',
         source: 'editor_test',
         participants: [
           {
             id: '901',
             entity_name: 'application',
-            entity_meta: { id: '42', project_id: '9' },
-            entity_settings: { version_id: '7' },
+            entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' },
+            entity_settings: { version_id: '00000007-0000-4000-8001-000000000000' },
           },
         ],
         message_groups: [],
@@ -95,8 +94,7 @@ function installRoutes(): Routes {
     http.post('*/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
       bodies.push((await request.json()) as CreateBody);
       return HttpResponse.json({
-        id: 501,
-        uuid: '00000000-0000-4000-8000-000000000abc',
+        id: '00000501-0000-4000-8001-000000000000',
         name: 'My Agent',
         source: 'editor_test',
         is_private: true,
@@ -104,26 +102,26 @@ function installRoutes(): Routes {
           is_hidden: true,
           editor_test: {
             revision: 1,
-            actor_id: '6',
-            project_id: '9',
-            application_id: '42',
-            application_version_id: '7',
+            actor_id: '00000006-0000-4000-8001-000000000000',
+            project_id: '00000009-0000-4000-8001-000000000000',
+            application_id: '00000042-0000-4000-8001-000000000000',
+            application_version_id: '00000007-0000-4000-8001-000000000000',
           },
         },
         participants: [
-          { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
+          { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
           {
             id: '901',
             entity_name: 'application',
-            entity_meta: { id: '42', project_id: '9' },
-            entity_settings: { version_id: '7', agent_type: 'openai' },
+            entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' },
+            entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai' },
           },
         ],
       });
     }),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
-        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
+        items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
         default_model_name: 'gpt-4o',
       }),
     ),
@@ -133,7 +131,7 @@ function installRoutes(): Routes {
 }
 
 function renderPane(node: ReactElement): void {
-  renderAgentsRoute(node, '/agents/latest/42', { projectId: '9' });
+  renderAgentsRoute(node, '/agents/latest/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
 }
 
 beforeEach(() => {
@@ -179,9 +177,9 @@ describe('AgentTestChat', () => {
     expect(rows, 'Main refuses an editor_test create with anything but one application participant').toHaveLength(1);
     expect(participantSummary(rows[0])).toEqual({
       name: 'application',
-      id: '42',
-      projectId: '9',
-      versionId: '7',
+      id: '00000042-0000-4000-8001-000000000000',
+      projectId: '00000009-0000-4000-8001-000000000000',
+      versionId: '00000007-0000-4000-8001-000000000000',
       agentType: 'openai',
     });
   });
@@ -262,7 +260,7 @@ describe('AgentTestChat', () => {
 
     await user.click(clear);
 
-    await waitFor(() => expect(deleted).toEqual(['501']));
+    await waitFor(() => expect(deleted).toEqual(['00000501-0000-4000-8001-000000000000']));
     expect(bodies, 'Clear itself creates nothing').toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('agent-test-chat-clear')).toBeDisabled());
     // The next use starts a fresh conversation.
@@ -275,8 +273,8 @@ describe('AgentTestChat', () => {
     const user = userEvent.setup();
     const first = renderAgentsRoute(
       <AgentTestChat identity={IDENTITY} user={USER} isDirty={false} />,
-      '/agents/latest/42',
-      { projectId: '9' },
+      '/agents/latest/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     await user.click(await screen.findByTestId('chat-message-input'));
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -284,7 +282,7 @@ describe('AgentTestChat', () => {
 
     renderPane(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} />);
 
-    await waitFor(() => expect(reads).toEqual(['501']));
+    await waitFor(() => expect(reads).toEqual(['00000501-0000-4000-8001-000000000000']));
     await user.click(await screen.findByTestId('chat-message-input'));
     expect(bodies, 'one conversation for this user, agent and version').toHaveLength(1);
   });
@@ -294,17 +292,17 @@ describe('AgentTestChat', () => {
     const user = userEvent.setup();
     const view = renderAgentsRoute(
       <AgentTestChat identity={IDENTITY} user={USER} isDirty={false} />,
-      '/agents/latest/42',
-      { projectId: '9' },
+      '/agents/latest/00000042-0000-4000-8001-000000000000',
+      { projectId: '00000009-0000-4000-8001-000000000000' },
     );
     await user.click(await screen.findByTestId('chat-message-input'));
     await waitFor(() => expect(bodies).toHaveLength(1));
 
     view.unmount();
-    renderPane(<AgentTestChat identity={{ ...IDENTITY, versionId: '8' }} user={USER} isDirty={false} />);
+    renderPane(<AgentTestChat identity={{ ...IDENTITY, versionId: '00000008-0000-4000-8001-000000000000' }} user={USER} isDirty={false} />);
     await user.click(await screen.findByTestId('chat-message-input'));
 
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(participantSummary(bodies[1]?.participants?.[0])['versionId']).toBe('8');
+    expect(participantSummary(bodies[1]?.participants?.[0])['versionId']).toBe('00000008-0000-4000-8001-000000000000');
   });
 });

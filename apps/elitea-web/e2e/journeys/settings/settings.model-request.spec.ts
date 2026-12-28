@@ -15,13 +15,13 @@
  *  1. The control is REACHABLE. It renders on `/app/settings/model-configuration`
  *     beside the copy-configuration button, on a page that also has to have
  *     loaded seven per-section configuration queries before it mounts anything.
- *  2. The POST is AUTHORISED. `POST /admin/moderation_status/default/{p}/{e}`
+ *  2. The POST is AUTHORISED. `POST /console/moderation_status/default/{p}/{e}`
  *     resolves `admin.moderation.create` against the caller's membership of the
  *     project; a mocked 201 proves nothing about that, and the button is
  *     deliberately not permission-gated in the UI, so a missing grant surfaces
  *     here and nowhere else.
  *  3. The row EXISTS afterwards. The read-back is the caller's own
- *     `GET /admin/moderation_status/default/{p}/{entity}`, which is scoped to
+ *     `GET /console/moderation_status/default/{p}/{entity}`, which is scoped to
  *     the requester in SQL — the same call the App Catalogue's "Request Access"
  *     card reads, and the one whose legacy predecessor answered
  *     `{"status":"approved"}` to every caller for every entity. A POST that
@@ -56,7 +56,7 @@ test.afterAll(async () => {
   try {
     for (const entity of filedEntities) {
       const queue = await api.get(
-        `${API_BASE}/admin/moderation_statuses/administration` +
+        `${API_BASE}/console/moderation_statuses/console` +
           `?entity_id=${encodeURIComponent(entity)}&sort_by=created_at&sort_order=desc&limit=100&offset=0`,
       );
       if (!queue.ok()) {
@@ -64,10 +64,10 @@ test.afterAll(async () => {
         console.warn(`model-request teardown: cannot read ${entity} (${String(queue.status())})`);
         continue;
       }
-      const body = (await queue.json()) as { rows?: { id: number; status: string }[] };
+      const body = (await queue.json()) as { rows?: { id: string; status: string }[] };
       for (const row of body.rows ?? []) {
         if (row.status !== 'pending') continue;
-        const decided = await api.put(`${API_BASE}/admin/moderation_status/administration`, {
+        const decided = await api.put(`${API_BASE}/console/moderation_status/console`, {
           data: { id: row.id, status: 'approved' },
         });
         if (!decided.ok()) {
@@ -130,7 +130,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
     page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
-        response.url().includes('/admin/moderation_status/default/'),
+        response.url().includes('/console/moderation_status/default/'),
       { timeout: 20_000 },
     ),
     dialog.getByRole('button', { name: 'Send request' }).click(),
@@ -144,7 +144,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // The entity travelled as one path segment, under the `provider:` prefix that
   // is what makes two people asking for the same provider land on one address.
   expect(new URL(created.url()).pathname).toBe(
-    `/api/v2/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}`,
+    `/api/v2/console/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}`,
   );
 
   // The dialog closes only on the success branch, so both of these are
@@ -157,7 +157,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // independent read of the row, filtered on the server by both the entity and
   // the issue type.
   const readBack = await page.request.get(
-    `${API_BASE}/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}` +
+    `${API_BASE}/console/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}` +
       `?issue_type=${encodeURIComponent(ISSUE_TYPE)}`,
   );
   expect(readBack.status(), 'a requester may read their own requests (admin.moderation.view)').toBe(200);
@@ -184,7 +184,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // The fail-open case in one line: an entity nobody has asked about must have
   // no rows, not an approval.
   const unasked = await page.request.get(
-    `${API_BASE}/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/provider:autotest_never_requested`,
+    `${API_BASE}/console/moderation_status/default/${DEFAULT_PROJECT_ID}/provider:autotest_never_requested`,
   );
   expect(unasked.status()).toBe(200);
   expect(

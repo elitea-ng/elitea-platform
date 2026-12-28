@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestDecodeProjectContextUpdateMatchesCurrentDefaultsAndActivationSemantics(t *testing.T) {
@@ -59,11 +61,11 @@ func TestDecodeProjectContextUpdateRejectsInvalidAndOverlongFields(t *testing.T)
 
 func TestDecodeProjectContextDetailPreservesExactWireDefaults(t *testing.T) {
 	updated := time.Date(2026, 9, 4, 12, 30, 45, 123456000, time.UTC)
-	detail, err := decodeProjectContextDetail(17, []byte(`{"content":"rules"}`), &updated)
+	detail, err := decodeProjectContextDetail(objectids.ConfigurationIDFromTestNumber(17), []byte(`{"content":"rules"}`), &updated)
 	if err != nil {
 		t.Fatalf("decode detail: %v", err)
 	}
-	if detail.ID == nil || *detail.ID != 17 || detail.Content != "rules" || !detail.Enabled ||
+	if detail.ID == nil || *detail.ID != objectids.ConfigurationIDFromTestNumber(17) || detail.Content != "rules" || !detail.Enabled ||
 		detail.ActivationDescription != nil || detail.UpdatedAt == nil ||
 		*detail.UpdatedAt != "2026-09-04T12:30:45.123456" {
 		t.Fatalf("detail = %#v", detail)

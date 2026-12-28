@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -66,9 +67,10 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := RunListFilter{Limit: DefaultRunListLimit}
 	if raw := r.URL.Query().Get("application_id"); raw != "" {
-		parsed, err := objectids.ParseApplicationID(raw)
-		if err != nil {
-			apierr.Write(w, apierr.BadRequest("application_id must be an integer"))
+		parsed, ok := objectids.Param[objectids.ApplicationID](raw)
+		if !ok {
+			// Not a GUID answers like a GUID nobody has: no runs.
+			writeJSON(w, http.StatusOK, runListResponse{Rows: []Run{}})
 			return
 		}
 		filter.ApplicationID = &parsed
@@ -77,10 +79,6 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 		filter.DatasetID = &raw
 	}
 	if raw := r.URL.Query().Get("before_run_id"); raw != "" {
-		if _, err := strconv.Atoi(raw); err != nil {
-			apierr.Write(w, apierr.BadRequest("before_run_id must be an integer"))
-			return
-		}
 		filter.BeforeID = &raw
 	}
 	filter.ScoredOnly = r.URL.Query().Get("scored_only") == "true"
@@ -116,16 +114,24 @@ func withoutFrozenAgent(run Run) Run {
 	// library: it is not part of a run's response.
 	hasCode := false
 	for _, dimension := range run.Snapshot.Dimensions {
-		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != ""
+		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != "" || dimension.PathRule != ""
 	}
 	if hasCode {
 		stripped := make(map[string]SnapshotDimension, len(run.Snapshot.Dimensions))
 		for id, dimension := range run.Snapshot.Dimensions {
-			dimension.Code, dimension.ReturnContract = "", ""
+			dimension.Code, dimension.ReturnContract, dimension.PathRule = "", "", ""
 			stripped[id] = dimension
 		}
 		run.Snapshot.Dimensions = stripped
 	}
+	// EnginePathGroup is a name between servers. The contract knows `path`.
+	bindings := slices.Clone(run.Snapshot.Bindings)
+	for index := range bindings {
+		if bindings[index].Engine == EnginePathGroup {
+			bindings[index].Engine = EnginePath
+		}
+	}
+	run.Snapshot.Bindings = bindings
 	return run
 }
 
@@ -238,6 +244,9 @@ func buildSnapshot(
 		snapshot.Cases = append(snapshot.Cases, SnapshotCase{ID: testCase.ID, OrderIndex: index, ExpectedPath: testCase.ExpectedPath})
 	}
 
+	if err := refuseMixedPathRows(dimensionIDs, byID); err != nil {
+		return RunSnapshot{}, err
+	}
 	for index, id := range dimensionIDs {
 		dimension, known := byID[id]
 		if !known {
@@ -268,11 +277,15 @@ func buildSnapshot(
 			ScaleMin:    dimension.ScaleMin,
 			ScaleMax:    dimension.ScaleMax,
 			Polarity:    dimension.Polarity,
+			PathRule:    dimension.PathRule,
 		}
 		if engine == EngineCode {
 			frozen := snapshot.Dimensions[id]
 			frozen.Code, frozen.ReturnContract = dimension.Code, dimension.ReturnContract
 			snapshot.Dimensions[id] = frozen
+		}
+		if engine == EnginePath && dimension.PathRule != "" {
+			engine = EnginePathGroup
 		}
 		snapshot.Bindings = append(snapshot.Bindings, SnapshotBinding{
 			DimensionID:    id,
@@ -284,6 +297,40 @@ func buildSnapshot(
 		})
 	}
 	return snapshot, nil
+}
+
+// refuseMixedPathRows refuses a run that selects the combined "Expected path"
+// dimension together with one of the three group dimensions (issue 4135). Both
+// judge the same rules, so the run would count every rule twice and weigh the
+// path more than a run that names either. It answers
+// evaluation.path_rows_mixed; the Runs form says the same before the start.
+func refuseMixedPathRows(dimensionIDs []string, byID map[string]Dimension) error {
+	combined, grouped := false, false
+	for _, id := range dimensionIDs {
+		dimension, known := byID[id]
+		if !known || !isPathDimension(dimension) {
+			continue
+		}
+		if dimension.PathRule == "" {
+			combined = true
+		} else {
+			grouped = true
+		}
+	}
+	if combined && grouped {
+		return faults.New(faults.EvaluationPathRowsMixed, nil)
+	}
+	return nil
+}
+
+// isPathDimension reports whether a dimension is scored by the path engine.
+func isPathDimension(dimension Dimension) bool {
+	for _, engine := range dimension.AllowedEngines {
+		if engine == EnginePath {
+			return true
+		}
+	}
+	return false
 }
 
 // runEngine picks the engine a run scores a dimension with: ai when the
@@ -454,7 +501,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// callerUserID reads the authenticated principal's numeric user id, or nil.
+// callerUserID reads the authenticated principal's user id, or nil.
 //
 // It is stored on the run because the run's model calls happen minutes after
 // this request is over: the orchestrator has no request context, so an actor it
@@ -465,7 +512,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 // nil is not an error. The route is mounted under the auth composition root in
 // production, but the integration harness mounts it bare, and a run started
 // there is still a legitimate run — it just carries no person.
-func callerUserID(r *http.Request) *int {
+func callerUserID(r *http.Request) *objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		return nil
@@ -478,8 +525,8 @@ func callerUserID(r *http.Request) *int {
 	if raw == "" {
 		raw = user.ID
 	}
-	parsed, err := strconv.Atoi(raw)
-	if err != nil || parsed <= 0 {
+	parsed, err := objectids.ParseUserID(raw)
+	if err != nil || !parsed.Valid() {
 		return nil
 	}
 	return &parsed

@@ -4,7 +4,7 @@ package repos
 //
 // It was the Go zero time on every agent in every deployment. The domain
 // struct declares the field, `omitempty` is inert on a time.Time, and no
-// column existed to scan — so `GET /elitea_core/applications/prompt_lib/1`
+// column existed to scan — so `GET /elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001`
 // answered `"updated_at": "0001-01-01T00:00:00Z"` for every row, and any
 // client sorting or showing "last modified" was reading a constant. The spec
 // documented that as a known gap, which made it permanent rather than fixed.
@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -51,8 +52,8 @@ func TestApplicationsRepoPostgres_UpdatedAtMovesWithEveryWrite(t *testing.T) {
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "autotest_updated_at", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
+	app := createTestApplication(t, repo, "autotest_updated_at", objectids.UserIDFromTestNumber(1),
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 
 	// A brand-new agent reports WHEN IT WAS MADE, not the zero time. This is
 	// the assertion the whole defect hid behind: the value was constant, so
@@ -97,7 +98,7 @@ func TestApplicationsRepoPostgres_UpdatedAtMovesWithEveryWrite(t *testing.T) {
 
 	// 3. A new version.
 	second, err := repo.CreateVersion(ctx, testProjectID, app.ID,
-		applications.Version{Name: "autotest_v2", AuthorID: 1, AgentType: "openai"})
+		applications.Version{Name: "autotest_v2", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -127,8 +128,8 @@ func TestApplicationsRepoPostgres_AnUpdateThatSetsNothingLeavesUpdatedAtAlone(t 
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "autotest_untouched", 1,
-		&applications.Version{Name: "base", AuthorID: 1, AgentType: "openai"})
+	app := createTestApplication(t, repo, "autotest_untouched", objectids.UserIDFromTestNumber(1),
+		&applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 
 	unchanged, err := repo.Update(ctx, applications.UpdateRequest{
 		ProjectID: testProjectID, ApplicationID: app.ID,

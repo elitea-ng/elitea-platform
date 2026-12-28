@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -90,7 +91,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 	}
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for person := int64(1); person <= 13; person++ {
-			surrogate, err := securitysignal.SurrogateFor(ctx, tx, 1000+person)
+			surrogate, err := securitysignal.SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(uint64(1000+person)))
 			if err != nil {
 				return err
 			}
@@ -100,7 +101,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 			}
 			for run := range runs {
 				if _, err := appender.Append(ctx, tx, securitysignal.Entry{
-					EventID: uuid.NewString(), Time: base.Add(time.Duration(run) * time.Minute), ProjectID: 7,
+					EventID: uuid.NewString(), Time: base.Add(time.Duration(run) * time.Minute), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 					Actor:       securitysignal.Actor{Type: "user", ID: surrogate, Role: "subject"},
 					Correlation: &securitysignal.Correlation{CorrelationID: fmt.Sprintf("run-%d-%d", person, run)},
 					Signal:      signal(),
@@ -115,7 +116,7 @@ func appendRuns(t *testing.T, pool *pgxpool.Pool) {
 			summary.Folded = append(summary.Folded, uuid.NewString())
 		}
 		_, err := appender.Append(ctx, tx, securitysignal.Entry{
-			EventID: uuid.NewString(), Time: base.Add(10 * time.Minute), ProjectID: 7,
+			EventID: uuid.NewString(), Time: base.Add(10 * time.Minute), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 			Actor: securitysignal.Actor{Type: "system", ID: "elitea-main"}, Signal: summary,
 		})
 		return err
@@ -140,8 +141,8 @@ SELECT (SELECT count(*) FROM elitea_runtime.security_signal_counters),
 
 func dryRun(t *testing.T, h http.Handler, body string) security.DryRunView {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/admin/security_signal_rules/"+dryRunRule+":dry_run", strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req := httptest.NewRequest(http.MethodPost, "/console/security_signal_rules/"+dryRunRule+":dry_run", strings.NewReader(body))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -155,7 +156,7 @@ func TestTheDryRunCountsTheStoredHistoryAndWritesNothing(t *testing.T) {
 	appendRuns(t, pool)
 	r := chi.NewRouter()
 	pass := func(next http.Handler) http.Handler { return next }
-	r.Route("/admin", func(r chi.Router) {
+	r.Route("/console", func(r chi.Router) {
 		security.NewRulesHandler(dryRunManager(t, pool)).MountAdmin(r, pass, pass)
 	})
 	rangeOf := fmt.Sprintf(`"since":%q,"until":%q`, base.Add(-time.Hour).Format(time.RFC3339), base.Add(time.Hour).Format(time.RFC3339))

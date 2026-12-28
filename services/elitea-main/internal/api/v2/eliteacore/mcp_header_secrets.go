@@ -61,7 +61,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 	if !mcpregistry.HeaderSecretReferences(headers) {
 		return headers, true
 	}
-	projectID, validProject := parsePositiveID(projectParam)
+	projectID, validProject := objectids.Param[objectids.ProjectID](projectParam)
 	if !validProject {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "invalid project"})
 		return nil, false
@@ -76,7 +76,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 	ctx := r.Context()
 	resolved, err := mcpregistry.ResolveHeaderSecrets(headers, func(name string) (string, error) {
 		if hiddenSecretName.MatchString(name) {
-			bound, err := h.mcpHeaderSecretBound(ctx, objectids.ProjectIDFromInt64(projectID), serverURL, name)
+			bound, err := h.mcpHeaderSecretBound(ctx, projectID, serverURL, name)
 			if err != nil {
 				return "", err
 			}
@@ -84,7 +84,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 				return "", errMCPHeaderSecretUnbound
 			}
 		}
-		value, found, err := h.mcpHeaderSecrets.ReadMCPHeaderSecret(ctx, objectids.ProjectIDFromInt64(projectID), name)
+		value, found, err := h.mcpHeaderSecrets.ReadMCPHeaderSecret(ctx, projectID, name)
 		if err != nil {
 			return "", err
 		}
@@ -149,9 +149,9 @@ func (h *Handler) resolveMCPSyncMarks(w http.ResponseWriter, r *http.Request, to
 	if !marked {
 		return true
 	}
-	projectID, validProject := parsePositiveID(chi.URLParam(r, "projectID"))
+	projectID, validProject := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if resolver, ok := h.toolkitSettings.(MCPConnectionResolver); ok && validProject {
-		resolvedAddress, resolvedHeaders, found, err := resolver.ResolveMCPConnection(r.Context(), objectids.ProjectIDFromInt64(projectID), toolkitType, *address, *headers)
+		resolvedAddress, resolvedHeaders, found, err := resolver.ResolveMCPConnection(r.Context(), projectID, toolkitType, *address, *headers)
 		if err == nil && found {
 			*address, *headers = resolvedAddress, resolvedHeaders
 			return true
@@ -175,7 +175,7 @@ func (h *Handler) mcpHeaderSecretBound(ctx context.Context, projectID objectids.
 	if h.pool == nil || serverURL == "" {
 		return false, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, nil
 	}

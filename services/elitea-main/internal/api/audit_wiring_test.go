@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -68,7 +69,7 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/42", nil))
+		http.MethodPut, "/api/v2/console/user_suspend/console/42", nil))
 	router.ServeHTTP(response, request)
 
 	if response.Code != http.StatusForbidden {
@@ -83,13 +84,13 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 	if event.EventType != "api" {
 		t.Errorf("event_type = %q, want api", event.EventType)
 	}
-	const wantRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
+	const wantRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
 	if event.HTTPRoute != wantRoute {
 		t.Errorf("http_route = %q, want %q", event.HTTPRoute, wantRoute)
 	}
 	// The principal is the whole reason the middleware is mounted below Auth.
-	if event.UserID == nil || *event.UserID != 1 {
-		t.Errorf("user_id = %v, want 1; the emitter cannot see the principal", event.UserID)
+	if event.UserGUID == nil || *event.UserGUID != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("user_id = %v, want 1; the emitter cannot see the principal", event.UserGUID)
 	}
 	// ADR-0058 E11.1b: a person is named by user id only, never by email.
 	if event.ActorLabel != "" {
@@ -107,8 +108,8 @@ func TestProductionRouterDoesNotAuditContentTraffic(t *testing.T) {
 	router := auditWiringRouter(recorder)
 
 	for _, target := range []string{
-		"/api/v2/elitea_core/pin/prompt_lib/1/agent/2",
-		"/api/v2/notifications/notifications/prompt_lib/1",
+		"/api/v2/elitea_core/pin/prompt_lib/00000000-0000-0000-0000-000000000001/agent/00000000-0000-0000-0000-000000000002",
+		"/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001",
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodPost, target, nil)))

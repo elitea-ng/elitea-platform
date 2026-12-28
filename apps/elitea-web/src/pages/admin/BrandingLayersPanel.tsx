@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — which layers contribute, and which one decides each
+ * Console › Branding — which layers contribute, and which one decides each
  * field (ADR-0024 WP4).
  *
  * The served pack is `product default ← mounted file ← database`, merged
@@ -11,22 +11,13 @@
  */
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { sourceLabel } from './BrandingField';
-import {
-  BRANDING_KEYS,
-  brandingFieldSource,
-  type BrandingLayers,
-  type BrandingValues,
-} from './brandingValues';
+import { BRANDING_KEYS, brandingFieldSource, type BrandingLayers, type BrandingValues } from './brandingValues';
 
 export interface BrandingLayersPanelProps {
   readonly layers: BrandingLayers;
@@ -48,9 +39,31 @@ function LayerChip({ label, contributes }: { readonly label: string; readonly co
   );
 }
 
+function fieldColumns(layers: BrandingLayers, values: BrandingValues): GridTableColumn<string>[] {
+  return [
+    {
+      field: 'field',
+      label: t('pages.admin.branding.layers.column.field', 'Field'),
+      width: 'minmax(10rem, 1fr)',
+      render: (key) => key,
+    },
+    {
+      field: 'source',
+      label: t('pages.admin.branding.layers.column.source', 'Decided by'),
+      width: 'minmax(10rem, 1fr)',
+      render: (key) => sourceLabel(brandingFieldSource(values, key as (typeof BRANDING_KEYS)[number], layers)),
+    },
+  ];
+}
+
 export function BrandingLayersPanel({ layers, values }: BrandingLayersPanelProps) {
   return (
-    <Box component="section" aria-labelledby="branding-layers-heading" data-testid="branding-layers" sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box
+      component="section"
+      aria-labelledby="branding-layers-heading"
+      data-testid="branding-layers"
+      sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+    >
       <Typography id="branding-layers-heading" variant="headingSmall" component="h2">
         {t('pages.admin.branding.layers.title', 'Layers')}
       </Typography>
@@ -64,24 +77,13 @@ export function BrandingLayersPanel({ layers, values }: BrandingLayersPanelProps
         <LayerChip label={t('pages.admin.branding.layers.file', 'Mounted file pack')} contributes={layers.file} />
         <LayerChip label={t('pages.admin.branding.layers.database', 'Database')} contributes={layers.database} />
       </Box>
-      <Table size="small" aria-label={t('pages.admin.branding.layers.table', 'Field sources')}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.branding.layers.column.field', 'Field')}</TableCell>
-            <TableCell>{t('pages.admin.branding.layers.column.source', 'Decided by')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {BRANDING_KEYS.map((key) => (
-            <TableRow key={key} data-testid={`branding-layer-row-${key}`}>
-              <TableCell component="th" scope="row" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>
-                {key}
-              </TableCell>
-              <TableCell>{sourceLabel(brandingFieldSource(values, key, layers))}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        label={t('pages.admin.branding.layers.table', 'Field sources')}
+        columns={fieldColumns(layers, values)}
+        rows={BRANDING_KEYS}
+        getRowKey={(key) => key}
+        getRowTestId={(key) => `branding-layer-row-${key}`}
+      />
     </Box>
   );
 }

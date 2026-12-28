@@ -66,7 +66,7 @@ func TestGovernedProjectMetadataIsUnchangedByTheIssuerChoice(t *testing.T) {
 		router, cfg := codingDiscoveryRouter(t, true, issuer)
 		for _, target := range []string{
 			metadataPath, metadataPath + "/tools", v2mcp.ProtectedResourceMetadataPrefix + "/app/x/mcp",
-			v2mcp.ProtectedResourceMetadataPrefix + "/app/1/mcp/../x",
+			v2mcp.ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000001/mcp/../x",
 		} {
 			want := record(http.HandlerFunc(cfg.GovernedMCPInbound.ServeMetadata), http.MethodGet, target)
 			got := record(router, http.MethodGet, target)
@@ -90,8 +90,8 @@ func TestGovernedProjectMetadataIsUnchangedByTheIssuerChoice(t *testing.T) {
 func TestCodingResourcesAreNotDiscoverableBeforeTheyAcceptTheTokens(t *testing.T) {
 	router, _ := codingDiscoveryRouter(t, false, "")
 	for _, target := range []string{
-		v2mcp.ProtectedResourceMetadataPrefix + "/app/1/mcp",
-		v2mcp.ProtectedResourceMetadataPrefix + "/app/424242/mcp",
+		v2mcp.ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000001/mcp",
+		v2mcp.ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000424242/mcp",
 		v2mcp.ProtectedResourceMetadataPrefix + "/llm",
 		"/.well-known/oauth-authorization-server",
 	} {
@@ -100,13 +100,13 @@ func TestCodingResourcesAreNotDiscoverableBeforeTheyAcceptTheTokens(t *testing.T
 		}
 	}
 	// The answer for a project that does not exist is the answer for one that does.
-	a := record(router, http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/1/mcp")
-	b := record(router, http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/424242/mcp")
+	a := record(router, http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/00000000-0000-0000-0000-000000000001/mcp")
+	b := record(router, http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/00000000-0000-0000-0000-000000424242/mcp")
 	reference := regexp.MustCompile(`"support_ref":"[^"]*"`)
 	if reference.ReplaceAllString(a.Body.String(), "") != reference.ReplaceAllString(b.Body.String(), "") || a.Header().Get("Cache-Control") != b.Header().Get("Cache-Control") {
 		t.Errorf("answers differ: %q / %q", a.Body, b.Body)
 	}
-	for _, target := range []string{"/app/1/mcp", "/llm/v1/models"} {
+	for _, target := range []string{"/app/00000000-0000-0000-0000-000000000001/mcp", "/llm/v1/models"} {
 		got := record(router, http.MethodPost, target)
 		if got.Code != http.StatusUnauthorized || strings.Contains(got.Header().Get("WWW-Authenticate"), "resource_metadata") {
 			t.Errorf("POST %s = %d %q", target, got.Code, got.Header().Get("WWW-Authenticate"))
@@ -121,7 +121,7 @@ func TestCodingResourcesAreNotDiscoverableBeforeTheyAcceptTheTokens(t *testing.T
 func TestTheDiscoveryDocumentsFollowTheSettings(t *testing.T) {
 	router, cfg := codingDiscoveryRouter(t, true, codingmeta.IssuerGovernedInbound)
 	set := wireCodingSettings(t, codingclients.Boot{Issuer: codingmeta.IssuerGovernedInbound, GovernedConfigured: true}, nil)
-	project, model := v2mcp.ProtectedResourceMetadataPrefix+"/app/1/mcp", v2mcp.ProtectedResourceMetadataPrefix+"/llm"
+	project, model := v2mcp.ProtectedResourceMetadataPrefix+"/app/00000000-0000-0000-0000-000000000001/mcp", v2mcp.ProtectedResourceMetadataPrefix+"/llm"
 	governed := record(http.HandlerFunc(cfg.GovernedMCPInbound.ServeMetadata), http.MethodGet, project)
 
 	if got := record(router, http.MethodGet, model); got.Code != http.StatusNotFound {

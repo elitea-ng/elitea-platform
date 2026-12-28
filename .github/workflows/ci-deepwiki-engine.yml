@@ -138,7 +138,7 @@ jobs:
           DEEPWIKI_TEST_DSN: postgresql://deepwiki:deepwiki@127.0.0.1:5432/deepwiki
           DEEPWIKI_REQUIRE_POSTGRES: "1"
           DEEPWIKI_REQUIRE_PYTHON: "1"
-        run: cargo test --locked --all-targets --all-features
+        run: cargo test --locked --no-fail-fast --all-targets --all-features
 
       # The debug binary, not a release one: the release build (no features,
       # cargo-auditable) is the image's, and ci-build-once.yml builds it on

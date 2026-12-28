@@ -42,13 +42,13 @@ export interface ExchangeCommands {
    * `agent_exchange_skip`: drop `participantId` from the agents still queued; resolves with the ones that remain.
    * `handId`: the hand-off that queued it (ADR-0061 decision 3d), so the host skips that hand-off with Main.
    */
-  skipInExchange(turnId: string, participantId: number, handId?: string): Promise<number[]>;
+  skipInExchange(turnId: string, participantId: string, handId?: string): Promise<string[]>;
 }
 
 export function exchangeCommands(invoke: Invoke): ExchangeCommands {
   return {
     stopExchange: (turnId) => invoke<void>('agent_exchange_stop', { turn_id: turnId }),
     skipInExchange: async (turnId, participantId, handId) =>
-      (await invoke<{ remaining: number[] }>('agent_exchange_skip', { turn_id: turnId, participant_id: participantId, ...(handId === undefined ? {} : { hand_id: handId }) })).remaining,
+      (await invoke<{ remaining: string[] }>('agent_exchange_skip', { turn_id: turnId, participant_id: participantId, ...(handId === undefined ? {} : { hand_id: handId }) })).remaining,
   };
 }

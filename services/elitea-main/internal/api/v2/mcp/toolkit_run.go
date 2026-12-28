@@ -58,7 +58,7 @@ type ToolkitRunUseCase interface {
 func (h *Handler) runToolkitTool(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	tool Tool,
 	arguments json.RawMessage,
 ) map[string]any {

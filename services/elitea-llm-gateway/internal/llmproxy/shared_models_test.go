@@ -15,9 +15,9 @@ import (
 // These tests assert WHICH model ids come back, never just how many.
 
 const (
-	modelCaller = "7" // the calling project
-	modelPublic = "1" // the platform's shared project
-	modelOther  = "9" // an unrelated tenant
+	modelCaller = "00000000-0000-0000-0000-000000000007" // the calling project
+	modelPublic = "00000000-0000-0000-0000-000000000001" // the platform's shared project
+	modelOther  = "00000000-0000-0000-0000-000000000009" // an unrelated tenant
 
 	sharedModelID = "platform-gpt-4o"
 	ownModelID    = "my-private-model"

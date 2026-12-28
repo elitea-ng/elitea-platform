@@ -364,7 +364,10 @@ async fn deadline_recovery_rejects_changed_identity_payload_sequence_and_fence()
             identity.generation += 1;
             f.stream_id = format!("{}:{}", identity.execution_id, identity.generation);
         },
-        |f| f.identity.as_mut().unwrap().resource_project_id = "8".to_owned(),
+        |f| {
+            f.identity.as_mut().unwrap().resource_project_id =
+                "00000000-0000-0000-0000-000000000008".to_owned();
+        },
         |f| f.identity.as_mut().unwrap().command_id = "another-command".to_owned(),
         |f| f.payload_digest.as_mut().unwrap().value[0] ^= 1,
         |f| f.sequence += 1,

@@ -2,8 +2,11 @@ package securityaudit
 
 import (
 	"fmt"
+
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 )
 
 // TypeAdminAccessChanged is a change of who holds what on the administration
@@ -293,16 +296,17 @@ func (c *AccessChange) validate(e SecurityEvent) error {
 
 // AdminAccessChanged is the input of NewAdminAccessChanged: who changed what.
 type AdminAccessChanged struct {
-	// ActorUserID is the person who made the change, 0 for none (the
+	// ActorUserID is the person who made the change, the zero id for none (the
 	// first-login bootstrap, a migration).
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// SubjectType and SubjectID name what changed: "user"/<id>, "role"/
 	// "<mode>:<name>", "project_roles"/"<target>:<name>", "token"/<id>, "global_provider"/<id>,
 	// "identity_provider"/<key>, "scim_client"/<id>.
 	SubjectType string
 	SubjectID   string
-	// TenantProjectID is the chain partition: 0 (the platform) for every
-	// kind but a project membership, which is the project's.
+	// TenantProjectID is the chain partition: the zero value (the platform
+	// chain, the nil GUID) for every kind but a project membership, which is the
+	// project's. The event is on the chain that is named by a GUID.
 	TenantProjectID objectids.ProjectID
 	// AuthenticationRef is the session or token row behind the change, never
 	// the credential value.
@@ -317,12 +321,11 @@ type AdminAccessChanged struct {
 func NewAdminAccessChanged(c AdminAccessChanged) SecurityEvent {
 	change := c.Change
 	principal := ""
-	if c.ActorUserID > 0 {
-		principal = "user:" + strconv.FormatInt(c.ActorUserID, 10)
+	if c.ActorUserID.Valid() {
+		principal = userref.Ref(c.ActorUserID)
 	}
 	return SecurityEvent{
 		Type:              TypeAdminAccessChanged,
-		TenantProjectID:   c.TenantProjectID,
 		Action:            change.Kind.Action(),
 		Effect:            EffectAllow,
 		Reasons:           []string{"kind:" + string(change.Kind)},
@@ -332,5 +335,5 @@ func NewAdminAccessChanged(c AdminAccessChanged) SecurityEvent {
 		ResourceID:        c.SubjectID,
 		CorrelationID:     c.CorrelationID,
 		Access:            &change,
-	}
+	}.InProject(uuid.UUID(c.TenantProjectID))
 }

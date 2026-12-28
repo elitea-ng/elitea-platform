@@ -28,8 +28,7 @@
 //! a lease expires; every other submission is another execution.
 
 use super::restart_pg_tests::{
-    CHECKPOINT_MIGRATION, PHASE_DEADLINE, authorized_turn, connect, model_requests,
-    run_probed_phase,
+    PHASE_DEADLINE, authorized_turn, connect, model_requests, run_probed_phase,
 };
 use super::*;
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
@@ -86,10 +85,6 @@ async fn run_scenario(scenario: &str) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut pending = String::new();
     for (phase, exit) in phases(scenario) {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));

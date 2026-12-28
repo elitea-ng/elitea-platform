@@ -35,7 +35,7 @@ var agentMemoryNamespaceRoot = uuid.NewSHA1(uuid.NameSpaceURL, []byte("https://e
 // AgentMemoryNamespace is the elitea-vector namespace_id of one agent's
 // memory: the canonical text of UUIDv5(root, "<projectID>/<applicationID>").
 func AgentMemoryNamespace(projectID objectids.ProjectID, applicationID objectids.ApplicationID) string {
-	return uuid.NewSHA1(agentMemoryNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, applicationID)).String()
+	return uuid.NewSHA1(agentMemoryNamespaceRoot, fmt.Appendf(nil, "%s/%s", projectID, applicationID)).String()
 }
 
 // maxAgentMemoryBatch is elitea-vector's cap of points per batch.
@@ -52,17 +52,17 @@ func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID 
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if token == "" || projectID <= 0 || applicationID <= 0 || len(points) == 0 || len(points) > maxAgentMemoryBatch {
+	if token == "" || !projectID.Valid() || !applicationID.Valid() || len(points) == 0 || len(points) > maxAgentMemoryBatch {
 		return fmt.Errorf("%w: an agent memory upsert needs a token, a project, an agent and 1 to %d points", platformops.ErrConfig, maxAgentMemoryBatch)
 	}
 	callCtx, cancel := context.WithTimeout(bearer(ctx, token), c.indexTimeout)
 	defer cancel()
 	stream, err := c.vectors.Upsert(callCtx)
 	if err != nil {
-		return fmt.Errorf("elitea-vector agent memory upsert (project %d): %w", projectID, err)
+		return fmt.Errorf("elitea-vector agent memory upsert (project %s): %w", projectID, err)
 	}
 	if err := stream.Send(&vectorv1.UpsertRequest{Message: &vectorv1.UpsertRequest_Header{Header: &vectorv1.UpsertHeader{
-		ProjectId: projectID.Int64(),
+		ProjectId: projectID.String(),
 		Space:     &vectorv1.EmbeddingSpace{ModelSlug: space.ModelSlug, Dimension: space.Dimension},
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_AGENT_MEMORY,
@@ -74,14 +74,14 @@ func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID 
 	batch := make([]*vectorv1.Point, len(points))
 	for i, point := range points {
 		metadata, err := json.Marshal(struct {
-			EntryID int64  `json:"entry_id"`
-			Kind    string `json:"kind"`
+			EntryID objectids.ObjectID `json:"entry_id"`
+			Kind    string             `json:"kind"`
 		}{point.EntryID, point.Kind})
 		if err != nil {
-			return fmt.Errorf("encode the metadata of entry %d: %w", point.EntryID, err)
+			return fmt.Errorf("encode the metadata of entry %s: %w", point.EntryID, err)
 		}
 		batch[i] = &vectorv1.Point{
-			DocumentKey:     strconv.FormatInt(point.EntryID, 10),
+			DocumentKey:     point.EntryID.String(),
 			DocumentVersion: strconv.Itoa(point.Version),
 			ChunkId:         "0",
 			ChunkType:       "memory",
@@ -94,7 +94,7 @@ func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID 
 		return upsertStreamError(stream, err)
 	}
 	if _, err := stream.CloseAndRecv(); err != nil {
-		return fmt.Errorf("elitea-vector agent memory upsert (project %d): %w", projectID, err)
+		return fmt.Errorf("elitea-vector agent memory upsert (project %s): %w", projectID, err)
 	}
 	return nil
 }
@@ -116,14 +116,14 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID 
 	if c == nil {
 		return nil, fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if token == "" || projectID <= 0 || applicationID <= 0 || len(vector) == 0 || limit == 0 {
+	if token == "" || !projectID.Valid() || !applicationID.Valid() || len(vector) == 0 || limit == 0 {
 		return nil, fmt.Errorf("%w: an agent memory search needs a token, a project, an agent, a vector and a limit", platformops.ErrConfig)
 	}
 	callCtx, cancel := context.WithTimeout(bearer(ctx, token), c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Search(callCtx, &vectorv1.SearchRequest{
 		Scope: &vectorv1.Scope{
-			ProjectId:    projectID.Int64(),
+			ProjectId:    projectID.String(),
 			Source:       vectorv1.Source_SOURCE_AGENT_MEMORY,
 			NamespaceIds: []string{AgentMemoryNamespace(projectID, applicationID)},
 		},
@@ -132,12 +132,12 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID 
 		Limit:  limit,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("elitea-vector agent memory search (project %d): %w", projectID, err)
+		return nil, fmt.Errorf("elitea-vector agent memory search (project %s): %w", projectID, err)
 	}
 	hits := make([]agentmemoryvector.Hit, 0, len(response.GetPoints()))
 	for _, point := range response.GetPoints() {
-		id, parseErr := strconv.ParseInt(point.GetDocumentKey(), 10, 64)
-		if parseErr != nil || id <= 0 {
+		id, ok := objectids.Param[objectids.ObjectID](point.GetDocumentKey())
+		if !ok {
 			continue
 		}
 		hits = append(hits, agentmemoryvector.Hit{EntryID: id, Score: point.GetScore()})
@@ -148,21 +148,21 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID 
 // DeleteAgentMemoryEntries removes the points of some entries of one agent, in
 // every collection, as the administrator. Idempotent: an entry with no point is
 // a clean success. The errors are platformops's classes.
-func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []int64) error {
+func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []objectids.ObjectID) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if projectID <= 0 || projectID > 1<<31-1 || applicationID <= 0 || len(entryIDs) == 0 {
-		return fmt.Errorf("%w: project %d, agent %d and at least one entry are required", platformops.ErrConfig, projectID, applicationID)
+	if !projectID.Valid() || !applicationID.Valid() || len(entryIDs) == 0 {
+		return fmt.Errorf("%w: project %s, agent %s and at least one entry are required", platformops.ErrConfig, projectID, applicationID)
 	}
 	keys := make([]string, len(entryIDs))
 	for i, id := range entryIDs {
-		keys[i] = strconv.FormatInt(id, 10)
+		keys[i] = id.String()
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Delete(callCtx, &vectorv1.DeleteRequest{
-		ProjectId: projectID.Int64(),
+		ProjectId: projectID.String(),
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_AGENT_MEMORY,
 			NamespaceId: AgentMemoryNamespace(projectID, applicationID),

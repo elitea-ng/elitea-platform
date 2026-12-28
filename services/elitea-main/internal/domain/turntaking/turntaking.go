@@ -44,6 +44,7 @@ package turntaking
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 )
@@ -101,8 +102,8 @@ const (
 // Settings is a conversation's parsed floor.
 type Settings struct {
 	Policy Policy
-	// Lead is the lead's participant id; 0 under `addressed`.
-	Lead int64
+	// Lead is the lead's participant id; zero under `addressed`.
+	Lead objectids.ParticipantID
 }
 
 // Default is the floor of a conversation without the key.
@@ -130,40 +131,23 @@ func Parse(raw any) (Settings, error) {
 			}
 			settings.Policy = Policy(text)
 		case "lead_participant_id":
-			id, ok := positiveInteger(value)
+			text, _ := value.(string)
+			id, ok := objectids.Param[objectids.ParticipantID](text)
 			if !ok {
-				return Settings{}, fmt.Errorf("%w: floor.lead_participant_id must be a positive integer", ErrInvalidFloor)
+				return Settings{}, fmt.Errorf("%w: floor.lead_participant_id must be the GUID of a participant", ErrInvalidFloor)
 			}
 			settings.Lead = id
 		default:
 			return Settings{}, fmt.Errorf("%w: unknown key floor.%s", ErrInvalidFloor, key)
 		}
 	}
-	if settings.Policy == PolicyLead && settings.Lead == 0 {
+	if settings.Policy == PolicyLead && settings.Lead.IsZero() {
 		return Settings{}, fmt.Errorf("%w: floor.lead_participant_id is required with policy lead", ErrInvalidFloor)
 	}
 	if settings.Policy == PolicyAddressed || settings.Policy == PolicyOrchestrator {
-		settings.Lead = 0
+		settings.Lead = objectids.ParticipantID{}
 	}
 	return settings, nil
-}
-
-func positiveInteger(value any) (int64, bool) {
-	switch number := value.(type) {
-	case float64:
-		if number >= 1 && number <= 1<<31-1 && number == float64(int64(number)) {
-			return int64(number), true
-		}
-	case int64:
-		if number >= 1 && number <= 1<<31-1 {
-			return number, true
-		}
-	case int:
-		if number >= 1 && number <= 1<<31-1 {
-			return int64(number), true
-		}
-	}
-	return 0, false
 }
 
 // ErrAgentTargetRequired is a message to several agents with no address, no
@@ -184,11 +168,11 @@ var ErrNotInConversation = errors.New("an addressed agent is not in the conversa
 // Lead is the lead of settings when it is still one of agents, else 0: under
 // `lead` it answers a message that addresses no one (issue 3049: also a
 // model-chat start that names no participant).
-func Lead(settings Settings, agents []int64) int64 {
+func Lead(settings Settings, agents []objectids.ParticipantID) objectids.ParticipantID {
 	if settings.Policy == PolicyLead && containsID(agents, settings.Lead) {
 		return settings.Lead
 	}
-	return 0
+	return objectids.ParticipantID{}
 }
 
 // RouteMessage routes a person's message from a start: the one place the
@@ -201,14 +185,14 @@ func Lead(settings Settings, agents []int64) int64 {
 // ignored when it is not an agent of the conversation; then Route decides:
 // the addressees in order, else the lead, else the target, else
 // ErrAgentTargetRequired.
-func RouteMessage(settings Settings, participant int64, addressed []int64, agents []int64) ([]int64, error) {
+func RouteMessage(settings Settings, participant objectids.ParticipantID, addressed []objectids.ParticipantID, agents []objectids.ParticipantID) ([]objectids.ParticipantID, error) {
 	if len(addressed) > 0 && !containsID(addressed, participant) {
 		// The composer's sticky target is not one the person addressed: the
 		// address wins.
-		participant = 0
+		participant = objectids.ParticipantID{}
 	}
-	if participant > 0 && !containsID(agents, participant) {
-		participant = 0
+	if participant.Valid() && !containsID(agents, participant) {
+		participant = objectids.ParticipantID{}
 	}
 	return Route(settings, participant, addressed, agents)
 }
@@ -234,8 +218,8 @@ func RouteMessage(settings Settings, participant int64, addressed []int64, agent
 // is one of the addressees. A client that lets a person pick an agent over
 // the lead sends the pick as an address (the web app's "To:" inserts
 // @Name), not as participant_id alone.
-func Route(settings Settings, participant int64, addressed []int64, agents []int64) ([]int64, error) {
-	isAgent := make(map[int64]bool, len(agents))
+func Route(settings Settings, participant objectids.ParticipantID, addressed []objectids.ParticipantID, agents []objectids.ParticipantID) ([]objectids.ParticipantID, error) {
+	isAgent := make(map[objectids.ParticipantID]bool, len(agents))
 	for _, id := range agents {
 		isAgent[id] = true
 	}
@@ -243,10 +227,10 @@ func Route(settings Settings, participant int64, addressed []int64, agents []int
 		if len(addressed) > MaxAddressed {
 			return nil, ErrNotInConversation
 		}
-		seen := make(map[int64]bool, len(addressed))
-		targets := make([]int64, 0, len(addressed))
+		seen := make(map[objectids.ParticipantID]bool, len(addressed))
+		targets := make([]objectids.ParticipantID, 0, len(addressed))
 		// The participant the client sent it to answers first.
-		if participant > 0 {
+		if participant.Valid() {
 			if !containsID(addressed, participant) {
 				return nil, ErrNotInConversation
 			}
@@ -264,19 +248,19 @@ func Route(settings Settings, participant int64, addressed []int64, agents []int
 		}
 		return targets, nil
 	}
-	if lead := Lead(settings, agents); lead > 0 {
-		return []int64{lead}, nil
+	if lead := Lead(settings, agents); lead.Valid() {
+		return []objectids.ParticipantID{lead}, nil
 	}
-	if participant > 0 {
-		return []int64{participant}, nil
+	if participant.Valid() {
+		return []objectids.ParticipantID{participant}, nil
 	}
 	if len(agents) == 1 {
-		return []int64{agents[0]}, nil
+		return []objectids.ParticipantID{agents[0]}, nil
 	}
 	return nil, ErrNoTarget
 }
 
-func containsID(ids []int64, id int64) bool {
+func containsID(ids []objectids.ParticipantID, id objectids.ParticipantID) bool {
 	for _, candidate := range ids {
 		if candidate == id {
 			return true
@@ -289,17 +273,17 @@ func containsID(ids []int64, id int64) bool {
 type Turn struct {
 	// From is the agent that handed the floor; 0 for the person. From == To
 	// is the floor's return to the agent that handed it.
-	From int64
-	To   int64
+	From objectids.ParticipantID
+	To   objectids.ParticipantID
 }
 
 // isReturn: the turn is the floor's return, not a hand-off.
-func (turn Turn) isReturn() bool { return turn.From > 0 && turn.From == turn.To }
+func (turn Turn) isReturn() bool { return turn.From.Valid() && turn.From == turn.To }
 
 // Exchange is what a human message has used so far: the agent that
 // answered the message first, and every turn queued or taken after it.
 type Exchange struct {
-	First int64
+	First objectids.ParticipantID
 	Turns []Turn
 	// Consults are the agent-to-agent consults the message ran so far
 	// (ADR-0061 decision 3e): each counts one hop and one exchange of its
@@ -308,13 +292,13 @@ type Exchange struct {
 	// Owed are the agents the floor still returns to: their return is in
 	// Turns and has not started. Handing the floor to one of them queues no
 	// new turn. A desktop exchange has none.
-	Owed []int64
+	Owed []objectids.ParticipantID
 }
 
 // turnsByAgent counts the turns each agent was given for the message.
-func (exchange Exchange) turnsByAgent() map[int64]int {
-	turns := map[int64]int{}
-	if exchange.First > 0 {
+func (exchange Exchange) turnsByAgent() map[objectids.ParticipantID]int {
+	turns := map[objectids.ParticipantID]int{}
+	if exchange.First.Valid() {
 		turns[exchange.First] = 1
 	}
 	for _, turn := range exchange.Turns {
@@ -326,7 +310,7 @@ func (exchange Exchange) turnsByAgent() map[int64]int {
 // FloorReturns reports whether the floor returns to `from` after it handed
 // it to handed: it asked an agent that is not itself waiting for the floor,
 // and it has a turn left (or its return is queued already).
-func FloorReturns(exchange Exchange, from int64, handed []int64) bool {
+func FloorReturns(exchange Exchange, from objectids.ParticipantID, handed []objectids.ParticipantID) bool {
 	asked := false
 	for _, to := range handed {
 		asked = asked || !containsID(exchange.Owed, to)
@@ -337,26 +321,26 @@ func FloorReturns(exchange Exchange, from int64, handed []int64) bool {
 // Decision is the outcome of one hand_floor call.
 type Decision struct {
 	// Handed are the agents that take a turn, in order; empty when stopped.
-	Handed []int64
+	Handed []objectids.ParticipantID
 	// Stopped names the guard that refused the rest; empty when none.
 	Stopped string
 	// Limit is the limit of that guard.
 	Limit int
 	// At is the target the guard refused; 0 when none did.
-	At int64
+	At objectids.ParticipantID
 }
 
 // Hand decides a hand-off from `from` to targets under the guards. When
 // any target would pass a guard, nothing is handed and Stopped names the
 // guard. agents are the conversation's agent participants.
-func Hand(exchange Exchange, from int64, targets []int64, agents []int64) (Decision, error) {
+func Hand(exchange Exchange, from objectids.ParticipantID, targets []objectids.ParticipantID, agents []objectids.ParticipantID) (Decision, error) {
 	if len(targets) == 0 {
 		return Decision{}, errInvalidHand(StopEmpty)
 	}
 	if len(targets) > MaxHandTargets {
 		return Decision{}, errInvalidHand(StopTooMany)
 	}
-	seen := map[int64]bool{}
+	seen := map[objectids.ParticipantID]bool{}
 	for _, id := range targets {
 		switch {
 		case id == from:
@@ -368,15 +352,15 @@ func Hand(exchange Exchange, from int64, targets []int64, agents []int64) (Decis
 	}
 	hops := 0
 	turns := exchange.turnsByAgent()
-	pairs := map[[2]int64]int{}
+	pairs := map[[2]objectids.ParticipantID]int{}
 	for _, turn := range exchange.Turns {
-		if turn.From > 0 && !turn.isReturn() {
+		if turn.From.Valid() && !turn.isReturn() {
 			hops++
 			pairs[pairKey(turn.From, turn.To)]++
 		}
 	}
 	for _, consult := range exchange.Consults {
-		if consult.From > 0 && consult.To > 0 {
+		if consult.From.Valid() && consult.To.Valid() {
 			hops++
 			pairs[pairKey(consult.From, consult.To)]++
 		}
@@ -411,11 +395,11 @@ func Hand(exchange Exchange, from int64, targets []int64, agents []int64) (Decis
 	return decision, nil
 }
 
-func pairKey(a, b int64) [2]int64 {
-	if a > b {
+func pairKey(a, b objectids.ParticipantID) [2]objectids.ParticipantID {
+	if a.Compare(b) > 0 {
 		a, b = b, a
 	}
-	return [2]int64{a, b}
+	return [2]objectids.ParticipantID{a, b}
 }
 
 // InvalidHandError is a hand_floor call that names no valid agent.
@@ -450,7 +434,7 @@ func nameOr(name string) string {
 
 // Agent is one agent of the conversation, as a hand-off decision names it.
 type Agent struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	Name          string
 }
 
@@ -460,7 +444,7 @@ type Agent struct {
 // and a cloud one decide alike.
 type HandOutcome struct {
 	// Handed are the agents queued, in order; empty when none is.
-	Handed []int64
+	Handed []objectids.ParticipantID
 	// Stopped names the guard that stopped the exchange (now or earlier);
 	// empty when none did.
 	Stopped string
@@ -473,7 +457,7 @@ type HandOutcome struct {
 
 // DecideHand decides one hand_floor call from `from` on an exchange.
 // stopped is the guard that already stopped the exchange, else "".
-func DecideHand(exchange Exchange, stopped string, agents []Agent, from int64, targets []int64, message string) HandOutcome {
+func DecideHand(exchange Exchange, stopped string, agents []Agent, from objectids.ParticipantID, targets []objectids.ParticipantID, message string) HandOutcome {
 	if stopped != "" {
 		return HandOutcome{Stopped: stopped,
 			Message: "The loop guard already stopped this exchange. Answer the person yourself."}
@@ -484,8 +468,8 @@ func DecideHand(exchange Exchange, stopped string, agents []Agent, from int64, t
 	case len(message) > MaxHandMessageBytes || !utf8.ValidString(message) || strings.ContainsRune(message, 0):
 		return HandOutcome{Message: fmt.Sprintf("The hand-off was not made: message is longer than %d bytes.", MaxHandMessageBytes)}
 	}
-	names := make(map[int64]string, len(agents))
-	ids := make([]int64, 0, len(agents))
+	names := make(map[objectids.ParticipantID]string, len(agents))
+	ids := make([]objectids.ParticipantID, 0, len(agents))
 	for _, agent := range agents {
 		names[agent.ParticipantID] = agent.Name
 		ids = append(ids, agent.ParticipantID)

@@ -4,11 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // An admin.access.changed event (ADR-0059 R1.5) is exported with its access
-// payload, and conforms to elitea.audit.v1.
+// payload, and conforms to elitea.audit.v2.
 func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 	schema := compileSchema(t)
 	for _, change := range []securityaudit.AccessChange{
@@ -31,7 +32,7 @@ func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 		t.Run(string(change.Kind), func(t *testing.T) {
 			record := securityRecord(t, securityaudit.TypeAdminAccessChanged, func(e *securityaudit.SecurityEvent) {
 				built := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-					ActorUserID: 7, SubjectType: "user", SubjectID: "42", Change: change,
+					ActorUserID: objectids.UserIDFromTestNumber(7), SubjectType: "user", SubjectID: "00000000-0000-0000-0000-000000000042", Change: change,
 				})
 				built.ID, built.Source, built.Time = e.ID, e.Source, e.Time
 				*e = built
@@ -41,7 +42,7 @@ func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := validate(t, schema, event); err != nil {
-				t.Fatalf("admin.access.changed does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("admin.access.changed does not conform to elitea.audit.v2: %v", err)
 			}
 			details, ok := event.Details.(SecurityAuditDetails)
 			if !ok || details.Access == nil {

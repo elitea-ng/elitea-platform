@@ -47,7 +47,7 @@ function show(over: Partial<WikiSearchPaletteProps> = {}) {
   const props: WikiSearchPaletteProps = {
     open: true,
     onClose: vi.fn(),
-    source: { projectId: '7', wikiId: WIKI, versionKey: 'v1', pages: PAGES },
+    source: { projectId: '00000007-0000-4000-8001-000000000000', wikiId: WIKI, versionKey: 'v1', pages: PAGES },
     scopeTitle: null,
     onOpenResult: vi.fn(),
     onAsk: vi.fn(),
@@ -135,7 +135,7 @@ describe('WikiSearchPalette', () => {
     await user.type(input, 'handler');
     await screen.findByTestId('wiki-search-content-result');
     act(() => {
-      client.setQueryData(['deepwiki', 'page', '7', WIKI, 'wiki_pages/arch/router.md'], {
+      client.setQueryData(['deepwiki', 'page', '00000007-0000-4000-8001-000000000000', WIKI, 'wiki_pages/arch/router.md'], {
         text: '# Router\n\n## Request handling\n\nEach request reaches a dispatcher.\n',
       });
     });

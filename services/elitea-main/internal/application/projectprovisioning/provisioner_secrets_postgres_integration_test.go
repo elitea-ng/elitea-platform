@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -48,7 +50,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Vaulted Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vaulted Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
@@ -72,7 +74,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 			projectprovisioning.StepProjectSecrets, result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
 		t.Fatalf("the new project has %d vault rows, want 2 (one key, one data)", got)
 	}
 
@@ -94,11 +96,11 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 	// readable vault must not mint a second key over the first, which would
 	// orphan the data row.
 	secrets := v2secrets.NewHandler(pool)
-	before := vaultKeyBytes(ctx, t, pool, projectID.Int64())
-	if err := secrets.EnsureProjectVault(ctx, fmt.Sprintf("%d", projectID)); err != nil {
+	before := vaultKeyBytes(ctx, t, pool, projectID)
+	if err := secrets.EnsureProjectVault(ctx, projectID.String()); err != nil {
 		t.Fatalf("second EnsureProjectVault: %v", err)
 	}
-	if after := vaultKeyBytes(ctx, t, pool, projectID.Int64()); string(after) != string(before) {
+	if after := vaultKeyBytes(ctx, t, pool, projectID); string(after) != string(before) {
 		t.Error("a second EnsureProjectVault replaced the stored key, orphaning the data row")
 	}
 }
@@ -133,12 +135,12 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 			failingBucketBootstrapper{err: errors.New("object store unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed After Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed After Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the bucket step could not run")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 	projectID := result.ProjectID
@@ -155,8 +157,8 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 		t.Fatalf("the vault step did not run before the failure, so this test proves nothing: %+v", result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
-		t.Errorf("%d vault rows survived compensation; the next project to draw id %d would adopt them",
+	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
+		t.Errorf("%d vault rows survived compensation; the next project to draw id %s would adopt them",
 			got, projectID)
 	}
 	// And the compensation is reported, so an operator can see it ran.
@@ -212,12 +214,12 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 			failingVaultBootstrapper{err: errors.New("vault unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed At Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed At Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the vault step could not run")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 	projectID := result.ProjectID
@@ -243,7 +245,7 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 	var schemaExists bool
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
-		fmt.Sprintf("p_%d", projectID),
+		projectSchemaName(projectID),
 	).Scan(&schemaExists); err != nil {
 		t.Fatalf("check schema: %v", err)
 	}
@@ -259,7 +261,7 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 		{"quota rows", `SELECT count(*) FROM centry.project_quota WHERE project_id = $1`, projectID},
 		{"project roles", `SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, projectID},
 		{"system users", `SELECT count(*) FROM public.auth_core__user WHERE email = $1`,
-			fmt.Sprintf("system_user_%d@centry.user", projectID)},
+			fmt.Sprintf("system_user_%s@centry.user", projectID)},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -285,7 +287,7 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Deleted With Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Deleted With Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -293,12 +295,12 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 	projectID := created.ProjectID
 
 	// PREMISE.
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
 		t.Fatalf("the project was provisioned with %d vault rows, so this test cannot prove a delete", got)
 	}
 	// A second project's vault, to prove the delete names one project only.
 	kept, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Kept With Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Kept With Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision the kept project: %v", err)
@@ -308,10 +310,10 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 		t.Fatalf("deprovision: %v", err)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
 		t.Errorf("%d vault rows survived the delete", got)
 	}
-	if got := countVaultRows(ctx, t, pool, kept.ProjectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, kept.ProjectID); got != 2 {
 		t.Errorf("deleting one project removed another project's vault: %d rows left, want 2", got)
 	}
 }
@@ -329,7 +331,7 @@ func TestProvisionRefusesWithoutAVaultBootstrapper(t *testing.T) {
 	before := projectIDs(ctx, t, pool)
 	provisioner := projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), nil)
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "No Vault Configured", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "No Vault Configured", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	}); err == nil {
 		t.Fatal("provisioning ran without a vault bootstrapper")
 	}
@@ -349,7 +351,7 @@ func TestProvisionWithoutAdministratorEmailsMakesTheOwnerAnAdministrator(t *test
 
 	// A real account for the owner to resolve to, distinct from the bootstrap
 	// user so the assertion cannot pass on a seeded row.
-	var ownerID int64
+	var ownerID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('maker@example.test', 'Maker')
 RETURNING id`).Scan(&ownerID); err != nil {
@@ -390,7 +392,7 @@ func TestProvisionRefusesAnOwnerWithNoAccount(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		// No auth_core__user carries this id.
-		Name: "Ownerless", OwnerID: 987654, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Ownerless", OwnerID: objectids.UserIDFromTestNumber(987654), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if !errors.Is(err, projectprovisioning.ErrUnknownOwner) {
 		t.Fatalf("err = %v, want ErrUnknownOwner", err)
@@ -411,9 +413,9 @@ func TestProvisionRefusesAnOwnerWithNoAccount(t *testing.T) {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func countVaultRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) int {
+func countVaultRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) int {
 	t.Helper()
-	vaultID := fmt.Sprintf("project-%d", projectID)
+	vaultID := fmt.Sprintf("project-%s", projectID)
 	var rows int
 	if err := pool.QueryRow(ctx, `
 SELECT
@@ -426,14 +428,14 @@ SELECT
 	return rows
 }
 
-func vaultKeyBytes(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) []byte {
+func vaultKeyBytes(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []byte {
 	t.Helper()
 	var stored []byte
 	if err := pool.QueryRow(ctx,
 		`SELECT data FROM centry.secrets_key WHERE id = $1`,
-		fmt.Sprintf("project-%d", projectID),
+		fmt.Sprintf("project-%s", projectID),
 	).Scan(&stored); err != nil {
-		t.Fatalf("read vault key for project %d: %v", projectID, err)
+		t.Fatalf("read vault key for project %s: %v", projectID, err)
 	}
 	return stored
 }

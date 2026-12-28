@@ -73,7 +73,7 @@ func TestWriteErrorKeepsAnInternalDiscoveryFailureA500(t *testing.T) {
 // from the platform's side of the run.
 func TestAReasonedDiscoveryRefusalCarriesTheSupportReference(t *testing.T) {
 	const ref = "sr-0123456789abcdef"
-	request := httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/1/2", nil)
+	request := httptest.NewRequest(http.MethodGet, "/toolkit_available_tools/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002", nil)
 	request = request.WithContext(faults.WithSupportRef(request.Context(), ref))
 	recorder := httptest.NewRecorder()
 	WriteRequestError(recorder, request, &toolkitdiscoveryapp.RuntimeFailure{Code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE})

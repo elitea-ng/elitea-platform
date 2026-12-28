@@ -36,7 +36,7 @@ import (
 // store.
 type CredentialAuthorizationStore interface {
 	RecordRequirement(ctx context.Context, r delegationstore.Requirement) (delegationstore.Requirement, error)
-	ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (delegationstore.Requirement, error)
+	ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID, delegationID string) (delegationstore.Requirement, error)
 }
 
 // CurrentAgentContinuer is the existing continuation entry point.
@@ -49,7 +49,7 @@ var _ CurrentAgentContinuer = (*CurrentApplicationStartService)(nil)
 // CredentialAuthorizationTarget names the governed use that was refused.
 type CredentialAuthorizationTarget struct {
 	TenantProjectID     objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
 	ResponseMessageID   string
 	ExecutionID         string
@@ -112,7 +112,7 @@ func (s *CredentialAuthorizations) PauseOnExchangeError(
 		faults.Log(withExecutionSupportRef(ctx, target.ExecutionID), slog.Default(), slog.LevelError, faults.New(
 			faults.ExecutionPauseFailed,
 			err,
-			slog.Int64("project_id", target.TenantProjectID.Int64()),
+			slog.String("project_id", target.TenantProjectID.String()),
 			slog.String("execution_id", target.ExecutionID),
 			slog.String("response_message_id", target.ResponseMessageID),
 			slog.String("reason", requirement.Reason),
@@ -135,7 +135,7 @@ func (s *CredentialAuthorizations) PauseOnExchangeError(
 type CredentialAuthorizationResume struct {
 	AuthorizationReference string
 	TenantProjectID        objectids.ProjectID
-	ActorUserID            int64
+	ActorUserID            objectids.UserID
 	// DelegationID is the delegation created after re-consent.
 	DelegationID  string
 	TriggerOrigin executiondomain.TriggerOrigin
@@ -146,7 +146,7 @@ func (s *CredentialAuthorizations) Resume(ctx context.Context, r CredentialAutho
 	resolved, err := s.store.ResolveRequirement(ctx, r.AuthorizationReference, r.TenantProjectID, r.ActorUserID, r.DelegationID)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
-			slog.Int64("project_id", r.TenantProjectID.Int64()),
+			slog.String("project_id", r.TenantProjectID.String()),
 		)
 		return CurrentApplicationStartOutcome{}, err
 	}

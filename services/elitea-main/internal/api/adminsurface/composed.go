@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
@@ -69,7 +71,7 @@ const NativeClientID = "adminsurface-native-client"
 
 // Principal is the synthetic principal every driven request carries.
 func Principal() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "adminsurface@test.local", AuthType: "token"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "adminsurface@test.local", AuthType: "token"}
 }
 
 // NativePrincipal is Principal signed in through a native device session: the
@@ -131,7 +133,7 @@ func ComposedRouter() (Composed, error) {
 		return Composed{}, err
 	}
 	configurationRead, err := v2configurations.NewCurrentConfigurationReadRoute(
-		guardedSettingRows{}, 1, configurationAuth, resolver, configurationTracing)
+		guardedSettingRows{}, surfacePublicProject, configurationAuth, resolver, configurationTracing)
 	if err != nil {
 		return Composed{}, err
 	}
@@ -295,9 +297,9 @@ func ComposedRouter() (Composed, error) {
 // section declares only after it has found the section, so the value routes
 // are driven once per section.
 const (
-	ConfigurationSchemas     = "/api/v2/admin/plugin_config_schemas/{mode}"
-	ConfigurationValues      = "/api/v2/admin/plugin_config_values/administration/{plugin}"
-	ConfigurationSuggestions = "/api/v2/admin/plugin_config_suggestions/{mode}/{key}"
+	ConfigurationSchemas     = "/api/v2/console/plugin_config_schemas/{mode}"
+	ConfigurationValues      = "/api/v2/console/plugin_config_values/console/{plugin}"
+	ConfigurationSuggestions = "/api/v2/console/plugin_config_suggestions/{mode}/{key}"
 )
 
 // Options are the options Drive takes for the composed router: the permission
@@ -377,11 +379,11 @@ var (
 	// administration-mode check.
 	MaintenanceUserRoute = Route{Method: http.MethodGet, Pattern: "/api/v2/elitea_core/applications/prompt_lib/{projectID}"}
 	// MaintenanceAdministrationRoute is a route of the surface outside the
-	// paths a window leaves open (/api/v2/admin and the others of
+	// paths a window leaves open (/api/v2/console and the others of
 	// middleware.MaintenanceExempt), driven with a window open: the
 	// maintenance gate asks first, then the route gate.
 	MaintenanceAdministrationRoute = Route{Method: http.MethodPut,
-		Pattern: "/api/v2/elitea_core/project_budget/administration/{projectID}/budget"}
+		Pattern: "/api/v2/elitea_core/project_budget/console/{projectID}/budget"}
 )
 
 // The variant names. None has a space, so none selects an action of the
@@ -401,7 +403,7 @@ const (
 
 // ElevationList is the elevation list route: the history, and with
 // awaiting_review=true the caller's review queue.
-var ElevationList = Route{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations"}
+var ElevationList = Route{Method: http.MethodGet, Pattern: "/api/v2/console/access/elevations"}
 
 // ElevationRequestRoutes are the elevation request routes (ADR-0059 R2.2b)
 // and the review routes (R2.9a).
@@ -410,31 +412,38 @@ var ElevationList = Route{Method: http.MethodGet, Pattern: "/api/v2/admin/access
 // one that reaches their gates.
 func ElevationRequestRoutes() []Route {
 	return []Route{
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations"},
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations"},
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/mine"},
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/pending"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/approve"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/deny"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/access/elevations"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/access/elevations/mine"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/access/elevations/pending"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/approve"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/deny"},
 		// The start and the early end (R2.2c).
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/start"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/end"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/start"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/end"},
 		// The review after use (R2.9a) takes a browser session only, too.
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/reverts"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/reverts/{itemID}/handled"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/access/elevations/{elevationID}/review"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/review"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/access/reverts"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/reverts/{itemID}/handled"},
 		// The acknowledgement of an elevation nobody could review (R2.9c).
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/acknowledge"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/access/elevations/{elevationID}/acknowledge"},
 		// The page of a plan an agent made (ADR-0064) takes a browser session
 		// only, too.
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/plans/{planID}"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/confirm"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/apply"},
-		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/discard"},
-		{Method: http.MethodGet, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
-		{Method: http.MethodPut, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
-		{Method: http.MethodDelete, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/plans/{planID}"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/plans/{planID}/confirm"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/plans/{planID}/apply"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/plans/{planID}/approval"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/plans/{planID}/approval/complete"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/plans/{planID}/discard"},
+		{Method: http.MethodGet, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
+		{Method: http.MethodPut, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
+		{Method: http.MethodDelete, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
+		// The panel of the console assistant (ADR-0064 section 4) takes a
+		// browser session only, too.
+		{Method: http.MethodPost, Pattern: "/api/v2/console/assistant/panels"},
+		{Method: http.MethodDelete, Pattern: "/api/v2/console/assistant/panels/{panelID}"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/assistant/panels/{panelID}/turns"},
 	}
 }
 
@@ -503,7 +512,7 @@ func (guardedSettingRows) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: GuardedSettingType}, nil
 }
 
@@ -544,7 +553,7 @@ func (s Section) Variant() Variant {
 // schema route lists, read with every registered name granted.
 func (c Composed) ConfigurationSections() ([]Section, error) {
 	rec := &recorder{grant: func(int) []string { return adminaccess.Names() }}
-	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", auth.PermissionModeAdministration)
+	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", consolemode.URLModeAdministration)
 	req := httptest.NewRequestWithContext(
 		context.WithValue(context.Background(), recorderKey{}, rec), http.MethodGet, path, nil)
 	authenticate(req)
@@ -624,7 +633,7 @@ func AuthenticateNative(r *http.Request) { r.Header.Set("Authorization", "Bearer
 // from the resolution alone, which the probe varies.
 type noConsoleRoles struct{}
 
-func (noConsoleRoles) HeldRoles(context.Context, int64) ([]v2adminconsole.Role, error) {
+func (noConsoleRoles) HeldRoles(context.Context, objectids.UserID) ([]v2adminconsole.Role, error) {
 	return nil, nil
 }
 
@@ -797,4 +806,17 @@ func surfaceProjectAuditExportSinks(pool *pgxpool.Pool) *auditexport.ProjectSink
 		return nil
 	}
 	return &auditexport.ProjectSinkService{Sinks: services.Sinks, Tester: services.Tester}
+}
+
+// surfacePublicProject is the public project the surface walk composes the
+// Configurations read route with. The route needs a valid project and the
+// rows it reads are refused, so no real project is involved.
+var surfacePublicProject = mustProjectID("00000000-0000-4000-8000-000000000001")
+
+func mustProjectID(text string) objectids.ProjectID {
+	id, err := objectids.ParseProjectID(text)
+	if err != nil {
+		panic(err)
+	}
+	return id
 }

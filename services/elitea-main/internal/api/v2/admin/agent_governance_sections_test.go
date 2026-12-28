@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -81,7 +82,7 @@ func TestAnAgentGovernanceViewerReadsItsSectionsAndSavesNone(t *testing.T) {
 func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 	pool := newConfigPool(t)
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver(adminaccess.AgentsGovernanceManage)))
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,11 +90,11 @@ func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 		})
 	})
 	router.With(handler.RequireConfigurationAccess).
-		Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
+		Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
 	router.With(handler.RequireConfigurationAccess).
-		Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+		Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
-	const remoteAgents = "/admin/plugin_config_values/administration/" + platformconfig.SectionRemoteAgents
+	const remoteAgents = "/console/plugin_config_values/console/" + platformconfig.SectionRemoteAgents
 	saved := configDo(t, router, http.MethodPut, remoteAgents, map[string]any{"values": map[string]any{
 		platformconfig.KeyRemoteAgentsOutboundAssertions: string(platformconfig.OutboundAssertionsOn),
 	}})
@@ -104,7 +105,7 @@ func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"`+string(platformconfig.OutboundAssertionsOn)+`"`) {
 		t.Fatalf("GET remote_agents = %d %s, want 200 with the saved value", read.Code, read.Body.String())
 	}
-	refused := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/guardrails",
+	refused := configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": map[string]any{"blocked_toolkits": []any{"shell"}}})
 	if refused.Code != http.StatusForbidden {
 		t.Errorf("PUT guardrails = %d, want 403 (body %s)", refused.Code, refused.Body.String())

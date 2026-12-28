@@ -8,18 +8,15 @@ import (
 	"bytes"
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -27,16 +24,7 @@ import (
 
 func newEntitlementPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	applied, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial)
-	if err != nil || !applied {
-		t.Fatalf("bootstrap: applied=%v err=%v", applied, err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared: %v", err)
-	}
+	pool := newMigratedPostgresIntegrationPool(t)
 	return pool
 }
 
@@ -54,42 +42,41 @@ func newEntitlementPool(t *testing.T) *pgxpool.Pool {
 //	           the central fallback is off for BOTH of erin's roles.
 func seedEntitlements(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	db := dbtest.On(pool)
+	db.CreateProject(t, objectids.ProjectIDFromTestNumber(201), "Alpha, Inc")
+	db.CreateProject(t, objectids.ProjectIDFromTestNumber(202), "Beta")
+	db.SeedAgent(t, objectids.ProjectIDFromTestNumber(201), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(31), Name: "Support Bot"})
 	_, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-    (101, 'alice@example.com', 'Alice, "The" Admin', false),
-    (102, 'bob@example.com', E'Bob\nSmith', false),
-    (103, 'carol@example.com', 'Carol', true),
-    (104, 'dave@example.com', '=SUM(1)', false),
-    (105, 'erin@example.com', 'Erin', false);
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES
-    (201, 'Alpha, Inc', 101, true, false),
-    (202, 'Beta', 101, true, true);
+    ('00000000-0000-0000-0000-000000000101', 'alice@example.com', 'Alice, "The" Admin', false),
+    ('00000000-0000-0000-0000-000000000102', 'bob@example.com', E'Bob\nSmith', false),
+    ('00000000-0000-0000-0000-000000000103', 'carol@example.com', 'Carol', true),
+    ('00000000-0000-0000-0000-000000000104', 'dave@example.com', '=SUM(1)', false),
+    ('00000000-0000-0000-0000-000000000105', 'erin@example.com', 'Erin', false);
+UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000101', suspended = (id = '00000000-0000-0000-0000-000000000202') WHERE id IN ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000202');
 
 INSERT INTO auth_core__role (id, name, mode) VALUES
-    (901, 'governor', 'administration'),
-    (902, 'auditor', 'default');
+    ('00000000-0000-0000-0000-000000000901', 'governor', 'administration'),
+    ('00000000-0000-0000-0000-000000000902', 'auditor', 'default');
 INSERT INTO auth_core__role_permission (role_id, permission) VALUES
-    (901, 'safety.suspend'), (901, 'entitlements.export'), (901, 'models.chat.messages.list'),
-    (902, 'runs.evidence.read'), (902, 'models.chat.messages.list');
-INSERT INTO auth_core__user_role (user_id, role_id) VALUES (101, 901);
+    ('00000000-0000-0000-0000-000000000901', 'safety.suspend'), ('00000000-0000-0000-0000-000000000901', 'entitlements.export'), ('00000000-0000-0000-0000-000000000901', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000902', 'runs.evidence.read'), ('00000000-0000-0000-0000-000000000902', 'models.chat.messages.list');
+INSERT INTO auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000901');
 
 INSERT INTO auth_core__project_role (id, project_id, name) VALUES
-    (301, 201, 'admin'), (302, 201, 'viewer'), (303, 202, 'auditor'), (304, 202, 'scribe');
+    ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000201', 'admin'), ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000201', 'viewer'), ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000202', 'auditor'), ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000202', 'scribe');
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    (201, 301, 'models.applications.publish.post'),
-    (201, 301, 'models.applications.governance'),
-    (201, 301, 'models.chat.messages.list'),
-    (201, 302, 'models.chat.messages.list'),
-    (202, 304, 'models.chat.messages.list');
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.applications.publish.post'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.applications.governance'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000302', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000304', 'models.chat.messages.list');
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (201, 101, 301), (201, 102, 302), (202, 103, 303), (201, 104, 302),
-    (202, 105, 303), (202, 105, 304);
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000301'), ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000302'), ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000303'), ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000302'),
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000303'), ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000304');
 
-CREATE SCHEMA p_201;
-CREATE TABLE p_201.applications (id integer PRIMARY KEY, name text);
-INSERT INTO p_201.applications (id, name) VALUES (31, 'Support Bot');
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, business_owner_id, technical_owner_id)
-VALUES (201, 31, 102, 101);`)
+VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000101');`)
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -97,19 +84,19 @@ VALUES (201, 31, 102, 101);`)
 
 // fixtureCSV is the exact export of the fixture's five accounts.
 const fixtureCSV = "user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,export_entitlements,entitlements.export,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,suspend,safety.suspend,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,201,"Alpha, Inc",201,true,admin,approve_change_requests,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,201,"Alpha, Inc",201,true,admin,edit_agent_registry,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,201,"Alpha, Inc",201,true,admin,override_release_gates,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,201,"Alpha, Inc",201,true,admin,publish_agents,models.applications.publish.post,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,agent,31,Support Bot,201,true,technical_owner,edit_agent_registry,,owner` + "\r\n" +
-	"102,bob@example.com,\"Bob\r\nSmith\",true,project,201,\"Alpha, Inc\",201,true,viewer,,,role\r\n" +
-	"102,bob@example.com,\"Bob\r\nSmith\",true,agent,31,Support Bot,201,true,business_owner,edit_agent_registry,,owner\r\n" +
-	"103,carol@example.com,Carol,false,project,202,Beta,202,false,auditor,read_run_evidence,runs.evidence.read,role\r\n" +
-	`104,dave@example.com,'=SUM(1),true,project,201,"Alpha, Inc",201,true,viewer,,,role` + "\r\n" +
-	"105,erin@example.com,Erin,true,project,202,Beta,202,false,auditor,,,role\r\n" +
-	"105,erin@example.com,Erin,true,project,202,Beta,202,false,scribe,,,role\r\n"
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,export_entitlements,entitlements.export,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,suspend,safety.suspend,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,approve_change_requests,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,edit_agent_registry,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,override_release_gates,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,publish_agents,models.applications.publish.post,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,technical_owner,edit_agent_registry,,owner` + "\r\n" +
+	"00000000-0000-0000-0000-000000000102,bob@example.com,\"Bob\r\nSmith\",true,project,00000000-0000-0000-0000-000000000201,\"Alpha, Inc\",00000000-0000-0000-0000-000000000201,true,viewer,,,role\r\n" +
+	"00000000-0000-0000-0000-000000000102,bob@example.com,\"Bob\r\nSmith\",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,business_owner,edit_agent_registry,,owner\r\n" +
+	"00000000-0000-0000-0000-000000000103,carol@example.com,Carol,false,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,read_run_evidence,runs.evidence.read,role\r\n" +
+	`00000000-0000-0000-0000-000000000104,dave@example.com,'=SUM(1),true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,viewer,,,role` + "\r\n" +
+	"00000000-0000-0000-0000-000000000105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,,,role\r\n" +
+	"00000000-0000-0000-0000-000000000105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,scribe,,,role\r\n"
 
 func streamCSV(t *testing.T, store *Entitlements, filter EntitlementFilter) (string, int) {
 	t.Helper()
@@ -125,7 +112,7 @@ func streamCSV(t *testing.T, store *Entitlements, filter EntitlementFilter) (str
 		return err
 	}, func(grant entitlements.Grant) error {
 		// Only the fixture's accounts: the fresh install seeds its own.
-		if grant.UserID < 101 {
+		if grant.UserID.Compare(objectids.UserIDFromTestNumber(101)) < 0 || grant.UserID.Compare(objectids.UserIDFromTestNumber(999)) > 0 {
 			return nil
 		}
 		return writer.Write(grant)
@@ -160,21 +147,21 @@ func TestEntitlements_CSVRowsAreExact(t *testing.T) {
 	}
 
 	// The filters narrow to one account and to one project.
-	alice, _ := streamCSV(t, store, EntitlementFilter{UserID: 101})
+	alice, _ := streamCSV(t, store, EntitlementFilter{UserID: objectids.UserIDFromTestNumber(101)})
 	if strings.Count(alice, "\r\n") != 1+7 {
 		t.Fatalf("user filter: %q", alice)
 	}
-	beta, _ := streamCSV(t, store, EntitlementFilter{ProjectID: 202})
+	beta, _ := streamCSV(t, store, EntitlementFilter{ProjectID: objectids.ProjectIDFromTestNumber(202)})
 	if strings.Count(beta, "\r\n") != 1+3 || strings.Contains(beta, "platform") {
 		t.Fatalf("project filter: %q", beta)
 	}
 
 	// JSON pages are the same rows.
-	page, total, err := store.Page(context.Background(), EntitlementFilter{UserID: 101}, 3, 2)
+	page, total, err := store.Page(context.Background(), EntitlementFilter{UserID: objectids.UserIDFromTestNumber(101)}, 3, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != 301 {
+	if total != 7 || len(page) != 3 || page[0].Capability != "approve_change_requests" || page[0].RoleID != objectids.RoleIDFromTestNumber(301) {
 		t.Fatalf("page: total=%d rows=%+v", total, page)
 	}
 }
@@ -189,17 +176,18 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	ctx := context.Background()
 
-	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = 202`)
+	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = '00000000-0000-0000-0000-000000000202'`)
 	for _, check := range []struct {
-		user, project int64
-		mode          string
-	}{{101, 201, auth.PermissionModeDefault}, {105, 202, auth.PermissionModeDefault}, {101, 0, auth.PermissionModeAdministration}} {
+		user    objectids.UserID
+		project int64
+		mode    string
+	}{{objectids.UserIDFromTestNumber(101), 201, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(105), 202, auth.PermissionModeDefault}, {objectids.UserIDFromTestNumber(101), 0, auth.PermissionModeAdministration}} {
 		id := entitlementID(check.user)
-		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementID(check.project))
+		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementProjectID(check.project))
 		if err != nil {
 			t.Fatalf("resolve %+v: %v", check, err)
 		}
-		filter := EntitlementFilter{UserID: check.user, ProjectID: objectids.ProjectID(check.project)}
+		filter := EntitlementFilter{UserID: check.user, ProjectID: objectids.ProjectIDFromTestNumber(uint64(check.project))}
 		var exported []string
 		if err := store.Stream(ctx, filter, func(int) error { return nil }, func(g entitlements.Grant) error {
 			wanted := entitlements.ScopeProject
@@ -227,11 +215,20 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 	}
 }
 
-func entitlementID(value int64) string {
+// entitlementProjectID is the GUID text of the project with the test number
+// value, or "" for the platform.
+func entitlementProjectID(value int64) string {
 	if value == 0 {
 		return ""
 	}
-	return strconv.FormatInt(value, 10)
+	return objectids.ProjectIDFromTestNumber(uint64(value)).String()
+}
+
+func entitlementID(value objectids.UserID) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.String()
 }
 
 func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
@@ -248,7 +245,7 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 1 || len(users) != 1 || users[0].UserID != 101 || len(users[0].Grants) != 7 {
+	if total != 1 || len(users) != 1 || users[0].UserID != objectids.UserIDFromTestNumber(101) || len(users[0].Grants) != 7 {
 		t.Fatalf("filter: total=%d users=%+v", total, users)
 	}
 	if users[0].Grants[6].ScopeName != "Support Bot" || users[0].Grants[6].GrantedVia != entitlements.ViaOwner {
@@ -264,7 +261,7 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 5 || len(users) != 2 || users[0].UserID != 102 || users[1].UserID != 103 {
+	if total != 5 || len(users) != 2 || users[0].UserID != objectids.UserIDFromTestNumber(102) || users[1].UserID != objectids.UserIDFromTestNumber(103) {
 		t.Fatalf("paging: total=%d users=%+v", total, users)
 	}
 	if !slices.Equal([]string{users[1].Grants[0].Capability}, []string{"read_run_evidence"}) || users[1].Active {
@@ -276,14 +273,14 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 		t.Fatalf("count=0: total=%d users=%d err=%v", total, len(users), err)
 	}
 	// An account with no grant is listed with none.
-	if _, err := pool.Exec(ctx, `INSERT INTO auth_core__user (id, email, name) VALUES (106, 'frank@example.com', 'Frank')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000106', 'frank@example.com', 'Frank')`); err != nil {
 		t.Fatal(err)
 	}
-	frank, err := store.GetUser(ctx, 106)
+	frank, err := store.GetUser(ctx, objectids.UserIDFromTestNumber(106))
 	if err != nil || len(frank.Grants) != 0 || frank.UserName != "frank@example.com" {
 		t.Fatalf("frank: %+v %v", frank, err)
 	}
-	if _, err := store.GetUser(ctx, 999); err != ErrEntitlementNotFound {
+	if _, err := store.GetUser(ctx, objectids.UserIDFromTestNumber(999)); err != ErrEntitlementNotFound {
 		t.Fatalf("missing user: %v", err)
 	}
 }
@@ -306,14 +303,14 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		t.Fatalf("groups: %d %+v", total, groups)
 	}
 	admin := groups[0]
-	if admin.ID != "project-role-301" || admin.ProjectID != 201 || len(admin.Members) != 1 || admin.Members[0].UserID != 101 ||
+	if admin.ID != "project-role-00000000-0000-0000-0000-000000000301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != objectids.UserIDFromTestNumber(101) ||
 		!slices.Equal(admin.Capabilities, []string{"approve_change_requests", "edit_agent_registry", "override_release_gates", "publish_agents"}) ||
 		!slices.Equal(admin.Permissions, []string{"models.applications.governance", "models.applications.publish.post", "models.chat.messages.list"}) {
 		t.Fatalf("admin group: %+v", admin)
 	}
 
 	// A project role with no own rows takes the central default role's.
-	auditor, err := store.GetGroup(ctx, "project-role-303")
+	auditor, err := store.GetGroup(ctx, "project-role-00000000-0000-0000-0000-000000000303")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,18 +318,18 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		auditor.ScopeActive || len(auditor.Members) != 2 {
 		t.Fatalf("auditor group: %+v", auditor)
 	}
-	governor, err := store.GetGroup(ctx, "platform-role-901")
+	governor, err := store.GetGroup(ctx, "platform-role-00000000-0000-0000-0000-000000000901")
 	if err != nil || governor.ScopeID != "administration" || !slices.Equal(governor.Capabilities, []string{"export_entitlements", "suspend"}) {
 		t.Fatalf("governor group: %+v %v", governor, err)
 	}
-	for _, missing := range []string{"project-role-999999", "role-1", "project-role-01"} {
+	for _, missing := range []string{"project-role-00000000-0000-0000-0000-000000999999", "role-1", "project-role-303"} {
 		if _, err := store.GetGroup(ctx, missing); err != ErrEntitlementNotFound {
 			t.Fatalf("%s: %v", missing, err)
 		}
 	}
 	// Paging over every group: platform roles first, then project roles.
 	all, total, err := store.ListGroups(ctx, scimdirectory.Filter{}, 1, 500)
-	if err != nil || len(all) != total || all[0].ScopeType != entitlements.ScopePlatform || all[len(all)-1].ID != "project-role-304" {
+	if err != nil || len(all) != total || all[0].ScopeType != entitlements.ScopePlatform || all[len(all)-1].ID != "project-role-00000000-0000-0000-0000-000000000304" {
 		t.Fatalf("all groups: %d/%d %v", len(all), total, err)
 	}
 	second, _, err := store.ListGroups(ctx, scimdirectory.Filter{}, 2, 1)
@@ -346,7 +343,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 	store := NewEntitlements(pool)
 	ctx := context.Background()
 	for _, record := range []EntitlementExportAudit{
-		{UserID: 1, Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/admin/entitlements"},
+		{UserID: objectids.UserIDFromTestNumber(1), Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/console/entitlements"},
 		{Actor: "scim:sailpoint", Format: "scim", Rows: 2, Route: "/api/v2/scim/v2/entitlements/Users"},
 	} {
 		if err := store.RecordExport(ctx, record); err != nil {
@@ -354,7 +351,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 		}
 	}
 	rows, err := pool.Query(ctx, `
-SELECT COALESCE(user_id, 0), COALESCE(user_email, '') || '/' || COALESCE(actor_label, ''), action, entity_type, entity_name, http_route
+SELECT COALESCE(user_guid, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(user_email, '') || '/' || COALESCE(actor_label, ''), action, entity_type, entity_name, http_route
 FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +360,7 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	var got []string
 	for rows.Next() {
 		var (
-			user                                 int64
+			user                                 objectids.UserID
 			email, action, entity, format, route string
 		)
 		if err := rows.Scan(&user, &email, &action, &entity, &format, &route); err != nil {
@@ -374,7 +371,7 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	want := []string{
 		// ADR-0058 E11.1b: no user_email; a person is the id, a SCIM client
 		// is its actor_label.
-		"1|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
+		"00000000-0000-0000-0000-000000000001|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/console/entitlements",
 		"|/scim:sailpoint|export entitlements scim: 2 rows|entitlements|scim|/api/v2/scim/v2/entitlements/Users",
 	}
 	if !slices.Equal(got, want) {
@@ -427,13 +424,13 @@ WHERE p.permission = 'entitlements.export' ORDER BY 1`)
 		t.Fatalf("0209: %v", got)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO auth_core__user (id, email, name) VALUES (150, 'operator@example.com', 'Operator');
+INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000150', 'operator@example.com', 'Operator');
 INSERT INTO auth_core__user_role (user_id, role_id)
-SELECT 150, id FROM auth_core__role WHERE name = 'admin' AND mode = 'administration'`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000150', id FROM auth_core__role WHERE name = 'admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
 	}
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(ctx,
-		auth.User{ID: "150", UserID: "150", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "")
+		auth.User{ID: "00000000-0000-0000-0000-000000000150", UserID: "00000000-0000-0000-0000-000000000150", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "")
 	if err != nil || !slices.Contains(resolution.Permissions, entitlements.ExportPermission) {
 		t.Fatalf("an administrator does not resolve %s: %v %v", entitlements.ExportPermission, resolution.Permissions, err)
 	}

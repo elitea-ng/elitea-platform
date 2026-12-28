@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	coreagentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -74,7 +75,7 @@ func newExternalRouterWith(t *testing.T, service ExternalService, drift DriftRea
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := grants{userID: 42, permissions: permissions}
+	resolver := grants{userID: objectids.UserIDFromTestNumber(42), permissions: permissions}
 	gate := func(required string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, required)
 	}
@@ -85,7 +86,7 @@ func newExternalRouterWith(t *testing.T, service ExternalService, drift DriftRea
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7"})))
 		})
 	})
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.With(manage).Get("/external_agent_identities", h.ListExternalIdentities)
 		r.With(manage).Post("/external_agent_identities", h.CreateExternalIdentity)
 		r.With(manage).Get("/external_agent_identities/drift", h.ListDriftFindings)
@@ -99,7 +100,7 @@ func newExternalRouterWith(t *testing.T, service ExternalService, drift DriftRea
 }
 
 func TestActivationNeedsBothManageAndBindingApproval(t *testing.T) {
-	path := "/api/v2/admin/external_agent_identities/" + bindingID + ":activate"
+	path := "/api/v2/console/external_agent_identities/" + bindingID + ":activate"
 	for _, perms := range [][]string{{PermissionExternalManage}, {PermissionBindingsApprove}} {
 		if got := serve(newExternalRouter(t, &fakeExternal{}, perms...), http.MethodPost, path, "").Code; got != http.StatusForbidden {
 			t.Errorf("activate with only %v = %d, want 403", perms, got)
@@ -107,13 +108,13 @@ func TestActivationNeedsBothManageAndBindingApproval(t *testing.T) {
 	}
 	service := &fakeExternal{}
 	got := serve(newExternalRouter(t, service, PermissionExternalManage, PermissionBindingsApprove), http.MethodPost, path, "")
-	if got.Code != http.StatusOK || service.lastID != bindingID || service.lastVerb != "activate" || service.lastActor != "42" {
+	if got.Code != http.StatusOK || service.lastID != bindingID || service.lastVerb != "activate" || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("activate = %d %s; service saw %+v", got.Code, got.Body, service)
 	}
 }
 
 func TestExternalRoutesMapTypedErrors(t *testing.T) {
-	path := "/api/v2/admin/external_agent_identities/" + bindingID + ":provision"
+	path := "/api/v2/console/external_agent_identities/" + bindingID + ":provision"
 	for err, want := range map[error]int{
 		domain.ErrExternalTransition:               http.StatusConflict,
 		domain.ErrNoApprovedBinding:                http.StatusConflict,
@@ -135,13 +136,13 @@ func TestExternalRoutesMapTypedErrors(t *testing.T) {
 func TestCreateExternalIdentityRefusesUnknownFieldsAndRecordsTheCaller(t *testing.T) {
 	service := &fakeExternal{}
 	router := newExternalRouter(t, service, PermissionExternalManage)
-	bad := serve(router, http.MethodPost, "/api/v2/admin/external_agent_identities", `{"client_secret":"x"}`)
+	bad := serve(router, http.MethodPost, "/api/v2/console/external_agent_identities", `{"client_secret":"x"}`)
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field = %d", bad.Code)
 	}
-	got := serve(router, http.MethodPost, "/api/v2/admin/external_agent_identities",
-		`{"tenant_project_id":7,"application_id":11,"mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
-	if got.Code != http.StatusCreated || service.lastActor != "42" {
+	got := serve(router, http.MethodPost, "/api/v2/console/external_agent_identities",
+		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000011","mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
+	if got.Code != http.StatusCreated || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("create = %d %s", got.Code, got.Body)
 	}
 	var view map[string]any
@@ -177,13 +178,13 @@ func TestDriftRouteListsOpenFindingsAndHealth(t *testing.T) {
 	drift := &fakeDrift{
 		findings: []reconcile.Finding{
 			{ID: bindingID, Kind: reconcile.KindDisabled, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-1",
-				ExternalAgentIdentityID: bindingID, TenantProjectID: 7, ApplicationID: 11, RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
+				ExternalAgentIdentityID: bindingID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
 			{ID: bindingID, Kind: reconcile.KindOrphan, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-2", DetectedAt: at, LastSeenAt: at},
 		},
 		health: []reconcile.ProviderHealth{{Provider: "entra", ConsecutiveFailures: 3, AdmissionDenied: true, LastPassAt: at},
 			{Provider: "other"}},
 	}
-	path := "/api/v2/admin/external_agent_identities/drift"
+	path := "/api/v2/console/external_agent_identities/drift"
 	if got := serve(newExternalRouterWith(t, &fakeExternal{}, drift), http.MethodGet, path, "").Code; got != http.StatusForbidden {
 		t.Fatalf("without the permission = %d, want 403", got)
 	}

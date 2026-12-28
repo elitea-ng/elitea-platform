@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-const conversationReadPath = "/api/v2/elitea_core/conversation_read/prompt_lib/7/1"
+const conversationReadPath = "/api/v2/elitea_core/conversation_read/prompt_lib/00000000-0000-0000-0000-000000000007/1"
 
 func TestConversationReadNeedsTheReadPermission(t *testing.T) {
 	t.Run("without it", func(t *testing.T) {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-			fakePermissionResolver{granted: []string{"models.chat.conversations.list"}, forProject: "7"})
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+			fakePermissionResolver{granted: []string{"models.chat.conversations.list"}, forProject: "00000000-0000-0000-0000-000000000007"})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPut, conversationReadPath, nil)))
 		if recorder.Code != http.StatusForbidden {
@@ -23,8 +23,8 @@ func TestConversationReadNeedsTheReadPermission(t *testing.T) {
 	})
 
 	t.Run("with it", func(t *testing.T) {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"},
-			fakePermissionResolver{granted: []string{"models.chat.conversation.details"}, forProject: "7"})
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+			fakePermissionResolver{granted: []string{"models.chat.conversation.details"}, forProject: "00000000-0000-0000-0000-000000000007"})
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPut, conversationReadPath, nil)))
 		// The empty repository keeps no markers, so the handler answers 501:
@@ -35,10 +35,10 @@ func TestConversationReadNeedsTheReadPermission(t *testing.T) {
 	})
 
 	t.Run("another project", func(t *testing.T) {
-		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "7"}, entitledForProjectSeven())
+		router := newEliteaCoreProjectScopeRouter(&memberOfProject{project: "00000000-0000-0000-0000-000000000007"}, entitledForProjectSeven())
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodPut,
-			"/api/v2/elitea_core/conversation_read/prompt_lib/8/1", nil)))
+			"/api/v2/elitea_core/conversation_read/prompt_lib/00000000-0000-0000-0000-000000000008/1", nil)))
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
 		}

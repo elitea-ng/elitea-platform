@@ -44,13 +44,13 @@ import * as zod from "zod";
 
 export const AccessReviewRoleHolder = zod
   .object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     user_name: zod.string(),
     user_email: zod.string(),
     user_active: zod.boolean(),
     role_name: zod.string(),
     since: zod.iso.datetime({ offset: true }).nullable(),
-    granted_by_user_id: zod.int().nullable(),
+    granted_by_user_id: zod.uuid().nullable(),
     granted_by_email: zod.string().nullable(),
     source: zod
       .string()

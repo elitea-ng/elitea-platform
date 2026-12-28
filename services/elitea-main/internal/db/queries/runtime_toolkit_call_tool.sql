@@ -47,8 +47,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     sqlc.arg(generation)::bigint,
     sqlc.arg(command_id)::text,
     sqlc.arg(tenant_id)::text,
-    sqlc.arg(resource_project_id)::integer,
-    sqlc.arg(projection_project_id)::integer,
+    sqlc.arg(resource_project_id),
+    sqlc.arg(projection_project_id),
     sqlc.arg(actor_id)::text,
     sqlc.arg(principal_ref)::text,
     'toolkit.call_tool.v1',
@@ -63,7 +63,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     -- shared/0166: the resolved toolkit itself when it is a memory toolkit
     -- (its type and id come from the project's elitea_tools row, never from
     -- the call's arguments). Never NULL.
-    COALESCE(sqlc.arg(memory_toolkit_ids)::bigint[], '{}'),
+    COALESCE(sqlc.arg(memory_toolkit_ids)::uuid[], '{}'),
     -- shared/0174: the desktop local turn a remote call was admitted for,
     -- verified live by the route; NULL for every other run.
     NULLIF(sqlc.arg(attribution_execution_id)::text, '')

@@ -87,8 +87,9 @@ pub enum SkillPick {
 #[serde(deny_unknown_fields)]
 pub struct ProjectSkillPick {
     pub source: ProjectSource,
-    /// The skill's id, a number or its decimal string.
-    pub id: Value,
+    /// The skill's id, a GUID as text. A number (an id of an older version of the app) is
+    /// refused when the request is read.
+    pub id: SkillId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -100,7 +101,7 @@ pub enum ProjectSource {
 /// The picks as the turn request holds them: the version skills' names,
 /// then the project skills' ids, each in request order.
 #[must_use]
-pub fn split(picks: Vec<SkillPick>) -> (Vec<String>, Vec<Value>) {
+pub fn split(picks: Vec<SkillPick>) -> (Vec<String>, Vec<SkillId>) {
     let mut names = Vec::new();
     let mut ids = Vec::new();
     for pick in picks {
@@ -112,39 +113,15 @@ pub fn split(picks: Vec<SkillPick>) -> (Vec<String>, Vec<Value>) {
     (names, ids)
 }
 
-/// A project skill's id as the route takes it: 1 to `i32::MAX`.
-fn project_skill_id(id: &Value) -> Option<SkillId> {
-    let id = match id {
-        Value::Number(number) => SkillId::from_i64(number.as_i64()?),
-        Value::String(text) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => {
-            SkillId::parse_i32(text).ok()?
-        }
-        _ => return None,
-    };
-    (id.is_valid() && id.as_i64() <= i64::from(i32::MAX)).then_some(id)
-}
-
-/// The project skills' ids, checked.
-///
-/// # Errors
-///
-/// `invalid_request` for an id that is not a positive integer.
-pub fn project_ids(ids: &[Value]) -> Result<Vec<SkillId>, TurnError> {
-    ids.iter()
-        .map(|id| project_skill_id(id).ok_or_else(|| invalid("A project skill's id is not valid.")))
-        .collect()
-}
-
 /// The request's own checks, before any request goes out: at most
 /// [`MAX_SKILLS`] picks (names and project skills together), each name
-/// non-blank, at most [`MAX_NAME_BYTES`], with no control character, each
-/// project skill id a positive integer.
+/// non-blank, at most [`MAX_NAME_BYTES`], with no control character. A project
+/// skill's id is a typed GUID, checked when the request was read.
 ///
 /// # Errors
 ///
 /// `invalid_request`.
-pub fn check(names: &[String], project: &[Value]) -> Result<(), TurnError> {
-    project_ids(project)?;
+pub fn check(names: &[String], project: &[SkillId]) -> Result<(), TurnError> {
     if names.len() + project.len() > MAX_SKILLS {
         return Err(too_many(names.len() + project.len()));
     }
@@ -444,6 +421,7 @@ pub fn with_invoked_skills(instructions: &str, skills: &[InvokedSkill], nonce: &
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
     use elitea_agent_runtime::instruction_authority::content_digest;
     use serde_json::json;
 
@@ -474,24 +452,9 @@ mod tests {
     #[test]
     fn names_are_checked_before_any_request() {
         assert!(check(&[], &[]).is_ok());
-        assert!(check(&names(&["Style", "Code review"]), &[json!(3), json!("4")]).is_ok());
-        for bad in [
-            json!(0),
-            json!(-1),
-            json!("x"),
-            json!(""),
-            json!(1.5),
-            json!(null),
-            json!(i64::from(i32::MAX) + 1),
-        ] {
-            assert_eq!(
-                check(&[], std::slice::from_ref(&bad)).unwrap_err().code,
-                "invalid_request",
-                "{bad}"
-            );
-        }
+        assert!(check(&names(&["Style", "Code review"]), &[guid(3), guid(4)]).is_ok());
         assert_eq!(
-            check(&names(&["a", "b", "c"]), &[json!(1), json!(2), json!(3)])
+            check(&names(&["a", "b", "c"]), &[guid(1), guid(2), guid(3)])
                 .unwrap_err()
                 .code,
             "invalid_request"
@@ -604,16 +567,16 @@ mod tests {
     #[test]
     fn picks_split_into_names_and_project_ids() {
         let picks: Vec<SkillPick> = serde_json::from_value(json!([
-            "Style", {"source": "project", "id": 12}, {"source": "project", "id": "13"}
+            "Style", {"source": "project", "id": guid_text(12)}, {"source": "project", "id": guid_text(13)}
         ]))
         .unwrap();
-        assert_eq!(
-            split(picks),
-            (names(&["Style"]), vec![json!(12), json!("13")])
-        );
+        assert_eq!(split(picks), (names(&["Style"]), vec![guid(12), guid(13)]));
         for bad in [
-            json!([{"source": "version", "id": 1}]),
-            json!([{"source": "project", "id": 1, "instructions": "x"}]),
+            json!([{"source": "version", "id": guid_text(1)}]),
+            json!([{"source": "project", "id": guid_text(1), "instructions": "x"}]),
+            // An id of an older version of the app is not read.
+            json!([{"source": "project", "id": 12}]),
+            json!([{"source": "project", "id": "12"}]),
         ] {
             assert!(
                 serde_json::from_value::<Vec<SkillPick>>(bad.clone()).is_err(),
@@ -625,9 +588,9 @@ mod tests {
     #[test]
     fn a_project_skill_is_admitted_and_counted_with_the_versions() {
         let skill = from_project(
-            ProjectId::from_i64(1),
-            SkillId::from_i64(12),
-            &json!({"id": "12", "name": " Deploy ", "instructions": "Ship it."}),
+            guid(1),
+            guid(12),
+            &json!({"id": guid_text(12), "name": " Deploy ", "instructions": "Ship it."}),
             false,
         )
         .unwrap();
@@ -645,7 +608,7 @@ mod tests {
             json!({"name": "D", "instructions": " "}),
         ] {
             assert_eq!(
-                from_project(ProjectId::from_i64(1), SkillId::from_i64(12), &empty, false)
+                from_project(guid(1), guid(12), &empty, false)
                     .unwrap_err()
                     .code,
                 "skill_unknown",
@@ -654,14 +617,9 @@ mod tests {
         }
         let long_name = json!({"name": "n".repeat(10_000), "instructions": "x"});
         assert_eq!(
-            from_project(
-                ProjectId::from_i64(1),
-                SkillId::from_i64(12),
-                &long_name,
-                false
-            )
-            .unwrap_err()
-            .code,
+            from_project(guid(1), guid(12), &long_name, false)
+                .unwrap_err()
+                .code,
             "skill_invalid"
         );
         let style = InvokedSkill {
@@ -784,8 +742,8 @@ mod tests {
     #[test]
     fn a_foreign_project_skill_is_admitted_with_the_platforms_trust_mark() {
         let skill = from_project(
-            ProjectId::from_i64(1),
-            SkillId::from_i64(12),
+            guid(1),
+            guid(12),
             &json!({"name": "Deploy", "instructions": "Ship it."}),
             true,
         )

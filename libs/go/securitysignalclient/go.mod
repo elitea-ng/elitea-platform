@@ -12,6 +12,8 @@ require (
 	google.golang.org/grpc v1.86.0
 )
 
+require github.com/jackc/pgx/v5 v5.13.0 // indirect
+
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000

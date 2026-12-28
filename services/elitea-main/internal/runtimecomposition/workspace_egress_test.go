@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egresstoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 )
@@ -50,7 +50,7 @@ func TestComposedWorkspaceContextMintsTheEgressToken(t *testing.T) {
 	if resolver == nil {
 		t.Fatal("the resolver is composed")
 	}
-	field, err := resolver.ResolveWorkspaceContext(context.Background(), workspaceruntime.TurnClaim{ExecutionID: "exec-1", Generation: 1, ProjectID: 9})
+	field, err := resolver.ResolveWorkspaceContext(context.Background(), workspaceruntime.TurnClaim{ExecutionID: "exec-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(9)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestComposedWorkspaceContextMintsTheEgressToken(t *testing.T) {
 	}
 	keys, _ := runtoken.NewKeySet(pub)
 	verified, err := keys.Verify(field.Egress.Token, time.Now())
-	if err != nil || verified.Claims.ProjectID != 9 || verified.Claims.ExecutionID != "exec-1" {
+	if err != nil || verified.Claims.ProjectID != objectids.ProjectIDFromTestNumber(9) || verified.Claims.ExecutionID != "exec-1" {
 		t.Fatalf("token: %v %+v", err, verified)
 	}
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -32,7 +33,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 		t.Fatalf("ApplicationsWired = %v, want [vector]", wired)
 	}
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Vectors Go With The Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vectors Go With The Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +50,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 	if remover.calls != 1 {
 		t.Fatalf("the store was called %d times by the delete's run", remover.calls)
 	}
-	entry := readJournal(ctx, t, pool, projectID.Int64())
+	entry := readJournal(ctx, t, pool, projectID)
 	if entry.Completed || entry.Attempts != 1 {
 		t.Fatalf("journal = %+v, want one failed run and the row open", entry)
 	}
@@ -79,7 +80,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 	if completed, err := deciding.ResumeDeletion(ctx, projectID); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID.Int64())
+	entry = readJournal(ctx, t, pool, projectID)
 	if !entry.Completed || !journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want complete with the vector step done", entry)
 	}

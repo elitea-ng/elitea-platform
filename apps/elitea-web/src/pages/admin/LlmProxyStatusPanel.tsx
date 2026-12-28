@@ -1,9 +1,9 @@
 /**
- * Admin › Configuration › LLM Proxy — the runtime status panel.
+ * Console › Configuration › LLM Proxy — the runtime status panel.
  *
  * ## The question this panel answers
  *
- * An operator authors a governance definition on `/admin/app/governance` and
+ * An operator authors a governance definition on `/console/governance` and
  * then has to know whether the gateway is enforcing it. The governance table
  * cannot tell them: it says what was WRITTEN. This panel says what the gateway
  * HOLDS, and the difference between the two is the whole reason it exists —
@@ -32,24 +32,15 @@
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import { configFailureReason } from './api/adminConfigurationApi';
-import {
-  useGatewayStatus,
-  type GatewayDiagnosticRow,
-  type GatewayStatusBody,
-} from './api/adminLlmProxyApi';
+import { useGatewayStatus, type GatewayDiagnosticRow, type GatewayStatusBody } from './api/adminLlmProxyApi';
 
 /** One labelled number in the summary strip. */
 function StatTile({
@@ -61,8 +52,7 @@ function StatTile({
   readonly value: string;
   readonly tone?: 'default' | 'warning' | 'error';
 }) {
-  const color =
-    tone === 'error' ? 'error.main' : tone === 'warning' ? 'warning.main' : 'text.primary';
+  const color = tone === 'error' ? 'error.main' : tone === 'warning' ? 'warning.main' : 'text.primary';
   return (
     <Box sx={{ minWidth: '8rem' }}>
       <Typography variant="bodySmall" color="text.secondary">
@@ -83,6 +73,32 @@ function StatTile({
  * different fixes, and the reason column is only meaningful next to which of the
  * two it is.
  */
+function diagnosticColumns(): GridTableColumn<GatewayDiagnosticRow>[] {
+  return [
+    {
+      field: 'name',
+      label: t('pages.admin.llmProxy.status.column.name', 'Name'),
+      width: 'minmax(8rem, 1fr)',
+      render: (row) => row.name,
+    },
+    {
+      field: 'type',
+      label: t('pages.admin.llmProxy.status.column.type', 'Type'),
+      width: 'minmax(7rem, 0.6fr)',
+      render: (row) => <StatusChip variant="chip" tone="neutral" label={row.type} />,
+    },
+    {
+      field: 'reason',
+      label: t('pages.admin.llmProxy.status.column.reason', 'Reason'),
+      width: 'minmax(14rem, 2.4fr)',
+      // The gateway's own sentence. These reasons are specific and actionable
+      // ("CEL compile error: ..."), and collapsing them into a generic label
+      // would throw away the only words that say what to change.
+      render: (row) => row.reason,
+    },
+  ];
+}
+
 function DiagnosticTable({
   rows,
   label,
@@ -95,35 +111,14 @@ function DiagnosticTable({
   if (rows.length === 0) return null;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-      <Typography variant="headingSmall">
-        {label}
-      </Typography>
-      <TableContainer>
-        <Table size="small" aria-label={label} data-testid={testId}>
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('pages.admin.llmProxy.status.column.name', 'Name')}</TableCell>
-              <TableCell>{t('pages.admin.llmProxy.status.column.type', 'Type')}</TableCell>
-              <TableCell>{t('pages.admin.llmProxy.status.column.reason', 'Reason')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={`${row.type}:${row.id}`}>
-                <TableCell>{row.name}</TableCell>
-                <TableCell>
-                  <Chip size="small" label={row.type} />
-                </TableCell>
-                {/* The gateway's own sentence. These reasons are specific and
-                    actionable ("CEL compile error: …"), and collapsing them into
-                    a generic label would throw away the only words that say what
-                    to change. */}
-                <TableCell sx={{ color: 'text.secondary' }}>{row.reason}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <Typography variant="headingSmall">{label}</Typography>
+      <DataTable
+        label={label}
+        columns={diagnosticColumns()}
+        rows={rows}
+        getRowKey={(row) => `${row.type}:${row.id}`}
+        data-testid={testId}
+      />
     </Box>
   );
 }
@@ -135,10 +130,7 @@ function DiagnosticTable({
  * alone put the tile block over the complexity gate — and because "which counts
  * are bad news" is a rule worth stating once rather than five times.
  */
-function countTone(
-  count: number,
-  whenNonZero: 'warning' | 'error',
-): 'default' | 'warning' | 'error' {
+function countTone(count: number, whenNonZero: 'warning' | 'error'): 'default' | 'warning' | 'error' {
   return count > 0 ? whenNonZero : 'default';
 }
 
@@ -336,10 +328,7 @@ function LoadedSnapshot({ gateway }: { readonly gateway: GatewayStatusBody }) {
       />
       <DiagnosticTable
         rows={definitions?.inert ?? []}
-        label={t(
-          'pages.admin.llmProxy.status.inertTable',
-          'Inert — these loaded but can never match a request',
-        )}
+        label={t('pages.admin.llmProxy.status.inertTable', 'Inert — these loaded but can never match a request')}
         testId="llm-proxy-inert-table"
       />
     </Box>
@@ -350,9 +339,7 @@ export function LlmProxyStatusPanel() {
   const { data, isPending, error } = useGatewayStatus();
 
   if (isPending) {
-    return (
-      <LinearProgress aria-label={t('pages.admin.llmProxy.status.loading', 'Loading status')} />
-    );
+    return <LinearProgress aria-label={t('pages.admin.llmProxy.status.loading', 'Loading status')} />;
   }
 
   // A failure to reach THIS SERVICE, which is different from this service
@@ -361,8 +348,7 @@ export function LlmProxyStatusPanel() {
   if (error != null) {
     return (
       <Alert severity="warning" data-testid="llm-proxy-status-error">
-        {configFailureReason(error) ??
-          t('pages.admin.llmProxy.status.error', 'Failed to read the gateway status.')}
+        {configFailureReason(error) ?? t('pages.admin.llmProxy.status.error', 'Failed to read the gateway status.')}
       </Alert>
     );
   }
@@ -370,8 +356,7 @@ export function LlmProxyStatusPanel() {
   if (data === undefined || !data.reachable) {
     return (
       <Alert severity="warning" data-testid="llm-proxy-status-unreachable">
-        {data?.error ??
-          t('pages.admin.llmProxy.status.unreachable', 'The LLM gateway did not answer.')}
+        {data?.error ?? t('pages.admin.llmProxy.status.unreachable', 'The LLM gateway did not answer.')}
       </Alert>
     );
   }

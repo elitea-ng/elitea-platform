@@ -1,5 +1,5 @@
 /**
- * Admin › Connector requests (ADR-0044 decision 1, #1501): the approval
+ * Console › Connector requests (ADR-0044 decision 1, #1501): the approval
  * queue of the default-deny connector catalogue. Each request shows what an
  * approver needs to judge it: the requester, the connector, the projects (or
  * the whole platform), the declared tools with their ADR-0041 categories,
@@ -17,18 +17,11 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -36,10 +29,13 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { ConnectorRequest, ConnectorRequestState } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
+import { ShortIds } from '@/shared/ui/IdText';
 
-import { AdminPager } from './AdminPager';
+import { AdminTable } from './AdminTable';
+import { requestColumns } from './ConnectorRequestsColumns';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
+import { connectorStateLabel } from './connectorRequestLabels';
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
 import {
   describeDecisionError,
@@ -59,20 +55,7 @@ const FILTER_VALUES = { state: STATES } as const;
 const DEFAULT_PAGE_SIZE = 50;
 
 function stateLabel(state: ConnectorRequestState | ''): string {
-  return state === '' ? t('pages.admin.connectorRequests.state.all', 'All') : state;
-}
-
-function requester(row: ConnectorRequest): string {
-  const who = row.requester_name ?? row.requester_email ?? `#${row.requested_by ?? row.created_by ?? ''}`;
-  return row.origin === 'inventory'
-    ? t('pages.admin.connectorRequests.inventoryOrigin', 'Connectors in use (created by {{who}})', { who })
-    : who;
-}
-
-function scope(row: ConnectorRequest): string {
-  return row.platform_wide
-    ? t('pages.admin.connectorRequests.platformWide', 'Every project')
-    : row.project_ids.join(', ');
+  return state === '' ? t('pages.admin.connectorRequests.state.all', 'All') : connectorStateLabel(state);
 }
 
 interface Pending {
@@ -95,6 +78,8 @@ function ConnectorRequestsPage(): ReactNode {
     FILTER_VALUES,
   );
   const [pending, setPending] = useState<Pending>();
+  const viewOnly = useAdminWriteControl().disabled;
+  const inventoryRequests = useInventoryRequests();
   const list = useAdminConnectorRequests(filters.state, { limit: pageSize, offset });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
@@ -114,60 +99,55 @@ function ConnectorRequestsPage(): ReactNode {
 
       <AdminViewOnlyNotice />
 
-      <InventoryAction />
+      <InventoryResult create={inventoryRequests} />
 
-      <TextField
-        select
-        size="small"
-        label={t('pages.admin.connectorRequests.filter.state', 'State')}
-        value={filters.state}
-        onChange={(event) => setFilter('state', event.target.value as ConnectorRequestState | '')}
-        sx={filterSx}
-        slotProps={{ htmlInput: { 'data-testid': 'connector-requests-state' } }}
-      >
-        {STATES.map((value) => (
-          <MenuItem key={value === '' ? 'all' : value} value={value}>{stateLabel(value)}</MenuItem>
-        ))}
-      </TextField>
-
-      {list.isFetching && <LinearProgress data-testid="connector-requests-loading" />}
-      {list.isError && (
-        <Alert severity="error">{t('pages.admin.connectorRequests.loadError', 'Could not read the connector requests.')}</Alert>
-      )}
-
-      <Table size="small" sx={tableSx} data-testid="connector-requests-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.connectorRequests.column.connector', 'Connector')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.requester', 'Requester')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.projects', 'Projects')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.tools', 'Tools')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.egress', 'Egress hosts')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.dataClasses', 'Data classes')}</TableCell>
-            <TableCell>{t('pages.admin.connectorRequests.column.state', 'State')}</TableCell>
-            <TableCell />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.length === 0 && !list.isLoading && (
-            <TableRow>
-              <TableCell colSpan={8}>{t('pages.admin.connectorRequests.empty', 'No connector request in this state.')}</TableCell>
-            </TableRow>
-          )}
-          {rows.map((row) => (
-            <RequestRow key={row.id} row={row} onDecide={(approve) => setPending({ row, approve })} />
-          ))}
-        </TableBody>
-      </Table>
-
-      <AdminPager
-        offset={offset}
-        pageSize={pageSize}
-        shown={rows.length}
-        total={total}
-        onOffset={setOffset}
-        onPageSize={setPageSize}
-        testId="connector-requests-pager"
+      <AdminTable
+        label={t('pages.admin.connectorRequests.tableLabel', 'Connector requests')}
+        columns={requestColumns(viewOnly, (row, approve) => setPending({ row, approve }))}
+        rows={rows}
+        getRowKey={(row) => String(row.id)}
+        getRowTestId={(row) => `connector-request-row-${row.id}`}
+        isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.connectorRequests.loadError', 'Could not read the connector requests.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.connectorRequests.empty', 'No connector request in this state.')}
+        data-testid="connector-requests-table"
+        bar={{
+          action: <InventoryAction create={inventoryRequests} />,
+          filters: (
+            <TextField
+              select
+              size="small"
+              label={t('pages.admin.connectorRequests.filter.state', 'State')}
+              value={filters.state}
+              onChange={(event) => setFilter('state', event.target.value as ConnectorRequestState | '')}
+              sx={filterSx}
+              slotProps={{ htmlInput: { 'data-testid': 'connector-requests-state' } }}
+            >
+              {STATES.map((value) => (
+                <MenuItem key={value === '' ? 'all' : value} value={value}>
+                  {stateLabel(value)}
+                </MenuItem>
+              ))}
+            </TextField>
+          ),
+        }}
+        pager={{
+          offset,
+          pageSize,
+          shown: rows.length,
+          total,
+          onOffset: setOffset,
+          onPageSize: setPageSize,
+          testId: 'connector-requests-pager',
+        }}
       />
 
       {pending !== undefined && <DecisionDialog pending={pending} onClose={() => setPending(undefined)} />}
@@ -180,34 +160,48 @@ function ConnectorRequestsPage(): ReactNode {
  * request covers, and the button that creates a submitted request for each
  * one without an open or approved request.
  */
-function InventoryAction(): ReactNode {
+function useInventoryRequests() {
+  const access = useAdminWritable(ADMIN_ITEM.connectorRequests);
+  return access.guard(useCreateInventoryRequests());
+}
+
+type InventoryRequests = ReturnType<typeof useInventoryRequests>;
+
+/** The button, and beside it how many connectors still have no approved request. */
+function InventoryAction({ create }: { readonly create: InventoryRequests }): ReactNode {
   const inventory = useConnectorInventory();
   const access = useAdminWritable(ADMIN_ITEM.connectorRequests);
-  const create = access.guard(useCreateInventoryRequests());
   const missing = inventory.data?.without_approval;
 
   return (
-    <Box sx={inventorySx} data-testid="connector-inventory">
-      <Box sx={inventoryRowSx}>
-        <Button
-          size="small"
-          variant="contained"
-          disabled={!access.writable || create.isPending || missing === 0}
-          onClick={() => create.mutate()}
-          data-testid="connector-inventory-create"
-        >
-          {t('pages.admin.connectorRequests.inventory.create', 'Create requests for connectors in use')}
-        </Button>
-        {missing !== undefined && (
-          <Typography variant="bodySmall" color="text.secondary" data-testid="connector-inventory-count">
-            {t(
-              'pages.admin.connectorRequests.inventory.count',
-              '{{missing}} of {{inUse}} connectors in use have no approved request.',
-              { missing, inUse: inventory.data?.in_use ?? 0 },
-            )}
-          </Typography>
-        )}
-      </Box>
+    <Box sx={inventoryRowSx} data-testid="connector-inventory">
+      {missing !== undefined && (
+        <Typography variant="bodySmall" color="text.secondary" data-testid="connector-inventory-count">
+          {t(
+            'pages.admin.connectorRequests.inventory.count',
+            '{{missing}} of {{inUse}} connectors in use have no approved request.',
+            { missing, inUse: inventory.data?.in_use ?? 0 },
+          )}
+        </Typography>
+      )}
+      <Button
+        size="small"
+        variant="contained"
+        disabled={!access.writable || create.isPending || missing === 0}
+        onClick={() => create.mutate()}
+        data-testid="connector-inventory-create"
+      >
+        {t('pages.admin.connectorRequests.inventory.create', 'Create requests for connectors in use')}
+      </Button>
+    </Box>
+  );
+}
+
+/** What the button did: created, skipped, failed. */
+function InventoryResult({ create }: { readonly create: InventoryRequests }): ReactNode {
+  if (!create.isSuccess && !create.isError) return null;
+  return (
+    <Box sx={inventorySx}>
       {create.isSuccess && (
         <Alert severity="success" onClose={() => create.reset()} data-testid="connector-inventory-created">
           {t(
@@ -244,15 +238,18 @@ function DecisionDialog({ pending, onClose }: { readonly pending: Pending; reado
   const access = useAdminWritable(ADMIN_ITEM.connectorRequests);
   const decide = access.guard(useDecideConnectorRequest());
   const { row, approve } = pending;
-  const confirm = (): void =>
-    decide.mutate({ id: row.id, approve, reason: reason.trim() }, { onSuccess: onClose });
+  const confirm = (): void => decide.mutate({ id: row.id, approve, reason: reason.trim() }, { onSuccess: onClose });
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
-        {approve
-          ? t('pages.admin.connectorRequests.approveTitle', 'Approve connector request #{{id}}?', { id: row.id })
-          : t('pages.admin.connectorRequests.rejectTitle', 'Reject connector request #{{id}}?', { id: row.id })}
+        <ShortIds
+          text={
+            approve
+              ? t('pages.admin.connectorRequests.approveTitle', 'Approve connector request #{{id}}?', { id: row.id })
+              : t('pages.admin.connectorRequests.rejectTitle', 'Reject connector request #{{id}}?', { id: row.id })
+          }
+        />
       </DialogTitle>
       <DialogContent>
         <TextField
@@ -277,66 +274,17 @@ function DecisionDialog({ pending, onClose }: { readonly pending: Pending; reado
           onClick={confirm}
           data-testid="connector-request-confirm"
         >
-          {approve ? t('pages.admin.connectorRequests.approve', 'Approve') : t('pages.admin.connectorRequests.reject', 'Reject')}
+          {approve
+            ? t('pages.admin.connectorRequests.approve', 'Approve')
+            : t('pages.admin.connectorRequests.reject', 'Reject')}
         </Button>
       </DialogActions>
     </Dialog>
   );
 }
 
-function RequestRow({ row, onDecide }: { readonly row: ConnectorRequest; readonly onDecide: (approve: boolean) => void }): ReactNode {
-  const viewOnly = useAdminWriteControl().disabled;
-  return (
-    <TableRow data-testid={`connector-request-row-${row.id}`} sx={rowSx}>
-      <TableCell>
-        <Typography variant="bodyMedium" sx={wrapSx}>{row.target}</Typography>
-        <Typography variant="bodySmall" color="text.secondary">
-          {row.target_kind} #{row.id}
-        </Typography>
-        {row.justification !== '' && (
-          <Typography variant="bodySmall" color="text.secondary" sx={wrapSx}>{row.justification}</Typography>
-        )}
-      </TableCell>
-      <TableCell>{requester(row)}</TableCell>
-      <TableCell>{scope(row)}</TableCell>
-      <TableCell>
-        <Box sx={chipsSx}>
-          {row.tools.map((tool) => (
-            <Chip key={tool.name} size="small" label={`${tool.name} · ${tool.category}`} />
-          ))}
-        </Box>
-      </TableCell>
-      <TableCell sx={wrapSx}>{row.egress_hosts.length === 0 ? '—' : row.egress_hosts.join(', ')}</TableCell>
-      <TableCell>{row.data_classes.length === 0 ? '—' : row.data_classes.join(', ')}</TableCell>
-      <TableCell>
-        {row.state}
-        {row.decision_reason !== '' && (
-          <Typography variant="bodySmall" color="text.secondary" sx={wrapSx}>{row.decision_reason}</Typography>
-        )}
-      </TableCell>
-      <TableCell>
-        {row.state === 'submitted' && (
-          <Box sx={actionsSx}>
-            <Button size="small" variant="contained" disabled={viewOnly} onClick={() => onDecide(true)} data-testid={`connector-request-approve-${row.id}`}>
-              {t('pages.admin.connectorRequests.approve', 'Approve')}
-            </Button>
-            <Button size="small" color="error" disabled={viewOnly} onClick={() => onDecide(false)} data-testid={`connector-request-reject-${row.id}`}>
-              {t('pages.admin.connectorRequests.reject', 'Reject')}
-            </Button>
-          </Box>
-        )}
-      </TableCell>
-    </TableRow>
-  );
-}
-
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
-const filterSx: SxProps<Theme> = { minWidth: '12rem', marginBottom: '1rem' };
-const tableSx: SxProps<Theme> = { marginBottom: 1 };
-const rowSx: SxProps<Theme> = { verticalAlign: 'top' };
-const wrapSx: SxProps<Theme> = { overflowWrap: 'anywhere' };
-const chipsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem' };
-const actionsSx: SxProps<Theme> = { display: 'flex', gap: '0.5rem' };
+const filterSx: SxProps<Theme> = { minWidth: '12rem' };
 const inventorySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' };
 const inventoryRowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' };

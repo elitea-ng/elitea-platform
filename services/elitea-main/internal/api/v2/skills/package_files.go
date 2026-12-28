@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -64,14 +65,14 @@ var deterministicMediaTypes = map[string]string{
 
 // SkillFileEntry describes one stored file row in skill_version_files.
 type SkillFileEntry struct {
-	ID          int64     `json:"id,omitempty"`
-	Path        string    `json:"path"`
-	PathLower   string    `json:"path_lower,omitempty"`
-	Size        int64     `json:"size"`
-	SHA256      string    `json:"sha256"`
-	ContentType string    `json:"content_type"`
-	IsText      bool      `json:"is_text"`
-	CreatedAt   time.Time `json:"created_at,omitempty"`
+	ID          objectids.ObjectID `json:"id,omitzero"`
+	Path        string             `json:"path"`
+	PathLower   string             `json:"path_lower,omitempty"`
+	Size        int64              `json:"size"`
+	SHA256      string             `json:"sha256"`
+	ContentType string             `json:"content_type"`
+	IsText      bool               `json:"is_text"`
+	CreatedAt   time.Time          `json:"created_at,omitempty"`
 }
 
 // SkillPackageFileData pairs a validated manifest entry with its raw bytes.
@@ -114,8 +115,8 @@ type PackageFileRepository interface {
 	PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (SkillFileEntry, error)
 	RenameVersionFile(ctx context.Context, projectID, skillID, versionID, path, newPath string) (SkillFileEntry, error)
 	DeleteVersionFile(ctx context.Context, projectID, skillID, versionID, path string) error
-	ImportSkillPackage(ctx context.Context, projectID string, authorID int64, pkg SkillPackageImport) (Skill, error)
-	ImportPluginPackages(ctx context.Context, projectID string, authorID int64, pkgs []SkillPackageImport) ([]Skill, error)
+	ImportSkillPackage(ctx context.Context, projectID string, authorID objectids.UserID, pkg SkillPackageImport) (Skill, error)
+	ImportPluginPackages(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []SkillPackageImport) ([]Skill, error)
 	ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (SkillExportPackage, error)
 }
 

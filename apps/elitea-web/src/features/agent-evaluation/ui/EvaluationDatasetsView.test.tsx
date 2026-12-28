@@ -30,7 +30,6 @@ function mockPermissions(names: readonly string[]): void {
 function datasetRow(overrides: Record<string, unknown> = {}) {
   return {
     id: '5',
-    uuid: 'd-5',
     name: 'Support answers',
     description: '',
     application_id: null,
@@ -57,7 +56,7 @@ describe('EvaluationDatasetsView', () => {
     mockPermissions(ALL_DATASET_PERMISSIONS);
     mockDatasets([datasetRow({ case_count: 7 })]);
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByText('Support answers')).toBeInTheDocument();
     // 7, and NOT the length of any `cases` array — the listing carries no
@@ -74,7 +73,7 @@ describe('EvaluationDatasetsView', () => {
     mockPermissions(ALL_DATASET_PERMISSIONS);
     mockDatasets([]);
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     // The TEXT and not `findByRole('status')`: the no-permission branch is also
     // a `status`, and it renders FIRST while the permission list is in flight.
@@ -91,7 +90,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load the evaluation datasets.');
   });
@@ -111,7 +110,7 @@ describe('EvaluationDatasetsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent('do not have permission');
     expect(asked).toBe(false);
@@ -121,7 +120,7 @@ describe('EvaluationDatasetsView', () => {
     mockPermissions([PERMISSIONS.evaluation.datasetRead]);
     mockDatasets([datasetRow()]);
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByText('Support answers')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add dataset' })).not.toBeInTheDocument();
@@ -143,16 +142,16 @@ describe('EvaluationDatasetsView', () => {
         }),
       ),
       http.post(`${BASE}/elitea_core/eval_datasets/prompt_lib/:projectId`, async ({ request }) => {
-        const body = (await request.json()) as { name: string; application_id: number | null };
+        const body = (await request.json()) as { name: string; application_id: string | null };
         // The agent the editor is open on is filed onto the dataset, and it is
         // NOT a field the person chose.
-        expect(body.application_id).toBe(42);
+        expect(body.application_id).toBe('00000042-0000-4000-8001-000000000000');
         created = true;
         return HttpResponse.json(datasetRow({ name: body.name }), { status: 201 });
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     // Waits for the CONTROL, not for any status: the permission list resolves
     // after the first render, and the add button is what proves it arrived.
@@ -174,7 +173,7 @@ describe('EvaluationDatasetsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add dataset' }));
 
     const dialog = await screen.findByTestId('dataset-create-dialog');
@@ -197,7 +196,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add dataset' }));
     await userEvent.type(await screen.findByTestId('dataset-name-input'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -222,7 +221,7 @@ describe('EvaluationDatasetsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     await userEvent.type(await screen.findByTestId('dataset-case-input'), 'what is Go?');
@@ -264,7 +263,7 @@ describe('EvaluationDatasetsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     // A stated expected answer is SHOWN, and an absent one says so — the two
@@ -290,7 +289,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     expect(await screen.findByTestId('dataset-case-12')).toHaveTextContent('No expected answer stated');
@@ -316,7 +315,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
     await userEvent.click(await screen.findByTestId('dataset-delete'));
 
@@ -340,7 +339,7 @@ describe('EvaluationDatasetsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
     await userEvent.click(await screen.findByTestId('dataset-delete'));
 
@@ -357,7 +356,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     expect(await screen.findByTestId('dataset-cases-panel')).toBeInTheDocument();
@@ -374,7 +373,7 @@ describe('EvaluationDatasetsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     expect(await screen.findByText(/Failed to load this dataset/)).toBeInTheDocument();

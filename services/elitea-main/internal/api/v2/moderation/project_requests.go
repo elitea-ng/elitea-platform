@@ -1,8 +1,8 @@
 // Self-service "request a project" (issue #871).
 //
-//	POST /admin/moderation_status/project_request        — file a request
-//	GET  /admin/moderation_status/project_requests/mine   — my own requests
-//	PUT  /admin/moderation_status/administration           — approve/reject
+//	POST /console/moderation_status/project_request        — file a request
+//	GET  /console/moderation_status/project_requests/mine   — my own requests
+//	PUT  /console/moderation_status/console           — approve/reject
 //	                                                          (requests.go,
 //	                                                          branches here
 //	                                                          on issue_type)
@@ -48,7 +48,7 @@
 // ordinary decision changes only `status` and sends a notification. A
 // Project Request breaks that pattern on purpose: the issue asks for
 // approval to actually create the project, with the requester as its admin,
-// through the SAME pipeline `POST /projects/project/administration` uses
+// through the SAME pipeline `POST /projects/project/console` uses
 // (`projectprovisioning.Provisioner.Provision`) — vault, tenant schema,
 // membership, the lot. decideProjectRequest is where that happens, gated on
 // the row still being `pending` under a row lock so two concurrent
@@ -63,6 +63,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -89,7 +91,7 @@ type ProjectProvisioner interface {
 // the given user's personal project id. Satisfied by
 // internal/application/personalproject.Ensurer.
 type PersonalProjectEnsurer interface {
-	Ensure(ctx context.Context, userID int64) (int64, error)
+	Ensure(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error)
 }
 
 // WithProjectProvisioner supplies the pipeline an APPROVED Project Request
@@ -165,7 +167,7 @@ func projectRequestFields(body projectRequestCreateBody) (name, description stri
 	return name, description, nil
 }
 
-// CreateProjectRequest serves `POST /admin/moderation_status/project_request`.
+// CreateProjectRequest serves `POST /console/moderation_status/project_request`.
 //
 // Gated on nothing beyond the platform's own authentication middleware
 // (internal/api/router.go mounts this route with no permission wrapper): the
@@ -206,7 +208,7 @@ func (h *Handler) CreateProjectRequest(w http.ResponseWriter, r *http.Request) {
 	// project 0 would be invisible to the admin queue's project filter and
 	// meaningless everywhere else that reads it.
 	projectID, err := h.personalProjects.Ensure(r.Context(), userID)
-	if err != nil || projectID <= 0 {
+	if err != nil || projectID.IsZero() {
 		writeModerationError(w, http.StatusInternalServerError, "failed to resolve your personal project")
 		return
 	}
@@ -227,7 +229,7 @@ RETURNING id, user_id, project_id, issue_type, COALESCE(entity_id, ''), descript
 	writeModerationJSON(w, http.StatusCreated, row)
 }
 
-// MyProjectRequests serves `GET /admin/moderation_status/project_requests/mine`.
+// MyProjectRequests serves `GET /console/moderation_status/project_requests/mine`.
 //
 // "What have I asked for" — every Project Request row the caller has ever
 // filed, across every project_id it happens to carry (the four existing
@@ -262,7 +264,7 @@ ORDER BY m.created_at DESC, m.id DESC`, userID, ProjectRequestIssueType)
 // lookupIssueType reads the one immutable field AdministrationRequestUpdate
 // needs to route a decision, without taking the row lock
 // decideProjectRequest needs for the write itself.
-func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error) {
+func (h *Handler) lookupIssueType(ctx context.Context, id objectids.ObjectID) (string, error) {
 	var issueType string
 	err := h.pool.QueryRow(ctx, `SELECT issue_type FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&issueType)
@@ -285,7 +287,7 @@ func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error)
 // `pending`, so an operator sees an ordinary undecided request to retry
 // (or reject), never an "approved" row with no project behind it.
 func (h *Handler) decideProjectRequest(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	if status == statusApproved && h.provisioner == nil {
 		return nil, fmt.Errorf("%w: no project provisioner is configured", errProjectProvisioningFailed)

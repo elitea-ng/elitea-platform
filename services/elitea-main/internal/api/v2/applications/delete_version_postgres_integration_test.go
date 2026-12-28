@@ -21,11 +21,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -39,7 +41,7 @@ func setVersionStatus(t *testing.T, pool *pgxpool.Pool, projectID, versionID, st
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	tag, err := pool.Exec(ctx, fmt.Sprintf(
-		`UPDATE p_%s.application_versions SET status = $1 WHERE id = $2`, projectID), status, versionID)
+		`UPDATE p_%s.application_versions SET status = $1 WHERE id = $2`, strings.ReplaceAll(projectID, "-", "")), status, versionID)
 	if err != nil {
 		t.Fatalf("set version status: %v", err)
 	}
@@ -78,23 +80,23 @@ func contains(ids []string, want string) bool {
 // assertion.
 func TestHandlerPostgres_DeleteVersionRemovesItFromTheApplication(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("delete-version"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-version"))
 	applicationID := created["id"].(string)
 	baseVersionID := created["version_details"].(map[string]any)["id"].(string)
 
-	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID, map[string]any{"name": "v2"})
+	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, map[string]any{"name": "v2"})
 	secondVersionID := second["id"].(string)
 
 	recorder, _ := do(t, router, http.MethodDelete,
-		"/version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("delete version: %d %s", recorder.Code, recorder.Body.String())
 	}
 
-	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	ids := versionIDs(t, fetched)
 	if contains(ids, secondVersionID) {
 		t.Errorf("the deleted version %s is still listed: %v", secondVersionID, ids)
@@ -112,20 +114,20 @@ func TestHandlerPostgres_DeleteVersionRemovesItFromTheApplication(t *testing.T) 
 // happened twice.
 func TestHandlerPostgres_DeleteVersionAnswersNotFoundTwice(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("delete-twice"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-twice"))
 	applicationID := created["id"].(string)
-	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID, map[string]any{"name": "v2"})
+	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, map[string]any{"name": "v2"})
 	secondVersionID := second["id"].(string)
 
-	recorder, _ := do(t, router, http.MethodDelete, "/version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+	recorder, _ := do(t, router, http.MethodDelete, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("first delete: %d %s", recorder.Code, recorder.Body.String())
 	}
 
-	recorder, _ = do(t, router, http.MethodDelete, "/version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+	recorder, _ = do(t, router, http.MethodDelete, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("second delete: %d %s, want 404", recorder.Code, recorder.Body.String())
 	}
@@ -140,20 +142,20 @@ func TestHandlerPostgres_DeleteVersionRefusesAPublishedVersion(t *testing.T) {
 	for _, status := range []string{"published", "embedded"} {
 		t.Run(status, func(t *testing.T) {
 			pool := newHandlerTestPool(t)
-			seedHandlerUser(t, pool, 1, "one@elitea.ai")
-			router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+			seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+			router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-			_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1",
+			_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 				j14CreateBody("delete-"+status))
 			applicationID := created["id"].(string)
-			_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID,
+			_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 				map[string]any{"name": "v2"})
 			secondVersionID := second["id"].(string)
 
-			setVersionStatus(t, pool, "1", secondVersionID, status)
+			setVersionStatus(t, pool, homeProjectText, secondVersionID, status)
 
 			recorder, body := do(t, router, http.MethodDelete,
-				"/version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+				"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("delete a %s version: %d %s, want 400", status, recorder.Code, recorder.Body.String())
 			}
@@ -166,7 +168,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAPublishedVersion(t *testing.T) {
 
 			// The refusal must not be a partial delete. The version is still
 			// there.
-			_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+			_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 			if !contains(versionIDs(t, fetched), secondVersionID) {
 				t.Errorf("a refused delete removed the version anyway: %v", versionIDs(t, fetched))
 			}
@@ -178,18 +180,18 @@ func TestHandlerPostgres_DeleteVersionRefusesAPublishedVersion(t *testing.T) {
 // above: a guard that refused every delete would pass the refusal test.
 func TestHandlerPostgres_DeleteVersionAllowsADraftVersion(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("delete-draft"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-draft"))
 	applicationID := created["id"].(string)
-	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID, map[string]any{"name": "v2"})
+	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, map[string]any{"name": "v2"})
 	secondVersionID := second["id"].(string)
 
-	setVersionStatus(t, pool, "1", secondVersionID, "draft")
+	setVersionStatus(t, pool, homeProjectText, secondVersionID, "draft")
 
 	recorder, _ := do(t, router, http.MethodDelete,
-		"/version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+		"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("delete a draft version: %d %s, want 204", recorder.Code, recorder.Body.String())
 	}

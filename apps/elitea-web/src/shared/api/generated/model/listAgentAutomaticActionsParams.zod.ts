@@ -49,7 +49,7 @@ export const listAgentAutomaticActionsParamsOffsetMin = 0;
 
 export const ListAgentAutomaticActionsParams = zod.object({
   status: zod.string().optional(),
-  application_id: zod.int().min(1).optional(),
+  application_id: zod.uuid().optional(),
   limit: zod
     .int()
     .min(listAgentAutomaticActionsParamsLimitMin)

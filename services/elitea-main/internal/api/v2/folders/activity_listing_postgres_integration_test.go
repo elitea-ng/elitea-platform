@@ -19,20 +19,49 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 )
 
 // localNoonUTC is the middle of the host's "Today" window, in UTC (see
 // seedTodayConversations for why the fixture's plain timestamps need it).
+// Offsets from it are whole hours: the test database takes any other value that
+// equals the clock of its session zone for a local time in a UTC column.
 func localNoonUTC() time.Time {
 	now := time.Now()
 	return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location()).UTC()
 }
 
-func seedMessageAt(t *testing.T, pool *pgxpool.Pool, conversationID int, at time.Time) {
+// seedFolderFive makes the folder the tests move conversations into: the
+// column is a foreign key, and a converted catalog enforces it.
+func seedFolderFive(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
-		t.Fatalf("seed a message in %d: %v", conversationID, err)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversation_folders (id, name, owner_id, created_at)
+		VALUES ('00000000-0000-0000-0000-000000000005', 'autotest folder', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatalf("seed the folder: %v", err)
+	}
+}
+
+// seedMessageAt writes a message group at the given time. A real message bumps
+// the activity of its conversation to now (tenant 0145); the cascade setting
+// keeps the bump off, so the fixture's own times stay the times the listing
+// reads.
+func seedMessageAt(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, at time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	transaction, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback(ctx) }()
+	if _, err := transaction.Exec(ctx, `SELECT set_config('elitea.sync_cascade', 'conversation', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transaction.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
+		t.Fatalf("seed a message in %s: %v", conversationID, err)
+	}
+	if err := transaction.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -45,7 +74,7 @@ func TestGroupedListingBucketsByLastMessage(t *testing.T) {
 	seedPinnedListingConversationAt(t, pool, "autotest_today_newer", noon.Add(-time.Hour), nil)
 	written := seedPinnedListingConversationAt(t, pool, "autotest_old_written", old, nil)
 	seedMessageAt(t, pool, written, old.Add(time.Minute))
-	seedMessageAt(t, pool, written, noon.Add(-time.Minute))
+	seedMessageAt(t, pool, written, noon)
 	stale := seedPinnedListingConversationAt(t, pool, "autotest_old_stale", old, nil)
 	seedMessageAt(t, pool, stale, old.Add(time.Minute))
 
@@ -82,15 +111,16 @@ func TestGroupedListingKeepsAFolderConversationInItsFolder(t *testing.T) {
 	old := noon.AddDate(0, 0, -20)
 	first := seedPinnedListingConversationAt(t, pool, "autotest_folder_first", old.Add(time.Hour), nil)
 	second := seedPinnedListingConversationAt(t, pool, "autotest_folder_second", old, nil)
-	for _, id := range []int{first, second} {
-		if _, err := pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
+	seedFolderFive(t, pool)
+	for _, id := range []objectids.ConversationID{first, second} {
+		if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A message today in the older one of the two.
-	seedMessageAt(t, pool, second, noon.Add(-time.Minute))
+	seedMessageAt(t, pool, second, noon)
 
-	folders := []handler.Folder{{ID: "5", ProjectID: "1", Name: "autotest_activity_folder"}}
+	folders := []handler.Folder{{ID: "00000000-0000-0000-0000-000000000005", ProjectID: pinnedProjectPath, Name: "autotest_activity_folder"}}
 	listing := readPagedListing(t, pool, folders, "?grouped=true")
 	for _, group := range listing.DateGroups {
 		for _, conversation := range group.Conversations {

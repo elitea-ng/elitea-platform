@@ -17,7 +17,7 @@ type testHistoryRepo struct {
 }
 
 func (r *testHistoryRepo) EditorTestRuns(_ context.Context, projectID, conversationID string, limit, offset int) (conversations.EditorTestRunsPage, error) {
-	if projectID != "7" || conversationID != "10" {
+	if projectID != "00000000-0000-0000-0000-000000000007" || conversationID != "10" {
 		panic("projection used wrong identity")
 	}
 	r.reads++
@@ -34,7 +34,7 @@ func TestEditorTestProjectionOptInAndBounds(t *testing.T) {
 		t.Run(query, func(t *testing.T) {
 			before := repo.reads
 			w := httptest.NewRecorder()
-			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/projects/7/conversations/10"+query, nil))
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000007/conversations/10"+query, nil))
 			if query == "" {
 				if w.Code != 200 || repo.reads != before {
 					t.Fatal("ordinary detail changed")

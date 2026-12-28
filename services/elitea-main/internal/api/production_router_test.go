@@ -6,13 +6,15 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,10 +70,10 @@ func TestProductionRouterMountsAllCurrentAgentExecutionPaths(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/2/message", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusNoContent},
-		{http.MethodGet, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/message", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusNoContent},
+		{http.MethodGet, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusMethodNotAllowed},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -104,7 +106,7 @@ func TestProductionRouterMountsCurrentAgentCancelOnlyWhenComposed(t *testing.T) 
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
-	path := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051"
+	path := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051"
 	for _, test := range []struct {
 		name   string
 		router http.Handler
@@ -129,7 +131,7 @@ func TestProductionRouterMountsCurrentAgentSteeringOnlyWhenComposed(t *testing.T
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	queue := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051/steering"
+	queue := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051/steering"
 	item := queue + "/10000000-0000-4000-8000-000000000052"
 	composed := reviewedRoutesRouter(RouterConfig{CurrentAgentSteering: handler})
 	// A composed cancel route must not make the steering paths reachable.
@@ -163,7 +165,7 @@ func TestProductionRouterMountsExecutionInterruptsOnlyWhenComposed(t *testing.T)
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	list := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051/interrupts"
+	list := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051/interrupts"
 	decide := list + "/node-1/decision"
 	composed := reviewedRoutesRouter(RouterConfig{CurrentExecutionInterrupts: handler})
 	// A composed cancel route must not make the interrupt paths reachable.
@@ -202,7 +204,7 @@ func TestProductionRouterMountsCurrentApplicationTaskOnlyWhenComposed(t *testing
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	path := "/api/v2/elitea_core/application_task/prompt_lib/2/10000000-0000-4000-8000-000000000051"
+	path := "/api/v2/elitea_core/application_task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051"
 	for _, test := range []struct {
 		name   string
 		router http.Handler
@@ -277,7 +279,7 @@ func (productionPromptContextPermissionResolver) ResolvePermissions(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID: 11,
+		UserID: objectids.UserIDFromTestNumber(11),
 		Permissions: []string{
 			promptcontextreadsapi.CurrentChatConfigPermission,
 			promptcontextreadsapi.CurrentProjectContextPermission,
@@ -314,12 +316,12 @@ func TestProductionRouterMountsOnlyCurrentPromptContextGETs(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/chat_config/prompt_lib/7", http.StatusOK},
+		{http.MethodGet, "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusOK},
 		{http.MethodGet, "/api/v2/elitea_core/chat_config/default/7", http.StatusNotFound},
 	} {
 		request := httptest.NewRequest(test.method, test.path, nil)
 		request.RemoteAddr = "10.0.0.8:43120"
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		if response.Code != test.want {
@@ -329,7 +331,7 @@ func TestProductionRouterMountsOnlyCurrentPromptContextGETs(t *testing.T) {
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
 	for _, path := range []string{
-		"/api/v2/elitea_core/chat_config/prompt_lib/7",
+		"/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000007",
 	} {
 		response := httptest.NewRecorder()
 		uncomposed.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
@@ -417,9 +419,9 @@ func TestCompatibilityRouterRetainsReviewedProductionAuthEdges(t *testing.T) {
 		{http.MethodGet, "/auth/login", http.StatusNoContent},
 		{http.MethodGet, "/internal/auth/main", http.StatusNotFound},
 		{http.MethodPost, "/internal/auth/main", http.StatusNotFound},
-		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", http.StatusAccepted},
-		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/2/message", http.StatusAccepted},
-		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/message", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusAccepted},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -489,10 +491,10 @@ func TestProductionRouterMountsOnlyExactCurrentProjectListPath(t *testing.T) {
 	}{
 		{method: http.MethodGet, path: v2projects.CurrentProjectListPath, want: http.StatusUnauthorized},
 		{method: http.MethodPost, path: v2projects.CurrentProjectListPath, want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/projects/project/default/2", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/prompt_lib/1", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/default/1", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/api/v2/projects/project/default/2", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/projects/project/default", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/projects/project/prompt_lib", want: http.StatusNotFound},
+		// The list names no project: an id after it is no route.
+		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -522,7 +524,7 @@ func (productionSocialAuthorsPermissionResolver) ResolvePermissions(
 	string,
 ) (auth.PermissionResolution, error) {
 	return auth.PermissionResolution{
-		UserID:      41,
+		UserID:      objectids.UserIDFromTestNumber(41),
 		Permissions: []string{v2social.CurrentAuthorsPermission},
 	}, nil
 }
@@ -543,12 +545,12 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 	router := reviewedRoutesRouter(RouterConfig{CurrentSocialAuthors: authors})
 
 	for _, target := range []string{
-		"/api/v2/social/authors/7",
-		"/api/v2/social/authors/default/7?limit=5&sort_by=name",
+		"/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
+		"/api/v2/social/authors/default/00000000-0000-0000-0000-000000000007?limit=5&sort_by=name",
 	} {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
 		request.RemoteAddr = "10.0.0.8:43120"
-		authtest.SignIn(request, "41")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000041")
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK || recorder.Body.String() != "[]\n" {
@@ -564,9 +566,9 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/social/authors/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/api/v2/social/authors/administration/7", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/api/v2/social/authors/7/extra", want: http.StatusNotFound},
+		{method: http.MethodPost, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodGet, path: "/api/v2/social/authors/console/00000000-0000-0000-0000-000000000007", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(test.method, test.path, nil))
@@ -579,7 +581,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 	recorder := httptest.NewRecorder()
 	unmounted.ServeHTTP(
 		recorder,
-		httptest.NewRequest(http.MethodGet, "/api/v2/social/authors/7", nil),
+		httptest.NewRequest(http.MethodGet, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", nil),
 	)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d", recorder.Code)
@@ -608,12 +610,12 @@ func (productionProjectInfoPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" || mode != projectinfoapi.CurrentProjectInfoMode ||
-		projectID != "7" {
+	if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != projectinfoapi.CurrentProjectInfoMode ||
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected project-info authorization input")
 	}
 	return auth.PermissionResolution{
-		UserID:      11,
+		UserID:      objectids.UserIDFromTestNumber(11),
 		Permissions: []string{projectinfoapi.CurrentProjectInfoPermission},
 	}, nil
 }
@@ -641,18 +643,18 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/project_info/prompt_lib/007/project-info",
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			authenticated: true,
 			want:          http.StatusOK,
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPut,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
@@ -662,7 +664,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info/extra",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -670,7 +672,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -688,8 +690,8 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 {
-		t.Fatalf("reader calls=%d project=%d", reader.calls, reader.projectID)
+	if reader.calls != 1 || reader.projectID != testProject7 {
+		t.Fatalf("reader calls=%d project=%s", reader.calls, reader.projectID)
 	}
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
@@ -698,7 +700,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			nil,
 		),
 	)
@@ -730,12 +732,12 @@ func (productionIndexTypesPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" || mode != indextypesapi.CurrentIndexTypesMode ||
-		projectID != "7" {
+	if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != indextypesapi.CurrentIndexTypesMode ||
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected index-types authorization input")
 	}
 	return auth.PermissionResolution{
-		UserID:      11,
+		UserID:      objectids.UserIDFromTestNumber(11),
 		Permissions: []string{indextypesapi.CurrentIndexTypesPermission},
 	}, nil
 }
@@ -763,18 +765,18 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/007",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			want:          http.StatusOK,
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
@@ -784,7 +786,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7/extra",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -792,7 +794,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -828,8 +830,8 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 {
-		t.Fatalf("reader calls=%d project=%d", reader.calls, reader.projectID)
+	if reader.calls != 1 || reader.projectID != testProject7 {
+		t.Fatalf("reader calls=%d project=%s", reader.calls, reader.projectID)
 	}
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
@@ -838,7 +840,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/7",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			nil,
 		),
 	)
@@ -850,20 +852,19 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 type productionApplicationSkillsReader struct {
 	calls        int
 	projectID    objectids.ProjectID
-	appVersionID int32
+	appVersionID objectids.ApplicationVersionID
 }
 
 func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
 	reader.calls++
 	reader.projectID = projectID
-	reader.appVersionID = int32(appVersionID.Int64())
-	versionID := int32(19)
+	reader.appVersionID = appVersionID
 	return []applicationskillsapi.CurrentApplicationSkill{
 		{
 			Name:           "deploy",
 			Description:    "Deploy safely",
-			SkillID:        17,
-			VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
+			SkillID:        objectids.SkillIDFromTestNumber(17),
+			VersionID:      new(objectids.SkillVersionIDFromTestNumber(19)),
 			VersionName:    "release",
 			VersionMissing: false,
 		},
@@ -878,15 +879,15 @@ func (productionApplicationSkillsPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" ||
+	if user.UserID != "00000000-0000-0000-0000-000000000011" ||
 		mode != applicationskillsapi.CurrentApplicationSkillsMode ||
-		projectID != "7" {
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New(
 			"unexpected application-skills authorization input",
 		)
 	}
 	return auth.PermissionResolution{
-		UserID: 11,
+		UserID: objectids.UserIDFromTestNumber(11),
 		Permissions: []string{
 			applicationskillsapi.CurrentApplicationSkillsPermission,
 		},
@@ -919,7 +920,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/007/0031",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031",
 			authenticated: true,
 			want:          http.StatusOK,
 			// One body, both clients (#395): `items` is the published
@@ -927,42 +928,44 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			// `max_skills` are the legacy keys apps/elitea-ui reads. Issue 3895:
 			// a reader that did not read the frontmatter gives `user_invocable`
 			// true in `items` only.
-			wantBody: "{\"items\":[{\"id\":\"17\",\"project_id\":\"7\",\"name\":\"deploy\"," +
-				"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false," +
-				"\"user_invocable\":true," +
-				"\"created_at\":\"0001-01-01T00:00:00Z\",\"updated_at\":\"0001-01-01T00:00:00Z\"}]," +
-				"\"total\":1,\"page\":1,\"page_size\":1,\"total_pages\":1," +
-				"\"skills\":[{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":17," +
-				"\"version_id\":19,\"version_name\":\"release\",\"version_missing\":false," +
+			wantBody: fmt.Sprintf("{\"items\":[{\"id\":\"%[1]s\",\"project_id\":\"%[3]s\",\"name\":\"deploy\","+
+				"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false,"+
+				"\"user_invocable\":true,"+
+				"\"created_at\":\"0001-01-01T00:00:00Z\",\"updated_at\":\"0001-01-01T00:00:00Z\"}],"+
+				"\"total\":1,\"page\":1,\"page_size\":1,\"total_pages\":1,"+
+				"\"skills\":[{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":\"%[1]s\","+
+				"\"version_id\":\"%[2]s\",\"version_name\":\"release\",\"version_missing\":false,"+
 				"\"icon_meta\":null}],\"max_skills\":50}\n",
+				objectids.SkillIDFromTestNumber(17), objectids.SkillVersionIDFromTestNumber(19), testProject7),
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
-			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/not-an-id",
-			authenticated: true,
-			want:          http.StatusNotFound,
-			wantBody:      "{\"message\":\"The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.\"}\n",
-		},
-		{
-			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/0",
+			method: http.MethodGet,
+			// A version that is not a GUID reads as a version nobody has (ADR-0068).
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/not-an-id",
 			authenticated: true,
 			want:          http.StatusOK,
 			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/9999999999999999999999999999999999999999",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/0",
+			authenticated: true,
+			want:          http.StatusOK,
+			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
+		},
+		{
+			method:        http.MethodGet,
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/9999999999999999999999999999999999999999",
 			authenticated: true,
 			want:          http.StatusOK,
 			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
@@ -974,7 +977,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31/extra",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -982,7 +985,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -1002,9 +1005,9 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			}
 		})
 	}
-	if reader.calls != 1 || reader.projectID != 7 || reader.appVersionID != 31 {
+	if reader.calls != 1 || reader.projectID != testProject7 || reader.appVersionID != objectids.ApplicationVersionIDFromTestNumber(31) {
 		t.Fatalf(
-			"reader calls=%d project=%d app_version=%d",
+			"reader calls=%d project=%s app_version=%s",
 			reader.calls,
 			reader.projectID,
 			reader.appVersionID,
@@ -1017,7 +1020,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			"/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			nil,
 		),
 	)
@@ -1030,7 +1033,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexStartPathWhenComposed(t *tes
 	calls := 0
 	indexStart := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if projectID := chi.URLParam(request, "projectID"); projectID != "7" {
+		if projectID := chi.URLParam(request, "projectID"); projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", projectID)
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1042,9 +1045,9 @@ func TestProductionRouterMountsOnlyExactCurrentIndexStartPathWhenComposed(t *tes
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false", want: http.StatusNoContent},
-		{method: http.MethodGet, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7/extra", want: http.StatusNotFound},
+		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", want: http.StatusNoContent},
+		{method: http.MethodGet, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -1067,7 +1070,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexCancelPathWhenComposed(t *te
 	indexCancel := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
 		for parameter, want := range map[string]string{
-			"projectID": "7",
+			"projectID": "00000000-0000-0000-0000-000000000007",
 			"toolkitID": "9",
 			"indexName": "docs",
 			"taskID":    "0123456789abcdef0123456789abcdef",
@@ -1087,17 +1090,17 @@ func TestProductionRouterMountsOnlyExactCurrentIndexCancelPathWhenComposed(t *te
 	}{
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef",
 			want:   http.StatusNoContent,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef/extra",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -1124,21 +1127,21 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 	router := reviewedRoutesRouter(RouterConfig{
 		CurrentModelCatalog: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			modelCalls++
-			if chi.URLParam(request, "projectID") != "7" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("model project id = %q", chi.URLParam(request, "projectID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
 		}),
 		CurrentModelDefault: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			modelDefaultCalls++
-			if chi.URLParam(request, "projectID") != "7" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("model-default project id = %q", chi.URLParam(request, "projectID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
 		}),
 		CurrentIndexMeta: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			indexMetaCalls++
-			if chi.URLParam(request, "projectID") != "7" || chi.URLParam(request, "toolkitID") != "9" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" || chi.URLParam(request, "toolkitID") != "9" {
 				t.Fatalf("index meta params project=%q toolkit=%q", chi.URLParam(request, "projectID"), chi.URLParam(request, "toolkitID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
@@ -1146,8 +1149,8 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 	})
 
 	for _, target := range []string{
-		"/api/v2/configurations/models/7?section=embedding&include_shared=true",
-		"/api/v2/elitea_core/index_meta/prompt_lib/7/9",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=embedding&include_shared=true",
+		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodGet, target, nil)))
@@ -1156,7 +1159,7 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 		}
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/7", strings.NewReader(`{"name":"gpt","target_project_id":7}`)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", strings.NewReader(`{"name":"gpt","target_project_id":7}`)))
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("POST model default status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -1166,8 +1169,8 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 
 	unmounted := reviewedRoutesRouter(RouterConfig{})
 	for _, target := range []string{
-		"/api/v2/configurations/models/7",
-		"/api/v2/elitea_core/index_meta/prompt_lib/7/9",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
+		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9",
 	} {
 		recorder := httptest.NewRecorder()
 		unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
@@ -1176,7 +1179,7 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 		}
 	}
 	recorder = httptest.NewRecorder()
-	unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/7", nil))
+	unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed POST model-default status=%d", recorder.Code)
 	}
@@ -1201,22 +1204,22 @@ func TestProductionRouterKeepsUncomposedIndexDeleteScheduleAndSearchSourceOnly(t
 		{
 			name:   "delete",
 			method: indexingapi.SourceOnlyIndexDeleteMethod,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "schedule",
 			method: indexingapi.SourceOnlyIndexScheduleMethod,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "schedule delete",
 			method: indexingapi.SourceOnlyIndexScheduleDeleteMethod,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "search",
 			method: indexingapi.SourceOnlyIndexSearchMethod,
-			path:   "/api/v2/elitea_core/search_options/prompt_lib/7?entities%5B%5D=toolkit",
+			path:   "/api/v2/elitea_core/search_options/prompt_lib/00000000-0000-0000-0000-000000000007?entities%5B%5D=toolkit",
 		},
 	} {
 		test := test
@@ -1251,7 +1254,7 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 		return http.HandlerFunc(
 			func(writer http.ResponseWriter, request *http.Request) {
 				calls[name]++
-				if chi.URLParam(request, "projectID") != "7" ||
+				if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" ||
 					chi.URLParam(request, "toolkitID") != "9" ||
 					chi.URLParam(request, "indexMetaID") != "meta-1" {
 					t.Fatalf(
@@ -1278,12 +1281,12 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 		{
 			name:   "update",
 			method: http.MethodPatch,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "delete",
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 	} {
 		response := httptest.NewRecorder()
@@ -1309,11 +1312,11 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 	}{
 		{
 			method: http.MethodPatch,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 	} {
 		response := httptest.NewRecorder()
@@ -1338,13 +1341,13 @@ func TestProductionRouterMountsOnlyCurrentNotificationEventsGETWhenComposed(
 	target := strings.Replace(
 		notificationsapi.CurrentNotificationEventsPath,
 		"{projectID}",
-		"7",
+		"00000000-0000-0000-0000-000000000007",
 		1,
 	)
 	calls := 0
 	events := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1392,7 +1395,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 	calls := 0
 	notifications := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1404,13 +1407,13 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/v2/notifications/notification/default/7/15", http.StatusNotFound},
 	}
 	for _, test := range tests {
@@ -1427,7 +1430,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
 	response := httptest.NewRecorder()
 	uncomposed.ServeHTTP(response, httptest.NewRequest(
-		http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", nil,
+		http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil,
 	))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d want=%d", response.Code, http.StatusNotFound)
@@ -1435,14 +1438,14 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 }
 
 func TestProductionRouterMountsCurrentIndexMetaDeleteOnlyWhenComposed(t *testing.T) {
-	const target = "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1"
+	const target = "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1"
 	calls := 0
 	router := reviewedRoutesRouter(RouterConfig{
 		CurrentIndexMetaDelete: http.HandlerFunc(
 			func(writer http.ResponseWriter, request *http.Request) {
 				calls++
 				if request.Method != http.MethodDelete ||
-					chi.URLParam(request, "projectID") != "7" ||
+					chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" ||
 					chi.URLParam(request, "toolkitID") != "9" ||
 					chi.URLParam(request, "indexMetaID") != "meta-1" {
 					t.Fatalf(
@@ -1484,8 +1487,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationReadMethods(t *testing.T)
 	})
 	router := reviewedRoutesRouter(RouterConfig{CurrentConfigurationRead: reader})
 	for _, target := range []string{
-		"/api/v2/configurations/configurations/7?include_shared=true",
-		"/api/v2/configurations/configuration/7/11",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?include_shared=true",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodGet, target, nil)))
@@ -1494,8 +1497,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationReadMethods(t *testing.T)
 		}
 	}
 	for _, target := range []string{
-		"/api/v2/configurations/configurations/7",
-		"/api/v2/configurations/configuration/7/11",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, target, nil))
@@ -1512,7 +1515,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 	calls := 0
 	types := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID=%q", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1522,7 +1525,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(
 		http.MethodGet,
-		"/api/v2/configurations/types/7?section=credentials",
+		"/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=credentials",
 		nil,
 	))
 	if response.Code != http.StatusNoContent || calls != 1 {
@@ -1534,8 +1537,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/configurations/types/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/api/v2/configurations/types/7/extra", want: http.StatusNotFound},
+		{method: http.MethodPost, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		response = httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(test.method, test.path, nil))
@@ -1546,7 +1549,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 
 	unmounted := reviewedRoutesRouter(RouterConfig{})
 	response = httptest.NewRecorder()
-	unmounted.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/configurations/types/7", nil))
+	unmounted.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d", response.Code)
 	}
@@ -1563,9 +1566,9 @@ func TestProductionRouterMountsOnlyCurrentConfigurationMutationMethods(t *testin
 		method string
 		path   string
 	}{
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7"},
-		{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/11"},
-		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/11"},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"},
+		{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
+		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -1582,10 +1585,10 @@ func TestProductionRouterMountsOnlyCurrentConfigurationMutationMethods(t *testin
 		path   string
 		want   int
 	}{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPatch, path: "/api/v2/configurations/configuration/7/11", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/configurations/configuration/7/11", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7/extra", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPatch, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -1611,11 +1614,11 @@ func TestProductionRouterComposesConfigurationReadAndMutationOnSameCurrentPaths(
 		path   string
 		want   int
 	}{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7", want: http.StatusOK},
-		{method: http.MethodGet, path: "/api/v2/configurations/configuration/7/11", want: http.StatusOK},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", want: http.StatusNoContent},
-		{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/11", want: http.StatusNoContent},
-		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/11", want: http.StatusNoContent},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusOK},
+		{method: http.MethodGet, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusOK},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusNoContent},
+		{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusNoContent},
+		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusNoContent},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -1756,7 +1759,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 	// exception is the console's READ of the list, metadata only (R2.17):
 	// issue and revoke never get a route.
 	for _, pattern := range got {
-		if pattern == "GET /api/v2/admin/access/sealed_credentials" {
+		if pattern == "GET /api/v2/console/access/sealed_credentials" {
 			continue
 		}
 		lower := strings.ToLower(pattern)
@@ -1767,36 +1770,37 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 	}
 
 	want := []string{
-		"CONNECT /mcp/admin",
-		"DELETE /api/v2/admin/audit_export/sinks/{sink_id}",
-		"DELETE /api/v2/admin/branding/administration",
-		"DELETE /api/v2/admin/gateway/default_model/",
-		"DELETE /api/v2/admin/gateway/governance/{id}",
-		"DELETE /api/v2/admin/gateway/models/{id}",
-		"DELETE /api/v2/admin/gateway/platform_models/{configID}",
-		"DELETE /api/v2/admin/gateway/providers/{configID}",
-		"DELETE /api/v2/admin/identity_providers/administration/{key}",
-		"DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key}",
-		"DELETE /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}",
-		"DELETE /api/v2/admin/modes/administration",
-		"DELETE /api/v2/admin/native_clients/administration/{clientID}",
-		"DELETE /api/v2/admin/native_devices/administration/{deviceID}",
-		"DELETE /api/v2/admin/plans/{planID}/slots/{step}",
-		"DELETE /api/v2/admin/roles/{scope}/{mode}",
-		"DELETE /api/v2/admin/scim_clients/administration/{id}",
-		"DELETE /api/v2/admin/scim_group_bindings/administration/{id}",
-		"DELETE /api/v2/admin/security_signal_routes/{route_id}",
-		"DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}",
-		"DELETE /api/v2/admin/users/administration/{projectID}",
-		"DELETE /api/v2/admin/users/{mode}/{projectID}",
-		"DELETE /api/v2/admin/web-providers/{provider}",
+		"CONNECT /mcp/console",
 		"DELETE /api/v2/artifacts/bucket_permissions/{projectID}",
 		"DELETE /api/v2/artifacts/buckets/{projectID}/{bucket}",
 		"DELETE /api/v2/artifacts/objects/{projectID}/{bucket}/*",
 		"DELETE /api/v2/auth/native/devices/{deviceID}",
-		"DELETE /api/v2/auth/token/{tokenUUID}",
+		"DELETE /api/v2/auth/token/{tokenID}",
 		"DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}",
 		"DELETE /api/v2/configurations/configuration/{projectID}/{configID}",
+		"DELETE /api/v2/console/assistant/panels/{panelID}",
+		"DELETE /api/v2/console/audit_export/sinks/{sink_id}",
+		"DELETE /api/v2/console/branding/console",
+		"DELETE /api/v2/console/gateway/default_model/",
+		"DELETE /api/v2/console/gateway/governance/{id}",
+		"DELETE /api/v2/console/gateway/models/{id}",
+		"DELETE /api/v2/console/gateway/platform_models/{configID}",
+		"DELETE /api/v2/console/gateway/providers/{configID}",
+		"DELETE /api/v2/console/identity_providers/console/{key}",
+		"DELETE /api/v2/console/mcp_prebuilt_servers/console/{key}",
+		"DELETE /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}",
+		"DELETE /api/v2/console/modes/console",
+		"DELETE /api/v2/console/native_clients/console/{clientID}",
+		"DELETE /api/v2/console/native_devices/console/{deviceID}",
+		"DELETE /api/v2/console/plans/{planID}/slots/{step}",
+		"DELETE /api/v2/console/roles/{scope}/{mode}",
+		"DELETE /api/v2/console/scim_clients/console/{id}",
+		"DELETE /api/v2/console/scim_group_bindings/console/{id}",
+		"DELETE /api/v2/console/security_signal_routes/{route_id}",
+		"DELETE /api/v2/console/toolkit_types/console/{type}/projects/{projectID}",
+		"DELETE /api/v2/console/users/console/{projectID}",
+		"DELETE /api/v2/console/users/{mode}/{projectID}",
+		"DELETE /api/v2/console/web-providers/{provider}",
 		"DELETE /api/v2/context_manager/summary/{projectID}/{conversationID}/{summaryID}",
 		"DELETE /api/v2/elitea_core/agent_memory/prompt_lib/{projectID}/{applicationID}",
 		"DELETE /api/v2/elitea_core/agent_memory/prompt_lib/{projectID}/{applicationID}/{entryID}",
@@ -1820,7 +1824,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/elitea_core/messages/prompt_lib/{projectID}/{conversationID}",
 		"DELETE /api/v2/elitea_core/participant/prompt_lib/{projectID}/{conversationID}/{participantID}",
 		"DELETE /api/v2/elitea_core/pin/prompt_lib/{projectID}/{entityType}/{entityID}",
-		"DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget",
+		"DELETE /api/v2/elitea_core/project_budget/console/{projectID}/budget",
 		"DELETE /api/v2/elitea_core/project_context/prompt_lib/{projectID}/project-context",
 		"DELETE /api/v2/elitea_core/project_icon/prompt_lib/{projectID}/{name}",
 		"DELETE /api/v2/elitea_core/register_descriptor/{projectID}",
@@ -1834,7 +1838,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/elitea_core/tool/prompt_lib/{projectID}/{toolkitID}",
 		"DELETE /api/v2/elitea_core/upload_icon/prompt_lib/{projectID}/{name}",
 		"DELETE /api/v2/elitea_core/upload_skill_icon/prompt_lib/{projectID}/{name}",
-		"DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}",
+		"DELETE /api/v2/elitea_core/user_budget/console/{projectID}/user_budget/{userID}",
 		"DELETE /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		"DELETE /api/v2/notifications/notification/prompt_lib/{projectID}/{notificationID}",
 		"DELETE /api/v2/notifications/notifications/prompt_lib/{projectID}",
@@ -1843,115 +1847,23 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/projects/{projectID}/audit_export/sinks/{sink_id}",
 		"DELETE /api/v2/scim/v2/Groups/{id}",
 		"DELETE /api/v2/scim/v2/Users/{id}",
-		"DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"DELETE /api/v2/secrets/secret/console/{name}",
+		"DELETE /api/v2/secrets/secret/default/{projectID}/{name}",
 		"DELETE /api/v2/social/like/prompt_lib/{projectID}/application/{applicationID}",
 		"DELETE /api/v2/social/like/prompt_lib/{projectID}/{entityType}/{entityID}",
 		"DELETE /api/v2/social/pin/prompt_lib/{projectID}/{entityType}/{entityID}",
 		"DELETE /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}",
 		"DELETE /artifacts/s3/{bucket}/*",
-		"DELETE /mcp/admin",
+		"DELETE /mcp/console",
 		"GET /.well-known/elitea-client",
 		"GET /.well-known/oauth-authorization-server",
 		"GET /.well-known/oauth-protected-resource/app/{projectID}/mcp",
 		"GET /.well-known/oauth-protected-resource/llm",
-		"GET /.well-known/oauth-protected-resource/mcp/admin",
+		"GET /.well-known/oauth-protected-resource/mcp/console",
 		"GET /api/docs",
 		"GET /api/docs/app.js",
 		"GET /api/openapi.json",
 		"GET /api/openapi.yaml",
-		"GET /api/v2/admin/access/elevations",
-		"GET /api/v2/admin/access/elevations/mine",
-		"GET /api/v2/admin/access/elevations/pending",
-		"GET /api/v2/admin/access/elevations/{elevationID}/review",
-		"GET /api/v2/admin/access/history",
-		"GET /api/v2/admin/access/legacy_permissions",
-		"GET /api/v2/admin/access/posture",
-		"GET /api/v2/admin/access/reverts",
-		"GET /api/v2/admin/access/role-definitions",
-		"GET /api/v2/admin/access/role-definitions/compare",
-		"GET /api/v2/admin/access/roles",
-		"GET /api/v2/admin/access/roles/{user_id}/suggestion",
-		"GET /api/v2/admin/access/sealed_credentials",
-		"GET /api/v2/admin/access/tokens",
-		"GET /api/v2/admin/agent_registry",
-		"GET /api/v2/admin/audit/event_types",
-		"GET /api/v2/admin/audit_export/chain_state",
-		"GET /api/v2/admin/audit_export/settings",
-		"GET /api/v2/admin/audit_export/sinks",
-		"GET /api/v2/admin/audit_export/sinks/{sink_id}",
-		"GET /api/v2/admin/auth_users/{mode}",
-		"GET /api/v2/admin/background_jobs/administration",
-		"GET /api/v2/admin/branding/administration",
-		"GET /api/v2/admin/branding/package/administration",
-		"GET /api/v2/admin/branding/package/administration/versions",
-		"GET /api/v2/admin/connector_inventory",
-		"GET /api/v2/admin/connector_requests",
-		"GET /api/v2/admin/connector_requests/{requestID}",
-		"GET /api/v2/admin/console",
-		"GET /api/v2/admin/console/items/{item_id}",
-		"GET /api/v2/admin/credential_inventory",
-		"GET /api/v2/admin/delegation_review",
-		"GET /api/v2/admin/email/administration",
-		"GET /api/v2/admin/entitlements",
-		"GET /api/v2/admin/entitlements/access_review",
-		"GET /api/v2/admin/execution_suspensions",
-		"GET /api/v2/admin/gateway/*/budget-alerts",
-		"GET /api/v2/admin/gateway/default_model/",
-		"GET /api/v2/admin/gateway/governance",
-		"GET /api/v2/admin/gateway/logs",
-		"GET /api/v2/admin/gateway/metered-prices",
-		"GET /api/v2/admin/gateway/models",
-		"GET /api/v2/admin/gateway/platform_models/",
-		"GET /api/v2/admin/gateway/platform_models/{configID}/default_usage",
-		"GET /api/v2/admin/gateway/providers/",
-		"GET /api/v2/admin/gateway/status",
-		"GET /api/v2/admin/gateway/usage",
-		"GET /api/v2/admin/identity_providers/administration",
-		"GET /api/v2/admin/maintenance/{mode}",
-		"GET /api/v2/admin/mcp_prebuilt_servers/administration",
-		"GET /api/v2/admin/microsoft_oauth_apps",
-		"GET /api/v2/admin/moderation_status/project_requests/mine",
-		"GET /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}",
-		"GET /api/v2/admin/moderation_statuses/administration",
-		"GET /api/v2/admin/modes/administration",
-		"GET /api/v2/admin/native_clients/administration",
-		"GET /api/v2/admin/native_devices/administration",
-		"GET /api/v2/admin/permission_trimming",
-		"GET /api/v2/admin/permissions/{scope}/{mode}",
-		"GET /api/v2/admin/plans/{planID}",
-		"GET /api/v2/admin/plans/{planID}/slots/{step}",
-		"GET /api/v2/admin/platform_routines/administration",
-		"GET /api/v2/admin/plugin_config_schemas/{mode}",
-		"GET /api/v2/admin/plugin_config_suggestions/{mode}/{key}",
-		"GET /api/v2/admin/plugin_config_values/administration/{plugin}",
-		"GET /api/v2/admin/plugin_config_values/prompt_lib/resources",
-		"GET /api/v2/admin/project_cloud_executor/administration/{projectID}",
-		"GET /api/v2/admin/projects/{mode}",
-		"GET /api/v2/admin/roles/administration/{projectID}",
-		"GET /api/v2/admin/roles/{mode}/{projectID}",
-		"GET /api/v2/admin/scim_clients/administration",
-		"GET /api/v2/admin/scim_group_bindings/administration",
-		"GET /api/v2/admin/scim_group_bindings/administration/administration_roles",
-		"GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}",
-		"GET /api/v2/admin/security_signal_responses",
-		"GET /api/v2/admin/security_signal_routes",
-		"GET /api/v2/admin/security_signal_routes/{route_id}",
-		"GET /api/v2/admin/security_signal_rules",
-		"GET /api/v2/admin/security_signals",
-		"GET /api/v2/admin/security_signals/aggregates",
-		"GET /api/v2/admin/security_signals/client_health",
-		"GET /api/v2/admin/security_signals/posture",
-		"GET /api/v2/admin/security_signals/references/{reference}",
-		"GET /api/v2/admin/security_signals/stream",
-		"GET /api/v2/admin/security_signals/{signal_id}",
-		"GET /api/v2/admin/system_info/prompt_lib",
-		"GET /api/v2/admin/system_info/{mode}",
-		"GET /api/v2/admin/toolkit_types/administration",
-		"GET /api/v2/admin/user_project_permissions/administration",
-		"GET /api/v2/admin/users/administration/{projectID}",
-		"GET /api/v2/admin/users/{mode}/{projectID}",
-		"GET /api/v2/admin/web-providers/",
-		"GET /api/v2/admin/worker_egress/hosts",
 		"GET /api/v2/agent_media/{projectID}/{file}",
 		"GET /api/v2/artifacts/artifact/default/{projectID}/{bucket}/*",
 		"GET /api/v2/artifacts/bucket_permissions/{projectID}",
@@ -1963,11 +1875,11 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/auth/native/authorize/continue",
 		"GET /api/v2/auth/native/devices",
 		"GET /api/v2/auth/native/devices/{deviceID}/assembler_key",
-		"GET /api/v2/auth/permissions/administration",
+		"GET /api/v2/auth/permissions/console",
 		"GET /api/v2/auth/permissions/prompt_lib/{projectID}",
 		"GET /api/v2/auth/token/",
 		"GET /api/v2/auth/token/admin_scopes",
-		"GET /api/v2/auth/token/{tokenUUID}",
+		"GET /api/v2/auth/token/{tokenID}",
 		"GET /api/v2/branding/assets/{kind}/{file}",
 		"GET /api/v2/branding/bootstrap.js",
 		"GET /api/v2/branding/pack.json",
@@ -1982,13 +1894,105 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/configurations/tts_voices/{projectID}",
 		"GET /api/v2/configurations/types/{mode}/{projectID}",
 		"GET /api/v2/configurations/types/{projectID}",
+		"GET /api/v2/console/access/elevations",
+		"GET /api/v2/console/access/elevations/mine",
+		"GET /api/v2/console/access/elevations/pending",
+		"GET /api/v2/console/access/elevations/{elevationID}/review",
+		"GET /api/v2/console/access/history",
+		"GET /api/v2/console/access/legacy_permissions",
+		"GET /api/v2/console/access/posture",
+		"GET /api/v2/console/access/reverts",
+		"GET /api/v2/console/access/role-definitions",
+		"GET /api/v2/console/access/role-definitions/compare",
+		"GET /api/v2/console/access/roles",
+		"GET /api/v2/console/access/roles/{user_id}/suggestion",
+		"GET /api/v2/console/access/sealed_credentials",
+		"GET /api/v2/console/access/tokens",
+		"GET /api/v2/console/agent_registry",
+		"GET /api/v2/console/audit/event_types",
+		"GET /api/v2/console/audit_export/chain_state",
+		"GET /api/v2/console/audit_export/settings",
+		"GET /api/v2/console/audit_export/sinks",
+		"GET /api/v2/console/audit_export/sinks/{sink_id}",
+		"GET /api/v2/console/auth_users/{mode}",
+		"GET /api/v2/console/background_jobs/console",
+		"GET /api/v2/console/branding/console",
+		"GET /api/v2/console/branding/package/console",
+		"GET /api/v2/console/branding/package/console/versions",
+		"GET /api/v2/console/capabilities",
+		"GET /api/v2/console/capabilities/items/{item_id}",
+		"GET /api/v2/console/connector_inventory",
+		"GET /api/v2/console/connector_requests",
+		"GET /api/v2/console/connector_requests/{requestID}",
+		"GET /api/v2/console/credential_inventory",
+		"GET /api/v2/console/delegation_review",
+		"GET /api/v2/console/email/console",
+		"GET /api/v2/console/entitlements",
+		"GET /api/v2/console/entitlements/access_review",
+		"GET /api/v2/console/execution_suspensions",
+		"GET /api/v2/console/gateway/*/budget-alerts",
+		"GET /api/v2/console/gateway/default_model/",
+		"GET /api/v2/console/gateway/governance",
+		"GET /api/v2/console/gateway/logs",
+		"GET /api/v2/console/gateway/metered-prices",
+		"GET /api/v2/console/gateway/models",
+		"GET /api/v2/console/gateway/platform_models/",
+		"GET /api/v2/console/gateway/platform_models/{configID}/default_usage",
+		"GET /api/v2/console/gateway/providers/",
+		"GET /api/v2/console/gateway/status",
+		"GET /api/v2/console/gateway/usage",
+		"GET /api/v2/console/identity_providers/console",
+		"GET /api/v2/console/maintenance/{mode}",
+		"GET /api/v2/console/mcp_prebuilt_servers/console",
+		"GET /api/v2/console/microsoft_oauth_apps",
+		"GET /api/v2/console/moderation_status/project_requests/mine",
+		"GET /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}",
+		"GET /api/v2/console/moderation_statuses/console",
+		"GET /api/v2/console/modes/console",
+		"GET /api/v2/console/native_clients/console",
+		"GET /api/v2/console/native_devices/console",
+		"GET /api/v2/console/permission_trimming",
+		"GET /api/v2/console/permissions/{scope}/{mode}",
+		"GET /api/v2/console/plans/{planID}",
+		"GET /api/v2/console/plans/{planID}/slots/{step}",
+		"GET /api/v2/console/platform_routines/console",
+		"GET /api/v2/console/plugin_config_schemas/{mode}",
+		"GET /api/v2/console/plugin_config_suggestions/{mode}/{key}",
+		"GET /api/v2/console/plugin_config_values/console/{plugin}",
+		"GET /api/v2/console/plugin_config_values/prompt_lib/resources",
+		"GET /api/v2/console/project_cloud_executor/console/{projectID}",
+		"GET /api/v2/console/projects/{mode}",
+		"GET /api/v2/console/roles/console/{projectID}",
+		"GET /api/v2/console/roles/{mode}/{projectID}",
+		"GET /api/v2/console/scim_clients/console",
+		"GET /api/v2/console/scim_group_bindings/console",
+		"GET /api/v2/console/scim_group_bindings/console/administration_roles",
+		"GET /api/v2/console/scim_group_bindings/console/project_roles/{projectID}",
+		"GET /api/v2/console/security_signal_responses",
+		"GET /api/v2/console/security_signal_routes",
+		"GET /api/v2/console/security_signal_routes/{route_id}",
+		"GET /api/v2/console/security_signal_rules",
+		"GET /api/v2/console/security_signals",
+		"GET /api/v2/console/security_signals/aggregates",
+		"GET /api/v2/console/security_signals/client_health",
+		"GET /api/v2/console/security_signals/posture",
+		"GET /api/v2/console/security_signals/references/{reference}",
+		"GET /api/v2/console/security_signals/stream",
+		"GET /api/v2/console/security_signals/{signal_id}",
+		"GET /api/v2/console/system_info/prompt_lib",
+		"GET /api/v2/console/system_info/{mode}",
+		"GET /api/v2/console/toolkit_target_report",
+		"GET /api/v2/console/toolkit_types/console",
+		"GET /api/v2/console/user_project_permissions/console",
+		"GET /api/v2/console/users/console/{projectID}",
+		"GET /api/v2/console/users/{mode}/{projectID}",
+		"GET /api/v2/console/web-providers/",
+		"GET /api/v2/console/worker_egress/hosts",
 		"GET /api/v2/context_manager/analytics/{projectID}/{conversationID}",
 		"GET /api/v2/context_manager/summaries/{projectID}/{conversationID}",
 		"GET /api/v2/dbactions/prompt_lib/{projectID}/rule-names",
 		"GET /api/v2/dbactions/prompt_lib/{projectID}/rules",
 		"GET /api/v2/dbactions/prompt_lib/{projectID}/rules/{ruleID}",
-		"GET /api/v2/elitea_core/admin/administration",
-		"GET /api/v2/elitea_core/admin_published_agents/administration",
 		"GET /api/v2/elitea_core/agent_attestations/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/agent_categories/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/agent_heartbeat/prompt_lib/{projectID}/{applicationID}",
@@ -2026,8 +2030,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/applications/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/attachments/prompt_lib/{projectID}/{conversationID}/{name}",
 		"GET /api/v2/elitea_core/audit/{mode}",
-		"GET /api/v2/elitea_core/audit_chain_verify/administration",
-		"GET /api/v2/elitea_core/audit_export/administration",
+		"GET /api/v2/elitea_core/audit_chain_verify/console",
+		"GET /api/v2/elitea_core/audit_export/console",
 		"GET /api/v2/elitea_core/audit_heatmap/{mode}",
 		"GET /api/v2/elitea_core/audit_trace_heatmap/{mode}",
 		"GET /api/v2/elitea_core/audit_traces/{mode}",
@@ -2040,6 +2044,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/connector_catalogue/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/connector_requests/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/connector_requests/prompt_lib/{projectID}/{requestID}",
+		"GET /api/v2/elitea_core/console/console",
 		"GET /api/v2/elitea_core/context_analytics/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/context_strategy/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
@@ -2081,11 +2086,12 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/participant_candidates/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/permission_trimming/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/permissions/prompt_lib/{projectID}",
+		"GET /api/v2/elitea_core/pipeline_schema/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/platform_settings/prompt_lib",
 		"GET /api/v2/elitea_core/platform_settings/prompt_lib/{projectID}",
-		"GET /api/v2/elitea_core/project_budget/administration/{projectID}/budget",
+		"GET /api/v2/elitea_core/project_budget/console/{projectID}/budget",
 		"GET /api/v2/elitea_core/project_budget/prompt_lib/{projectID}/budget",
-		"GET /api/v2/elitea_core/project_budgets/administration",
+		"GET /api/v2/elitea_core/project_budgets/console",
 		"GET /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/project_context/prompt_lib/{projectID}/project-context",
 		"GET /api/v2/elitea_core/project_icon/prompt_lib/{projectID}",
@@ -2100,11 +2106,13 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/public_skills/prompt_lib",
 		"GET /api/v2/elitea_core/public_skills/prompt_lib/",
 		"GET /api/v2/elitea_core/publish_validate/prompt_lib/{projectID}/{versionID}",
+		"GET /api/v2/elitea_core/published_agents/console",
 		"GET /api/v2/elitea_core/recommendations/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/release_gate_suites/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}/{gateID}",
 		"GET /api/v2/elitea_core/roles/{mode}/{projectID}",
+		"GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}/verify",
@@ -2143,10 +2151,10 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/upload_icon/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/upload_skill_icon/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/usage/prompt_lib/{projectID}/usage",
-		"GET /api/v2/elitea_core/user_activity_summary/administration",
-		"GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}",
+		"GET /api/v2/elitea_core/user_activity_summary/console",
+		"GET /api/v2/elitea_core/user_budget/console/{projectID}/user_budget/{userID}",
 		"GET /api/v2/elitea_core/user_budget/prompt_lib/{projectID}/user_budget/{userID}",
-		"GET /api/v2/elitea_core/user_budgets/administration/{projectID}",
+		"GET /api/v2/elitea_core/user_budgets/console/{projectID}",
 		"GET /api/v2/elitea_core/user_budgets/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/users/{mode}/{projectID}",
 		"GET /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
@@ -2160,7 +2168,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/microsoft_oauth_apps/{projectID}",
 		"GET /api/v2/notifications/notifications/prompt_lib/{projectID}",
 		"GET /api/v2/projects/groups/prompt_lib",
-		"GET /api/v2/projects/project/{mode}/{projectID}",
+		"GET /api/v2/projects/project/default",
 		"GET /api/v2/projects/quota/{projectID}",
 		"GET /api/v2/projects/statistics/{projectID}",
 		"GET /api/v2/projects/{projectID}/audit_export/settings",
@@ -2182,9 +2190,12 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/scim/v2/entitlements/ServiceProviderConfig",
 		"GET /api/v2/scim/v2/entitlements/Users",
 		"GET /api/v2/scim/v2/entitlements/Users/{id}",
-		"GET /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"GET /api/v2/secrets/secret/console/{name}",
+		"GET /api/v2/secrets/secret/default/{projectID}/{name}",
 		"GET /api/v2/secrets/secret/{projectID}/{name}",
-		"GET /api/v2/secrets/secrets/{mode}/{projectID}",
+		"GET /api/v2/secrets/secrets/console",
+		"GET /api/v2/secrets/secrets/default/{projectID}",
+		"GET /api/v2/security_signals/{signal_id}",
 		"GET /api/v2/social/author",
 		"GET /api/v2/social/author/",
 		"GET /api/v2/social/author/language",
@@ -2199,7 +2210,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/support_assistant/conversation/{conversationUUID}",
 		"GET /api/v2/support_assistant/conversations",
 		"GET /api/v2/support_assistant/conversations/",
-		"GET /api/v2/tracing/status/administration",
+		"GET /api/v2/tracing/status/console",
 		"GET /api/v2/tracing/status/prompt_lib/{projectID}",
 		"GET /api/v2/webhooks/prompt_lib/{projectID}/",
 		"GET /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}",
@@ -2211,13 +2222,13 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /avatars/{projectID}/{filename}",
 		"GET /healthz",
 		"GET /icons/{projectID}/{filename}",
-		"GET /mcp/admin",
+		"GET /mcp/console",
 		"GET /readyz",
 		"GET /startupz",
 		"HEAD /.well-known/elitea-client",
 		"HEAD /.well-known/oauth-authorization-server",
 		"HEAD /.well-known/oauth-protected-resource/llm",
-		"HEAD /.well-known/oauth-protected-resource/mcp/admin",
+		"HEAD /.well-known/oauth-protected-resource/mcp/console",
 		"HEAD /api/v2/agent_media/{projectID}/{file}",
 		"HEAD /api/v2/artifacts/objects/{projectID}/{bucket}/*",
 		"HEAD /api/v2/branding/assets/{kind}/{file}",
@@ -2225,8 +2236,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"HEAD /api/v2/branding/pack.json",
 		"HEAD /api/v2/elitea_core/attachments/prompt_lib/{projectID}/{conversationID}/{name}",
 		"HEAD /artifacts/s3/{bucket}/*",
-		"HEAD /mcp/admin",
-		"OPTIONS /mcp/admin",
+		"HEAD /mcp/console",
+		"OPTIONS /mcp/console",
 		"PATCH /api/v2/artifacts/buckets/{projectID}/{bucket}",
 		"PATCH /api/v2/elitea_core/agent_memory/prompt_lib/{projectID}/{applicationID}/{entryID}",
 		"PATCH /api/v2/elitea_core/application_relation/prompt_lib/{projectID}/{appID}/{versionID}",
@@ -2243,80 +2254,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PATCH /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		"PATCH /api/v2/scim/v2/Groups/{id}",
 		"PATCH /api/v2/scim/v2/Users/{id}",
-		"PATCH /mcp/admin",
-		"POST /api/v2/admin/access/elevations",
-		"POST /api/v2/admin/access/elevations/{elevationID}/acknowledge",
-		"POST /api/v2/admin/access/elevations/{elevationID}/approve",
-		"POST /api/v2/admin/access/elevations/{elevationID}/deny",
-		"POST /api/v2/admin/access/elevations/{elevationID}/review",
-		"POST /api/v2/admin/access/legacy_permissions/{role}/replace",
-		"POST /api/v2/admin/access/reverts/{itemID}/handled",
-		"POST /api/v2/admin/audit_export/chain_reanchor",
-		"POST /api/v2/admin/audit_export/sinks",
-		"POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill",
-		"POST /api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive",
-		"POST /api/v2/admin/audit_export/sinks/{sink_id}/test",
-		"POST /api/v2/admin/auth_users/{mode}",
-		"POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run",
-		"POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run",
-		"POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel",
-		"POST /api/v2/admin/branding/assets/{kind}",
-		"POST /api/v2/admin/branding/package/administration",
-		"POST /api/v2/admin/branding/package/administration/versions/{digest}/restore",
-		"POST /api/v2/admin/branding/test_email/administration",
-		"POST /api/v2/admin/connector_inventory/requests",
-		"POST /api/v2/admin/connector_requests/{requestID}/approve",
-		"POST /api/v2/admin/connector_requests/{requestID}/reject",
-		"POST /api/v2/admin/credential_inventory/revoke",
-		"POST /api/v2/admin/delegation_review/scan",
-		"POST /api/v2/admin/email/test/administration",
-		"POST /api/v2/admin/evidence_references/administration/resolve",
-		"POST /api/v2/admin/execution_suspensions",
-		"POST /api/v2/admin/execution_suspensions/{suspension_id}:resume",
-		"POST /api/v2/admin/gateway/governance",
-		"POST /api/v2/admin/gateway/governance/validate-cel",
-		"POST /api/v2/admin/gateway/platform_models/",
-		"POST /api/v2/admin/gateway/providers/",
-		// The two STORED operations on a platform credential: a live provider
-		// round trip that writes nothing, and an admission re-run that writes
-		// status_ok. Both are the project plane's own executors pointed at the
-		// public project's row (configurations/global_providers.go).
-		"POST /api/v2/admin/gateway/providers/{configID}/check",
-		"POST /api/v2/admin/gateway/providers/{configID}/models",
-		"POST /api/v2/admin/gateway/providers/{configID}/revalidate",
-		"POST /api/v2/admin/identity_providers/administration/{key}/rebind",
-		// The cross-project bulk membership invite (issue 247). It replaces
-		// the legacy invites_bulkusers and invites_bulkprojects console pages,
-		// which are the same cross product with one side pinned.
-		"POST /api/v2/admin/invites_bulk/administration",
-		"POST /api/v2/admin/microsoft_oauth_apps",
-		"POST /api/v2/admin/microsoft_oauth_apps/{id}/disable",
-		"POST /api/v2/admin/microsoft_oauth_apps/{id}/enable",
-		"POST /api/v2/admin/microsoft_oauth_apps/{id}/test",
-		"POST /api/v2/admin/moderation_status/project_request",
-		"POST /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}",
-		"POST /api/v2/admin/modes/administration",
-		"POST /api/v2/admin/permission_trimming/remove",
-		"POST /api/v2/admin/permissions/{scope}/{mode}",
-		"POST /api/v2/admin/plans/{planID}/apply",
-		"POST /api/v2/admin/plans/{planID}/confirm",
-		"POST /api/v2/admin/plans/{planID}/discard",
-		"POST /api/v2/admin/roles/{scope}/{mode}",
-		"POST /api/v2/admin/scim_clients/administration",
-		"POST /api/v2/admin/scim_clients/administration/{id}/revoke",
-		"POST /api/v2/admin/scim_clients/administration/{id}/rotate",
-		"POST /api/v2/admin/scim_group_bindings/administration",
-		"POST /api/v2/admin/security_signal_responses/{response_id}:end",
-		"POST /api/v2/admin/security_signal_routes",
-		"POST /api/v2/admin/security_signal_rules/{rule_id}/reset",
-		"POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run",
-		"POST /api/v2/admin/security_signals/administration/reidentify",
-		"POST /api/v2/admin/security_signals/{signal_id}/actions/{action}",
-		"POST /api/v2/admin/toolkit_types/administration/bulk",
-		"POST /api/v2/admin/user_invite/administration",
-		"POST /api/v2/admin/users/administration/{projectID}",
-		"POST /api/v2/admin/users/{mode}/{projectID}",
-		"POST /api/v2/admin/web-providers/{provider}/test",
+		"PATCH /mcp/console",
 		"POST /api/v2/artifacts/buckets/{projectID}",
 		"POST /api/v2/artifacts/grants/{projectID}/{bucket}",
 		"POST /api/v2/artifacts/grants/{projectID}/{grantID}/parts/{partNumber}",
@@ -2344,12 +2282,91 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/configurations/models/{projectID}",
 		"POST /api/v2/configurations/revalidate/{mode}/{projectID}/{configID}",
 		"POST /api/v2/configurations/revalidate/{projectID}/{configID}",
+		"POST /api/v2/console/access/elevations",
+		"POST /api/v2/console/access/elevations/{elevationID}/acknowledge",
+		"POST /api/v2/console/access/elevations/{elevationID}/approve",
+		"POST /api/v2/console/access/elevations/{elevationID}/deny",
+		"POST /api/v2/console/access/elevations/{elevationID}/review",
+		"POST /api/v2/console/access/legacy_permissions/{role}/replace",
+		"POST /api/v2/console/access/reverts/{itemID}/handled",
+		"POST /api/v2/console/assistant/panels",
+		"POST /api/v2/console/assistant/panels/{panelID}/turns",
+		"POST /api/v2/console/audit_export/chain_reanchor",
+		"POST /api/v2/console/audit_export/sinks",
+		"POST /api/v2/console/audit_export/sinks/{sink_id}/backfill",
+		"POST /api/v2/console/audit_export/sinks/{sink_id}/dead_letters/redrive",
+		"POST /api/v2/console/audit_export/sinks/{sink_id}/test",
+		"POST /api/v2/console/auth_users/{mode}",
+		"POST /api/v2/console/background_jobs/console/pat_expiry_notices:run",
+		"POST /api/v2/console/background_jobs/console/security_signal_notifications:run",
+		"POST /api/v2/console/background_jobs/console/{kind}/{jobID}:cancel",
+		"POST /api/v2/console/branding/assets/{kind}",
+		"POST /api/v2/console/branding/package/console",
+		"POST /api/v2/console/branding/package/console/versions/{digest}/restore",
+		"POST /api/v2/console/branding/test_email/console",
+		"POST /api/v2/console/connector_inventory/requests",
+		"POST /api/v2/console/connector_requests/{requestID}/approve",
+		"POST /api/v2/console/connector_requests/{requestID}/reject",
+		"POST /api/v2/console/credential_inventory/revoke",
+		"POST /api/v2/console/delegation_review/scan",
+		"POST /api/v2/console/email/test/console",
+		"POST /api/v2/console/evidence_references/console/resolve",
+		"POST /api/v2/console/execution_suspensions",
+		"POST /api/v2/console/execution_suspensions/{suspension_id}:resume",
+		"POST /api/v2/console/gateway/governance",
+		"POST /api/v2/console/gateway/governance/validate-cel",
+		"POST /api/v2/console/gateway/platform_models/",
+		"POST /api/v2/console/gateway/providers/",
+		// The two STORED operations on a platform credential: a live provider
+		// round trip that writes nothing, and an admission re-run that writes
+		// status_ok. Both are the project plane's own executors pointed at the
+		// public project's row (configurations/global_providers.go).
+		"POST /api/v2/console/gateway/providers/{configID}/check",
+		"POST /api/v2/console/gateway/providers/{configID}/models",
+		"POST /api/v2/console/gateway/providers/{configID}/revalidate",
+		"POST /api/v2/console/identity_providers/console/{key}/rebind",
+		// The cross-project bulk membership invite (issue 247). It replaces
+		// the legacy invites_bulkusers and invites_bulkprojects console pages,
+		// which are the same cross product with one side pinned.
+		"POST /api/v2/console/invites_bulk/console",
+		"POST /api/v2/console/microsoft_oauth_apps",
+		"POST /api/v2/console/microsoft_oauth_apps/{id}/disable",
+		"POST /api/v2/console/microsoft_oauth_apps/{id}/enable",
+		"POST /api/v2/console/microsoft_oauth_apps/{id}/test",
+		"POST /api/v2/console/moderation_status/project_request",
+		"POST /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}",
+		"POST /api/v2/console/modes/console",
+		"POST /api/v2/console/permission_trimming/remove",
+		"POST /api/v2/console/permissions/{scope}/{mode}",
+		"POST /api/v2/console/plans/{planID}/apply",
+		"POST /api/v2/console/plans/{planID}/approval",
+		"POST /api/v2/console/plans/{planID}/approval/complete",
+		"POST /api/v2/console/plans/{planID}/confirm",
+		"POST /api/v2/console/plans/{planID}/discard",
+		"POST /api/v2/console/roles/{scope}/{mode}",
+		"POST /api/v2/console/scim_clients/console",
+		"POST /api/v2/console/scim_clients/console/{id}/revoke",
+		"POST /api/v2/console/scim_clients/console/{id}/rotate",
+		"POST /api/v2/console/scim_group_bindings/console",
+		"POST /api/v2/console/security_signal_responses/{response_id}:end",
+		"POST /api/v2/console/security_signal_routes",
+		"POST /api/v2/console/security_signal_rules/{rule_id}/reset",
+		"POST /api/v2/console/security_signal_rules/{rule_id}:dry_run",
+		"POST /api/v2/console/security_signals/console/reidentify",
+		"POST /api/v2/console/security_signals/{signal_id}/actions/{action}",
+		"POST /api/v2/console/toolkit_types/console/bulk",
+		"POST /api/v2/console/user_invite/console",
+		"POST /api/v2/console/users/console/{projectID}",
+		"POST /api/v2/console/users/{mode}/{projectID}",
+		"POST /api/v2/console/web-providers/{provider}/test",
 		"POST /api/v2/context_manager/optimize_context/{projectID}/{conversationID}",
 		"POST /api/v2/context_manager/summaries/{projectID}/{conversationID}",
 		"POST /api/v2/dbactions/prompt_lib/{projectID}/rules",
 		"POST /api/v2/elitea_core/agent_attestations/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_attestations/prompt_lib/{projectID}/{attestationID}/revoke",
 		"POST /api/v2/elitea_core/agent_copy_memory/prompt_lib/{projectID}/{applicationID}",
+		"POST /api/v2/elitea_core/agent_file_apply/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/agent_file_plan/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_media/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_media_generate/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_proposals/prompt_lib/{projectID}/{proposalID}/created",
@@ -2393,6 +2410,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/conversations/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/delegation_grant/prompt_lib/{projectID}/{applicationID}/{grantID}/approve",
 		"POST /api/v2/elitea_core/delegation_grants/prompt_lib/{projectID}/{applicationID}",
+		"POST /api/v2/elitea_core/edit_pipeline_draft/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/edit_pipeline_draft_stream/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}",
 		"POST /api/v2/elitea_core/evidence_references/prompt_lib/{projectID}/resolve",
 		"POST /api/v2/elitea_core/execution_suspensions/prompt_lib/{projectID}",
@@ -2404,6 +2423,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/fork_toolkit/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/generate_application_draft/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/generate_application_draft_stream/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/generate_pipeline_draft/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/generate_pipeline_draft_stream/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/generate_project_context_draft/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/generate_skill_draft/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/import_wizard/prompt_lib/{projectID}",
@@ -2451,6 +2472,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/skills/{mode}/{projectID}",
 		"POST /api/v2/elitea_core/tags/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/team_import/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/team_import_setup/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/test_tool/prompt_lib/{projectID}/{toolID}",
 		"POST /api/v2/elitea_core/test_toolkit_tool/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/toolkit_discover_tools/prompt_lib/{projectID}/{toolkitType}",
@@ -2476,9 +2498,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/scim/oauth/token",
 		"POST /api/v2/scim/v2/Groups",
 		"POST /api/v2/scim/v2/Users",
-		"POST /api/v2/secrets/hide/{mode}/{projectID}/{name}",
-		"POST /api/v2/secrets/secret/{mode}/{projectID}/{name}",
-		"POST /api/v2/secrets/secrets/{mode}/{projectID}",
+		"POST /api/v2/secrets/hide/default/{projectID}/{name}",
+		"POST /api/v2/secrets/secret/console/{name}",
+		"POST /api/v2/secrets/secrets/default/{projectID}",
 		"POST /api/v2/social/feedbacks/default/{projectID}",
 		"POST /api/v2/social/feedbacks/{projectID}",
 		"POST /api/v2/social/like/prompt_lib/{projectID}/application/{applicationID}",
@@ -2499,47 +2521,47 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}/rotate_secret",
 		"POST /app/{projectID}/mcp",
 		"POST /app/{projectID}/mcp/*",
-		"POST /mcp/admin",
-		"PUT /api/v2/admin/audit_export/sinks/{sink_id}",
-		"PUT /api/v2/admin/branding/administration",
-		"PUT /api/v2/admin/email/administration",
-		"PUT /api/v2/admin/gateway/*/budget-alerts",
-		"PUT /api/v2/admin/gateway/default_model/",
-		"PUT /api/v2/admin/gateway/governance/{id}",
-		"PUT /api/v2/admin/gateway/metered-prices",
-		"PUT /api/v2/admin/gateway/models",
-		"PUT /api/v2/admin/gateway/platform_models/{configID}",
-		"PUT /api/v2/admin/gateway/providers/{configID}",
-		"PUT /api/v2/admin/identity_providers/administration/{key}",
-		"PUT /api/v2/admin/maintenance/{mode}",
-		"PUT /api/v2/admin/mcp_prebuilt_servers/administration/{key}",
-		"PUT /api/v2/admin/microsoft_oauth_apps/settings",
-		"PUT /api/v2/admin/microsoft_oauth_apps/{id}",
-		"PUT /api/v2/admin/moderation_status/administration",
-		"PUT /api/v2/admin/native_clients/administration/{clientID}",
-		"PUT /api/v2/admin/permissions/{scope}/{mode}",
-		"PUT /api/v2/admin/plans/{planID}/slots/{step}",
-		"PUT /api/v2/admin/platform_routines/administration/{id}",
-		"PUT /api/v2/admin/plugin_config_values/administration/{plugin}",
-		"PUT /api/v2/admin/project_cloud_executor/administration/{projectID}",
-		"PUT /api/v2/admin/project_suspend/{mode}/{projectID}",
-		"PUT /api/v2/admin/roles/{scope}/{mode}",
-		"PUT /api/v2/admin/scim_group_bindings/administration/{id}",
-		"PUT /api/v2/admin/security_signal_routes/{route_id}",
-		"PUT /api/v2/admin/security_signal_rules/{rule_id}",
-		"PUT /api/v2/admin/security_signals/{signal_id}/review",
-		"PUT /api/v2/admin/toolkit_types/administration/{type}",
-		"PUT /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}",
-		"PUT /api/v2/admin/user_project_permissions/administration",
-		"PUT /api/v2/admin/user_suspend/{mode}/{userID}",
-		"PUT /api/v2/admin/users/administration/{projectID}",
-		"PUT /api/v2/admin/users/{mode}/{projectID}",
-		"PUT /api/v2/admin/web-providers/{provider}",
+		"POST /mcp/console",
 		"PUT /api/v2/artifacts/bucket_permissions/{projectID}",
 		"PUT /api/v2/auth/native/devices/{deviceID}/assembler_key",
-		"PUT /api/v2/auth/token/{tokenUUID}/admin_scopes",
+		"PUT /api/v2/auth/token/{tokenID}/admin_scopes",
 		"PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}",
 		"PUT /api/v2/configurations/configuration/{projectID}/{configID}",
+		"PUT /api/v2/console/audit_export/sinks/{sink_id}",
+		"PUT /api/v2/console/branding/console",
+		"PUT /api/v2/console/email/console",
+		"PUT /api/v2/console/gateway/*/budget-alerts",
+		"PUT /api/v2/console/gateway/default_model/",
+		"PUT /api/v2/console/gateway/governance/{id}",
+		"PUT /api/v2/console/gateway/metered-prices",
+		"PUT /api/v2/console/gateway/models",
+		"PUT /api/v2/console/gateway/platform_models/{configID}",
+		"PUT /api/v2/console/gateway/providers/{configID}",
+		"PUT /api/v2/console/identity_providers/console/{key}",
+		"PUT /api/v2/console/maintenance/{mode}",
+		"PUT /api/v2/console/mcp_prebuilt_servers/console/{key}",
+		"PUT /api/v2/console/microsoft_oauth_apps/settings",
+		"PUT /api/v2/console/microsoft_oauth_apps/{id}",
+		"PUT /api/v2/console/moderation_status/console",
+		"PUT /api/v2/console/native_clients/console/{clientID}",
+		"PUT /api/v2/console/permissions/{scope}/{mode}",
+		"PUT /api/v2/console/plans/{planID}/slots/{step}",
+		"PUT /api/v2/console/platform_routines/console/{id}",
+		"PUT /api/v2/console/plugin_config_values/console/{plugin}",
+		"PUT /api/v2/console/project_cloud_executor/console/{projectID}",
+		"PUT /api/v2/console/project_suspend/{mode}/{projectID}",
+		"PUT /api/v2/console/roles/{scope}/{mode}",
+		"PUT /api/v2/console/scim_group_bindings/console/{id}",
+		"PUT /api/v2/console/security_signal_routes/{route_id}",
+		"PUT /api/v2/console/security_signal_rules/{rule_id}",
+		"PUT /api/v2/console/security_signals/{signal_id}/review",
+		"PUT /api/v2/console/toolkit_types/console/{type}",
+		"PUT /api/v2/console/toolkit_types/console/{type}/projects/{projectID}",
+		"PUT /api/v2/console/user_project_permissions/console",
+		"PUT /api/v2/console/user_suspend/{mode}/{userID}",
+		"PUT /api/v2/console/users/console/{projectID}",
+		"PUT /api/v2/console/users/{mode}/{projectID}",
+		"PUT /api/v2/console/web-providers/{provider}",
 		"PUT /api/v2/context_manager/summary/{projectID}/{conversationID}/{summaryID}",
 		"PUT /api/v2/dbactions/prompt_lib/{projectID}/rules/{ruleID}",
 		"PUT /api/v2/elitea_core/agent_heartbeat/prompt_lib/{projectID}/{applicationID}",
@@ -2566,7 +2588,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/elitea_core/marketplace_bindings/prompt_lib/{projectID}/{applicationID}",
 		"PUT /api/v2/elitea_core/marketplace_upgrade_policy/prompt_lib/{projectID}/{applicationID}",
 		"PUT /api/v2/elitea_core/memory/prompt_lib/{projectID}/{memoryID}",
-		"PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget",
+		"PUT /api/v2/elitea_core/project_budget/console/{projectID}/budget",
 		"PUT /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}",
 		"PUT /api/v2/elitea_core/project_context/prompt_lib/{projectID}/project-context",
 		"PUT /api/v2/elitea_core/project_info/prompt_lib/{projectID}/project-info",
@@ -2578,7 +2600,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/elitea_core/tool/prompt_lib/{projectID}/{toolkitID}",
 		"PUT /api/v2/elitea_core/upload_icon/prompt_lib/{projectID}/{versionId}",
 		"PUT /api/v2/elitea_core/upload_skill_icon/prompt_lib/{projectID}/{versionId}",
-		"PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}",
+		"PUT /api/v2/elitea_core/user_budget/console/{projectID}/user_budget/{userID}",
 		"PUT /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		"PUT /api/v2/httpactions/prompt_lib/{projectID}/rules/{ruleID}",
 		"PUT /api/v2/notifications/notification/prompt_lib/{projectID}/{notificationID}",
@@ -2588,20 +2610,41 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/projects/{projectID}/audit_export/sinks/{sink_id}",
 		"PUT /api/v2/scim/v2/Groups/{id}",
 		"PUT /api/v2/scim/v2/Users/{id}",
-		"PUT /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"PUT /api/v2/secrets/secret/console/{name}",
+		"PUT /api/v2/secrets/secret/default/{projectID}/{name}",
 		"PUT /api/v2/social/author",
 		"PUT /api/v2/social/author/",
 		"PUT /api/v2/social/author/language",
 		"PUT /api/v2/social/author/theme",
 		"PUT /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}",
 		"PUT /artifacts/s3/{bucket}/*",
-		"PUT /mcp/admin",
-		"QUERY /mcp/admin",
-		"TRACE /mcp/admin",
+		"PUT /mcp/console",
+		"QUERY /mcp/console",
+		"TRACE /mcp/console",
 	}
 
 	if len(got) != len(want) {
-		t.Fatalf("main-composed route surface changed: got %d routes, want %d", len(got), len(want))
+		gotSet, wantSet := map[string]bool{}, map[string]bool{}
+		for _, route := range got {
+			gotSet[route] = true
+		}
+		for _, route := range want {
+			wantSet[route] = true
+		}
+		var added, removed []string
+		for route := range gotSet {
+			if !wantSet[route] {
+				added = append(added, route)
+			}
+		}
+		for route := range wantSet {
+			if !gotSet[route] {
+				removed = append(removed, route)
+			}
+		}
+		sort.Strings(added)
+		sort.Strings(removed)
+		t.Fatalf("main-composed route surface changed: got %d routes, want %d; added %q, removed %q", len(got), len(want), added, removed)
 	}
 	for i := range want {
 		if got[i] != want[i] {
@@ -2652,7 +2695,7 @@ func TestProductionRouterLeavesUnreviewedPrototypeSurfacesUnmounted(t *testing.T
 
 	for _, target := range []string{
 		"/socket.io/",
-		"/admin/app/",
+		"/console/",
 		"/app/application_icon/icon.svg",
 	} {
 		t.Run(target, func(t *testing.T) {
@@ -2680,8 +2723,8 @@ func TestProductionAuthCandidatesRejectEveryForgedCredentialShape(t *testing.T) 
 		method string
 		path   string
 	}{
-		{method: http.MethodGet, path: "/api/v2/auth/permissions/prompt_lib/7"},
-		{method: http.MethodGet, path: "/api/v2/auth/permissions/administration"},
+		{method: http.MethodGet, path: "/api/v2/auth/permissions/prompt_lib/00000000-0000-0000-0000-000000000007"},
+		{method: http.MethodGet, path: "/api/v2/auth/permissions/console"},
 		{method: http.MethodGet, path: "/api/v2/auth/token/"},
 		{method: http.MethodGet, path: "/api/v2/auth/token/00000000-0000-0000-0000-000000000001"},
 		{method: http.MethodPost, path: "/api/v2/auth/token/"},
@@ -2696,7 +2739,7 @@ func TestProductionAuthCandidatesRejectEveryForgedCredentialShape(t *testing.T) 
 				case "invalid":
 					request.Header.Set("Authorization", "Bearer invalid")
 				case "forwarded":
-					authtest.SignIn(request, "1")
+					authtest.SignIn(request, "00000000-0000-0000-0000-000000000001")
 				case "session":
 					request.AddCookie(&http.Cookie{Name: "elitea_session", Value: "forged.session"})
 				}
@@ -2857,7 +2900,7 @@ func (r *recordingMessageRepo) GetMessageByUUID(
 ) (map[string]any, error) {
 	r.gotProjectID = projectID
 	r.gotMessageUID = messageUUID
-	return map[string]any{"uuid": messageUUID, "message_items": []any{}}, nil
+	return map[string]any{"id": messageUUID, "message_items": []any{}}, nil
 }
 
 func perMessageReadRouter(repo v2convs.Repository, granted ...string) http.Handler {
@@ -2865,8 +2908,8 @@ func perMessageReadRouter(repo v2convs.Repository, granted ...string) http.Handl
 		AuthValidator:             testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator:        testPrincipalValidator{},
 		ConvsRepo:                 repo,
-		ProjectAccessQuerier:      &memberOfProject{project: "7"},
-		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "7"},
+		ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"},
 	})
 }
 
@@ -2899,12 +2942,12 @@ func TestProductionRouterServesThePerMessageRead(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(
-		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/7/"+perMessageReadUID, nil)))
+		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/00000000-0000-0000-0000-000000000007/"+perMessageReadUID, nil)))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if repo.gotProjectID != "7" {
+	if repo.gotProjectID != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("repository asked for project %q, want \"7\"", repo.gotProjectID)
 	}
 	if repo.gotMessageUID != perMessageReadUID {
@@ -2916,8 +2959,8 @@ func TestProductionRouterServesThePerMessageRead(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("response is not JSON: %v (%s)", err, recorder.Body.String())
 	}
-	if body["uuid"] != perMessageReadUID {
-		t.Errorf("response uuid = %v, want %q", body["uuid"], perMessageReadUID)
+	if body["id"] != perMessageReadUID {
+		t.Errorf("response id = %v, want %q", body["id"], perMessageReadUID)
 	}
 }
 
@@ -2937,7 +2980,7 @@ func TestPerMessageReadDoesNotAcceptTheDeleteSiblingsPermission(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(
-		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/7/"+perMessageReadUID, nil)))
+		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/00000000-0000-0000-0000-000000000007/"+perMessageReadUID, nil)))
 
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
@@ -2993,7 +3036,7 @@ func TestRegenerateHasOneHandlerTheReviewedOne(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	composed.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost,
-		"/api/v2/elitea_core/regenerate/prompt_lib/2/30000000-0000-4000-8000-000000000141", nil))
+		"/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/30000000-0000-4000-8000-000000000141", nil))
 	if recorder.Code != http.StatusAccepted || recorder.Header().Get("X-Reviewed-Agent-Route") != "true" {
 		t.Fatalf("regenerate reached status %d (reviewed=%q), want the reviewed route",
 			recorder.Code, recorder.Header().Get("X-Reviewed-Agent-Route"))
@@ -3041,10 +3084,10 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 		return rec.Code
 	}
 	const (
-		central       = "/api/v2/admin/security_signals"
-		centralDetail = "/api/v2/admin/security_signals/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
-		project       = "/api/v2/elitea_core/security_signals/prompt_lib/7"
-		projectDetail = "/api/v2/elitea_core/security_signals/prompt_lib/7/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
+		central       = "/api/v2/console/security_signals"
+		centralDetail = "/api/v2/console/security_signals/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
+		project       = "/api/v2/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007"
+		projectDetail = "/api/v2/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
 	)
 
 	admin := routerFor(adminRole.Set()...)
@@ -3080,7 +3123,7 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 type modeGateResolver struct{ granted map[string][]string }
 
 func (m modeGateResolver) ResolvePermissions(_ context.Context, _ auth.User, mode, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), m.granted[mode]...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), m.granted[mode]...)}, nil
 }
 
 func (m modeGateResolver) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
@@ -3109,8 +3152,8 @@ func TestEvidenceReferenceRoutesAnswerTheirGates(t *testing.T) {
 		return rec.Code
 	}
 	const (
-		central = "/api/v2/admin/evidence_references/administration/resolve"
-		project = "/api/v2/elitea_core/evidence_references/prompt_lib/7/resolve"
+		central = "/api/v2/console/evidence_references/console/resolve"
+		project = "/api/v2/elitea_core/evidence_references/prompt_lib/00000000-0000-0000-0000-000000000007/resolve"
 	)
 	administration, defaultMode := auth.PermissionModeAdministration, auth.PermissionModeDefault
 	auditor := routerFor(map[string][]string{administration: {adminaccess.RunsEvidenceRead, adminaccess.SecuritySignalsView}})
@@ -3149,7 +3192,7 @@ func TestReidentifyRouteAnswersItsGate(t *testing.T) {
 			PermissionResolver: modeGateResolver{granted: granted},
 		})
 	}
-	const path = "/api/v2/admin/security_signals/administration/reidentify"
+	const path = "/api/v2/console/security_signals/console/reidentify"
 	serve := func(router http.Handler) int {
 		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodPost, path,
 			strings.NewReader(`{"signal_id":"0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10","role":"actor","reason_code":"other"}`)))
@@ -3197,7 +3240,7 @@ func TestSecuritySignalPostureRouteAnswersItsGate(t *testing.T) {
 		})
 	}
 	serve := func(router http.Handler) (int, string) {
-		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/posture", nil))
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/console/security_signals/posture", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -3232,7 +3275,7 @@ func TestClientHealthRouteAnswersItsGate(t *testing.T) {
 		})
 	}
 	serve := func(router http.Handler) (int, string) {
-		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/client_health", nil))
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/console/security_signals/client_health", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -3277,8 +3320,8 @@ func TestAuditChainRoutesAnswerTheirGate(t *testing.T) {
 		return rec.Code
 	}
 	routes := [][2]string{
-		{http.MethodGet, "/api/v2/admin/audit_export/chain_state"},
-		{http.MethodPost, "/api/v2/admin/audit_export/chain_reanchor"},
+		{http.MethodGet, "/api/v2/console/audit_export/chain_state"},
+		{http.MethodPost, "/api/v2/console/audit_export/chain_reanchor"},
 	}
 	manage := routerFor(adminaccess.SecuritySignalsManage)
 	for _, rt := range routes {
@@ -3309,7 +3352,7 @@ func TestAuditEventTypesRouteAnswersTheAuditTrailGate(t *testing.T) {
 	}
 	serve := func(router http.Handler) (int, string) {
 		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet,
-			"/api/v2/admin/audit/event_types", nil))
+			"/api/v2/console/audit/event_types", nil))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -3338,16 +3381,16 @@ func TestAuditExportSinkRoutesAnswerTheirGate(t *testing.T) {
 			PermissionResolver: platformGateResolver{granted: granted},
 		})
 	}
-	const sink = "/api/v2/admin/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
+	const sink = "/api/v2/console/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
 	routes := [][2]string{
-		{http.MethodGet, "/api/v2/admin/audit_export/sinks"},
-		{http.MethodPost, "/api/v2/admin/audit_export/sinks"},
+		{http.MethodGet, "/api/v2/console/audit_export/sinks"},
+		{http.MethodPost, "/api/v2/console/audit_export/sinks"},
 		{http.MethodGet, sink},
 		{http.MethodPut, sink},
 		{http.MethodDelete, sink},
 		{http.MethodPost, sink + "/test"},
 		{http.MethodPost, sink + "/backfill"},
-		{http.MethodGet, "/api/v2/admin/audit_export/settings"},
+		{http.MethodGet, "/api/v2/console/audit_export/settings"},
 	}
 	serve := func(router http.Handler, method, path string) (int, string) {
 		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(`{}`)))

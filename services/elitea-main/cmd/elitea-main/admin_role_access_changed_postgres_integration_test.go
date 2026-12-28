@@ -10,11 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -43,7 +43,7 @@ type operatorEvent struct {
 func keepAnAdministrator(t *testing.T, pool *pgxpool.Pool, dsn string) int {
 	t.Helper()
 	other := adminRoleAccount(t, pool, "operator-keeper@corp.example")
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(other, 10), "super_admin").
+	runAdminRoleAgainst(t, dsn, "grant", other.String(), "super_admin").
 		expect(t, adminRoleExitOK, "granted super_admin")
 	return len(operatorEvents(t, pool))
 }
@@ -118,9 +118,9 @@ func TestAdminRoleAppendsAnOperatorAccessChangedEventPerChange(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	kept := keepAnAdministrator(t, pool, dsn)
 	id := adminRoleAccount(t, pool, "operator-events@corp.example")
-	subject := "user/" + strconv.FormatInt(id, 10)
+	subject := "user/" + id.String()
 
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "admin").expect(t, adminRoleExitOK, "granted admin")
+	runAdminRoleAgainst(t, dsn, "grant", id.String(), "admin").expect(t, adminRoleExitOK, "granted admin")
 	granted := requirePair(t, operatorEvents(t, pool))
 	if len(granted.access.Fields) != 0 {
 		t.Fatalf("a grant without the override carries fields %v", granted.access.Fields)
@@ -131,7 +131,7 @@ func TestAdminRoleAppendsAnOperatorAccessChangedEventPerChange(t *testing.T) {
 		t.Fatalf("grant: %+v", granted)
 	}
 
-	runAdminRoleAgainst(t, dsn, "revoke", strconv.FormatInt(id, 10), "admin").expect(t, adminRoleExitOK, "revoked admin")
+	runAdminRoleAgainst(t, dsn, "revoke", id.String(), "admin").expect(t, adminRoleExitOK, "revoked admin")
 	revoked := requirePair(t, operatorEvents(t, pool))
 	if revoked.subject != subject || revoked.access.Kind != "role_assignment" ||
 		!slices.Equal(revoked.access.Before, []string{"admin"}) || len(revoked.access.After) != 0 ||
@@ -166,7 +166,7 @@ func TestAdminRoleRollsBackWhenTheAccessChangedAppendFails(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	keepAnAdministrator(t, pool, dsn)
 	id := adminRoleAccount(t, pool, "operator-fault@corp.example")
-	user := strconv.FormatInt(id, 10)
+	user := id.String()
 	runAdminRoleAgainst(t, dsn, "grant", user, "admin").expect(t, adminRoleExitOK, "granted admin")
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO public.auth_core__role_permission (role_id, permission)
@@ -184,7 +184,7 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 	second := adminRoleAccount(t, pool, "operator-fault-2@corp.example")
 	for _, args := range [][]string{
-		{"grant", strconv.FormatInt(second, 10), "admin"},
+		{"grant", second.String(), "admin"},
 		{"revoke", user, "admin"},
 		{"reset", "admin"},
 	} {
@@ -201,7 +201,7 @@ func TestAdminRoleRollsBackWhenTheGrantChangedAppendFails(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	keepAnAdministrator(t, pool, dsn)
 	id := adminRoleAccount(t, pool, "operator-legacy-fault@corp.example")
-	user := strconv.FormatInt(id, 10)
+	user := id.String()
 	runAdminRoleAgainst(t, dsn, "grant", user, "admin").expect(t, adminRoleExitOK, "granted admin")
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO public.auth_core__role_permission (role_id, permission)
@@ -225,7 +225,7 @@ FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse_grant_changed();`); err != nil {
 
 	second := adminRoleAccount(t, pool, "operator-legacy-fault-2@corp.example")
 	for _, args := range [][]string{
-		{"grant", strconv.FormatInt(second, 10), "admin"},
+		{"grant", second.String(), "admin"},
 		{"revoke", user, "admin"},
 		{"reset", "admin"},
 	} {
@@ -238,7 +238,7 @@ FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse_grant_changed();`); err != nil {
 
 // requireNothingChanged: holder still holds admin, second holds nothing, the
 // extra permission is still on admin, and no event was added.
-func requireNothingChanged(t *testing.T, pool *pgxpool.Pool, holder, second int64, events int) {
+func requireNothingChanged(t *testing.T, pool *pgxpool.Pool, holder objectids.UserID, second objectids.UserID, events int) {
 	t.Helper()
 	if got := heldAdministrationRoles(t, pool, holder); !slices.Equal(got, []string{"admin"}) {
 		t.Fatalf("a failed revoke changed the roles: %v", got)

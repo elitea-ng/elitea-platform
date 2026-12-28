@@ -47,7 +47,7 @@ func adminIndexFixture(t *testing.T) string {
 func cspTestSessionCookie(t *testing.T, email string) string {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
-		"uid":   1,
+		"uid":   "00000000-0000-0000-0000-000000000001",
 		"email": email,
 		"exp":   float64(time.Now().Add(time.Hour).Unix()),
 	})
@@ -66,10 +66,10 @@ func serveAdminPage(t *testing.T, staticDir, email string) *httptest.ResponseRec
 	handler := NewHandler(Config{
 		StaticDir:     staticDir,
 		ViteServerURL: "/api/v2",
-		BasePath:      "/admin/app",
+		BasePath:      "/console",
 		SecretKey:     cspTestSecret,
 	})
-	req := httptest.NewRequest(http.MethodGet, "/admin/app/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console/", nil)
 	if email != "" {
 		req.AddCookie(&http.Cookie{Name: "elitea_session", Value: cspTestSessionCookie(t, email)})
 	}
@@ -208,7 +208,7 @@ func TestServeSPA_ContentSecurityPolicyNamesTheReportEndpoint(t *testing.T) {
 		"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
 		"report-uri /api/v2/telemetry/csp; report-to csp"
 	if got := spaContentSecurityPolicy("x"); got != golden {
-		t.Fatalf("admin console policy changed.\n got: %s\nwant: %s", got, golden)
+		t.Fatalf("console policy changed.\n got: %s\nwant: %s", got, golden)
 	}
 
 	rec := serveAdminPage(t, adminIndexFixture(t), "operator@example.com")

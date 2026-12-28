@@ -5,7 +5,7 @@
 //	GET|PUT /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}
 //	        the project settings page; read with models.project_context.view,
 //	        write with models.project_settings.edit (the project admin's)
-//	GET|PUT /api/v2/admin/project_cloud_executor/administration/{projectID}
+//	GET|PUT /api/v2/console/project_cloud_executor/console/{projectID}
 //	        the admin Projects page, for any project; read with
 //	        projects.projects.projects.view, write with
 //	        projects.projects.projects.edit (central, administration mode)
@@ -22,7 +22,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -34,16 +33,16 @@ import (
 )
 
 // The route patterns, relative to their enclosing /api/v2/elitea_core and
-// /api/v2/admin groups.
+// /api/v2/console groups.
 const (
 	ProjectPath = "/project_cloud_executor/prompt_lib/{projectID}"
-	AdminPath   = "/project_cloud_executor/administration/{projectID}"
+	AdminPath   = "/project_cloud_executor/console/{projectID}"
 )
 
 // Switch is *handoffapp.ProjectSwitchService.
 type Switch interface {
 	State(ctx context.Context, projectID objectids.ProjectID) (handoffapp.ProjectSwitchState, error)
-	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) (handoffapp.ProjectSwitchState, error)
 }
 
 var _ Switch = (*handoffapp.ProjectSwitchService)(nil)
@@ -77,7 +76,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	actorID, ok := principal.OwningUserID()
-	if !ok || actorID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return
 	}
@@ -107,12 +106,12 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.projectSwitch == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }

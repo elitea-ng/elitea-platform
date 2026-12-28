@@ -1,3 +1,4 @@
+import { parseObjectId } from '@elitea/client-core/ids';
 import { ROLES, WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import type { Participant } from '@/entities/participant';
 
@@ -19,7 +20,7 @@ import type { ChatPipelineVersionDetails, ChatConversation, ChatHistoryMessage }
 // this app) — same duplication `applicationChat.helpers.ts` already made
 // for the identical baseline functions.
 
-export function getWelcomeMessage(welcomeMessage: string, participantId?: string | number | null): ChatHistoryMessage {
+export function getWelcomeMessage(welcomeMessage: string, participantId?: string | null): ChatHistoryMessage {
   return {
     id: WELCOME_MESSAGE_ID,
     role: ROLES.Assistant,
@@ -33,7 +34,7 @@ export function getWelcomeMessage(welcomeMessage: string, participantId?: string
 
 export function getInitialChatHistory(
   welcomeMessage: string | undefined,
-  participantId?: string | number | null,
+  participantId?: string | null,
 ): ChatHistoryMessage[] {
   if (welcomeMessage) {
     return [getWelcomeMessage(welcomeMessage, participantId)];
@@ -43,7 +44,7 @@ export function getInitialChatHistory(
 
 /** `usePipelineChat.hooks.js`'s `pipelineParticipant` `useMemo` body, extracted as a standalone pure function. */
 export function buildPipelineParticipant(
-  pipelineId: string | number | undefined,
+  pipelineId: string | undefined,
   pipelineName: string | undefined,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
   projectId: string | undefined,
@@ -97,7 +98,7 @@ export function buildLlmSettingsFallback(
 
 /** The `activeParticipantDetails` return-value ternary, extracted so `usePipelineChat`'s own return statement stays a flat object literal. */
 export function buildActiveParticipantDetails(
-  pipelineId: string | number | undefined,
+  pipelineId: string | undefined,
   pipelineName: string | undefined,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
   projectId: string | undefined,
@@ -119,19 +120,19 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
   return Boolean(msg.isStreaming || msg.isLoading || msg.isRegenerating);
 }
 
-function numericConversationId(activeConversation: ChatConversation | null): number {
-  return typeof activeConversation?.id === 'number' ? activeConversation.id : 0;
+function conversationIdOf(activeConversation: ChatConversation | null): string | null {
+  return activeConversation?.id ?? null;
 }
 
-function numericParticipantId(activeParticipant: Participant | null): number {
-  return typeof activeParticipant?.id === 'string' ? Number(activeParticipant.id) : 0;
+function participantIdOf(activeParticipant: Participant | null): string | null {
+  return parseObjectId(activeParticipant?.id);
 }
 
 function switchVersionId(
   activeConversation: ChatConversation | null,
   activeParticipant: Participant | null,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
-): string | number | undefined {
+): string | undefined {
   const conversationReady = activeConversation?.id !== undefined && activeParticipant?.id !== undefined;
   return conversationReady ? pipelineVersionDetails?.id : undefined;
 }
@@ -174,8 +175,8 @@ export function buildSwitchVersionInput(
 ): PipelineChatSwitchVersionInput {
   return {
     projectId: projectId ?? '',
-    conversationId: numericConversationId(activeConversation),
-    participantId: numericParticipantId(activeParticipant),
+    conversationId: conversationIdOf(activeConversation),
+    participantId: participantIdOf(activeParticipant),
     activeEntitySettings: activeParticipant?.entitySettings as Readonly<Record<string, unknown>> | undefined,
     versionId: switchVersionId(activeConversation, activeParticipant, pipelineVersionDetails),
     variables: pipelineVersionDetails?.variables,

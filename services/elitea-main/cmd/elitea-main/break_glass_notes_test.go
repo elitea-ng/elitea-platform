@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -107,7 +108,7 @@ func TestBreakGlassNoteStoresTheNoteAndOneEventWithoutItsText(t *testing.T) {
 	}
 	note := notes[0]
 	if note.Text != breakGlassNoteMarker || note.Source != adminaccess.NoteSourceOperator ||
-		note.AuthorUserID != 0 || note.Acknowledgement {
+		note.AuthorUserID != (objectids.UserID{}) || note.Acknowledgement {
 		t.Fatalf("note = %+v, want the operator's text, no person, no acknowledgement", note)
 	}
 	if after := countElevationEvents(t, pool); after != before+1 {

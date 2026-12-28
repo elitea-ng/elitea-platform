@@ -9,17 +9,19 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestSessionTokenRequiresExpirationAndPositiveUserID(t *testing.T) {
 	const secret = "session-secret"
-	valid := makeSessionToken(secret, "7", "owner@example.test")
+	valid := makeSessionToken(secret, "00000000-0000-0000-0000-000000000007", "owner@example.test")
 	claims, err := verifySessionToken(secret, valid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, ok := sessionClaimUserID(claims); !ok || id != 7 {
-		t.Fatalf("session user ID = %d, %v; want 7", id, ok)
+	if id, ok := sessionClaimUserID(claims); !ok || id != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("session user ID = %s, %v; want 7", id, ok)
 	}
 
 	withoutExpiryPayload := base64.RawURLEncoding.EncodeToString([]byte(`{"uid":"7","email":"owner@example.test"}`))

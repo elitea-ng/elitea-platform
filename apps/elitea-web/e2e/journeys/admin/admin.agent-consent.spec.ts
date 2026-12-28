@@ -22,7 +22,7 @@ import { BASE_URL } from '../../../playwright.config';
 
 const CLIENT_ID = 'e2e.admin.agent';
 const REDIRECT_URI = 'http://127.0.0.1/callback';
-const RESOURCE = `${BASE_URL}/mcp/admin`;
+const RESOURCE = `${BASE_URL}/mcp/console`;
 const READ_SCOPE = 'admin:people_access:read';
 const WRITE_SCOPE = 'admin:people_access:write';
 

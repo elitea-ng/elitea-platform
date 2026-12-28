@@ -5,10 +5,9 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"math"
-	"strconv"
-
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"math"
+
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -41,7 +40,7 @@ AND c.released_at IS NULL AND c.lease_expires_at>clock_timestamp()
 AND s.revoked_at IS NULL AND s.issued_at<=clock_timestamp() AND s.expires_at>clock_timestamp()
 AND j.desired_state='RUNNING' AND j.state='RUNNING' AND j.resource_project_id=$7 AND j.actor_id=$8
 AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
-FOR SHARE OF j,c,s`, a.Job.ExecutionID, int64(a.Generation), a.ClaimID, int64(a.LeaseEpoch), a.WorkloadIdentity, a.FenceToken, a.Job.ProjectID, strconv.FormatInt(a.Job.ActorID, 10)).Scan(&claim)
+FOR SHARE OF j,c,s`, a.Job.ExecutionID, int64(a.Generation), a.ClaimID, int64(a.LeaseEpoch), a.WorkloadIdentity, a.FenceToken, a.Job.ProjectID, a.Job.ActorID.String()).Scan(&claim)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrUnauthorized
@@ -60,7 +59,13 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`, j.ExecutionI
 	if err != nil {
 		return 0, 0, domain.ErrUnavailable
 	}
-	var original, project, actor, maxCalls, maxBytes, last, total int64
+	var project objectids.ProjectID
+	var original int64
+	var actor objectids.UserID
+	var maxCalls int64
+	var maxBytes int64
+	var last int64
+	var total int64
 	var prepared, policy []byte
 	var runtime, tenant string
 	err = tx.QueryRow(ctx, `SELECT original_generation,prepared_sha256,policy_sha256,retained_runtime_id,project_id,actor_id,max_calls,max_total_bytes,last_sequence,total_bytes,tenant_id FROM elitea_runtime.code_platform_jobs
@@ -68,7 +73,7 @@ WHERE execution_id=$1 AND activation_sha256=$2 FOR UPDATE`, j.ExecutionID, j.Act
 	if err != nil {
 		return 0, 0, domain.ErrUnavailable
 	}
-	if tenant != j.TenantID || uint64(original) != j.OriginalGeneration || !bytes.Equal(prepared, j.PreparedRequest[:]) || !bytes.Equal(policy, j.Policy[:]) || runtime != j.RuntimeID || objectids.ProjectIDFromInt64(project) != j.ProjectID || actor != j.ActorID || uint64(maxCalls) != j.MaxCalls || uint64(maxBytes) != j.MaxTotalBytes || last < 0 || total < 0 || uint64(last) > j.MaxCalls || uint64(total) > j.MaxTotalBytes {
+	if tenant != j.TenantID || uint64(original) != j.OriginalGeneration || !bytes.Equal(prepared, j.PreparedRequest[:]) || !bytes.Equal(policy, j.Policy[:]) || runtime != j.RuntimeID || project != j.ProjectID || actor != j.ActorID || uint64(maxCalls) != j.MaxCalls || uint64(maxBytes) != j.MaxTotalBytes || last < 0 || total < 0 || uint64(last) > j.MaxCalls || uint64(total) > j.MaxTotalBytes {
 		return 0, 0, domain.ErrConflict
 	}
 	return uint64(last), uint64(total), nil
@@ -337,7 +342,10 @@ func readCodePlatformOriginal(ctx context.Context, tx storage.CodeTransaction, e
 	var binding, broker, visitRaw, selector []byte
 	var rawSHA, policy, brokerRuntime, jobRuntime, bundle, tenant string
 	var activation, prepared, jobPolicy []byte
-	var project, actor, maxCalls, maxBytes int64
+	var project objectids.ProjectID
+	var actor objectids.UserID
+	var maxCalls int64
+	var maxBytes int64
 	if ctx == nil || tx == nil || execution == "" || len(execution) > 256 || generation < 1 || generation > math.MaxInt64 || !code.NonzeroDigest(dispatch) {
 		return result, domain.ErrConflict
 	}
@@ -367,7 +375,7 @@ FOR SHARE OF i,v,b,j`, execution, int64(generation), dispatch).Scan(&result.Orig
 		return storage.CodeCallOriginalIntent{}, domain.ErrConflict
 	}
 	var original originalCodeVisitRecord
-	if code.Digest(visitRaw) != result.OriginalVisit.DigestSHA256 || code.Decode(visitRaw, &original, 16384) != nil || !original.PlatformClient || original.ExecutionID != execution || original.Generation != generation || original.Tenant != tenant || original.Project != project || original.Actor != strconv.FormatInt(actor, 10) || original.Activation != result.Binding.ActivationID || original.Node != result.Binding.NodeID || original.Thread != result.Binding.GraphThread || original.Step != result.Binding.Step || original.Attempt != result.Binding.Attempt || original.NodeDigest != result.Binding.NodeDigest || original.PreWorkspace.SourceSHA256 != result.Binding.SourceSHA256 || original.PreWorkspace.InputSHA256 != result.Binding.InputSHA256 || maxCalls != int64(result.Broker.MaxCalls) || maxBytes != int64(result.Broker.MaxTotalBytes) {
+	if code.Digest(visitRaw) != result.OriginalVisit.DigestSHA256 || code.Decode(visitRaw, &original, 16384) != nil || !original.PlatformClient || original.ExecutionID != execution || original.Generation != generation || original.Tenant != tenant || original.Project != project || original.Actor != actor.String() || original.Activation != result.Binding.ActivationID || original.Node != result.Binding.NodeID || original.Thread != result.Binding.GraphThread || original.Step != result.Binding.Step || original.Attempt != result.Binding.Attempt || original.NodeDigest != result.Binding.NodeDigest || original.PreWorkspace.SourceSHA256 != result.Binding.SourceSHA256 || original.PreWorkspace.InputSHA256 != result.Binding.InputSHA256 || maxCalls != int64(result.Broker.MaxCalls) || maxBytes != int64(result.Broker.MaxTotalBytes) {
 		return storage.CodeCallOriginalIntent{}, domain.ErrConflict
 	}
 	ref, canonicalVisit, err := codeVisitRef(original)
@@ -408,7 +416,7 @@ FOR SHARE OF i,v,b,j`, execution, int64(generation), dispatch).Scan(&result.Orig
 		}
 		result.CompiledExecute = &storage.OriginalCompiledCodeExecute{Binding: selected, DescriptorSHA256: *saved[1], SnapshotKeySHA256: key, DependencyBundleSHA256: selectedBundle}
 	}
-	registered := storage.RegisteredCodeIntent{Binding: result.Binding, PreparedFingerprint: result.PreparedFingerprint, Compiled: compiled, CompiledExecute: result.CompiledExecute, Original: storage.OriginalCodeVisit{TenantID: original.Tenant, ResourceProjectID: objectids.ProjectIDFromInt64(original.Project), SourceSHA256: original.PreWorkspace.SourceSHA256, ImageDigest: original.PreWorkspace.ImageDigest, PolicyRevision: original.PreWorkspace.PolicyRevision}}
+	registered := storage.RegisteredCodeIntent{Binding: result.Binding, PreparedFingerprint: result.PreparedFingerprint, Compiled: compiled, CompiledExecute: result.CompiledExecute, Original: storage.OriginalCodeVisit{TenantID: original.Tenant, ResourceProjectID: original.Project, SourceSHA256: original.PreWorkspace.SourceSHA256, ImageDigest: original.PreWorkspace.ImageDigest, PolicyRevision: original.PreWorkspace.PolicyRevision}}
 	brokerBinding := storage.RegisteredCodeBrokerBinding{PreparedSHA256: rawSHA, PreparedFingerprint: result.PreparedFingerprint, DependencyBundleSHA256: bundle, Broker: result.Broker}
 	if storage.VerifyCodeBrokerRequestIdentity(registered, brokerBinding, result.CompiledExecute) != nil {
 		return storage.CodeCallOriginalIntent{}, domain.ErrConflict

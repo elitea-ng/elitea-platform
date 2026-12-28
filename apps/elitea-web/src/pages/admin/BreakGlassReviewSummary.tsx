@@ -64,13 +64,19 @@ function ElevationFacts({ review }: { readonly review: ElevationReview }) {
           {elevation.reason ?? t('pages.admin.breakGlass.request.reasonWithheld', 'The reason is not shown to you.')}
         </Typography>
         <Box sx={factsSx}>
-          <Fact label={t('pages.admin.breakGlass.review.level', 'Level')} value={elevationLevelLabel(elevation.level ?? '')} />
+          <Fact
+            label={t('pages.admin.breakGlass.review.level', 'Level')}
+            value={elevationLevelLabel(elevation.level ?? '')}
+          />
           <Fact
             label={t('pages.admin.breakGlass.review.path', 'Path')}
             value={elevationPathLabel(elevation.path)}
             testId="break-glass-review-path"
           />
-          <Fact label={t('pages.admin.breakGlass.review.reasonCode', 'Reason')} value={elevationReasonLabel(elevation.reason_code)} />
+          <Fact
+            label={t('pages.admin.breakGlass.review.reasonCode', 'Reason')}
+            value={elevationReasonLabel(elevation.reason_code)}
+          />
           <Fact
             label={t('pages.admin.breakGlass.review.ticket', 'Ticket')}
             value={elevation.ticket ?? t('pages.admin.breakGlass.request.noTicket', 'none')}
@@ -79,7 +85,10 @@ function ElevationFacts({ review }: { readonly review: ElevationReview }) {
             label={t('pages.admin.breakGlass.review.approver', 'Approver')}
             value={elevation.approver?.name ?? elevationPathLabel(elevation.path)}
           />
-          <Fact label={t('pages.admin.breakGlass.review.started', 'Started')} value={formatTimestamp(elevation.started_at)} />
+          <Fact
+            label={t('pages.admin.breakGlass.review.started', 'Started')}
+            value={formatTimestamp(elevation.started_at)}
+          />
           <Fact label={t('pages.admin.breakGlass.review.ended', 'Ended')} value={formatTimestamp(elevation.ended_at)} />
           <Fact
             label={t('pages.admin.breakGlass.review.endReason', 'Why it ended')}
@@ -111,7 +120,8 @@ function Reviewers({ review }: { readonly review: ElevationReview }) {
         <Alert
           key={`${String(change.person.id)}-${change.at}`}
           severity="warning"
-          data-testid="break-glass-review-reviewer-change">
+          data-testid="break-glass-review-reviewer-change"
+        >
           {t(
             'pages.admin.breakGlass.review.reviewerChanged',
             '{{person}}: {{action}} by {{actor}} on {{at}} while the review was pending. They can still review it.',
@@ -133,7 +143,8 @@ function Attestation({ review }: { readonly review: ElevationReviewAttestation }
     <Alert
       severity={review.outcome === 'unauthorized' ? 'error' : 'success'}
       data-testid="break-glass-review-attestation"
-      data-outcome={review.outcome}>
+      data-outcome={review.outcome}
+    >
       <Stack spacing={0.5}>
         <span>
           {t('pages.admin.breakGlass.review.recorded', '{{outcome}}, recorded by {{reviewer}} on {{at}}.', {

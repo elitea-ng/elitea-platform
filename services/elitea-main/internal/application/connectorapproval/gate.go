@@ -104,6 +104,16 @@ func EffectiveMode(settings platformconfig.CatalogueSettings, governed bool) pla
 	return platformconfig.CatalogueOpen
 }
 
+// EffectiveTargetScope is the toolkit target scope a save is judged under:
+// required when the platform says so or when the process runs the governed
+// credential profile (ADR-0044 amendment 2, A2.3). A zero scope is open.
+func EffectiveTargetScope(settings platformconfig.CatalogueSettings, governed bool) platformconfig.ToolkitTargetScope {
+	if governed || settings.ToolkitTargetScope == platformconfig.ToolkitTargetScopeRequired {
+		return platformconfig.ToolkitTargetScopeRequired
+	}
+	return platformconfig.ToolkitTargetScopeOpen
+}
+
 // Gate builds Views. A nil *Gate answers open Views (a composition with no
 // database).
 type Gate struct {
@@ -142,6 +152,21 @@ func (g *Gate) Mode(ctx context.Context) (platformconfig.CatalogueMode, error) {
 		return platformconfig.CatalogueApprovedOnly, fmt.Errorf("connectorapproval: read the catalogue mode: %w", err)
 	}
 	return EffectiveMode(settings, g.governed), nil
+}
+
+// TargetScope reads the effective toolkit target scope of the process. A nil
+// gate is open. An unreadable setting is an error and the scope required: the
+// caller that saves refuses rather than save on a guess.
+func (g *Gate) TargetScope(ctx context.Context) (platformconfig.ToolkitTargetScope, error) {
+	if g == nil {
+		return platformconfig.ToolkitTargetScopeOpen, nil
+	}
+	settings, err := g.settings(ctx)
+	if err != nil {
+		return platformconfig.ToolkitTargetScopeRequired,
+			fmt.Errorf("connectorapproval: read the toolkit target scope: %w", err)
+	}
+	return EffectiveTargetScope(settings, g.governed), nil
 }
 
 // ForProject answers the View of one project. An error is never "open": an

@@ -37,7 +37,7 @@ func hop(status int, body string) Forwarder {
 func drain(forward Forwarder) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/invocations/7/Wikis/ask/inv-1", nil)
-	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", "7", "3")
+	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", "7", "00000000-0000-0000-0000-000000000003")
 	return recorder
 }
 
@@ -59,7 +59,7 @@ func TestTeeRecordsATerminalPollAndChangesNothing(t *testing.T) {
 		t.Errorf("observed = %+v", seen[0])
 	}
 	// The ids come from the route table, so an observer never re-parses them.
-	if seen[0].ProjectID != "7" || seen[0].UserID != "3" {
+	if seen[0].ProjectID != "7" || seen[0].UserID != "00000000-0000-0000-0000-000000000003" {
 		t.Errorf("observed identity = %q/%q, want 7/3", seen[0].ProjectID, seen[0].UserID)
 	}
 }

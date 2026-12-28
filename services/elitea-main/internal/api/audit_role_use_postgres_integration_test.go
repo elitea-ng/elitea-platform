@@ -20,12 +20,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // roleUseFormSessions stands in for the Form plane's cookie reader: every
@@ -44,7 +44,7 @@ type roleUseRow struct {
 	ActingRoles    []string
 	CredentialKind *string
 	ElevationID    *string
-	UserID         *int64
+	UserID         *objectids.UserID
 	StatusCode     *int32
 }
 
@@ -53,7 +53,7 @@ func readRoleUseRows(t *testing.T, pool *pgxpool.Pool) []roleUseRow {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	rows, err := pool.Query(ctx, `
-SELECT acting_roles, credential_kind, elevation_id::text, user_id, status_code
+SELECT acting_roles, credential_kind, elevation_id::text, user_guid, status_code
 FROM centry.audit_events ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read the role-use columns: %v", err)
@@ -77,20 +77,13 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	// The token row's admin_access (shared 0265), a scoped token of user
-	// 1, and user 2, the account the requests suspend.
-	body, err := platformmigrations.Files.ReadFile("shared/0265_token_admin_access.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("apply 0265: %v", err)
-	}
+	// The token row's admin_access, a scoped token of user 1, and user 2, the
+	// account the requests suspend.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, user_id, name, admin_access, admin_scopes)
-VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', ARRAY['admin.auth.users'])`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000001', 'automation', 'scoped', ARRAY['admin.auth.users'])`); err != nil {
 		t.Fatalf("seed the target and the token: %v", err)
 	}
 
@@ -103,7 +96,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		}
 	})
 	tokenUser := auth.User{
-		ID: "41", UserID: "1", TokenID: "41", Email: "admin@test.local", AuthType: "token",
+		ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000041", Email: "admin@test.local", AuthType: "token",
 		CredentialKind: auth.CredentialKindToken,
 	}
 	router := NewRouter(RouterConfig{
@@ -113,13 +106,13 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
 		Auth: AuthDeps{SessionStore: consoleTestSessions, FormSessions: roleUseFormSessions{user: auth.User{
-			ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session",
+			ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "admin@test.local", AuthType: "session",
 		}}},
 	})
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
 	suspend := func() *http.Request {
-		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/2",
+		request := httptest.NewRequest(http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000002",
 			strings.NewReader(`{"suspended":true}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
@@ -148,7 +141,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		response := httptest.NewRecorder()
 		step.serve(response)
 		if response.Code != http.StatusOK {
-			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s", step.name, response.Code, response.Body.String())
+			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s (%s)", step.name, response.Code, response.Body.String(), userGrants(pool))
 		}
 	}
 	flushCtx, flushCancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
@@ -189,7 +182,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		case want[i].elevation != "" && (row.ElevationID == nil || *row.ElevationID != want[i].elevation):
 			t.Errorf("%s: elevation_id = %v, want %q", name, row.ElevationID, want[i].elevation)
 		}
-		if row.UserID == nil || *row.UserID != 1 {
+		if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(1) {
 			t.Errorf("%s: user_id = %v, want 1", name, row.UserID)
 		}
 	}
@@ -216,11 +209,11 @@ func TestARefusedAdministrationRequestRecordsAnEmptyRoleSet(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (9001, 'nobody@test.local', 'Nobody')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000009001', 'nobody@test.local', 'Nobody')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`))
 	refusedRequest.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()
@@ -246,27 +239,14 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 // A role change through the production router appends its admin.access.changed
 // event (ADR-0059 R1.5) and leaves both chains verifiable: the admin audit
 // chain through the route that serves it (GET
-// /elitea_core/audit_chain_verify/administration, shared 0206) and the
+// /elitea_core/audit_chain_verify/console, shared 0206) and the
 // security audit chain through securityaudit.Verify (shared 0183).
 func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	for _, file := range []string{
-		"shared/0183_security_audit_outbox.sql",
-		"shared/0206_audit_events_chain.sql",
-		"shared/0260_admin_role_grants.sql",
-	} {
-		body, err := platformmigrations.Files.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
@@ -295,8 +275,8 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	})
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/auth_users/administration",
-		strings.NewReader(`{"action":"set_admin_role","user_id":2,"role_name":"admin"}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/console/auth_users/console",
+		strings.NewReader(`{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_name":"admin"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()
@@ -317,14 +297,22 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&events);
 	if events != 1 {
 		t.Fatalf("admin.access.changed events = %d, want 1", events)
 	}
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	// The event is chained under the key of its own partition: a platform event
+	// since the switch is the nil GUID's chain, not the number 0.
+	var partition string
+	if err := pool.QueryRow(ctx, `
+SELECT partition_key FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&partition); err != nil {
+		t.Fatal(err)
+	}
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, partition, 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 1 {
 		t.Fatalf("security audit verify = %+v, %v", report, err)
 	}
 
 	verify := httptest.NewRecorder()
 	session.ServeHTTP(verify, httptest.NewRequest(http.MethodGet,
-		"/api/v2/elitea_core/audit_chain_verify/administration", nil))
+		"/api/v2/elitea_core/audit_chain_verify/console", nil))
 	if verify.Code != http.StatusOK {
 		t.Fatalf("audit_chain_verify = %d: %s", verify.Code, verify.Body.String())
 	}

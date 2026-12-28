@@ -56,7 +56,7 @@ async function saveAsVersion(page: Page, versionName: string): Promise<string> {
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await dialog.getByLabel('Version name').fill(versionName);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  const body = (await (await createdResponse).json()) as { id?: string | number };
+  const body = (await (await createdResponse).json()) as { id?: string };
   expect(body.id).toBeTruthy();
   return String(body.id);
 }

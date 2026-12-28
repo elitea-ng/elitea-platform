@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::compiler::PipelineDefinition;
 use super::pipeline_pg_test_support::{
-    CHECKPOINT_MIGRATION, SESSION, activate, continuation, create_session, history, run,
+    SESSION, activate, continuation, create_session, history, run,
 };
 use super::static_pause::STATIC_PAUSE_METADATA_KEY;
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
@@ -107,10 +107,6 @@ async fn postgres_shaping_pause_replays_across_process_replacement() {
     let reference = serde_json::to_string(&reference().await).expect("reference JSON");
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut pause = String::new();
     for phase in ["write", "read"] {
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))

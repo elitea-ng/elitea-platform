@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId, objectIdSchema } from '@/api/ids';
 
 /**
  * Delegation grants (ADR-0044 amendment 1, delegation epic 2156, client contract 1.59:
@@ -31,14 +31,14 @@ export interface DelegationItem {
 }
 
 export interface DelegationGrantView {
-  id: number;
+  id: ObjectId;
   calleeApplicationId: ObjectId;
   edgeKind: string;
   /** pending, approved, stale, superseded or revoked. */
   state: string;
   governed: boolean;
   legacy: boolean;
-  changeRequestId: number | null;
+  changeRequestId: ObjectId | null;
   items: DelegationItem[];
   /** What the callee held when proposed and the approver left out. */
   omitted: DelegationItem[];
@@ -75,16 +75,15 @@ export const DELEGATION_COPY = {
   forbidden: 'You may not review delegations of this agent.',
 } as const;
 
-const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const Item = z.looseObject({ kind: z.string().max(32), name: z.string().max(500), toolkit: z.string().max(500).nullish() });
 const Grant = z.looseObject({
-  id: Id,
-  callee_application_id: Id,
+  id: objectIdSchema,
+  callee_application_id: objectIdSchema,
   edge_kind: z.string().max(32).catch(''),
   state: z.string().max(32),
   governed: z.boolean().catch(false),
   legacy: z.boolean().catch(false),
-  change_request_id: Id.nullish().catch(null),
+  change_request_id: objectIdSchema.nullish().catch(null),
   items: z.array(z.unknown()).nullish(),
   omitted: z.array(z.unknown()).nullish(),
   drift: z.looseObject({ added: z.array(z.unknown()).nullish() }).nullish().catch(null),
@@ -201,7 +200,7 @@ export async function fetchDelegationGrants(
 ): Promise<DelegationGrantView[]> {
   try {
     const { data, error, response } = await client.GET(LIST, {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId) } },
+      params: { path: { project_id: projectId, application_id: applicationId } },
       signal,
     });
     if (!response.ok) {
@@ -224,13 +223,13 @@ export async function fetchDelegationGrants(
 export async function approveDelegationGrant(
   projectId: ObjectId,
   applicationId: ObjectId,
-  grantId: number,
+  grantId: ObjectId,
   items?: readonly DelegationItem[],
   client: ApiClient = sessionApiClient(),
 ): Promise<DelegationGrantView> {
   try {
     const { data, error, response } = await client.POST(APPROVE, {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), grant_id: grantId } },
+      params: { path: { project_id: projectId, application_id: applicationId, grant_id: grantId } },
       ...(items ? { body: { items: items.map((i) => ({ kind: i.kind, name: i.name, ...(i.toolkit ? { toolkit: i.toolkit } : {}) })) } } : {}),
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.approve);
@@ -246,12 +245,12 @@ export async function approveDelegationGrant(
 export async function revokeDelegationGrant(
   projectId: ObjectId,
   applicationId: ObjectId,
-  grantId: number,
+  grantId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(ONE, {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), grant_id: grantId } },
+      params: { path: { project_id: projectId, application_id: applicationId, grant_id: grantId } },
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.revoke);
   } catch (error) {
@@ -261,16 +260,16 @@ export async function revokeDelegationGrant(
 
 export function useDelegationGrants(projectId: ObjectId | null, applicationId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: queryKeys.delegationGrants(projectId ?? 0, applicationId ?? 0),
+    queryKey: queryKeys.delegationGrants(projectId, applicationId),
     enabled: enabled && projectId !== null && applicationId !== null,
     retry: false,
     gcTime: 0,
-    queryFn: ({ signal }) => fetchDelegationGrants(projectId as number, applicationId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchDelegationGrants(requireId(projectId), requireId(applicationId), sessionApiClient(), signal),
   });
 }
 
 /** Re-reads the list after an approve or a revoke. */
 export function useDelegationRefresh(projectId: ObjectId | null, applicationId: ObjectId | null) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: queryKeys.delegationGrants(projectId ?? 0, applicationId ?? 0) });
+  return () => queryClient.invalidateQueries({ queryKey: queryKeys.delegationGrants(projectId, applicationId) });
 }

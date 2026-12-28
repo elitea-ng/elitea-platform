@@ -51,7 +51,7 @@ function toCredentialApiError(error: unknown): { readonly data?: { readonly mess
 }
 
 export type SaveOutcome =
-  | { readonly status: 'ok'; readonly id?: string; readonly uuid?: string; readonly title: string }
+  | { readonly status: 'ok'; readonly id?: string; readonly title: string }
   | { readonly status: 'fieldErrors'; readonly errors: Readonly<Record<string, string>> }
   | { readonly status: 'genericError' };
 
@@ -91,12 +91,10 @@ export async function performSave(params: PerformSaveParams): Promise<SaveOutcom
     const saved = mode.kind === 'edit' && mode.configId
       ? await updateConfiguration.mutateAsync({ projectId, configId: mode.configId, body })
       : await createConfiguration.mutateAsync({ projectId, body: { ...body, type } });
-    const uuid = saved.uuid ?? saved.uid;
     return {
       status: 'ok',
       title: body.elitea_title,
       ...(saved.id !== undefined ? { id: String(saved.id) } : {}),
-      ...(typeof uuid === 'string' && uuid !== '' ? { uuid } : {}),
     };
   } catch (error) {
     const { newErrors } = extractInformationFromCredentialError({ error: toCredentialApiError(error), schemaProperties, settings: data });

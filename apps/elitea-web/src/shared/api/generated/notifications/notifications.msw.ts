@@ -63,26 +63,25 @@ export const getListNotificationsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.number.int(),
-      uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       is_seen: faker.datatype.boolean(),
-      project_id: faker.number.int(),
+      project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
       scope: faker.helpers.arrayElement([
         faker.helpers.arrayElement(["platform", "project"] as const),
         undefined,
       ]),
-      user_id: faker.number.int(),
+      user_id: faker.string.uuid(),
       meta: {
         sender: faker.helpers.arrayElement([
           {
-            id: faker.number.int(),
+            id: faker.string.uuid(),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           },
           undefined,
         ]),
         actor: faker.helpers.arrayElement([
           {
-            id: faker.number.int(),
+            id: faker.string.uuid(),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           },
           undefined,
@@ -118,11 +117,7 @@ export const getListNotificationsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.number.int(),
-      uuid: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        null,
-      ]),
+      id: faker.string.uuid(),
       reason: faker.helpers.arrayElement(["deleted", "access_lost"] as const),
       deleted_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     })),
@@ -153,26 +148,25 @@ export const getDeleteNotificationsResponseMock = (
 export const getMarkNotificationSeenResponseMock = (
   overrideResponse: Partial<Extract<Notification, object>> = {},
 ): Notification => ({
-  id: faker.number.int(),
-  uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   is_seen: faker.datatype.boolean(),
-  project_id: faker.number.int(),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   scope: faker.helpers.arrayElement([
     faker.helpers.arrayElement(["platform", "project"] as const),
     undefined,
   ]),
-  user_id: faker.number.int(),
+  user_id: faker.string.uuid(),
   meta: {
     sender: faker.helpers.arrayElement([
       {
-        id: faker.number.int(),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       undefined,
     ]),
     actor: faker.helpers.arrayElement([
       {
-        id: faker.number.int(),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       undefined,

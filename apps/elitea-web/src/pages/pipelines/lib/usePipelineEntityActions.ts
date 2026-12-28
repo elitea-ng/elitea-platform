@@ -8,7 +8,7 @@ import { getDeleteApplicationQueryOptions } from '@/shared/api/generated/applica
 import { getConfig } from '@/shared/config';
 import { exportMarkdown } from '@/shared/lib/download';
 import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /**
  * Export and delete for one PIPELINE, for the editor's `⋮` menu.
@@ -90,7 +90,7 @@ export function usePipelineEntityActions({
     if (projectId === undefined || applicationId === undefined) return;
     setIsDeleting(true);
     try {
-      await queryClient.query(getDeleteApplicationQueryOptions(projectId, wireId(applicationId)));
+      await queryClient.query(getDeleteApplicationQueryOptions(projectId, applicationId));
       // Issue 3394: without this the Pipelines list showed the deleted pipeline until a reload.
       await refreshApplicationListsAfterDelete(queryClient, projectId);
       disarmUnsavedChangesNavBlocker();

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinedraft"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -24,7 +24,7 @@ const (
 
 type chatTraceStepQuery struct {
 	ConversationID objectids.ConversationID
-	MessageGroupID *int64
+	MessageGroupID *objectids.MessageID
 	Kind           string
 	Limit          int
 	Offset         int
@@ -47,10 +47,10 @@ func newPostgresChatTraceStepReader(pool *pgxpool.Pool) chatTraceStepReader {
 }
 
 func (r *postgresChatTraceStepReader) ReadTraceSteps(ctx context.Context, projectID objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error) {
-	if r == nil || r.pool == nil || projectID <= 0 {
+	if r == nil || r.pool == nil || !projectID.Valid() {
 		return nil, errors.New("trace reader unavailable")
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -90,7 +90,7 @@ SELECT %s
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS mg ON mg.id = trace.message_group_id
 WHERE %s
-ORDER BY trace.started_at ASC NULLS LAST, trace.id ASC
+ORDER BY trace.started_at ASC NULLS LAST, trace.seq ASC
 LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 
 	pgRows, err := r.pool.Query(ctx, stmt, args...)
@@ -102,8 +102,8 @@ LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 	rows := make([]map[string]any, 0)
 	for pgRows.Next() {
 		var (
-			id                int64
-			messageGroupID    int64
+			id                objectids.ObjectID
+			messageGroupID    objectids.MessageID
 			kind              string
 			toolName          *string
 			parentAgentName   *string
@@ -196,8 +196,8 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	if e.traces == nil {
 		return internalApplicationExecution{}, errors.New("trace step reader is unavailable")
 	}
-	conversationID, ok := integerArg(args["conversation_id"])
-	if !ok || conversationID <= 0 {
+	conversationID, ok := objectids.Param[objectids.ConversationID](scalarArgument(args["conversation_id"]))
+	if !ok {
 		return internalNotificationBadRequest("invalid conversation_id")
 	}
 
@@ -207,8 +207,8 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	visibilityQuery := url.Values{}
 	visibilityQuery.Set("messages_limit", "0")
 	visibilityRes, err := invokeInternalHandler(ctx, http.MethodGet, visibilityQuery, nil, map[string]string{
-		"projectID":      strconv.FormatInt(projectID.Int64(), 10),
-		"conversationID": strconv.FormatInt(conversationID, 10),
+		"projectID":      projectID.String(),
+		"conversationID": conversationID.String(),
 	}, e.conversations.Get)
 	if err != nil {
 		return internalApplicationExecution{}, err
@@ -218,11 +218,16 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	}
 
 	query := chatTraceStepQuery{
-		ConversationID: objectids.ConversationIDFromInt64(conversationID),
+		ConversationID: conversationID,
 		Limit:          maxChatTraceSteps,
 	}
-	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {
-		query.MessageGroupID = &mgID
+	// A message id that cannot be read is an error, never "every message".
+	if raw, given := args["message_group_id"]; given {
+		messageID, ok := objectids.Param[objectids.MessageID](scalarArgument(raw))
+		if !ok {
+			return internalNotificationBadRequest("invalid message_group_id")
+		}
+		query.MessageGroupID = &messageID
 	}
 	if kind, ok := args["kind"].(string); ok && kind != "" {
 		if kind != "tool_call" && kind != "thinking_step" {
@@ -348,23 +353,4 @@ func compactTraceStep(step map[string]any) map[string]any {
 	return compact
 }
 
-func integerArg(value any) (int64, bool) {
-	switch typed := value.(type) {
-	case int:
-		return int64(typed), true
-	case int32:
-		return int64(typed), true
-	case int64:
-		return typed, true
-	case float64:
-		if typed != float64(int64(typed)) {
-			return 0, false
-		}
-		return int64(typed), true
-	case json.Number:
-		v, err := typed.Int64()
-		return v, err == nil
-	default:
-		return 0, false
-	}
-}
+func integerArg(value any) (int64, bool) { return pipelinedraft.IntegerArg(value) }

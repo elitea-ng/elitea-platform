@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -52,11 +53,15 @@ type VerifiedSkillFileReader interface {
 // NewInternalSkillFileReadRoute wires auth (including RunToken AudienceArtifacts
 // locked to {projectID}) and models.applications.skills.details RBAC around
 // internal ReadSkillFile gRPC calls.
+//
+// The same router also serves the catalogue search of InternalToolService
+// .SearchSkills when WithInternalSkillSearch gives it a searcher.
 func NewInternalSkillFileReadRoute(
 	reader VerifiedSkillFileReader,
 	authConfig apimw.AuthConfig,
 	runTokens apimw.RunTokenValidator,
 	permissions auth.PermissionResolver,
+	options ...InternalRouteOption,
 ) (http.Handler, error) {
 	if reader == nil || !authConfig.CredentialPlaneComposed() || permissions == nil {
 		return nil, errors.New("skills: invalid internal skill-file read route dependencies")
@@ -76,13 +81,21 @@ func NewInternalSkillFileReadRoute(
 		auth.PermissionModeDefault,
 		func(request *http.Request) (string, bool) {
 			projectID := strings.TrimSpace(chi.URLParam(request, "projectID"))
-			id, err := strconv.ParseInt(projectID, 10, 64)
-			return projectID, err == nil && id > 0
+			_, ok := objectids.Param[objectids.ProjectID](projectID)
+			return projectID, ok
 		},
 		"models.applications.skills.details",
 	)(ep)
 	router := chi.NewRouter()
 	router.Method(http.MethodGet, InternalSkillFileReadPath, apimw.Auth(scopedAuth)(guarded))
+	var settings internalRouteSettings
+	for _, option := range options {
+		option(&settings)
+	}
+	if settings.searcher != nil {
+		router.Method(http.MethodGet, InternalSkillSearchPath,
+			apimw.Auth(scopedAuth)(newInternalSkillSearchHandler(settings.searcher, permissions)))
+	}
 	return router, nil
 }
 
@@ -103,14 +116,14 @@ func (h *Handler) GetFileSliceInternal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectID := chi.URLParam(r, "projectID")
-	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	skillID, err := pathID(chi.URLParam(r, "skillID"), "skill")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
-	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	versionID, err := pathID(chi.URLParam(r, "versionID"), "skill version")
 	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
+		apierr.Write(w, err)
 		return
 	}
 	filePath, err := h.extractPackageFilePath(r)

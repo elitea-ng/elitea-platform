@@ -52,7 +52,7 @@ export function UnboundFolder({ ipc, workspace }: { ipc: WorkspaceIpc; workspace
           label={t('workspace.project', 'Project')}
           value=""
           disabled={bind.isPending}
-          onChange={(event) => bind.mutate(Number(event.target.value))}
+          onChange={(event) => bind.mutate(event.target.value)}
         >
           {projects.map((project) => (
             <MenuItem key={project.id} value={project.id}>

@@ -222,7 +222,7 @@ func (g *GovernanceStore) CheckBudget(
 			// PG read failed and NATS is also down ⇒ Block503 (no data).
 			if !natsUp {
 				g.log.Error("governance: snapshot read failed and NATS unavailable",
-					slog.Int64("project_id", projectID.Int64()),
+					slog.String("project_id", projectID.String()),
 					slog.Any("err", snapErr),
 				)
 				return failmode.Decision{
@@ -238,7 +238,7 @@ func (g *GovernanceStore) CheckBudget(
 			// so the caller (handler) can return 503 — enforcement must never
 			// be silently disabled by a transient DB failure.
 			g.log.Error("governance: snapshot read failed; failing closed to deny request",
-				slog.Int64("project_id", projectID.Int64()),
+				slog.String("project_id", projectID.String()),
 				slog.Any("err", snapErr),
 			)
 			return failmode.Decision{
@@ -357,12 +357,12 @@ type deltaPayload struct {
 // MUST match the scheduler consumer's UsageDimensions struct exactly
 // (services/elitea-scheduler/internal/budgetwriteback/types.go).
 type usageDimsPayload struct {
-	UserID           *int   `json:"user_id,omitempty"`
-	Provider         string `json:"provider,omitempty"`
-	Model            string `json:"model,omitempty"`
-	PromptTokens     int64  `json:"prompt_tokens"`
-	CompletionTokens int64  `json:"completion_tokens"`
-	OccurredAtUnix   int64  `json:"occurred_at"`
+	UserID           *objectids.UserID `json:"user_id,omitempty"`
+	Provider         string            `json:"provider,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	PromptTokens     int64             `json:"prompt_tokens"`
+	CompletionTokens int64             `json:"completion_tokens"`
+	OccurredAtUnix   int64             `json:"occurred_at"`
 	// ExecutionID is omitempty because it is absent for most requests, and an
 	// older consumer that does not know the key ignores it — so this field can
 	// ship before the scheduler that reads it without changing what any

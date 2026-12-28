@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -25,7 +26,7 @@ func baseSink() SinkState {
 	return SinkState{
 		ID: "11111111-1111-1111-1111-111111111111", Name: "siem", Origin: SinkOriginAdministrator, Enabled: true,
 		Type: SinkTypeWebhook, Target: "https://siem.example.test/in",
-		Filter:         StoredFilter{MinSeverity: "medium", Categories: []string{"access", "content"}, Projects: []int64{1, 2}, ContentLevel: ContentLevelMetadata},
+		Filter:         StoredFilter{MinSeverity: "medium", Categories: []string{"access", "content"}, Projects: []objectids.ProjectID{objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.V4FromTestNumber[objectids.ProjectID](2)}, ContentLevel: ContentLevelMetadata},
 		SignalsEnabled: &on,
 	}
 }
@@ -77,7 +78,7 @@ func TestRaiseSinkChangeRaisesOneSignalPerKind(t *testing.T) {
 				t.Fatalf("ClassifyChange = %v, want %v", got, c.want)
 			}
 			app := &captureAppender{}
-			if _, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, c.before, c.after, true); err != nil {
+			if _, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, c.before, c.after, true); err != nil {
 				t.Fatal(err)
 			}
 			if len(app.events) != 1 {
@@ -104,7 +105,7 @@ func TestRaiseSinkChangeMixedAndNone(t *testing.T) {
 	after.Filter.MinSeverity = "low"             // widens
 	after.Filter.Categories = []string{"access"} // narrows
 	app := &captureAppender{}
-	changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, &before, &after, false)
+	changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, &before, &after, false)
 	if err != nil || len(changes) != 2 {
 		t.Fatalf("changes %v, err %v", changes, err)
 	}
@@ -118,7 +119,7 @@ func TestRaiseSinkChangeMixedAndNone(t *testing.T) {
 	}
 	same := baseSink()
 	app = &captureAppender{}
-	if changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: 7}, &before, &same, false); err != nil || len(changes) != 0 || len(app.events) != 0 {
+	if changes, err := RaiseSinkChange(context.Background(), nil, app, SinkActor{UserID: objectids.UserIDFromTestNumber(7)}, &before, &same, false); err != nil || len(changes) != 0 || len(app.events) != 0 {
 		t.Fatalf("an unchanged write: %v %v %d events", changes, err, len(app.events))
 	}
 }

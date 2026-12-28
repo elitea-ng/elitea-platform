@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	notificationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/notifications"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -38,7 +39,7 @@ func (p *grantingPermissions) ResolvePermissions(
 	_ string,
 ) (auth.PermissionResolution, error) {
 	p.calls++
-	return auth.PermissionResolution{UserID: 42, Permissions: []string{p.permission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{p.permission}}, nil
 }
 
 // ResolveMembershipPermissions answers the same way, so the project-list
@@ -51,7 +52,7 @@ func (p *grantingPermissions) ResolveMembershipPermissions(
 	_ string,
 ) (auth.PermissionResolution, error) {
 	p.calls++
-	return auth.PermissionResolution{UserID: 42, Permissions: []string{p.permission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{p.permission}}, nil
 }
 
 // listerStub and eventReaderStub stand in for the PostgreSQL repositories. Both
@@ -69,14 +70,14 @@ func (l *listerStub) ListCurrentUserProjects(
 
 type eventReaderStub struct{ calls int }
 
-func (r *eventReaderStub) HighWater(context.Context, int64) (int64, error) {
+func (r *eventReaderStub) HighWater(context.Context, objectids.UserID) (int64, error) {
 	r.calls++
 	return 0, nil
 }
 
 func (r *eventReaderStub) ListAfter(
 	context.Context,
-	int64,
+	objectids.UserID,
 	int64,
 	int32,
 ) ([]notificationapp.Event, error) {
@@ -91,7 +92,7 @@ type notificationStoreStub struct{ calls int }
 
 func (s *notificationStoreStub) Count(
 	context.Context,
-	int64,
+	objectids.UserID,
 	notificationapp.ListFilter,
 ) (int64, error) {
 	s.calls++
@@ -100,7 +101,7 @@ func (s *notificationStoreStub) Count(
 
 func (s *notificationStoreStub) List(
 	context.Context,
-	int64,
+	objectids.UserID,
 	notificationapp.ListFilter,
 ) ([]notificationapp.Notification, error) {
 	s.calls++
@@ -109,8 +110,8 @@ func (s *notificationStoreStub) List(
 
 func (s *notificationStoreStub) Get(
 	context.Context,
-	int64,
-	int64,
+	objectids.UserID,
+	objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	s.calls++
 	return notificationapp.Notification{}, notificationapp.ErrNotificationNotFound
@@ -118,22 +119,22 @@ func (s *notificationStoreStub) Get(
 
 func (s *notificationStoreStub) MarkSeen(
 	context.Context,
-	int64,
-	int64,
+	objectids.UserID,
+	objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	s.calls++
 	return notificationapp.Notification{}, notificationapp.ErrNotificationNotFound
 }
 
-func (s *notificationStoreStub) Delete(context.Context, int64, int64) error {
+func (s *notificationStoreStub) Delete(context.Context, objectids.UserID, objectids.NotificationID) error {
 	s.calls++
 	return notificationapp.ErrNotificationNotFound
 }
 
 func (s *notificationStoreStub) BulkSetSeen(
 	context.Context,
-	int64,
-	[]int64,
+	objectids.UserID,
+	[]objectids.NotificationID,
 	bool,
 	bool,
 ) (int64, error) {
@@ -141,7 +142,7 @@ func (s *notificationStoreStub) BulkSetSeen(
 	return 0, nil
 }
 
-func (s *notificationStoreStub) BulkDelete(context.Context, int64, []int64) (int64, error) {
+func (s *notificationStoreStub) BulkDelete(context.Context, objectids.UserID, []objectids.NotificationID) (int64, error) {
 	s.calls++
 	return 0, nil
 }
@@ -212,7 +213,7 @@ func TestCurrentProjectListOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) 
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()
@@ -282,13 +283,13 @@ func TestCurrentNotificationEventsOIDCOnlyAuthRejectsADeactivatedSession(t *test
 			defer closeStream()
 			request := httptest.NewRequest(
 				http.MethodGet,
-				"/api/v2/notifications/events/prompt_lib/1",
+				"/api/v2/notifications/events/prompt_lib/00000000-0000-0000-0000-000000000001",
 				nil,
 			).WithContext(streamContext)
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := newStreamingRecorder()
@@ -320,7 +321,7 @@ func TestCurrentNotificationEventsOIDCOnlyAuthRejectsADeactivatedSession(t *test
 // only a FormGraph supplied one. An OIDC-only deployment has no FormGraph, so
 // the constructor returned ErrInvalidCurrentNotificationAPIRoute, main.go left
 // CurrentNotifications nil, and production_router.go registered no path. GET
-// /api/v2/notifications/notifications/prompt_lib/1 then answered chi's 404.
+// /api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001 then answered chi's 404.
 //
 // The refused row keeps the #314 guarantee on the same route: a deactivated
 // user's unexpired cookie must not read notifications.
@@ -361,13 +362,13 @@ func TestCurrentNotificationListOIDCOnlyAuthServesASessionCookie(t *testing.T) {
 
 			request := httptest.NewRequest(
 				http.MethodGet,
-				"/api/v2/notifications/notifications/prompt_lib/1?only_new=false&limit=20&offset=0",
+				"/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001?only_new=false&limit=20&offset=0",
 				nil,
 			)
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()

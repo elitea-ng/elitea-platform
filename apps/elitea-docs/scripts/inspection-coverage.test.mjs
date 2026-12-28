@@ -5,7 +5,7 @@
  * (services/elitea-llm-gateway/internal/api/inspection_coverage.go, held
  * against the real router by inspection_coverage_test.go, which also holds
  * testdata/inspection_coverage.json equal to the lists), and the page
- * admin/enterprise-controls/content-controls.mdx names each of them with its
+ * console/enterprise-controls/content-controls.mdx names each of them with its
  * reason, word for word, in the section "What the gateway does not inspect".
  */
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ const COVERAGE = JSON.parse(
   readFileSync(new URL('services/elitea-llm-gateway/internal/api/testdata/inspection_coverage.json', REPO), 'utf8'),
 );
 const PAGE = readFileSync(
-  new URL('../src/content/docs/admin/enterprise-controls/content-controls.mdx', import.meta.url),
+  new URL('../src/content/docs/console/enterprise-controls/content-controls.mdx', import.meta.url),
   'utf8',
 );
 

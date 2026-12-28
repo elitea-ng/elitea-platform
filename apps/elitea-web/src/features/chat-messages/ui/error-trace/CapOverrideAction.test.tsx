@@ -32,7 +32,7 @@ function serve(granted: readonly string[], refusal?: { status: number; code: str
       grants.push(await request.json());
       if (refusal) return HttpResponse.json({ error: 'refused', code: refusal.code }, { status: refusal.status });
       return HttpResponse.json(
-        { id: 1, cap: 'max_tool_calls', granted_at: '2026-10-30T10:00:00Z', expires_at: '2026-10-30T11:00:00Z' },
+        { id: '00000001-0000-4000-8001-000000000000', cap: 'max_tool_calls', granted_at: '2026-10-30T10:00:00Z', expires_at: '2026-10-30T11:00:00Z' },
         { status: 201 },
       );
     }),
@@ -43,7 +43,7 @@ function renderAction(code: string | undefined, cap?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <CapOverrideAction projectId="7" messageId={MESSAGE} code={code} cap={cap} />
+      <CapOverrideAction projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} code={code} cap={cap} />
     </QueryClientProvider>,
   );
 }
@@ -66,7 +66,7 @@ describe('CapOverrideAction', () => {
     render(
       <QueryClientProvider client={client}>
         <AnswerGuardrails answer={answer} projectId={undefined} settled><p>generic runtime error</p></AnswerGuardrails>
-        <CapOverrideAction projectId="7" messageId={MESSAGE} code="CAP_REACHED" />
+        <CapOverrideAction projectId={'00000007-0000-4000-8001-000000000000'} messageId={MESSAGE} code="CAP_REACHED" />
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('blocked-notice')).toHaveTextContent('The run stopped at its limit.');

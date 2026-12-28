@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestApplicationsRepoCachesSchemaProbesOnlyAfterPositiveResult(t *testing.T) {
@@ -66,12 +68,12 @@ func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 	// The entity_id probe gets the QUOTED identifier, as CreateVersion passes
 	// it (tenantSchema); the bound value must be the bare name
 	// information_schema stores (#2927).
-	p1, err := tenantSchema("1")
+	p1, err := tenantSchema(objectids.ProjectIDFromTestNumber(1).String())
 	require.NoError(t, err)
-	p2, err := tenantSchema("2")
+	p2, err := tenantSchema(objectids.ProjectIDFromTestNumber(2).String())
 	require.NoError(t, err)
-	require.Equal(t, `"p_1"`, p1)
-	orphansTable := "p_1.agent_memory_orphans"
+	require.Equal(t, `"p_00000000000000000000000000000001"`, p1)
+	orphansTable := "p_00000000000000000000000000000001.agent_memory_orphans"
 	exec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{values: []any{false}},         // p_1 entity_id = false (not cached)
@@ -85,7 +87,7 @@ func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 	ok, err := repo.hasEntityToolID(context.Background(), exec, p1)
 	require.NoError(t, err)
 	require.False(t, ok)
-	require.Equal(t, []any{"p_1"}, exec.rowCalls[0].args)
+	require.Equal(t, []any{"p_00000000000000000000000000000001"}, exec.rowCalls[0].args)
 
 	ok, err = repo.hasEntityToolID(context.Background(), exec, p1)
 	require.NoError(t, err)
@@ -99,17 +101,17 @@ func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 	ok, err = repo.hasEntityToolID(context.Background(), exec, p2)
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.Equal(t, []any{"p_2"}, exec.rowCalls[2].args)
+	require.Equal(t, []any{"p_00000000000000000000000000000002"}, exec.rowCalls[2].args)
 
-	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_1")
+	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_00000000000000000000000000000001")
 	require.NoError(t, err)
 	require.False(t, ok)
 
-	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_1")
+	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_00000000000000000000000000000001")
 	require.NoError(t, err)
 	require.True(t, ok)
 
-	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_1")
+	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_00000000000000000000000000000001")
 	require.NoError(t, err)
 	require.True(t, ok)
 

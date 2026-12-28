@@ -35,6 +35,16 @@ leave this command pointing at the old browser build;
 `scripts/check-playwright-image-tag.mjs` asserts the same agreement for the
 workflow files.
 
+## The desktop shell's shots
+
+Pages that render only in the desktop build (Settings > Trusted folders, #3075) are photographed on the desktop dev
+harness, not on the stack: `e2e/desktop/*.visual.spec.ts`, run by the `desktop-visual` project of
+`playwright.desktop.config.ts` (`npx playwright test -c playwright.desktop.config.ts --project desktop-visual`). The
+`desktop-journeys` job of `ci-web.yml` runs only `--project desktop-harness`. This job's snapshot step runs the visual
+project right after the stack's, in the same container, with the same update mode, and the baselines are written to
+`e2e/snapshots/desktop/`, so the `update_visual_baselines` dispatch returns them in the same `visual-baselines`
+artifact. A new desktop shot has no baseline until that dispatch has run once.
+
 ## Against a SECOND, parameterised stack
 
 `deploy/docker-compose.e2e-standalone.yml` and `scripts/e2e-stack.sh` take
@@ -106,7 +116,7 @@ the suite against a tenant the journeys had just written to produced seven
 ## Two spec files, two shells
 
 `routes.visual.spec.ts` covers the MAIN app (`/app/**`) and
-`admin.visual.spec.ts` covers the ADMIN SPA (`/admin/app/**`, issue #229).
+`admin.visual.spec.ts` covers the ADMIN SPA (`/console/**`, issue #229).
 (`shell.visual.spec.ts` photographs the main app's shared chrome on its own:
 the top bar and toolbar at 1280px, the Filters panel, the collapsed rail and
 the account menu; `brand` and `pipeline-editor` cover their own surfaces.)
@@ -236,7 +246,7 @@ The admin routes were added to that index by #229, derived from
 `src/pages/admin/router.tsx`'s own route table —
 `src/pages/admin/adminVisualIndex.test.ts` asserts the two cannot drift, the way
 `AdminNav.test.tsx` does for the nav. Before that change the index held zero
-`/admin/app/*` rows, so the gate could not fail for an admin screen: #225 added
+`/console/*` rows, so the gate could not fail for an admin screen: #225 added
 persistent navigation to all ten admin pages and altered zero snapshots, with
 both `Visual regression` and `check-visual-coverage` green.
 

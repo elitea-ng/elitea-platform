@@ -20,7 +20,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 )
 
@@ -36,22 +35,22 @@ func Revision(instructions string) string {
 // is not projectID. parentProjectID is the text of the version meta's
 // `parent_project_id` ("" when the meta has none). A skill made, imported or
 // published in the project has no parent, or has this project as its parent,
-// and is never foreign. A parent that is not a positive integer is treated as
+// and is never foreign. A parent that is not a GUID (a number included) is treated as
 // foreign with an unknown (zero) publisher: a malformed lineage must not read
 // as trusted.
 func Foreign(parentProjectID string, projectID objectids.ProjectID) (publisherProjectID objectids.ProjectID, foreign bool) {
 	parent := strings.TrimSpace(parentProjectID)
 	if parent == "" || parent == "null" {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	id, err := strconv.ParseInt(parent, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, true
+	id, err := objectids.ParseProjectID(parent)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}, true
 	}
-	if objectids.ProjectIDFromInt64(id) == projectID {
-		return 0, false
+	if id == projectID {
+		return objectids.ProjectID{}, false
 	}
-	return objectids.ProjectIDFromInt64(id), true
+	return id, true
 }
 
 // Trusted reports whether one of activeRevisions (the revisions this project
@@ -70,10 +69,10 @@ func Trusted(instructions string, activeRevisions []string) bool {
 // PublisherTrusted reports whether publisherProjectID is one of the projects an
 // administrator trusts as a publisher of skill text. An unknown publisher (zero,
 // a malformed lineage) is never trusted.
-func PublisherTrusted(publisherProjectID objectids.ProjectID, trustedPublishers map[int64]struct{}) bool {
-	if publisherProjectID <= 0 {
+func PublisherTrusted(publisherProjectID objectids.ProjectID, trustedPublishers map[objectids.ProjectID]struct{}) bool {
+	if !publisherProjectID.Valid() {
 		return false
 	}
-	_, ok := trustedPublishers[publisherProjectID.Int64()]
+	_, ok := trustedPublishers[publisherProjectID]
 	return ok
 }

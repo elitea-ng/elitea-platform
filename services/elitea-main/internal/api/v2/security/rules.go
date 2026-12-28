@@ -4,10 +4,10 @@ package security
 // 2415): the correlation rules with their code defaults, the values in
 // effect and the last fire, and the administrator's override of one rule.
 //
-//	GET  /api/v2/admin/security_signal_rules                  security.signals.view
-//	PUT  /api/v2/admin/security_signal_rules/{rule_id}        security.signals.manage
-//	POST /api/v2/admin/security_signal_rules/{rule_id}/reset  security.signals.manage
-//	POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run security.signals.manage (dry_run.go)
+//	GET  /api/v2/console/security_signal_rules                  security.signals.view
+//	PUT  /api/v2/console/security_signal_rules/{rule_id}        security.signals.manage
+//	POST /api/v2/console/security_signal_rules/{rule_id}/reset  security.signals.manage
+//	POST /api/v2/console/security_signal_rules/{rule_id}:dry_run security.signals.manage (dry_run.go)
 //
 // There is no delete route for any rule: rules are defined in code and a
 // reset removes the override only. The two writes are `deny` under a
@@ -23,12 +23,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -37,7 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The rules route patterns, relative to /api/v2/admin.
+// The rules route patterns, relative to /api/v2/console.
 const (
 	AdminRulesPath     = "/security_signal_rules"
 	AdminRulePath      = "/security_signal_rules/{rule_id}"
@@ -50,8 +50,8 @@ const PermissionManage = adminaccess.SecuritySignalsManage
 // RuleService is what the rules API needs (rules.Manager).
 type RuleService interface {
 	List(ctx context.Context) ([]rules.RuleState, error)
-	Update(ctx context.Context, ruleID string, in rules.OverrideInput, authorID int64) (rules.RuleState, error)
-	Reset(ctx context.Context, ruleID string, authorID int64) (rules.RuleState, error)
+	Update(ctx context.Context, ruleID string, in rules.OverrideInput, authorID objectids.UserID) (rules.RuleState, error)
+	Reset(ctx context.Context, ruleID string, authorID objectids.UserID) (rules.RuleState, error)
 	// DryRun replays a draft over the stored signals and writes nothing
 	// (E5.15, issue 2417).
 	DryRun(ctx context.Context, ruleID string, in rules.DryRunInput) (rules.DryRunResult, error)
@@ -68,7 +68,7 @@ func NewRulesHandler(service RuleService) *RulesHandler {
 	return &RulesHandler{service: service}
 }
 
-// MountAdmin registers the four routes on the /api/v2/admin group: the
+// MountAdmin registers the four routes on the /api/v2/console group: the
 // list behind view, the update, the reset and the dry run behind manage. It
 // registers no DELETE.
 func (h *RulesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler) http.Handler) {
@@ -97,12 +97,12 @@ type RuleSettings struct {
 // RuleOverride is the stored override (v2.yaml SecuritySignalRuleOverride).
 // It names no author: the audit trail does.
 type RuleOverride struct {
-	Enabled       bool     `json:"enabled"`
-	Threshold     *int     `json:"threshold"`
-	WindowSeconds *int64   `json:"window_seconds"`
-	MinConfidence *string  `json:"min_confidence"`
-	Multiple      *float64 `json:"multiple"`
-	NotifyRouteID *int64   `json:"notify_route_id"`
+	Enabled       bool                `json:"enabled"`
+	Threshold     *int                `json:"threshold"`
+	WindowSeconds *int64              `json:"window_seconds"`
+	MinConfidence *string             `json:"min_confidence"`
+	Multiple      *float64            `json:"multiple"`
+	NotifyRouteID *objectids.ObjectID `json:"notify_route_id"`
 	// Responses are the bound responses (E5.14a #2416, E5.14b #2676); an
 	// empty object binds none.
 	Responses rules.Responses `json:"responses"`
@@ -184,12 +184,12 @@ func ruleView(st rules.RuleState) RuleView {
 // ruleUpdateBody is the update body (v2.yaml SecuritySignalRuleUpdate): the
 // whole override; an absent or null value keeps the code default.
 type ruleUpdateBody struct {
-	Enabled       *bool       `json:"enabled"`
-	Threshold     *int        `json:"threshold"`
-	WindowSeconds *int64      `json:"window_seconds"`
-	MinConfidence *string     `json:"min_confidence"`
-	Params        *ruleParams `json:"params"`
-	NotifyRouteID *int64      `json:"notify_route_id"`
+	Enabled       *bool               `json:"enabled"`
+	Threshold     *int                `json:"threshold"`
+	WindowSeconds *int64              `json:"window_seconds"`
+	MinConfidence *string             `json:"min_confidence"`
+	Params        *ruleParams         `json:"params"`
+	NotifyRouteID *objectids.ObjectID `json:"notify_route_id"`
 	// Responses binds the responses a firing starts; absent or null binds
 	// none (every response but the notification is off by default).
 	Responses rules.Responses `json:"responses"`
@@ -286,12 +286,12 @@ func (h *RulesHandler) ready(w http.ResponseWriter) bool {
 }
 
 // ruleAuthor is the signed-in person who makes the change.
-func ruleAuthor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func ruleAuthor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }

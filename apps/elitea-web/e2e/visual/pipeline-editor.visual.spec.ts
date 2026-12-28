@@ -135,6 +135,7 @@ import { BASE_URL } from '../../playwright.config';
 import { SNAPSHOT_TOLERANCE, settle, shellSettled, volatileRegions } from './lib/settle';
 import { addNodeThroughMenu } from '../fixtures/pipelines';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 
 /*
@@ -159,8 +160,8 @@ import { keepThemeOffTheServer } from '../fixtures/serverTheme';
  * real row that some other spec created, and so a stray request for it against
  * an un-intercepted page 404s loudly instead of finding something.
  */
-const PIPELINE_ID = '990001';
-const VERSION_ID = '990002';
+const PIPELINE_ID = testGuid(990001);
+const VERSION_ID = testGuid(990002);
 
 /**
  * On screen in the page heading, and therefore the loaded-vs-loading
@@ -211,7 +212,7 @@ function pipelineDetailBody(instructions: string): Record<string, unknown> {
     name: PIPELINE_NAME,
     description: 'Fixed document for the @visual pipeline-editor baselines.',
     icon: '',
-    owner_id: '1',
+    owner_id: testGuid(1),
     created_at: '2026-01-01T00:00:00Z',
     versions: [
       {

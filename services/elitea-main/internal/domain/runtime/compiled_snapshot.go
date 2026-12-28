@@ -64,7 +64,7 @@ func snapshotIdentity(v string, policy bool) bool {
 	return true
 }
 func (b RustSnapshotBinding) Validate() error {
-	if b.Revision != 1 || b.ReusePolicy != "snapshot_v1" || !snapshotIdentity(b.TenantID, false) || b.ProjectID <= 0 || !snapshotIdentity(b.PolicyRevision, true) || b.CompilationImageDigest != b.ExecutionImageDigest || !strings.HasPrefix(b.CompilationImageDigest, "sha256:") || !SnapshotDigest(strings.TrimPrefix(b.CompilationImageDigest, "sha256:")) {
+	if b.Revision != 1 || b.ReusePolicy != "snapshot_v1" || !snapshotIdentity(b.TenantID, false) || !b.ProjectID.Valid() || !snapshotIdentity(b.PolicyRevision, true) || b.CompilationImageDigest != b.ExecutionImageDigest || !strings.HasPrefix(b.CompilationImageDigest, "sha256:") || !SnapshotDigest(strings.TrimPrefix(b.CompilationImageDigest, "sha256:")) {
 		return ErrSnapshotInvalid
 	}
 	if (b.Platform != "linux/arm64/gnu" || b.Target != "aarch64-unknown-linux-gnu") && (b.Platform != "linux/amd64/gnu" || b.Target != "x86_64-unknown-linux-gnu") {
@@ -248,4 +248,21 @@ func (p *RustSnapshotProfiles) Validate(b RustSnapshotBinding, bundle string) er
 		}
 	}
 	return ErrSnapshotInvalid
+}
+
+// SnapshotDescriptorPredatesGUIDs reports whether a stored descriptor was made
+// before projects had GUIDs: it parses as JSON and names its project by a
+// number (ADR-0068). Such a descriptor can never match a request, because the
+// key of a snapshot hashes the project.
+func SnapshotDescriptorPredatesGUIDs(body []byte) bool {
+	var d struct {
+		Binding struct {
+			ProjectID json.RawMessage `json:"project_id"`
+		} `json:"binding"`
+	}
+	if len(body) == 0 || len(body) > SnapshotDescriptorLimit || json.Unmarshal(body, &d) != nil {
+		return false
+	}
+	raw := bytes.TrimSpace(d.Binding.ProjectID)
+	return len(raw) > 0 && raw[0] >= '0' && raw[0] <= '9'
 }

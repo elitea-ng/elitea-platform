@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -33,7 +34,7 @@ import (
 
 // provenanceUser is the same principal in every case below, so the provenance
 // is the only variable.
-var provenanceUser = auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token"}
+var provenanceUser = auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), AuthType: "token"}
 
 // runProvenance drives the middleware over ctx and reports the result.
 func runProvenance(ctx context.Context) (*httptest.ResponseRecorder, ProjectContext, bool) {
@@ -41,8 +42,8 @@ func runProvenance(ctx context.Context) (*httptest.ResponseRecorder, ProjectCont
 	var invoked bool
 	mw := Project(ProjectConfig{
 		Resolver:        &fakeResolver{id: personalProject},
-		PublicProjectID: 1,
-		Membership:      NewProjectMembershipWith(&fakeMemberQuerier{allow: map[int32]bool{}}),
+		PublicProjectID: pid(1),
+		Membership:      NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}),
 	})
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
@@ -78,7 +79,7 @@ func TestProject_FailsClosedWithoutTrustedProvenance(t *testing.T) {
 			if invoked {
 				t.Error("the request reached the proxy handler")
 			}
-			if seen.ProjectID != 0 {
+			if seen.ProjectID.Valid() {
 				t.Errorf("a project context was injected: %+v", seen)
 			}
 			if rec.Code != http.StatusUnauthorized {
@@ -111,7 +112,7 @@ func TestProject_AcceptsEveryTrustedProvenance(t *testing.T) {
 				t.Fatal("the request did not reach the proxy handler")
 			}
 			if seen.ProjectID != personalProject {
-				t.Errorf("billed project = %d, want %d", seen.ProjectID, personalProject)
+				t.Errorf("billed project = %s, want %s", seen.ProjectID, personalProject)
 			}
 		})
 	}

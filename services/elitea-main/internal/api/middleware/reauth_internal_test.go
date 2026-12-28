@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
@@ -29,7 +30,7 @@ var reauthNow = time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
 // forgedFreshPrincipal claims everything a fresh browser session has.
 func forgedFreshPrincipal() auth.User {
 	return auth.User{
-		ID: "7", UserID: "7", Email: "owner@example.test",
+		ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "owner@example.test",
 		BrowserSessionRef:             99,
 		BrowserSessionAuthenticatedAt: reauthNow.Add(-time.Minute),
 		BrowserSessionProvider:        browsersession.ProviderOIDC,
@@ -47,7 +48,7 @@ func (v fixedTokenValidator) ValidateToken(context.Context, string) (auth.User, 
 type fixedRunTokenValidator struct{ user auth.User }
 
 func (v fixedRunTokenValidator) ValidateRunToken(context.Context, string, string) (auth.User, runtoken.Binding, error) {
-	return v.user, runtoken.Binding{ProjectID: 1, ExecutionID: "run-1"}, nil
+	return v.user, runtoken.Binding{ProjectID: pid(1), ExecutionID: "run-1"}, nil
 }
 
 func sessionAuthenticatedAt(authenticatedAt time.Time) browsersession.Session {
@@ -235,11 +236,11 @@ func TestRecentAuthenticationIgnoresRecentActivity(t *testing.T) {
 
 func TestRecentAuthenticationIsNeverSatisfiedByATokenANativeSessionOrARunToken(t *testing.T) {
 	personalToken := forgedFreshPrincipal()
-	personalToken.TokenID = "11"
+	personalToken.TokenID = objectids.TokenIDFromTestNumber(11).String()
 	nativeSession := forgedFreshPrincipal()
 	nativeSession.NativeClientID = "elitea-desktop"
 	runActor := forgedFreshPrincipal()
-	runActor.TokenID = "12"
+	runActor.TokenID = objectids.TokenIDFromTestNumber(12).String()
 
 	for name, testCase := range map[string]struct {
 		config  AuthConfig
@@ -296,7 +297,7 @@ func TestRecentAuthenticationIsNeverSatisfiedByTheLegacySignedCookie(t *testing.
 	const secret = "session-secret"
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/anything", nil)
 	request.AddCookie(&http.Cookie{
-		Name: browsersession.CookieName, Value: legacySessionCookie(secret, "7", time.Now().Add(time.Hour)),
+		Name: browsersession.CookieName, Value: legacySessionCookie(secret, "00000000-0000-0000-0000-000000000007", time.Now().Add(time.Hour)),
 	})
 	recorder, reached := serveRecent(t, AuthConfig{
 		SessionSecret: secret, PrincipalValidator: &recordingPrincipals{},
@@ -318,4 +319,44 @@ func jsonErrorCode(t *testing.T, recorder *httptest.ResponseRecorder) string {
 		t.Fatalf("decode the refusal: %v: %s", err, recorder.Body.String())
 	}
 	return body.Error.Code
+}
+
+// The sign-in that the step runner of the administration plans vouched for holds
+// for an in-process console principal on a context the process made, and for
+// nothing else: not a token principal, not a request without the marker, not a
+// request that only carries the marker.
+func TestRecentAuthenticationAcceptsOnlyAVouchedInProcessConsolePrincipal(t *testing.T) {
+	console := func(kind auth.CredentialKind) auth.User {
+		return auth.User{ID: "1", UserID: "1", CredentialKind: kind, BrowserSessionRef: 1}
+	}
+	cases := map[string]struct {
+		user     auth.User
+		inProc   bool
+		vouched  bool
+		accepted bool
+	}{
+		"a session":           {console(auth.CredentialKindSession), true, true, true},
+		"a form session":      {console(auth.CredentialKindForm), true, true, true},
+		"not vouched":         {console(auth.CredentialKindSession), true, false, false},
+		"vouched, not inproc": {console(auth.CredentialKindSession), false, true, false},
+		"a token credential":  {auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindMCP, TokenID: "7", BrowserSessionRef: 1}, true, true, false},
+		"a console person with a token id": {
+			auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession, TokenID: "7", BrowserSessionRef: 1}, true, true, false,
+		},
+		"no session": {auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, true, true, false},
+	}
+	for name, c := range cases {
+		ctx := context.Background()
+		if c.inProc {
+			ctx = auth.ContextWithInProcessPrincipal(ctx, c.user)
+		}
+		ctx = auth.ContextWithAuthenticatedUser(ctx, c.user, auth.AuthenticationSourceToken)
+		if c.vouched {
+			ctx = auth.ContextWithInProcessSignIn(ctx)
+		}
+		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/x", nil)
+		if _, ok := (RecentAuthentication{}).Check(request); ok != c.accepted {
+			t.Errorf("%s: accepted %v, want %v", name, ok, c.accepted)
+		}
+	}
 }

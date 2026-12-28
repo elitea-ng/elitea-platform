@@ -23,6 +23,7 @@ package nativeauth
 import (
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -87,9 +88,9 @@ func signalThrottled(r *http.Request, stage string) {
 // signalAgentAdminRefused hands one refused grant for the administration MCP
 // endpoint to the request's sink. The person and the client are known: the
 // code or the refresh token was valid.
-func signalAgentAdminRefused(r *http.Request, reason, clientID string, userID int64) {
+func signalAgentAdminRefused(r *http.Request, reason, clientID string, userID objectids.UserID) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
-		Kind: accesssignal.KindAgentAdminRefused, Reason: reason, UserID: userID,
+		Kind: accesssignal.KindAgentAdminRefused, Reason: reason, UserGUID: userID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: clientID,
 	}))
 }

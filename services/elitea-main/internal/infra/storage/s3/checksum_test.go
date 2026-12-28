@@ -38,7 +38,7 @@ func checksumBackend(t *testing.T, endpoint, bucket string) *Backend {
 
 func checksumRef(t *testing.T) storage.ObjectRef {
 	t.Helper()
-	ref, err := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/a.seg")
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/a.seg")
 	if err != nil {
 		t.Fatalf("ref: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestLiveChecksumBoundPresignedPut(t *testing.T) {
 	if confirmed, err := backend.DefaultEncryptionConfirmed(ctx); confirmed || err != nil {
 		t.Fatalf("DefaultEncryptionConfirmed on a bucket without a rule = %t, %v; want false, nil", confirmed, err)
 	}
-	ref, err := storage.NewObjectRef("7", "elitea-workspaces", "t/seg/"+time.Now().Format("150405.000000")+".seg")
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", "t/seg/"+time.Now().Format("150405.000000")+".seg")
 	if err != nil {
 		t.Fatalf("ref: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestLiveChecksumBoundPresignedPut(t *testing.T) {
 		t.Fatalf("Stat = %+v, want size %d and the digest", info, len(content))
 	}
 	// A server-side copy keeps the full-object digest (the facade's promote).
-	copied, err := storage.NewObjectRef("7", "elitea-workspaces", ref.Key()+".copy")
+	copied, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", "elitea-workspaces", ref.Key()+".copy")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"time"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -210,7 +209,7 @@ func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context
 	if a == nil || target == nil || a.catalog == nil || target.ModelCatalog != nil {
 		return nil
 	}
-	if target.Turn.ProjectID <= 0 || target.Turn.ProjectID > math.MaxInt32 {
+	if !target.Turn.ProjectID.Valid() {
 		return nil
 	}
 	catalog, err := a.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
@@ -224,7 +223,7 @@ func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context
 	}
 	target.ModelCatalog = &catalog
 	target.PublicProjectID = a.publicProjectID
-	if a.userDefaults != nil && target.UserDefaultSummary == nil && target.Turn.ActorUserID > 0 {
+	if a.userDefaults != nil && target.UserDefaultSummary == nil && target.Turn.ActorUserID.Valid() {
 		userDefaults, err := a.userDefaults.DefaultSummaryLLMSettings(ctx, target.Turn.ActorUserID)
 		if err != nil {
 			return err

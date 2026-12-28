@@ -47,7 +47,7 @@ export const marketplaceReportRequestTextMax = 500;
 export const MarketplaceReportRequest = zod
   .object({
     proposal_id: zod
-      .string()
+      .uuid()
       .describe(
         "The feedback_report proposal a workforce manager drafted with suggest_feedback. The agent, the hired agent, the outcome, the stage and the scorecard summary come from it, never from this request.\n",
       ),

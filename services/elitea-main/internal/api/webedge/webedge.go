@@ -69,11 +69,15 @@ var MainPrefixesUnderWeb = []string{"/app/application_icon/", "/app/application_
 
 // MCPPath is the MCP server elitea-main serves inside the SPA's namespace
 // (issue 252). The internal-toolkit URLs already written into projects
-// hardcode it, so the path is not ours to move. It carves `/app/<n>/mcp` out
-// of the SPA's project-switch deep link `/app/<n>/<rest>`;
+// hardcode it, so the path is not ours to move. It carves `/app/<project>/mcp`
+// out of the SPA's project-switch deep link `/app/<project>/<rest>`. The
+// segment is ANY text, not only a GUID: an address that is not a project's
+// (the number of an old address, a typo) must get the same answer as an unknown
+// project from the MCP route, and never fall through to the web app (ADR-0068
+// decision 5);
 // apps/elitea-web/src/routes/__tests__/mcpPathReservation.test.ts fails if a
 // web route ever claims it.
-var MCPPath = regexp.MustCompile(`^/app/[0-9]+/mcp(/.*)?$`)
+var MCPPath = regexp.MustCompile(`^/app/[^/]+/mcp(/.*)?$`)
 
 // NotPublished are elitea-main paths this edge refuses to anyone but a
 // loopback caller.

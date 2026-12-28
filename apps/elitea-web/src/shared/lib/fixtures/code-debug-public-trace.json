@@ -26,7 +26,7 @@
           "status": "committed",
           "artifact": {
             "schema_version": "elitea.runtime.code-debug-artifact.v1",
-            "project_id": 7,
+            "project_id": "00000007-0000-4000-8001-000000000000",
             "bucket": "code-debug",
             "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
             "media_type": "application/json",
@@ -56,7 +56,7 @@
         "status": "committed",
         "artifact": {
           "schema_version": "elitea.runtime.code-debug-artifact.v1",
-          "project_id": 7,
+          "project_id": "00000007-0000-4000-8001-000000000000",
           "bucket": "code-debug",
           "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
           "media_type": "application/json",
@@ -206,7 +206,7 @@
           "status": "committed",
           "artifact": {
             "schema_version": "elitea.runtime.code-debug-artifact.v1",
-            "project_id": 7,
+            "project_id": "00000007-0000-4000-8001-000000000000",
             "bucket": "code-debug",
             "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json",
             "media_type": "application/json",
@@ -236,7 +236,7 @@
         "status": "committed",
         "artifact": {
           "schema_version": "elitea.runtime.code-debug-artifact.v1",
-          "project_id": 7,
+          "project_id": "00000007-0000-4000-8001-000000000000",
           "bucket": "code-debug",
           "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json",
           "media_type": "application/json",

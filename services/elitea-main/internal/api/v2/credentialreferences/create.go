@@ -1,6 +1,6 @@
 package credentialreferences
 
-// POST /api/v2/admin/credential_references (#1482): create a credential
+// POST /api/v2/console/credential_references (#1482): create a credential
 // reference from scratch, for a governed integration with no toolkit
 // configuration for migrate-references to start from.
 //
@@ -19,7 +19,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -69,7 +68,7 @@ type Providers interface {
 
 var _ Providers = (*credentialadapters.Registry)(nil)
 
-// WithCreate enables POST /admin/credential_references. Without it the
+// WithCreate enables POST /console/credential_references. Without it the
 // route answers 503.
 func (h *Handler) WithCreate(locators Locators, providers Providers) *Handler {
 	if h != nil {
@@ -88,7 +87,7 @@ type createBody struct {
 	Generation     int64               `json:"generation"`
 }
 
-// Create serves POST /admin/credential_references.
+// Create serves POST /console/credential_references.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -136,7 +135,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // validateCreate checks the body and returns the reference to stage, or a
 // message for a 400. The target is canonicalised by the provider adapter.
 func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string) {
-	if body.ProjectID <= 0 {
+	if !body.ProjectID.Valid() {
 		return repos.StagedReference{}, "project_id is required"
 	}
 	descriptor, ok := h.providers.Descriptor(body.ProviderType)
@@ -186,7 +185,7 @@ func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string
 // vaultPrefix is the Vault path tree of one project's credentials, the one
 // migrate-references copies into and the documented role policies cover.
 func vaultPrefix(projectID objectids.ProjectID) string {
-	return "elitea/projects/" + strconv.FormatInt(projectID.Int64(), 10) + "/credentials/"
+	return "elitea/projects/" + projectID.String() + "/credentials/"
 }
 
 // vaultLocatorUnder reports whether locator is a path below prefix with no

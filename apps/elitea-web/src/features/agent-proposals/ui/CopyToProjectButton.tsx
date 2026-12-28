@@ -34,7 +34,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { copyMemoryInto, fetchCopyableMemory, forkAgentInto } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface CopyTargetProject {
   readonly id: string;
@@ -54,7 +54,7 @@ export interface CopyToProjectButtonProps {
 
 interface CopyVariables {
   readonly targetProjectId: string;
-  readonly entryIds: readonly number[];
+  readonly entryIds: readonly string[];
 }
 
 /** An entry about a person stays in the personal project; the route would skip it anyway. */
@@ -93,7 +93,7 @@ function CopyToProjectDialog({
   onClose,
 }: CopyToProjectButtonProps & { readonly onClose: () => void }): ReactNode {
   const [target, setTarget] = useState(projects[0]?.id ?? '');
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | undefined>(undefined);
   // The copy an attempt forked before its memory copy failed, by target
   // project: a retry copies the memory into it instead of forking again.
@@ -109,7 +109,7 @@ function CopyToProjectDialog({
       const copyId = made?.target === targetProjectId ? made.copyId : await forkAgentInto(projectId, applicationId, targetProjectId);
       if (copyId === undefined) throw new Error('fork answered no agent');
       try {
-        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, wireId(projectId), applicationId, entryIds);
+        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, projectId, applicationId, entryIds);
         return { copyId, copied };
       } catch (cause) {
         setMade({ target: targetProjectId, copyId });
@@ -118,7 +118,7 @@ function CopyToProjectDialog({
     },
   });
 
-  const toggle = (id: number, checked: boolean): void =>
+  const toggle = (id: string, checked: boolean): void =>
     setPicked((current) => {
       const next = new Set(current);
       if (checked) next.add(id);

@@ -24,23 +24,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // authorProviderRefs performs the request the SPA performs and returns the new
 // field.
-func authorProviderRefs(t *testing.T, routes http.Handler, userID int64, email string) []string {
+func authorProviderRefs(t *testing.T, routes http.Handler, userID objectids.UserID, email string) []string {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID:     strconv.FormatInt(userID, 10),
-		UserID: strconv.FormatInt(userID, 10),
+		ID:     userID.String(),
+		UserID: userID.String(),
 		Email:  email,
 	}))
 	recorder := httptest.NewRecorder()
@@ -57,13 +57,13 @@ func authorProviderRefs(t *testing.T, routes http.Handler, userID int64, email s
 	return decoded.ProviderRefs
 }
 
-func linkAuthProvider(t *testing.T, pool *pgxpool.Pool, userID int64, providerRef string) {
+func linkAuthProvider(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, providerRef string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ($1, $2)`,
 		userID, providerRef,
 	); err != nil {
-		t.Fatalf("link %s to user %d: %v", providerRef, userID, err)
+		t.Fatalf("link %s to user %s: %v", providerRef, userID, err)
 	}
 }
 

@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,6 +28,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -37,14 +37,19 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
-	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-	proxyIdentity   = "elitea-egress-proxy"
-	egressProject   = 62
+	databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
+	proxyIdentity  = "elitea-egress-proxy"
+	egressProject  = 62
+)
+
+// egressProjectID is the project the proxy reports; egressProjectGUID is its
+// GUID, as the proxy and the ledger write it.
+var (
+	egressProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](egressProject)
+	egressProjectGUID = egressProjectID.String()
 )
 
 var (
@@ -57,11 +62,6 @@ func TestMain(m *testing.M) {
 	if databaseURL == "" {
 		os.Exit(m.Run())
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -69,7 +69,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	name, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -118,10 +118,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		defer dropPool.Close()
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
-	q := `INSERT INTO centry.project (id, name, owner_id) VALUES (` + strconv.Itoa(egressProject) + `, 'egress', 1) ON CONFLICT DO NOTHING`
-	if _, err := pool.Exec(ctx, q); err != nil {
-		t.Fatalf("%s: %v", q, err)
-	}
+	dbtest.On(pool).CreateProject(t, egressProjectID, "egress")
 	return pool
 }
 
@@ -191,7 +188,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	first := time.Now().Add(-time.Minute).Truncate(time.Millisecond)
 	refused := &runtimev1.EgressSignalV1{
 		EventId: uuid.NewString(), Type: runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED,
-		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-egress-1", ProjectId: egressProject,
+		Reason: "host-not-allowed", Host: "evil.example", Port: 443, ExecutionId: "exec-egress-1", ProjectId: egressProjectGUID,
 		Count: 1000, FirstSeenUnixMs: first.UnixMilli(), LastSeenUnixMs: first.Add(30 * time.Second).UnixMilli(),
 	}
 	tokenless := &runtimev1.EgressSignalV1{
@@ -212,7 +209,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("the host refusal gave %d rows", n)
 	}
-	if c.ProjectID != egressProject || c.Partition != strconv.Itoa(egressProject) || c.Signal.Type != "egress.host_refused" ||
+	if c.ProjectGUID != egressProjectGUID || c.Partition != egressProjectGUID || c.Signal.Type != "egress.host_refused" ||
 		c.Signal.Disposition != securitysignal.DispositionBlocked || c.Signal.Count != 1000 ||
 		c.Signal.Provenance == nil || c.Signal.Provenance.Kind != securitysignal.ProvenanceKindEgress ||
 		c.Signal.Provenance.URLHost != "evil.example:443" || !slices.Contains(c.Signal.Labels, "reason:host-not-allowed") ||
@@ -224,7 +221,7 @@ func TestEgressSignalsReachTheLedgerOnce(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("the token refusal gave %d rows", n)
 	}
-	if c.ProjectID != 0 || c.Partition != securitysignal.PlatformPartition || c.Signal.Type != "egress.token_invalid" ||
+	if c.ProjectGUID != securitysignal.PlatformPartition || c.Partition != securitysignal.PlatformPartition || c.Signal.Type != "egress.token_invalid" ||
 		c.Signal.Severity != securitysignal.SeverityHigh || c.Signal.Disposition != securitysignal.DispositionRejected ||
 		c.ClientKeyDigest == "" || c.Correlation != nil && c.Correlation.CorrelationID != "" {
 		t.Fatalf("token refusal row: %+v signal %+v", c, c.Signal)

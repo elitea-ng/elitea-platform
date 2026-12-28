@@ -39,6 +39,7 @@ import { useImportNotice } from './lib/importedNotice';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { SkillEditorHeader } from './SkillEditorHeader';
 import { SkillTryButton } from './SkillTryButton';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 interface EditSkillParams {
   readonly tab?: string;
@@ -86,7 +87,8 @@ export function skillIconVersionId(
   skill: SkillRecord | undefined,
   routeVersion: string | undefined,
 ): string | undefined {
-  if (routeVersion !== undefined && /^[0-9]+$/.test(routeVersion)) return routeVersion;
+  const fromRoute = parseObjectId(routeVersion);
+  if (fromRoute !== null) return fromRoute;
   const id = skill?.version_details?.id ?? skill?.versions?.[0]?.id;
   return id === undefined ? undefined : String(id);
 }
@@ -171,6 +173,7 @@ export function EditSkill(): ReactNode {
   const createVersion = (name: string): void => {
     if (!params.skillId) return;
     setVersionError(undefined);
+    const sourceVersion = parseObjectId(params.version);
     void mutations.createVersion
       .mutateAsync({
         skillId: params.skillId,
@@ -179,7 +182,7 @@ export function EditSkill(): ReactNode {
         input: {
           name,
           // A version holds the package files too, so it starts from the one on screen (#4389).
-          ...(params.version && /^[0-9]+$/.test(params.version) ? { source_version_id: params.version } : {}),
+          ...(sourceVersion === null ? {} : { source_version_id: sourceVersion }),
           instructions: value.instructions,
           tags: value.tags,
           ...(value.frontmatter_json === undefined ? {} : { frontmatter_json: value.frontmatter_json }),

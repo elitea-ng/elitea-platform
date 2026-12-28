@@ -10,4 +10,4 @@ The **Administrators** tab of Access now shows, for each holder of `admin` or `s
 - Only changes are in the audit trail, not reads.
 - To see it, you need `access.roles.view` and the audit trail permission `models.admin.audit_trail.view`. The page assigns nothing.
 
-See [Which narrow role would cover the actions](/admin/users-and-roles#which-narrow-role-would-cover-the-actions).
+See [Which narrow role would cover the actions](/console/users-and-roles#which-narrow-role-would-cover-the-actions).

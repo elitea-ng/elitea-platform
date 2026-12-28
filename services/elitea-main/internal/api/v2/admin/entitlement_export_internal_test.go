@@ -11,7 +11,7 @@ func TestEntitlementExportSectionIsGatedOnTheExportPermission(t *testing.T) {
 	if len(fields) != 1 || fields[0]["key"] != "scim_client_ids" || fields[0]["type"] != "array" {
 		t.Fatalf("fields=%v", fields)
 	}
-	if items, _ := fields[0]["items"].(map[string]any); items["type"] != "integer" {
+	if items, _ := fields[0]["items"].(map[string]any); items["type"] != "string" || items["format"] != "guid" {
 		t.Fatalf("items=%v", fields[0]["items"])
 	}
 	if defaults, _ := fields[0]["default"].([]any); len(defaults) != 0 {
@@ -29,10 +29,10 @@ func TestEntitlementExportSectionIsGatedOnTheExportPermission(t *testing.T) {
 }
 
 func TestValidateEntitlementExportValues(t *testing.T) {
-	if got := validateEntitlementExportValues(map[string]any{"scim_client_ids": []any{float64(4)}}); got != "" {
+	if got := validateEntitlementExportValues(map[string]any{"scim_client_ids": []any{"00000000-0000-0000-0000-000000000004"}}); got != "" {
 		t.Fatalf("valid list refused: %q", got)
 	}
 	if got := validateEntitlementExportValues(map[string]any{"scim_client_ids": []any{"4"}}); got == "" {
-		t.Fatal("a string id was accepted")
+		t.Fatal("an old number as text was accepted")
 	}
 }

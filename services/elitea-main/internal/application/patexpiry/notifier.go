@@ -6,7 +6,7 @@
 // ONE PASS, TWO CALLERS. The pass is a plain method rather than a scheduler
 // handler because two callers run it: the platform scheduler on its cadence
 // (runtimecomposition's patExpirySweep) and an operator, through
-// `POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run`.
+// `POST /api/v2/console/background_jobs/console/pat_expiry_notices:run`.
 // Both must be the SAME code — an operator "run now" that takes a different
 // path from the scheduled one tests nothing about the scheduled one, and that
 // is the shape an end-to-end journey would otherwise be measuring.
@@ -17,6 +17,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DefaultWindow is the production look-ahead: a token is announced when it has
@@ -38,9 +40,9 @@ type Store interface {
 // Candidate is one token due a warning. It mirrors
 // repos.PATExpiryCandidate; the adapter in runtimecomposition converts.
 type Candidate struct {
-	TokenID int64
+	TokenID objectids.TokenID
 	Name    string
-	UserID  int64
+	UserID  objectids.UserID
 	Expires time.Time
 }
 

@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 
 import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import {
   paramKeySx,
@@ -45,7 +46,7 @@ export function SensitiveSkillProvenance({ detail }: { readonly detail: SkillScr
               {t('features.chatMessages.hitl.publisherProject', 'Publisher project')}:
             </Typography>
             <Typography variant="bodySmall" sx={paramValueSx}>
-              {`#${detail.publisher_project_id}`}
+              <ShortIds text={`#${detail.publisher_project_id}`} />
             </Typography>
           </Box>
         )}

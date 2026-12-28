@@ -300,12 +300,19 @@ func bootstrapDatabase(t *testing.T, ctx context.Context, repositoryRoot string,
 
 func buildGoBinary(t *testing.T, repositoryRoot, output, packagePath string) {
 	t.Helper()
-	runCommand(t, filepath.Join(repositoryRoot, "services", "elitea-main"), nil, "go", "build", "-trimpath", "-o", output, packagePath)
+	// A cold build of elitea-migrate compiles about 1,500 packages: it holds the
+	// whole GUID upgrade (stored files, vectors, the cluster).
+	runCommandWithin(t, 8*time.Minute, filepath.Join(repositoryRoot, "services", "elitea-main"), nil, "go", "build", "-trimpath", "-o", output, packagePath)
 }
 
 func runCommand(t *testing.T, directory string, environment []string, name string, args ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	runCommandWithin(t, 2*time.Minute, directory, environment, name, args...)
+}
+
+func runCommandWithin(t *testing.T, limit time.Duration, directory string, environment []string, name string, args ...string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	command := exec.CommandContext(ctx, name, args...)
 	command.Dir = directory

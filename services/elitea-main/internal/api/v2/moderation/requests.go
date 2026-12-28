@@ -2,11 +2,11 @@ package moderation
 
 // The admin App Requests surface, plus the product-side path that FILLS it.
 //
-//	GET  /admin/moderation_statuses/administration            — the request queue
-//	PUT  /admin/moderation_status/administration              — approve / reject
-//	GET    /admin/moderation_status/{mode}/{projectID}/{entityID} — my own requests
-//	POST   /admin/moderation_status/{mode}/{projectID}/{entityID} — raise a request
-//	DELETE /admin/moderation_status/{mode}/{projectID}/{entityID} — withdraw mine
+//	GET  /console/moderation_statuses/console            — the request queue
+//	PUT  /console/moderation_status/console              — approve / reject
+//	GET    /console/moderation_status/{mode}/{projectID}/{entityID} — my own requests
+//	POST   /console/moderation_status/{mode}/{projectID}/{entityID} — raise a request
+//	DELETE /console/moderation_status/{mode}/{projectID}/{entityID} — withdraw mine
 //
 // ## What these rows ARE
 //
@@ -37,12 +37,12 @@ package moderation
 //     `_ *http.Request` stub returning a fixed `{"rows":[],"total":0}`. The
 //     admin queue was permanently empty and could not be told apart from a
 //     platform nobody has ever asked anything of.
-//   - `PUT /admin/moderation_status/administration` had no route at all. There
+//   - `PUT /console/moderation_status/console` had no route at all. There
 //     was no way to approve or reject anything.
 //   - `admin.Handler.ModerationStatusSingle` was a second copy of the same stub,
 //     mounted on NO route — dead code with no caller, the shape #126/#129/#134/
 //     #136/#138/#149 keep producing.
-//   - `GET|POST /admin/moderation_status/{mode}/{projectID}/{entityID}` answered
+//   - `GET|POST /console/moderation_status/{mode}/{projectID}/{entityID}` answered
 //     `{"status":"approved"}`. Unconditionally, to every caller, for every
 //     entity, whether or not a request had ever been made — and the POST created
 //     nothing. That is a gate that always says yes: the product asks "has this
@@ -144,6 +144,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 
@@ -172,8 +174,8 @@ const (
 // request whose author has since been deleted still lists — with an empty
 // address rather than vanishing.
 type requestRow struct {
-	ID               int64               `json:"id"`
-	UserID           int64               `json:"user_id"`
+	ID               objectids.ObjectID  `json:"id"`
+	UserID           objectids.UserID    `json:"user_id"`
 	UserEmail        string              `json:"user_email"`
 	ProjectID        objectids.ProjectID `json:"project_id"`
 	IssueType        string              `json:"issue_type"`
@@ -229,7 +231,7 @@ type queueParams struct {
 	sortOrder string
 }
 
-// AdministrationRequests serves `GET /admin/moderation_statuses/administration`.
+// AdministrationRequests serves `GET /console/moderation_statuses/console`.
 //
 // Registered on a STATIC `administration` segment, so there is no `{mode}` to
 // read and this handler states its mode by existing — the trap #207's tests
@@ -310,11 +312,11 @@ func queueFilters(params queueParams) (where string, args []any) {
 		add(`m.entity_id = %[1]s`, params.entityID)
 	}
 	if params.projectID != "" {
-		// A non-numeric project_id filters to NOTHING rather than being dropped:
+		// A project_id that is no GUID filters to NOTHING rather than being dropped:
 		// silently ignoring an unparseable filter returns the whole queue to a
 		// caller who asked for one project's slice of it.
-		id, err := strconv.Atoi(params.projectID)
-		if err != nil {
+		id, ok := objectids.Param[objectids.ProjectID](params.projectID)
+		if !ok {
 			return " WHERE FALSE", nil
 		}
 		add(`m.project_id = %[1]s`, id)
@@ -369,18 +371,18 @@ LEFT JOIN public.auth_core__user u ON u.id = m.user_id`+where, args...).Scan(&to
 // be refused explicitly. None of them is ever applied. See this file's header on
 // why the person answering a request may not edit what was asked.
 type requestDecisionBody struct {
-	ID               *int64               `json:"id"`
+	ID               *objectids.ObjectID  `json:"id"`
 	Status           *string              `json:"status"`
 	RejectionComment *string              `json:"rejection_comment"`
 	Meta             json.RawMessage      `json:"meta"`
-	UserID           *int64               `json:"user_id"`
+	UserID           *objectids.UserID    `json:"user_id"`
 	ProjectID        *objectids.ProjectID `json:"project_id"`
 	EntityID         *string              `json:"entity_id"`
 	IssueType        *string              `json:"issue_type"`
 	Description      *string              `json:"description"`
 }
 
-// AdministrationRequestUpdate serves `PUT /admin/moderation_status/administration`.
+// AdministrationRequestUpdate serves `PUT /console/moderation_status/console`.
 //
 // The id travels in the BODY, not the path — the legacy shape, and what the
 // existing admin_ui client sends.
@@ -399,7 +401,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 		writeModerationError(w, http.StatusBadRequest, reason)
 		return
 	}
-	if body.ID == nil || *body.ID <= 0 {
+	if body.ID == nil || !body.ID.Valid() {
 		writeModerationError(w, http.StatusBadRequest, "id is required")
 		return
 	}
@@ -463,7 +465,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 	// e-mail is a second channel that never fails the decision (ADR-0024 WP7).
 	h.mailDecision(r.Context(), row)
 	if h.events != nil && row != nil {
-		h.events.Emit(r.Context(), strconv.FormatInt(row.ProjectID.Int64(), 10), "moderation.request.decided", map[string]any{
+		h.events.Emit(r.Context(), row.ProjectID.String(), "moderation.request.decided", map[string]any{
 			"request_id": row.ID,
 			"issue_type": row.IssueType,
 			"status":     row.Status,
@@ -578,7 +580,7 @@ func decisionFields(body requestDecisionBody) (status string, comment *string, e
 // event after committing and swallows any failure into a log line — can produce
 // exactly that.
 func (h *Handler) applyDecision(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -654,7 +656,7 @@ func insertDecisionNotification(ctx context.Context, tx pgx.Tx, row requestRow) 
 	// moderation_state row stays `pending`. Every generated notification query
 	// in internal/db/queries binds both columns for the same reason.
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
 		uuid.NewString(), row.ProjectID, row.UserID, encoded, string(eventType),
 	); err != nil {
@@ -665,7 +667,7 @@ VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
 
 /* ── the project-scoped pair ────────────────────────────────────────────── */
 
-// Requests serves `GET /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// Requests serves `GET /console/moderation_status/{mode}/{projectID}/{entityID}`.
 //
 // "What have I asked for, for this entity" — scoped to the caller in SQL, which
 // is where the legacy runtime scopes it too. The mode segment selects nothing:
@@ -714,14 +716,14 @@ WHERE m.project_id = $1 AND m.entity_id = $2 AND m.user_id = $3`
 // `EntityID` are absent entirely: they come from the path, so a body carrying
 // them cannot disagree with the URL in the first place.
 type requestCreateBody struct {
-	IssueType   *string         `json:"issue_type"`
-	Description *string         `json:"description"`
-	Status      *string         `json:"status"`
-	UserID      *int64          `json:"user_id"`
-	Meta        json.RawMessage `json:"meta"`
+	IssueType   *string           `json:"issue_type"`
+	Description *string           `json:"description"`
+	Status      *string           `json:"status"`
+	UserID      *objectids.UserID `json:"user_id"`
+	Meta        json.RawMessage   `json:"meta"`
 }
 
-// RequestCreate serves `POST /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// RequestCreate serves `POST /console/moderation_status/{mode}/{projectID}/{entityID}`.
 func (h *Handler) RequestCreate(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeModerationError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -816,7 +818,7 @@ func createFields(body requestCreateBody) (issueType, description string, err er
 	return issueType, description, nil
 }
 
-// RequestDelete serves `DELETE /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// RequestDelete serves `DELETE /console/moderation_status/{mode}/{projectID}/{entityID}`.
 //
 // "Withdraw what I asked for." The caller removes their OWN requests for one
 // catalogue entry in one project, together with the decision notifications that
@@ -883,7 +885,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, notifications, err := h.deleteOwnRequests(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), entityID, userID)
+	rows, notifications, err := h.deleteOwnRequests(r.Context(), projectID, entityID, userID)
 	if err != nil {
 		writeModerationError(w, http.StatusInternalServerError, "failed to delete the app request")
 		return
@@ -910,7 +912,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 // request that no longer exists, and the reverse would leave the row this
 // endpoint was called to remove.
 func (h *Handler) deleteOwnRequests(
-	ctx context.Context, projectID objectids.ProjectID, entityID string, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, entityID string, userID objectids.UserID,
 ) ([]requestRow, int64, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -960,9 +962,10 @@ func isEmptyMeta(raw json.RawMessage) bool {
 	return trimmed == "" || trimmed == "null" || trimmed == "{}"
 }
 
-func pathProjectID(r *http.Request) (int, bool) {
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	return projectID, err == nil && projectID > 0
+// pathProjectID reads the project of the address. Text that is not a GUID is
+// the project nobody has, so a number answers as a GUID with no project.
+func pathProjectID(r *http.Request) (objectids.ProjectID, bool) {
+	return pathproject.Of(chi.URLParam(r, "projectID")), true
 }
 
 // requesterID resolves the authenticated author.
@@ -970,14 +973,14 @@ func pathProjectID(r *http.Request) (int, bool) {
 // `OwningUserID` refuses a token principal as an author, which is the behaviour
 // wanted here rather than an obstacle: a request filed by an API key has no
 // person to notify of the decision and no one for the operator to answer.
-func requesterID(r *http.Request) (int64, error) {
+func requesterID(r *http.Request) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, errors.New("an app request requires an authenticated user")
+		return objectids.UserID{}, errors.New("an app request requires an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, errors.New("an app request must be filed by a user, not by a token principal")
+		return objectids.UserID{}, errors.New("an app request must be filed by a user, not by a token principal")
 	}
 	return id, nil
 }

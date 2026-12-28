@@ -30,7 +30,7 @@ import (
 //     the variable (`:?`), so that is the default deployment.
 //
 //  2. THE ABSENT VAULT. migrations/001_initial.sql inserts centry.project id 1
-//     and creates p_1 directly. It never calls the provisioner, so the default
+//     and creates p_00000000000000000000000000000001 directly. It never calls the provisioner, so the default
 //     project of a fresh install holds no centry.secrets_key row. The save then
 //     had nothing to seal into and answered 503 as well.
 //
@@ -58,7 +58,7 @@ func TestACredentialSaveWorksWithAWrappedMasterKeyAndNoVault(t *testing.T) {
 	})
 
 	status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/configurations/configurations/1", map[string]any{
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001", map[string]any{
 			"elitea_title": "wrapped-credential",
 			"label":        "wrapped-credential",
 			"type":         "open_ai",

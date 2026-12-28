@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"os"
@@ -20,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,7 +44,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -62,14 +62,12 @@ func newScaleDatabase(t *testing.T) *pgxpool.Config {
 	if databaseURL == "" {
 		t.Fatalf("%s is required for the governed scale run", scaleURLEnv)
 	}
-	bootstrap, err := os.ReadFile(scaleBootstrap)
-	require.NoError(t, err)
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 	admin, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	defer admin.Close()
-	template, err := dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	template, err := dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	require.NoError(t, err)
 	name := fmt.Sprintf("elitea_governed_scale_%d_%d", os.Getpid(), time.Now().UnixNano())
 	require.NoError(t, dbtest.CreateFromTemplate(ctx, admin, template, name))
@@ -105,13 +103,13 @@ func openPool(t *testing.T, config *pgxpool.Config, maxConns int32) *pgxpool.Poo
 type allowPermissions struct{}
 
 func (allowPermissions) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.ParseUserID(user.UserID)
 	return auth.PermissionResolution{UserID: id, Permissions: credentialgrant.Permissions()}, nil
 }
 
 type allowEntities struct{}
 
-func (allowEntities) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (allowEntities) AgentAccessible(context.Context, objectids.UserID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return true, nil
 }
 
@@ -224,7 +222,7 @@ type run struct {
 	claim  credentialbroker.ClaimedRun
 	digest [32]byte
 	// toolkits are the toolkit ids its context froze.
-	toolkits []int64
+	toolkits []objectids.ToolkitID
 	seq      atomic.Int64
 }
 
@@ -240,7 +238,7 @@ func seedRuns(t *testing.T, ctx context.Context, pool *pgxpool.Pool, f *Fixture,
 	now := time.Now().UTC()
 	for _, a := range agents {
 		executionID := fmt.Sprintf("scale-%s-%d", label, a.Index)
-		subject := strconv.FormatInt(a.SubjectUserID, 10)
+		subject := a.SubjectUserID.String()
 		c := securitycontext.Context{
 			PolicyRevisionID: f.Revision.ID, PolicyDigest: runtimedomain.Digest(f.Revision.Digest),
 			TenantProjectID: a.TenantProjectID, SubjectPrincipalRef: subject,
@@ -253,7 +251,7 @@ func seedRuns(t *testing.T, ctx context.Context, pool *pgxpool.Pool, f *Fixture,
 		r := &run{agent: a}
 		for _, tk := range a.Toolkits {
 			c.CredentialReferences = append(c.CredentialReferences, securitycontext.CredentialReference{
-				ToolkitID: objectids.ToolkitIDFromInt64(tk.ID), CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
+				ToolkitID: tk.ID, CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 				Generation: tk.Generation, ToolkitDigest: runtimedomain.Digest(tk.Digest),
 			})
 			r.toolkits = append(r.toolkits, tk.ID)
@@ -288,7 +286,7 @@ func (r *run) request() credentialbroker.RedeemRequest {
 	return credentialbroker.RedeemRequest{
 		Run: r.claim,
 		Invocation: credentialbroker.BoundToolInvocation{
-			InvocationID: uuid.Must(uuid.NewV7()).String(), ToolCallID: fmt.Sprintf("call-%d", n), ToolkitID: objectids.ToolkitIDFromInt64(toolkit),
+			InvocationID: uuid.Must(uuid.NewV7()).String(), ToolCallID: fmt.Sprintf("call-%d", n), ToolkitID: toolkit,
 			OperationID: Operation, ResourceRef: "jira:issue/SCALE-" + strconv.FormatInt(n, 10), ArgumentsDigest: args,
 		},
 		SecurityContextDigest: r.digest,
@@ -338,9 +336,9 @@ func sample(f *Fixture, n int, taken map[int]bool) []*Agent {
 
 // teamsOf counts the distinct teams of a set of agents.
 func teamsOf(agents []*Agent) int {
-	seen := map[int64]bool{}
+	seen := map[objectids.ProjectID]bool{}
 	for _, a := range agents {
-		seen[a.TenantProjectID.Int64()] = true
+		seen[a.TenantProjectID] = true
 	}
 	return len(seen)
 }

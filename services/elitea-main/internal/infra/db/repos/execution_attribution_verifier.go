@@ -14,11 +14,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -90,8 +90,8 @@ func (v *ExecutionAttributionVerifier) VerifyExecution(ctx context.Context, proj
 	if v == nil || v.pool == nil {
 		return false, nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || project < 1 || userID == "" || executionID == "" {
+	project, err := objectids.ParseProjectID(projectID)
+	if err != nil || !project.Valid() || userID == "" || executionID == "" {
 		return false, nil
 	}
 	localWork := v.localWorkAllowed(ctx)
@@ -148,16 +148,16 @@ func (v *ExecutionAttributionVerifier) VerifyCallbackExecution(ctx context.Conte
 	if v == nil || v.pool == nil {
 		return false, nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || project < 1 {
+	project, err := objectids.ParseProjectID(projectID)
+	if err != nil || !project.Valid() {
 		return false, nil
 	}
-	user, err := strconv.ParseInt(userID, 10, 32)
-	if err != nil || user < 1 {
+	user, err := objectids.ParseUserID(userID)
+	if err != nil || !user.Valid() {
 		return false, nil
 	}
-	token, err := strconv.ParseInt(tokenID, 10, 32)
-	if err != nil || token < 1 || tokenUUID == "" || len(tokenUUID) > 36 {
+	token, err := objectids.ParseTokenID(tokenID)
+	if err != nil || !token.Valid() || tokenUUID == "" || len(tokenUUID) > 36 {
 		return false, nil
 	}
 	var ok bool
@@ -188,16 +188,16 @@ func (v *ExecutionAttributionVerifier) CallbackEngine(ctx context.Context, proje
 	if v == nil || v.pool == nil {
 		return "", nil
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || project < 1 {
+	project, err := objectids.ParseProjectID(projectID)
+	if err != nil || !project.Valid() {
 		return "", nil
 	}
-	user, err := strconv.ParseInt(userID, 10, 32)
-	if err != nil || user < 1 {
+	user, err := objectids.ParseUserID(userID)
+	if err != nil || !user.Valid() {
 		return "", nil
 	}
-	token, err := strconv.ParseInt(tokenID, 10, 32)
-	if err != nil || token < 1 {
+	token, err := objectids.ParseTokenID(tokenID)
+	if err != nil || !token.Valid() {
 		return "", nil
 	}
 	var provider string

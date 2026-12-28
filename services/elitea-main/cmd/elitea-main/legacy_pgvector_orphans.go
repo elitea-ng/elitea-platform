@@ -20,9 +20,13 @@ package main
 // DATABASE_URL (the platform database, for centry.project and the cleanup
 // journal) from the environment, the same variables the service reads.
 //
-// AN ORPHAN is an id whose database or role is on the legacy server, with no
-// row in centry.project and no INCOMPLETE row in centry.project_deletions (an
-// open journal row drops its database itself). Only names that are exactly
+// AN ORPHAN is a number whose database or role is on the legacy server, with
+// no project to own it. The legacy server names a database by the number the
+// project had before the switch to GUIDs, so the project is found through the
+// table of old numbers (elitea_audit.guid_number_map, written by the upgrade):
+// the number is owned when the project it maps to has a row in centry.project
+// or an INCOMPLETE row in centry.project_deletions (an open journal row drops
+// its database itself). A number with no row in that table has no project. Only names that are exactly
 // project_<id> or project_<id>_user are read; nothing else on the server is
 // listed or touched. Each id is checked again against both tables right
 // before its drop, since the listing can be minutes old.
@@ -49,7 +53,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacypgvector"
 )
 
@@ -120,18 +123,14 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 	var (
 		platformDatabase string
 		projectCount     int64
-		minID, maxID     *int64
 	)
 	if err := platform.QueryRow(ctx,
-		`SELECT current_database(), count(*), min(id)::bigint, max(id)::bigint FROM centry.project`,
-	).Scan(&platformDatabase, &projectCount, &minID, &maxID); err != nil {
+		`SELECT current_database(), count(*) FROM centry.project`,
+	).Scan(&platformDatabase, &projectCount); err != nil {
 		orphansSay(stderr, "read centry.project: %v\n", err)
 		return legacyOrphansExitFailure
 	}
 	orphansSay(stdout, "platform database: %s, %d project(s)", platformDatabase, projectCount)
-	if minID != nil && maxID != nil {
-		orphansSay(stdout, ", ids %d..%d", *minID, *maxID)
-	}
 	orphansSay(stdout, "\nlegacy PgVector server: %s (admin database %s)\n", dropper.AdminHost(), dropper.AdminDatabase())
 	if projectCount == 0 {
 		orphansSayln(stderr, "refusing: the platform database has no projects, so every legacy database would look orphaned. Check DATABASE_URL")
@@ -144,22 +143,23 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 		return legacyOrphansExitFailure
 	}
 	if scope != nil {
-		leftovers = slices.DeleteFunc(leftovers, func(leftover legacypgvector.Leftover) bool { return !scope(leftover.ProjectID.Int64()) })
+		leftovers = slices.DeleteFunc(leftovers, func(leftover legacypgvector.Leftover) bool { return !scope(leftover.ProjectID) })
 	}
+	numbers := legacypgvector.NewNumbers(platform)
 	var orphans []legacypgvector.Leftover
 	for _, leftover := range leftovers {
-		owned, err := legacyIDOwned(ctx, platform, leftover.ProjectID)
+		owned, err := legacyIDOwned(ctx, platform, numbers, leftover.ProjectID)
 		if err != nil {
-			orphansSay(stderr, "check project %d: %v\n", leftover.ProjectID, err)
+			orphansSay(stderr, "check legacy project number %d: %v\n", leftover.ProjectID, err)
 			return legacyOrphansExitFailure
 		}
 		if !owned {
 			orphans = append(orphans, leftover)
 		}
 	}
-	orphansSay(stdout, "%d project id(s) with a legacy database or role, %d orphaned\n", len(leftovers), len(orphans))
+	orphansSay(stdout, "%d legacy project number(s) with a database or role, %d orphaned\n", len(leftovers), len(orphans))
 	for _, orphan := range orphans {
-		orphansSay(stdout, "  project %d: %s\n", orphan.ProjectID, strings.Join(nonEmpty(orphan.Database, orphan.Role), ", "))
+		orphansSay(stdout, "  legacy project number %d: %s\n", orphan.ProjectID, strings.Join(nonEmpty(orphan.Database, orphan.Role), ", "))
 	}
 	if !*drop {
 		if len(orphans) > 0 {
@@ -186,9 +186,9 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 		// The listing is minutes old: a project created since (its id reused,
 		// a restored database) or a delete whose journal row opened since owns
 		// the database now.
-		owned, err := legacyIDOwned(ctx, platform, orphan.ProjectID)
+		owned, err := legacyIDOwned(ctx, platform, numbers, orphan.ProjectID)
 		if err != nil || owned {
-			orphansSay(stdout, "  project %d: skipped (no longer an orphan, or the check failed)\n", orphan.ProjectID)
+			orphansSay(stdout, "  legacy project number %d: skipped (no longer an orphan, or the check failed)\n", orphan.ProjectID)
 			if err != nil {
 				failed++
 			}
@@ -197,10 +197,10 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 		dropped, err := dropper.Drop(ctx, orphan.ProjectID)
 		if err != nil {
 			failed++
-			orphansSay(stdout, "  project %d: FAILED: %v\n", orphan.ProjectID, err)
+			orphansSay(stdout, "  legacy project number %d: FAILED: %v\n", orphan.ProjectID, err)
 			continue
 		}
-		orphansSay(stdout, "  project %d: %s\n", orphan.ProjectID, dropped.Summary())
+		orphansSay(stdout, "  legacy project number %d: %s\n", orphan.ProjectID, dropped.Summary())
 	}
 	if failed > 0 {
 		orphansSay(stderr, "%d drop(s) failed; re-run to retry them\n", failed)
@@ -209,11 +209,18 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 	return legacyOrphansExitOK
 }
 
-// legacyIDOwned reports whether something still owns the id's legacy database:
-// a project row, or an open cleanup journal row (which drops it itself).
-func legacyIDOwned(ctx context.Context, platform *pgx.Conn, projectID objectids.ProjectID) (bool, error) {
+// legacyIDOwned reports whether something still owns the legacy database of
+// this old number: the project that had the number has a project row, or an
+// open cleanup journal row (which drops it itself). A number nobody had is
+// owned by nobody. A table of old numbers the server may not read is an error,
+// never "nobody".
+func legacyIDOwned(ctx context.Context, platform *pgx.Conn, numbers *legacypgvector.Numbers, number int64) (bool, error) {
+	projectID, found, err := numbers.Project(ctx, number)
+	if err != nil || !found {
+		return false, err
+	}
 	var owned bool
-	err := platform.QueryRow(ctx, `
+	err = platform.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)
     OR EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`,
 		projectID).Scan(&owned)

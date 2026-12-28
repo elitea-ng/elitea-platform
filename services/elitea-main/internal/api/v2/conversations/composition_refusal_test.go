@@ -28,7 +28,7 @@ func TestCompositionRefusalCarriesItsCode(t *testing.T) {
 	}
 	router := newRouter(conversations.NewHandler(repo))
 	create, _ := json.Marshal(conversations.Conversation{Name: "conv"})
-	participants, _ := json.Marshal([]map[string]any{{"entity_name": "application", "entity_meta": map[string]any{"id": 1, "project_id": 1}}})
+	participants, _ := json.Marshal([]map[string]any{{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000001", "project_id": "00000000-0000-0000-0000-000000000001"}}})
 	for _, route := range []struct {
 		name, method, path string
 		body               []byte

@@ -93,7 +93,7 @@ func InternalOBOClaimsFromContext(ctx context.Context) (InternalOBOClaims, bool)
 type InternalOBOClaims struct {
 	Version           int                   `json:"v"`
 	Ctx               string                `json:"ctx"`
-	ActorUserID       int64                 `json:"uid"`
+	ActorUserID       objectids.UserID      `json:"uid"`
 	ProjectID         objectids.ProjectID   `json:"prj"`
 	TargetProjects    []objectids.ProjectID `json:"tgt,omitempty"`
 	AllowedOperations []string              `json:"ops"`
@@ -105,7 +105,7 @@ type InternalOBOClaims struct {
 // AllowsProject returns true if targetProjectID equals ProjectID or is explicitly
 // listed in TargetProjects (bounded to MaxInternalOBOTargetProjects).
 func (c InternalOBOClaims) AllowsProject(targetProjectID objectids.ProjectID) bool {
-	if targetProjectID <= 0 {
+	if !targetProjectID.Valid() {
 		return false
 	}
 	if c.ProjectID == targetProjectID {
@@ -126,7 +126,7 @@ func (c InternalOBOClaims) validShape() bool {
 	if c.Ctx == "" || len(c.Ctx) > 256 {
 		return false
 	}
-	if c.ActorUserID <= 0 || c.ProjectID <= 0 || c.Epoch < 0 {
+	if !c.ActorUserID.Valid() || !c.ProjectID.Valid() || c.Epoch < 0 {
 		return false
 	}
 	if len(c.TargetProjects) > MaxInternalOBOTargetProjects {
@@ -134,7 +134,7 @@ func (c InternalOBOClaims) validShape() bool {
 	}
 	seenTargets := make(map[objectids.ProjectID]struct{}, len(c.TargetProjects))
 	for _, p := range c.TargetProjects {
-		if p <= 0 || p == c.ProjectID {
+		if !p.Valid() || p == c.ProjectID {
 			return false
 		}
 		if _, duplicate := seenTargets[p]; duplicate {
@@ -161,9 +161,9 @@ func HasInternalOBOTokenPrefix(token string) bool {
 // InternalOBOMintRequest holds the parameters to mint a signed eio1. token.
 type InternalOBOMintRequest struct {
 	Ctx               string
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ProjectID         objectids.ProjectID
-	TargetProjects    []int64
+	TargetProjects    []objectids.ProjectID
 	AllowedOperations []string
 	Epoch             int64
 	ExecutionLeaseExp time.Time
@@ -255,7 +255,7 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 // mint claim-bound eio1. internal OBO tokens for worker turns.
 // Every token operation still intersects with live actor RBAC, endpoint
 // operation rules (endpointOperations), and Material:true secret-value blocks.
-func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID objectids.UserID, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	return s.Mint(InternalOBOMintRequest{
 		Ctx:               executionID,
 		ActorUserID:       actorUserID,
@@ -318,23 +318,23 @@ func oboRejected(reason string) error {
 	return fmt.Errorf("%w: internal obo token %s", auth.ErrCredentialRejected, reason)
 }
 
-func normalizeOBOTargetProjects(raw []int64, primary objectids.ProjectID) []objectids.ProjectID {
+func normalizeOBOTargetProjects(raw []objectids.ProjectID, primary objectids.ProjectID) []objectids.ProjectID {
 	if len(raw) == 0 {
 		return nil
 	}
-	seen := make(map[int64]struct{}, len(raw))
+	seen := make(map[objectids.ProjectID]struct{}, len(raw))
 	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, p := range raw {
-		if p <= 0 || p == primary.Int64() {
+		if !p.Valid() || p == primary {
 			continue
 		}
 		if _, ok := seen[p]; ok {
 			continue
 		}
 		seen[p] = struct{}{}
-		out = append(out, objectids.ProjectIDFromInt64(p))
+		out = append(out, p)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.Compare[objectids.ProjectID])
 	return out
 }
 
@@ -405,8 +405,8 @@ func NewCachedContextChecker(next ContextChecker, verdictTTL time.Duration) *Cac
 
 func oboCacheKey(claims InternalOBOClaims) string {
 	return claims.Ctx + "\x00" +
-		strconv.FormatInt(claims.ActorUserID, 10) + "\x00" +
-		strconv.FormatInt(claims.ProjectID.Int64(), 10) + "\x00" +
+		claims.ActorUserID.String() + "\x00" +
+		claims.ProjectID.String() + "\x00" +
 		strconv.FormatInt(claims.Epoch, 10)
 }
 
@@ -494,7 +494,7 @@ WHERE c.execution_id = $1
   AND c.lease_expires_at > clock_timestamp()
 ORDER BY j.generation DESC
 LIMIT 1`,
-		claims.Ctx, claims.ProjectID, strconv.FormatInt(claims.ActorUserID, 10),
+		claims.Ctx, claims.ProjectID, claims.ActorUserID.String(),
 	).Scan(&epoch, &leaseExp)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -564,7 +564,7 @@ func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, tar
 	if err != nil {
 		return auth.User{}, ctx, err
 	}
-	userID := strconv.FormatInt(claims.ActorUserID, 10)
+	userID := claims.ActorUserID.String()
 	user := auth.User{
 		ID:             userID,
 		UserID:         userID,
@@ -726,6 +726,26 @@ func (v *InternalOBOVerifier) ValidateGRPC(ctx context.Context, token string, ta
 func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string, target objectids.ProjectID, requiredOp string) error {
 	_, err := v.ValidateGRPC(ctx, token, target, requiredOp)
 	return err
+}
+
+// ValidateRunActorGRPC verifies the eio1. bearer of a run, for an RPC that
+// names no project (the admin assistant's tools, ADR-0064 section 4), and
+// answers the person the run acts for. The token is checked against the run's
+// own project, its signature, its live context and its epoch, exactly as for a
+// call into a project; it grants no administration, which is decided at every
+// call from the assistant's grant and the person's standing set.
+func (v *InternalOBOVerifier) ValidateRunActorGRPC(ctx context.Context, token string) (objectids.UserID, error) {
+	if v == nil || v.signer == nil {
+		return objectids.UserID{}, oboRejected("verifier unavailable")
+	}
+	claims, err := v.signer.Verify(token)
+	if err != nil {
+		return objectids.UserID{}, err
+	}
+	if _, err := v.VerifyClaims(ctx, token, claims.ProjectID); err != nil {
+		return objectids.UserID{}, err
+	}
+	return claims.ActorUserID, nil
 }
 
 func oboRefusalResult(refusal *InternalOBORefusal) map[string]any {

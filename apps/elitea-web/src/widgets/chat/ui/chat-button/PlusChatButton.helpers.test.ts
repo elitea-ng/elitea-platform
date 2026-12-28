@@ -177,11 +177,11 @@ describe('resolveActiveSubmenuView', () => {
     const onToggle = vi.fn();
     const entities = {
       toolkits: [
-        { id: 1, name: 'Docs wiki', type: 'wikis_query', unavailableReason: reason },
-        { id: 2, name: 'Attached wiki', type: 'wikis_query', unavailableReason: reason },
-        { id: 3, name: 'Repo', type: 'github' },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'Docs wiki', type: 'wikis_query', unavailableReason: reason },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'Attached wiki', type: 'wikis_query', unavailableReason: reason },
+        { id: '00000003-0000-4000-8001-000000000000', name: 'Repo', type: 'github' },
       ],
-      getParticipantMenuState: (participant: unknown) => ({ checked: (participant as { id: number }).id === 2 }),
+      getParticipantMenuState: (participant: unknown) => ({ checked: (participant as { id: string }).id === '00000002-0000-4000-8001-000000000000' }),
     };
     const { items } = resolveActiveSubmenuView('toolkits', { ...baseParams(), entities, onToggle });
     expect(items[0]).toMatchObject({ label: 'Docs wiki', disabled: true, reason, checked: false });
@@ -193,10 +193,10 @@ describe('resolveActiveSubmenuView', () => {
   it('does not offer a toolkit before the catalogue has answered, but keeps an attached one removable (#3982)', () => {
     const entities = {
       toolkits: [
-        { id: 1, name: 'Docs wiki', type: 'wikis_query', availabilityPending: true },
-        { id: 2, name: 'Attached wiki', type: 'wikis_query', availabilityPending: true },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'Docs wiki', type: 'wikis_query', availabilityPending: true },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'Attached wiki', type: 'wikis_query', availabilityPending: true },
       ],
-      getParticipantMenuState: (participant: unknown) => ({ checked: (participant as { id: number }).id === 2 }),
+      getParticipantMenuState: (participant: unknown) => ({ checked: (participant as { id: string }).id === '00000002-0000-4000-8001-000000000000' }),
     };
     const { items } = resolveActiveSubmenuView('toolkits', { ...baseParams(), entities });
     expect(items[0]).toMatchObject({ disabled: true, reason: 'Checking whether this toolkit can run…' });

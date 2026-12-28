@@ -56,7 +56,7 @@ const EMPTY_VALUES: HttpActionRuleFormValues = {
   path_template: '',
   method: 'GET',
   query_names: [],
-  configuration_id: 0,
+  configuration_id: null,
   toolkit: '',
   tool: '',
   output_bucket: '',
@@ -154,9 +154,9 @@ export function HttpActionRuleFormDialog({ open, projectId, isSaving, initialVal
           />
           <SingleSelect
             label={t('entities.httpActionRule.form.credentialLabel', 'Credential')}
-            value={String(values.configuration_id)}
+            value={values.configuration_id ?? ''}
             options={credentialOptions}
-            onChange={(next) => update('configuration_id', Number(next))}
+            onChange={(next) => update('configuration_id', next === '' ? null : next)}
           />
           {textField('toolkit', t('entities.httpActionRule.form.toolkitLabel', 'Toolkit *'), 'crm')}
           {textField('tool', t('entities.httpActionRule.form.toolLabel', 'Tool *'), 'lookup_customer')}

@@ -45,10 +45,10 @@ import { CanvasEditor } from "./canvasEditor.zod";
 
 export const CanvasPresence = zod
   .object({
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     entity_id: zod
       .string()
-      .describe("The canvas uuid. Mirrors internal/events DomainEvent."),
+      .describe("The canvas id. Mirrors internal/events DomainEvent."),
     entity_type: zod
       .string()
       .describe(
@@ -57,7 +57,6 @@ export const CanvasPresence = zod
     action: zod
       .string()
       .describe("Always `editors`. A plain string for the reason above."),
-    canvas_uuid: zod.string(),
     message_group_uuid: zod.string(),
     editors: zod
       .array(CanvasEditor)

@@ -5,10 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
@@ -46,7 +46,7 @@ func imageChunksOf(t *testing.T, content json.RawMessage) []map[string]any {
 func TestAttachedImageIsEmbeddedAsAnImageChunk(t *testing.T) {
 	reader := &stubAttachmentImageReader{content: []byte("\x89PNG\r\n\x1a\nautotest")}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/shot.png"}},
 	)
@@ -97,7 +97,7 @@ func TestAttachedImageMediaTypeComesFromTheExtension(t *testing.T) {
 	} {
 		reader := &stubAttachmentImageReader{content: []byte("bytes")}
 		attachments, err := currentTurnAttachmentsWithImages(
-			context.Background(), 42, reader,
+			context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 			"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 			[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/" + name}},
 		)
@@ -122,7 +122,7 @@ func TestAnImageFormatNoProviderTakesIsNotEmbeddedButIsRead(t *testing.T) {
 	// take the same extraction path a document takes.
 	reader := &stubAttachmentImageReader{content: []byte("BMbytes")}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/scan.bmp"}},
 	)
@@ -152,7 +152,7 @@ func TestAnImageFormatNoProviderTakesIsNotEmbeddedButIsRead(t *testing.T) {
 func TestAnUnreadableImageAnnouncesItselfAndAsksForAText(t *testing.T) {
 	reader := &stubAttachmentImageReader{err: errors.New("too large")}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: testConversationUUID + "/huge.png"}},
 	)
@@ -188,7 +188,7 @@ func TestTheTurnsImageBudgetIsSpentOnceAndThenRefused(t *testing.T) {
 		{Bucket: "chat-attachments", Name: testConversationUUID + "/three.png"},
 	}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID, refs,
 	)
 	if err != nil {
@@ -234,7 +234,7 @@ func TestEmbeddedImageChunksTravelToTheWorkerInOrder(t *testing.T) {
 	// or the model sees a picture with no idea which file it is.
 	reader := &stubAttachmentImageReader{content: []byte("bytes")}
 	attachments, err := currentTurnAttachmentsWithImages(
-		context.Background(), 42, reader,
+		context.Background(), objectids.ProjectIDFromTestNumber(42), reader,
 		"ee92ccbd-3312-4c72-b20b-fddf224e7c0e", testConversationUUID,
 		[]CurrentTurnAttachmentRef{
 			{Bucket: "chat-attachments", Name: testConversationUUID + "/notes.txt"},

@@ -2,7 +2,7 @@ package security
 
 // The rule dry run (ADR-0058 decision 9, story E5.15, issue 2417):
 //
-//	POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run   security.signals.manage
+//	POST /api/v2/console/security_signal_rules/{rule_id}:dry_run   security.signals.manage
 //
 // It replays the stored signals of the rule's types in a time range
 // (default 7 days, at most 30) through a draft of the rule's settings with
@@ -28,7 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminRuleDryRunPath is the dry run, relative to /api/v2/admin.
+// AdminRuleDryRunPath is the dry run, relative to /api/v2/console.
 const AdminRuleDryRunPath = "/security_signal_rules/{rule_id}:dry_run"
 
 // dryRunBody is the request (v2.yaml SecuritySignalRuleDryRunRequest): the

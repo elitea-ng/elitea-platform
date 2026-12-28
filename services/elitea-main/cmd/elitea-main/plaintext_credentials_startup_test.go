@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func sealSwitchEnv(value string, set bool) func(string) (string, bool) {
@@ -43,13 +45,13 @@ func TestSealPlaintextOnStartSwitch(t *testing.T) {
 // left after the seal (an undeclared field, an unknown type) stays counted.
 func TestPlaintextRowsByProjectCountsWhatIsLeft(t *testing.T) {
 	findings := []plaintextFinding{
-		{ProjectID: 2, Table: "configuration", RowID: 10, Field: "api_key", Reason: reasonSecretNotSealed, Action: actionReported},
-		{ProjectID: 2, Table: "configuration", RowID: 10, Field: "extra.token", Reason: reasonUndeclaredCredential, Action: actionManual},
-		{ProjectID: 2, Table: "configuration", RowID: 11, Field: "api_key", Reason: reasonSecretNotSealed, Action: actionSealed},
-		{ProjectID: 5, Table: "configuration", RowID: 3, Field: "x", Reason: reasonUnknownType, Action: actionManual},
+		{ProjectID: objectids.ProjectIDFromTestNumber(2), Table: "configuration", RowID: plaintextRowID("10"), Field: "api_key", Reason: reasonSecretNotSealed, Action: actionReported},
+		{ProjectID: objectids.ProjectIDFromTestNumber(2), Table: "configuration", RowID: plaintextRowID("10"), Field: "extra.token", Reason: reasonUndeclaredCredential, Action: actionManual},
+		{ProjectID: objectids.ProjectIDFromTestNumber(2), Table: "configuration", RowID: plaintextRowID("11"), Field: "api_key", Reason: reasonSecretNotSealed, Action: actionSealed},
+		{ProjectID: objectids.ProjectIDFromTestNumber(5), Table: "configuration", RowID: plaintextRowID("3"), Field: "x", Reason: reasonUnknownType, Action: actionManual},
 	}
 	got := plaintextRowsByProject(findings)
-	if len(got) != 2 || got[0].ProjectID != 2 || got[0].Rows != 1 || got[1].ProjectID != 5 || got[1].Rows != 1 {
+	if len(got) != 2 || got[0].ProjectID != objectids.ProjectIDFromTestNumber(2) || got[0].Rows != 1 || got[1].ProjectID != objectids.ProjectIDFromTestNumber(5) || got[1].Rows != 1 {
 		t.Fatalf("counts = %+v, want one row in project 2 and one in project 5", got)
 	}
 	sealed, left := countSealOutcome(findings)

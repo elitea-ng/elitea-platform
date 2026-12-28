@@ -9,10 +9,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// The typed ids travel to and from PostgreSQL through pgx as plain numbers.
+// The typed ids travel to and from PostgreSQL through pgx as uuid values.
 // This pins that for every id type, as a scalar, a pointer and a slice, in
-// the text and the binary wire format, for a 4 byte and an 8 byte column,
-// without a database.
+// the text and the binary wire format, without a database.
 
 type idKind interface {
 	objectids.ProjectID | objectids.ApplicationID | objectids.ApplicationVersionID |
@@ -28,11 +27,10 @@ func roundTripID[T idKind](t *testing.T, name string) {
 			scalar uint32
 			array  uint32
 		}{
-			{pgtype.Int4OID, pgtype.Int4ArrayOID},
-			{pgtype.Int8OID, pgtype.Int8ArrayOID},
+			{pgtype.UUIDOID, pgtype.UUIDArrayOID},
 		} {
 			// scalar
-			want := T(41)
+			want := objectids.FromTestNumber[T](41)
 			data, err := m.Encode(columns.scalar, format, want, nil)
 			require.NoError(t, err, name)
 			var got T
@@ -57,7 +55,7 @@ func roundTripID[T idKind](t *testing.T, name string) {
 			require.Nil(t, gotPtr, name)
 
 			// slice
-			list := []T{7, 8, 9}
+			list := []T{objectids.FromTestNumber[T](7), objectids.FromTestNumber[T](8), objectids.FromTestNumber[T](9)}
 			data, err = m.Encode(columns.array, format, list, nil)
 			require.NoError(t, err, name)
 			var gotList []T
@@ -77,12 +75,4 @@ func TestTypedIDsEncodeAndScanThroughPgx(t *testing.T) {
 	roundTripID[objectids.SkillVersionID](t, "skill version")
 	roundTripID[objectids.AgentTeamID](t, "agent team")
 	roundTripID[objectids.ConversationID](t, "conversation")
-}
-
-// A number too large for a 4 byte column is refused, as it was for int64.
-func TestTypedIDOutOfRangeForAnInt4ColumnIsRefused(t *testing.T) {
-	t.Parallel()
-	m := pgtype.NewMap()
-	_, err := m.Encode(pgtype.Int4OID, pgtype.BinaryFormatCode, objectids.ProjectID(1<<31), nil)
-	require.Error(t, err)
 }

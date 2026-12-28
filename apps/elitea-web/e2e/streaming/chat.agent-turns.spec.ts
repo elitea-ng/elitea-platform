@@ -117,7 +117,6 @@ function marker(stem: string): string {
 interface CreatedConversation {
   readonly id: string;
   /** The message route addresses a conversation by UUID, never by the numeric id. */
-  readonly uuid: string;
 }
 
 async function createConversation(
@@ -133,9 +132,9 @@ async function createConversation(
     created.status(),
     `the conversation must be created: ${(await created.text()).slice(0, 300)}`,
   ).toBe(201);
-  const body = (await created.json()) as { id?: unknown; uuid?: unknown };
-  const conversation = { id: String(body.id ?? ''), uuid: String(body.uuid ?? '') };
-  expect(conversation.uuid, 'the create must answer the uuid the message route addresses').not.toBe(
+  const body = (await created.json()) as { id?: unknown };
+  const conversation = { id: String(body.id ?? '') };
+  expect(conversation.id, 'the create must answer the uuid the message route addresses').not.toBe(
     '',
   );
   return conversation;
@@ -188,7 +187,7 @@ async function addParticipants(
 /** The `user` + `dummy` pair an ad-hoc conversation needs before it can answer. */
 function adhocParticipantBodies(userId: string): readonly Record<string, unknown>[] {
   return [
-    { entity_name: 'user', entity_meta: { id: Number(userId) } },
+    { entity_name: 'user', entity_meta: { id: userId } },
     {
       entity_name: 'dummy',
       entity_meta: { name: MOCK_MODEL },
@@ -217,16 +216,14 @@ async function startTurn(
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
-    project_id: Number(input.projectId),
-    conversation_uuid: input.conversation.uuid,
-    participant_id: Number(input.participantId),
+    participant_id: input.participantId,
     question_id: randomUUID(),
     interaction_uuid: randomUUID(),
     payload: { user_input: input.prompt },
   };
   if (input.llmSettings !== undefined) body['llm_settings'] = input.llmSettings;
   const started = await page.request.post(
-    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.uuid}` +
+    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.id}` +
       `?execution_contract=${input.contract}`,
     { data: body },
   );
@@ -419,7 +416,7 @@ test('a toolkit in the conversation is offered to a bare-model turn, and the ope
       // `elitea_tools` on, and `project_id` is what scopes that join.
       {
         entity_name: 'toolkit',
-        entity_meta: { id: toolkit.toolkitId, project_id: Number(projectId), name: toolkitName },
+        entity_meta: { id: toolkit.toolkitId, project_id: projectId, name: toolkitName },
       },
     ]);
     const model = participants.find((participant) => participant.entityName === 'dummy');
@@ -556,7 +553,7 @@ test('an agent in the conversation is offered to a bare-model turn as a tool, an
       // agent offered to nobody, so that variant would assert an absence.
       {
         entity_name: 'application',
-        entity_meta: { id: agent.id, project_id: Number(projectId), name: agentName },
+        entity_meta: { id: agent.id, project_id: projectId, name: agentName },
         entity_settings: { version_id: agent.versionId },
       },
     ]);

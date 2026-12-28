@@ -56,7 +56,7 @@ class AdminViewOnlyError extends Error {
   readonly itemId: string;
 
   constructor(itemId: string) {
-    super(`admin console: ${itemId} is view only for this caller`);
+    super(`console: ${itemId} is view only for this caller`);
     this.name = 'AdminViewOnlyError';
     this.itemId = itemId;
   }
@@ -148,8 +148,19 @@ export function useAdminWriteControl(): AdminWriteControlState {
   if (scope === null || writableAt(scope.access)) return { disabled: false, reason: undefined };
   return {
     disabled: true,
-    reason: t('pages.admin.viewOnly.controlReason', 'View only: your roles can see this page but not change it.'),
+    reason: viewOnlyReason(true),
   };
+}
+
+/**
+ * The reason a control shows while the page is view only, for a table that
+ * already holds the boolean (a row action's `disabledReason`); none when the
+ * control is enabled.
+ */
+export function viewOnlyReason(viewOnly: boolean): string | undefined {
+  return viewOnly
+    ? t('pages.admin.viewOnly.controlReason', 'View only: your roles can see this page but not change it.')
+    : undefined;
 }
 
 /**

@@ -1,0 +1,122 @@
+name: CI — GUID switch rehearsal
+
+# ADR-0068 story 27: the upgrade job. It fills a database with the schema of
+# the preparation release and with data of every kind the switch converts
+# (scripts/ci/guid-switch-seed.mjs), takes a snapshot, runs
+# "elitea-migrate switch" as the runbook does, checks the result, compares the
+# catalog with a fresh install, and restores the snapshot
+# (scripts/ci/guid-switch-rehearsal.mjs). It prints the time of each step; the
+# window is announced only after the same rehearsal on a copy of the largest
+# deployment.
+#
+# It runs only for a change of the switch code: the path list is in
+# scripts/ci/tier-paths.json. It starts no scheduled run and no run on a merge.
+
+on:
+  # Called by ci.yml, which owns the PR tiers and the path filter
+  # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      size:
+        description: 'Size of the test data as JSON, for example {"projects":200,"chats":50}'
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-guid-switch-rehearsal-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rehearsal:
+    name: GUID switch rehearsal
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    # Sized for a COLD Go build cache of the one binary (#3567); the rehearsal
+    # itself takes a few minutes.
+    timeout-minutes: 40
+    # eng-runner has no container engine. There every image below is empty, so
+    # GitHub creates no service, and .github/actions/native-services runs the
+    # same server as a process at the same port and credentials
+    # (scripts/ci/check-runner-routing.mjs poolEmptyImage; it checks the two agree).
+    services:
+      postgres:
+        # Plain PostgreSQL 18, the server every deployment runs.
+        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'mirror.gcr.io/library/postgres:18' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # One unit of the switch changes many tables in one transaction, and
+        # the units run in parallel: the default of 64 locks per transaction
+        # is too few for the shared lock table.
+        command: postgres -c max_locks_per_transaction=512
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v7
+      # eng-runner: caches and TMPDIR on the work volume, and node for the
+      # rehearsal script. Does nothing on a hosted runner (it has node).
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      # eng-runner: the services block's PostgreSQL as a process.
+      # Does nothing on a hosted runner, where the services block runs it.
+      - name: Start the services as processes (eng-runner)
+        uses: ./.github/actions/native-services
+        with:
+          postgres: "true"
+          postgres-args: -c max_locks_per_transaction=512
+      - uses: actions/setup-go@v7
+        with:
+          # The cache is .github/actions/go-cache below.
+          cache: false
+          go-version-file: go.work
+      - name: Restore the Go cache (read only, one writer per key)
+        uses: ./.github/actions/go-cache
+        with:
+          # Restores only: one writer per key (scripts/ci/check-cache-budget.mjs).
+          save: "false"
+          cache-dependency-path: |
+            services/elitea-main/go.sum
+            libs/go/*/go.sum
+            libs/proto/gen/go/go.sum
+
+      - name: Build elitea-migrate
+        working-directory: services/elitea-main
+        run: go build -o "$RUNNER_TEMP/elitea-migrate" ./cmd/elitea-migrate
+
+      - name: Run the rehearsal
+        env:
+          ELITEA_MIGRATE: ${{ runner.temp }}/elitea-migrate
+          GUID_SWITCH_ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres"
+          GUID_SWITCH_OUT: ${{ runner.temp }}/guid-switch-rehearsal
+          GUID_SWITCH_SIZE: ${{ inputs.size }}
+        # The report goes to the job summary and to the log, pass or fail. The
+        # script exits 1 when a step or a check failed.
+        run: node scripts/ci/guid-switch-rehearsal.mjs
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: guid-switch-rehearsal
+          path: |
+            ${{ runner.temp }}/guid-switch-rehearsal/report.json
+            ${{ runner.temp }}/guid-switch-rehearsal/report.md
+            ${{ runner.temp }}/guid-switch-rehearsal/switch.log
+            ${{ runner.temp }}/guid-switch-rehearsal/switch.out
+          if-no-files-found: warn
+          retention-days: 30
+
+      # eng-runner: the logs of the services native-services started, when
+      # anything in the job failed. Does nothing on a hosted runner.
+      - name: Upload the service logs (eng-runner)
+        if: failure()
+        uses: ./.github/actions/native-services-logs

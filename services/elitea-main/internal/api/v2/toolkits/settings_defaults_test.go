@@ -76,10 +76,10 @@ func newDefaultsRouter(t *testing.T, repo toolkits.Repository) http.Handler {
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(),
-				auth.User{ID: "7", UserID: "7", AuthType: "user"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})))
 		})
 	})
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	return router
 }
@@ -109,7 +109,7 @@ func storedJSON(t *testing.T, settings map[string]any) string {
 
 func postToolkit(t *testing.T, router http.Handler, payload string) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/tools/prompt_lib/1", bytes.NewBufferString(payload))
+	request := httptest.NewRequest(http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewBufferString(payload))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -177,7 +177,7 @@ func TestUpdateFillsTheCatalogueDefaultForTheTypeItRestates(t *testing.T) {
 	repo := &defaultsRecordingRepo{storedType: "qtest"}
 	router := newDefaultsRouter(t, repo)
 
-	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(`{
+	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000011", bytes.NewBufferString(`{
 		"settings": {"qtest_project_id": 2}
 	}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -227,9 +227,9 @@ func TestCreateWithoutACatalogueRefusesAnUndescribedType(t *testing.T) {
 	repo := &defaultsRecordingRepo{}
 	handler := toolkits.NewHandlerWithRepo(repo)
 	router := chi.NewRouter()
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 
-	request := httptest.NewRequest(http.MethodPost, "/tools/prompt_lib/1", bytes.NewBufferString(`{
+	request := httptest.NewRequest(http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewBufferString(`{
 		"name": "qtest-tk", "type": "qtest", "settings": {"qtest_project_id": 1}
 	}`))
 	request.Header.Set("Content-Type", "application/json")

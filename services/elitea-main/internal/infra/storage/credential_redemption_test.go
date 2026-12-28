@@ -36,7 +36,7 @@ func (a *redemptionAuthorizer) AuthorizeCredentialRedemption(_ context.Context, 
 	if a.err != nil {
 		return credentialbroker.ClaimedRun{}, a.err
 	}
-	return credentialbroker.ClaimedRun{ExecutionID: claim.ExecutionID, Generation: claim.Generation, ClaimID: claim.ClaimID, TenantProjectID: 42}, nil
+	return credentialbroker.ClaimedRun{ExecutionID: claim.ExecutionID, Generation: claim.Generation, ClaimID: claim.ClaimID, TenantProjectID: objectids.ProjectIDFromTestNumber(42)}, nil
 }
 
 type redeemerFunc func(context.Context, credentialbroker.RedeemRequest) (credentialbroker.Result, error)
@@ -70,7 +70,7 @@ func validRedeemRequest() *runtimev1.RedeemCredentialRequestV1 {
 	return &runtimev1.RedeemCredentialRequestV1{
 		Scope: contentScope("execution-1", 1),
 		Invocation: &runtimev1.BoundToolInvocationV1{
-			InvocationId: "0199f0a0-0000-7000-8000-000000000001", ToolCallId: "call-1", ToolkitId: 11,
+			InvocationId: "0199f0a0-0000-7000-8000-000000000001", ToolCallId: "call-1", ToolkitId: objectids.ToolkitIDFromTestNumber(11).String(),
 			OperationId: "jira.issue.read", ResourceRef: "PROJ-1", ArgumentsDigest: sha256Digest(2),
 			CredentialReferenceId: "0199f0a0-0000-7000-8000-0000000000aa",
 		},
@@ -163,7 +163,7 @@ func TestRedeemCredentialAnswersDenialsAndEnvelopes(t *testing.T) {
 	require.Equal(t, "car_x", response.GetDenial().GetAuthorizationReference())
 	require.Equal(t, "d-1", response.GetDenial().GetDecisionId())
 	require.Equal(t, "execution-1", got.Run.ExecutionID)
-	require.Equal(t, objectids.ProjectID(42), got.Run.TenantProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(42), got.Run.TenantProjectID)
 	require.Equal(t, byte(3), got.SecurityContextDigest[0])
 	require.Equal(t, byte(2), got.Invocation.ArgumentsDigest[31])
 	require.Equal(t, "jira.issue.read", got.Invocation.OperationID)

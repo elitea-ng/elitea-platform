@@ -201,9 +201,9 @@ describe('the refused write a page can send again (ADR-0059 R4.1)', () => {
 
   it('keeps the method, path, headers and JSON body of a 401 to a write', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    server.use(http.post('*/admin/auth_users/administration', recentSignIn));
+    server.use(http.post('*/console/auth_users/console', recentSignIn));
     const body = JSON.stringify({ action: 'set_admin_role', reason_code: 'request' });
-    const error = await eliteaFetch('/admin/auth_users/administration', {
+    const error = await eliteaFetch('/console/auth_users/console', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -211,7 +211,7 @@ describe('the refused write a page can send again (ADR-0059 R4.1)', () => {
     expect(error).toBeInstanceOf(EliteaApiError);
     expect((error as EliteaApiError).request).toEqual({
       method: 'POST',
-      url: '/admin/auth_users/administration',
+      url: '/console/auth_users/console',
       headers: { 'content-type': 'application/json' },
       body,
     });
@@ -220,12 +220,12 @@ describe('the refused write a page can send again (ADR-0059 R4.1)', () => {
   it('keeps nothing for a read, or for another failure', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/admin/auth_users/administration', recentSignIn),
-      http.post('*/admin/auth_users/administration', () => HttpResponse.json({}, { status: 403 })),
+      http.get('*/console/auth_users/console', recentSignIn),
+      http.post('*/console/auth_users/console', () => HttpResponse.json({}, { status: 403 })),
     );
-    const read = await eliteaFetch('/admin/auth_users/administration').catch((caught: unknown) => caught);
+    const read = await eliteaFetch('/console/auth_users/console').catch((caught: unknown) => caught);
     expect((read as EliteaApiError).request).toBeUndefined();
-    const refused = await eliteaFetch('/admin/auth_users/administration', { method: 'POST', body: '{}' }).catch(
+    const refused = await eliteaFetch('/console/auth_users/console', { method: 'POST', body: '{}' }).catch(
       (caught: unknown) => caught,
     );
     expect((refused as EliteaApiError).request).toBeUndefined();
@@ -236,16 +236,16 @@ describe('onRefusedWrite', () => {
   it('hears a refused write, and not its replay, and stops after unsubscribe', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.post('*/admin/x', () =>
+      http.post('*/console/x', () =>
         HttpResponse.json({ error: { code: 'reauthentication_required' } }, { status: 401 }),
       ),
     );
     const heard: string[] = [];
     const stop = onRefusedWrite((error) => heard.push(error.request?.url ?? ''));
-    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }).catch(() => undefined);
-    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }, { replay: true }).catch(() => undefined);
+    await eliteaFetch('/console/x', { method: 'POST', body: '{}' }).catch(() => undefined);
+    await eliteaFetch('/console/x', { method: 'POST', body: '{}' }, { replay: true }).catch(() => undefined);
     stop();
-    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }).catch(() => undefined);
-    expect(heard).toEqual(['/admin/x']);
+    await eliteaFetch('/console/x', { method: 'POST', body: '{}' }).catch(() => undefined);
+    expect(heard).toEqual(['/console/x']);
   });
 });

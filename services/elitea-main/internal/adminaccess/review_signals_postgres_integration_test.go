@@ -8,12 +8,12 @@ package adminaccess_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -35,7 +35,7 @@ func TestAReviewConfirmationDerivesSignalsRatedWithoutTheElevation(t *testing.T)
 		adminaccess.ModeAdministration, []string{adminaccess.RoleAdmin}, now); err != nil {
 		t.Fatalf("give the role: %v", err)
 	}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), objectids.ProjectIDFromInt64(project), grantee, []int{role}, now); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []objectids.RoleID{role}, now); err != nil {
 		t.Fatalf("give the membership: %v", err)
 	}
 	ended, _ := endElevation(t, pool, adminaccess.ElevationEnd{ID: elevation.ID, Reason: adminaccess.ElevationEndHolder, At: now})

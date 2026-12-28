@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › MCP Servers — the pre-built MCP catalogue editor.
+ * Console › Configuration › MCP Servers — the pre-built MCP catalogue editor.
  *
  * This is the section that used to render only a refusal. The refusal was
  * accurate about the plugin-config VALUE endpoints, which still cannot serve
@@ -28,23 +28,17 @@ import { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
 import { AdminMcpServerDialog } from './AdminMcpServerDialog';
+import { McpServerTable } from './McpServerTable';
 import { AdminWritableSection } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
@@ -91,119 +85,6 @@ function McpCatalogueAlerts({
         </Alert>
       ) : null}
     </>
-  );
-}
-
-/**
- * The catalogue table.
- *
- * Extracted from the editor so each piece stays under the complexity gate, and
- * because a row's rendering — mask, status, actions — is the part most likely
- * to change independently of the page's state machine.
- */
-function McpServerTable({
-  servers,
-  onEdit,
-  onRemove,
-}: {
-  readonly servers: readonly AdminMcpServer[];
-  readonly onEdit: (server: AdminMcpServer) => void;
-  readonly onRemove: (server: AdminMcpServer) => void;
-}) {
-  const viewOnly = useAdminActionControl(ADMIN_ACTION.mcpCatalogueManage).disabled;
-  return (
-    <TableContainer>
-      {/* Named, so the table has an accessible name for a screen reader and a
-          stable handle for the journey and visual specs — the same shape as the
-          admin Schedules table. */}
-      <Table
-        size="small"
-        aria-label={t('pages.admin.mcpServers.tableLabel', 'MCP servers')}
-        data-testid="admin-mcp-servers-table"
-      >
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.mcpServers.column.name', 'Name')}</TableCell>
-            <TableCell>{t('pages.admin.mcpServers.column.url', 'Server URL')}</TableCell>
-            <TableCell>{t('pages.admin.mcpServers.column.secret', 'Client secret')}</TableCell>
-            <TableCell>{t('pages.admin.mcpServers.column.status', 'Status')}</TableCell>
-            <TableCell align="right">
-              {t('pages.admin.mcpServers.column.actions', 'Actions')}
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {servers.map((server) => (
-            <TableRow key={server.key} hover>
-              <TableCell>
-                <Typography variant="bodyMedium">{server.display_name}</Typography>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {server.key}
-                </Typography>
-              </TableCell>
-              <TableCell sx={{ wordBreak: 'break-all' }}>
-                {server.url}
-                {server.token_url_required === true ? (
-                  <Chip
-                    size="small"
-                    color="warning"
-                    variant="outlined"
-                    sx={{ marginLeft: '0.5rem' }}
-                    data-testid={`admin-mcp-server-token-url-required-${server.key}`}
-                    label={t('pages.admin.mcpServers.tokenUrlRequired', 'Token URL required')}
-                  />
-                ) : null}
-              </TableCell>
-              <TableCell>
-                {server.client_secret !== undefined && server.client_secret !== '' ? (
-                  // The mask, exactly as the server sent it. There is no reveal
-                  // control because there is nothing to reveal.
-                  <Typography variant="bodySmall">{server.client_secret}</Typography>
-                ) : (
-                  <Typography variant="bodySmall" color="text.secondary">
-                    {t('pages.admin.mcpServers.noSecret', 'None')}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell>
-                <Chip
-                  size="small"
-                  label={
-                    server.enabled
-                      ? t('pages.admin.mcpServers.enabled', 'Offered')
-                      : t('pages.admin.mcpServers.disabled', 'Withdrawn')
-                  }
-                  color={server.enabled ? 'success' : 'default'}
-                  variant="outlined"
-                />
-              </TableCell>
-              <TableCell align="right">
-                <Button
-                  variant="elitea"
-                  color="tertiary"
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => onEdit(server)}
-                  sx={{ textTransform: 'none' }}
-                >
-                  {t('pages.admin.mcpServers.edit', 'Edit')}
-                </Button>
-                <Button
-                  variant="elitea"
-                  color="alarm"
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => onRemove(server)}
-                  sx={{ textTransform: 'none' }}
-                >
-                  {t('pages.admin.mcpServers.remove', 'Remove')}
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
   );
 }
 
@@ -303,7 +184,7 @@ function McpServersEditor() {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.mcpServers.description',
-          'MCP servers offered to every project as ready-made toolkits. Each client secret is sealed in the platform vault and is never returned by any endpoint.',
+          'MCP servers offered to every project as ready-made toolkits. Each client secret is stored encrypted and is never shown again.',
         )}
       </Typography>
 
@@ -320,7 +201,8 @@ function McpServersEditor() {
       <Box>
         <Button
           size="small"
-          variant="elitea" color="primary"
+          variant="elitea"
+          color="primary"
           disabled={locked}
           onClick={openCreate}
           sx={{ textTransform: 'none' }}
@@ -339,9 +221,7 @@ function McpServersEditor() {
         </Typography>
       ) : null}
 
-      {servers.length > 0 ? (
-        <McpServerTable servers={servers} onEdit={openEdit} onRemove={setPendingDelete} />
-      ) : null}
+      {servers.length > 0 ? <McpServerTable servers={servers} onEdit={openEdit} onRemove={setPendingDelete} /> : null}
 
       <AdminMcpServerDialog
         open={dialogOpen}
@@ -349,9 +229,7 @@ function McpServersEditor() {
         existingKeys={existingKeys}
         isSaving={saveMutation.isPending}
         serverError={
-          saveError === 'save'
-            ? t('pages.admin.mcpServers.error.save', 'Failed to save that MCP server.')
-            : saveError
+          saveError === 'save' ? t('pages.admin.mcpServers.error.save', 'Failed to save that MCP server.') : saveError
         }
         serverErrorField={saveErrorField}
         onClose={() => {
@@ -370,13 +248,12 @@ function McpServersEditor() {
       >
         <DialogTitle>{t('pages.admin.mcpServers.delete.title', 'Remove MCP server')}</DialogTitle>
         <DialogContent>
-          <Typography variant="bodyMedium">
-            {deleteWarning(pendingDelete?.display_name ?? '')}
-          </Typography>
+          <Typography variant="bodyMedium">{deleteWarning(pendingDelete?.display_name ?? '')}</Typography>
         </DialogContent>
         <DialogActions>
           <Button
-            variant="elitea" color="tertiary"
+            variant="elitea"
+            color="tertiary"
             onClick={() => setPendingDelete(undefined)}
             disabled={deleteMutation.isPending}
             sx={{ textTransform: 'none' }}
@@ -384,7 +261,8 @@ function McpServersEditor() {
             {t('pages.admin.mcpServers.delete.cancel', 'Cancel')}
           </Button>
           <Button
-            variant="elitea" color="alarm"
+            variant="elitea"
+            color="alarm"
             onClick={handleDelete}
             disabled={locked || deleteMutation.isPending}
             sx={{ textTransform: 'none' }}

@@ -53,10 +53,10 @@ export const VersionMeta = zod.object({
   step_limit: zod.int().nullish(),
   icon_meta: zod.record(zod.string(), zod.unknown()).optional(),
   category: zod.string().optional(),
-  source_version_id: zod.string().optional(),
-  parent_entity_id: zod.string().optional(),
-  parent_project_id: zod.string().optional(),
-  parent_author_id: zod.string().optional(),
+  source_version_id: zod.uuid().optional(),
+  parent_entity_id: zod.uuid().optional(),
+  parent_project_id: zod.uuid().optional(),
+  parent_author_id: zod.uuid().optional(),
   variables: zod
     .array(VersionVariable)
     .optional()
@@ -65,7 +65,7 @@ export const VersionMeta = zod.object({
     ),
   attachment_storage: zod
     .object({
-      toolkit_id: zod.string().optional(),
+      toolkit_id: zod.uuid().optional(),
     })
     .optional()
     .describe(

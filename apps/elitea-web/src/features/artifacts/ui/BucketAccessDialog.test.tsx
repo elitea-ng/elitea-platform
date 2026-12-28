@@ -3,6 +3,7 @@
  * (`BucketAccessPanel.test.tsx`) cannot reach through the server, because they
  * are decisions about what to draw rather than about what to fetch.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,7 +17,7 @@ Parameters<typeof BucketAccessDialog>[0] {
     open: true,
     bucket: 'reports',
     rows: [],
-    candidates: [{ id: 11, name: 'Blocked Member', email: 'blocked@example.test' }],
+    candidates: [{ id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test' }],
     isLoading: false,
     isSaving: false,
     onClose: vi.fn(),
@@ -42,9 +43,9 @@ describe('BucketAccessDialog', () => {
 
   it('names a member by id when the user row is gone', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      rows: [{ user_id: 42, bucket_permissions: { reports: ['read'] } }],
+      rows: [{ user_id: '00000042-0000-4000-8001-000000000000', bucket_permissions: { reports: ['read'] } }],
     })} />);
-    expect(await screen.findByText('#42')).toBeInTheDocument();
+    expect(await screen.findByText(`#${shortId('00000042-0000-4000-8001-000000000000')}`)).toBeInTheDocument();
   });
 
   // The Add button must stay inert until a member is chosen; firing with no
@@ -66,14 +67,14 @@ describe('BucketAccessDialog', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'No access' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add exception' }));
 
-    expect(onSetAccess).toHaveBeenCalledWith(11, 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'no_access');
   });
 
   // A member who already has an exception is not offered again — adding a
   // second one for the same person would silently replace the first.
   it('does not offer a member who is already listed', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      rows: [{ user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
+      rows: [{ user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
     })} />);
     await userEvent.click(screen.getByLabelText('Users'));
     expect(screen.queryByRole('option', { name: 'Blocked Member' })).toBeNull();
@@ -82,7 +83,7 @@ describe('BucketAccessDialog', () => {
   /* elitea_issues: #6236 — a candidate who has never logged in (empty display name) is offered by email, not as a blank entry */
   it('offers a never-logged-in candidate by email, not a blank entry', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
-      candidates: [{ id: 99, name: '', email: 'never-logged-in@example.test' }],
+      candidates: [{ id: '00000099-0000-4000-8001-000000000000', name: '', email: 'never-logged-in@example.test' }],
     })} />);
     await userEvent.click(screen.getByLabelText('Users'));
     expect(await screen.findByRole('option', { name: 'never-logged-in@example.test' })).toBeInTheDocument();
@@ -98,7 +99,7 @@ describe('BucketAccessDialog', () => {
   it('disables the row controls while a write is in flight', async () => {
     renderWithProviders(<BucketAccessDialog {...props({
       isSaving: true,
-      rows: [{ user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
+      rows: [{ user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } }],
     })} />);
     expect(await screen.findByLabelText('Remove exception for Blocked Member')).toBeDisabled();
   });
@@ -112,9 +113,9 @@ describe('BucketAccessDialog', () => {
  */
 describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
   const threeRows = [
-    { user_id: 1, name: 'User A', email: 'a@example.test', bucket_permissions: { reports: ['read'] } },
-    { user_id: 2, name: 'User B', email: 'b@example.test', bucket_permissions: { reports: ['read'] } },
-    { user_id: 3, name: 'User C', email: 'c@example.test', bucket_permissions: { reports: [] } },
+    { user_id: '00000001-0000-4000-8001-000000000000', name: 'User A', email: 'a@example.test', bucket_permissions: { reports: ['read'] } },
+    { user_id: '00000002-0000-4000-8001-000000000000', name: 'User B', email: 'b@example.test', bucket_permissions: { reports: ['read'] } },
+    { user_id: '00000003-0000-4000-8001-000000000000', name: 'User C', email: 'c@example.test', bucket_permissions: { reports: [] } },
   ];
 
   it('keeps the bulk-edit icon disabled until at least one row is selected', async () => {
@@ -154,8 +155,8 @@ describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
     await userEvent.click(screen.getByTestId('bucket-access-bulk-edit-save'));
 
     expect(onSetAccess).toHaveBeenCalledTimes(2);
-    expect(onSetAccess).toHaveBeenCalledWith(1, 'no_access');
-    expect(onSetAccess).toHaveBeenCalledWith(2, 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000001-0000-4000-8001-000000000000', 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000002-0000-4000-8001-000000000000', 'no_access');
     expect(onSetAccess).not.toHaveBeenCalledWith(3, expect.anything());
   });
 
@@ -174,7 +175,7 @@ describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
     await userEvent.click(screen.getByTestId('bucket-access-bulk-edit-save'));
 
     expect(onSetAccess).toHaveBeenCalledTimes(3);
-    for (const id of [1, 2, 3]) expect(onSetAccess).toHaveBeenCalledWith(id, 'read_write');
+    for (const id of ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']) expect(onSetAccess).toHaveBeenCalledWith(id, 'read_write');
   });
 
   it('clears the selection and closes the modal after saving', async () => {

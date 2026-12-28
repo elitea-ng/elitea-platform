@@ -1,5 +1,5 @@
 /**
- * Admin › Users › "Bulk invite" — many accounts into many projects with one
+ * Console › Users › "Bulk invite" — many accounts into many projects with one
  * role (issue 247).
  *
  * ## What it replaces
@@ -104,11 +104,11 @@ function useRoleOptions(projects: readonly AdminProjectRow[]): {
   readonly names: readonly string[];
   readonly isLoading: boolean;
 } {
-  const firstProjectId = projects[0]?.id ?? 0;
+  const firstProjectId = projects[0]?.id ?? '';
   const rolesQuery = useProjectRoles(firstProjectId);
   return {
     names: (rolesQuery.data ?? []).map((role) => role.name),
-    isLoading: firstProjectId !== 0 && rolesQuery.isFetching,
+    isLoading: firstProjectId !== '' && rolesQuery.isFetching,
   };
 }
 
@@ -246,7 +246,7 @@ function AdminBulkInviteForm({ onClose }: { readonly onClose: () => void }) {
   const handleSubmit = () => {
     if (!canSubmit) return;
     confirm.ask({
-      action: 'POST /api/v2/admin/invites_bulk/administration',
+      action: 'POST /api/v2/console/invites_bulk/console',
       title: t('pages.admin.users.bulkInvite.confirmTitle', 'Invite in bulk'),
       change: t(
         'pages.admin.users.bulkInvite.confirmBody',

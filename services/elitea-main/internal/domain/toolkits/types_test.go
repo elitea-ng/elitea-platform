@@ -92,7 +92,7 @@ func TestDomainTypesEncodeTheNamesTheirTagsDeclare(t *testing.T) {
 		"TestToolRequest": {
 			value: toolkits.TestToolRequest{
 				ProjectID: "1", ToolkitID: "2", ToolID: "3", ToolName: "n",
-				ToolParams: map[string]any{"k": "v"}, UserID: "4",
+				ToolParams: map[string]any{"k": "v"}, UserID: "00000000-0000-0000-0000-000000000004",
 			},
 			want: []string{
 				"project_id", "toolkit_id", "tool_id", "tool_name", "tool_params", "user_id",

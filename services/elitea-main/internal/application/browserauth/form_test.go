@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
 )
 
@@ -556,7 +557,7 @@ func TestAPasswordReEntryForAnotherLoginIsRefused(t *testing.T) {
 // unauthenticated pre-login session, none) has nothing to re-enter.
 func TestOnlyAnAuthenticatedFormSessionHasAReauthenticationSubject(t *testing.T) {
 	service, sessions, _, _, _ := reauthenticationFixture(t)
-	sessions.replace("oidc-session", authenticatedSession("oidc", 42, nil))
+	sessions.replace("oidc-session", authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil))
 	sessions.replace("pre-login", incompleteSession(FormProviderName))
 	for name, id := range map[string]string{
 		"another provider's session": "oidc-session",

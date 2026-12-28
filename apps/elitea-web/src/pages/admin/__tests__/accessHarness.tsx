@@ -30,11 +30,11 @@ function golden(path: string): Record<string, unknown> {
 }
 
 interface AdminUiConfigWindow {
-  admin_ui_config?: { user_name?: string; user_id?: number };
+  admin_ui_config?: { user_name?: string; user_id?: string };
 }
 
 /** The signed-in operator the handler injects. */
-function setOperator(userId?: number): void {
+function setOperator(userId?: string): void {
   (window as unknown as AdminUiConfigWindow).admin_ui_config = {
     user_name: 'ops@example.com',
     ...(userId === undefined ? {} : { user_id: userId }),
@@ -42,10 +42,10 @@ function setOperator(userId?: number): void {
 }
 
 /** The global administrator's document with exactly `actions`, and the operator. */
-export function setActions(actions: readonly AdminConsoleAction[], userId?: number): void {
+export function setActions(actions: readonly AdminConsoleAction[], userId?: string): void {
   setOperator(userId);
   server.use(
-    http.get('*/admin/console', () =>
+    http.get('*/console/capabilities', () =>
       HttpResponse.json({ ...golden('console/super_admin.golden.json'), actions: [...actions] }),
     ),
   );
@@ -56,7 +56,7 @@ export function setActions(actions: readonly AdminConsoleAction[], userId?: numb
  * cache between mounts), and `settled` the test id it waits for.
  */
 export async function mountAdmin(path: string, gcTime = 0, settled = 'admin-nav'): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false } },
@@ -76,8 +76,8 @@ export function setUpAccess(): void {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   setOperator();
   server.use(
-    http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
-    http.get('*/admin/access/role-definitions', () =>
+    http.get('*/console/capabilities', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
+    http.get('*/console/access/role-definitions', () =>
       HttpResponse.json(golden('role-definitions/builtin-roles.golden.json')),
     ),
     // The narrow role suggestion of an administrator row (issue 2620): the

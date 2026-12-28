@@ -138,7 +138,7 @@ from this branch.
     `echo`), and "dtfx llm echo" (`llm` node with `tool_names: {mock effects: [echo]}`).
 - The YAML was entered in the pipeline editor.
 - Two settings were applied through the admin API from the same browser session:
-  - **Guardrails.** `sensitive_tools: {mcp: [reverse]}` went through `PUT /api/v2/admin/plugin_config_values/administration/guardrails`,
+  - **Guardrails.** `sensitive_tools: {mcp: [reverse]}` went through `PUT /api/v2/console/plugin_config_values/console/guardrails`,
     because the admin form's "Add toolkit" does not render a new row (a pre-existing UI defect; a saved row does
     render).
   - **Stale model row.** One seeded model row (configuration 2) was deleted, as `seed-llm` itself advises, so that

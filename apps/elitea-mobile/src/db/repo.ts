@@ -162,7 +162,7 @@ export async function setRowJsonField(
 }
 
 /**
- * Keeps the last full read of a conversation (participants and uuid, without
+ * Keeps the last full read of a conversation (its participants, without
  * its message groups) so the thread can be shown and addressed offline.
  */
 export async function saveConversationDetail(
@@ -175,11 +175,10 @@ export async function saveConversationDetail(
   if (id === null) return;
   const { message_groups: _omit, ...rest } = detail;
   await db.run(
-    `INSERT INTO conversations (project_id, id, uuid, name, updated_ms, detail_json, opened_ms, sync_gen, list_kind)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO conversations (project_id, id, name, updated_ms, detail_json, opened_ms, sync_gen, list_kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (project_id, id) DO UPDATE SET
        list_kind = CASE WHEN excluded.list_kind = 'local_work' THEN 'local_work' ELSE conversations.list_kind END,
-       uuid = excluded.uuid,
        name = excluded.name,
        updated_ms = MAX(COALESCE(conversations.updated_ms, 0), COALESCE(excluded.updated_ms, 0)),
        detail_json = excluded.detail_json,
@@ -187,7 +186,6 @@ export async function saveConversationDetail(
     [
       projectId,
       id,
-      typeof detail.uuid === 'string' && detail.uuid !== '' ? detail.uuid : null,
       typeof detail.name === 'string' ? detail.name : '',
       parseServerTime(detail.updated_at),
       JSON.stringify(rest),
@@ -224,15 +222,13 @@ export interface ConversationRecord {
   detail: ConversationDetail | null;
 }
 
-/** A conversation by numeric id or uuid. */
+/** A conversation by its GUID. Anything else, an old number included, finds nothing. */
 export async function readConversation(db: Db, projectId: ObjectId, ref: string): Promise<ConversationRecord | null> {
-  const byId = /^[1-9]\d{0,15}$/.test(ref);
-  // A GUID id is written like a uuid, so a non-number ref may be either column.
+  const id = parseObjectId(ref);
+  if (id === null) return null;
   const found = await db.get<{ id: ObjectId; row_json: string | null; detail_json: string | null }>(
-    byId
-      ? 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND id = ?'
-      : 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND (uuid = ? OR id = ?)',
-    byId ? [projectId, Number(ref)] : [projectId, ref.toLowerCase(), ref.toLowerCase()],
+    'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND id = ?',
+    [projectId, id],
   );
   if (found === null) return null;
   return {
@@ -254,12 +250,6 @@ export async function dirtyConversations(db: Db, projectId: ObjectId, limit: num
 
 // --- messages --------------------------------------------------------------
 
-/** The numeric message group id of a transcript row (the wire spells it as a string). */
-export function messageGroupId(row: { id?: unknown }): number | null {
-  const value = typeof row.id === 'number' ? row.id : typeof row.id === 'string' && /^\d{1,16}$/.test(row.id) ? Number(row.id) : NaN;
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 export async function upsertMessageRow(
   tx: SqlExecutor,
   projectId: ObjectId,
@@ -267,20 +257,21 @@ export async function upsertMessageRow(
   row: ConversationMessage,
   gen: number,
 ): Promise<void> {
-  const id = messageGroupId(row);
+  const id = parseObjectId(row.id);
   if (id === null) return;
   await tx.run(
-    `INSERT INTO messages (project_id, conversation_id, id, uid, created_ms, row_json, sync_gen)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO messages (project_id, conversation_id, id, created_ms, row_json, sync_gen)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (project_id, conversation_id, id) DO UPDATE SET
-       uid = excluded.uid, created_ms = excluded.created_ms, row_json = excluded.row_json, sync_gen = excluded.sync_gen`,
-    [projectId, conversationId, id, typeof row.uid === 'string' ? row.uid : null, parseServerTime(row.created_at), JSON.stringify(row), gen],
+       created_ms = excluded.created_ms, row_json = excluded.row_json, sync_gen = excluded.sync_gen`,
+    [projectId, conversationId, id, parseServerTime(row.created_at), JSON.stringify(row), gen],
   );
 }
 
+/** Oldest first. Rows with one time keep the order they were stored in, which is the order the server sent. */
 export async function readMessageRows(db: Db, projectId: ObjectId, conversationId: ObjectId): Promise<ConversationMessage[]> {
   const rows = await db.all<{ row_json: string }>(
-    'SELECT row_json FROM messages WHERE project_id = ? AND conversation_id = ? ORDER BY COALESCE(created_ms, 0) ASC, id ASC',
+    'SELECT row_json FROM messages WHERE project_id = ? AND conversation_id = ? ORDER BY COALESCE(created_ms, 0) ASC, rowid ASC',
     [projectId, conversationId],
   );
   return rows.map((r) => JSON.parse(r.row_json) as ConversationMessage);
@@ -290,18 +281,18 @@ export async function readMessageRows(db: Db, projectId: ObjectId, conversationI
 
 export async function upsertNotificationRow(tx: SqlExecutor, projectId: ObjectId, row: Notification, gen: number): Promise<void> {
   await tx.run(
-    `INSERT INTO notifications (project_id, id, uuid, is_seen, created_ms, row_json, sync_gen)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO notifications (project_id, id, is_seen, created_ms, row_json, sync_gen)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (project_id, id) DO UPDATE SET
-       uuid = excluded.uuid, is_seen = excluded.is_seen, created_ms = excluded.created_ms,
+       is_seen = excluded.is_seen, created_ms = excluded.created_ms,
        row_json = excluded.row_json, sync_gen = excluded.sync_gen`,
-    [projectId, row.id, row.uuid ?? null, row.is_seen ? 1 : 0, parseServerTime(row.created_at), JSON.stringify(row), gen],
+    [projectId, row.id, row.is_seen ? 1 : 0, parseServerTime(row.created_at), JSON.stringify(row), gen],
   );
 }
 
 export async function readNotificationRows(db: Db, projectId: ObjectId, limit: number): Promise<Notification[]> {
   const rows = await db.all<{ row_json: string }>(
-    'SELECT row_json FROM notifications WHERE project_id = ? ORDER BY COALESCE(created_ms, 0) DESC, id DESC LIMIT ?',
+    'SELECT row_json FROM notifications WHERE project_id = ? ORDER BY COALESCE(created_ms, 0) DESC, rowid DESC LIMIT ?',
     [projectId, limit],
   );
   return rows.map((r) => JSON.parse(r.row_json) as Notification);

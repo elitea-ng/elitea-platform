@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // --- fakes -------------------------------------------------------------------
@@ -174,7 +176,7 @@ func TestApply_NewEvent_UpsertsAndCommits(t *testing.T) {
 		t.Error("expected commit")
 	}
 	// arg order: project_id, org_id, scope, scope_id, period_start, period_end, sumNano
-	if got := tx.upsertArgs[0]; got != int64(42) {
+	if got := tx.upsertArgs[0]; got != objectids.ProjectIDFromTestNumber(42) {
 		t.Errorf("project_id arg = %v, want 42", got)
 	}
 	if got := tx.upsertArgs[6]; got != int64(2_500_000_000) {

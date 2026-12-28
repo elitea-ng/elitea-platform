@@ -16,8 +16,10 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
+import { parseObjectId } from '@elitea/client-core/ids';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
@@ -27,7 +29,7 @@ import { accessReasonLabel } from './securitySignalTriageCopy';
 
 export interface ReidentifyChoice {
   readonly reasonCode: AccessReasonCode;
-  readonly holdId: number | undefined;
+  readonly holdId: string | undefined;
 }
 
 export interface SecuritySignalReidentifyDialogProps {
@@ -42,13 +44,6 @@ export interface SecuritySignalReidentifyDialogProps {
 
 const TEST_ID = 'security-signal-reidentify-dialog';
 
-/** A hold number as typed: a positive safe integer, or undefined (never a rounded one). */
-function holdNumber(text: string): number | undefined {
-  if (!/^[1-9]\d{0,15}$/.test(text)) return undefined;
-  const value = Number(text);
-  return Number.isSafeInteger(value) ? value : undefined;
-}
-
 function HoldField({ value, onChange }: { readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
   const listsHolds = useAdminConsole().holdsAction(ADMIN_ACTION.legalHoldManage) === true;
   const holds = useLegalHolds(true, listsHolds);
@@ -57,8 +52,8 @@ function HoldField({ value, onChange }: { readonly value: string; readonly onCha
   if (userHolds.length === 0) {
     return (
       <TextField fullWidth required size="small" label={label} value={value} onChange={(event) => onChange(event.target.value.trim())}
-        helperText={t('pages.admin.securitySignals.reidentify.holdHelp', 'The number of an active legal hold on this person.')}
-        slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': `${TEST_ID}-hold` } }}
+        helperText={t('pages.admin.securitySignals.reidentify.holdHelp', 'The id of an active legal hold on this person.')}
+        slotProps={{ htmlInput: { 'data-testid': `${TEST_ID}-hold` } }}
       />
     );
   }
@@ -68,7 +63,7 @@ function HoldField({ value, onChange }: { readonly value: string; readonly onCha
     >
       {userHolds.map((hold) => (
         <MenuItem key={hold.id} value={String(hold.id)}>
-          {t('pages.admin.securitySignals.reidentify.holdOption', 'Hold {{id}}', { id: hold.id })}
+          <ShortIds text={t('pages.admin.securitySignals.reidentify.holdOption', 'Hold {{id}}', { id: hold.id })} />
         </MenuItem>
       ))}
     </TextField>
@@ -89,7 +84,7 @@ export function SecuritySignalReidentifyDialog(props: SecuritySignalReidentifyDi
     }
   }
   const legalHold = code === 'legal_hold';
-  const holdId = legalHold ? holdNumber(hold) : undefined;
+  const holdId = legalHold ? (parseObjectId(hold) ?? undefined) : undefined;
   const reason = code === '' ? undefined : code;
   const ready = reason !== undefined && (!legalHold || holdId !== undefined);
   return (

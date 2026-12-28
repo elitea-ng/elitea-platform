@@ -219,10 +219,7 @@ export function localThreadActivity(
 ): RowActivity {
   const turn = turnOf(turns, threadId);
   const cloud = uuid === undefined ? undefined : cloudRuns[uuid];
-  const server = resolveRowActivityIn(overlay, {
-    id: threadId,
-    ...(uuid !== undefined ? { uuid } : {}),
-  });
+  const server = resolveRowActivityIn(overlay, { id: threadId });
   const lastActivityAt =
     mark === undefined
       ? server.lastActivityAt

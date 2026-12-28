@@ -33,29 +33,36 @@
  *
  * One test with steps, not a serial file: the credential works once, so the
  * steps cannot be split or retried (`retries: 0` on the project).
+ *
+ * A second test, with a credential of its own (E2E_SEALED_CREDENTIAL_END),
+ * proves "End now" of the console banner in a sealed session: the session
+ * ends before its expiry, the person is signed out and sees the notice, and
+ * the cookie is refused at once. It runs after the first, which has ended.
  */
 import { expect, request, test, type BrowserContext, type Request } from '@playwright/test';
 
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
+
 const SIGN_IN = '/auth/break-glass';
-const CONSOLE = '/admin/app/';
+const CONSOLE = '/console/';
 const SEALED_COOKIE = '__Host-elitea_sealed';
 /** On the administration surface: the elevation at the `admin` level reads it. */
-const ADMIN_ROUTE = '/api/v2/admin/auth_users/administration?limit=1';
+const ADMIN_ROUTE = '/api/v2/console/auth_users/console?limit=1';
 /** Project content of the seeded project 1: off the administration surface. */
-const CONTENT_ROUTE = '/api/v2/elitea_core/applications/prompt_lib/1';
+const CONTENT_ROUTE = `/api/v2/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`;
 const OIDC_PORT = process.env['E2E_OIDC_PORT'] ?? '9400';
 const OIDC_DISCOVERY = `http://localhost:${OIDC_PORT}/.well-known/openid-configuration`;
 /** The break_glass section's sealed duration the verb sets: 1 minute. */
 const SEALED_LIFETIME_MS = 60_000;
 const CREDENTIAL_SHAPE = /^bg_[0-9a-f]{24}\.[0-9a-f]{64}$/;
 
-function sealedCredential(): string {
-  const value = process.env['E2E_SEALED_CREDENTIAL'] ?? '';
+function sealedCredential(name: 'E2E_SEALED_CREDENTIAL' | 'E2E_SEALED_CREDENTIAL_END' = 'E2E_SEALED_CREDENTIAL'): string {
+  const value = process.env[name] ?? '';
   if (!CREDENTIAL_SHAPE.test(value)) {
     throw new Error(
-      'E2E_SEALED_CREDENTIAL is not a sealed credential. Run this project through ' +
+      `${name} is not a sealed credential. Run this project through ` +
         '`scripts/e2e-stack.sh sealed-break-glass -- npx playwright test --project=sealed-break-glass`, ' +
-        'which issues one and stops the identity provider first.',
+        'which issues them and stops the identity provider first.',
     );
   }
   return value;
@@ -196,4 +203,58 @@ test('a sealed credential signs in while the identity provider is down, and the 
   });
 
   await signIn.close();
+});
+
+test('End now in the console ends a sealed session: the person is signed out, and the cookie is refused at once', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const credential = sealedCredential('E2E_SEALED_CREDENTIAL_END');
+  const origin = new URL(baseURL ?? '').origin;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const providerRequests: string[] = [];
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.port === OIDC_PORT || url.pathname.startsWith('/auth/login') || url.pathname.startsWith('/auth/oidc')) {
+      providerRequests.push(req.url());
+    }
+  });
+
+  let cookieValue = '';
+  let expiresAtMs = 0;
+  await test.step('the credential signs in and the console shows the banner', async () => {
+    await page.goto(SIGN_IN);
+    await page.locator('#credential').fill(credential);
+    await page.locator('#reason').fill('E2E sealed journey: End now');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('break-glass-banner')).toBeVisible();
+    const cookie = await sealedCookie(context);
+    expect(cookie, 'the browser did not keep the sealed cookie').toBeDefined();
+    cookieValue = cookie?.value ?? '';
+    expiresAtMs = (cookie?.expires ?? 0) * 1000;
+  });
+
+  await test.step('End now ends the session: 200, the notice, the cookie dropped', async () => {
+    const ended = page.waitForResponse(
+      (res) => /\/api\/v2\/console\/access\/elevations\/[^/]+\/end$/.test(new URL(res.url()).pathname) &&
+        res.request().method() === 'POST',
+    );
+    await page.getByTestId('break-glass-banner-end').click();
+    expect((await ended).status()).toBe(200);
+    await expect(page.getByTestId('break-glass-signed-out')).toBeVisible();
+    await expect(page.getByTestId('break-glass-signed-out-link')).toHaveAttribute('href', SIGN_IN);
+    await expect(page.getByTestId('admin-nav')).toHaveCount(0);
+    expect(await sealedCookie(context), 'the sealed cookie was not cleared').toBeUndefined();
+  });
+
+  await test.step('the cookie is refused at once, well before the expiry', async () => {
+    expect(Date.now()).toBeLessThan(expiresAtMs - 5_000);
+    expect(await statusWithCookie(baseURL ?? origin, ADMIN_ROUTE, cookieValue)).toBe(401);
+    expect(providerRequests, 'the console sent the browser to the identity provider').toEqual([]);
+  });
+
+  await context.close();
 });

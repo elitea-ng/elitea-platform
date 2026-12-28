@@ -105,7 +105,7 @@ export interface SinkRecord {
     readonly sources?: readonly string[] | undefined;
     readonly min_severity?: string | undefined;
     readonly categories?: readonly string[] | undefined;
-    readonly projects?: readonly number[] | undefined;
+    readonly projects?: readonly string[] | undefined;
     readonly types?: readonly string[] | undefined;
   };
   readonly secrets: readonly { readonly name: string; readonly set: boolean }[];

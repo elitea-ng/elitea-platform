@@ -33,10 +33,11 @@ package projects
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -84,7 +85,7 @@ func (h *Handler) GroupCreate(w http.ResponseWriter, r *http.Request) {
 
 	var exists bool
 	if err := transaction.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`)`, projectID).Scan(&exists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
@@ -104,7 +105,7 @@ func (h *Handler) GroupCreate(w http.ResponseWriter, r *http.Request) {
 	// only report as a 500. `ON CONFLICT DO NOTHING` closes it — a concurrent
 	// uncommitted insert blocks until it commits, then returns no row and the
 	// re-select finds the committed one.
-	var groupID int
+	var groupID objectids.GroupID
 	err = transaction.QueryRow(ctx, `
 INSERT INTO centry.project_group (name) VALUES ($1)
 ON CONFLICT (name) DO NOTHING
@@ -137,7 +138,7 @@ WHERE NOT EXISTS (
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusCreated)
+	h.writeProject(w, r, projectID, http.StatusCreated)
 }
 
 // GroupDelete serves
@@ -149,16 +150,13 @@ func (h *Handler) GroupDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groupID, err := strconv.ParseInt(chi.URLParam(r, "groupID"), 10, 32)
-	if err != nil || groupID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid group id"})
-		return
-	}
+	// A segment that is not a GUID is the zero id: a group nobody has.
+	groupID, _ := objectids.Param[objectids.GroupID](chi.URLParam(r, "groupID"))
 
 	ctx := r.Context()
 	var projectExists, groupExists bool
 	if err := h.pool.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1),
+SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`),
        EXISTS (SELECT 1 FROM centry.project_group WHERE id = $2)`,
 		projectID, groupID).Scan(&projectExists, &groupExists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
@@ -236,7 +234,7 @@ func (h *Handler) PutProjectGroups(w http.ResponseWriter, r *http.Request) {
 
 	var exists bool
 	if err := transaction.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`)`, projectID).Scan(&exists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
@@ -291,27 +289,28 @@ WHERE grp.name = ANY($2::text[])
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusOK)
+	h.writeProject(w, r, projectID, http.StatusOK)
 }
 
 // groupWriteContext performs the two checks every group write shares and writes
 // the failure response itself.
 //
-// The id is parsed into int32 rather than int: `centry.project.id` is a
-// `serial`, so anything outside int32 names no project, and `writeProject`
-// carries the value into a field of that width. Parsing wide and narrowing
-// later would silently truncate — id 4294967297 would address project 1.
-func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (int32, bool) {
+// The id is the GUID of the address. A segment that is not a GUID is the zero
+// id, which no project has: the write then answers as it does for a GUID
+// nobody has, so a number, upper case and the nil GUID are not told apart from
+// an unknown project.
+func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return 0, false
-	}
-	return int32(projectID), true
+	return pathProject(r), true
+}
+
+// pathProject reads {projectID} of the address. "Not a GUID" is the zero id.
+func pathProject(r *http.Request) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	return id
 }
 
 // writeProject answers with the project and its groups — the body the legacy
@@ -319,7 +318,7 @@ func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (int
 // re-fetch.
 func (h *Handler) writeProject(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, status int) {
 	ctx := r.Context()
-	project := Project{ID: int32(projectID.Int64()), Groups: []Group{}, Plugins: []string{}}
+	project := Project{ID: projectID, Groups: []Group{}, Plugins: []string{}}
 	var keycloakGroups string
 	err := h.pool.QueryRow(ctx, `
 SELECT project.name, project.owner_id, COALESCE(project.plugins, '{}'),
@@ -340,7 +339,7 @@ SELECT grp.id, grp.name
 FROM centry.project_group_association association
 JOIN centry.project_group grp ON grp.id = association.group_id
 WHERE association.project_id = $1
-ORDER BY grp.id`, projectID)
+ORDER BY grp.name, grp.id`, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return

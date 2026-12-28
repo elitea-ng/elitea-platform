@@ -44,12 +44,11 @@ import * as zod from "zod";
 
 export const EvalDataset = zod
   .object({
-    id: zod.string(),
-    uuid: zod.string().optional(),
+    id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     application_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The agent this dataset was authored for. `null` is a project-wide dataset. It is `application_id` and not the reference's `agent_id` because every agent reference in this schema is an `applications` row; the QUERY PARAMETER stays `agent_id`.\n",

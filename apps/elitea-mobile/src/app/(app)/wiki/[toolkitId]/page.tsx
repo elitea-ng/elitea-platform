@@ -44,7 +44,7 @@ export default function WikiPageScreen() {
     (target: string, slug: string | null) =>
       router.push({
         pathname: '/wiki/[toolkitId]/page',
-        params: { toolkitId: String(toolkitId), page: target, ...(reader.openId === null ? {} : { version: reader.openId }), ...(slug === null ? {} : { slug }) },
+        params: { toolkitId: toolkitId, page: target, ...(reader.openId === null ? {} : { version: reader.openId }), ...(slug === null ? {} : { slug }) },
       } as Href),
     [toolkitId, reader.openId],
   );
@@ -64,7 +64,7 @@ export default function WikiPageScreen() {
         onNavigate={(target) => open(target.id, null)}
         onRetry={() => void (reader.status.kind === 'ready' ? body.refetch() : reader.query.refetch())}
         slug={params.slug ?? null}
-        onOpenTree={() => router.navigate({ pathname: '/wiki/[toolkitId]', params: { toolkitId: String(toolkitId) } } as Href)}
+        onOpenTree={() => router.navigate({ pathname: '/wiki/[toolkitId]', params: { toolkitId: toolkitId } } as Href)}
       />
     </>
   );

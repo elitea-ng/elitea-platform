@@ -13,12 +13,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
 
 func withCheckpointTable(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	withExportTables(t, pool)
 	applyFile(t, pool, "0337_audit_export_checkpoints.sql")
+	if err := testpg.RetypeIDColumns(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // delivered marks the sink's position in partition as having delivered
@@ -42,17 +47,17 @@ func TestADeletedPartitionWaitsForTheFinalCheckpointOfEverySink(t *testing.T) {
 	pool := newProjectDB(t)
 	withCheckpointTable(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 11)
-	insertEpoch(t, pool, "11", 1, 4, time.Now().Add(-time.Hour))
-	setHead(t, pool, "11", 1, 4, nil)
+	createProject(t, pool, gp(11))
+	insertEpoch(t, pool, gp(11), 1, 4, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(11), 1, 4, nil)
 	// Both sinks received every signal; neither has the final checkpoint.
-	signalSink(t, pool, "one", true, "11", 1, 4)
-	signalSink(t, pool, "two", true, "11", 1, 4)
-	delivered(t, pool, "one", "11", 4)
-	delivered(t, pool, "two", "11", 4)
-	recordDeletion(t, pool, 11)
+	signalSink(t, pool, "one", true, gp(11), 1, 4)
+	signalSink(t, pool, "two", true, gp(11), 1, 4)
+	delivered(t, pool, "one", gp(11), 4)
+	delivered(t, pool, "two", gp(11), 4)
+	recordDeletion(t, pool, gp(11))
 	var deletedAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = 11`).Scan(&deletedAt); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = $1`, gp(11)).Scan(&deletedAt); err != nil {
 		t.Fatal(err)
 	}
 	within := deletedAt.Add(time.Hour)
@@ -62,7 +67,7 @@ func TestADeletedPartitionWaitsForTheFinalCheckpointOfEverySink(t *testing.T) {
 		t.Fatalf("no final checkpoint: %+v %v", stats, err)
 	}
 	// One sink confirmed: still held for the other.
-	recordFinalCheckpoint(t, pool, "one", "11")
+	recordFinalCheckpoint(t, pool, "one", gp(11))
 	if stats, err = sweeperAt(t, pool, within).SweepProjects(ctx); err != nil || stats.Rows != 0 || stats.CheckpointHeld != 1 {
 		t.Fatalf("one sink confirmed: %+v %v", stats, err)
 	}
@@ -83,14 +88,14 @@ func TestADownSinkDoesNotHoldTheDeletionPastTheGrace(t *testing.T) {
 	pool := newProjectDB(t)
 	withCheckpointTable(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 12)
-	insertEpoch(t, pool, "12", 1, 3, time.Now().Add(-time.Hour))
-	setHead(t, pool, "12", 1, 3, nil)
-	signalSink(t, pool, "down", true, "12", 1, 3)
-	delivered(t, pool, "down", "12", 3)
-	recordDeletion(t, pool, 12)
+	createProject(t, pool, gp(12))
+	insertEpoch(t, pool, gp(12), 1, 3, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(12), 1, 3, nil)
+	signalSink(t, pool, "down", true, gp(12), 1, 3)
+	delivered(t, pool, "down", gp(12), 3)
+	recordDeletion(t, pool, gp(12))
 	var deletedAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = 12`).Scan(&deletedAt); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = $1`, gp(12)).Scan(&deletedAt); err != nil {
 		t.Fatal(err)
 	}
 	before := unconfirmedPartitions.Load()
@@ -116,13 +121,13 @@ func TestANonOperatorSinkDoesNotHold(t *testing.T) {
 	pool := newProjectDB(t)
 	withCheckpointTable(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 14)
-	insertEpoch(t, pool, "14", 1, 2, time.Now().Add(-time.Hour))
-	setHead(t, pool, "14", 1, 2, nil)
-	signalSink(t, pool, "admin_sink", true, "14", 1, 2)
-	delivered(t, pool, "admin_sink", "14", 2)
+	createProject(t, pool, gp(14))
+	insertEpoch(t, pool, gp(14), 1, 2, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(14), 1, 2, nil)
+	signalSink(t, pool, "admin_sink", true, gp(14), 1, 2)
+	delivered(t, pool, "admin_sink", gp(14), 2)
 	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'administrator' WHERE name = 'admin_sink'`)
-	recordDeletion(t, pool, 14)
+	recordDeletion(t, pool, gp(14))
 	before := unconfirmedPartitions.Load()
 	stats, err := sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
 	if err != nil || stats.CheckpointHeld != 0 || stats.Partitions != 1 {
@@ -138,11 +143,11 @@ func TestASinkThatDeliveredNothingDoesNotHold(t *testing.T) {
 	pool := newProjectDB(t)
 	withCheckpointTable(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 13)
-	insertEpoch(t, pool, "13", 1, 2, time.Now().Add(-time.Hour))
-	setHead(t, pool, "13", 1, 2, nil)
-	signalSink(t, pool, "late", true, "13", 1, 2) // delivery_seq 0
-	recordDeletion(t, pool, 13)
+	createProject(t, pool, gp(13))
+	insertEpoch(t, pool, gp(13), 1, 2, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(13), 1, 2, nil)
+	signalSink(t, pool, "late", true, gp(13), 1, 2) // delivery_seq 0
+	recordDeletion(t, pool, gp(13))
 	stats, err := sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
 	if err != nil || stats.CheckpointHeld != 0 || stats.Partitions != 1 {
 		t.Fatalf("stats %+v %v", stats, err)
@@ -156,18 +161,18 @@ func TestAProjectSinkHoldsForItsFinalCheckpoint(t *testing.T) {
 	pool := newProjectDB(t)
 	withCheckpointTable(t, pool)
 	ctx := context.Background()
-	createProject(t, pool, 15)
-	insertEpoch(t, pool, "15", 1, 2, time.Now().Add(-time.Hour))
-	setHead(t, pool, "15", 1, 2, nil)
-	signalSink(t, pool, "p15_siem", true, "15", 1, 2)
-	delivered(t, pool, "p15_siem", "15", 2)
-	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'project', project_id = 15 WHERE name = 'p15_siem'`)
-	recordDeletion(t, pool, 15)
+	createProject(t, pool, gp(15))
+	insertEpoch(t, pool, gp(15), 1, 2, time.Now().Add(-time.Hour))
+	setHead(t, pool, gp(15), 1, 2, nil)
+	signalSink(t, pool, "p15_siem", true, gp(15), 1, 2)
+	delivered(t, pool, "p15_siem", gp(15), 2)
+	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'project', project_id = $1 WHERE name = 'p15_siem'`, gp(15))
+	recordDeletion(t, pool, gp(15))
 	stats, err := sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
 	if err != nil || stats.CheckpointHeld != 1 {
 		t.Fatalf("without its final checkpoint the project sink did not hold: %+v %v", stats, err)
 	}
-	recordFinalCheckpoint(t, pool, "p15_siem", "15")
+	recordFinalCheckpoint(t, pool, "p15_siem", gp(15))
 	stats, err = sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
 	if err != nil || stats.CheckpointHeld != 0 || stats.Partitions != 1 {
 		t.Fatalf("with its final checkpoint: %+v %v", stats, err)

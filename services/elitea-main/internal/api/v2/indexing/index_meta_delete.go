@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"unicode"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -64,13 +63,18 @@ func NewCurrentIndexMetaDeleteRoute(
 		SourceOnlyIndexDeleteMethod,
 		CurrentIndexMetaDeletePath,
 		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			// Werkzeug's int converter rejects non-decimal path components
-			// before authentication while accepting Unicode decimal digits.
-			if !currentIndexMetaDeleteIntegerToken(
+			// A path component that is not a canonical GUID names no route
+			// object: 404 before authentication, as the route did for a
+			// component that was not a number.
+			if _, ok := currentIndexMetaDeleteProject(
 				chi.URLParam(request, "projectID"),
-			) || !currentIndexMetaDeleteIntegerToken(
+			); !ok {
+				http.NotFound(writer, request)
+				return
+			}
+			if _, ok := currentIndexMetaDeleteToolkit(
 				chi.URLParam(request, "toolkitID"),
-			) {
+			); !ok {
 				http.NotFound(writer, request)
 				return
 			}
@@ -187,70 +191,10 @@ func writeCurrentIndexMetaDeleteError(
 	}
 }
 
-func currentIndexMetaDeleteIntegerToken(value string) bool {
-	if value == "" {
-		return false
-	}
-	digits := 0
-	for _, character := range value {
-		if !unicode.IsDigit(character) {
-			return false
-		}
-		digits++
-	}
-	// CPython's default integer-conversion safety limit is 4,300 digits.
-	return digits <= 4_300
-}
-
 func currentIndexMetaDeleteProject(value string) (objectids.ProjectID, bool) {
-	parsed, ok := currentIndexMetaDeleteNumber(value)
-	return objectids.ProjectIDFromInt64(parsed), ok
+	return objectids.Param[objectids.ProjectID](value)
 }
 
 func currentIndexMetaDeleteToolkit(value string) (objectids.ToolkitID, bool) {
-	parsed, ok := currentIndexMetaDeleteNumber(value)
-	return objectids.ToolkitIDFromInt64(parsed), ok
-}
-
-// currentIndexMetaDeleteNumber reads the digits the way Werkzeug's int
-// converter does, Unicode decimal digits included, which strconv does not.
-func currentIndexMetaDeleteNumber(value string) (int64, bool) {
-	if !currentIndexMetaDeleteIntegerToken(value) {
-		return 0, false
-	}
-	var parsed int64
-	for _, character := range value {
-		digit, ok := currentIndexMetaDeleteDigit(character)
-		if !ok || parsed > (maxCurrentIndexMetaDeleteID-digit)/10 {
-			return 0, false
-		}
-		parsed = parsed*10 + digit
-	}
-	return parsed, parsed > 0
-}
-
-const maxCurrentIndexMetaDeleteID = int64(^uint64(0) >> 1)
-
-func currentIndexMetaDeleteDigit(character rune) (int64, bool) {
-	if character <= '\uffff' {
-		for _, characterRange := range unicode.Digit.R16 {
-			value := uint16(character)
-			if value < characterRange.Lo || value > characterRange.Hi ||
-				(value-characterRange.Lo)%characterRange.Stride != 0 {
-				continue
-			}
-			return int64(
-				(value-characterRange.Lo)/characterRange.Stride,
-			) % 10, true
-		}
-	}
-	for _, characterRange := range unicode.Digit.R32 {
-		value := uint32(character)
-		if value < characterRange.Lo || value > characterRange.Hi ||
-			(value-characterRange.Lo)%characterRange.Stride != 0 {
-			continue
-		}
-		return int64((value-characterRange.Lo)/characterRange.Stride) % 10, true
-	}
-	return 0, false
+	return objectids.Param[objectids.ToolkitID](value)
 }

@@ -1,12 +1,12 @@
 import type { EntityFolder } from '@/shared/api/generated/model';
-import { wireId, type EntityId } from '@elitea/client-core/ids';
+import { type EntityId } from '@elitea/client-core/ids';
 
 /** The five lists that have folders (issue 2048). Pipelines are agents of the pipeline type, but their list has its own folders. */
 export type EntityFolderKind = 'agent' | 'pipeline' | 'skill' | 'toolkit' | 'mcp';
 
-/** The folder an entity sits in, or undefined at the root. Entity ids are numbers on the wire and strings in the list rows. */
+/** The folder an entity sits in, or undefined at the root. Entity ids are GUIDs, in the list rows and on the wire. */
 export function folderOfEntity(folders: readonly EntityFolder[], entityId: EntityId): EntityFolder | undefined {
-  const id = wireId(entityId);
+  const id = entityId;
   return folders.find((folder) => folder.item_ids.includes(id));
 }
 
@@ -14,7 +14,7 @@ export function folderOfEntity(folders: readonly EntityFolder[], entityId: Entit
 export function entityIdsInFolder(
   folders: readonly EntityFolder[],
   folderId: string | undefined,
-): ReadonlySet<number> | undefined {
+): ReadonlySet<string> | undefined {
   if (folderId === undefined || folderId === '') return undefined;
   return new Set(folders.find((folder) => folder.id === folderId)?.item_ids ?? []);
 }

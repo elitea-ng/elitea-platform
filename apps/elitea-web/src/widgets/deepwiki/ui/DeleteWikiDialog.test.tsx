@@ -55,7 +55,7 @@ function serveBucket(keys: string[], failed: string[] = []) {
 describe('DeleteWikiDialog', () => {
   it('says it deletes every version, not only the open one', async () => {
     serveBucket([]);
-    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={vi.fn()} />);
+    show(<DeleteWikiDialog projectId={'00000007-0000-4000-8001-000000000000'} wiki={WIKI} open onClose={vi.fn()} onDeleted={vi.fn()} />);
     expect(await screen.findByTestId('wiki-delete-all-versions')).toHaveTextContent(/every version of this wiki/);
   });
 
@@ -70,7 +70,7 @@ describe('DeleteWikiDialog', () => {
       'other--wiki--main/wiki_manifest_1.json',
     ]);
     const onDeleted = vi.fn();
-    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
+    show(<DeleteWikiDialog projectId={'00000007-0000-4000-8001-000000000000'} wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
     await user.click(await screen.findByRole('button', { name: /confirm|delete/i }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
     expect(sent()).toEqual([
@@ -84,7 +84,7 @@ describe('DeleteWikiDialog', () => {
     const user = userEvent.setup();
     serveBucket(['acme--svc--main/wiki_manifest_1.json', 'acme--svc--main/wiki_pages/a.md'], ['acme--svc--main/wiki_pages/a.md']);
     const onDeleted = vi.fn();
-    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
+    show(<DeleteWikiDialog projectId={'00000007-0000-4000-8001-000000000000'} wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
     await user.click(await screen.findByRole('button', { name: /confirm|delete/i }));
     const partial = await screen.findByTestId('wiki-delete-partial');
     expect(partial).toHaveTextContent('acme--svc--main/wiki_pages/a.md');

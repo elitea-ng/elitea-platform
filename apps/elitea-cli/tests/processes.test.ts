@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chunk } from "../../../extensions/pi-elitea/tests/support/elitea.ts";
+import { AGENT, chunk } from "../../../extensions/pi-elitea/tests/support/elitea.ts";
 import { inWorld, type World } from "./support/world.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
@@ -86,7 +86,7 @@ test("a process killed while it holds the session lock does not block the next t
 test("Ctrl-C while waiting for an answer: exit 130, the run goes on, and the way to read it is printed", { skip: process.platform === "win32" }, async () => {
   await inWorld({ run: { frames: [chunk("Hel")] } }, async (w) => {
     await w.signIn();
-    const asking = cli(w, "ask", "5", "a long question");
+    const asking = cli(w, "ask", AGENT, "a long question");
     for (let i = 0; i < 500 && !w.deployment.requests.some((r) => r.url.includes("/events")); i++) await new Promise((r) => setTimeout(r, 20));
     assert.ok(w.deployment.requests.some((r) => r.url.includes("/events")), `the stream was never opened: ${asking.err}`);
     asking.kill("SIGINT");
@@ -103,7 +103,7 @@ test("through a pipe: the answer reaches standard output whole before the proces
     await w.signIn();
     const { finished } = await import("../../../extensions/pi-elitea/tests/support/elitea.ts");
     w.deployment.runs.get("exec-1")!.frames = finished(long);
-    const asking = cli(w, "ask", "5", "q");
+    const asking = cli(w, "ask", AGENT, "q");
     assert.equal((await asking.done).code, 0, asking.err);
     assert.equal(asking.out, `${long}\n`);
   });

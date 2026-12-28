@@ -113,7 +113,7 @@ type MCPTokenReference struct {
 }
 
 func (r MCPTokenReference) valid() bool {
-	return validMCPReference(r.Reference) && r.Revision > 0 && r.ToolkitID > 0 && len(r.Resource) > 0 && len(r.Resource) <= 4096 && !strings.ContainsAny(r.Resource, "\x00\r\n")
+	return validMCPReference(r.Reference) && r.Revision > 0 && r.ToolkitID.Valid() && len(r.Resource) > 0 && len(r.Resource) <= 4096 && !strings.ContainsAny(r.Resource, "\x00\r\n")
 }
 func validMCPReference(reference string) bool {
 	if len(reference) != 43 {

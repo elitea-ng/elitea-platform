@@ -33,7 +33,7 @@ describe('useCardLike for a skill', () => {
     );
 
     const { result } = renderHook(() =>
-      useCardLike({ applicationId: '501', entityType: 'skill', projectId: 'pub-1', initialLiked: false, initialCount: 1 }),
+      useCardLike({ applicationId: '00000501-0000-4000-8001-000000000000', entityType: 'skill', projectId: 'pub-1', initialLiked: false, initialCount: 1 }),
     );
     await act(async () => {
       await result.current.toggleLike();
@@ -47,8 +47,8 @@ describe('useCardLike for a skill', () => {
     expect(result.current.isLiked).toBe(false);
     expect(result.current.likeCount).toBe(1);
     expect(calls).toEqual([
-      'POST /api/v2/social/like/prompt_lib/pub-1/skill/501',
-      'DELETE /api/v2/social/like/prompt_lib/pub-1/skill/501',
+      'POST /api/v2/social/like/prompt_lib/pub-1/skill/00000501-0000-4000-8001-000000000000',
+      'DELETE /api/v2/social/like/prompt_lib/pub-1/skill/00000501-0000-4000-8001-000000000000',
     ]);
   });
 
@@ -59,7 +59,7 @@ describe('useCardLike for a skill', () => {
     );
 
     const skill = renderHook(() =>
-      useCardLike({ applicationId: '777', entityType: 'skill', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
+      useCardLike({ applicationId: '00000777-0000-4000-8001-000000000000', entityType: 'skill', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
     );
     await act(async () => {
       await skill.result.current.toggleLike();
@@ -67,7 +67,7 @@ describe('useCardLike for a skill', () => {
     expect(skill.result.current.isLiked).toBe(true);
 
     const agent = renderHook(() =>
-      useCardLike({ applicationId: '777', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
+      useCardLike({ applicationId: '00000777-0000-4000-8001-000000000000', projectId: 'pub-1', initialLiked: false, initialCount: 0 }),
     );
     expect(agent.result.current.isLiked).toBe(false);
     expect(agent.result.current.likeCount).toBe(0);
@@ -80,7 +80,7 @@ describe('useCardLike for a skill', () => {
     );
     const { result, rerender } = renderHook(
       ({ liked, count }: { liked: boolean; count: number }) =>
-        useCardLike({ applicationId: '888', entityType: 'skill', projectId: 'pub-1', initialLiked: liked, initialCount: count }),
+        useCardLike({ applicationId: '00000888-0000-4000-8001-000000000000', entityType: 'skill', projectId: 'pub-1', initialLiked: liked, initialCount: count }),
       { initialProps: { liked: false, count: 1 } },
     );
     await act(async () => {
@@ -104,7 +104,7 @@ describe('useCardLike for a skill', () => {
     let refused = 0;
     const { result } = renderHook(() =>
       useCardLike({
-        applicationId: '999',
+        applicationId: '00000999-0000-4000-8001-000000000000',
         entityType: 'skill',
         projectId: 'pub-1',
         initialLiked: false,

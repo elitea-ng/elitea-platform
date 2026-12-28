@@ -8,4 +8,4 @@ date: 2026-12-21
 - **The spend is limited.** An agent is scored at most once a day, and only after its version stays the same for 15 minutes. The project's budget applies.
 - **The score is information only.** It does not change a release gate or a certification, and it blocks nothing.
 
-See [Scheduled evaluation](/admin/schedules-and-tasks#scheduled-evaluation).
+See [Scheduled evaluation](/console/schedules-and-tasks#scheduled-evaluation).

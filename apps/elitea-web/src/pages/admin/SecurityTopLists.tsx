@@ -13,8 +13,10 @@ import { t } from '@/shared/i18n';
 
 import type { SecuritySignalAggregates } from './api/adminSecuritySignalsApi';
 import { SIGNAL_SEVERITIES, severityTotals, signalTotal } from './securityOverviewModel';
+import { IdText } from '@/shared/ui/IdText';
+
+import { ProjectRef } from './ProjectRef';
 import { SecurityPanel } from './SecurityPanel';
-import type { ProjectId } from '@elitea/client-core/ids';
 
 function severityLabel(severity: string): string {
   switch (severity) {
@@ -66,7 +68,7 @@ export function SecurityCounts({ aggregates }: { readonly aggregates: SecuritySi
 
 interface TopRow {
   readonly key: string;
-  readonly label: string;
+  readonly label: ReactNode;
   readonly count: number;
 }
 
@@ -95,12 +97,6 @@ function TopList({ title, rows, testId }: { readonly title: string; readonly row
   );
 }
 
-function projectLabel(projectId: ProjectId): string {
-  return projectId === 0
-    ? t('pages.admin.securitySignals.top.platform', 'Platform')
-    : t('pages.admin.securitySignals.top.project', 'Project {{id}}', { id: projectId });
-}
-
 /** The top projects, agents and sources, each as the route ranks them. */
 export function SecurityTopLists({ aggregates }: { readonly aggregates: SecuritySignalAggregates }): ReactNode {
   return (
@@ -108,14 +104,14 @@ export function SecurityTopLists({ aggregates }: { readonly aggregates: Security
       <TopList
         title={t('pages.admin.securitySignals.top.projects', 'Top projects')}
         testId="security-top-projects"
-        rows={aggregates.top_projects.map((row) => ({ key: String(row.project_id), label: projectLabel(row.project_id), count: row.count }))}
+        rows={aggregates.top_projects.map((row) => ({ key: row.project_id ?? 'platform', label: <ProjectRef projectId={row.project_id} />, count: row.count }))}
       />
       <TopList
         title={t('pages.admin.securitySignals.top.agents', 'Top agents')}
         testId="security-top-agents"
         rows={aggregates.top_agents.map((row) => ({
           key: String(row.agent_id),
-          label: t('pages.admin.securitySignals.top.agent', 'Agent {{id}}', { id: row.agent_id }),
+          label: <IdText id={String(row.agent_id)} short />,
           count: row.count,
         }))}
       />

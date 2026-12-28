@@ -51,8 +51,6 @@ export const staticPipelineRootContinuationUserInputMax = 8192;
 
 export const StaticPipelineRootContinuation = zod
   .object({
-    project_id: zod.int().min(1),
-    conversation_uuid: zod.uuid(),
     message_id: zod.uuid(),
     thread_id: zod
       .string()

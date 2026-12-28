@@ -28,12 +28,13 @@ in this directory touches elitea-main, `v2.yaml` or any migration.
 conformance/provider/
 ├── pyproject.toml            no runtime deps; pytest only
 ├── spi/contract.json         THE CONTRACT: the SPI path set, provider-agnostic
-├── tools/                    build_descriptor_v1.py (legacy-v0 -> legacy-v1) and
-│                             build_inventory_descriptor_v2.py
+├── tools/                    build_descriptor_v1.py, _v2.py and
+│                             build_inventory_descriptor_v2.py to _v5.py
 ├── tests/test_fixtures.py    invariants over the committed fixtures (stdlib + pytest)
 ├── tests/test_descriptor_revision.py
-│                             legacy-v1 and the Go host's served copy are what
-│                             build_descriptor_v1.py builds
+│                             legacy-v1 is what build_descriptor_v1.py builds;
+│                             test_descriptor_v2_revision.py: legacy-v2 and
+│                             the Go host's served copy
 └── fixtures/
     └── deepwiki/             one profile per provider
         ├── descriptor/legacy-v0/ the golden provider descriptor + inventory + digests
@@ -111,10 +112,11 @@ Replaying the committed fixtures needs only pytest:
 cd conformance/provider && python -m pytest -q
 ```
 
-The same run checks the DeepWiki descriptor revision: `legacy-v1` and
-`services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json` must be
-what `python tools/build_descriptor_v1.py` builds from `legacy-v0` (run it
-without `--check` to rewrite both).
+The same run checks the DeepWiki descriptor revisions: `legacy-v1` is what
+`python tools/build_descriptor_v1.py` builds from `legacy-v0`, and `legacy-v2`
+and `services/elitea-subapp-host/internal/apps/deepwiki/descriptor.json` are
+what `python tools/build_descriptor_v2.py` builds from `legacy-v1` (run them
+without `--check` to rewrite the files).
 
 ### How the goldens are maintained
 

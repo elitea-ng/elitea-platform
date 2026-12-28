@@ -6,10 +6,10 @@ package eliteacore
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -21,13 +21,13 @@ import (
 // project's own administrators see who was let in, marked. Not paged: the
 // listing's rows and total stay the standing members.
 type provisionalMember struct {
-	ID          string   `json:"id"`
-	Email       string   `json:"email"`
-	Name        string   `json:"name"`
-	Roles       []string `json:"roles"`
-	ElevationID string   `json:"elevation_id"`
-	GrantedBy   int64    `json:"granted_by"`
-	Provisional bool     `json:"provisional"`
+	ID          string           `json:"id"`
+	Email       string           `json:"email"`
+	Name        string           `json:"name"`
+	Roles       []string         `json:"roles"`
+	ElevationID string           `json:"elevation_id"`
+	GrantedBy   objectids.UserID `json:"granted_by"`
+	Provisional bool             `json:"provisional"`
 }
 
 // provisionalMembers answers the provisional members of the project, by
@@ -39,15 +39,15 @@ func (h *Handler) provisionalMembers(ctx context.Context, projectID objectids.Pr
 	if err != nil || len(grants) == 0 {
 		return out
 	}
-	byUser := map[int64]int{}
-	ids := []int64{}
+	byUser := map[objectids.UserID]int{}
+	ids := []objectids.UserID{}
 	for _, grant := range grants {
 		i, seen := byUser[grant.UserID]
 		if !seen {
 			i = len(out)
 			byUser[grant.UserID] = i
 			ids = append(ids, grant.UserID)
-			out = append(out, provisionalMember{ID: strconv.FormatInt(grant.UserID, 10), Roles: []string{},
+			out = append(out, provisionalMember{ID: grant.UserID.String(), Roles: []string{},
 				ElevationID: grant.ElevationID.String(), GrantedBy: grant.GrantedBy, Provisional: true})
 		}
 		if !slices.Contains(out[i].Roles, grant.ProjectRoleName) {
@@ -55,13 +55,13 @@ func (h *Handler) provisionalMembers(ctx context.Context, projectID objectids.Pr
 		}
 	}
 	rows, err := h.pool.Query(ctx,
-		`SELECT id, COALESCE(email, ''), COALESCE(name, '') FROM auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+		`SELECT id, COALESCE(email, ''), COALESCE(name, '') FROM auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		var email, name string
 		if rows.Scan(&id, &email, &name) == nil {
 			out[byUser[id]].Email, out[byUser[id]].Name = email, name
@@ -73,7 +73,7 @@ func (h *Handler) provisionalMembers(ctx context.Context, projectID objectids.Pr
 // replaceMemberRoles makes roleIDs the user's roles in the project, the
 // standing write of the update: the rows go and come straight back in the
 // transaction, so the user never stops being a member.
-func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userID int, roleIDs []int) error {
+func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userID objectids.UserID, roleIDs []objectids.RoleID) error {
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
 		projectID, userID); err != nil {
@@ -97,23 +97,23 @@ func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID objectids.Proj
 // held and asked for is left as it is. It answers the roles given
 // provisionally, none when the person held them all.
 func replaceMemberRolesProvisionally(
-	ctx context.Context, tx pgx.Tx, caller adminaccess.Caller, projectID objectids.ProjectID, userID int, roleIDs []int,
-) ([]int, error) {
-	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []int{userID})
+	ctx context.Context, tx pgx.Tx, caller adminaccess.Caller, projectID objectids.ProjectID, userID objectids.UserID, roleIDs []objectids.RoleID,
+) ([]objectids.RoleID, error) {
+	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []objectids.UserID{userID})
 	if err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM auth_core__project_user_role
-		 WHERE project_id = $1 AND user_id = $2 AND NOT (role_id = ANY($3::int[]))`,
-		projectID, userID, roleIDs); err != nil {
+		 WHERE project_id = $1 AND user_id = $2 AND NOT (role_id = ANY($3::uuid[]))`,
+		projectID, userID, objectids.PGs(roleIDs)); err != nil {
 		return nil, err
 	}
-	given := slices.DeleteFunc(slices.Clone(roleIDs), func(id int) bool { return slices.Contains(held, id) })
+	given := slices.DeleteFunc(slices.Clone(roleIDs), func(id objectids.RoleID) bool { return slices.Contains(held, id) })
 	if len(given) == 0 {
 		return nil, nil
 	}
-	if err := adminaccess.GiveProvisionalMembership(ctx, tx, caller, projectID, int64(userID), given, time.Now()); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(ctx, tx, caller, projectID, userID, given, time.Now()); err != nil {
 		return nil, err
 	}
 	return given, nil

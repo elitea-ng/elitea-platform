@@ -17,7 +17,7 @@ fn enable_compaction(request: &mut super::super::request::AgentExecutionRequest)
     });
     request.payload.application["version_details"]["llm_settings"]["max_tokens"] = json!(2048);
     request.payload.summary_model = Some(crate::agents::request::SummaryModelSnapshot {
-        llm_settings: json!({"model_name":"dedicated-summary","model_project_id":17,"max_tokens":1024,"temperature":null,"openai_compatible":true}).as_object().unwrap().clone(),
+        llm_settings: json!({"model_name":"dedicated-summary","model_project_id": "00000000-0000-0000-0000-000000000017","max_tokens":1024,"temperature":null,"openai_compatible":true}).as_object().unwrap().clone(),
         model_context_limits: ModelContextLimits { context_window_tokens:32_000, max_output_tokens:4_000, context_window_fallback:false, max_output_fallback:false, max_input_tokens:None },
         model_reasoning: None,
     });
@@ -101,7 +101,7 @@ async fn pipeline_model_compacts_tool_history_without_rewriting_graph_data() {
     ));
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         vec![
             TestModelGatewayOutcome::Response(pipeline_named_mcp_tool_call_response(
@@ -212,7 +212,7 @@ async fn pipeline_continues_limited_output_before_publishing_downstream_state() 
     );
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         vec![
             TestModelGatewayOutcome::Response(limited_text_response("First segment")),
@@ -265,7 +265,7 @@ async fn pipeline_continuation_exhaustion_keeps_downstream_state_unwritten() {
         .collect();
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         responses,
         Arc::new(AtomicUsize::new(0)),
@@ -321,7 +321,7 @@ async fn pipeline_structured_output_validates_after_continuation() {
     let expected = format!("{} second segment complete", "Cedar record.\n".repeat(30));
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         vec![
             TestModelGatewayOutcome::Response(limited_text_response(&format!(
@@ -391,10 +391,10 @@ async fn structured_pipeline_recovers_pending_continuation_without_restarting_no
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([
             runtime_response(
-                &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+                &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
             ),
             runtime_response(
-                &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+                &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
             ),
         ]),
         vec![

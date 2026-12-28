@@ -65,6 +65,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
@@ -116,28 +117,28 @@ const (
 // without a database, and so the HTTP shape and the SQL stay separable.
 type Directory interface {
 	List(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]scimdirectory.User, int, error)
-	Get(ctx context.Context, id int) (scimdirectory.User, error)
+	Get(ctx context.Context, id objectids.UserID) (scimdirectory.User, error)
 	Create(ctx context.Context, user scimdirectory.User) (scimdirectory.User, error)
-	Replace(ctx context.Context, id int, user scimdirectory.User) (scimdirectory.User, error)
-	SetActive(ctx context.Context, id int, active bool) (scimdirectory.User, error)
+	Replace(ctx context.Context, id objectids.UserID, user scimdirectory.User) (scimdirectory.User, error)
+	SetActive(ctx context.Context, id objectids.UserID, active bool) (scimdirectory.User, error)
 	// ApplyUserChanges persists a whole PATCH atomically.
-	ApplyUserChanges(ctx context.Context, id int, changes scimdirectory.UserChanges) (scimdirectory.User, error)
+	ApplyUserChanges(ctx context.Context, id objectids.UserID, changes scimdirectory.UserChanges) (scimdirectory.User, error)
 
 	ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]scimdirectory.Group, int, error)
-	GetGroup(ctx context.Context, id int64) (scimdirectory.Group, error)
+	GetGroup(ctx context.Context, id objectids.ScimGroupID) (scimdirectory.Group, error)
 	LookupGroup(ctx context.Context, externalID, displayName string) (scimdirectory.Group, error)
-	AdoptGroup(ctx context.Context, id int64, externalID, displayName string) error
-	RenameGroup(ctx context.Context, id int64, displayName string) (scimdirectory.Group, error)
-	AddGroupMembers(ctx context.Context, id int64, members []int) (scimdirectory.Group, error)
-	ReplaceGroupMembers(ctx context.Context, id int64, members []int) (scimdirectory.Group, error)
-	RemoveGroupMembers(ctx context.Context, id int64, members []int) (scimdirectory.Group, error)
+	AdoptGroup(ctx context.Context, id objectids.ScimGroupID, externalID, displayName string) error
+	RenameGroup(ctx context.Context, id objectids.ScimGroupID, displayName string) (scimdirectory.Group, error)
+	AddGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (scimdirectory.Group, error)
+	ReplaceGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (scimdirectory.Group, error)
+	RemoveGroupMembers(ctx context.Context, id objectids.ScimGroupID, members []objectids.UserID) (scimdirectory.Group, error)
 	// ApplyGroupOperations applies a whole PATCH in one transaction. It is a
 	// separate method rather than a loop over the three above because a PATCH
 	// is sent once: an operation that lands while a later one is refused is a
 	// change the client believes it did not make.
-	ApplyGroupOperations(ctx context.Context, id int64, operations []scimdirectory.GroupOperation) (scimdirectory.Group, error)
-	DeleteGroup(ctx context.Context, id int64) error
-	ResolveMember(ctx context.Context, value string) (int, error)
+	ApplyGroupOperations(ctx context.Context, id objectids.ScimGroupID, operations []scimdirectory.GroupOperation) (scimdirectory.Group, error)
+	DeleteGroup(ctx context.Context, id objectids.ScimGroupID) error
+	ResolveMember(ctx context.Context, value string) (objectids.UserID, error)
 }
 
 // Handler serves the SCIM tree.
@@ -500,7 +501,7 @@ func listResponse(resources []any, total, perPage int) map[string]any {
 func userResource(user scimdirectory.User) map[string]any {
 	resource := map[string]any{
 		"schemas":     []string{schemaUser},
-		"id":          strconv.Itoa(user.ID),
+		"id":          user.ID.String(),
 		"userName":    user.UserName,
 		"displayName": user.DisplayName,
 		"name":        nameResource(user),
@@ -518,7 +519,7 @@ func userResource(user scimdirectory.User) map[string]any {
 			"resourceType": "User",
 			"created":      user.CreatedAt.UTC().Format(time.RFC3339),
 			"lastModified": user.UpdatedAt.UTC().Format(time.RFC3339),
-			"location":     BasePath + "/Users/" + strconv.Itoa(user.ID),
+			"location":     BasePath + "/Users/" + user.ID.String(),
 		},
 	}
 	// OMITTED when empty rather than sent as "". A client that reads back an
@@ -568,15 +569,15 @@ func groupResource(group scimdirectory.Group) map[string]any {
 	members := make([]map[string]any, 0, len(group.Members))
 	for _, member := range group.Members {
 		members = append(members, map[string]any{
-			"value":   strconv.Itoa(member.UserID),
+			"value":   member.UserID.String(),
 			"display": member.UserName,
 			"type":    "User",
-			"$ref":    BasePath + "/Users/" + strconv.Itoa(member.UserID),
+			"$ref":    BasePath + "/Users/" + member.UserID.String(),
 		})
 	}
 	resource := map[string]any{
 		"schemas":          []string{schemaGroup, schemaProjectGrant},
-		"id":               strconv.FormatInt(group.ID, 10),
+		"id":               group.ID.String(),
 		"displayName":      group.DisplayName,
 		"members":          members,
 		schemaProjectGrant: projectGrant(group),
@@ -584,7 +585,7 @@ func groupResource(group scimdirectory.Group) map[string]any {
 			"resourceType": "Group",
 			"created":      group.CreatedAt.UTC().Format(time.RFC3339),
 			"lastModified": group.UpdatedAt.UTC().Format(time.RFC3339),
-			"location":     BasePath + "/Groups/" + strconv.FormatInt(group.ID, 10),
+			"location":     BasePath + "/Groups/" + group.ID.String(),
 		},
 	}
 	if group.ExternalID != "" {

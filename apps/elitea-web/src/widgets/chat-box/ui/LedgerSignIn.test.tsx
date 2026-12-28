@@ -23,7 +23,7 @@ import { server } from '@/test/setup';
 
 import { LedgerSignIn } from './LedgerSignIn';
 
-const CHALLENGE_PATH = '*/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/1/41';
+const CHALLENGE_PATH = '*/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000001-0000-4000-8001-000000000000/00000041-0000-4000-8001-000000000000';
 
 const challenge = {
   server_url: 'https://mcp.example/mcp-auth',
@@ -44,7 +44,7 @@ const challenge = {
 
 function slot(overrides: Partial<LedgerSignInSlotProps> = {}): LedgerSignInSlotProps {
   return {
-    toolkitId: 41,
+    toolkitId: '00000041-0000-4000-8001-000000000000',
     toolkitType: 'mcp',
     serverUrl: 'https://card.example/mcp-auth',
     message: 'Authorization is required to use the fu250mcpauth MCP toolkit.',
@@ -77,7 +77,7 @@ describe('LedgerSignIn', () => {
       }),
     );
     const socket = createTestSocketClient();
-    render(<LedgerSignIn projectId="1" slot={slot()} />, socket);
+    render(<LedgerSignIn projectId={'00000001-0000-4000-8001-000000000000'} slot={slot()} />, socket);
 
     await userEvent.click(screen.getByRole('button', { name: 'Authorize' }));
 
@@ -98,7 +98,7 @@ describe('LedgerSignIn', () => {
         return calls === 1 ? HttpResponse.json({ error: 'authorization_discovery_failed' }, { status: 502 }) : HttpResponse.json(challenge);
       }),
     );
-    render(<LedgerSignIn projectId="1" slot={slot()} />, createTestSocketClient());
+    render(<LedgerSignIn projectId={'00000001-0000-4000-8001-000000000000'} slot={slot()} />, createTestSocketClient());
 
     await userEvent.click(screen.getByRole('button', { name: 'Authorize' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('LedgerSignIn', () => {
   ])('a %s refusal shows a readable error, opens no dialog and keeps Skip', async (code, status, text) => {
     server.use(http.post(CHALLENGE_PATH, () => HttpResponse.json({ error: code }, { status })));
     const onSkip = vi.fn();
-    render(<LedgerSignIn projectId="1" slot={slot({ onSkip })} />, createTestSocketClient());
+    render(<LedgerSignIn projectId={'00000001-0000-4000-8001-000000000000'} slot={slot({ onSkip })} />, createTestSocketClient());
 
     await userEvent.click(screen.getByRole('button', { name: 'Authorize' }));
 

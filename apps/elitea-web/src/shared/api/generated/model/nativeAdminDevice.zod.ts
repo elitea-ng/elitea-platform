@@ -45,7 +45,7 @@ import { NativeDevice } from "./nativeDevice.zod";
 
 export const NativeAdminDevice = NativeDevice.and(
   zod.object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     email: zod.string(),
   }),
 ).describe("NOTE(W2) internal/api/nativeauth/devices.go:52 (`AdminDevice`).");

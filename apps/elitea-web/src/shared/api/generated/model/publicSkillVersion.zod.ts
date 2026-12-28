@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const PublicSkillVersion = zod.object({
-  id: zod.int().optional(),
+  id: zod.uuid().optional(),
   name: zod.string().optional(),
   status: zod.string().optional(),
   created_at: zod.iso.datetime({ offset: true }).optional(),

@@ -4,6 +4,7 @@
 )]
 use super::*;
 use crate::sandbox::code_platform_owner::CodePlatformBinding;
+use elitea_object_ids::ProjectId;
 const DOMAIN: &[u8] = b"elitea.sandbox.platform-broker-owner-grant.ed25519.v1\0";
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -18,7 +19,7 @@ pub(crate) struct CodePlatformOwnerGrantClaims {
     pub(crate) schema: String,
     pub(crate) purpose: String,
     pub(crate) tenant_id: String,
-    pub(crate) project_id: i32,
+    pub(crate) project_id: ProjectId,
     pub(crate) execution_id: String,
     pub(crate) original_generation: u64,
     pub(crate) claim_id: String,

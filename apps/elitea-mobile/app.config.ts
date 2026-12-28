@@ -268,7 +268,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: identity.displayName,
   slug: identity.slug,
   ...(eas.owner ? { owner: eas.owner } : {}),
-  version: '0.1.0',
+  version: '2.0.0',
   // Phones (and Android) stay portrait. iPad turns every way and runs in Split View, Slide Over
   // and Stage Manager (issue #15): with `ios.requireFullScreen` false, prebuild writes all four
   // orientations to UISupportedInterfaceOrientations~ipad (App Store multitasking needs them)

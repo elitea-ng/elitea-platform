@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func quietChainLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -177,7 +179,7 @@ func TestABreakRaisesOneSignalPerChainAndPartitionPerPass(t *testing.T) {
 		t.Fatalf("raised %d signals over two passes, want 4", len(raised))
 	}
 	ledger := raised[0]
-	if ledger.Type != TypeChainBroken || ledger.ProjectID != 0 || ledger.Disposition != DispositionObserved {
+	if ledger.Type != TypeChainBroken || ledger.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || ledger.Disposition != DispositionObserved {
 		t.Fatalf("signal %+v", ledger)
 	}
 	want := []string{"chain:signal_ledger", "reason:verify_failed", "partition:40", "sequence:17", "epoch:3"}
@@ -196,7 +198,7 @@ func TestABreakRaisesOneSignalPerChainAndPartitionPerPass(t *testing.T) {
 		t.Fatal("the event id is not derived from the pass and the position")
 	}
 	for _, in := range raised {
-		if in.Provenance != nil || in.Evidence != nil || in.Target != nil || in.Locator != nil || in.TargetUserID != 0 {
+		if in.Provenance != nil || in.Evidence != nil || in.Target != nil || in.Locator != nil || !in.TargetUserID.IsZero() {
 			t.Fatalf("a chain break carries more than labels: %+v", in)
 		}
 	}

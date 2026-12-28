@@ -14,7 +14,7 @@
  *    recipients or channels, or a lower rate cap is `route_narrowed`.
  */
 import type { SecuritySignalRoute, SecuritySignalRouteWrite } from './api/securitySignalRoutesApi';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 export const ROUTE_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const ROUTE_CONFIDENCES = ['low', 'medium', 'high'] as const;
@@ -41,7 +41,7 @@ export interface RouteForm {
   readonly recipientKind: RecipientKind;
   readonly permission: string;
   readonly roles: readonly string[];
-  readonly userIds: readonly number[];
+  readonly userIds: readonly string[];
   readonly channels: readonly string[];
   readonly rateCap: string;
 }
@@ -114,7 +114,7 @@ export function bodyOfForm(form: RouteForm): SecuritySignalRouteWrite {
     min_severity: form.minSeverity as SecuritySignalRouteWrite['min_severity'],
     min_confidence: form.minConfidence as SecuritySignalRouteWrite['min_confidence'],
     categories: [...form.categories],
-    project_ids: form.projectIds.map((id) => wireId(id)),
+    project_ids: form.projectIds.map((id) => id),
     include_floor_types: form.includeFloorTypes,
     include_derived: form.includeDerived,
     recipients: {

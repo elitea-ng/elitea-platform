@@ -13,14 +13,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 func passingRow() skillVersionRow {
 	return skillVersionRow{
-		VersionID:        11,
-		SkillID:          3,
+		VersionID:        objectids.SkillVersionIDFromTestNumber(11),
+		SkillID:          objectids.SkillIDFromTestNumber(3),
 		SkillName:        "pr-reviewer",
 		SkillDescription: "Helps reviewers analyze pull request diffs and generates a concise risk summary.",
 		Instructions:     "Review the pull request diff, summarise the risky changes, and propose concrete follow-up actions for the reviewer before merging.",
@@ -169,22 +171,22 @@ func TestHyphenatedKeyInInstructionsBlocks(t *testing.T) {
 func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	handler := NewHandler(nil)
 	hash := contentHash("pr-reviewer", "description", "instructions")
-	token := handler.issueValidationToken("11", hash)
+	token := handler.issueValidationToken("00000000-0000-0000-0000-000000000011", hash)
 
-	if !handler.verifyValidationToken(token, "11", hash) {
+	if !handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a freshly issued token did not verify")
 	}
-	if handler.verifyValidationToken(token, "12", hash) {
+	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000012", hash) {
 		t.Error("a token issued for version 11 verified against version 12")
 	}
-	if handler.verifyValidationToken(token, "11", contentHash("pr-reviewer", "description", "edited instructions")) {
+	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", contentHash("pr-reviewer", "description", "edited instructions")) {
 		t.Error("a token verified after the content it approved changed")
 	}
-	if handler.verifyValidationToken("", "11", hash) {
+	if handler.verifyValidationToken("", "00000000-0000-0000-0000-000000000011", hash) {
 		t.Error("an empty token verified")
 	}
 	// Another process's token must not be accepted here.
-	if NewHandler(nil).verifyValidationToken(token, "11", hash) {
+	if NewHandler(nil).verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Error("a token minted with a different secret verified")
 	}
 }
@@ -201,13 +203,13 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := NewHandlerWithKeys(nil, fallback.Purpose(keys.PublishValidation))
-	token := before.issueValidationToken("11", hash)
+	token := before.issueValidationToken("00000000-0000-0000-0000-000000000011", hash)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(validationLabel))
-	if previous := validationSignature(mac.Sum(nil), "11", hash); token != previous {
+	if previous := validationSignature(mac.Sum(nil), "00000000-0000-0000-0000-000000000011", hash); token != previous {
 		t.Fatalf("the fallback kid's token %q differs from the previous release's %q", token, previous)
 	}
-	if !before.verifyValidationToken(token, "11", hash) {
+	if !before.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token issued before the upgrade is refused")
 	}
 
@@ -221,16 +223,16 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := NewHandlerWithKeys(nil, rotated.Purpose(keys.PublishValidation))
-	if !after.verifyValidationToken(token, "11", hash) {
+	if !after.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token of the retired kid is refused inside its overlap window")
 	}
-	if fresh := after.issueValidationToken("11", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
+	if fresh := after.issueValidationToken("00000000-0000-0000-0000-000000000011", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
 		!strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
-		!after.verifyValidationToken(fresh, "11", hash) {
+		!after.verifyValidationToken(fresh, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a new token does not name and verify under the active kid")
 	}
 	clock = now.Add(13 * time.Hour)
-	if after.verifyValidationToken(token, "11", hash) {
+	if after.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token of the retired kid verified after its overlap window")
 	}
 }
@@ -263,21 +265,23 @@ func TestApplyCategoryToTags(t *testing.T) {
 	}
 }
 
-func TestProjectSchemaRejectsNonNumericSegments(t *testing.T) {
-	for _, raw := range []string{`1"; DROP SCHEMA public; --`, "abc", "-1", "0", "007", "", "1 OR 1=1"} {
+func TestProjectSchemaRejectsWhatIsNotAProjectGUID(t *testing.T) {
+	for _, raw := range []string{`1"; DROP SCHEMA public; --`, "abc", "-1", "0", "42", "007", "", "1 OR 1=1",
+		"00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		if _, ok := projectSchema(raw); ok {
-			t.Errorf("projectSchema(%q) was accepted; a non-numeric id must never reach an interpolated identifier", raw)
+			t.Errorf("projectSchema(%q) was accepted; only a canonical project GUID may reach an interpolated identifier", raw)
 		}
 	}
 	// The name that does pass is QUOTED as a PostgreSQL identifier, ready to
 	// interpolate with %s. The expected value is built the same way the
 	// handlers build theirs, so the test cannot drift from the quoting.
-	want, err := tenantschema.Quote("42")
+	const project = "00000000-0000-0000-0000-000000000042"
+	want, err := tenantschema.Quote(project)
 	if err != nil {
-		t.Fatalf("Quote(42) failed: %v", err)
+		t.Fatalf("Quote(%s) failed: %v", project, err)
 	}
-	if schema, ok := projectSchema("42"); !ok || schema != want {
-		t.Errorf("projectSchema(\"42\") = %q, %v; want %q, true", schema, ok, want)
+	if schema, ok := projectSchema(project); !ok || schema != want {
+		t.Errorf("projectSchema(%q) = %q, %v; want %q, true", project, schema, ok, want)
 	}
 }
 

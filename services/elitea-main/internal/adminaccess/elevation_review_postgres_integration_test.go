@@ -12,10 +12,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-func reviewersOf(t *testing.T, pool *pgxpool.Pool, e adminaccess.ElevationRecord) []int64 {
+func reviewersOf(t *testing.T, pool *pgxpool.Pool, e adminaccess.ElevationRecord) []objectids.UserID {
 	t.Helper()
 	ids, err := adminaccess.ElevationReviewerIDs(t.Context(), pool, e.ID)
 	if err != nil {
@@ -45,7 +46,7 @@ func TestTheReviewersAreRecordedOnEveryEndPath(t *testing.T) {
 		got := reviewersOf(t, pool, e)
 		if !slices.Contains(got, auditor) || slices.Contains(got, suspended) ||
 			slices.Contains(got, e.UserID) || slices.Contains(got, e.ApproverUserID) {
-			t.Fatalf("reviewers of %s = %v, want the auditor %d and neither the holder nor the approver", e.EndReason, got, auditor)
+			t.Fatalf("reviewers of %s = %v, want the auditor %s and neither the holder nor the approver", e.EndReason, got, auditor)
 		}
 	}
 
@@ -99,7 +100,7 @@ func TestTheReviewItemsAreAppendOnly(t *testing.T) {
 	for name, statement := range map[string]string{
 		"delete":         `DELETE FROM elitea_auth.admin_elevation_items WHERE elevation_id = $1`,
 		"rewrite review": `UPDATE elitea_auth.admin_elevation_items SET outcome = 'unauthorized' WHERE elevation_id = $1 AND kind = 'review'`,
-		"handle review":  `UPDATE elitea_auth.admin_elevation_items SET handled_at = now(), handled_by = 1 WHERE elevation_id = $1 AND kind = 'review'`,
+		"handle review":  `UPDATE elitea_auth.admin_elevation_items SET handled_at = now(), handled_by = '00000000-0000-0000-0000-000000000001' WHERE elevation_id = $1 AND kind = 'review'`,
 	} {
 		if _, err := pool.Exec(t.Context(), statement, ended.ID); err == nil {
 			t.Errorf("%s was accepted", name)

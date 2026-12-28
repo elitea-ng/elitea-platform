@@ -38,5 +38,5 @@ cp "${WEB_ROOT}/../../services/elitea-subapp-host/internal/apps/deepwiki/descrip
 # no chat model row in 90200 the start is refused 422, `model_unavailable`.
 # Seed the mock chat and embedding rows there too, as deepwiki-real-engine.sh
 # does (standalone-stack.sh seed-llm / seed-index).
-export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-90200}"
+export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-00000000-0000-4000-8000-000000090200}"
 exec "$(dirname "$0")/chat-stream-e2e.sh" "$@"

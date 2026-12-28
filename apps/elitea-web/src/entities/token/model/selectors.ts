@@ -1,5 +1,5 @@
 import type { PersonalAccessToken } from './types';
-import { idOrNone, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 const DAY_IN_MILLISECONDS = 24 * 3600 * 1000;
 
@@ -75,16 +75,16 @@ export function tokenProjectKey(token: PersonalAccessToken): string | null {
  * unbound token.
  *
  * The app holds the selected project id as a STRING; `POST /auth/token/` takes
- * a positive integer. A value of another shape (an empty selection, `'0'`, a
- * decimal, a name) gives `undefined`, and the caller then OMITS `project_id`.
+ * a project GUID. A value of another shape (an empty selection, an old number, a
+ * name) gives `undefined`, and the caller then OMITS `project_id`.
  * Absent is the unbound case (`spec-llm-project-scope` §4) — a caller must
- * never send `null` or `0` in its place.
+ * never send `null` or an empty text in its place.
  *
  * Deep-imported by the create-token route, not re-exported from `index.ts`:
  * see that file's note on the §3.3 budget.
  */
-export function bindableProjectId(selectedProjectId: string): number | undefined {
-  return wireIdOrNone(selectedProjectId);
+export function bindableProjectId(selectedProjectId: string): string | undefined {
+  return parseObjectId(selectedProjectId) ?? undefined;
 }
 
 /**
@@ -161,7 +161,7 @@ export function tokenMintRefusal(error: unknown): TokenMintRefusal | null {
   const code = TOKEN_MINT_REFUSAL_CODES.find((known) => known === readObject(nested, 'code'));
   if (code === undefined) return null;
   const projectId = readObject(nested, 'project_id');
-  return { code, projectId: idOrNone(projectId) ?? null };
+  return { code, projectId: parseObjectId(projectId) };
 }
 
 /**

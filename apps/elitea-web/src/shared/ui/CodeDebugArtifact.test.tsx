@@ -15,7 +15,7 @@ import { CodeDebugArtifact, CodeDebugTraceArtifact } from './CodeDebugArtifact';
 const first = fixture.first_attempt_history.metadata.code_debug_v1;
 const retry = fixture.retry_committed.metadata.code_debug_v1;
 const downloadName = 'Download verified snapshot';
-const route = '/api/v2/artifacts/objects/7/code-debug/:name';
+const route = '/api/v2/artifacts/objects/00000007-0000-4000-8001-000000000000/code-debug/:name';
 let createUrl: MockInstance<typeof URL.createObjectURL>;
 let revokeUrl: MockInstance<typeof URL.revokeObjectURL>;
 let anchorClick: MockInstance<() => void>;
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetConfigForTests(); });
 
-function node(value: unknown = first, scopeKey = 'conversation-1', projectId: string | undefined = '7') {
+function node(value: unknown = first, scopeKey = 'conversation-1', projectId: string | undefined = '00000007-0000-4000-8001-000000000000') {
   return <CodeDebugArtifact value={value} projectId={projectId} scopeKey={scopeKey} />;
 }
 
@@ -85,7 +85,7 @@ it('shows a denied export without requiring a download project', () => {
 it('does not read conflicting trace copies', () => {
   const attrs = structuredClone(fixture.first_attempt_history);
   attrs.tool_meta.metadata.code_debug_v1.original_visit.visit_id = retry.original_visit.visit_id;
-  renderWithTheme(<CodeDebugTraceArtifact attrs={attrs} projectId="7" scopeKey="trace-1" />);
+  renderWithTheme(<CodeDebugTraceArtifact attrs={attrs} projectId={'00000007-0000-4000-8001-000000000000'} scopeKey="trace-1" />);
   expect(screen.getByRole('status')).toHaveTextContent('reference is invalid');
 });
 

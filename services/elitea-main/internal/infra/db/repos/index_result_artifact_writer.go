@@ -40,7 +40,7 @@ const (
 	// indexArtifactGrantTTL mirrors S15's own defaultGrantTTL
 	// (internal/api/v2/artifacts/grants.go) — the same kind of short-lived,
 	// single-use transfer grant, just minted for a different producer.
-	indexArtifactGrantTTL = 15 * time.Minute
+	indexArtifactGrantTTL = storage.UploadGrantTTL
 )
 
 // generateArtifactGrantID returns a random UUIDv4, the same crypto/rand
@@ -159,7 +159,7 @@ func (w *IndexResultArtifactWriter) CreateArtifactGrant(ctx context.Context, req
 		return outputapp.ArtifactGrant{}, err
 	}
 	resourceProjectID, err := parseProjectID(request.ResourceProjectID)
-	if err != nil || resourceProjectID > math.MaxInt32 {
+	if err != nil {
 		return outputapp.ArtifactGrant{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	if request.Artifact.ByteLength > math.MaxInt64 {
@@ -184,7 +184,7 @@ func (w *IndexResultArtifactWriter) CreateArtifactGrant(ctx context.Context, req
 		return outputapp.ArtifactGrant{}, fmt.Errorf("%w: backend does not support presigned uploads", storage.ErrNotSupported)
 	}
 
-	bucketRow, err := w.requireBucket(ctx, objectids.ProjectIDFromInt64(resourceProjectID))
+	bucketRow, err := w.requireBucket(ctx, resourceProjectID)
 	if err != nil {
 		return outputapp.ArtifactGrant{}, fmt.Errorf("require index artifact bucket: %w", err)
 	}
@@ -203,7 +203,7 @@ func (w *IndexResultArtifactWriter) CreateArtifactGrant(ctx context.Context, req
 	expiresAt := time.Now().Add(indexArtifactGrantTTL)
 	if _, err := w.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   objectids.ProjectIDFromInt64(resourceProjectID),
+		ProjectID:   resourceProjectID,
 		BucketID:    bucketRow.ID,
 		Key:         grantID,
 		Method:      "PUT",
@@ -228,14 +228,14 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 		return outputapp.DurableIndexArtifact{}, err
 	}
 	resourceProjectID, err := parseProjectID(request.ResourceProjectID)
-	if err != nil || resourceProjectID > math.MaxInt32 {
+	if err != nil {
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	if request.Generation > math.MaxInt64 {
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 
-	grant, err := w.grants.GetTransferGrant(ctx, request.GrantID, objectids.ProjectIDFromInt64(resourceProjectID))
+	grant, err := w.grants.GetTransferGrant(ctx, request.GrantID, resourceProjectID)
 	if err != nil {
 		return outputapp.DurableIndexArtifact{}, fmt.Errorf("get index artifact transfer grant: %w", err)
 	}
@@ -331,7 +331,7 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 		ImmutableVersion:  request.Artifact.ImmutableVersion,
 		ExecutionID:       request.ExecutionID,
 		Generation:        int64(request.Generation),
-		ResourceProjectID: int32(resourceProjectID),
+		ResourceProjectID: resourceProjectID,
 		MediaType:         request.Artifact.MediaType,
 		ByteLength:        n,
 		Digest:            actual[:],
@@ -342,7 +342,7 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return w.reconcileDuplicateCommit(ctx, request, objectids.ProjectIDFromInt64(resourceProjectID), actual)
+			return w.reconcileDuplicateCommit(ctx, request, resourceProjectID, actual)
 		}
 		return outputapp.DurableIndexArtifact{}, fmt.Errorf("insert index result artifact: %w", err)
 	}
@@ -368,7 +368,7 @@ func (w *IndexResultArtifactWriter) reconcileDuplicateCommit(ctx context.Context
 		return outputapp.DurableIndexArtifact{}, fmt.Errorf("load conflicting index result artifact: %w", err)
 	}
 	if existing.ExecutionID != request.ExecutionID || existing.Generation != int64(request.Generation) ||
-		existing.ResourceProjectID != int32(resourceProjectID) || existing.MediaType != request.Artifact.MediaType ||
+		existing.ResourceProjectID != resourceProjectID || existing.MediaType != request.Artifact.MediaType ||
 		uint64(existing.ByteLength) != request.Artifact.ByteLength || existing.Classification != request.Artifact.Classification ||
 		!bytes.Equal(existing.Digest, actual[:]) {
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrArtifactGrantConflict
@@ -391,7 +391,7 @@ func (w *IndexResultArtifactWriter) ResolveArtifact(ctx context.Context, request
 		return outputapp.ArtifactGrant{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 	resourceProjectID, err := parseProjectID(request.ResourceProjectID)
-	if err != nil || resourceProjectID > math.MaxInt32 {
+	if err != nil {
 		return outputapp.ArtifactGrant{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 
@@ -405,7 +405,7 @@ func (w *IndexResultArtifactWriter) ResolveArtifact(ctx context.Context, request
 	if err != nil {
 		return outputapp.ArtifactGrant{}, fmt.Errorf("load index result artifact: %w", err)
 	}
-	if row.ExecutionID != request.ExecutionID || row.Generation != int64(request.Generation) || row.ResourceProjectID != int32(resourceProjectID) {
+	if row.ExecutionID != request.ExecutionID || row.Generation != int64(request.Generation) || row.ResourceProjectID != resourceProjectID {
 		return outputapp.ArtifactGrant{}, outputapp.ErrIndexIngestArtifactUnavailable
 	}
 

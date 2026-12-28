@@ -9,74 +9,39 @@ package admin
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-// newRebindCorpusPool is a private database holding the bootstrap schema and
+// newRebindCorpusPool is a private converted database: the bootstrap schema and
 // the shipped shared corpus, so the binding table carries its real foreign key.
 func newRebindCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL integration test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	require.NoError(t, err)
-	name := fmt.Sprintf("elitea_rebind_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-	config, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	require.NoError(t, db.RunMigrations(ctx, pool))
-	require.NoError(t, migrate.New(pool, migrations.Files).ApplyShared(ctx))
-	return pool
+	return dbtest.New(t).Pool
 }
 
 func TestASuperAdminRebindsTheAccountsOfARotatedIssuer(t *testing.T) {
 	pool := newRebindCorpusPool(t)
 	ctx := context.Background()
 	for _, statement := range []string{
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (920001, 'root@corp.example', 'Root'),
-		    (920002, 'other@corp.example', 'Other')`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000920001', 'root@corp.example', 'Root'),
+		    ('00000000-0000-0000-0000-000000920002', 'other@corp.example', 'Other')`,
 		`INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES
-		    (920001, 'oidc:root'), (920002, 'oidc:other'), (920002, 'saml:other')`,
+		    ('00000000-0000-0000-0000-000000920001', 'oidc:root'), ('00000000-0000-0000-0000-000000920002', 'oidc:other'), ('00000000-0000-0000-0000-000000920002', 'saml:other')`,
 		`INSERT INTO elitea_auth.identity_providers (provider_key, kind, display_name, enabled, config) VALUES
 		    ('corporate', 'oidc', 'Corporate', true,
 		     '{"issuer": "https://new.corp.example", "client_id": "elitea", "redirect_uri": "https://e/cb"}')`,
 		`INSERT INTO elitea_auth.identity_bindings (provider_ref, provider_key, issuer, user_id) VALUES
-		    ('oidc:root', 'corporate', 'https://old.corp.example', 920001),
-		    ('oidc:other', 'corporate', 'https://old.corp.example', 920002),
-		    ('saml:other', 'adfs', 'urn:adfs', 920002)`,
+		    ('oidc:root', 'corporate', 'https://old.corp.example', '00000000-0000-0000-0000-000000920001'),
+		    ('oidc:other', 'corporate', 'https://old.corp.example', '00000000-0000-0000-0000-000000920002'),
+		    ('saml:other', 'adfs', 'urn:adfs', '00000000-0000-0000-0000-000000920002')`,
 	} {
 		_, err := pool.Exec(ctx, statement)
 		require.NoError(t, err, statement)

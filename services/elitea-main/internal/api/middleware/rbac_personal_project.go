@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -16,7 +16,7 @@ import (
 // PersonalProjectCheck reports whether projectID is the personal project of
 // userID. The user id is the one the permission resolver returned, not a value
 // the request supplied.
-type PersonalProjectCheck func(ctx context.Context, projectID string, userID int64) (bool, error)
+type PersonalProjectCheck func(ctx context.Context, projectID string, userID objectids.UserID) (bool, error)
 
 // RequireResolvedPermissionOrPersonalProject gates a project-scoped route on
 // `required`, with one exception for the caller's own personal project.
@@ -69,7 +69,7 @@ func RequireResolvedPermissionOrPersonalProject(
 			granted := permissionSet(resolution.Permissions)
 			admitted := hasIntersection(requiredSet, granted)
 			if !admitted && isPersonal != nil && personalPermission != "" &&
-				resolution.UserID > 0 && hasIntersection(personalSet, granted) {
+				resolution.UserID.Valid() && hasIntersection(personalSet, granted) {
 				personal, checkErr := isPersonal(r.Context(), projectID, resolution.UserID)
 				if checkErr != nil {
 					slog.ErrorContext(r.Context(), "personal project check failed",
@@ -85,7 +85,7 @@ func RequireResolvedPermissionOrPersonalProject(
 				return
 			}
 
-			user.UserID = strconv.FormatInt(resolution.UserID, 10)
+			user.UserID = resolution.UserID.String()
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	}

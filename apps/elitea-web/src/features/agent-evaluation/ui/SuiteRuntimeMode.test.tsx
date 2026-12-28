@@ -34,7 +34,7 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
   // A case of the default mode is one model call: a steps limit or a tool
   // outputs setting would change nothing, so none is on screen.
   it('shows the steps, time and tool output controls only for the agent-run mode', async () => {
-    renderWithEvaluationProviders(<RunSuitesPanel projectId="1" suites={[]} canEdit />);
+    renderWithEvaluationProviders(<RunSuitesPanel projectId={'00000001-0000-4000-8001-000000000000'} suites={[]} canEdit />);
 
     expect(screen.getByRole('combobox', { name: 'How a case runs' })).toHaveTextContent(/one model call/i);
     expect(screen.queryByTestId('suite-steps-per-case')).not.toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
       }),
       http.get(`${BASE}/elitea_core/eval_suites/prompt_lib/:projectId`, () => HttpResponse.json({ rows: [], total: 0 })),
     );
-    renderWithEvaluationProviders(<RunSuitesPanel projectId="1" suites={[]} canEdit />);
+    renderWithEvaluationProviders(<RunSuitesPanel projectId={'00000001-0000-4000-8001-000000000000'} suites={[]} canEdit />);
 
     await userEvent.type(screen.getByTestId('suite-name'), 'Agent runs');
     await chooseMode('Agent run (tools, steps and trajectory)');
@@ -84,7 +84,7 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
   });
 
   it('refuses a bad steps limit before the request', async () => {
-    renderWithEvaluationProviders(<RunSuitesPanel projectId="1" suites={[]} canEdit />);
+    renderWithEvaluationProviders(<RunSuitesPanel projectId={'00000001-0000-4000-8001-000000000000'} suites={[]} canEdit />);
 
     await userEvent.type(screen.getByTestId('suite-name'), 'x');
     await chooseMode('Agent run (tools, steps and trajectory)');
@@ -95,7 +95,7 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
   });
 
   it('opens a stored agent-run suite with its controls', async () => {
-    renderWithEvaluationProviders(<RunSuitesPanel projectId="1" suites={[agentSuite]} canEdit />);
+    renderWithEvaluationProviders(<RunSuitesPanel projectId={'00000001-0000-4000-8001-000000000000'} suites={[agentSuite]} canEdit />);
 
     await userEvent.click(screen.getByRole('combobox', { name: 'Saved limits' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Agent runs' }));

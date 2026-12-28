@@ -1,0 +1,44 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The post step of the upgrade: `elitea-migrate upgrade open`. A post-install and
+  post-upgrade hook (Argo CD: PostSync), after the new manifests are applied.
+
+  After a conversion it starts every server at the number of replicas that the
+  NEW manifest renders (ELITEA_UPGRADE_REPLICAS, computed by the chart), lifts
+  the KEDA pause, resumes the CronJobs, waits for ready, runs a light health
+  check, puts the maintenance setting back and prints the table of the window.
+  With nothing recorded (a new install, a converted database, an upgrade that
+  needed no window) it does nothing and exits 0. It is idempotent: a failed
+  open is run again by the same `helm upgrade`.
+
+  If it fails, the platform stays in maintenance, the old database is kept as
+  <name>_pre_guid, the log names it, and the exit code is 7. The job is KEPT
+  after success too, so the table of the window can be read.
+*/ -}}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade-open") }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade-open") | nindent 4 }}
+  annotations:
+    {{- include "elitea.upgrade.hookAnnotations" (dict "helm" "post-install,post-upgrade" "weight" "20" "policy" "before-hook-creation" "argo" "PostSync" "argoPolicy" "BeforeHookCreation") | nindent 4 }}
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 3600
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: elitea-upgrade
+          operator: In
+          values: [2, 3, 6, 7]
+  template:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-open") | nindent 8 }}
+    spec:
+      {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list "open") "stored" false) | nindent 6 }}
+{{- end }}

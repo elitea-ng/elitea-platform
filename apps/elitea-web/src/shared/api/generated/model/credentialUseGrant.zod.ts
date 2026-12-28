@@ -45,9 +45,9 @@ import * as zod from "zod";
 export const CredentialUseGrant = zod
   .object({
     id: zod.uuid(),
-    tenant_project_id: zod.int(),
+    tenant_project_id: zod.uuid(),
     agent_binding_id: zod.uuid(),
-    toolkit_id: zod.int(),
+    toolkit_id: zod.uuid(),
     credential_reference_id: zod.uuid(),
     target_binding_id: zod.uuid(),
     capabilities: zod

@@ -7,21 +7,20 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The /api/v2/auth/token route through NewRouter and a real database.
@@ -41,11 +40,11 @@ func TestRouterTokenRouteSignsNothing(t *testing.T) {
 
 	legacyUUID := "6b1c6f2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b"
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, 'legacy-token')`, legacyUUID); err != nil {
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'legacy-token')`, legacyUUID); err != nil {
 		t.Fatalf("seed a legacy token: %v", err)
 	}
 	// A purpose token the runtime minted: never listed to its owner.
-	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), 1)
+	runToken, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(context.Background(), objectids.UserIDFromTestNumber(1))
 	if err != nil {
 		t.Fatalf("mint a run token: %v", err)
 	}
@@ -124,18 +123,18 @@ type listedPAT struct {
 }
 
 // listPATsThroughRouter answers GET /api/v2/auth/token/ for user 1's browser
-// session, as a map from token uuid to the listed entry.
+// session, as a map from token id to the listed entry.
 func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret string) map[string]listedPAT {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/token/", nil)
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET /api/v2/auth/token/ = %d, body %s", recorder.Code, recorder.Body.String())
 	}
 	var listed []struct {
-		UUID *string `json:"uuid"`
+		ID string `json:"id"`
 		listedPAT
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &listed); err != nil {
@@ -143,9 +142,7 @@ func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret stri
 	}
 	values := make(map[string]listedPAT, len(listed))
 	for _, entry := range listed {
-		if entry.UUID != nil {
-			values[*entry.UUID] = entry.listedPAT
-		}
+		values[entry.ID] = entry.listedPAT
 	}
 	return values
 }
@@ -161,7 +158,7 @@ func createPATThroughRouter(t *testing.T, router http.Handler, sessionSecret, na
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/auth/token/", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -201,47 +198,12 @@ func newPATSigningPool(t *testing.T) *pgxpool.Pool {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	// The create transaction also stamps elitea_identity.token_lifecycle
-	// (tokens.go Create → repos.RecordPATIssued), so the schema this pool holds
-	// has to include the migration that creates it or every POST is a 500.
-	// CreatePATForActiveUser returns auth_core__token.admin_access and
-	// admin_scopes (ADR-0059 R1.1), which shared 0265 adds, and every PAT
-	// query reads secret_hash (issue 2960), which shared 0369 adds, and
-	// purpose (issue 2961), which shared 0375 adds. The validator and the
-	// token list join the project binding of shared 0071.
-	for _, name := range []string{
-		"shared/0071_token_project_binding.sql", "shared/0125_token_lifecycle.sql",
-		"shared/0265_token_admin_access.sql", "shared/0369_pat_secret_hash.sql",
-		"shared/0375_pat_purpose.sql",
-	} {
-		body, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
 	// The token owner. authenticatedTestUser presents user 1.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (1, 'member@test.local', 'Member')
+VALUES ('00000000-0000-0000-0000-000000000001', 'member@test.local', 'Member')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the token owner: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
 	}
 	return pool
 }

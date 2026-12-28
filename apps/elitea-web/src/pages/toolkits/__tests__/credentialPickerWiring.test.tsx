@@ -74,7 +74,6 @@ const GITHUB_TYPE_SCHEMA = {
 };
 
 const SAVED_CREDENTIAL = {
-  uuid: 'cfg-1',
   id: 'cfg-1',
   type: 'github',
   elitea_title: 'ci-bot',
@@ -93,7 +92,7 @@ function mockToolkitRow(overrides: Partial<Record<string, unknown>> = {}) {
     settings: { selected_tools: ['index_data'] },
     meta: {},
     created_at: '2026-01-01T00:00:00Z',
-    author_id: 1,
+    author_id: '00000001-0000-4000-8001-000000000000',
     ...overrides,
   };
 }

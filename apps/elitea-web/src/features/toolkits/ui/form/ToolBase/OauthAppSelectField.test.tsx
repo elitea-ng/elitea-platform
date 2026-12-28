@@ -43,7 +43,7 @@ function props(overrides: Partial<OauthAppSelectFieldProps> = {}): OauthAppSelec
     description: undefined,
     required: false,
     credentialType: 'outlook',
-    projectId: 7,
+    projectId: '00000007-0000-4000-8001-000000000000',
     value: undefined,
     disabled: false,
     onChange: () => undefined,
@@ -89,7 +89,7 @@ describe('OauthAppSelectField', () => {
     offers([APP]);
     renderField(props());
     expect(await screen.findByRole('combobox')).toBeVisible();
-    expect(requests).toEqual(['/api/v2/microsoft_oauth_apps/7?credential_type=outlook']);
+    expect(requests).toEqual(['/api/v2/microsoft_oauth_apps/00000007-0000-4000-8001-000000000000?credential_type=outlook']);
   });
 
   it('offers Custom app and the apps, and writes only the id of the one picked', async () => {

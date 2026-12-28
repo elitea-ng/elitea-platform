@@ -50,7 +50,7 @@ function renderList(history: readonly ChatMessage[], onStopRun: (messageId: stri
   render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <ChatMessageList chatHistory={history} userId="6" projectId="7" steering={{ enabled: true, onStopRun }} continuation={{ onHitlResume: vi.fn() }} />
+        <ChatMessageList chatHistory={history} userId="6" projectId={'00000007-0000-4000-8001-000000000000'} steering={{ enabled: true, onStopRun }} continuation={{ onHitlResume: vi.fn() }} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

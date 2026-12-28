@@ -170,18 +170,18 @@ export function useCreateConfiguration(): UseMutationResult<
  * given identifier`. Webkit kept the body and passed, which is exactly the
  * kind of engine-shaped signal a wasted request produces.
  */
-function isResolvedId(id: string | number | undefined): boolean {
-  return id !== undefined && String(id) !== '';
+function isResolvedId(id: string | undefined): boolean {
+  return id !== undefined && id !== '';
 }
 
 export function useConfigurationDetail(
   projectId: ProjectId | undefined,
-  configId: string | number | undefined,
+  configId: string | undefined,
   options: Pick<UseQueryOptions<ConfigurationWire>, 'enabled'> = {},
 ): UseQueryResult<ConfigurationWire> {
   return useQuery({
     queryKey: [...CONFIGURATIONS_QUERY_ROOT, 'detail', projectId, configId],
-    queryFn: ({ signal }) => getConfigurationDetail(projectId as string | number, configId as string | number, signal),
+    queryFn: ({ signal }) => getConfigurationDetail(projectId ?? '', configId ?? '', signal),
     enabled: (options.enabled ?? true) && isResolvedId(projectId) && isResolvedId(configId),
   });
 }
@@ -191,7 +191,7 @@ export function useConfigurationDetail(
 export function useUpdateConfiguration(): UseMutationResult<
   ConfigurationWire,
   Error,
-  { projectId: ProjectId; configId: string | number; body: UpdateConfigurationBody }
+  { projectId: ProjectId; configId: string; body: UpdateConfigurationBody }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -210,7 +210,7 @@ export function useUpdateConfiguration(): UseMutationResult<
 export function useDeleteConfiguration(): UseMutationResult<
   unknown,
   Error,
-  { projectId: ProjectId; configId: string | number }
+  { projectId: ProjectId; configId: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -268,7 +268,7 @@ export function useBatchTestConfigurationConnection(): UseMutationResult<
 export function useCheckStoredConfigurationConnection(): UseMutationResult<
   StoredConnectionCheckResult,
   Error,
-  { projectId: ProjectId; configId: string | number }
+  { projectId: ProjectId; configId: string }
 > {
   return useMutation({
     mutationFn: ({ projectId, configId }) => checkStoredConfigurationConnection(projectId, configId),

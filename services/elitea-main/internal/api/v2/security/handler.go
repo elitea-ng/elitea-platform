@@ -2,8 +2,8 @@
 // (ADR-0058 decision 8 and decision 9, story E5.2a, issue 2404) on two
 // browser-facing surfaces that share one handler:
 //
-//	GET /api/v2/admin/security_signals
-//	GET /api/v2/admin/security_signals/{signal_id}
+//	GET /api/v2/console/security_signals
+//	GET /api/v2/console/security_signals/{signal_id}
 //	    the admin console: every project and the platform partition;
 //	    central security.signals.view (administration mode)
 //	GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}
@@ -46,11 +46,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to their /api/v2/admin and
+// The route patterns, relative to their /api/v2/console and
 // /api/v2/elitea_core groups.
 const (
-	AdminListPath     = "/security_signals"
-	AdminDetailPath   = "/security_signals/{signal_id}"
+	AdminListPath   = "/security_signals"
+	AdminDetailPath = "/security_signals/{signal_id}"
+	// ClientDetailPath is the same read at the address native apps use: it
+	// names neither the console nor an administration mode.
+	ClientDetailPath  = "/security_signals/{signal_id}"
 	ProjectListPath   = "/security_signals/prompt_lib/{projectID}"
 	ProjectDetailPath = "/security_signals/prompt_lib/{projectID}/{signal_id}"
 )
@@ -152,7 +155,11 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, q Query) {
 	pageSize := q.Limit
 	q.Limit = pageSize + 1
-	records, err := h.store.List(r.Context(), q)
+	var records []Record
+	var err error
+	if !q.NoMatch {
+		records, err = h.store.List(r.Context(), q)
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "security signal list failed", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signals")
@@ -209,10 +216,11 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *obje
 }
 
 func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || projectID.IsZero() {
+		// A number, or the nil GUID, answers like an unknown project.
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }
@@ -234,11 +242,26 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		if !central {
 			return fail("project_id is not a filter of a project's signals")
 		}
-		id, err := objectids.ParseProjectID(raw)
-		if err != nil || id < 0 {
-			return fail("project_id must be a project id, or 0 for the platform partition")
+		// A value that is not a GUID answers like an unknown project: an empty list.
+		if id, err := objectids.ParseProjectID(raw); err != nil {
+			q.NoMatch = true
+		} else {
+			q.ProjectID = &id
 		}
-		q.ProjectID = &id
+	}
+	if raw := values.Get("include_platform"); raw != "" {
+		if !central {
+			return fail("include_platform is not a filter of a project's signals")
+		}
+		include, err := strconv.ParseBool(raw)
+		if err != nil {
+			return fail("include_platform must be true or false")
+		}
+		q.IncludePlatform = include
+		// An id that is no GUID matches no project, but the platform it is asked with still answers.
+		if include {
+			q.NoMatch = false
+		}
 	}
 	for name, target := range map[string]**time.Time{"since": &q.Since, "until": &q.Until} {
 		if raw := values.Get(name); raw != "" {
@@ -276,11 +299,11 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		q.MinConfidence = &rank
 	}
 	if raw := values.Get("agent_id"); raw != "" {
-		id, err := objectids.ParseApplicationID(raw)
-		if err != nil || id <= 0 {
-			return fail("agent_id must be an agent id")
+		if id, err := objectids.ParseApplicationID(raw); err != nil || id.IsZero() {
+			q.NoMatch = true
+		} else {
+			q.AgentID = &id
 		}
-		q.AgentID = &id
 	}
 	switch q.ActorRole = values.Get("actor_role"); q.ActorRole {
 	case "", ActorRoleSubject, ActorRoleAffected:

@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 
 import { configureClientTelemetry, installGlobalErrorReporting, pauseClientTelemetry, setRouteTemplate, telemetryHost } from '@/shared/telemetry';
 
-export function useClientTelemetry(router: AnyRouter, sessionUserId: number | string | undefined): void {
+export function useClientTelemetry(router: AnyRouter, sessionUserId: string | undefined): void {
   // The window handlers, once per page load; they report nothing while the level is off.
   useEffect(() => installGlobalErrorReporting(), []);
 

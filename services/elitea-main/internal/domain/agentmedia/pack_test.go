@@ -7,7 +7,7 @@ import (
 )
 
 func mediaURL(ext string) string {
-	return URLPrefix + "7/" + strings.Repeat("ab", 32) + "." + ext
+	return URLPrefix + testProject + "/" + strings.Repeat("ab", 32) + "." + ext
 }
 
 func TestNormalizePack(t *testing.T) {
@@ -78,7 +78,7 @@ func TestNormalizePack(t *testing.T) {
 		"svg animation":    {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}, "idle": map[string]any{"url": mediaURL("svg")}}},
 		"video no poster":  {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}, "idle": map[string]any{"url": mediaURL("mp4")}}},
 		"video poster":     {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": mediaURL("png")}, "idle": map[string]any{"url": mediaURL("mp4"), "poster_url": mediaURL("webm")}}},
-		"lottie extension": {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": URLPrefix + "7/" + strings.Repeat("ab", 32) + ".json"}}},
+		"lottie extension": {"schema": PackSchema, "slots": map[string]any{"still": map[string]any{"url": URLPrefix + testProject + "/" + strings.Repeat("ab", 32) + ".json"}}},
 	}
 	for name, raw := range bad {
 		t.Run(name, func(t *testing.T) {

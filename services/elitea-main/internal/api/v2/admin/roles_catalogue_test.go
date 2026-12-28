@@ -39,7 +39,7 @@ var preRegistryDeclared = []string{
 var grantedToNoRole = []string{"security.signals.reidentify"}
 
 // TestRolesCatalogueIsUnchangedForTheExistingNames is the golden test of the
-// catalogue `GET /admin/permissions/{scope}/{mode}` lists. catalogueFrom is
+// catalogue `GET /console/permissions/{scope}/{mode}` lists. catalogueFrom is
 // the whole composition of that list from the names the database holds a
 // grant for, so it is tested without a database.
 //

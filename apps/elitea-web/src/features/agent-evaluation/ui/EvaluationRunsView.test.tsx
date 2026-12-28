@@ -100,7 +100,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [runRow({ status: 'errored', headline_score: null, error: 'no LLM plane' })] });
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('evaluation-run-row-9')).toHaveTextContent('No score');
     expect(screen.getByTestId('evaluation-run-row-9')).not.toHaveTextContent('Score 0');
@@ -114,7 +114,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [runRow({ status: 'finished', progress: { done: 2, total: 10 } })] });
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     // A run that FINISHED having scored two of ten cases is a different fact
     // from one that scored all ten, and the headline alone cannot say which.
@@ -131,7 +131,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent('do not have permission');
     expect(asked).toBe(false);
@@ -168,7 +168,7 @@ describe('EvaluationRunsView', () => {
       ],
     });
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('run-dimension-3')).toBeInTheDocument();
     expect(screen.queryByTestId('run-dimension-4')).not.toBeInTheDocument();
@@ -199,7 +199,7 @@ describe('EvaluationRunsView', () => {
     });
 
     renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={undefined} />,
+      <EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={undefined} />,
     );
 
     expect(await screen.findByTestId('run-start-error')).toHaveTextContent('Save this agent');
@@ -230,7 +230,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     await userEvent.click(await screen.findByTestId('run-dimension-3'));
     // The MUI select is a listbox, not a native <select>.
@@ -241,7 +241,7 @@ describe('EvaluationRunsView', () => {
     await waitFor(() =>
       expect(sent).toMatchObject({
         dataset_id: '5',
-        application_version_id: 9,
+        application_version_id: '00000009-0000-4000-8001-000000000000',
         dimension_ids: ['3'],
         trigger_type: 'on_demand',
       }),
@@ -278,7 +278,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     await userEvent.click(await screen.findByTestId('run-dimension-3'));
     await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
@@ -294,7 +294,7 @@ describe('EvaluationRunsView', () => {
       runs: [runRow({ id: '9', status: 'running' }), runRow({ id: '10', status: 'finished' })],
     });
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByTestId('evaluation-run-cancel-9')).toBeInTheDocument();
     expect(screen.queryByTestId('evaluation-run-cancel-10')).not.toBeInTheDocument();
@@ -345,7 +345,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
@@ -384,7 +384,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     await userEvent.click(await screen.findByTestId('evaluation-run-cancel-9'));
 
@@ -397,7 +397,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [] });
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByText('No runs yet.')).toBeInTheDocument();
   });
@@ -416,7 +416,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
     expect(await screen.findByText('Failed to load the evaluation runs.')).toBeInTheDocument();
   });
@@ -447,7 +447,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
     // 3 of 4 comes from the run POLL. The results page's own snapshot says 1.
@@ -466,7 +466,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+    renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
     expect(await screen.findByText(/Failed to load this run/)).toBeInTheDocument();
@@ -519,7 +519,7 @@ describe('EvaluationRunsView', () => {
         ],
       });
 
-      renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+      renderWithEvaluationProviders(<EvaluationRunsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} applicationVersionId={'00000009-0000-4000-8001-000000000000'} />);
 
       // 1. No dataset chosen yet.
       expect(await screen.findByTestId('run-start-error')).toHaveTextContent('Choose a dataset.');

@@ -19,6 +19,7 @@ import Typography from '@mui/material/Typography';
 import type { EvalHumanScore, EvalRun, EvalRunResult, EvalRunSnapshotDimension } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { shortId } from '@/shared/ui/IdText';
 
 import { humanScoreErrorMessage } from '../lib/evaluationError';
 import { useEvalHumanScores, useRecordHumanScore } from '../model/useEvalSuites';
@@ -64,10 +65,10 @@ function LatestHumanScore(props: {
     );
   }
   return (
-    <Typography variant="bodySmall" color="text.secondary" data-testid="human-score-latest">
+    <Typography variant="bodySmall" color="text.secondary" title={latest.reviewer_id ?? undefined} data-testid="human-score-latest">
       {t('features.agentEvaluation.humanScore.latest', 'Scored {{score}} by reviewer {{reviewer}}{{note}}', {
         score: latest.native_score,
-        reviewer: latest.reviewer_id ?? t('features.agentEvaluation.humanScore.unknownReviewer', 'unknown'),
+        reviewer: latest.reviewer_id ? shortId(latest.reviewer_id) : t('features.agentEvaluation.humanScore.unknownReviewer', 'unknown'),
         note: latest.note === undefined || latest.note === '' ? '' : `: ${latest.note}`,
       })}
     </Typography>

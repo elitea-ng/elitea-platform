@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
@@ -104,7 +103,7 @@ func (a *PipelineAdmission) AdmitPipeline(
 	if version.AgentType != "pipeline" && len(pipelineChildren(version)) == 0 {
 		return nil
 	}
-	walk := compositionWalk{admission: a, settings: settings, projectID: projectID, children: children, open: map[[2]int64]bool{}}
+	walk := compositionWalk{admission: a, settings: settings, projectID: projectID, children: children, open: map[childKey]bool{}}
 	// The worker admits a pipeline an agent attaches as a tool as the root
 	// of its own composition: it counts depth from there.
 	depth := 0
@@ -124,7 +123,7 @@ type compositionWalk struct {
 	projectID objectids.ProjectID
 	children  ChildVersions
 	// open holds the child versions on the current branch: a cycle.
-	open  map[[2]int64]bool
+	open  map[childKey]bool
 	reads int
 }
 
@@ -136,7 +135,7 @@ func (w *compositionWalk) graph(
 	tier := inherited
 	if tier == "" {
 		own := agentlifecycle.TierLow
-		if applicationID > 0 {
+		if applicationID.Valid() {
 			read, err := ReadTier(ctx, w.admission.tiers, w.projectID, applicationID)
 			if err != nil {
 				return nil, err
@@ -165,7 +164,7 @@ func (w *compositionWalk) graph(
 	}
 	graph.Children = make(map[string]*approvalpolicy.PipelineGraph, len(references))
 	for _, reference := range references {
-		identity := [2]int64{reference.applicationID.Int64(), reference.versionID.Int64()}
+		identity := childKey{reference.applicationID, reference.versionID}
 		if w.open[identity] {
 			return nil, approvalpolicy.CompositionRefusal("its saved pipelines form a cycle")
 		}
@@ -210,8 +209,8 @@ func pipelineChildren(version frozenVersion) []childReference {
 		if tool.Type != "application" || tool.AgentType != "pipeline" {
 			continue
 		}
-		applicationID, okApplication := positiveID(tool.Settings.ApplicationID)
-		versionID, okVersion := positiveID(tool.Settings.ApplicationVersionID)
+		applicationID, okApplication := guidOf[objectids.ApplicationID](tool.Settings.ApplicationID)
+		versionID, okVersion := guidOf[objectids.ApplicationVersionID](tool.Settings.ApplicationVersionID)
 		if !okApplication || !okVersion {
 			continue
 		}
@@ -220,17 +219,26 @@ func pipelineChildren(version frozenVersion) []childReference {
 			alias = fmt.Sprintf("%s#%d", alias, index)
 		}
 		seen[alias] = true
-		out = append(out, childReference{alias: alias, applicationID: objectids.ApplicationIDFromInt64(applicationID), versionID: objectids.ApplicationVersionIDFromInt64(versionID)})
+		out = append(out, childReference{alias: alias, applicationID: applicationID, versionID: versionID})
 	}
 	return out
 }
 
-func positiveID(value any) (int64, bool) {
-	number, ok := value.(float64)
-	if !ok || number < 1 || number > math.MaxInt32 || number != math.Trunc(number) {
-		return 0, false
+// childKey names a child version on the walk.
+type childKey struct {
+	application objectids.ApplicationID
+	version     objectids.ApplicationVersionID
+}
+
+// guidOf reads an id of a frozen tool: the quoted GUID text, nothing else. A
+// number, other text or the nil GUID is no id.
+func guidOf[T ~[16]byte](value any) (T, bool) {
+	text, ok := value.(string)
+	if !ok {
+		var zero T
+		return zero, false
 	}
-	return int64(number), true
+	return objectids.Param[T](text)
 }
 
 // versionToolkits answers the toolkits a version's tool nodes bind.

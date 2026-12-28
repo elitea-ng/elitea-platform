@@ -72,7 +72,7 @@ describe('normalizeHitlInterrupt', () => {
   it('normalizes skill_script_confirmation across live and stored message reload paths', () => {
     const rawDetail = {
       skill_name: 'foreign-skill',
-      publisher_project_id: 99,
+      publisher_project_id: '00000099-0000-4000-8001-000000000000',
       script_path: 'scripts/analyze.py',
       script_sha256: 'a'.repeat(80),
       input_artifacts: [{ path: 'data/in.csv' }, 'raw-artifact.txt', null],
@@ -84,7 +84,7 @@ describe('normalizeHitlInterrupt', () => {
     });
     expect(live.skill_script_confirmation).toEqual({
       skill_name: 'foreign-skill',
-      publisher_project_id: 99,
+      publisher_project_id: '00000099-0000-4000-8001-000000000000',
       script_path: 'scripts/analyze.py',
       script_sha256: 'a'.repeat(64),
       input_artifacts: ['data/in.csv', 'raw-artifact.txt'],
@@ -92,8 +92,7 @@ describe('normalizeHitlInterrupt', () => {
 
     const reloaded = normaliseAssistantMessage(
       {
-        id: 11,
-        uuid: 'msg-11',
+        id: 'msg-11',
         content: '',
         created_at: '2026-12-02T00:00:00Z',
         meta: {
@@ -201,8 +200,7 @@ describe('normalizeHitlInterrupt — hierarchy bounds', () => {
 
     const reloaded = normaliseAssistantMessage(
       {
-        id: 10,
-        uuid: 'msg-10',
+        id: 'msg-10',
         content: '',
         created_at: '2026-12-02T00:00:00Z',
         meta: {
@@ -218,5 +216,14 @@ describe('normalizeHitlInterrupt — hierarchy bounds', () => {
       parent_agent_path: sixTiers,
       sibling_ordinal: liveSix.sibling_ordinal,
     });
+  });
+
+  it('keeps call_id bounds aligned at 512 and 1024 chars and drops 1025 chars', () => {
+    for (const length of [512, 1024]) {
+      const path = [{ name: 'agent', call_id: 'c'.repeat(length) }];
+      expect(normalizeHitlInterrupt({ parent_agent_path: path }).parent_agent_path).toEqual(path);
+    }
+    const over = [{ name: 'agent', call_id: 'c'.repeat(1025) }];
+    expect(normalizeHitlInterrupt({ parent_agent_path: over }).parent_agent_path).toEqual([]);
   });
 });

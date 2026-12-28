@@ -173,8 +173,8 @@ async function attachChild(
     `${API}/elitea_core/application_relation/prompt_lib/${projectId}/${child.id}/${child.versionId}`,
     {
       data: {
-        application_id: Number(parent.id),
-        version_id: Number(parent.versionId),
+        application_id: parent.id,
+        version_id: parent.versionId,
         has_relation: true,
       },
     },
@@ -192,7 +192,7 @@ async function attachChild(
       tools?: readonly {
         type?: string;
         name?: string;
-        config?: { application_id?: number; application_version_id?: number };
+        config?: { application_id?: string; application_version_id?: string };
       }[];
     };
   };
@@ -211,7 +211,6 @@ async function attachChild(
 
 interface CreatedConversation {
   readonly id: string;
-  readonly uuid: string;
 }
 
 async function createConversation(
@@ -227,9 +226,9 @@ async function createConversation(
     created.status(),
     `the conversation must be created: ${(await created.text()).slice(0, 300)}`,
   ).toBe(201);
-  const body = (await created.json()) as { id?: unknown; uuid?: unknown };
-  const conversation = { id: String(body.id ?? ''), uuid: String(body.uuid ?? '') };
-  expect(conversation.uuid, 'the message route addresses a conversation by uuid').not.toBe('');
+  const body = (await created.json()) as { id?: unknown };
+  const conversation = { id: String(body.id ?? '') };
+  expect(conversation.id, 'the message route addresses a conversation by uuid').not.toBe('');
   return conversation;
 }
 
@@ -275,14 +274,14 @@ function agentParticipantBody(
 ): Record<string, unknown> {
   return {
     entity_name: 'application',
-    entity_meta: { id: agent.id, project_id: Number(projectId), name: agent.name },
+    entity_meta: { id: agent.id, project_id: projectId, name: agent.name },
     entity_settings: { version_id: agent.versionId },
   };
 }
 
 /** The `user` participant the resolver's author join needs. */
 function userParticipantBody(userId: string): Record<string, unknown> {
-  return { entity_name: 'user', entity_meta: { id: Number(userId) } };
+  return { entity_name: 'user', entity_meta: { id: userId } };
 }
 
 /** POST one agent turn. Returns the raw response so a caller can assert a refusal. */
@@ -296,13 +295,11 @@ async function postTurn(
   },
 ) {
   return page.request.post(
-    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.uuid}` +
+    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.id}` +
       `?execution_contract=${APPLICATION_CONTRACT}`,
     {
       data: {
-        project_id: Number(input.projectId),
-        conversation_uuid: input.conversation.uuid,
-        participant_id: Number(input.participantId),
+        participant_id: input.participantId,
         question_id: randomUUID(),
         interaction_uuid: randomUUID(),
         payload: { user_input: input.prompt },

@@ -16,13 +16,15 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ReviewerTable is a table that names reviewers by user id.
 type ReviewerTable interface {
 	// ReplaceReviewer sets the surrogate in place of userID on every row
 	// that names userID as its reviewer, and returns how many rows changed.
-	ReplaceReviewer(ctx context.Context, tx pgx.Tx, userID int64, surrogate string) (int64, error)
+	ReplaceReviewer(ctx context.Context, tx pgx.Tx, userID objectids.UserID, surrogate string) (int64, error)
 }
 
 // ReviewerColumns is a ReviewerTable over one table with a reviewer user id
@@ -33,7 +35,7 @@ type ReviewerColumns struct {
 }
 
 // ReplaceReviewer implements ReviewerTable.
-func (c ReviewerColumns) ReplaceReviewer(ctx context.Context, tx pgx.Tx, userID int64, surrogate string) (int64, error) {
+func (c ReviewerColumns) ReplaceReviewer(ctx context.Context, tx pgx.Tx, userID objectids.UserID, surrogate string) (int64, error) {
 	if c.Schema == "" || c.Table == "" || c.UserIDColumn == "" || c.SurrogateColumn == "" {
 		return 0, errors.New("reviewer table: schema, table and both columns are required")
 	}
@@ -53,7 +55,7 @@ func (c ReviewerColumns) ReplaceReviewer(ctx context.Context, tx pgx.Tx, userID 
 // mapping row when the user has none. An erasure-pending mapping is used as
 // it is: its rows are the ones a hold keeps. Other users' rows are not
 // touched.
-func ReplaceReviewerWithSurrogate(ctx context.Context, tx pgx.Tx, userID int64, table ReviewerTable) (int64, error) {
+func ReplaceReviewerWithSurrogate(ctx context.Context, tx pgx.Tx, userID objectids.UserID, table ReviewerTable) (int64, error) {
 	if table == nil {
 		return 0, errors.New("reviewer table is required")
 	}

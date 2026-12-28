@@ -24,9 +24,12 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+/** The ids of the desktop dev harness's canned data (`src/entries/desktop/devHarnessFloor.ts`). */
+const harnessGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 interface ParticipantRow {
   entity_name: string;
-  entity_meta?: { id?: number };
+  entity_meta?: { id?: string };
   entity_settings?: { executor?: string };
 }
 
@@ -38,7 +41,7 @@ interface HarnessWindow {
     playFloor: () => void;
     playExchange: () => void;
     stopExchange: () => void;
-    setLead: (participantId: number) => void;
+    setLead: (participantId: string) => void;
     playTurn: () => void;
   };
 }
@@ -51,7 +54,7 @@ const harness = (page: Page) => ({
   playExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playExchange()),
   stopExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.stopExchange()),
   exchangeStops: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.ipc.calls.exchangeStops),
-  setLead: (id: number) => page.evaluate((lead) => (window as unknown as HarnessWindow).__harness.setLead(lead), id),
+  setLead: (id: string) => page.evaluate((lead) => (window as unknown as HarnessWindow).__harness.setLead(lead), id),
   playTurn: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playTurn()),
 });
 
@@ -68,9 +71,9 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   // The chip opens the thread's Participants tab, where agents are added (#3081).
   await chip.click();
   await page.getByTestId('thread-add-cloud-agent').click();
-  await page.getByTestId('thread-add-cloud-agent-option-6').click();
+  await page.getByTestId(`thread-add-cloud-agent-option-${harnessGuid(6)}`).click();
   await expect(page.getByTestId('thread-pending-agent')).toHaveCount(2);
-  await expect(page.locator('[data-testid="thread-pending-agent"][data-agent-id="6"]')).toContainText('Cloud');
+  await expect(page.locator(`[data-testid="thread-pending-agent"][data-agent-id="${harnessGuid(6)}"]`)).toContainText('Cloud');
   await expect(chip).toContainText('To: Coder');
 
   await page.getByRole('textbox').fill('@Coder fix the flaky test, then @Reviewer check it');
@@ -79,18 +82,18 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   // The turn starts on the first agent named, addressed to both in the text's order.
   await expect.poll(async () => (await h.started()).length).toBe(1);
   const [request] = await h.started();
-  expect(request?.['addressed_to']).toEqual([77, 88]);
-  expect(request?.['application_id']).toBe(5);
-  expect(request?.['version_id']).toBe(9);
+  expect(request?.['addressed_to']).toEqual([harnessGuid(77), harnessGuid(88)]);
+  expect(request?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
+  expect(request?.['version_id']).toBe('00000009-0000-4000-8001-000000000000');
   expect(request).not.toHaveProperty('cloud_agent');
   expect(request).not.toHaveProperty('unattended');
 
   // Both agents joined the conversation; the cloud one's mapping says so.
   const agents = (await h.posts())
     .flat().filter((row) => row.entity_name === 'application');
-  expect(agents.map((row) => row.entity_meta?.id)).toEqual([5, 6]);
-  expect(agents.find((row) => row.entity_meta?.id === 6)?.entity_settings?.executor).toBe('cloud');
-  expect(agents.find((row) => row.entity_meta?.id === 5)?.entity_settings?.executor).toBeUndefined();
+  expect(agents.map((row) => row.entity_meta?.id)).toEqual([harnessGuid(5), harnessGuid(6)]);
+  expect(agents.find((row) => row.entity_meta?.id === harnessGuid(6))?.entity_settings?.executor).toBe('cloud');
+  expect(agents.find((row) => row.entity_meta?.id === harnessGuid(5))?.entity_settings?.executor).toBeUndefined();
 
   // The host answers: the first agent here, then the next one in the cloud.
   await h.playFloor();
@@ -122,9 +125,9 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   // The chip opens the thread's Participants tab, where agents are added (#3081).
   await chip.click();
   await page.getByTestId('thread-add-cloud-agent').click();
-  await page.getByTestId('thread-add-cloud-agent-option-6').click();
+  await page.getByTestId(`thread-add-cloud-agent-option-${harnessGuid(6)}`).click();
   await expect(page.getByTestId('thread-pending-agent')).toHaveCount(2);
-  await expect(page.locator('[data-testid="thread-pending-agent"][data-agent-id="6"]')).toContainText('Cloud');
+  await expect(page.locator(`[data-testid="thread-pending-agent"][data-agent-id="${harnessGuid(6)}"]`)).toContainText('Cloud');
   await expect(chip).toContainText('To: Coder');
 
   // The first message creates the thread with both agents.
@@ -135,7 +138,7 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
 
   // The thread gets a lead: Reviewer.
-  await h.setLead(88);
+  await h.setLead(harnessGuid(88));
 
   // Names no agent: the lead answers it, whichever agent the composer picked.
   await page.getByRole('textbox').fill('fix the flaky test');
@@ -143,8 +146,8 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await expect.poll(async () => (await h.started()).length).toBe(2);
   const unaddressed = (await h.started())[1];
   expect(unaddressed).not.toHaveProperty('addressed_to');
-  expect(unaddressed?.['application_id']).toBe(6);
-  expect(unaddressed?.['version_id']).toBe(10);
+  expect(unaddressed?.['application_id']).toBe('00000006-0000-4000-8001-000000000000');
+  expect(unaddressed?.['version_id']).toBe('00000010-0000-4000-8001-000000000000');
   expect(unaddressed?.['cloud_agent']).toBe(true);
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
@@ -154,8 +157,8 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(3);
   const addressed = (await h.started())[2];
-  expect(addressed?.['addressed_to']).toEqual([77]);
-  expect(addressed?.['application_id']).toBe(5);
+  expect(addressed?.['addressed_to']).toEqual([harnessGuid(77)]);
+  expect(addressed?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
   expect(addressed).not.toHaveProperty('cloud_agent');
 });
 
@@ -174,15 +177,15 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
   // The chip opens the thread's Participants tab; Add team lists the teams (#3081).
   await chip.click();
   await page.getByTestId('thread-add-team').click();
-  await expect(page.getByTestId('thread-add-team-option-4')).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByTestId('thread-add-team-option-4')).toContainText('Agents of another project');
-  await page.getByTestId('thread-add-team-option-3').click();
+  await expect(page.getByTestId(`thread-add-team-option-${harnessGuid(4)}`)).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId(`thread-add-team-option-${harnessGuid(4)}`)).toContainText('Agents of another project');
+  await page.getByTestId(`thread-add-team-option-${harnessGuid(3)}`).click();
   // The team's agents are listed in the tab, the lead first and marked.
   const members = page.getByTestId('thread-pending-agent');
   await expect(members).toHaveCount(2);
-  await expect(members.nth(0)).toHaveAttribute('data-agent-id', '6');
+  await expect(members.nth(0)).toHaveAttribute('data-agent-id', harnessGuid(6));
   await expect(members.nth(0).getByTestId('thread-pending-lead')).toBeVisible();
-  await expect(members.nth(1)).toHaveAttribute('data-agent-id', '5');
+  await expect(members.nth(1)).toHaveAttribute('data-agent-id', harnessGuid(5));
   await expect(page.getByTestId('thread-team-name')).toContainText('Review crew');
   await expect(chip).toContainText('Review crew · To: Reviewer (lead)');
   const notice = page.getByTestId('workspace-team-notice');
@@ -197,19 +200,19 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
   // The turn starts on the lead, on this computer, with no address (a message that names no agent).
   await expect.poll(async () => (await h.started()).length).toBe(1);
   const [request] = await h.started();
-  expect(request?.['application_id']).toBe(6);
-  expect(request?.['version_id']).toBe(10);
-  expect(request?.['participant_id']).toBe(88);
+  expect(request?.['application_id']).toBe('00000006-0000-4000-8001-000000000000');
+  expect(request?.['version_id']).toBe('00000010-0000-4000-8001-000000000000');
+  expect(request?.['participant_id']).toBe(harnessGuid(88));
   expect(request).not.toHaveProperty('addressed_to');
   expect(request).not.toHaveProperty('cloud_agent');
 
   // Both members joined on the team's versions, neither in the cloud; the lead was written once.
   const agents = (await h.posts()).flat().filter((row) => row.entity_name === 'application');
-  expect(agents.map((row) => row.entity_meta?.id)).toEqual([6, 5]);
+  expect(agents.map((row) => row.entity_meta?.id)).toEqual([harnessGuid(6), harnessGuid(5)]);
   expect(agents.every((row) => row.entity_settings?.executor === undefined)).toBe(true);
   const writes = await h.metaWrites();
   expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: 88 } });
+  expect(writes[0]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: harnessGuid(88) } });
 
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
@@ -228,7 +231,7 @@ test('the @ menu addresses an agent, and Stop exchange starts no later agent', a
   await expect(chip).toContainText('Coder', { timeout: 150_000 });
   await chip.click();
   await page.getByTestId('thread-add-team').click();
-  await page.getByTestId('thread-add-team-option-3').click();
+  await page.getByTestId(`thread-add-team-option-${harnessGuid(3)}`).click();
   await expect(chip).toContainText('Review crew');
   await page.getByRole('textbox').fill('look at the flaky test');
   await page.getByTestId('workspace-send-button').click();
@@ -254,7 +257,7 @@ test('the @ menu addresses an agent, and Stop exchange starts no later agent', a
   await expect(chip).not.toContainText('(lead)');
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(2);
-  expect((await h.started())[1]?.['addressed_to']).toEqual([88]);
+  expect((await h.started())[1]?.['addressed_to']).toEqual([harnessGuid(88)]);
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
 

@@ -96,7 +96,7 @@ func TestGovernedRollback(t *testing.T) {
 	}
 
 	t.Run("ROLLBACK/governed_routes_are_gone", func(t *testing.T) {
-		w.admin.do(ctx, t, http.MethodGet, "/api/v2/admin/agent_identities", nil, http.StatusNotFound)
+		w.admin.do(ctx, t, http.MethodGet, "/api/v2/console/agent_identities", nil, http.StatusNotFound)
 	})
 
 	t.Run("ROLLBACK/legacy_turn_works", func(t *testing.T) {

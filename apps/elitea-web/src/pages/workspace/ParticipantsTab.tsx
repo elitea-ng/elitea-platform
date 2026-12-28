@@ -76,9 +76,9 @@ function useLocalAgentStates(conversationId: string, agentState: WorkspaceTurn['
 }
 
 /** The rows' model actions (#3145): open the agent's choice in Thread settings, and the badge's model. */
-function modelActions(agents: readonly { participantId: number; applicationId: AgentId }[], models: AgentModels | undefined): Pick<ParticipantRowActions, 'onModel' | 'modelOf'> {
+function modelActions(agents: readonly { participantId: string; applicationId: AgentId }[], models: AgentModels | undefined): Pick<ParticipantRowActions, 'onModel' | 'modelOf'> {
   if (models === undefined) return {};
-  const applicationOf = (id: number): AgentId | undefined => agents.find((row) => row.participantId === id)?.applicationId;
+  const applicationOf = (id: string): AgentId | undefined => agents.find((row) => row.participantId === id)?.applicationId;
   return {
     onModel: (id) => {
       const applicationId = applicationOf(id);
@@ -121,7 +121,7 @@ export function ParticipantsTab({ workspaceId, projectId, conversationId, subjec
     },
     ...modelActions(team.agents, models),
   }), [team, executorLocked, onAddress, navigate, selection, models]);
-  const renderAgentLead = useMemo(() => ({ participantId }: { participantId: number }) => {
+  const renderAgentLead = useMemo(() => ({ participantId }: { participantId: string }) => {
     const row = rows.find((candidate) => candidate.participantId === participantId);
     return row === undefined ? null : <ParticipantRowControls row={row} actions={actions} />;
   }, [rows, actions]);

@@ -89,7 +89,7 @@ func TestBudgetFractionNeverFailsARequest(t *testing.T) {
 	}
 
 	var nilStore *GovernanceStore
-	if frac, ok := nilStore.BudgetFraction(context.Background(), 1, "project", "1", 0); ok || frac != 0 {
+	if frac, ok := nilStore.BudgetFraction(context.Background(), objectids.ProjectIDFromTestNumber(1), "project", "1", 0); ok || frac != 0 {
 		t.Errorf("a nil store returned (%v, %v)", frac, ok)
 	}
 }

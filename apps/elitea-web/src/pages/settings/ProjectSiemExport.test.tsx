@@ -69,7 +69,7 @@ function record(method: string) {
 function mount(): void {
   renderWithTheme(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProjectGeneral projectId="7" projectName="Team Alpha" />
+      <ProjectGeneral projectId={'00000007-0000-4000-8001-000000000000'} projectName="Team Alpha" />
     </QueryClientProvider>,
   );
 }
@@ -139,7 +139,7 @@ describe('the SIEM export section', () => {
       grant([EDIT_PERMISSION]);
       serveSettings({ project_sinks_enabled: false });
       mount();
-      await waitFor(() => expect(auditExportRequests()).toContain(`${BASE}/projects/7/audit_export/settings`));
+      await waitFor(() => expect(auditExportRequests()).toContain(`${BASE}/projects/00000007-0000-4000-8001-000000000000/audit_export/settings`));
       expect(screen.queryByTestId('siem-export-section')).toBeNull();
       expect(auditExportRequests().filter((path) => path.endsWith('/audit_export/sinks'))).toEqual([]);
     },
@@ -162,7 +162,7 @@ describe('the SIEM export section', () => {
       expect(await within(row).findByTestId('project-siem-test-result')).toHaveAttribute('data-outcome', 'delivered');
       expect(writes).toContainEqual({
         method: 'POST',
-        path: `${BASE}/projects/7/audit_export/sinks/${SINK.id}/test`,
+        path: `${BASE}/projects/00000007-0000-4000-8001-000000000000/audit_export/sinks/${SINK.id}/test`,
         body: undefined,
       });
     },
@@ -240,7 +240,7 @@ describe('the SIEM export section', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(writes.some((write) => write.method === 'PUT')).toBe(true));
       const changed = writes.find((write) => write.method === 'PUT')!;
-      expect(changed.path).toBe(`${BASE}/projects/7/audit_export/sinks/${SINK.id}`);
+      expect(changed.path).toBe(`${BASE}/projects/00000007-0000-4000-8001-000000000000/audit_export/sinks/${SINK.id}`);
       expect(changed.body).toMatchObject({ filter: { sources: ['security_audit'] } });
       expect(changed.body).not.toHaveProperty('identity_mode');
 

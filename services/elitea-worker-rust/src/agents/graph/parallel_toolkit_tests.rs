@@ -26,6 +26,7 @@ use elitea_agent_runtime::graph::http_action::{
 };
 use elitea_agent_runtime::graph::node_recovery::NodeRecoveryPolicy;
 use elitea_agent_runtime::graph::node_settings::NodeSettingsRefusal;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use ring::digest;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -453,8 +454,8 @@ fn snapshot_for_nodes(yaml: &str, nodes: &[(&str, &str)]) -> Arc<HttpActionFroze
     }
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: frozen_nodes,
     };
@@ -637,8 +638,8 @@ async fn parallel_toolkit_alongside_http_and_etl_publish_fixture_execute_cleanly
         .with_saved_child_registrar(Arc::new(RecordingScopeRegistrar::default()))
         .with_root_source_identity(
             SavedChildRootIdentity::from_source_definition(Some(&json!({
-                "application_id": 31,
-                "version_id": 41,
+                "application_id": "00000000-0000-0000-0000-000000000031",
+                "version_id": "00000000-0000-0000-0000-000000000041",
                 "source_definition_sha256": sha256_hex(pipeline_yaml.as_bytes()),
             })))
             .expect("root source identity"),

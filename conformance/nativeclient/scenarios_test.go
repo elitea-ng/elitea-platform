@@ -95,12 +95,12 @@ func newUUID() string {
 
 // personalProject finds the persona's personal project in the project list,
 // the one the /llm hop resolves the model credential from.
-func (s *suite) personalProject(ctx context.Context, t *testing.T) int64 {
+func (s *suite) personalProject(ctx context.Context, t *testing.T) objectids.ProjectID {
 	t.Helper()
 	if raw := env("ELITEA_CONFORMANCE_PROJECT_ID", ""); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
+		id, err := objectids.ParseProjectID(raw)
 		if err != nil {
-			t.Fatalf("ELITEA_CONFORMANCE_PROJECT_ID=%q", raw)
+			t.Fatalf("ELITEA_CONFORMANCE_PROJECT_ID=%q is not a project GUID", raw)
 		}
 		return id
 	}
@@ -115,35 +115,32 @@ func (s *suite) personalProject(ctx context.Context, t *testing.T) int64 {
 	for _, project := range projects {
 		name, _ := project["name"].(string)
 		if strings.HasPrefix(name, "project_user_") {
-			if id, ok := asInt64(project["id"]); ok {
+			raw, _ := project["id"].(string)
+			if id, err := objectids.ParseProjectID(raw); err == nil {
 				return id
 			}
 		}
 	}
 	t.Fatalf("the project list has no personal project (project_user_*): %s", response)
-	return 0
+	return objectids.ProjectID{}
 }
 
-func (s *suite) createConversation(ctx context.Context, t *testing.T, name string) (id, uuid string) {
+func (s *suite) createConversation(ctx context.Context, t *testing.T, name string) string {
 	t.Helper()
 	created := mustJSON(t, need(t)(s.main.api.Do(ctx, http.MethodPost, client.ConversationPath(s.projectID),
 		map[string]any{"name": name}, nil)), http.StatusCreated)
-	id, _ = created["id"].(string)
-	uuid, _ = created["uuid"].(string)
-	if id == "" || uuid == "" {
-		t.Fatalf("created conversation has no id/uuid: %v", created)
+	id, _ := created["id"].(string)
+	if id == "" {
+		t.Fatalf("created conversation has no id: %v", created)
 	}
-	return id, uuid
+	return id
 }
 
 func (s *suite) chatBody(prompt, questionID string) map[string]any {
 	return map[string]any{
-		"project_id":        s.projectID,
-		"conversation_uuid": s.conversationUUID,
-		"participant_id":    0,
-		"question_id":       questionID,
-		"interaction_uuid":  newUUID(),
-		"payload":           map[string]any{"user_input": prompt},
+		"question_id":      questionID,
+		"interaction_uuid": newUUID(),
+		"payload":          map[string]any{"user_input": prompt},
 		"llm_settings": map[string]any{
 			"model_name": s.cfg.Model, "temperature": 0.1, "max_tokens": 256, "stream": true,
 		},
@@ -152,7 +149,7 @@ func (s *suite) chatBody(prompt, questionID string) map[string]any {
 
 func (s *suite) send(ctx context.Context, t *testing.T, body map[string]any) *client.Response {
 	t.Helper()
-	path := client.MessagesPath(s.projectID, s.conversationUUID) + "?execution_contract=" + client.AdhocContract
+	path := client.MessagesPath(s.projectID, s.conversationID) + "?execution_contract=" + client.AdhocContract
 	return need(t)(s.main.api.Do(ctx, http.MethodPost, path, body, nil))
 }
 
@@ -162,8 +159,8 @@ func (s *suite) chatIdempotency(t *testing.T) {
 	ctx := testContext(t, 5*time.Minute)
 	s.requireSession(t)
 	s.fatal = true
-	s.projectID = objectids.ProjectIDFromInt64(s.personalProject(ctx, t))
-	s.conversationID, s.conversationUUID = s.createConversation(ctx, t, "native conformance chat")
+	s.projectID = s.personalProject(ctx, t)
+	s.conversationID = s.createConversation(ctx, t, "native conformance chat")
 
 	questionID := newUUID()
 	prompt := "native conformance " + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -180,7 +177,7 @@ func (s *suite) chatIdempotency(t *testing.T) {
 	if !admitted.Created || admitted.ExecutionID == "" || admitted.ResponseMessageID == "" {
 		t.Fatalf("first send is not a fresh admission: %s", first)
 	}
-	wantEvents := fmt.Sprintf("/api/v2/executions/%d/%s/events", s.projectID, admitted.ExecutionID)
+	wantEvents := fmt.Sprintf("/api/v2/executions/%s/%s/events", s.projectID, admitted.ExecutionID)
 	if admitted.EventsURL != wantEvents {
 		t.Errorf("events_url %q, want the same-origin absolute path %q", admitted.EventsURL, wantEvents)
 	}
@@ -390,7 +387,7 @@ func (s *suite) awaitSettled(ctx context.Context, t *testing.T) {
 			items, _ := body["items"].([]any)
 			for _, raw := range items {
 				item, _ := raw.(map[string]any)
-				if item["uid"] != s.admission.ResponseMessageID {
+				if item["id"] != s.admission.ResponseMessageID {
 					continue
 				}
 				streaming, _ := item["is_streaming"].(bool)
@@ -426,7 +423,7 @@ func (s *suite) conversationSync(t *testing.T) {
 		t.Fatalf("a full sync (changes_since=0) misses conversation %s", s.conversationID)
 	}
 
-	createdID, _ := s.createConversation(ctx, t, "native conformance sync")
+	createdID := s.createConversation(ctx, t, "native conformance sync")
 	delta, err := s.main.api.Sync(ctx, list, full.Cursor, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -457,7 +454,7 @@ func (s *suite) conversationSync(t *testing.T) {
 	}
 	found := false
 	for _, row := range transcript.Rows {
-		if row["uid"] == s.admission.ResponseMessageID {
+		if row["id"] == s.admission.ResponseMessageID {
 			found = true
 		}
 	}
@@ -481,7 +478,7 @@ func (s *suite) conversationSync(t *testing.T) {
 func (s *suite) notificationSync(t *testing.T) {
 	ctx := testContext(t, time.Minute)
 	s.requireSession(t)
-	if s.projectID == 0 {
+	if s.projectID.IsZero() {
 		t.Fatal("no project resolved")
 	}
 	list := client.NotificationsPath(s.projectID)
@@ -497,7 +494,7 @@ func (s *suite) notificationSync(t *testing.T) {
 		}
 	}
 	if unseen == "" {
-		t.Fatalf("no unseen notification in project %d to change; native-conformance.sh seed-native "+
+		t.Fatalf("no unseen notification in project %s to change; native-conformance.sh seed-native "+
 			"inserts one per run (%d rows)", s.projectID, len(full.Rows))
 	}
 	marked := mustJSON(t, need(t)(s.main.api.Do(ctx, http.MethodPut, client.NotificationPath(s.projectID, unseen), nil, nil)),
@@ -566,7 +563,7 @@ func (s *suite) minClientVersion(t *testing.T) {
 	}
 
 	s.setMinimumVersion(t, "")
-	s.main.api = s.main.api.WithVersion("1.0.0")
+	s.main.api = s.main.api.WithVersion(clientVersion)
 	if response := need(t)(s.main.api.Get(ctx, client.DevicesPath)); response.Status != http.StatusOK {
 		t.Errorf("after the minimum is cleared: %s", response)
 	}

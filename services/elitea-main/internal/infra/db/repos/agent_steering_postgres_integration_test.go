@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,7 +26,7 @@ func seedSteeringTurn(t *testing.T, pool *pgxpool.Pool, suffix, executionID, sta
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	questionID := "20000000-0000-4000-8000-0000000002" + suffix
@@ -59,7 +60,7 @@ func newSteeringIntegrationRepository(t *testing.T) (*SteeringRepository, *pgxpo
 }
 
 func steeringTarget(response string) agentexecutionapp.SteeringTarget {
-	return agentexecutionapp.SteeringTarget{ProjectID: 1, ActorUserID: 11, ResponseMessageID: response}
+	return agentexecutionapp.SteeringTarget{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: response}
 }
 
 func TestPostgresSteeringQueueEditRemoveAndReplay(t *testing.T) {
@@ -100,7 +101,7 @@ func TestPostgresSteeringQueueEditRemoveAndReplay(t *testing.T) {
 
 	// Another user is not a participant: the queue refuses and the list is empty.
 	stranger := target
-	stranger.ActorUserID = 12
+	stranger.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: stranger, IdempotencyKey: "key-2", Content: "hello",
 	}); !errors.Is(err, agentexecutionapp.ErrSteeringTurnNotRunning) {
@@ -150,23 +151,23 @@ func TestPostgresSteeringInjectionWritesTheMessageAfterTheQuestion(t *testing.T)
 	}
 
 	// An old activity time, so the injection's move is visible.
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		_, err := tx.Exec(t.Context(), `
 UPDATE chat_conversations SET updated_at = now() - interval '1 day'
-WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid)`, response)
+WHERE id = (SELECT conversation_id FROM chat_message_group WHERE id = $1::uuid)`, response)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var claimed []agentexecutionapp.ClaimedSteeringMessage
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		var err error
 		claimed, err = claimWaitingSteering(t.Context(), tx, "execution-steer-inject", 1, 1, "")
 		if err != nil {
 			return err
 		}
-		_, err = injectAcknowledgedSteering(t.Context(), tx, 1, "execution-steer-inject", 1, "",
+		_, err = injectAcknowledgedSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), "execution-steer-inject", 1, "",
 			[]string{claimed[0].ID, claimed[1].ID})
 		return err
 	})
@@ -194,15 +195,15 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 
 	// The transcript order: the question, the two steering messages, the answer.
 	var order []string
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		rows, err := tx.Query(t.Context(), `
 SELECT COALESCE(text.content, '<answer>')
 FROM chat_message_group AS message_group
 LEFT JOIN chat_message_items AS item ON item.message_group_id = message_group.id
 LEFT JOIN chat_messages_text AS text ON text.id = item.id
 WHERE message_group.conversation_id = (
-    SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid)
-ORDER BY message_group.created_at, message_group.id`, response)
+    SELECT conversation_id FROM chat_message_group WHERE id = $1::uuid)
+ORDER BY message_group.created_at, message_group.seq`, response)
 		if err != nil {
 			return err
 		}
@@ -231,23 +232,23 @@ ORDER BY message_group.created_at, message_group.id`, response)
 
 	// The injection moved the conversation's activity time.
 	var recent bool
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		return tx.QueryRow(t.Context(), `
 SELECT updated_at > now() - interval '1 minute' FROM chat_conversations
-WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid)`, response).Scan(&recent)
+WHERE id = (SELECT conversation_id FROM chat_message_group WHERE id = $1::uuid)`, response).Scan(&recent)
 	})
 	if err != nil || !recent {
 		t.Fatalf("activity moved=%v err=%v", recent, err)
 	}
 
 	// A stop before any output deletes the turn: its steering goes with it.
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		var conversationID int64
-		if err := tx.QueryRow(t.Context(), `SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid`,
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		var conversationID objectids.ConversationID
+		if err := tx.QueryRow(t.Context(), `SELECT conversation_id FROM chat_message_group WHERE id = $1::uuid`,
 			response).Scan(&conversationID); err != nil {
 			return err
 		}
-		return DiscardTurnSteering(t.Context(), tx, 1, objectids.ConversationID(conversationID), response)
+		return DiscardTurnSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), conversationID, response)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +257,7 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 		t.Fatalf("after discard listed=%+v err=%v", listed, err)
 	}
 	var steeringGroups int
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		return tx.QueryRow(t.Context(), `
 SELECT count(*) FROM chat_message_group WHERE meta -> 'steering' ->> 'response_message_id' = $1`, response).Scan(&steeringGroups)
 	})
@@ -280,8 +281,8 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = clock
 WHERE execution_id = 'execution-steer-ended'`); err != nil {
 		t.Fatal(err)
 	}
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, response)
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, response)
 		return err
 	})
 	if err != nil {
@@ -305,8 +306,8 @@ WHERE execution_id = 'execution-steer-ended'`); err != nil {
 	}
 
 	pipeline := seedSteeringTurn(t, pool, "04", "execution-steer-pipeline", "RUNNING")
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type = 'pipeline' WHERE id = 41`)
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		_, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type = 'pipeline' WHERE id = '00000000-0000-0000-0000-000000000041'`)
 		return err
 	})
 	if err != nil {
@@ -431,7 +432,7 @@ func TestPostgresSteeringReplacementClaimAcknowledgesItsCheckpoint(t *testing.T)
 		t.Fatal(err)
 	}
 	// An earlier epoch claimed it, then stopped after its checkpoint.
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		_, err := claimWaitingSteering(t.Context(), tx, executionID, 1, 1, "")
 		return err
 	})
@@ -473,9 +474,9 @@ func TestPostgresSteeringSubagentTargetedIsolationAndFailClosed(t *testing.T) {
 
 	// Seed running ephemeral subagent, running saved agent, finished saved agent,
 	// pipeline child, and saved agent inside pipeline subtree.
-	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		var groupID int64
-		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, response).Scan(&groupID); err != nil {
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		var groupID objectids.MessageID
+		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid`, response).Scan(&groupID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `
@@ -501,7 +502,7 @@ INSERT INTO chat_message_trace_step (message_group_id, kind, run_id, parent_agen
 
 	// Foreign actor refused.
 	foreign := steeringTarget(response)
-	foreign.ActorUserID = 12
+	foreign.ActorUserID = objectids.UserIDFromTestNumber(12)
 	foreign.TargetCallID = "a_11223344"
 	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: foreign, IdempotencyKey: "sub-foreign", Content: "hi",
@@ -593,7 +594,7 @@ INSERT INTO elitea_runtime.execution_claims (
 		t.Fatalf("ackEffects=%+v err=%v", ackEffects, err)
 	}
 	var rootGroups int
-	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		return tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE meta -> 'steering' ->> 'steering_id' = $1`, qEph.ID).Scan(&rootGroups)
 	})
 	if err != nil || rootGroups != 0 {
@@ -615,7 +616,7 @@ INSERT INTO elitea_runtime.execution_claims (
 		t.Fatalf("filteredSaved=%+v err=%v", filteredSaved, err)
 	}
 	foreignListTarget := conflictTarget
-	foreignListTarget.ActorUserID = 9999
+	foreignListTarget.ActorUserID = objectids.UserIDFromTestNumber(9999)
 	foreignListed, err := repository.ListSteering(t.Context(), foreignListTarget)
 	if err != nil || len(foreignListed) != 0 {
 		t.Fatalf("foreignListed=%+v err=%v", foreignListed, err)
@@ -633,5 +634,29 @@ INSERT INTO elitea_runtime.execution_claims (
 	})
 	if err != nil || len(remEffects) != 1 {
 		t.Fatalf("RemoveSteering err=%v effects=%+v", err, remEffects)
+	}
+}
+
+// A participant whose project_id is not a GUID (a row of the old form) must not
+// make the cast of the other rows fail: the target is read, not refused by the
+// database.
+func TestPostgresSteeringReadsATargetWhoseProjectIDIsNotAGUID(t *testing.T) {
+	repository, pool := newSteeringIntegrationRepository(t)
+	response := seedSteeringTurn(t, pool, "04", "execution-steer-oldform", "RUNNING")
+	target := steeringTarget(response)
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		_, err := tx.Exec(t.Context(), `UPDATE chat_participants SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"7"') WHERE entity_name = 'application'`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: target, IdempotencyKey: "oldform-1", Content: "a row of the old form",
+	}); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			t.Fatalf("the database refused the read: %v", err)
+		}
 	}
 }

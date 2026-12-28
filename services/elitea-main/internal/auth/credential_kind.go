@@ -66,12 +66,15 @@ type Credential struct {
 	// read and write scopes and the personal data scope of
 	// adminaccess/agent_scopes.go). Empty for every other kind.
 	Scopes []string
+	// AssistantGrantID is the execution grant of a `run` principal built by the
+	// admin assistant's executor, "" otherwise.
+	AssistantGrantID string
 }
 
 // Credential returns the credential behind this principal.
 func (u User) Credential() Credential {
 	return Credential{Kind: u.CredentialKind, TokenID: u.TokenID, BrowserSessionRef: u.BrowserSessionRef,
-		Scopes: u.CredentialScopes}
+		Scopes: u.CredentialScopes, AssistantGrantID: u.AssistantGrantID}
 }
 
 // ElevationSessionRef is the browser session an elevation (ADR-0059 decision

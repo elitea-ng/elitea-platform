@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -103,13 +104,15 @@ func projectStaticApprovalPause(
 // finalizeStaticApprovalFailure marks a finalized static response as the
 // typed error approval_required_unattended. The caller finalized the message
 // without its static pause, so nothing can continue it.
-func finalizeStaticApprovalFailure(ctx context.Context, tx sqlExecutor, messageGroupID int64) error {
+func finalizeStaticApprovalFailure(
+	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, message, code string,
+) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET meta = (meta - 'pipeline_static_v1' - 'pipeline_static_tools_v1')
         || jsonb_build_object('is_error', TRUE, 'error', $2::text, 'error_code', $3::text),
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $1`, messageGroupID, approvalFailedMessage, ApprovalRequiredUnattendedCode)
+WHERE id = $1`, messageGroupID, message, code)
 	if err != nil || tag.RowsAffected() != 1 {
 		return fmt.Errorf("end the unattended static pause: %w", terminalWriteError(err))
 	}
@@ -152,7 +155,7 @@ func resumeCurrentAgentStaticWithLedger(
 func lockStaticPausedExecution(ctx context.Context, tx sqlExecutor, responseMessageID string) (string, error) {
 	var taskID string
 	err := tx.QueryRow(ctx, `
-SELECT COALESCE(task_id, '') FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID).
+SELECT COALESCE(task_id, '') FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, responseMessageID).
 		Scan(&taskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The resume below refuses a response that does not exist.

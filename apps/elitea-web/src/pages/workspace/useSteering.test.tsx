@@ -7,7 +7,7 @@ import { createFakeWorkspaceIpc } from '@/shared/desktop/workspaceIpc.fake';
 
 import { nextTurnMessage, useSteering } from './useSteering';
 
-const REQUEST: TurnStartRequest = { workspace_id: 'w1', project_id: 1, conversation_id: 'c1', application_id: 2, version_id: 3, prompt: 'go', plan_mode: false, mentions: [], skills: [] };
+const REQUEST: TurnStartRequest = { workspace_id: 'w1', project_id: '00000001-0000-4000-8001-000000000000', conversation_id: 'c1', application_id: '00000002-0000-4000-8001-000000000000', version_id: '00000003-0000-4000-8001-000000000000', prompt: 'go', plan_mode: false, mentions: [], skills: [] };
 const ev = (seq: number, e: Omit<AgentEvent, 'turn_id' | 'seq'>): AgentEvent => ({ turn_id: 'turn-1', seq, ...e }) as AgentEvent;
 const DONE = { committed: false, conversation_id: 'c1', message_ids: [], changed_files: 0 };
 

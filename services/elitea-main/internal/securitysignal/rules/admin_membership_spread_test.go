@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -61,7 +62,7 @@ func TestMembershipSpreadCanBeTunedAndIsKeptWhenDisabled(t *testing.T) {
 
 func spreadEntry(target *securitysignal.Target) securitysignal.Entry {
 	return securitysignal.Entry{
-		ProjectID: 12,
+		ProjectID: objectids.ProjectIDFromTestNumber(12),
 		Actor:     securitysignal.Actor{Type: "user", ID: "11111111-2222-3333-4444-555555555555", Role: "subject"},
 		Target:    target,
 		Signal: securitysignal.Signal{
@@ -80,7 +81,7 @@ func TestMembershipSpreadGroupsPerAccountFirstAndFiresOnTheActor(t *testing.T) {
 	if gs[0].Fire.Kinds() != "subject" || !gs[1].Fire.IsZero() {
 		t.Fatalf("groups %+v, want both to fire on the actor", gs)
 	}
-	if m, ok := r.Member(spreadEntry(account)); !ok || m != "12" {
+	if m, ok := r.Member(spreadEntry(account)); !ok || m != objectids.ProjectIDFromTestNumber(12).String() {
 		t.Fatalf("member %q %v, want the project", m, ok)
 	}
 	// No person target (withheld, or another kind): the per-actor group only.

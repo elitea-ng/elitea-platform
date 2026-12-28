@@ -50,7 +50,7 @@ export const listAdministrationRoleHistoryParamsOffsetMin = 0;
 export const listAdministrationRoleHistoryParamsOffsetMax = 10000;
 
 export const ListAdministrationRoleHistoryParams = zod.object({
-  user_id: zod.int().min(1).optional(),
+  user_id: zod.uuid().optional(),
   role: zod.string().optional(),
   kind: zod
     .enum([

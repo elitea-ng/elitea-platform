@@ -39,12 +39,11 @@ const API_DIR = join(ADMIN_DIR, 'api');
  * why; remove it when a control sends the reason.
  */
 const NOT_CONVERTED: Readonly<Record<string, string>> = {
-  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass':
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} break_glass':
     'no console control saves it yet: its editor ships with the break-glass console of R3.10a (issue 2541), which sends this reason',
-  'POST /api/v2/admin/modes/administration': 'no console control creates a mode',
-  'DELETE /api/v2/admin/modes/administration': 'no console control deletes a mode',
-  'PUT /api/v2/admin/user_project_permissions/administration': 'no console control writes it',
-  'POST /api/v2/admin/identity_providers/administration/{key}/rebind': 'no console control rebinds an identity',
+  'POST /api/v2/console/modes/console': 'no console control creates a mode',
+  'DELETE /api/v2/console/modes/console': 'no console control deletes a mode',
+  'PUT /api/v2/console/user_project_permissions/console': 'no console control writes it',
 };
 
 /** The generated client functions of marked operations. */
@@ -91,14 +90,14 @@ const ELEVATION_REASON_FILES = new Set([
  * function: a marked route added to it fails here.
  */
 const SIGNAL_TRIAGE_ROUTES: Readonly<Record<string, string>> = {
-  reviewSecuritySignal: 'PUT /api/v2/admin/security_signals/{signal_id}/review',
-  actOnSecuritySignal: 'POST /api/v2/admin/security_signals/{signal_id}/actions/{action}',
-  resolveCentralEvidenceReference: 'POST /api/v2/admin/evidence_references/administration/resolve',
+  reviewSecuritySignal: 'PUT /api/v2/console/security_signals/{signal_id}/review',
+  actOnSecuritySignal: 'POST /api/v2/console/security_signals/{signal_id}/actions/{action}',
+  resolveCentralEvidenceReference: 'POST /api/v2/console/evidence_references/console/resolve',
   resolveProjectEvidenceReference: 'POST /api/v2/elitea_core/evidence_references/prompt_lib/{project_id}/resolve',
   listRunSteps: 'GET /api/v2/elitea_core/run_steps/prompt_lib/{project_id}/{run_id}',
   // Re-identification of a pseudonym (ADR-0058 E7.3): its reason is an
   // access reason code of the request body, chosen in its own dialog.
-  reidentifySecuritySignalSubject: 'POST /api/v2/admin/security_signals/administration/reidentify',
+  reidentifySecuritySignalSubject: 'POST /api/v2/console/security_signals/console/reidentify',
 };
 
 const SOURCE_RE = /\.(ts|tsx)$/;

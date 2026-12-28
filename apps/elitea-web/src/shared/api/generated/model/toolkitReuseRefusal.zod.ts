@@ -46,7 +46,7 @@ export const ToolkitReuseRefusal = zod.object({
   error: zod.string(),
   code: zod.enum(["toolkit_reuse_unavailable", "toolkit_reuse_forbidden"]),
   import_uuid: zod.string(),
-  toolkit_id: zod.string(),
+  toolkit_id: zod.uuid(),
 });
 
 export type ToolkitReuseRefusal = zod.input<typeof ToolkitReuseRefusal>;

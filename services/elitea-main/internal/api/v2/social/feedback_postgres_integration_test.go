@@ -2,28 +2,25 @@ package social_test
 
 import (
 	"context"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T) {
-	pool := newCurrentFeedbackPostgresPool(t)
+	pool := newSocialDatabase(t, 7, 8, 9).Pool
 	prepareCurrentFeedbackDatabase(t, pool)
 
 	repository, err := dbrepos.NewCurrentSocialFeedbacksRepository(pool)
@@ -53,41 +50,37 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 		referrer   string
 		userAgent  string
 		wantStatus int
-		wantBody   string
 	}{
 		{
 			name:     "canonical default alias and PAT owner authority",
-			target:   "/api/v2/social/feedbacks/default/7",
+			target:   "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType: "token",
-			authID:   "91",
-			userID:   "41",
+			authID:   "00000000-0000-0000-0000-000000000091",
+			userID:   "00000000-0000-0000-0000-000000000041",
 			body: `{"description":"admin feedback","rating":5,"location":"/app/chat",` +
-				`"user_id":999,"referrer":"https://attacker.invalid/body",` +
+				`"user_id":"00000000-0000-0000-0000-000000000999","referrer":"https://attacker.invalid/body",` +
 				`"user_agent":"forged"}`,
 			referrer:   "https://elitea.example/app/chat",
 			userAgent:  "EliteaUI/current",
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":1}\n",
 		},
 		{
 			name:       "implicit default alias and editor role",
-			target:     "/api/v2/social/feedbacks/7",
+			target:     "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "42",
-			userID:     "42",
+			authID:     "00000000-0000-0000-0000-000000000042",
+			userID:     "00000000-0000-0000-0000-000000000042",
 			body:       `{"description":"editor feedback","rating":4,"referrer":"https://attacker.invalid/body"}`,
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":2}\n",
 		},
 		{
 			name:       "viewer role and baseline empty description",
-			target:     "/api/v2/social/feedbacks/default/7",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "43",
-			userID:     "43",
+			authID:     "00000000-0000-0000-0000-000000000043",
+			userID:     "00000000-0000-0000-0000-000000000043",
 			body:       `{"description":"","rating":0}`,
 			wantStatus: http.StatusCreated,
-			wantBody:   "{\"id\":3}\n",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -102,7 +95,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 				test.referrer,
 				test.userAgent,
 			))
-			if response.Code != test.wantStatus || response.Body.String() != test.wantBody ||
+			if response.Code != test.wantStatus || !createdFeedbackBody(response.Body.String()) ||
 				response.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf(
 					"status=%d content_type=%q body=%q",
@@ -129,7 +122,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 	}{
 		{
 			name:       "authentication required",
-			target:     "/api/v2/social/feedbacks/default/7",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
@@ -138,44 +131,44 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			// X-Auth-*/X-Elitea-* identity naming a project member, with no
 			// credential, is an unauthenticated request.
 			name:       "forged X-Auth identity without a session",
-			target:     "/api/v2/social/feedbacks/default/7",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			remote:     "192.0.2.9:443",
 			forged:     true,
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "wrong permission",
-			target:     "/api/v2/social/feedbacks/default/7",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "44",
-			userID:     "44",
+			authID:     "00000000-0000-0000-0000-000000000044",
+			userID:     "00000000-0000-0000-0000-000000000044",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended principal",
-			target:     "/api/v2/social/feedbacks/default/7",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "45",
-			userID:     "45",
+			authID:     "00000000-0000-0000-0000-000000000045",
+			userID:     "00000000-0000-0000-0000-000000000045",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "cross-project membership",
-			target:     "/api/v2/social/feedbacks/default/8",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008",
 			authType:   "user",
-			authID:     "41",
-			userID:     "41",
+			authID:     "00000000-0000-0000-0000-000000000041",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
-			target:     "/api/v2/social/feedbacks/default/9",
+			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000009",
 			authType:   "user",
-			authID:     "49",
-			userID:     "49",
+			authID:     "00000000-0000-0000-0000-000000000049",
+			userID:     "00000000-0000-0000-0000-000000000049",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -183,8 +176,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "non-canonical project identifier",
 			target:     "/api/v2/social/feedbacks/default/007",
 			authType:   "user",
-			authID:     "41",
-			userID:     "41",
+			authID:     "00000000-0000-0000-0000-000000000041",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -205,7 +198,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			)
 			request.Body = body
 			if test.forged {
-				authtest.ForgeXAuth(request, "41")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000041")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -243,10 +236,10 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 
 		response := httptest.NewRecorder()
 		route.ServeHTTP(response, currentFeedbackIntegrationRequest(
-			"/api/v2/social/feedbacks/default/7",
+			"/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			"user",
-			"41",
-			"41",
+			"00000000-0000-0000-0000-000000000041",
+			"00000000-0000-0000-0000-000000000041",
 			`{"description":"reject-current-feedback","rating":5}`,
 			"10.0.0.8:43120",
 			"",
@@ -305,19 +298,19 @@ func assertCurrentFeedbackRows(t *testing.T, pool *pgxpool.Pool) {
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, referrer, description, rating, user_agent, project_id
 FROM centry.social_feedbacks
-ORDER BY id`)
+ORDER BY seq`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 
 	type feedbackRow struct {
-		userID      int64
+		userID      objectids.UserID
 		referrer    *string
 		description string
 		rating      int
 		userAgent   *string
-		projectID   *int64
+		projectID   *objectids.ProjectID
 	}
 	got := make([]feedbackRow, 0, 3)
 	for rows.Next() {
@@ -341,11 +334,11 @@ ORDER BY id`)
 		t.Fatalf("feedback rows=%#v", got)
 	}
 	for _, row := range got {
-		if row.projectID == nil || *row.projectID != 7 {
+		if row.projectID == nil || *row.projectID != socialProject(7) {
 			t.Fatalf("feedback row not stamped with its project: %#v", row)
 		}
 	}
-	if got[0].userID != 41 ||
+	if got[0].userID != objectids.UserIDFromTestNumber(41) ||
 		got[0].referrer == nil ||
 		*got[0].referrer != "https://elitea.example/app/chat" ||
 		got[0].description != "admin feedback" ||
@@ -354,7 +347,7 @@ ORDER BY id`)
 		*got[0].userAgent != "EliteaUI/current" {
 		t.Fatalf("admin feedback=%#v", got[0])
 	}
-	if got[1].userID != 42 ||
+	if got[1].userID != objectids.UserIDFromTestNumber(42) ||
 		got[1].referrer != nil ||
 		got[1].description != "editor feedback" ||
 		got[1].rating != 4 ||
@@ -362,7 +355,7 @@ ORDER BY id`)
 		*got[1].userAgent != "" {
 		t.Fatalf("editor feedback=%#v", got[1])
 	}
-	if got[2].userID != 43 ||
+	if got[2].userID != objectids.UserIDFromTestNumber(43) ||
 		got[2].referrer != nil ||
 		got[2].description != "" ||
 		got[2].rating != 0 ||
@@ -383,193 +376,71 @@ WHERE table_schema = 'centry'
   AND column_name = 'project_id'`).Scan(&dataType, &nullable); err != nil {
 		t.Fatalf("shared feedback table has no project_id column: %v", err)
 	}
-	if dataType != "integer" || nullable != "YES" {
-		t.Fatalf("project_id is %s nullable=%s, want nullable integer", dataType, nullable)
+	// A project id is a GUID since ADR-0068: the column is a nullable uuid.
+	if dataType != "uuid" || nullable != "YES" {
+		t.Fatalf("project_id is %s nullable=%s, want nullable uuid", dataType, nullable)
 	}
-}
-
-func newCurrentFeedbackPostgresPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_social_feedback_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping isolated PostgreSQL integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropContext, dropCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(
-			dropContext,
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)",
-		); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
 }
 
 func prepareCurrentFeedbackDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	seven, eight, nine := socialProject(7), socialProject(8), socialProject(9)
+	suspendProject(t, pool, nine)
+	for _, user := range []struct {
+		id          objectids.UserID
+		email, name string
+		suspended   bool
+	}{
+		{objectids.UserIDFromTestNumber(41), "admin@elitea.example", "Admin", false},
+		{objectids.UserIDFromTestNumber(42), "editor@elitea.example", "Editor", false},
+		{objectids.UserIDFromTestNumber(43), "viewer@elitea.example", "Viewer", false},
+		{objectids.UserIDFromTestNumber(44), "wrong-permission@elitea.example", "Wrong Permission", false},
+		{objectids.UserIDFromTestNumber(45), "suspended@elitea.example", "Suspended", true},
+		{objectids.UserIDFromTestNumber(48), "tenant-eight@elitea.example", "Tenant Eight", false},
+		{objectids.UserIDFromTestNumber(49), "suspended-project@elitea.example", "Suspended Project", false},
+	} {
+		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
+	}
 	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE,
-    create_success BOOLEAN NOT NULL DEFAULT TRUE
-);
--- The token principal reload joins the project binding (shared migration 0071).
-CREATE SCHEMA IF NOT EXISTS elitea_identity;
-CREATE TABLE elitea_identity.token_project_binding (
-    token_id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL
-);
-INSERT INTO centry.project (id, suspended) VALUES
-    (7, FALSE),
-    (8, FALSE),
-    (9, TRUE);
-
-CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
-    email TEXT UNIQUE,
-    name TEXT,
-    last_login TIMESTAMP WITHOUT TIME ZONE,
-    suspended BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
-    (41, 'admin@elitea.example', 'Admin', NULL, FALSE),
-    (42, 'editor@elitea.example', 'Editor', NULL, FALSE),
-    (43, 'viewer@elitea.example', 'Viewer', NULL, FALSE),
-    (44, 'wrong-permission@elitea.example', 'Wrong Permission', NULL, FALSE),
-    (45, 'suspended@elitea.example', 'Suspended', NULL, TRUE),
-    (48, 'tenant-eight@elitea.example', 'Tenant Eight', NULL, FALSE),
-    (49, 'suspended-project@elitea.example', 'Suspended Project', NULL, FALSE);
-
-CREATE TABLE public.auth_core__token (
-    id INTEGER PRIMARY KEY,
-    uuid VARCHAR(36),
-    expires TIMESTAMP WITHOUT TIME ZONE,
-    user_id INTEGER NOT NULL REFERENCES public.auth_core__user(id),
-    name TEXT
-);
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name)
-VALUES (91, 'feedback-token-91', NULL, 41, 'feedback-integration');
-
-CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    mode TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__user_role (
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
-);
-CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    name TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_role_permission (
-    project_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    permission TEXT NOT NULL
-);
-CREATE TABLE public.auth_core__project_user_role (
-    id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
-    UNIQUE (project_id, user_id, role_id)
-);
-CREATE INDEX ix_auth_core__project_user_role_project_id
-    ON public.auth_core__project_user_role (project_id);
-
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, 7, 'admin'),
-    (102, 7, 'editor'),
-    (103, 7, 'viewer'),
-    (104, 7, 'without-feedback-permission'),
-    (105, 7, 'suspended-member'),
-    (201, 8, 'admin'),
-    (301, 9, 'admin');
-INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    (7, 101, 'models.social.feedbacks.create'),
-    (7, 102, 'models.social.feedbacks.create'),
-    (7, 103, 'models.social.feedbacks.create'),
-    (7, 104, 'models.social.authors.get'),
-    (7, 105, 'models.social.feedbacks.create'),
-    (8, 201, 'models.social.feedbacks.create'),
-    (9, 301, 'models.social.feedbacks.create');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    (7, 41, 101),
-    (7, 42, 102),
-    (7, 43, 103),
-    (7, 44, 104),
-    (7, 45, 105),
-    (8, 48, 201),
-    (9, 49, 301);
-
-CREATE TABLE centry.social_feedbacks (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    referrer VARCHAR,
-    description TEXT NOT NULL
-        CHECK (description <> 'reject-current-feedback'),
-    rating INTEGER NOT NULL,
-    user_agent VARCHAR,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
-    project_id INTEGER NULL
-);`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000091', 'feedback-token-91', NULL, '00000000-0000-0000-0000-000000000041', 'feedback-integration')`); err != nil {
+		t.Fatalf("seed the token: %v", err)
+	}
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "editor", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "viewer", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(104), "without-feedback-permission", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(105), "suspended-member", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(201), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, nine, objectids.RoleIDFromTestNumber(301), "admin", "models.social.feedbacks.create")
+	for _, grant := range []struct {
+		project objectids.ProjectID
+		user    objectids.UserID
+		role    objectids.RoleID
+	}{
+		{seven, objectids.UserIDFromTestNumber(41), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(42), objectids.RoleIDFromTestNumber(102)}, {seven, objectids.UserIDFromTestNumber(43), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(44), objectids.RoleIDFromTestNumber(104)}, {seven, objectids.UserIDFromTestNumber(45), objectids.RoleIDFromTestNumber(105)},
+		{eight, objectids.UserIDFromTestNumber(48), objectids.RoleIDFromTestNumber(201)}, {nine, objectids.UserIDFromTestNumber(49), objectids.RoleIDFromTestNumber(301)},
+	} {
+		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
+	}
+	// The rejected description is how the test makes the insert fail.
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.social_feedbacks
+    ADD CONSTRAINT social_feedbacks_test_reject CHECK (description <> 'reject-current-feedback')`); err != nil {
 		t.Fatalf("prepare current Social feedback database: %v", err)
 	}
-	if err := dbtest.ApplyPATSecretHash(ctx, pool); err != nil {
-		t.Fatal(err)
+}
+
+// createdFeedbackBody reports an answer that holds the GUID of the new row and
+// nothing else.
+func createdFeedbackBody(body string) bool {
+	id, ok := strings.CutPrefix(body, `{"id":"`)
+	if !ok {
+		return false
 	}
+	id, ok = strings.CutSuffix(id, "\"}\n")
+	_, valid := objectids.Param[objectids.ObjectID](id)
+	return ok && valid
 }

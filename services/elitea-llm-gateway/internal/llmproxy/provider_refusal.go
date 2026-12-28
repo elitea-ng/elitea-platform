@@ -53,7 +53,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -277,8 +276,8 @@ func providerRefusalSignal(pr providerRefusal, provider, model string, src refus
 			s.Labels = append(s.Labels, p)
 		}
 	}
-	s.ProjectID = objectids.ProjectIDFromInt64(positiveID(src.projectID))
-	s.UserID = positiveID(src.userID)
+	s.ProjectID = parseProjectID(src.projectID)
+	s.UserID = signalUser(src.userID)
 	if e, err := signalpub.ParseExecutionID(src.executionID); err == nil {
 		s.ExecutionID = e
 	}

@@ -8,6 +8,7 @@
  * It is pure: the clients pass the clock in and schedule their own re-render
  * at `nextChangeAt`.
  */
+import { idOrNone, type ParticipantId } from '../ids';
 import { AGENT_STATE, FRAME_TYPE, WAITING_ON, type AgentActivity, type AgentState } from '../stream/frameTypes';
 
 /** How long a `success` or `error` slot shows before the avatar settles to `idle`. */
@@ -29,7 +30,7 @@ export interface ParticipantAvatarState {
 }
 
 /** The avatar state of every participant seen on a stream, keyed by participant id. */
-export type AvatarStates = Readonly<Record<number, ParticipantAvatarState>>;
+export type AvatarStates = Readonly<Record<ParticipantId, ParticipantAvatarState>>;
 
 /** The parts of an `agent_state` frame the reducer reads. */
 export interface AgentStateFrameFields {
@@ -46,10 +47,6 @@ function nameOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_NAME && NAME.test(value) ? value : undefined;
 }
 
-function idOf(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
-}
-
 /**
  * A wire `activity` as the reducer keeps it: only the known fields, each
  * well-formed (a tool or program name outside `[A-Za-z0-9_.:-]{1,64}` is
@@ -59,7 +56,7 @@ export function activityOf(value: unknown): AgentActivity | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   const waitingOn = raw.waiting_on === WAITING_ON.Person || raw.waiting_on === WAITING_ON.Agent ? raw.waiting_on : undefined;
-  const handoff = Array.isArray(raw.handoff_to) ? raw.handoff_to.map(idOf).filter((id): id is number => id !== undefined) : [];
+  const handoff = Array.isArray(raw.handoff_to) ? raw.handoff_to.map(idOrNone).filter((id): id is ParticipantId => id !== undefined) : [];
   const activity: Record<string, unknown> = {};
   const put = (key: keyof AgentActivity, field: unknown) => {
     if (field !== undefined) activity[key] = field;
@@ -68,7 +65,7 @@ export function activityOf(value: unknown): AgentActivity | undefined {
   put('tool_kind', nameOf(raw.tool_kind));
   put('program', nameOf(raw.program));
   put('waiting_on', waitingOn);
-  put('peer_participant_id', idOf(raw.peer_participant_id));
+  put('peer_participant_id', idOrNone(raw.peer_participant_id));
   put('handoff_to', handoff.length > 0 ? handoff : undefined);
   return Object.keys(activity).length > 0 ? (activity as AgentActivity) : undefined;
 }
@@ -88,9 +85,9 @@ function sameActivity(a: AgentActivity | undefined, b: AgentActivity | undefined
  */
 export function applyAgentStateFrame(states: AvatarStates, frame: AgentStateFrameFields, now: number): AvatarStates {
   if (frame.type !== FRAME_TYPE.AgentState) return states;
-  const id = frame.participant_id;
+  const id = idOrNone(frame.participant_id);
   const state = agentStateOf(frame.state);
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || state === undefined) return states;
+  if (id === undefined || state === undefined) return states;
   const activity = activityOf(frame.activity);
   const previous = states[id];
   if (previous?.state === state && sameActivity(previous.activity, activity)) return states;
@@ -133,14 +130,14 @@ export function isAnimatedState(state: AgentState): boolean {
  * shown state changed last among those with a motion. Every other avatar
  * shows its still. `undefined` when none animates.
  */
-export function activeAnimatedParticipant(states: AvatarStates, now: number): number | undefined {
-  let active: number | undefined;
+export function activeAnimatedParticipant(states: AvatarStates, now: number): ParticipantId | undefined {
+  let active: ParticipantId | undefined;
   let since = -Infinity;
   for (const [key, entry] of Object.entries(states)) {
     if (!isAnimatedState(shownState(entry, now))) continue;
     if (entry.since > since) {
       since = entry.since;
-      active = Number(key);
+      active = key;
     }
   }
   return active;
@@ -155,12 +152,12 @@ export function activeAnimatedParticipant(states: AvatarStates, now: number): nu
  * The same object when nothing changes.
  */
 export function settleAvatarStates(states: AvatarStates, final: AgentState, now: number): AvatarStates {
-  let next: Record<number, ParticipantAvatarState> | undefined;
+  let next: Record<ParticipantId, ParticipantAvatarState> | undefined;
   for (const [key, entry] of Object.entries(states)) {
     const pausedOnPerson = entry.state === AGENT_STATE.Waiting && entry.activity?.waiting_on !== WAITING_ON.Agent;
     if (isOneShot(entry.state) || pausedOnPerson || entry.state === AGENT_STATE.Idle) continue;
     next ??= { ...states };
-    next[Number(key)] = { state: final, since: now };
+    next[key] = { state: final, since: now };
   }
   return next ?? states;
 }
@@ -186,7 +183,7 @@ export function motionAllowed(preferences: MotionPreferences): boolean {
 /** One avatar in a message list. */
 export interface ListAvatar {
   /** The answering participant; `undefined` for a row with no stated author. */
-  readonly participantId: number | undefined;
+  readonly participantId: ParticipantId | undefined;
   /**
    * Whether this is the participant's newest message in the list. The state
    * is the participant's, not a message's: only its newest message shows it.

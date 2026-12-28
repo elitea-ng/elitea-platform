@@ -7,6 +7,9 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const canManageCurrentTracingConfiguration = `-- name: CanManageCurrentTracingConfiguration :one
@@ -17,22 +20,23 @@ SELECT CASE WHEN
         JOIN public.auth_core__project_role AS project_role
           ON project_role.id = assignment.role_id
          AND project_role.project_id = assignment.project_id
-        WHERE assignment.project_id = $1::bigint
-          AND assignment.user_id = $2::bigint
+        WHERE assignment.project_id = $1
+          AND assignment.user_id = $2
           AND project_role.name = ANY(ARRAY['admin', 'super_admin', 'system']::text[])
     )
     OR EXISTS (
         SELECT 1
         FROM centry.project AS project
-        WHERE project.id = $1::bigint
-          AND project.name = 'project_user_' || $2::bigint::text
+        WHERE project.id = $1
+          AND project.name = $3::text
     )
 THEN TRUE ELSE FALSE END AS can_manage
 `
 
 type CanManageCurrentTracingConfigurationParams struct {
-	ProjectID int64 `db:"project_id" json:"project_id"`
-	UserID    int64 `db:"user_id" json:"user_id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID      *objectids.UserID   `db:"user_id" json:"user_id"`
+	ProjectName string              `db:"project_name" json:"project_name"`
 }
 
 // Exact current-platform containment for tracing credentials. Project role
@@ -41,7 +45,7 @@ type CanManageCurrentTracingConfigurationParams struct {
 // independent of role assignment so a missing role row cannot revoke an
 // owner's access to project_user_<userID>.
 func (q *Queries) CanManageCurrentTracingConfiguration(ctx context.Context, arg CanManageCurrentTracingConfigurationParams) (bool, error) {
-	row := q.db.QueryRow(ctx, canManageCurrentTracingConfiguration, arg.ProjectID, arg.UserID)
+	row := q.db.QueryRow(ctx, canManageCurrentTracingConfiguration, arg.ProjectID, arg.UserID, arg.ProjectName)
 	var can_manage bool
 	err := row.Scan(&can_manage)
 	return can_manage, err
@@ -52,16 +56,16 @@ SELECT EXISTS (
     SELECT 1
     FROM public.auth_core__project_user_role AS assignment
     JOIN centry.project AS project ON project.id = assignment.project_id
-    WHERE assignment.user_id = $1::integer
-      AND assignment.project_id = $2::integer
+    WHERE assignment.user_id = $1
+      AND assignment.project_id = $2
       AND project.create_success IS TRUE
       AND project.suspended IS FALSE
 ) AS is_member
 `
 
 type IsCurrentUserProjectMemberParams struct {
-	UserID    int32 `db:"user_id" json:"user_id"`
-	ProjectID int32 `db:"project_id" json:"project_id"`
+	UserID    *objectids.UserID   `db:"user_id" json:"user_id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 func (q *Queries) IsCurrentUserProjectMember(ctx context.Context, arg IsCurrentUserProjectMemberParams) (bool, error) {
@@ -86,13 +90,13 @@ WITH candidate_projects AS MATERIALIZED (
         $4::text IS NULL
         OR project.name ILIKE ('%' || $4::text || '%')
     )
-    ORDER BY project.id
+    ORDER BY project.name, project.id
     LIMIT $6::integer
     OFFSET $5::integer
 ), member_projects AS MATERIALIZED (
     SELECT DISTINCT assignment.project_id
     FROM public.auth_core__project_user_role AS assignment
-    WHERE assignment.user_id = $3::integer
+    WHERE assignment.user_id = $3
 )
 SELECT
     project.id,
@@ -102,7 +106,7 @@ SELECT
     project.keycloak_groups,
     project.create_success,
     project.suspended,
-    project_group.id AS group_id,
+    association.group_id,
     project_group.name AS group_name
 FROM candidate_projects AS project
 JOIN member_projects AS membership ON membership.project_id = project.id
@@ -112,7 +116,7 @@ LEFT JOIN centry.project_group AS project_group
     ON project_group.id = association.group_id
 WHERE (
     NOT $1::boolean
-    OR project.id <> $2::integer
+    OR project.id <> $2
     OR EXISTS (
         SELECT 1
         FROM public.auth_core__project_user_role AS assignment
@@ -120,32 +124,32 @@ WHERE (
             ON project_role.id = assignment.role_id
             AND project_role.project_id = assignment.project_id
         WHERE assignment.project_id = project.id
-          AND assignment.user_id = $3::integer
+          AND assignment.user_id = $3
           AND project_role.name = 'admin'
     )
 )
-ORDER BY project.id, project_group.id
+ORDER BY project.name, project.id, project_group.id
 `
 
 type ListCurrentUserProjectsParams struct {
-	CheckPublicRole bool    `db:"check_public_role" json:"check_public_role"`
-	PublicProjectID int32   `db:"public_project_id" json:"public_project_id"`
-	UserID          int32   `db:"user_id" json:"user_id"`
-	Search          *string `db:"search" json:"search"`
-	Offset          *int32  `db:"offset" json:"offset"`
-	Limit           *int32  `db:"limit" json:"limit"`
+	CheckPublicRole bool                `db:"check_public_role" json:"check_public_role"`
+	PublicProjectID objectids.ProjectID `db:"public_project_id" json:"public_project_id"`
+	UserID          *objectids.UserID   `db:"user_id" json:"user_id"`
+	Search          *string             `db:"search" json:"search"`
+	Offset          *int32              `db:"offset" json:"offset"`
+	Limit           *int32              `db:"limit" json:"limit"`
 }
 
 type ListCurrentUserProjectsRow struct {
-	ID             int32    `db:"id" json:"id"`
-	Name           string   `db:"name" json:"name"`
-	OwnerID        int32    `db:"owner_id" json:"owner_id"`
-	Plugins        []string `db:"plugins" json:"plugins"`
-	KeycloakGroups []byte   `db:"keycloak_groups" json:"keycloak_groups"`
-	CreateSuccess  bool     `db:"create_success" json:"create_success"`
-	Suspended      bool     `db:"suspended" json:"suspended"`
-	GroupID        *int32   `db:"group_id" json:"group_id"`
-	GroupName      *string  `db:"group_name" json:"group_name"`
+	ID             pgtype.UUID        `db:"id" json:"id"`
+	Name           string             `db:"name" json:"name"`
+	OwnerID        pgtype.UUID        `db:"owner_id" json:"owner_id"`
+	Plugins        []string           `db:"plugins" json:"plugins"`
+	KeycloakGroups []byte             `db:"keycloak_groups" json:"keycloak_groups"`
+	CreateSuccess  bool               `db:"create_success" json:"create_success"`
+	Suspended      bool               `db:"suspended" json:"suspended"`
+	GroupID        *objectids.GroupID `db:"group_id" json:"group_id"`
+	GroupName      *string            `db:"group_name" json:"group_name"`
 }
 
 func (q *Queries) ListCurrentUserProjects(ctx context.Context, arg ListCurrentUserProjectsParams) ([]ListCurrentUserProjectsRow, error) {
@@ -189,7 +193,7 @@ const resolveCurrentPersonalProjectID = `-- name: ResolveCurrentPersonalProjectI
 WITH personal_project AS MATERIALIZED (
     SELECT project.id
     FROM centry.project AS project
-    WHERE project.name = ('project_user_' || $1::integer::text)
+    WHERE project.name = $1::text
     ORDER BY project.id
     LIMIT 1
 ), member_personal_project AS MATERIALIZED (
@@ -199,7 +203,7 @@ WITH personal_project AS MATERIALIZED (
         SELECT 1
         FROM public.auth_core__project_user_role AS assignment
         WHERE assignment.project_id = project.id
-          AND assignment.user_id = $1::integer
+          AND assignment.user_id = $2
     )
 ), resolved_project AS (
     SELECT project.id AS project_id
@@ -209,25 +213,30 @@ WITH personal_project AS MATERIALIZED (
 
     SELECT substring(
                user_account.email
-               FROM '^system_user_([0-9]+)@centry[.]user$'
-           )::integer AS project_id
+               FROM '^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$'
+           )::uuid AS project_id
     FROM public.auth_core__user AS user_account
-    WHERE user_account.id = $1::integer
-      AND user_account.email ~ '^system_user_[0-9]+@centry[.]user$'
+    WHERE user_account.id = $2
+      AND user_account.email ~ '^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$'
       AND NOT EXISTS (SELECT 1 FROM personal_project)
 )
-SELECT project.project_id::integer AS project_id
+SELECT project.project_id AS project_id
 FROM resolved_project AS project
 LIMIT 1
 `
+
+type ResolveCurrentPersonalProjectIDParams struct {
+	ProjectName string            `db:"project_name" json:"project_name"`
+	UserID      *objectids.UserID `db:"user_id" json:"user_id"`
+}
 
 // This is the exact current projects_get_personal_project_id decision tree:
 // a named personal project wins only when the user has any project-role
 // assignment; the system-user email fallback is considered only when that
 // named project does not exist.
-func (q *Queries) ResolveCurrentPersonalProjectID(ctx context.Context, userID int32) (int32, error) {
-	row := q.db.QueryRow(ctx, resolveCurrentPersonalProjectID, userID)
-	var project_id int32
+func (q *Queries) ResolveCurrentPersonalProjectID(ctx context.Context, arg ResolveCurrentPersonalProjectIDParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, resolveCurrentPersonalProjectID, arg.ProjectName, arg.UserID)
+	var project_id pgtype.UUID
 	err := row.Scan(&project_id)
 	return project_id, err
 }

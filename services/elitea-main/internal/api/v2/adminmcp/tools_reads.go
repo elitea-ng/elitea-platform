@@ -26,7 +26,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"slices"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -181,13 +180,20 @@ func (d ReadDeps) read(ctx context.Context, facts steprunner.Facts, request read
 // personal data scope, and for an external client the setting. A client that
 // is an administration MCP client is external by definition.
 func (d ReadDeps) personalDataRefusal(ctx context.Context, facts steprunner.Facts) *steprunner.Refused {
-	if !slices.Contains(facts.User.CredentialScopes, adminaccess.AgentScopePersonalData) {
+	allowed := internalModel(ctx) || (d.PersonalDataExternal != nil && d.PersonalDataExternal(ctx))
+	return PersonalDataRefusal(adminaccess.DecidePersonalData(facts.User.CredentialScopes, allowed))
+}
+
+// PersonalDataRefusal is the refusal of a decision that withholds personal data,
+// nil for one that shows it.
+func PersonalDataRefusal(decision adminaccess.PersonalData) *steprunner.Refused {
+	switch decision {
+	case adminaccess.PersonalDataScopeMissing:
 		return &steprunner.Refused{
 			Code: string(faults.AdminMcpPersonalDataScopeMissing), Message: faults.AdminMcpPersonalDataScopeMissing.Sentence(),
 			Reason: ReasonPersonalDataScope, Status: http.StatusForbidden,
 		}
-	}
-	if d.PersonalDataExternal == nil || !d.PersonalDataExternal(ctx) {
+	case adminaccess.PersonalDataExternalOff:
 		return &steprunner.Refused{
 			Code: string(faults.AdminMcpPersonalDataExternalOff), Message: faults.AdminMcpPersonalDataExternalOff.Sentence(),
 			Reason: ReasonPersonalDataExternal, Status: http.StatusForbidden,

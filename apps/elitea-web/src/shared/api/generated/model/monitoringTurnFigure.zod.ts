@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MonitoringTurnFigure = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     label: zod
       .string()
       .describe(

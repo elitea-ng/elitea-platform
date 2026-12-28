@@ -1,12 +1,7 @@
 /**
- * The global user table for the admin Users page (unit A14).
- *
- * Reference: `frontends/admin_ui/frontend/src/pages/UsersPage/UsersTable.jsx`
- * (read-only). This is a rewrite, not a copy — that component is MUI 7 over a
- * bespoke `GridTable` plus a `useResponsiveColumns` hook that reads
- * `window.innerWidth` once at render; here the columns are MUI X DataGrid
- * `flex` definitions, matching the DataGrid this app's project-level
- * `features/settings/ui/users/UsersTable.tsx` already uses.
+ * The global user table for the admin Users page (unit A14), on the console's
+ * shared `DataTable` (issue 4789). The order is the server's: a click on a
+ * header sends the field and direction to the page, which asks again.
  *
  * Two behavioural corrections to the reference, both deliberate:
  *
@@ -23,19 +18,20 @@ import { memo, useMemo } from 'react';
 
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
-import DeleteIcon from '@mui/icons-material/Delete';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
-import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
-import type { GridColDef, GridRenderCellParams, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid';
-import { DataGrid } from '@mui/x-data-grid';
 
 import { t } from '@/shared/i18n';
+import { StatusChip } from '@/shared/ui/status-chip';
+import {
+  DataTable,
+  type DataTableError,
+  RowActions,
+  formatDateTime,
+  type GridTableColumn,
+  type GridTableSort,
+  type RowAction,
+} from '@/shared/ui/grid-table';
 
 import { AdminUserRolesSelect } from './AdminUserRolesSelect';
 import { ADMIN_ACTION } from './adminItemIds';
@@ -50,9 +46,9 @@ import type { AdminUserRow } from './api/adminUsersApi';
  */
 export interface AdminUserRowActions {
   /** Saves the person's whole set of administration roles (`role_names`). */
-  readonly onSetAdminRoles: ((userId: number, roleNames: string[]) => void) | undefined;
+  readonly onSetAdminRoles: ((userId: string, roleNames: string[]) => void) | undefined;
   readonly onToggleSuspended: ((user: AdminUserRow) => void) | undefined;
-  readonly onDelete: ((userIds: number[]) => void) | undefined;
+  readonly onDelete: ((userIds: string[]) => void) | undefined;
   /** Always present: activity is a READ, so it exists on every tab. */
   readonly onOpenActivity: (user: AdminUserRow) => void;
   /**
@@ -65,8 +61,8 @@ export interface AdminUserRowActions {
 export interface AdminUsersTableProps {
   users: readonly AdminUserRow[];
   isLoading: boolean;
-  selectedIds: readonly number[];
-  onSelectionChange: ((ids: number[]) => void) | undefined;
+  selectedIds: readonly string[];
+  onSelectionChange: ((ids: string[]) => void) | undefined;
   sortField: string;
   sortDirection: 'asc' | 'desc';
   onSort: (field: string, direction: 'asc' | 'desc') => void;
@@ -84,13 +80,15 @@ export interface AdminUsersTableProps {
   /** The administration roles of the mode, from the roles API. */
   roleOptions: readonly AdministrationRole[];
   /** Ids whose mutation is in flight — their per-row controls are disabled. */
-  pendingIds: ReadonlySet<number>;
+  pendingIds: ReadonlySet<string>;
+  /** The list failed to load: the message and the way to ask again. */
+  error?: DataTableError | undefined;
 }
 
-function formatLastLogin(value: string | null): string {
-  if (!value) return t('pages.admin.users.neverLoggedIn', 'Never');
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+const userId = (user: AdminUserRow): string => user.id;
+
+function rowName(user: AdminUserRow): string {
+  return user.name === '' ? user.email : user.name;
 }
 
 export const AdminUsersTable = memo(function AdminUsersTable({
@@ -104,88 +102,64 @@ export const AdminUsersTable = memo(function AdminUsersTable({
   rowActions,
   roleOptions,
   pendingIds,
+  error,
 }: AdminUsersTableProps) {
-  const theme = useTheme();
   // View-only mode (R3.4b, issue 2613): the writes are disabled, not hidden.
   const viewOnly = useAdminActionControl(ADMIN_ACTION.usersManage).disabled;
 
-  const sortModel: GridSortModel = useMemo(
-    () => (sortField ? [{ field: sortField, sort: sortDirection }] : []),
-    [sortField, sortDirection],
-  );
+  const sort: GridTableSort | undefined = sortField ? { field: sortField, direction: sortDirection } : undefined;
 
-  const selectionModel: GridRowSelectionModel = useMemo(
-    () => ({ type: 'include', ids: new Set<string | number>(selectedIds) }),
-    [selectedIds],
-  );
-
-  const columns: GridColDef<AdminUserRow>[] = useMemo(() => {
-    const definitions: GridColDef<AdminUserRow>[] = [
-      {
-        field: 'name',
-        headerName: t('pages.admin.users.column.name', 'Name'),
-        flex: 1,
-        minWidth: 140,
-        sortable: true,
-      },
+  const columns: GridTableColumn<AdminUserRow>[] = useMemo(() => {
+    const { onSetAdminRoles, onToggleSuspended, onDelete, onOpenActivity, onOpenDevices } = rowActions;
+    const definitions: GridTableColumn<AdminUserRow>[] = [
+      { field: 'name', label: t('pages.admin.users.column.name', 'Name'), width: 'minmax(8rem, 1fr)', sortable: true },
       {
         field: 'email',
-        headerName: t('pages.admin.users.column.email', 'Email'),
-        flex: 1.4,
-        minWidth: 200,
+        label: t('pages.admin.users.column.email', 'Email'),
+        width: 'minmax(10rem, 1.4fr)',
         sortable: true,
       },
       {
         field: 'last_login',
-        headerName: t('pages.admin.users.column.lastLogin', 'Last login'),
-        flex: 1,
-        minWidth: 160,
+        label: t('pages.admin.users.column.lastLogin', 'Last login'),
+        width: '11rem',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AdminUserRow>) => (
-          <Typography variant="bodyMedium" color="text.secondary">
-            {formatLastLogin(params.row.last_login)}
-          </Typography>
-        ),
+        hideBelow: 900,
+        render: (user) =>
+          user.last_login === null || user.last_login === ''
+            ? t('pages.admin.users.neverLoggedIn', 'Never')
+            : formatDateTime(user.last_login),
       },
       {
         field: 'suspended',
-        headerName: t('pages.admin.users.column.status', 'Status'),
-        width: 120,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AdminUserRow>) =>
-          params.row.suspended ? (
-            <Chip
-              size="small"
-              variant="outlined"
-              color="warning"
-              label={t('pages.admin.users.status.suspended', 'Suspended')}
-            />
-          ) : (
-            <Chip
-              size="small"
-              variant="outlined"
-              color="success"
-              label={t('pages.admin.users.status.active', 'Active')}
-            />
-          ),
+        label: t('pages.admin.users.column.status', 'Status'),
+        width: '7.5rem',
+        render: (user) => (
+          <StatusChip
+            variant="chip"
+            tone={user.suspended ? 'warning' : 'success'}
+            label={
+              user.suspended
+                ? t('pages.admin.users.status.suspended', 'Suspended')
+                : t('pages.admin.users.status.active', 'Active')
+            }
+          />
+        ),
       },
     ];
-
-    const { onSetAdminRoles, onToggleSuspended, onDelete, onOpenActivity, onOpenDevices } = rowActions;
 
     if (onSetAdminRoles) {
       definitions.push({
         field: 'admin_roles',
-        headerName: t('pages.admin.users.column.adminRoles', 'Administration roles'),
-        flex: 1.2,
-        minWidth: 220,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AdminUserRow>) => (
+        label: t('pages.admin.users.column.adminRoles', 'Administration roles'),
+        width: 'minmax(13rem, 1.2fr)',
+        hideBelow: 760,
+        render: (user) => (
           <AdminUserRolesSelect
-            held={params.row.admin_roles}
+            held={user.admin_roles}
             roles={roleOptions}
-            disabled={viewOnly || pendingIds.has(params.row.id)}
-            onSave={(roleNames) => onSetAdminRoles(params.row.id, roleNames)}
+            disabled={viewOnly || pendingIds.has(user.id)}
+            onSave={(roleNames) => onSetAdminRoles(user.id, roleNames)}
           />
         ),
       });
@@ -193,146 +167,85 @@ export const AdminUsersTable = memo(function AdminUsersTable({
 
     // Unconditional: the suspend and delete controls are permission- and
     // tab-dependent, but the activity control is not, so this column is never
-    // empty and is never skipped. It WAS skipped when it held only writes.
+    // empty. User activity is a READ the server authorises on its own.
     definitions.push({
       field: 'actions',
-      headerName: t('pages.admin.users.column.actions', 'Actions'),
-      width: 150,
-      sortable: false,
-      disableColumnMenu: true,
-      renderCell: (params: GridRenderCellParams<AdminUserRow>) => {
-        const row = params.row;
-        const busy = viewOnly || pendingIds.has(row.id);
-        const suspendLabel = row.suspended
-          ? t('pages.admin.users.action.unsuspend', 'Unsuspend user')
-          : t('pages.admin.users.action.suspend', 'Suspend user');
-        return (
-          // The click must not reach the DataGrid row: with
-          // `checkboxSelection` on, MUI X treats a row click as a selection
-          // toggle, which deselects the very row an action belongs to (#130).
-          <Box sx={{ display: 'flex', gap: 0.25 }} onClick={(event) => event.stopPropagation()}>
-            {onToggleSuspended ? (
-              <Tooltip title={suspendLabel}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={suspendLabel}
-                    disabled={busy}
-                    onClick={() => onToggleSuspended(row)}
-                  >
-                    {row.suspended ? (
-                      <CheckCircleOutlinedIcon fontSize="small" color="success" />
-                    ) : (
-                      <BlockOutlinedIcon fontSize="small" />
-                    )}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            ) : null}
-
-            {/*
-              User activity. Opens `UserActivityDrawer` — the same audit
-              endpoints the Audit Trail page reads, with `user_id` pinned to
-              this row. It shipped DISABLED while elitea-main served no audit
-              API at all; it does now, so this is a live control.
-
-              Rendered on BOTH tabs and regardless of the write permissions:
-              it is a read, and the server authorises it on its own.
-            */}
-            <Tooltip title={t('pages.admin.users.action.activity', 'User activity')}>
-              <span>
-                <IconButton
-                  size="small"
-                  aria-label={t('pages.admin.users.action.activity', 'User activity')}
-                  onClick={() => onOpenActivity(row)}
-                >
-                  <TimelineOutlinedIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
-
-            {onOpenDevices ? (
-              <Tooltip title={t('pages.admin.users.action.devices', 'Devices')}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={t('pages.admin.users.action.devices', 'Devices')}
-                    onClick={() => onOpenDevices(row)}
-                    data-testid={`admin-user-devices-${row.id}`}
-                  >
-                    <DevicesOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            ) : null}
-
-            {onDelete ? (
-              <Tooltip title={t('pages.admin.users.action.delete', 'Delete user')}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={t('pages.admin.users.action.delete', 'Delete user')}
-                    disabled={busy}
-                    onClick={() => onDelete([row.id])}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-            ) : null}
-          </Box>
-        );
+      label: t('pages.admin.users.column.actions', 'Actions'),
+      width: '9.5rem',
+      align: 'right',
+      render: (user) => {
+        const busy = viewOnly || pendingIds.has(user.id);
+        const actions: RowAction[] = [];
+        if (onToggleSuspended) {
+          actions.push({
+            kind: 'custom',
+            label: user.suspended
+              ? t('pages.admin.users.action.unsuspend', 'Unsuspend user')
+              : t('pages.admin.users.action.suspend', 'Suspend user'),
+            icon: user.suspended ? (
+              <CheckCircleOutlinedIcon fontSize="small" color="success" />
+            ) : (
+              <BlockOutlinedIcon fontSize="small" />
+            ),
+            disabled: busy,
+            onClick: () => onToggleSuspended(user),
+          });
+        }
+        actions.push({
+          kind: 'custom',
+          label: t('pages.admin.users.action.activity', 'User activity'),
+          icon: <TimelineOutlinedIcon fontSize="small" />,
+          onClick: () => onOpenActivity(user),
+        });
+        if (onOpenDevices) {
+          actions.push({
+            kind: 'custom',
+            label: t('pages.admin.users.action.devices', 'Devices'),
+            icon: <DevicesOutlinedIcon fontSize="small" />,
+            'data-testid': `admin-user-devices-${user.id}`,
+            onClick: () => onOpenDevices(user),
+          });
+        }
+        if (onDelete) {
+          actions.push({ kind: 'delete', disabled: busy, onClick: () => onDelete([user.id]) });
+        }
+        return <RowActions rowName={rowName(user)} actions={actions} />;
       },
     });
 
     return definitions;
   }, [rowActions, pendingIds, roleOptions, viewOnly]);
 
-  if (!isLoading && users.length === 0) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '3rem',
-          color: theme.vars.palette.text.secondary,
-        }}
-      >
-        <Typography variant="bodyMedium">{t('pages.admin.users.empty', 'No users')}</Typography>
-      </Box>
-    );
-  }
+  const selection = useMemo(
+    () =>
+      onSelectionChange === undefined
+        ? undefined
+        : {
+            selectedKeys: selectedIds,
+            onChange: onSelectionChange,
+            isSelectable: () => !viewOnly,
+            getLabel: (user: AdminUserRow) =>
+              t('pages.admin.users.selectRow', 'Select {{name}}', { name: rowName(user) }),
+            selectAllLabel: t('pages.admin.users.selectAll', 'Select all users on this page'),
+          },
+    [onSelectionChange, selectedIds, viewOnly],
+  );
 
   return (
-    <DataGrid
-      rows={users}
+    <DataTable
+      label={t('pages.admin.users.tableLabel', 'Users')}
       columns={columns}
-      loading={isLoading}
-      rowHeight={48}
-      hideFooter
-      getRowId={(row: AdminUserRow) => row.id}
-      checkboxSelection={onSelectionChange !== undefined}
-      isRowSelectable={() => !viewOnly}
-      rowSelectionModel={selectionModel}
-      onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-        onSelectionChange?.(Array.from(model.ids).map((id) => Number(id)));
-      }}
-      sortingMode="server"
-      sortModel={sortModel}
-      onSortModelChange={(model: GridSortModel) => {
-        const next = model[0];
-        if (!next?.field) return;
-        onSort(next.field, next.sort === 'desc' ? 'desc' : 'asc');
-      }}
-      getRowClassName={(params) => (params.row.suspended ? 'admin-users-row--suspended' : '')}
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        border: 'none',
-        '& .admin-users-row--suspended': { opacity: 0.55 },
-      }}
+      rows={users}
+      getRowKey={userId}
+      isLoading={isLoading && users.length === 0}
+      isFetching={isLoading && users.length > 0}
+      error={error}
+      emptyMessage={t('pages.admin.users.empty', 'No users')}
+      sort={sort}
+      onSort={(field) => onSort(field, field === sortField && sortDirection === 'asc' ? 'desc' : 'asc')}
+      selection={selection}
+      isRowMuted={(user) => user.suspended}
+      data-testid="admin-users-table"
     />
   );
 });

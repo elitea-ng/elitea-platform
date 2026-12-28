@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 )
 
@@ -12,7 +13,7 @@ import (
 type Received struct {
 	Report     Report
 	Kind       clienttelemetry.Kind
-	UserID     int64
+	UserID     objectids.UserID
 	ReceivedAt time.Time
 }
 

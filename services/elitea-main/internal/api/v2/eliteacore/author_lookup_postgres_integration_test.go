@@ -10,73 +10,30 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const (
-	authorA   = "10" // the author: member of projects 1, 7 and 8
-	callerB   = "11" // shares project 7 with the author
-	callerC   = "12" // member of project 9 only: shares nothing
-	callerD   = "13" // member of nothing
-	callerE   = "14" // member of the public project (1) only
-	authorMax = 100  // eliteacore.authorCountedProjectsMax
+	authorA   = "00000000-0000-0000-0000-000000000010" // the author: member of projects 1, 7 and 8
+	callerB   = "00000000-0000-0000-0000-000000000011" // shares project 7 with the author
+	callerC   = "00000000-0000-0000-0000-000000000012" // member of project 9 only: shares nothing
+	callerD   = "00000000-0000-0000-0000-000000000013" // member of nothing
+	callerE   = "00000000-0000-0000-0000-000000000014" // member of the public project (1) only
+	authorMax = 100                                    // eliteacore.authorCountedProjectsMax
 )
 
 func authorLookupPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_author_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	return pool
+	return newConvertedPool(t, 2, 3, 7, 9)
 }
 
 func authorExec(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) {
@@ -91,14 +48,15 @@ func authorExec(t *testing.T, pool *pgxpool.Pool, statement string, args ...any)
 // toolkits and `collections` collections in project p.
 func seedAuthorTenant(t *testing.T, pool *pgxpool.Pool, project, apps, pipelines, toolkits, collections int) {
 	t.Helper()
-	schema := fmt.Sprintf("p_%d", project)
+	schema := schemaOf(project)
 	authorExec(t, pool, fmt.Sprintf(`
+DROP SCHEMA IF EXISTS %[1]s CASCADE;
 CREATE SCHEMA %[1]s;
 CREATE TABLE %[1]s.applications (id serial PRIMARY KEY, name varchar NOT NULL DEFAULT 'a', meta jsonb);
 CREATE TABLE %[1]s.application_versions (
-    id serial PRIMARY KEY, application_id integer NOT NULL, author_id integer NOT NULL,
+    id serial PRIMARY KEY, application_id integer NOT NULL, author_id uuid NOT NULL,
     agent_type varchar NOT NULL DEFAULT 'openai');
-CREATE TABLE %[1]s.elitea_tools (id serial PRIMARY KEY, author_id integer NOT NULL);`, schema))
+CREATE TABLE %[1]s.elitea_tools (id serial PRIMARY KEY, author_id uuid NOT NULL);`, schema))
 	for i := 0; i < apps; i++ {
 		agentType := "openai"
 		if i >= apps-pipelines {
@@ -107,15 +65,15 @@ CREATE TABLE %[1]s.elitea_tools (id serial PRIMARY KEY, author_id integer NOT NU
 		authorExec(t, pool, fmt.Sprintf(`
 WITH a AS (INSERT INTO %[1]s.applications DEFAULT VALUES RETURNING id)
 INSERT INTO %[1]s.application_versions (application_id, author_id, agent_type)
-SELECT id, $1, $2 FROM a`, schema), 10, agentType)
+SELECT id, $1, $2 FROM a`, schema), objectids.UserIDFromTestNumber(10), agentType)
 	}
 	for i := 0; i < toolkits; i++ {
-		authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.elitea_tools (author_id) VALUES (10)`, schema))
+		authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.elitea_tools (author_id) VALUES ('00000000-0000-0000-0000-000000000010')`, schema))
 	}
 	if collections > 0 {
-		authorExec(t, pool, fmt.Sprintf(`CREATE TABLE %s.prompt_collections (id serial PRIMARY KEY, author_id integer NOT NULL)`, schema))
+		authorExec(t, pool, fmt.Sprintf(`CREATE TABLE %s.prompt_collections (id serial PRIMARY KEY, author_id uuid NOT NULL)`, schema))
 		for i := 0; i < collections; i++ {
-			authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.prompt_collections (author_id) VALUES (10)`, schema))
+			authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.prompt_collections (author_id) VALUES ('00000000-0000-0000-0000-000000000010')`, schema))
 		}
 	}
 }
@@ -123,21 +81,26 @@ SELECT id, $1, $2 FROM a`, schema), 10, agentType)
 func seedAuthorUniverse(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	authorExec(t, pool, `
-CREATE SCHEMA centry;
-CREATE TABLE public.auth_core__user (id integer PRIMARY KEY, email text UNIQUE, name text);
-CREATE TABLE public.auth_core__project_user_role (
-    id serial PRIMARY KEY, project_id integer NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL DEFAULT 1,
+CREATE SCHEMA IF NOT EXISTS centry;
+CREATE TABLE IF NOT EXISTS public.auth_core__user (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, name text);
+CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
+    id serial PRIMARY KEY, project_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL DEFAULT 1,
     UNIQUE (project_id, user_id, role_id));
-CREATE TABLE centry.social_users (id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar);
+CREATE TABLE IF NOT EXISTS centry.social_users (id serial PRIMARY KEY, user_id uuid NOT NULL UNIQUE, avatar varchar, description varchar);
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (10, 'author@example.test', 'Author A'),
-    (11, 'colleague@example.test', 'Colleague B'),
-    (12, 'stranger@example.test', 'Stranger C'),
-    (13, 'loner@example.test', 'Loner D'),
-    (14, 'enrolled@example.test', 'Enrolled E');
-INSERT INTO centry.social_users (user_id, avatar, description) VALUES (10, 'avatar-a', 'about A');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES
-    (1, 10), (7, 10), (8, 10), (7, 11), (9, 12), (1, 14);`)
+    ('00000000-0000-0000-0000-000000000010', 'author@example.test', 'Author A'),
+    ('00000000-0000-0000-0000-000000000011', 'colleague@example.test', 'Colleague B'),
+    ('00000000-0000-0000-0000-000000000012', 'stranger@example.test', 'Stranger C'),
+    ('00000000-0000-0000-0000-000000000013', 'loner@example.test', 'Loner D'),
+    ('00000000-0000-0000-0000-000000000014', 'enrolled@example.test', 'Enrolled E');
+INSERT INTO centry.social_users (user_id, avatar, description) VALUES ('00000000-0000-0000-0000-000000000010', 'avatar-a', 'about A');
+`)
+	authorExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') ON CONFLICT DO NOTHING`, projectOf(1))
+	authorExec(t, pool, `
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+SELECT v.project_id, v.user_id, (SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'member')
+  FROM (VALUES ($1::uuid, '00000000-0000-0000-0000-000000000010'::uuid), ($2::uuid, '00000000-0000-0000-0000-000000000010'::uuid), ($3::uuid, '00000000-0000-0000-0000-000000000010'::uuid), ($2::uuid, '00000000-0000-0000-0000-000000000011'::uuid), ($4::uuid, '00000000-0000-0000-0000-000000000012'::uuid), ($1::uuid, '00000000-0000-0000-0000-000000000014'::uuid)) AS v(project_id, user_id)`,
+		projectOf(1), projectOf(7), projectOf(8), projectOf(9))
 	// Project 7: 2 agents (one a pipeline), 1 toolkit, 2 collections.
 	seedAuthorTenant(t, pool, 7, 2, 1, 1, 2)
 	// Project 8: 1 agent, 3 toolkits, no collections table at all.
@@ -227,12 +190,12 @@ func TestAuthorCardTellsEachCallerOnlyWhatTheirRelationAllows(t *testing.T) {
 	}
 
 	t.Run("a token principal is held to the same rule as a session", func(t *testing.T) {
-		token := auth.User{ID: callerC, UserID: callerC, TokenID: "5", AuthType: "token"}
+		token := auth.User{ID: callerC, UserID: callerC, TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}
 		code, card := fetchAuthor(t, pool, token, authorA)
 		if _, present := card["email"]; code != http.StatusOK || present {
 			t.Fatalf("status %d card %v, want 200 without an e-mail", code, card)
 		}
-		colleague := auth.User{ID: callerB, UserID: callerB, TokenID: "6", AuthType: "token"}
+		colleague := auth.User{ID: callerB, UserID: callerB, TokenID: objectids.TokenIDFromTestNumber(6).String(), AuthType: "token"}
 		if _, card := fetchAuthor(t, pool, colleague, authorA); card["email"] != "author@example.test" {
 			t.Fatalf("a token owned by a colleague lost the e-mail: %v", card)
 		}
@@ -251,7 +214,7 @@ func TestAuthorCardTellsEachCallerOnlyWhatTheirRelationAllows(t *testing.T) {
 	})
 
 	t.Run("a principal with no owning user is refused", func(t *testing.T) {
-		orphan := auth.User{ID: "5", TokenID: "9", AuthType: "token"}
+		orphan := auth.User{ID: objectids.TokenIDFromTestNumber(5).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token"}
 		if code, _ := fetchAuthor(t, pool, orphan, authorA); code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", code)
 		}
@@ -263,21 +226,25 @@ func TestAuthorCardTellsEachCallerOnlyWhatTheirRelationAllows(t *testing.T) {
 func TestAuthorCardCountsAtMostTheCapOfSharedProjects(t *testing.T) {
 	pool := authorLookupPool(t)
 	authorExec(t, pool, `
-CREATE SCHEMA centry;
-CREATE TABLE public.auth_core__user (id integer PRIMARY KEY, email text UNIQUE, name text);
-CREATE TABLE public.auth_core__project_user_role (
-    id serial PRIMARY KEY, project_id integer NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL DEFAULT 1,
+CREATE SCHEMA IF NOT EXISTS centry;
+CREATE TABLE IF NOT EXISTS public.auth_core__user (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, name text);
+CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
+    id serial PRIMARY KEY, project_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL DEFAULT 1,
     UNIQUE (project_id, user_id, role_id));
-CREATE TABLE centry.social_users (id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar);
-INSERT INTO public.auth_core__user (id, email, name) VALUES (10, 'author@example.test', 'Author A');`)
+CREATE TABLE IF NOT EXISTS centry.social_users (id serial PRIMARY KEY, user_id uuid NOT NULL UNIQUE, avatar varchar, description varchar);
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000010', 'author@example.test', 'Author A');`)
 	for i := 0; i < authorMax+20; i++ {
 		project := 2000 + i
-		authorExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES ($1, 10)`, project)
-		authorExec(t, pool, fmt.Sprintf(`CREATE SCHEMA p_%[1]d;
-CREATE TABLE p_%[1]d.applications (id serial PRIMARY KEY, meta jsonb);
-CREATE TABLE p_%[1]d.application_versions (id serial PRIMARY KEY, application_id integer, author_id integer, agent_type varchar);
-CREATE TABLE p_%[1]d.elitea_tools (id serial PRIMARY KEY, author_id integer NOT NULL);
-INSERT INTO p_%[1]d.elitea_tools (author_id) VALUES (10);`, project))
+		authorExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') ON CONFLICT DO NOTHING`, projectOf(project))
+		authorExec(t, pool, `
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+SELECT $1, '00000000-0000-0000-0000-000000000010', id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'member'`, projectOf(project))
+		schema := schemaOf(project)
+		authorExec(t, pool, fmt.Sprintf(`CREATE SCHEMA %[1]s;
+CREATE TABLE %[1]s.applications (id serial PRIMARY KEY, meta jsonb);
+CREATE TABLE %[1]s.application_versions (id serial PRIMARY KEY, application_id integer, author_id uuid, agent_type varchar);
+CREATE TABLE %[1]s.elitea_tools (id serial PRIMARY KEY, author_id uuid NOT NULL);
+INSERT INTO %[1]s.elitea_tools (author_id) VALUES ('00000000-0000-0000-0000-000000000010');`, schema))
 	}
 	code, card := fetchAuthor(t, pool, session(authorA), authorA)
 	if code != http.StatusOK {

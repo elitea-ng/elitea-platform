@@ -1,5 +1,5 @@
 /**
- * Row shaping for the Admin › Users export. Quoting, the formula guard, the
+ * Row shaping for the Console › Users export. Quoting, the formula guard, the
  * BOM and the paged walk all live in `./adminCsv` — shared with the Projects
  * export so the two files cannot drift into two different CSV dialects.
  *

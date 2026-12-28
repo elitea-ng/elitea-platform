@@ -318,6 +318,65 @@ test("an allowlist entry that matches nothing is red", scenario((repo, root) => 
   assert.ok(result.stdout.includes("match nothing"), result.stdout);
 }));
 
+// The pull request that removes lines on purpose records the removal itself. The
+// tip still holds the lines, so its entry matches nothing until the merge.
+test("an entry that the tip does not hold yet is printed and is not red", scenario((repo, root) => {
+  const list = "allow.txt";
+  const landed = "502 src/logout.ts  # accepted\n";
+  staleSquashHistory(repo);
+  const files = { "src/logout.ts": BEFORE_502, "src/budgets.ts": UNRELATED };
+  const checkout = path.join(root, "work");
+  const write = (text) => fs.writeFileSync(path.join(checkout, list), text);
+  repo.commit({ ...files, [list]: landed }, "ci: accept the removal (#541)");
+  repo.git(["worktree", "add", "--detach", checkout, repo.head]);
+  const added = `${landed}516 src/nowhere.ts  # this pull request removes it\n`;
+  write(added);
+  const check = () => run([process.execPath, CHECKER, "--repo", checkout, "--tip", repo.head, "--limit", "10", "--allowlist", list]);
+
+  const before = check();
+  assert.equal(before.returncode, 0, before.stdout);
+  assert.ok(before.stdout.includes("judged once they are merged: 1"), before.stdout);
+  assert.ok(before.stdout.includes("src/nowhere.ts"), before.stdout);
+
+  // Merged, and it still matches nothing: now it is red.
+  repo.commit({ ...files, [list]: added }, "feat: remove it (#542)");
+  const after = check();
+  assert.equal(after.returncode, 1, after.stdout);
+  assert.ok(after.stdout.includes("match nothing"), after.stdout);
+}));
+
+// The pull request that puts the lines back drops the entry that accepted their
+// removal. The tip lacks the lines until the merge, so only the merge can judge.
+test("a dropped entry is printed, and is red once merged without the lines", scenario((repo, root) => {
+  const list = "allow.txt";
+  staleSquashHistory(repo);
+  const accepted = "502 src/logout.ts  # accepted\n";
+  repo.commit({ "src/logout.ts": BEFORE_502, [list]: accepted }, "ci: accept the removal (#541)");
+  const base = repo.head;
+  const checkout = path.join(root, "work");
+  repo.git(["worktree", "add", "--detach", checkout, base]);
+  fs.writeFileSync(path.join(checkout, list), "");
+  const check = () => run([process.execPath, CHECKER, "--repo", checkout, "--tip", repo.head, "--limit", "10", "--allowlist", list]);
+
+  const before = check();
+  assert.equal(before.returncode, 0, before.stdout);
+  assert.ok(before.stdout.includes("dropped allowlist entries, judged once they are merged: 1"), before.stdout);
+
+  // Merged, and the lines are not back: now it is red.
+  repo.commit({ "src/logout.ts": BEFORE_502, [list]: "" }, "feat: drop the entry only (#542)");
+  const lost = check();
+  assert.equal(lost.returncode, 1, lost.stdout);
+  assert.ok(lost.stdout.includes("LOST WORK: 1 file(s)"), lost.stdout);
+
+  // Merged with the lines, and with the line that #516 added: green.
+  repo.head = base;
+  const both = `${AFTER_502}export const forget = () => window.localStorage.removeItem('el.auth.state');\n`;
+  repo.commit({ "src/logout.ts": both, [list]: "" }, "fix: put the lines back (#543)");
+  const back = check();
+  assert.equal(back.returncode, 0, back.stdout);
+  assert.ok(!back.stdout.includes("dropped allowlist entries"), back.stdout);
+}));
+
 test("an allowlist entry outside the window is ignored", scenario((repo, root) => {
   staleSquashHistory(repo);
   const allow = path.join(root, "allow.txt");

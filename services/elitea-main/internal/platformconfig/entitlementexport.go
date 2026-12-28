@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,17 +30,17 @@ const MaxEntitlementExportSCIMClients = 64
 
 // EntitlementExportSettings is the section.
 type EntitlementExportSettings struct {
-	SCIMClientIDs []int64 `json:"scim_client_ids"`
+	SCIMClientIDs []objectids.ScimClientID `json:"scim_client_ids"`
 }
 
 // DefaultEntitlementExportSettings is a deployment that never saved the
 // section: no client may read the tree.
 func DefaultEntitlementExportSettings() EntitlementExportSettings {
-	return EntitlementExportSettings{SCIMClientIDs: []int64{}}
+	return EntitlementExportSettings{SCIMClientIDs: []objectids.ScimClientID{}}
 }
 
 // AllowsSCIMClient reports whether the client id is listed.
-func (s EntitlementExportSettings) AllowsSCIMClient(id int64) bool {
+func (s EntitlementExportSettings) AllowsSCIMClient(id objectids.ScimClientID) bool {
 	for _, listed := range s.SCIMClientIDs {
 		if listed == id {
 			return true
@@ -65,7 +65,7 @@ func LoadEntitlementExportSettings(ctx context.Context, pool *pgxpool.Pool) (Ent
 }
 
 // EntitlementExportSettingsFromValues is the overlay. An entry that is not a
-// positive integer is dropped: a hand-written row that misspelt an id lists
+// SCIM client GUID is dropped: a hand-written row that misspelt an id lists
 // fewer clients, never more.
 func EntitlementExportSettingsFromValues(values Values) EntitlementExportSettings {
 	settings := DefaultEntitlementExportSettings()
@@ -78,28 +78,18 @@ func EntitlementExportSettingsFromValues(values Values) EntitlementExportSetting
 	return settings
 }
 
-// EntitlementExportClientID reads one stored or submitted list entry: a
-// positive integral JSON number.
-func EntitlementExportClientID(item any) (int64, bool) {
-	var number float64
-	switch value := item.(type) {
-	case float64:
-		number = value
-	case int64:
-		return value, value > 0
-	case int:
-		return int64(value), value > 0
-	default:
-		return 0, false
+// EntitlementExportClientID reads one stored or submitted list entry: the
+// canonical text of a SCIM client GUID. A number is no id.
+func EntitlementExportClientID(item any) (objectids.ScimClientID, bool) {
+	text, isText := item.(string)
+	if !isText {
+		return objectids.ScimClientID{}, false
 	}
-	if number <= 0 || number > 1<<53 || number != math.Trunc(number) {
-		return 0, false
-	}
-	return int64(number), true
+	return objectids.Param[objectids.ScimClientID](text)
 }
 
 // ValidateEntitlementExportValues checks a save: the list, when present, is
-// an array of at most MaxEntitlementExportSCIMClients positive integers.
+// an array of at most MaxEntitlementExportSCIMClients SCIM client GUIDs.
 func ValidateEntitlementExportValues(values Values) error {
 	raw, present := values[KeyEntitlementExportSCIMClientIDs]
 	if !present {
@@ -114,7 +104,7 @@ func ValidateEntitlementExportValues(values Values) error {
 	}
 	for index, item := range items {
 		if _, ok := EntitlementExportClientID(item); !ok {
-			return fmt.Errorf("%q[%d] must be a positive integer SCIM client id", KeyEntitlementExportSCIMClientIDs, index)
+			return fmt.Errorf("%q[%d] must be a SCIM client id (a GUID)", KeyEntitlementExportSCIMClientIDs, index)
 		}
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
 
@@ -15,7 +16,7 @@ import (
 func TestMCPToolRunMapsSafetyRefusals(t *testing.T) {
 	t.Parallel()
 	tool := Tool{Name: "github_list_issues"}
-	suspended := fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: 6, Scope: safety.ScopeToolkitType, Key: "github"})
+	suspended := fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](6), Scope: safety.ScopeToolkitType, Key: "github"})
 	for _, tc := range []struct {
 		err  error
 		want string

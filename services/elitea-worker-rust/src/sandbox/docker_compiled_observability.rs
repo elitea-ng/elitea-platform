@@ -291,7 +291,7 @@ fn emit(
                 disposition,
                 error_class,
                 sqlstate,
-                project_id = context.scope.project,
+                project_id = %context.scope.project,
                 job_key = job_key.as_str(),
                 request_digest = request_digest.as_str(),
                 writer_lease_epoch = context.writer_epoch,

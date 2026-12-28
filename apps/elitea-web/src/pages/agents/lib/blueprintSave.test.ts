@@ -38,7 +38,7 @@ function storedPack(version: Rec, avatars: readonly { versionKey: string; slot: 
   if (version['avatar_pack'] !== undefined) return version['avatar_pack'];
   const slots = avatars
     .filter((avatar) => avatar.versionKey === String(version['import_version_uuid']))
-    .map((avatar, index): [string, { url: string }] => [avatar.slot, { url: `/api/v2/agent_media/1/${index.toString(16).padStart(64, 'a')}.webp` }]);
+    .map((avatar, index): [string, { url: string }] => [avatar.slot, { url: `/api/v2/agent_media/00000001-0000-4000-8001-000000000000/${index.toString(16).padStart(64, 'a')}.webp` }]);
   return slots.length === 0 ? null : { schema: 'elitea.avatar_pack/v1', slots: Object.fromEntries(slots) };
 }
 
@@ -57,7 +57,7 @@ describe('every blueprint agent saves once after its import (issue 4110)', () =>
     const stored = {
       ...imported,
       id: '1',
-      application_id: '42',
+      application_id: '00000042-0000-4000-8001-000000000000',
       status: 'draft',
       avatar_pack: storedPack(imported, result.avatars ?? []),
     } as unknown as ApplicationVersionDetail;

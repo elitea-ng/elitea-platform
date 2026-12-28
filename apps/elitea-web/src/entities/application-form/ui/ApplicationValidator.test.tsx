@@ -9,13 +9,13 @@ describe('ApplicationValidator', () => {
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={[{ type: 'github' }]}
         useValidate={useValidate}
       />,
     );
-    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: 1, versionId: 2 });
+    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' });
   });
 
   it('skips validation (and calls useValidate with versionId undefined) when there are no tools at all', () => {
@@ -23,13 +23,13 @@ describe('ApplicationValidator', () => {
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={[]}
         useValidate={useValidate}
       />,
     );
-    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: 1, versionId: undefined });
+    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: undefined });
   });
 
   it('skips validation in create mode', () => {
@@ -37,36 +37,36 @@ describe('ApplicationValidator', () => {
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={[]}
         isCreateMode
         useValidate={useValidate}
       />,
     );
-    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: 1, versionId: undefined });
+    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: undefined });
   });
 
   it('renders one sub-validator per application-type tool with both ids', () => {
     const useValidate = vi.fn().mockReturnValue({ isError: false, error: undefined });
     const tools = [
       { type: 'github' },
-      { type: 'application', settings: { application_id: 5, application_version_id: 9 } },
-      { type: 'application', settings: { application_id: 6, application_version_id: 10 } },
+      { type: 'application', settings: { application_id: '00000005-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
+      { type: 'application', settings: { application_id: '00000006-0000-4000-8001-000000000000', application_version_id: '00000010-0000-4000-8001-000000000000' } },
     ];
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={tools}
         useValidate={useValidate}
       />,
     );
     // 1 call for the parent version + 2 for the sub-agent tools.
     expect(useValidate).toHaveBeenCalledTimes(3);
-    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: 5, versionId: 9 });
-    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: 6, versionId: 10 });
+    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: '00000005-0000-4000-8001-000000000000', versionId: '00000009-0000-4000-8001-000000000000' });
+    expect(useValidate).toHaveBeenCalledWith({ projectId: 'p1', applicationId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000' });
   });
 
   it('calls onValidationError when the parent version is invalid', () => {
@@ -75,8 +75,8 @@ describe('ApplicationValidator', () => {
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={[{ type: 'github' }]}
         useValidate={useValidate}
         onValidationError={onValidationError}
@@ -91,8 +91,8 @@ describe('ApplicationValidator', () => {
     render(
       <ApplicationValidator
         projectId="p1"
-        applicationId={1}
-        versionId={2}
+        applicationId={'00000001-0000-4000-8001-000000000000'}
+        versionId={'00000002-0000-4000-8001-000000000000'}
         tools={[]}
         skip
         useValidate={useValidate}

@@ -121,7 +121,7 @@ func (f *compiledRPCFixture) claims(p runtimev1.RustCompiledSnapshotPurposeV1) *
 	candidate := f.index.candidate
 	d, _ := candidate.Descriptor()
 	digest, _ := domain.SnapshotJobDigest("execute", d.Binding, candidate.Root)
-	c := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: candidate.Scope.TenantID, ProjectId: int32(candidate.Scope.ProjectID.Int64()), ExecutionId: "execution-1", ActivationId: "compile-1", RequestDigest: decodeCompiledHex(digest), SubmitterWorkloadIdentity: "dns:worker.test", Audience: "dns:sandbox.test", IssuedAtUnixMillis: f.now.UnixMilli(), ExpiresAtUnixMillis: f.now.Add(30 * time.Second).UnixMilli(), Generation: 1, Purpose: p, BasePreparedRequestSha256: decodeCompiledHex(d.Binding.BasePreparedRequestSHA256), SnapshotKeySha256: decodeCompiledHex(candidate.Key), DescriptorSha256: decodeCompiledHex(candidate.Root)}
+	c := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: candidate.Scope.TenantID, ProjectId: candidate.Scope.ProjectID.String(), ExecutionId: "execution-1", ActivationId: "compile-1", RequestDigest: decodeCompiledHex(digest), SubmitterWorkloadIdentity: "dns:worker.test", Audience: "dns:sandbox.test", IssuedAtUnixMillis: f.now.UnixMilli(), ExpiresAtUnixMillis: f.now.Add(30 * time.Second).UnixMilli(), Generation: 1, Purpose: p, BasePreparedRequestSha256: decodeCompiledHex(d.Binding.BasePreparedRequestSHA256), SnapshotKeySha256: decodeCompiledHex(candidate.Key), DescriptorSha256: decodeCompiledHex(candidate.Root)}
 	if p == runtimev1.RustCompiledSnapshotPurposeV1_RUST_COMPILED_SNAPSHOT_PURPOSE_V1_PUBLISH {
 		c.RequestDigest = decodeCompiledHex(candidate.CompilationRequestDigest)
 		c.CompilationJobKey = decodeCompiledHex(candidate.CompilationJobKey)
@@ -227,7 +227,7 @@ func TestCompiledSnapshotRPCCorruptContentCannotBecomeReady(t *testing.T) {
 	if code, _ := f.call(t, "publish", "", f.index.candidate.DescriptorJSON, publish); code != codes.FailedPrecondition || f.index.ready {
 		t.Fatal("corrupt publication", code)
 	}
-	scope, _ := NewSandboxBundleScope(f.index.candidate.Scope.TenantID, int32(f.index.candidate.Scope.ProjectID.Int64()))
+	scope, _ := NewSandboxBundleScope(f.index.candidate.Scope.TenantID, f.index.candidate.Scope.ProjectID)
 	if _, err := f.store.OpenCompiledSnapshot(context.Background(), scope, f.index.candidate.Root); err == nil {
 		t.Fatal("metadata published before verified content")
 	}
@@ -286,7 +286,7 @@ func TestCompiledSnapshotObjectStoreFixedPathsAndBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope, _ := NewSandboxBundleScope(f.index.candidate.Scope.TenantID, int32(f.index.candidate.Scope.ProjectID.Int64()))
+	scope, _ := NewSandboxBundleScope(f.index.candidate.Scope.TenantID, f.index.candidate.Scope.ProjectID)
 	if err = f.store.PutFile(context.Background(), scope, bundle, "../x", bytes.NewReader(f.body)); err == nil {
 		t.Fatal("arbitrary name")
 	}

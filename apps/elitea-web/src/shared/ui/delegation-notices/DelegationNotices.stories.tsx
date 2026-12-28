@@ -11,9 +11,9 @@ const refused: DelegationNotice = {
   reason: 'no_grant',
   edgeKind: 'agent_tool',
   calleeName: 'Release notes writer',
-  calleeId: 1,
+  calleeId: '00000001-0000-4000-8001-000000000000',
   callerName: 'Release manager',
-  callerId: 2,
+  callerId: '00000002-0000-4000-8001-000000000000',
   missing: [{ kind: 'toolkit', name: 'Git' }],
   missingTotal: 1,
   editors: [],
@@ -29,13 +29,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The link reads on the page and on a card (MuiLink.contrast.test.ts), but the notice's own background is not
-// computed there yet, so the check stays a todo until that surface is proven.
-const LINK_CONTRAST = { a11y: { test: 'todo' } } as const;
-
 /** An editor of the calling agent gets the link to the review, by keyboard too. */
 export const RefusedForAnEditor: Story = {
-  parameters: LINK_CONTRAST,
   args: { notices: [{ ...refused, canReview: true }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -47,7 +42,7 @@ export const RefusedForAnEditor: Story = {
     await userEvent.tab();
     const review = canvas.getByRole('link', { name: 'Review delegation' });
     await expect(review).toHaveFocus();
-    await expect(review).toHaveAttribute('href', '/agents/all/2?review_delegation=1');
+    await expect(review).toHaveAttribute('href', '/agents/all/00000002-0000-4000-8001-000000000000?review_delegation=00000001-0000-4000-8001-000000000000');
   },
 };
 

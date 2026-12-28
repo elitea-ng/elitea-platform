@@ -49,6 +49,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -119,7 +120,7 @@ var (
 // ElevationRequest is what a person asks for.
 type ElevationRequest struct {
 	// UserID is the person asking, to be elevated.
-	UserID int64
+	UserID objectids.UserID
 	// BrowserSessionRef is the principal's BrowserSessionRef: the session
 	// that asks, which is the one the start (R2.2c) binds. Never 0.
 	BrowserSessionRef int64
@@ -151,7 +152,7 @@ func (r ElevationRequest) Validate() error {
 	if r.BrowserSessionRef <= 0 {
 		return ErrElevationNoSession
 	}
-	if r.UserID <= 0 {
+	if !r.UserID.Valid() {
 		return fmt.Errorf("%w: a person is missing", ErrElevationInvalid)
 	}
 	if !knownElevationReasonCode(r.ReasonCode) {
@@ -224,7 +225,7 @@ func RequestElevation(ctx context.Context, tx pgx.Tx, appender securityaudit.App
 		source = securityaudit.ElevationSourceConsole
 	}
 	at := request.At.UTC()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('admin_elevations:requester:' || $1::bigint::text, 0))`,
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('admin_elevations:requester:' || $1::uuid::text, 0))`,
 		request.UserID); err != nil {
 		return ElevationRequested{}, fmt.Errorf("request elevation: lock the person: %w", err)
 	}
@@ -310,7 +311,7 @@ RETURNING `+elevationColumns, elevation.ID, at, ElevationLevelAdmin))
 type ElevationAnswer struct {
 	ID uuid.UUID
 	// ApproverUserID is who answers.
-	ApproverUserID int64
+	ApproverUserID objectids.UserID
 	// ApproverSessionRef is the approver's browser session, recorded on the
 	// event.
 	ApproverSessionRef int64
@@ -330,7 +331,7 @@ func (a ElevationAnswer) validate() error {
 	switch {
 	case a.ID == uuid.Nil:
 		return fmt.Errorf("%w: no request", ErrElevationInvalid)
-	case a.ApproverUserID <= 0:
+	case !a.ApproverUserID.Valid():
 		return fmt.Errorf("%w: no approver", ErrElevationInvalid)
 	case a.At.IsZero():
 		return ErrElevationNoTimestamp
@@ -486,7 +487,7 @@ RETURNING `+elevationColumns, request.ID, at, answer.ApproverUserID, answer.Deni
 // live session of the person (ErrElevationSession) and a person who does not
 // hold access.breakglass.request through a standing role
 // (ErrElevationRequester).
-func requesterEligible(ctx context.Context, q Querier, userID, sessionRef int64, at time.Time) error {
+func requesterEligible(ctx context.Context, q Querier, userID objectids.UserID, sessionRef int64, at time.Time) error {
 	var person, session, requester bool
 	if err := q.QueryRow(ctx, `
 SELECT
@@ -524,7 +525,7 @@ const liveSessionPredicate = `(EXISTS (
             SELECT record FROM elitea_auth.form_sessions
             WHERE ref = $1 AND expires_at > $3 AND ended_at IS NULL
             OFFSET 0) session
-        WHERE convert_from(session.record, 'UTF8')::jsonb ->> 'user_id' = $2::bigint::text))`
+        WHERE convert_from(session.record, 'UTF8')::jsonb ->> 'user_id' = $2::uuid::text))`
 
 /* ── reads ─────────────────────────────────────────────────────────────── */
 
@@ -547,7 +548,7 @@ func RequestDeadline(e ElevationRecord, lifetime time.Duration) time.Time {
 
 // LatestElevationRequestOf reads the person's latest request on the online
 // path (approved or self), false when there is none.
-func LatestElevationRequestOf(ctx context.Context, q Querier, userID int64) (ElevationRecord, bool, error) {
+func LatestElevationRequestOf(ctx context.Context, q Querier, userID objectids.UserID) (ElevationRecord, bool, error) {
 	request, err := scanElevation(q.QueryRow(ctx, `
 SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations
 WHERE requester_user_id = $1 AND path IN ('approved', 'self')
@@ -572,7 +573,7 @@ WHERE decision IS NULL AND started_at IS NULL AND path = 'approved'
 // PendingElevationRequests reads the queue of the approver excludeUserID:
 // the undecided requests within their lifetime at now that are not theirs,
 // oldest first, at most limit, and the size of the whole queue.
-func PendingElevationRequests(ctx context.Context, q Querier, now time.Time, lifetime time.Duration, excludeUserID int64, limit int) ([]ElevationRecord, int, error) {
+func PendingElevationRequests(ctx context.Context, q Querier, now time.Time, lifetime time.Duration, excludeUserID objectids.UserID, limit int) ([]ElevationRecord, int, error) {
 	var total int
 	if err := q.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_elevations`+pendingRequestsWhere,
 		now.UTC(), lifetime.Seconds(), excludeUserID).Scan(&total); err != nil {
@@ -625,7 +626,7 @@ WHERE elevation.review_state = '` + ElevationReviewPending + `'
 // review_pending with reviewer among their recorded reviewers, oldest end
 // first, limit rows from offset, and the size of the whole queue. A database
 // without the review items (before shared 0283) has no queue.
-func ElevationsAwaitingReview(ctx context.Context, q Querier, reviewer int64, limit, offset int) ([]ElevationRecord, int, error) {
+func ElevationsAwaitingReview(ctx context.Context, q Querier, reviewer objectids.UserID, limit, offset int) ([]ElevationRecord, int, error) {
 	present, err := relationPresent(ctx, q, "elitea_auth.admin_elevation_items")
 	if err != nil || !present {
 		return []ElevationRecord{}, 0, err
@@ -651,7 +652,7 @@ ORDER BY elevation.ended_at, elevation.id LIMIT $2 OFFSET $3`, reviewer, limit, 
 // HoldsStandingPermission reports whether the unsuspended account userID
 // holds permission through a standing administration role (an elevation
 // never counts).
-func HoldsStandingPermission(ctx context.Context, q Querier, userID int64, permission string) (bool, error) {
+func HoldsStandingPermission(ctx context.Context, q Querier, userID objectids.UserID, permission string) (bool, error) {
 	var held bool
 	if err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__user account

@@ -16,7 +16,6 @@ import { NAV_ICONS, NavRows, useStartChat } from '@/widgets/chat-rail';
 
 import { navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
 import { useCreateGate } from '../model/useCreateGate';
-import { useIsSelectedProjectPublic } from '../model/useIsSelectedProjectPublic';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarChats } from './SidebarChats';
 import { SidebarAccount, SidebarFooterBar } from './SidebarFooter';
@@ -34,12 +33,11 @@ export interface SidebarBodyProps {
   onToggleAssistant?: (() => void) | undefined;
 }
 
-/** The rows the rail shows: every item the person may open (SHELL-010, Skills off in the public project). */
-function useNavItems(permissions: ReadonlySet<string>, projectId: string | undefined): readonly NavItem[] {
-  const isSelectedProjectPublic = useIsSelectedProjectPublic(projectId);
+/** The rows the rail shows: every item the person may open (SHELL-010). */
+function useNavItems(permissions: ReadonlySet<string>): readonly NavItem[] {
   return useMemo(
-    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic }).flatMap((section) => section.items),
-    [permissions, isSelectedProjectPublic],
+    () => visibleNavSections(navSections(), permissions).flatMap((section) => section.items),
+    [permissions],
   );
 }
 
@@ -60,7 +58,7 @@ function useNavItems(permissions: ReadonlySet<string>, projectId: string | undef
  */
 export function SidebarBody({ collapsed, onToggleCollapsed, permissions, projects, selectedProjectId, onSelectProject, onToggleAssistant }: SidebarBodyProps): ReactNode {
   const pathname = useSectionPathname();
-  const items = useNavItems(permissions, selectedProjectId);
+  const items = useNavItems(permissions);
   const mayCreate = useCreateGate(permissions, selectedProjectId);
   const hasCredentials = items.some((item) => item.value === 'credentials');
   const selected = selectedNavItem(pathname, items);
@@ -87,7 +85,7 @@ export function SidebarBody({ collapsed, onToggleCollapsed, permissions, project
         {collapsed ? (
           <CollapsedRows items={items.filter((item) => item.value !== 'credentials')} selected={selected} canCreateChat={mayCreate('chat')} />
         ) : (
-          <Box component="nav" aria-label={t('widgets.sidebar.places', 'Places')} sx={{ paddingInline: '0.5rem' }}>
+          <Box component="nav" aria-label={t('widgets.sidebar.places', 'Places')} sx={{ paddingInline: 1 }}>
             {items.some((item) => item.value === 'chat') && <SidebarChats permissions={permissions} projectId={selectedProjectId} pathname={pathname} canCreateChat={mayCreate('chat')} />}
             <Box component="ul" sx={{ margin: 0, padding: 0, paddingTop: 1.5, listStyle: 'none' }}>
               <PlaceRows items={items} selected={selected} mayCreate={mayCreate} />
@@ -124,7 +122,7 @@ function CollapsedRows({ items, selected, canCreateChat }: { readonly items: rea
   const newChat = useStartChat();
   const label = t('widgets.sidebar.create.chat', 'New chat');
   return (
-    <Box sx={{ paddingBlock: '0.5rem', paddingInline: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
+    <Box sx={{ paddingBlock: 1, paddingInline: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
       {canCreateChat && (
         <Tooltip title={label} placement="right">
           <IconButton size="small" aria-label={label} data-testid="sidebar-new-chat" onClick={newChat}>

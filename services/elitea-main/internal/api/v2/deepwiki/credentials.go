@@ -2,8 +2,8 @@ package deepwiki
 
 // Credential resolution for an invoke (ADR-0022 decision 6).
 //
-// The client sends `configuration.parameters.code_toolkit` as an INTEGER — a
-// configuration id in the caller's project. The engine cannot read that: its
+// The client sends `configuration.parameters.code_toolkit` as the GUID of a
+// configuration in the caller's project. The engine cannot read that: its
 // repo_config normaliser expects an expanded dict carrying
 // `{provider}_configuration` with the provider's own credential fields. Legacy
 // elitea_core did that expansion and pushed the plaintext in the payload; this
@@ -54,7 +54,7 @@ var (
 // method used, so a test double does not have to implement a CRUD surface to
 // exercise a read.
 type ConfigurationReader interface {
-	Get(ctx context.Context, projectID objectids.ProjectID, configurationID int32) (configurationapp.CurrentConfiguration, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error)
 }
 
 // Unsecreter expands `{{secret.NAME}}` placeholders from the owning project's
@@ -99,7 +99,7 @@ func NewCredentialResolver(
 
 // ResolvedToolkit is the expanded code_toolkit.
 type ResolvedToolkit struct {
-	// Payload is the dict that replaces the integer code_toolkit. It carries
+	// Payload is the dict that replaces the id in code_toolkit. It carries
 	// exactly one `{provider}_configuration` key plus the repository and
 	// branch the caller named.
 	Payload map[string]any
@@ -121,11 +121,11 @@ type ResolvedToolkit struct {
 func (r *CredentialResolver) Resolve(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	toolkitID objectids.ToolkitID,
+	configurationID objectids.ConfigurationID,
 	repository string,
 	branch string,
 ) (ResolvedToolkit, error) {
-	configuration, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
+	configuration, kind, err := r.repositoryRow(ctx, projectID, configurationID)
 	if err != nil {
 		return ResolvedToolkit{}, err
 	}
@@ -159,9 +159,9 @@ func (r *CredentialResolver) Resolve(
 // host's RepoConfigFor). The row is still read, and must still be a
 // repository toolkit of this project.
 func (r *CredentialResolver) Describe(
-	ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, repository, branch string,
+	ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID, repository, branch string,
 ) (map[string]any, error) {
-	_, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
+	_, kind, err := r.repositoryRow(ctx, projectID, configurationID)
 	if err != nil {
 		return nil, err
 	}
@@ -172,21 +172,21 @@ func (r *CredentialResolver) Describe(
 // and its repository kind; a row that is absent or not a repository toolkit
 // is ErrToolkitNotResolvable.
 func (r *CredentialResolver) repositoryRow(
-	ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
+	ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID,
 ) (configurationapp.CurrentConfiguration, material.RepositoryKind, error) {
 	if r == nil {
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, ErrCredentialsUnavailable
 	}
-	if projectID <= 0 || toolkitID <= 0 {
+	if !projectID.Valid() || !configurationID.Valid() {
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
-			"%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
+			"%w: project %s toolkit %s", ErrToolkitNotResolvable, projectID, configurationID)
 	}
-	configuration, err := r.configurations.Get(ctx, projectID, int32(toolkitID.Int64()))
+	configuration, err := r.configurations.Get(ctx, projectID, configurationID)
 	if err != nil {
 		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
 			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 			return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
-				"%w: configuration %d in project %d", ErrToolkitNotResolvable, toolkitID, projectID)
+				"%w: configuration %s in project %s", ErrToolkitNotResolvable, configurationID, projectID)
 		}
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}
@@ -195,8 +195,8 @@ func (r *CredentialResolver) repositoryRow(
 		// A configuration that exists but is, say, a Jira credential. The
 		// descriptor admits four toolkit types and this is not one of them.
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
-			"%w: configuration %d is a %q configuration, not a repository toolkit",
-			ErrToolkitNotResolvable, toolkitID, configuration.Type)
+			"%w: configuration %s is a %q configuration, not a repository toolkit",
+			ErrToolkitNotResolvable, configurationID, configuration.Type)
 	}
 	return configuration, kind, nil
 }

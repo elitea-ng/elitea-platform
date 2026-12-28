@@ -1,6 +1,7 @@
 package run
 
-// The project the engine's index is scoped to (engine migration 0005).
+// The project the engine's index is scoped to (engine migration 0005). The project is a
+// canonical GUID: text in lower case, with dashes.
 //
 // WHY. The engine's index tables were keyed by wiki_id only, in one
 // database for every project, and a wiki_id is derived from the repository,
@@ -33,9 +34,8 @@ package run
 
 import (
 	"context"
-	"strconv"
-	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 )
 
@@ -89,15 +89,15 @@ func ProjectFromContext(ctx context.Context) (string, error) {
 	return resolution.id, resolution.err
 }
 
-// validProject accepts only a positive decimal id that fits the platform's
-// INTEGER project id.
+// validProject accepts only a canonical project GUID: lower case, with
+// dashes, and not the nil GUID. Anything else, an old number included, names
+// no project.
 func validProject(raw string) (string, bool) {
-	raw = strings.TrimSpace(raw)
-	value, err := strconv.ParseInt(raw, 10, 32)
-	if err != nil || value <= 0 {
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
 		return "", false
 	}
-	return strconv.FormatInt(value, 10), true
+	return id.String(), true
 }
 
 // TrustedProject resolves the project of one invocation from authenticated
@@ -115,13 +115,7 @@ func TrustedProject(identity spi.Identity, verifiedHop bool, params Params) (str
 		return "", spi.Failf(spi.KindValue, "this hop carried no verified identity, so no project can be trusted; the wiki index is never read or written without one")
 	}
 	organization := object(params["llm_settings"])["organization"]
-	var raw string
-	switch value := organization.(type) {
-	case string:
-		raw = value
-	case float64:
-		raw = strconv.FormatFloat(value, 'f', -1, 64)
-	}
+	raw, _ := organization.(string)
 	if project, ok := validProject(raw); ok {
 		return project, nil
 	}

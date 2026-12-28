@@ -3,9 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
 	"regexp"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -23,7 +21,7 @@ var (
 // CodePersonalScope is implemented by CurrentExpansionScopeRepository.
 // It selects the executing actor's personal project without shared-project fallback.
 type CodePersonalScope interface {
-	PersonalProjectID(context.Context, int32) (objectids.ProjectID, error)
+	PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error)
 }
 
 // CodeSecretPolicy reads the current default-secret policy.
@@ -64,11 +62,11 @@ func (s *RuntimeCodeSecretService) authorizedVault(ctx context.Context, claim Co
 	if err != nil {
 		return nil, err
 	}
-	actor, err := strconv.ParseInt(principal.ActorID, 10, 32)
-	if err != nil || actor <= 0 || strconv.FormatInt(actor, 10) != principal.ActorID || principal.ResourceProjectID <= 0 || principal.ResourceProjectID > math.MaxInt32 {
+	actor, err := objectids.ParseUserID(principal.ActorID)
+	if err != nil || !actor.Valid() || actor.String() != principal.ActorID || !principal.ResourceProjectID.Valid() {
 		return nil, ErrContentUnauthorized
 	}
-	permission, err := s.permissions.ResolvePermissions(ctx, auth.User{ID: principal.ActorID, UserID: principal.ActorID}, auth.PermissionModeDefault, strconv.FormatInt(principal.ResourceProjectID.Int64(), 10))
+	permission, err := s.permissions.ResolvePermissions(ctx, auth.User{ID: principal.ActorID, UserID: principal.ActorID}, auth.PermissionModeDefault, principal.ResourceProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +89,11 @@ func (s *RuntimeCodeSecretService) authorizedVault(ctx context.Context, claim Co
 	}
 	project := principal.ResourceProjectID
 	if scope == "personal" {
-		personal, err := s.personal.PersonalProjectID(ctx, int32(actor))
+		personal, err := s.personal.PersonalProjectID(ctx, actor)
 		if err != nil {
 			return nil, err
 		}
-		if personal <= 0 {
+		if !personal.Valid() {
 			return nil, ErrContentUnauthorized
 		}
 		project = personal

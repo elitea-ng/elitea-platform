@@ -11,6 +11,7 @@
 
 #![allow(dead_code)] // Production construction waits for authorized progress delivery.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 
@@ -464,7 +465,7 @@ struct LazyAttribution {
 
 #[derive(Clone)]
 struct ToolkitAttribution {
-    id: Option<u64>,
+    id: Option<ToolkitId>,
     name: String,
     kind: String,
 }
@@ -476,7 +477,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn insert(
         &mut self,
         provider_tool_name: &str,
-        toolkit_id: Option<u64>,
+        toolkit_id: Option<ToolkitId>,
         toolkit_name: &str,
         toolkit_type: &str,
     ) {
@@ -491,7 +492,7 @@ impl ToolkitAttributionCatalog {
         self.by_tool_name.insert(
             provider_tool_name.to_owned(),
             ToolkitAttribution {
-                id: toolkit_id.filter(|id| *id > 0),
+                id: toolkit_id.filter(|id| id.is_valid()),
                 name: toolkit_name.to_owned(),
                 kind: toolkit_type.to_owned(),
             },
@@ -503,10 +504,10 @@ impl ToolkitAttributionCatalog {
     /// provider-visible name). A toolset with no frozen reference (an internal
     /// toolset such as `ask_user` or the skill loader) gets no attribution.
     pub(crate) fn from_bindings<'a>(
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
         bindings: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
     ) -> Self {
-        let toolkits: BTreeMap<&str, (Option<u64>, &str)> = references
+        let toolkits: BTreeMap<&str, (Option<ToolkitId>, &str)> = references
             .into_iter()
             .map(|(name, id, kind)| (name, (id, kind)))
             .collect();
@@ -529,7 +530,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn with_lazy_tools<'a>(
         mut self,
         directory: elitea_agent_runtime::lazy_tools::Directory,
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
     ) -> Self {
         let mut toolkits = BTreeMap::new();
         for (name, id, kind) in references {
@@ -1019,8 +1020,8 @@ impl AgentEventProjectionContext {
             execution_generation: "generation-1".to_owned(),
             sio_event: "chat_predict".to_owned(),
             thread_id: "thread-1".to_owned(),
-            project_id: json!(7),
-            chat_project_id: json!(7),
+            project_id: json!("00000000-0000-0000-0000-000000000007"),
+            chat_project_id: json!("00000000-0000-0000-0000-000000000007"),
             root_agent_name: "root-agent".to_owned(),
             model_name: "model-1".to_owned(),
             application_details,
@@ -2519,15 +2520,7 @@ impl AgentEventProjector {
             &request.tool_name,
             &request.args,
         )
-        .map_err(|error| match error.code() {
-            super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => {
-                AgentEventProjectionError {
-                    code: AgentEventProjectionErrorCode::ResourceExhausted,
-                    protocol: None,
-                }
-            }
-            _ => AgentEventProjectionError::invalid_state(),
-        })?;
+        .map_err(|error| confirmation_identity_error(&error))?;
         // The ledger's argument digest covers the arguments BEFORE masking:
         // the masked `tool_args` the person sees are not evidence of the call.
         let argument_digest = unmasked_argument_digest(&active.arguments)?;
@@ -2564,6 +2557,14 @@ impl AgentEventProjector {
         });
         if let (Some(details), Some(obj)) = (skill_confirmation, pending.as_object_mut()) {
             obj.insert("skill_script_confirmation".to_owned(), details);
+        }
+        // ADR-0044 amendment 2: where the call goes, also when the model
+        // sent no target. The ledger row records the same text.
+        if let (Some(target), Some(obj)) = (
+            self.sensitive_tools.resolved_target(policy, &request.args),
+            pending.as_object_mut(),
+        ) {
+            obj.insert("resolved_target".to_owned(), json!(target));
         }
         let metadata = json!({
             "thread_id": self.context.thread_id,
@@ -4946,6 +4947,20 @@ fn model_step_presentation(event: &Event) -> Result<(Value, Value), AgentEventPr
     ))
 }
 
+/// A call identity that could not be made: a full table is a resource limit,
+/// anything else is an invalid state.
+fn confirmation_identity_error(
+    error: &super::direct_hitl::DirectHitlError,
+) -> AgentEventProjectionError {
+    match error.code() {
+        super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => AgentEventProjectionError {
+            code: AgentEventProjectionErrorCode::ResourceExhausted,
+            protocol: None,
+        },
+        _ => AgentEventProjectionError::invalid_state(),
+    }
+}
+
 fn validate_confirmation_event(
     event: &Event,
     root_agent_name: &str,
@@ -5209,7 +5224,7 @@ struct PipelineMcpAuthData {
     /// FU-250: the frozen toolkit the sign-in is for (absent on a pause
     /// stored by an earlier Worker).
     #[serde(default)]
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
 }
 
 impl PipelineMcpAuthData {
@@ -5245,9 +5260,7 @@ impl PipelineMcpAuthData {
             || self.www_authenticate.as_deref().is_some_and(|value| {
                 value.is_empty() || value.len() > 16 * 1024 || value.chars().any(char::is_control)
             })
-            || self
-                .toolkit_id
-                .is_some_and(|id| id == 0 || i64::try_from(id).is_err())
+            || self.toolkit_id.is_some_and(|id| !id.is_valid())
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -9114,7 +9127,10 @@ pub(crate) fn fanout_member_card(
             let argument_digest = unmasked_argument_digest(&request.args)?;
             let tool_args = mask_sensitive_arguments(&request.args, 0)?;
             let actions = vec!["approve", "reject", "block_with_comment"];
-            let pending = json!({
+            // ADR-0044 amendment 2: where the call goes, as on an ordinary
+            // pause (the same function builds the text).
+            let resolved_target = sensitive.resolved_target(policy, &request.args);
+            let mut pending = json!({
                 "type": "hitl", "interrupt_id": interrupt_id, "call_digest": call_digest,
                 "guardrail_type": "sensitive_tool", "node_name": "sensitive_tool_guard",
                 "message": policy.policy_message(), "available_actions": actions,
@@ -9124,7 +9140,7 @@ pub(crate) fn fanout_member_card(
                 "policy_message": policy.policy_message(),
                 "approval_rule": policy.rule().to_json(),
             });
-            let display = json!({
+            let mut display = json!({
                 "action_label": policy.action_name(),
                 "argument_digest": argument_digest,
                 "guardrail_type": "sensitive_tool",
@@ -9138,6 +9154,14 @@ pub(crate) fn fanout_member_card(
                 "toolkit_name": policy.toolkit_name(),
                 "toolkit_type": policy.toolkit_type(),
             });
+            if let Some(target) = resolved_target {
+                for object in [pending.as_object_mut(), display.as_object_mut()]
+                    .into_iter()
+                    .flatten()
+                {
+                    object.insert("resolved_target".to_owned(), json!(target));
+                }
+            }
             ("tool_guard", actions, pending, display)
         };
     let encoded =
@@ -9200,6 +9224,7 @@ pub(crate) fn fanout_member_card_parts(
         tool_args_json: text(display, "tool_args_json"),
         tool_call_id: text(display, "tool_call_id"),
         tool_name: text(display, "tool_name"),
+        resolved_target: text(display, "resolved_target"),
         toolkit_name: text(display, "toolkit_name"),
         toolkit_type: text(display, "toolkit_type"),
         ..CardDisplay::default()
@@ -9233,8 +9258,8 @@ mod descendant_thread_tests {
             execution_generation: "generation-1".to_owned(),
             sio_event: "chat_predict".to_owned(),
             thread_id: "thread-1".to_owned(),
-            project_id: json!(7),
-            chat_project_id: json!(7),
+            project_id: json!("00000000-0000-0000-0000-000000000007"),
+            chat_project_id: json!("00000000-0000-0000-0000-000000000007"),
             root_agent_name: "root-agent".to_owned(),
             model_name: "model-1".to_owned(),
             application_details: json!({}),
@@ -9257,7 +9282,11 @@ mod descendant_thread_tests {
     /// nested Agent's tier of `root` (an Agent tier: no graph thread).
     fn accepts(root: &AgentEventProjectionContext, thread: &str) -> bool {
         let tier = root
-            .nested("elitea_agent_3_v_4".to_owned(), "model-1".to_owned(), None)
+            .nested(
+                "elitea_agent_51a94c5a8a50dbba37972889".to_owned(),
+                "model-1".to_owned(),
+                None,
+            )
             .expect("the nested Agent tier");
         let mut event = Event::new("inv-1");
         event.provider_metadata.insert(

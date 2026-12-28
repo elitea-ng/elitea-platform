@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -59,7 +58,7 @@ func (s *WorkerEgressSources) RunPrincipal(ctx context.Context, command *runtime
 			principal.FrozenCredentialReferences = append(principal.FrozenCredentialReferences, reference)
 		}
 	}
-	if principal.MandateID == "" && principal.UserID == 0 {
+	if principal.MandateID == "" && principal.UserID.IsZero() {
 		principal.UserID = positiveUserID(command.GetPrincipalRef())
 	}
 	return principal, nil
@@ -95,10 +94,10 @@ WHERE execution_id = $1`, executionID).Scan(&contextBytes, &digest)
 	return stored, nil
 }
 
-func positiveUserID(ref string) int64 {
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+func positiveUserID(ref string) objectids.UserID {
+	id, err := objectids.ParseUserID(ref)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -108,14 +107,14 @@ func positiveUserID(ref string) int64 {
 // reads versions level by level (CompositionSource, the save-time check's
 // reader) and refuses a closure past workerdelegation.MaxClosureVersions.
 func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID objectids.ProjectID, seeds workerdelegation.ClosureSeeds) ([]objectids.ToolkitID, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	toolkits := map[int64]bool{}
+	toolkits := map[objectids.ToolkitID]bool{}
 	for _, id := range seeds.ToolkitIDs {
-		if id > 0 {
-			toolkits[id.Int64()] = true
+		if id.Valid() {
+			toolkits[id] = true
 		}
 	}
 	source := NewCompositionSource(s.pool, schema)
@@ -167,32 +166,32 @@ func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID o
 	}
 	out := make([]objectids.ToolkitID, 0, len(toolkits))
 	for id := range toolkits {
-		out = append(out, objectids.ToolkitIDFromInt64(id))
+		out = append(out, id)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.ToolkitID.Compare)
 	return out, nil
 }
 
 // versionToolkitIDs reads the toolkits (not attached agents) bound to the
 // agent or pipeline versions.
-func (s *WorkerEgressSources) versionToolkitIDs(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) ([]int64, error) {
+func (s *WorkerEgressSources) versionToolkitIDs(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) ([]objectids.ToolkitID, error) {
 	if len(versionIDs) == 0 {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT tool.id::bigint
+SELECT DISTINCT tool.id
 FROM %[1]s.entity_tool_mapping AS mapping
 JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_type = 'agent'
-  AND mapping.entity_version_id = ANY($1::bigint[])
+  AND mapping.entity_version_id = ANY($1::uuid[])
   AND tool.type <> 'application'`, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the closure's toolkits: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ToolkitID
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("worker delegation: read a closure toolkit: %w", err)
 		}
@@ -211,8 +210,8 @@ WHERE mapping.entity_type = 'agent'
 // without the optional social folder access hides none; one with the
 // overrides but not their dependencies is refused, as the toolkit reader
 // refuses it. userID 0 hides none.
-func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
-	if userID <= 0 || len(toolkitIDs) == 0 {
+func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+	if !userID.Valid() || len(toolkitIDs) == 0 {
 		return nil, nil
 	}
 	return s.hiddenToolkits(ctx, projectID, userID, toolkitIDs)
@@ -221,8 +220,8 @@ func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID obje
 // HiddenToolkitsForUser answers every toolkit of the project the folder
 // access rules hide from the user (HiddenToolkits, with no id filter): the
 // approver's side of a delegation grant (ADR-0044 amendment 1, A1.2 rule 2).
-func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID int64) ([]objectids.ToolkitID, error) {
-	if userID <= 0 {
+func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) ([]objectids.ToolkitID, error) {
+	if !userID.Valid() {
 		return nil, nil
 	}
 	return s.hiddenToolkits(ctx, projectID, userID, []objectids.ToolkitID(nil))
@@ -232,20 +231,20 @@ func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, project
 // hides from userID (no_access override on 'agent', 'pipeline', or
 // 'application' entities, FU-353). Shares the exact 3-state folder access
 // probe as HiddenToolkits.
-func (s *WorkerEgressSources) HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
-	if userID <= 0 || len(applicationIDs) == 0 {
+func (s *WorkerEgressSources) HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
+	if !userID.Valid() || len(applicationIDs) == 0 {
 		return nil, nil
 	}
 	return hiddenEntities(s, ctx, projectID, userID, applicationIDs, []string{"agent", "pipeline", "application"})
 }
 
 // hiddenToolkits reads the hidden toolkits; nil toolkitIDs means every toolkit.
-func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	return hiddenEntities(s, ctx, projectID, userID, toolkitIDs, []string{"toolkit", "mcp"})
 }
 
-func hiddenEntities[T ~int64](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID int64, entityIDs []T, entities []string) ([]T, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+func hiddenEntities[T ~[16]byte](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, entityIDs []T, entities []string) ([]T, error) {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -269,11 +268,11 @@ END::integer`, name+".entity_folders", name+".social_folder_items", name+".folde
 		return nil, errors.New("worker delegation: the project's folder access is partially installed")
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT item.entity_id::bigint
+SELECT DISTINCT item.entity_id
 FROM %[1]s.social_folder_items AS item
 JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
 WHERE item.entity = ANY($3::text[])
-  AND ($1::bigint[] IS NULL OR item.entity_id = ANY($1::bigint[]))
+  AND ($1::uuid[] IS NULL OR item.entity_id = ANY($1::uuid[]))
   AND access.user_id = $2
   AND access.access_level = 'no_access'`, schema), entityIDs, userID, entities)
 	if err != nil {
@@ -307,7 +306,7 @@ func (s *WorkerEgressSources) UsableCredentialReferences(ctx context.Context, pr
 SELECT DISTINCT credential_reference_id::text
 FROM elitea_identity.credential_use_grants
 WHERE tenant_project_id = $1
-  AND toolkit_id = ANY($2::bigint[])
+  AND toolkit_id = ANY($2::uuid[])
   AND state = 'active'
   AND (expires_at IS NULL OR expires_at > clock_timestamp())
   AND 'use' = ANY (capabilities)
@@ -383,15 +382,15 @@ ORDER BY 1, 2`, projectID)
 // ListProjectToolkitIDs lists up to limit toolkit IDs in projectID for Stage 1
 // Orchestrator search-only PrincipalBound assembly.
 func (s *WorkerEgressSources) ListProjectToolkitIDs(ctx context.Context, projectID objectids.ProjectID, limit int) ([]objectids.ToolkitID, error) {
-	if projectID <= 0 || limit <= 0 {
+	if !projectID.Valid() || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-SELECT id::bigint
+SELECT id
 FROM %s.elitea_tools
 WHERE type <> 'application'
 ORDER BY id
@@ -402,11 +401,11 @@ LIMIT $1`, schema), limit)
 	defer rows.Close()
 	var ids []objectids.ToolkitID
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("worker delegation: scan project toolkit id: %w", err)
 		}
-		ids = append(ids, objectids.ToolkitIDFromInt64(id))
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("worker delegation: iterate project toolkits: %w", err)

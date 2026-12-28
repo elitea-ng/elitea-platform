@@ -3,7 +3,7 @@ package adminaccess
 // The access posture (ADR-0059 decision 8, "Posture"; story R2.14a, issue
 // 2528):
 //
-//	GET /api/v2/admin/access/posture
+//	GET /api/v2/console/access/posture
 //
 // The checks of registry.PostureChecks, each with its id, severity, state,
 // text key, English text and facts, and the counts by severity of the
@@ -28,12 +28,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// PosturePath is the route, relative to the /api/v2/admin group.
+// PosturePath is the route, relative to the /api/v2/console group.
 const PosturePath = "/access/posture"
 
 // postureTimeout bounds one read of the list: a slow database answers 500
@@ -58,7 +59,7 @@ func (h *PostureHandler) WithChecks(checks []registry.PostureCheck) *PostureHand
 	return h
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares
+// Register mounts the route on the /api/v2/console router, behind middlewares
 // (the route gate on access.roles.view).
 func (h *PostureHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(PosturePath, h.Posture)
@@ -105,9 +106,9 @@ type postureCredentialBody struct {
 }
 
 type posturePersonBody struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	ID    objectids.UserID `json:"id"`
+	Name  string           `json:"name"`
+	Email string           `json:"email"`
 }
 
 // Posture answers the list.

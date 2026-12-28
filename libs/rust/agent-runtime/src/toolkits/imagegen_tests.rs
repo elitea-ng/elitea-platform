@@ -583,7 +583,7 @@ impl PlatformWriter for NoPlatform {
 async fn materialization_needs_a_host_that_reaches_the_images_api() {
     let platform: Arc<dyn PlatformWriter> = Arc::new(NoPlatform);
     let version = json!({"tools": [{
-        "id": 9,
+        "id": "00000000-0000-0000-0000-000000000009",
         "type": "imagegen",
         "toolkit_name": "pics",
         "settings": {"image_generation_model": "img-1", "bucket": "pics",

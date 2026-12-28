@@ -100,7 +100,7 @@ func (h *Handler) storedApplicationAgentType(ctx context.Context, projectID, app
 	var agentType string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT agent_type FROM %s.application_versions WHERE application_id = $1
-		 ORDER BY (name = 'base') DESC, id DESC LIMIT 1`, schema),
+		 ORDER BY (name = 'base') DESC, created_at DESC, id DESC LIMIT 1`, schema),
 		applicationID).Scan(&agentType)
 	if err != nil {
 		return ""

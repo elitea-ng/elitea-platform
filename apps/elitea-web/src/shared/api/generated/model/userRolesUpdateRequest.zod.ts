@@ -50,8 +50,8 @@ export const UserRolesUpdateRequest = zod
       .describe(
         "Target user id. A batch edit sends the selected ids COMMA-JOINED in this one string (entities/user/model/useEditUser.ts's useBatchEditUsers). `id` and `ids` are the legacy runtime's own spellings and are accepted too.\n",
       ),
-    id: zod.string().optional(),
-    ids: zod.array(zod.int()).optional(),
+    id: zod.uuid().optional(),
+    ids: zod.array(zod.uuid()).optional(),
     roles: zod
       .array(zod.string())
       .describe(

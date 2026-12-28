@@ -67,8 +67,8 @@ export const ExternalWaitContinueAnswerSchema = z.object({
 
 /** `agent_external_wait_updated`: at most once per poll, relayed to the conversation's readers. */
 const ExternalWaitEventSchema = z.object({
-  conversation_id: z.union([z.string(), z.number()]).transform(String),
-  root_response_id: z.union([z.string(), z.number()]).transform(String),
+  conversation_id: z.string(),
+  root_response_id: z.string(),
   wait_id: z.string().regex(EXTERNAL_WAIT_UUID),
   last_checked_at: timestamp.nullable(),
   checks: ExternalWaitChecksSchema,

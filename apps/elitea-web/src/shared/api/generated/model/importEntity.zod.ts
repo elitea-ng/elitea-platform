@@ -56,7 +56,7 @@ export const ImportEntity = zod.object({
     ),
   import_uuid: zod.string().optional(),
   use_existing_toolkit_id: zod
-    .string()
+    .uuid()
     .optional()
     .describe(
       "Client contract 1.151. Only on a toolkit entry: the id of an existing toolkit of the project that the import uses instead of creating one (the choice checkToolkitImport offered). The server checks again: it exists, has the same type and name, the caller may see it and may attach it; otherwise 409 `toolkit_reuse_unavailable` or `toolkit_reuse_forbidden` before anything is written. The existing row is never written; the agent's link carries the tools the FILE selects (the mapping's list, or the settings' `selected_tools` when the mapping has none), so reuse never gives an agent more tools than the file did. Never for type `application`. Absent: a new toolkit, as before.\n",

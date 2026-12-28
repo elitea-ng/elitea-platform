@@ -3,8 +3,8 @@ package admin
 // The report of broad legacy permissions and their early replacement
 // (ADR-0059 decision 2, "Until then"; story R4.5, issue 2551):
 //
-//	GET  /api/v2/admin/access/legacy_permissions                 the custom roles that hold a legacy name
-//	POST /api/v2/admin/access/legacy_permissions/{role}/replace  replace them in one role
+//	GET  /api/v2/console/access/legacy_permissions                 the custom roles that hold a legacy name
+//	POST /api/v2/console/access/legacy_permissions/{role}/replace  replace them in one role
 //
 // A legacy name (runtime.plugins, configuration.governance) ends on the
 // sunset date, when the migration of R4.7 replaces it in every role. The
@@ -36,7 +36,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	LegacyPermissionsPath       = "/access/legacy_permissions"
 	LegacyPermissionReplacePath = "/access/legacy_permissions/{role}/replace"
@@ -54,7 +54,7 @@ type legacyRole struct {
 	Add []string `json:"add"`
 }
 
-// AccessLegacyPermissions serves `GET /admin/access/legacy_permissions`.
+// AccessLegacyPermissions serves `GET /console/access/legacy_permissions`.
 func (h *Handler) AccessLegacyPermissions(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
@@ -113,7 +113,7 @@ var errReplacementMoved = matrixError{
 }
 
 // AccessLegacyPermissionReplace serves
-// `POST /admin/access/legacy_permissions/{role}/replace`.
+// `POST /console/access/legacy_permissions/{role}/replace`.
 //
 // The body may carry only the reason of the critical action (reason_code,
 // reason), which the reason check reads. The answer names what moved.

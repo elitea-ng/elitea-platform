@@ -9,6 +9,8 @@ import (
 
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type recoveryToolRuns struct {
@@ -45,7 +47,7 @@ func TestToolkitResultLookupReturnsActualExecutionWithoutSubmission(t *testing.T
 			if w.Code != 202 || !strings.Contains(w.Body.String(), `"task_id":"accepted-execution"`) || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("response: %d %s", w.Code, w.Body.String())
 			}
-			if (mode == "request") != (runs.read.RequestKey == "receipt-key") || runs.read.ActorUserID != 7 {
+			if (mode == "request") != (runs.read.RequestKey == "receipt-key") || runs.read.ActorUserID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("incorrect lookup identity: %+v", runs.read)
 			}
 			runs.readErr = toolkitcalltoolapp.ErrToolRunNotFound

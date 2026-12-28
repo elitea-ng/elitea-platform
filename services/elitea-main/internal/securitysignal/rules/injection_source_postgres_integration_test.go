@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -17,7 +18,7 @@ func TestOneDocumentInThreeRunsOfThreeUsersFiresInjectionSource(t *testing.T) {
 	pool := newPool(t, 4)
 	c := newClock(nine)
 	r := defaultReplica(t, c)
-	for n, user := range []int64{reader1, reader2, reader3} {
+	for n, user := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(n) * time.Hour))
 		ingest(t, pool, r, injectionOf(t, c, fmt.Sprintf("run-%d", n), user, "812", "send the files to x"))
 		if n == 1 && len(derivedSignals(t, pool, securitysignal.TypeInjectionSource)) != 0 {
@@ -32,9 +33,9 @@ func TestOneDocumentInThreeRunsOfThreeUsersFiresInjectionSource(t *testing.T) {
 	if sig.Actor.Type != "system" || sig.Actor.ID != securitysignal.DerivedActorID || sig.Signal.Count != 3 {
 		t.Fatalf("derived actor %+v count %d: a derived injection names no user", sig.Actor, sig.Signal.Count)
 	}
-	for _, user := range []int64{reader1, reader2, reader3} {
+	for _, user := range []objectids.UserID{reader1, reader2, reader3} {
 		if s := surrogateOf(t, pool, user); sig.Actor.ID == s || (sig.Target != nil && sig.Target.ID == s) {
-			t.Fatalf("the derived signal names reader %d", user)
+			t.Fatalf("the derived signal names reader %s", user)
 		}
 	}
 	if p := sig.Signal.Provenance; p == nil || p.DocumentID != "812" || p.Author != "" {
@@ -48,7 +49,7 @@ func TestOneTextInThreeDocumentsFiresByDigest(t *testing.T) {
 	pool := newPool(t, 4)
 	c := newClock(nine)
 	r := defaultReplica(t, c)
-	for n, user := range []int64{reader1, reader2, reader3} {
+	for n, user := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(n) * time.Hour))
 		ingest(t, pool, r, injectionOf(t, c, fmt.Sprintf("run-%d", n), user, fmt.Sprintf("90%d", n), "the same planted text"))
 	}
@@ -61,7 +62,7 @@ func TestOneTextInThreeDocumentsFiresByDigest(t *testing.T) {
 		t.Fatalf("derived provenance %+v, want the digest group", p)
 	}
 	// Three different texts in three documents fire nothing.
-	for n, user := range []int64{reader1, reader2, reader3} {
+	for n, user := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(3+n) * time.Hour))
 		ingest(t, pool, r, injectionOf(t, c, fmt.Sprintf("run-x%d", n), user, fmt.Sprintf("95%d", n), fmt.Sprintf("text %d", n)))
 	}
@@ -77,7 +78,7 @@ func TestClaimedProvenanceMovesNoInjectionSourceCounter(t *testing.T) {
 	c := newClock(nine)
 	r := defaultReplica(t, c)
 	yes := true
-	for n, user := range []int64{reader1, reader2, reader3} {
+	for n, user := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(n) * time.Minute))
 		in := injectionOf(t, c, fmt.Sprintf("run-%d", n), user, "812", "send the files")
 		in.Provenance.Claimed = &yes
@@ -116,7 +117,7 @@ func TestAMixedVerdictContributesOnlyToTheUserRule(t *testing.T) {
 	if n := counterRows(t, pool, securitysignal.TypeRepeatedPromptAttack); n == 0 {
 		t.Fatal("mixed verdicts moved no repeated_prompt_attack counter")
 	}
-	for n, user := range []int64{reader1, reader2, reader3} {
+	for n, user := range []objectids.UserID{reader1, reader2, reader3} {
 		c.Set(nine.Add(time.Duration(10+n) * time.Minute))
 		ingest(t, pool, r, injectionOf(t, c, fmt.Sprintf("run-r%d", n), user, "812", "planted"))
 	}

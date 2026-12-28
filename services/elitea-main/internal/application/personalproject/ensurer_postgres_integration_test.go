@@ -22,12 +22,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
@@ -39,6 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -59,12 +61,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -72,11 +68,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files:   platformmigrations.Files,
-		Seed:    string(bootstrap),
-		Tenants: []int64{1},
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {
@@ -108,22 +100,22 @@ func TestEnsureCreatesAPersonalProjectTheAuthorResolverFinds(t *testing.T) {
 
 	// The precondition, asserted rather than assumed: this is the answer the
 	// SPA gets today, and the reason it parks the browser on /onboarding.
-	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved != 0 {
-		t.Fatalf("fixture user already resolves project %d; the test proves nothing", resolved)
+	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); !resolved.IsZero() {
+		t.Fatalf("fixture user already resolves project %s; the test proves nothing", resolved)
 	}
 
 	projectID, err := ensurer.Ensure(ctx, userID)
 	if err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
-	if projectID <= 0 {
-		t.Fatalf("Ensure returned project id %d, want a positive id", projectID)
+	if !projectID.Valid() {
+		t.Fatalf("Ensure returned project id %s, want a GUID", projectID)
 	}
 
 	// The row, by the name both readers look it up under.
 	var name string
 	var created, suspended bool
-	var ownerID int64
+	var ownerID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`SELECT name, owner_id, create_success, suspended FROM centry.project WHERE id = $1`,
 		projectID,
@@ -134,23 +126,27 @@ func TestEnsureCreatesAPersonalProjectTheAuthorResolverFinds(t *testing.T) {
 		t.Fatalf("project name = %q, want %q", name, want)
 	}
 	if ownerID != userID {
-		t.Fatalf("project owner = %d, want %d", ownerID, userID)
+		t.Fatalf("project owner = %s, want %s", ownerID, userID)
 	}
 	if !created || suspended {
 		t.Fatalf("create_success = %v, suspended = %v; want true/false", created, suspended)
 	}
 
-	// The tenant. A project row with no `p_<id>` schema is the one state
+	// The tenant. A project row with no tenant schema is the one state
 	// cmd/elitea-migrate refuses to run against, for the whole deployment.
 	var schemaExists bool
+	schema, err := tenantschema.Name(projectID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = $1)`,
-		fmt.Sprintf("p_%d", projectID),
+		schema,
 	).Scan(&schemaExists); err != nil {
 		t.Fatal(err)
 	}
 	if !schemaExists {
-		t.Fatalf("tenant schema p_%d was not created", projectID)
+		t.Fatalf("tenant schema %s was not created", schema)
 	}
 
 	// The membership. The resolver's first branch is membership-checked, so a
@@ -178,7 +174,7 @@ WHERE assignment.project_id = $1 AND assignment.user_id = $2`, projectID, userID
 
 	// And the answer the SPA actually reads.
 	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved != projectID {
-		t.Fatalf("the author resolver answered %d, want %d", resolved, projectID)
+		t.Fatalf("the author resolver answered %s, want %s", resolved, projectID)
 	}
 }
 
@@ -201,7 +197,7 @@ func TestEnsureIsIdempotent(t *testing.T) {
 		t.Fatalf("second Ensure: %v", err)
 	}
 	if first != second {
-		t.Fatalf("second Ensure returned %d, want the first project %d", second, first)
+		t.Fatalf("second Ensure returned %s, want the first project %s", second, first)
 	}
 
 	var projects int
@@ -226,7 +222,7 @@ func TestEnsureRepairsAnUnfinishedPersonalProject(t *testing.T) {
 	ensurer := newTestEnsurer(t, pool)
 	userID := seedUser(t, pool, "halfway@autotest.local", "Halfway")
 
-	var strandedID int64
+	var strandedID objectids.ProjectID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO centry.project (name, owner_id, plugins, create_success)
 		 VALUES ($1, $2, '{}', false) RETURNING id`,
@@ -240,7 +236,7 @@ func TestEnsureRepairsAnUnfinishedPersonalProject(t *testing.T) {
 		t.Fatalf("Ensure over an unfinished project: %v", err)
 	}
 	if repaired == strandedID {
-		t.Fatalf("Ensure kept the unfinished project %d", strandedID)
+		t.Fatalf("Ensure kept the unfinished project %s", strandedID)
 	}
 
 	var survivors int
@@ -249,16 +245,16 @@ func TestEnsureRepairsAnUnfinishedPersonalProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if survivors != 0 {
-		t.Fatalf("the unfinished project %d survived the repair", strandedID)
+		t.Fatalf("the unfinished project %s survived the repair", strandedID)
 	}
 	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved != repaired {
-		t.Fatalf("the author resolver answered %d, want the repaired project %d", resolved, repaired)
+		t.Fatalf("the author resolver answered %s, want the repaired project %s", resolved, repaired)
 	}
 }
 
-func seedUnfinishedProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedUnfinishedProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ProjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ProjectID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO centry.project (name, owner_id, plugins, create_success)
 		 VALUES ($1, $2, '{}', false) RETURNING id`,
@@ -320,8 +316,8 @@ func TestEnsureRepairHandsTheCleanupToTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ensure over an unfinished project: %v", err)
 	}
-	if repaired == 0 || repaired == strandedID {
-		t.Fatalf("Ensure returned %d for stranded project %d", repaired, strandedID)
+	if repaired.IsZero() || repaired == strandedID {
+		t.Fatalf("Ensure returned %s for stranded project %s", repaired, strandedID)
 	}
 	select {
 	case <-store.entered:
@@ -368,7 +364,7 @@ func TestEnsureRepairFailsWhenTheDeleteDoesNotHappen(t *testing.T) {
 	if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 		t.Fatalf("Ensure err = %v, want ErrProjectNotRemoved", err)
 	}
-	if !strings.Contains(err.Error(), fmt.Sprint(strandedID)) {
+	if !strings.Contains(err.Error(), strandedID.String()) {
 		t.Fatalf("the error does not name the project: %v", err)
 	}
 }
@@ -393,26 +389,26 @@ func TestEnsureSkipsIdentitiesThatMustNotOwnAPersonalProject(t *testing.T) {
 	pool := newPersonalProjectPool(t)
 	ensurer := newTestEnsurer(t, pool)
 
-	systemByEmail := seedUser(t, pool, "system_user_1@centry.user", "System One")
-	systemByName := seedUser(t, pool, "svc@autotest.local", ":system:project:1:")
+	systemByEmail := seedUser(t, pool, "system_user_"+objectids.ProjectIDFromTestNumber(1).String()+"@centry.user", "System One")
+	systemByName := seedUser(t, pool, "svc@autotest.local", ":system:project:"+objectids.ProjectIDFromTestNumber(1).String()+":")
 	suspended := seedUser(t, pool, "suspended@autotest.local", "Suspended")
 	if _, err := pool.Exec(ctx,
 		`UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended); err != nil {
 		t.Fatal(err)
 	}
 
-	for name, userID := range map[string]int64{
+	for name, userID := range map[string]objectids.UserID{
 		"system account by email":     systemByEmail,
 		"system account by name":      systemByName,
 		"suspended account":           suspended,
-		"account that does not exist": 987_654,
+		"account that does not exist": objectids.UserIDFromTestNumber(987_654),
 	} {
 		projectID, err := ensurer.Ensure(ctx, userID)
 		if err != nil {
 			t.Fatalf("%s: Ensure returned an error: %v", name, err)
 		}
-		if projectID != 0 {
-			t.Fatalf("%s: Ensure created project %d", name, projectID)
+		if !projectID.IsZero() {
+			t.Fatalf("%s: Ensure created project %s", name, projectID)
 		}
 	}
 
@@ -432,7 +428,7 @@ func TestEnsureSkipsIdentitiesThatMustNotOwnAPersonalProject(t *testing.T) {
 // reported success while /social/author went on answering "" for good.
 //
 // Reachable two ways, one cause: `POST /projects` takes the name as free text
-// and reserves nothing, and legacy-era data carries `project_user_<uid>` rows
+// and reserves nothing, and legacy-era data carries `project_user_<GUID>` rows
 // whose role assignments are gone.
 func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T) {
 	ctx := context.Background()
@@ -441,7 +437,7 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 	victim := seedUser(t, pool, "victim@autotest.local", "Victim")
 	squatter := seedUser(t, pool, "squatter@autotest.local", "Squatter")
 
-	var squattedID int64
+	var squattedID objectids.ProjectID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO centry.project (name, owner_id, plugins, create_success)
 		 VALUES ($1, $2, '{}', true) RETURNING id`,
@@ -450,12 +446,10 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 		t.Fatalf("seed the squatted project: %v", err)
 	}
 
-	provisioned, err := ensurer.Ensure(ctx, victim)
-	if err != nil {
-		t.Fatalf("Ensure: %v", err)
-	}
-	if provisioned == squattedID {
-		t.Fatal("Ensure handed the caller a project they are not a member of")
+	// One personal name is one row (project_personal_name_uq), so the caller
+	// gets an error, never the row of somebody else.
+	if provisioned, err := ensurer.Ensure(ctx, victim); err == nil || !provisioned.IsZero() {
+		t.Fatalf("Ensure = %s, %v; want a refusal: the name belongs to a project the caller is not a member of", provisioned, err)
 	}
 
 	// The squatted row is left alone: it is somebody else's project, and the
@@ -466,36 +460,11 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 		t.Fatal(err)
 	}
 	if survivors != 1 {
-		t.Fatalf("Ensure deleted project %d, which belongs to another user", squattedID)
+		t.Fatalf("Ensure deleted project %s, which belongs to another user", squattedID)
 	}
-
-	// And the caller ends up with a project the resolver actually answers with.
-	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); resolved != provisioned {
-		t.Fatalf("the author resolver answered %d, want the provisioned project %d", resolved, provisioned)
-	}
-}
-
-// An id past int32 is refused, not TRUNCATED. `auth_core__user.id` is an
-// `integer` and an advisory lock key is an int4, so a silent narrowing would
-// take the lock of — and then read — a different account entirely:
-// `int32(4294967305)` is 9.
-func TestEnsureRefusesAUserIDItCannotNarrow(t *testing.T) {
-	ctx := context.Background()
-	pool := newPersonalProjectPool(t)
-	ensurer := newTestEnsurer(t, pool)
-	victim := seedUser(t, pool, "victim@autotest.local", "Victim")
-
-	if _, err := ensurer.Ensure(ctx, int64(victim)+(1<<32)); err == nil {
-		t.Fatal("an id past int32 was accepted")
-	}
-
-	var projects int
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM centry.project WHERE name LIKE 'project_user_%'`).Scan(&projects); err != nil {
-		t.Fatal(err)
-	}
-	if projects != 0 {
-		t.Fatalf("%d personal project(s) were created for an out-of-range id", projects)
+	// The resolver does not answer with it either.
+	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); !resolved.IsZero() {
+		t.Fatalf("the author resolver answered %s for a project the caller is not a member of", resolved)
 	}
 }
 
@@ -514,14 +483,14 @@ func TestEnsureAsyncProvisionsOffTheCallersGoroutine(t *testing.T) {
 	ensurer.EnsureAsync(userID)
 
 	deadline := time.Now().Add(120 * time.Second)
-	var resolved int64
+	var resolved objectids.ProjectID
 	for time.Now().Before(deadline) {
-		if resolved = resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved != 0 {
+		if resolved = resolveAuthorPersonalProjectID(ctx, t, pool, userID); !resolved.IsZero() {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if resolved == 0 {
+	if resolved.IsZero() {
 		t.Fatal("EnsureAsync never produced a resolvable personal project")
 	}
 
@@ -541,57 +510,57 @@ func TestEnsureAsyncProvisionsOffTheCallersGoroutine(t *testing.T) {
 // resolveAuthorPersonalProjectID runs the resolver's own decision tree — the
 // query internal/api/v2/social/handler.go's resolvePersonalProjectID issues —
 // so these tests measure the answer the SPA receives and not a restatement of
-// it. Returns 0 when nothing resolves.
+// it. Returns the zero id when nothing resolves.
 func resolveAuthorPersonalProjectID(
-	ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID int64,
-) int64 {
+	ctx context.Context, t *testing.T, pool *pgxpool.Pool, userID objectids.UserID,
+) objectids.ProjectID {
 	t.Helper()
-	var projectID int64
+	var projectID objectids.ProjectID
 	err := pool.QueryRow(ctx, `
 		SELECT candidate.id
 		FROM (
 		    SELECT 1 AS priority, project.id AS id
 		    FROM centry.project AS project
-		    WHERE project.name = 'project_user_' || $1::integer::text
+		    WHERE project.name = 'project_user_' || $1::uuid::text
 		      AND EXISTS (
 		          SELECT 1
 		          FROM public.auth_core__project_user_role AS assignment
 		          WHERE assignment.project_id = project.id
-		            AND assignment.user_id = $1::integer
+		            AND assignment.user_id = $1::uuid
 		      )
 
 		    UNION ALL
 
 		    SELECT 2, substring(
 		                  user_account.email
-		                  FROM '^system_user_([0-9]+)@centry[.]user$'
-		              )::integer
+		                  FROM '^system_user_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@centry[.]user$'
+		              )::uuid
 		    FROM public.auth_core__user AS user_account
-		    WHERE user_account.id = $1::integer
-		      AND user_account.email ~ '^system_user_[0-9]+@centry[.]user$'
+		    WHERE user_account.id = $1::uuid
+		      AND user_account.email ~ '^system_user_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@centry[.]user$'
 
 		    UNION ALL
 
-		    SELECT 3, assignment.project_id::integer
+		    SELECT 3, assignment.project_id
 		    FROM public.auth_core__project_user_role AS assignment
-		    WHERE assignment.user_id = $1::integer
+		    WHERE assignment.user_id = $1::uuid
 		) AS candidate
 		WHERE candidate.id IS NOT NULL
 		ORDER BY candidate.priority, candidate.id
 		LIMIT 1
 	`, userID).Scan(&projectID)
 	if err == pgx.ErrNoRows {
-		return 0
+		return objectids.ProjectID{}
 	}
 	if err != nil {
-		t.Fatalf("resolve personal project for user %d: %v", userID, err)
+		t.Fatalf("resolve personal project for user %s: %v", userID, err)
 	}
 	return projectID
 }
 
-func seedUser(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
+func seedUser(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 		email, name,
@@ -672,4 +641,41 @@ func newPersonalProjectPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("verify shared migration head: %v", err)
 	}
 	return pool
+}
+
+// The first request of a new account waits on the channel EnsureStarted gives
+// it, and reads the project the moment the channel closes. Two callers of one
+// account share the one creation, and a read right after the close finds a
+// project the caller is a member of: nothing about it may still be pending.
+func TestEnsureStartedClosesOnlyOnceTheProjectCanBeRead(t *testing.T) {
+	ctx := context.Background()
+	pool := newPersonalProjectPool(t)
+	ensurer := newTestEnsurer(t, pool)
+	userID := seedUser(t, pool, "firstrequest@autotest.local", "FirstRequest")
+
+	first := ensurer.EnsureStarted(userID)
+	second := ensurer.EnsureStarted(userID)
+	if first == nil || second == nil {
+		t.Fatalf("EnsureStarted gave no channel for a new account (first=%v second=%v)", first, second)
+	}
+	for name, done := range map[string]<-chan struct{}{"first": first, "second": second} {
+		select {
+		case <-done:
+		case <-time.After(120 * time.Second):
+			t.Fatalf("the %s caller's channel never closed", name)
+		}
+		if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved.IsZero() {
+			t.Fatalf("the %s caller's channel closed before the personal project could be read", name)
+		}
+	}
+
+	var projects int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM centry.project WHERE name = $1`, personalproject.Name(userID),
+	).Scan(&projects); err != nil {
+		t.Fatalf("count personal projects: %v", err)
+	}
+	if projects != 1 {
+		t.Fatalf("two callers of one account made %d personal projects, want 1", projects)
+	}
 }

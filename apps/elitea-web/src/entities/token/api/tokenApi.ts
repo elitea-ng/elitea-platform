@@ -29,7 +29,7 @@ import {
 } from '@/shared/api/generated/auth/auth';
 
 import type { PersonalAccessToken, TokenExpirationRequest } from '../model/types';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /*
  * `eliteaFetch` — and so every generated fetcher built on it — resolves the
@@ -90,7 +90,7 @@ export interface CreateTokenParams {
 }
 
 export interface CreatedTokenResponse {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
   readonly token: string;
   readonly expires: string | null;
@@ -107,7 +107,7 @@ export interface CreatedTokenResponse {
  */
 export async function createToken(params: CreateTokenParams): Promise<CreatedTokenResponse> {
   const { admin_scopes: scopes, project_id: project, ...rest } = params;
-  const response = await createPersonalTokenRequest({ ...rest, ...(project === undefined || project === null ? {} : { project_id: wireId(project) }), ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
+  const response = await createPersonalTokenRequest({ ...rest, ...(project === undefined || project === null ? {} : { project_id: project }), ...(scopes === undefined ? {} : { admin_scopes: [...scopes] }) });
   return (response as { data: CreatedTokenResponse }).data;
 }
 
@@ -132,7 +132,7 @@ export async function deleteToken(tokenUUID: string): Promise<void> {
 export function useDeleteTokenMutation(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (uuid: string) => deleteToken(uuid),
+    mutationFn: (id: string) => deleteToken(id),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: tokensQueryKey() }),
   });

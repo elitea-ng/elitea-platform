@@ -46,8 +46,8 @@ import { ConnectorRequestState } from "./connectorRequestState.zod";
 import { ConnectorTargetKind } from "./connectorTargetKind.zod";
 
 export const ConnectorRequest = zod.object({
-  id: zod.int(),
-  project_id: zod.int().describe("The project the request was made in."),
+  id: zod.uuid(),
+  project_id: zod.uuid().describe("The project the request was made in."),
   target_kind: ConnectorTargetKind,
   target: zod.string(),
   toolkit_type: zod
@@ -56,7 +56,7 @@ export const ConnectorRequest = zod.object({
       "The toolkit type the approval grants (mcp_<key> for a pre-built server, mcp for a custom one).",
     ),
   platform_wide: zod.boolean(),
-  project_ids: zod.array(zod.int()),
+  project_ids: zod.array(zod.uuid()),
   tools: zod.array(ConnectorDeclaredTool),
   egress_hosts: zod.array(zod.string()),
   data_classes: zod.array(zod.string()),
@@ -68,11 +68,11 @@ export const ConnectorRequest = zod.object({
       "user is a project member's request. inventory was created by an administrator from the connectors in use before switching the catalogue mode to approved_only.",
     ),
   requested_by: zod
-    .int()
+    .uuid()
     .nullable()
     .describe("The requesting member; null for an inventory request."),
   created_by: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The administrator who created an inventory request; null for a member's request.",
@@ -84,10 +84,10 @@ export const ConnectorRequest = zod.object({
       "The name of the requester (of the creator for an inventory request).",
     ),
   requester_email: zod.string().nullable(),
-  decided_by: zod.int().nullable(),
+  decided_by: zod.uuid().nullable(),
   decision_reason: zod.string(),
   attestation_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The architecture attestation an approval checked, when the setting required one.",

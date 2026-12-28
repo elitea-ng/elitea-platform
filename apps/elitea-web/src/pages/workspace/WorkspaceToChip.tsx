@@ -28,7 +28,7 @@ export interface ToTarget {
 }
 
 /** Who answers `draft` first; `undefined` with fewer than two agents, or when the person has to pick. */
-export function toTarget(draft: string, agents: readonly ThreadAgent[], meta: unknown, fallbackParticipantId: number): ToTarget | undefined {
+export function toTarget(draft: string, agents: readonly ThreadAgent[], meta: unknown, fallbackParticipantId: string | undefined): ToTarget | undefined {
   if (agents.length < 2) return undefined;
   const addressed = addressedTo(draft, agents);
   const floor = floorOf(meta);

@@ -22,10 +22,12 @@ import (
 const executionReplayWakeSubject = commandbus.ReplayWakeSubject
 
 const (
-	executionReplayWakeQueueSize   = 1024
-	executionReplayWakeHistorySize = 4096
-	executionReplayWakeRetryMin    = 250 * time.Millisecond
-	executionReplayWakeRetryMax    = 30 * time.Second
+	executionReplayWakeQueueSize = 1024
+	// The text of a GUID is 36 characters.
+	executionReplayWakeProjectBytes = 64
+	executionReplayWakeHistorySize  = 4096
+	executionReplayWakeRetryMin     = 250 * time.Millisecond
+	executionReplayWakeRetryMax     = 30 * time.Second
 )
 
 type executionReplayWake struct {
@@ -35,7 +37,7 @@ type executionReplayWake struct {
 }
 
 func (w executionReplayWake) valid() bool {
-	return w.Cursor > 0 && w.ProjectID != "" && len(w.ProjectID) <= 32 &&
+	return w.Cursor > 0 && w.ProjectID != "" && len(w.ProjectID) <= executionReplayWakeProjectBytes &&
 		w.ExecutionID != "" && len(w.ExecutionID) <= 128 &&
 		!strings.ContainsAny(w.ProjectID, "\x00\r\n") &&
 		!strings.ContainsAny(w.ExecutionID, "\x00\r\n")
@@ -134,7 +136,7 @@ func (b *natsExecutionReplayWakeBus) Notify(projectID, executionID string, curso
 
 func (b *natsExecutionReplayWakeBus) Wait(ctx context.Context, projectID, executionID string, afterCursor uint64) (bool, error) {
 	if b == nil || ctx == nil || projectID == "" || executionID == "" ||
-		len(projectID) > 32 || len(executionID) > 128 {
+		len(projectID) > executionReplayWakeProjectBytes || len(executionID) > 128 {
 		return false, errors.New("execution replay wake wait is invalid")
 	}
 	key := executionReplayWake{ProjectID: projectID, ExecutionID: executionID}.key()

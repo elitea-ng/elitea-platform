@@ -20,6 +20,8 @@ import { server } from '@/test/setup';
 import { AdminConfiguration } from './Configuration';
 import { renderAdminRoute } from './__tests__/testRouter';
 
+const AGENT_ID = '00000000-0000-4000-8000-000000000042';
+
 interface RecordedWrite {
   readonly url: string;
   readonly body: { values?: Record<string, unknown> };
@@ -42,7 +44,8 @@ const SECTIONS = [
       },
       {
         key: 'support_agent_id',
-        type: 'integer',
+        type: 'string',
+        format: 'guid',
         title: 'Agent ID',
         description: 'Application ID of the support agent.',
         default: null,
@@ -63,11 +66,11 @@ let storedValues: Record<string, unknown> = {};
 
 function useHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: storedValues }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = (await request.json()) as { values?: Record<string, unknown> };
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: {} });
@@ -111,7 +114,7 @@ describe('AdminConfiguration — Support Assistant enable/disable', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Assistant Enabled' }));
     expect(screen.getByRole('switch', { name: 'Assistant Enabled' })).toBeChecked();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_enabled: true });
   });
@@ -124,7 +127,7 @@ describe('AdminConfiguration — Support Assistant enable/disable', () => {
     expect(toggle).toBeChecked();
 
     await userEvent.click(toggle);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_enabled: false });
   });
@@ -142,39 +145,37 @@ describe('AdminConfiguration — Support Assistant title and agent', () => {
     const nameField = screen.getByRole('textbox', { name: 'Assistant Name' });
     await userEvent.clear(nameField);
     await userEvent.type(nameField, 'Acme Help Desk');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_name: 'Acme Help Desk' });
   });
 
   it('shows no agent configured when the id is unset', async () => {
     await renderSection();
-    expect(screen.getByRole('spinbutton', { name: 'Agent ID' })).toHaveValue(null);
+    expect(screen.getByRole('textbox', { name: 'Agent ID' })).toHaveValue('');
   });
 
-  it('assigns the agent that answers, as a NUMBER on the wire', async () => {
+  it('assigns the agent that answers, as a GUID on the wire', async () => {
     await renderSection();
 
-    const agentField = screen.getByRole('spinbutton', { name: 'Agent ID' });
-    await userEvent.type(agentField, '42');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const agentField = screen.getByRole('textbox', { name: 'Agent ID' });
+    await userEvent.type(agentField, AGENT_ID);
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
-    // A string "42" would be stored and then rejected by the server's numeric
-    // check — the same class of defect the Agent Publishing suite pins for
-    // `publish_whitelist_project_ids`.
-    expect(lastWrite()).toEqual({ support_agent_id: 42 });
+    // The server takes the GUID text only: a number answers 400.
+    expect(lastWrite()).toEqual({ support_agent_id: AGENT_ID });
   });
 
-  it('clears a configured agent id back to NULL rather than zero', async () => {
-    storedValues = { ...storedValues, support_agent_id: 7 };
+  it('clears a configured agent id back to empty text, not to null', async () => {
+    storedValues = { ...storedValues, support_agent_id: AGENT_ID };
     await renderSection();
 
-    const agentField = await screen.findByRole('spinbutton', { name: 'Agent ID' });
-    expect(agentField).toHaveValue(7);
+    const agentField = await screen.findByRole('textbox', { name: 'Agent ID' });
+    expect(agentField).toHaveValue(AGENT_ID);
 
     await userEvent.clear(agentField);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
-    expect(lastWrite()).toEqual({ support_agent_id: null });
+    expect(lastWrite()).toEqual({ support_agent_id: '' });
   });
 });

@@ -25,9 +25,9 @@ package pgvault
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -200,7 +200,7 @@ func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID obj
 		return secretstore.Errorf(secretstore.ErrUnavailable, op, "lock the vault")
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"elitea.secretstore.pgvault:project-"+strconv.FormatInt(projectID.Int64(), 10)); err != nil {
+		"elitea.secretstore.pgvault:project-"+projectID.String()); err != nil {
 		return secretstore.Errorf(secretstore.ErrUnavailable, op, "lock the vault")
 	}
 	if err := body(tx); err != nil {

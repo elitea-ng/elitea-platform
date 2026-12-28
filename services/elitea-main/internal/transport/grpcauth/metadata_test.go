@@ -92,9 +92,9 @@ func TestExecutionClaimRoundTrip(t *testing.T) {
 func TestSignedIdentity(t *testing.T) {
 	secret := []byte("identity-secret")
 	for name, identity := range map[string]grpcauth.SignedIdentity{
-		"v1": {ProjectID: "7", UserID: "42", TenantID: "acme"},
-		"v2": {ProjectID: "7", UserID: "42", TenantID: "acme", ExecutionID: "0123abcd"},
-		"v3": {ProjectID: "7", UserID: "42", TenantID: "acme", ExecutionID: "0123abcd", Assembler: "worker"},
+		"v1": {ProjectID: "7", UserID: "00000000-0000-0000-0000-000000000042", TenantID: "acme"},
+		"v2": {ProjectID: "7", UserID: "00000000-0000-0000-0000-000000000042", TenantID: "acme", ExecutionID: "0123abcd"},
+		"v3": {ProjectID: "7", UserID: "00000000-0000-0000-0000-000000000042", TenantID: "acme", ExecutionID: "0123abcd", Assembler: "worker"},
 	} {
 		got, err := grpcauth.VerifiedSignedIdentity(incoming(grpcauth.WithSignedIdentity(context.Background(), secret, identity)), secret)
 		if err != nil || got != identity {

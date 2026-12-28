@@ -10,12 +10,13 @@ import {
   type WidgetSink,
 } from '@/features/surfaces/surfaceWriter';
 import { __resetSessionForTests } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const NOW = Date.UTC(2026, 9, 6, 12);
 const snapshot = (over: { unread?: number; running?: number } = {}) =>
-  buildSnapshot({ workspaceId: 'aaaaaaaaaaaa', projectId: 7, origin: 'https://ai.example.com', allowTitles: false, approvals: [], unread: over.unread ?? 2, running: over.running ?? 0, now: NOW });
+  buildSnapshot({ workspaceId: 'aaaaaaaaaaaa', projectId: gid(7), origin: 'https://ai.example.com', allowTitles: false, approvals: [], unread: over.unread ?? 2, running: over.running ?? 0, now: NOW });
 
 let sink: { updateTimeline: jest.Mock };
 

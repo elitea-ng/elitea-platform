@@ -28,9 +28,14 @@ var hostileProjectIDs = []struct {
 	{"negative", "-1"},
 	{"whitespace", " 1"},
 	{"NUL byte", "1\x00"},
-	{"too long", strings.Repeat("9", MaxProjectIDDigits+1)},
+	{"too long", strings.Repeat("9", 40)},
 	{"zero is no project", "0"},
 	{"leading zero is a second spelling", "007"},
+	{"the old number", "42"},
+	{"the nil GUID", "00000000-0000-0000-0000-000000000000"},
+	{"upper case is a second spelling", "6F1D4A52-2C3B-4E8A-9D57-0A1B2C3D4E5F"},
+	{"no dashes", "6f1d4a522c3b4e8a9d570a1b2c3d4e5f"},
+	{"a GUID that closes the identifier", `6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5"`},
 }
 
 // TestQuoteRefusesHostileProjectID is the regression test for issue #543.
@@ -66,10 +71,8 @@ func TestQuoteRefusesHostileProjectID(t *testing.T) {
 // project id, and that the identifier it builds is the one the tenant uses.
 func TestQuoteAcceptsRealProjectID(t *testing.T) {
 	cases := []struct{ id, want string }{
-		{"1", `"p_1"`},
-		{"7", `"p_7"`},
-		{"1234567", `"p_1234567"`},
-		{strings.Repeat("9", MaxProjectIDDigits), `"p_` + strings.Repeat("9", MaxProjectIDDigits) + `"`},
+		{"6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f", `"p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f"`},
+		{"00000000-0000-4000-8000-000000000001", `"p_00000000000040008000000000000001"`},
 	}
 	for _, tc := range cases {
 		quoted, err := Quote(tc.id)
@@ -80,7 +83,7 @@ func TestQuoteAcceptsRealProjectID(t *testing.T) {
 			t.Errorf("Quote(%q) = %q, want %q", tc.id, quoted, tc.want)
 		}
 		statement := fmt.Sprintf("SELECT data FROM %s.configuration WHERE type = $1", quoted)
-		if !strings.Contains(statement, `FROM "p_`+tc.id+`".configuration`) {
+		if !strings.Contains(statement, `FROM `+tc.want+`.configuration`) {
 			t.Errorf("statement %q does not read the tenant's own schema", statement)
 		}
 	}
@@ -94,7 +97,7 @@ func TestQuoteAcceptsRealProjectID(t *testing.T) {
 // the quote. Everything after that point is SQL, not a schema name.
 func TestGoQuotingDiffersFromSQLQuoting(t *testing.T) {
 	const payload = `1".configuration, centry.project x --`
-	name := Prefix + payload
+	name := "p_" + payload
 
 	goQuoted := fmt.Sprintf("%q", name)
 	if !strings.Contains(goQuoted, `\"`) {
@@ -108,12 +111,13 @@ func TestGoQuotingDiffersFromSQLQuoting(t *testing.T) {
 		t.Errorf("PostgreSQL reads %%q output %q as identifier %q, want `p_1\\`", goQuoted, got)
 	}
 
-	sqlQuoted, err := Quote("1")
+	const guid = "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f"
+	sqlQuoted, err := Quote(guid)
 	if err != nil {
-		t.Fatalf("Quote(1) failed: %v", err)
+		t.Fatalf("Quote(%s) failed: %v", guid, err)
 	}
-	if got := identifierBody(sqlQuoted); got != "p_1" {
-		t.Errorf("Quote(1) = %q reads as identifier %q, want p_1", sqlQuoted, got)
+	if got := identifierBody(sqlQuoted); got != "p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f" {
+		t.Errorf("Quote(%s) = %q reads as identifier %q", guid, sqlQuoted, got)
 	}
 }
 
@@ -141,15 +145,15 @@ func identifierBody(quoted string) string {
 }
 
 func TestNameIsUnquoted(t *testing.T) {
-	name, err := Name("42")
+	name, err := Name("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")
 	if err != nil {
-		t.Fatalf("Name(42) failed: %v", err)
+		t.Fatalf("Name(GUID) failed: %v", err)
 	}
-	if name != "p_42" {
-		t.Errorf("Name(42) = %q, want p_42", name)
+	if name != "p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f" {
+		t.Errorf("Name(GUID) = %q", name)
 	}
 	if strings.Contains(name, `"`) {
-		t.Errorf("Name(42) = %q must be unquoted; it is bound as a parameter", name)
+		t.Errorf("Name(GUID) = %q must be unquoted; it is bound as a parameter", name)
 	}
 	for _, tc := range hostileProjectIDs {
 		if _, err := Name(tc.id); err == nil {
@@ -158,17 +162,13 @@ func TestNameIsUnquoted(t *testing.T) {
 	}
 }
 
-func TestQuoteInt(t *testing.T) {
-	quoted, err := QuoteInt(3)
-	if err != nil {
-		t.Fatalf("QuoteInt(3) failed: %v", err)
+func TestQuoteOrInvalid(t *testing.T) {
+	if got := QuoteOrInvalid("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f"); got != `"p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f"` {
+		t.Errorf("QuoteOrInvalid(GUID) = %q", got)
 	}
-	if quoted != `"p_3"` {
-		t.Errorf("QuoteInt(3) = %q, want \"p_3\"", quoted)
-	}
-	for _, id := range []int64{0, -1, -9223372036854775808} {
-		if _, err := QuoteInt(id); err == nil {
-			t.Errorf("QuoteInt(%d) accepted a non-project id", id)
+	for _, id := range []string{"", "0", "42", "00000000-0000-0000-0000-000000000000"} {
+		if got := QuoteOrInvalid(id); got != InvalidQuoted {
+			t.Errorf("QuoteOrInvalid(%q) = %q, want InvalidQuoted", id, got)
 		}
 	}
 }

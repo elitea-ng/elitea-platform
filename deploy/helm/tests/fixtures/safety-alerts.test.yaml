@@ -23,7 +23,7 @@ tests:
           - exp_labels: {severity: warning, rule: error_rate}
             exp_annotations:
               summary: "The agent circuit breaker stopped an agent (rule error_rate)"
-              description: "The error_rate rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Admin > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
+              description: "The error_rate rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Console > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
       # The trip is older than the window: the alert resolves.
       - eval_time: 25m
         alertname: EliteaAgentBreakerTripped
@@ -41,7 +41,7 @@ tests:
           - exp_labels: {severity: warning, rule: tool_failure_streak}
             exp_annotations:
               summary: "The agent circuit breaker stopped an agent (rule tool_failure_streak)"
-              description: "The tool_failure_streak rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Admin > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
+              description: "The tool_failure_streak rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Console > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
   # A storm is critical.
   - interval: 1m
     input_series:
@@ -75,7 +75,7 @@ tests:
           - exp_labels: {severity: critical, source: manual}
             exp_annotations:
               summary: "Every run on the platform is suspended (source manual)"
-              description: "A platform suspension is active: admission refuses every run with execution_suspended. Resume it in Admin > Kill switch when the incident is over."
+              description: "A platform suspension is active: admission refuses every run with execution_suspended. Resume it in Console > Kill switch when the incident is over."
   # An agent suspension of the breaker that stays active alerts after
   # activeFor (30m by default).
   - interval: 1m
@@ -94,7 +94,7 @@ tests:
           - exp_labels: {severity: warning, scope: agent, source: breaker}
             exp_annotations:
               summary: "1 agent suspension(s) of source breaker are active"
-              description: "New runs of the suspended targets are refused. Resume each one in Admin > Kill switch when its cause is fixed."
+              description: "New runs of the suspended targets are refused. Resume each one in Console > Kill switch when its cause is fixed."
   # The breaker pass fails every minute.
   - interval: 1m
     input_series:

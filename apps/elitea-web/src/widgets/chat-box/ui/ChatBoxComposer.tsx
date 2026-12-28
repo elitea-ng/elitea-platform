@@ -5,7 +5,7 @@
  * indicator, "To:" and `NewChatInput` with its props. `ChatBox` renders it in
  * place of a read-only notice; its hook wiring is `useChatBoxComposer`.
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 
 import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, PlusChatButtonInvite, VoiceButtonHandle } from '@/widgets/chat';
@@ -14,7 +14,7 @@ import { t } from '@/shared/i18n';
 
 import { buildAgentEditorProps, buildCreateHandlerProps, shouldDisableClearChat, type ChatBoxEditorCallbacks, type deriveChatBoxInputState } from './ChatBox.helpers';
 import { switchToModel } from './switchToModel';
-import { chatDraftKey, rememberConversationDraftIds } from './ChatBox.draft';
+import { chatDraftKey } from './ChatBox.draft';
 import { ChatBoxComposerQueue } from './ChatBoxComposerQueue';
 import { ChatBoxFloorTarget } from './ChatBoxFloorTarget';
 import { buildChatBoxAttachmentProps, buildChatBoxInputSlots } from './ChatBoxInputSlots';
@@ -142,11 +142,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const { participantForEditor, entityActions } = participant;
   const attachmentFeedback = useChatBoxAttachmentFeedback();
   const skillsMenu = useChatBoxSkillsMenu(state.skill, attachmentFeedback.onError, { projectId: conversation.projectIdString, newChat: isNewChat(conversation) ? extensions.newChat : undefined });
-  const { conversationUuid, editorTest } = conversation;
   const orchestrator = isApplicationParticipant(participant.target.participant) ? undefined : tools.orchestrator;
-  useEffect(() => {
-    rememberConversationDraftIds({ projectId, conversationId, conversationUuid, scratch: [isAgentsPage, editorTest] });
-  }, [projectId, conversationId, conversationUuid, isAgentsPage, editorTest]);
   const onInputChange = mentions.onInputChange;
   const { onEdit } = heldSend;
   // An edit releases a held first send (issue 3568): only the text Enter was pressed on is ever sent.

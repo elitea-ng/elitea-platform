@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacechanges"
@@ -45,7 +44,7 @@ func (h *handler) readableThread(writer http.ResponseWriter, request *http.Reque
 		return workspacestore.Thread{}, false
 	}
 	if h.changes == nil || h.conversations.AuthorizeChatResource(request.Context(),
-		strconv.FormatInt(target.ProjectID.Int64(), 10), "conversation", target.ConversationUUID) != nil {
+		target.ProjectID.String(), "conversation", target.ConversationUUID) != nil {
 		desktopwire.WriteError(writer, http.StatusNotFound, "handoff_not_found", "The conversation was not found.")
 		return workspacestore.Thread{}, false
 	}

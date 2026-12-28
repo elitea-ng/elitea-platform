@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -17,7 +18,7 @@ func (afterAuthValidator) ValidateToken(_ context.Context, token string) (auth.U
 	if token != "good" {
 		return auth.User{}, errors.New("rejected")
 	}
-	return auth.User{ID: "5", UserID: "5", AuthType: "token"}, nil
+	return auth.User{ID: objectids.TokenIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String(), AuthType: "token"}, nil
 }
 
 type afterAuthPrincipals struct{}

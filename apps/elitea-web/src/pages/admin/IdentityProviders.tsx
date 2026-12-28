@@ -1,5 +1,5 @@
 /**
- * Admin › People and access › Identity providers (ADR-0059 decision 6;
+ * Console › People and access › Identity providers (ADR-0059 decision 6;
  * R3.6, issue 2537). The editor used to be the Authentication section of
  * the Configuration page; that section now sends the operator here.
  *

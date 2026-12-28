@@ -12,7 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
 )
 
 // querier is what the store needs of a pool or of a transaction.
@@ -81,7 +82,7 @@ func scanPlan(row pgx.Row) (Plan, error) {
 
 // load reads a plan of a person, with its receipts. A plan of another person
 // is no plan.
-func load(ctx context.Context, q querier, id string, person int64) (Plan, error) {
+func load(ctx context.Context, q querier, id string, person objectids.UserID) (Plan, error) {
 	plan, err := scanPlan(q.QueryRow(ctx,
 		`SELECT `+planColumns+` FROM elitea_auth.admin_plans AS p WHERE p.id = $1 AND p.person_id = $2`, id, person))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -184,28 +185,7 @@ func CloseDue(ctx context.Context, q querier, limit int) (int64, error) {
 // (with the unknown-outcome code when a step never finished), not as `expired`,
 // which would say that nothing ran. The count is the plans closed.
 func ExpireOpen(ctx context.Context, q querier, code string) (int64, error) {
-	tag, err := q.Exec(ctx, `
-		WITH due AS (
-		    SELECT p.id,
-		           EXISTS (SELECT 1 FROM elitea_auth.admin_plan_receipts r WHERE r.plan_id = p.id AND r.status = 'started') AS unfinished,
-		           EXISTS (SELECT 1 FROM elitea_auth.admin_plan_receipts r WHERE r.plan_id = p.id AND r.status = 'committed') AS committed
-		      FROM elitea_auth.admin_plans p
-		     WHERE p.state IN ('pending_slots', 'ready') OR (p.state = 'applying' AND p.lease_until <= now())
-		       FOR UPDATE OF p
-		), expired AS (
-		    UPDATE elitea_auth.admin_plans p
-		       SET state = CASE WHEN due.committed OR due.unfinished THEN 'partially_applied' ELSE 'expired' END,
-		           outcome = CASE WHEN due.committed OR due.unfinished THEN 'partially_applied' ELSE 'expired' END,
-		           outcome_code = CASE WHEN due.unfinished THEN '`+string(faults.AdminMcpPlanOutcomeUnknown)+`' ELSE $1 END,
-		           closed_at = now(), lease_id = NULL, lease_until = NULL
-		      FROM due WHERE p.id = due.id
-		    RETURNING p.id
-		)
-		DELETE FROM elitea_auth.admin_plan_payloads d USING expired WHERE d.plan_id = expired.id`, code)
-	if err != nil {
-		return 0, err
-	}
-	return tag.RowsAffected(), nil
+	return planexpiry.ExpireOpen(ctx, q, code, "")
 }
 
 func lockTx(ctx context.Context, tx pgx.Tx, name string, parts ...any) error {

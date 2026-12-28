@@ -14,24 +14,25 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 type grantRow struct {
-	user, actor        int
+	user, actor        objectids.UserID
 	role, mode, action string
 	source             string
 }
 
-func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int) []grantRow {
+func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []grantRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, COALESCE(actor_user_id, 0), role_name, role_mode, action, source
+SELECT user_id, COALESCE(actor_user_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, role_mode, action, source
 FROM elitea_auth.admin_role_grants
 WHERE user_id = $1
-ORDER BY id`, userID)
+ORDER BY seq`, userID)
 	if err != nil {
 		t.Fatalf("read the history: %v", err)
 	}
@@ -52,7 +53,7 @@ ORDER BY id`, userID)
 
 // assignmentIdentity is the row's id and xmin: a row that was deleted and
 // re-inserted, or updated, has a new one.
-func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID int, role string) string {
+func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) string {
 	t.Helper()
 	var identity string
 	if err := pool.QueryRow(context.Background(), `
@@ -61,7 +62,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id
 WHERE assignment.user_id = $1 AND role.mode = 'administration' AND role.name = $2`,
 		userID, role).Scan(&identity); err != nil {
-		t.Fatalf("read the %s assignment of user %d: %v", role, userID, err)
+		t.Fatalf("read the %s assignment of user %s: %v", role, userID, err)
 	}
 	return identity
 }
@@ -91,9 +92,9 @@ func TestAssigningAHeldRoleWritesNoHistoryAndKeepsTheRow(t *testing.T) {
 	target := env.ids[escalationTarget] // holds admin
 	before := assignmentIdentity(t, env.pool, target, "admin")
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": target, "role_name": "admin"}), http.StatusOK)
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": target, "mode": "administration", "role": "admin"}), http.StatusOK)
 
 	if after := assignmentIdentity(t, env.pool, target, "admin"); after != before {
@@ -109,9 +110,9 @@ func TestTheUsersRouteRecordsAGrantAndARevocation(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 	actor := env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": nil}), http.StatusOK)
 
 	// env.as is a browser session with no server-side row (the credential
@@ -130,7 +131,7 @@ func TestTheUsersRouteRecordsAReplacementAsTwoChanges(t *testing.T) {
 	target := env.ids[escalationTarget] // holds admin
 	actor := env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.asBrowser(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.asBrowser(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": target, "role_name": "editor"}), http.StatusOK)
 
 	want := []grantRow{
@@ -148,13 +149,13 @@ func TestTheModesRouteRecordsAGrantAndARevocation(t *testing.T) {
 	actor := env.ids[escalationSuper]
 	router := env.asBrowser(escalationSuper)
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "editor"}), http.StatusOK)
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/console/modes/console?id=%s:administration:editor", plain), nil), http.StatusOK)
 	// Removing what the user does not hold is a 404 and writes nothing.
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusNotFound)
+		fmt.Sprintf("/o/console/modes/console?id=%s:administration:editor", plain), nil), http.StatusNotFound)
 
 	want := []grantRow{
 		{user: plain, actor: actor, role: "editor", mode: "administration", action: "granted", source: "console"},
@@ -208,7 +209,7 @@ RETURNING id::text`, env.ids[escalationSuper]).Scan(&tokenID); err != nil {
 			}
 			shape := func(p *auth.User) { tc.shape(p, tokenID) }
 			expectStatus(t, adminDo(t, env.asPrincipal(escalationSuper, shape), http.MethodPost,
-				"/u/admin/auth_users/administration",
+				"/u/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 			history := grantHistory(t, env.pool, plain)
 			if len(history) != 1 || history[0].source != tc.source {
@@ -225,7 +226,7 @@ func TestAnUndefinedRoleRollsBackTheRevocationAndItsHistory(t *testing.T) {
 	target := env.ids[escalationTarget] // holds admin
 	before := assignmentIdentity(t, env.pool, target, "admin")
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": target, "mode": "administration", "role": "no_such_role"}), http.StatusBadRequest)
 
 	if after := assignmentIdentity(t, env.pool, target, "admin"); after != before {

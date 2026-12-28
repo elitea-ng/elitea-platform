@@ -3,10 +3,11 @@ package projects
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -75,14 +76,14 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 }
 
 const (
-	CurrentProjectListPath = "/api/v2/projects/project/default/1"
+	CurrentProjectListPath = "/api/v2/projects/project/default"
 	CurrentProjectListMode = auth.PermissionModeDefault
-	// CurrentProjectListPublicProjectID is the public project the `default/1`
-	// path segment names. It reaches the QUERY, as the `check_public_role`
-	// filter's subject; it is no longer the project the route's permission gate
-	// resolves against (#830).
-	CurrentProjectListPublicProjectID = "1"
-	CurrentProjectListPermission      = "projects.projects.project.view"
+	// CurrentProjectListPublicProjectQuery names the public project, a GUID,
+	// for the `check_public_role` filter. The list needs it for nothing else.
+	// A value that is not a GUID names no project, like a GUID nobody has: the
+	// filter then hides nothing.
+	CurrentProjectListPublicProjectQuery = "public_project_id"
+	CurrentProjectListPermission         = "projects.projects.project.view"
 )
 
 func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
@@ -111,7 +112,7 @@ func NewCurrentProjectListHandler(projects CurrentProjectLister) *Handler {
 
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
-	r.Get("/project/{mode}/{projectID}", h.GetProject)
+	r.Get("/project/default", h.GetCurrentProjectList)
 	r.Get("/groups/prompt_lib", h.GroupList)
 	// Project CREATE (#333). Gated CENTRALLY, not per project: there is no
 	// project in a create path, so RequireResolvedPermissions' extractor would
@@ -157,30 +158,21 @@ func (h *Handler) requireProjectPermission(permission string) func(http.Handler)
 }
 
 type Project struct {
-	ID             int32           `json:"id"`
-	Name           string          `json:"name"`
-	OwnerID        int32           `json:"owner_id"`
-	Plugins        []string        `json:"plugins"`
-	KeycloakGroups json.RawMessage `json:"keycloak_groups"`
-	CreateSuccess  bool            `json:"create_success"`
-	Suspended      bool            `json:"suspended"`
-	Groups         []Group         `json:"groups"`
+	ID             objectids.ProjectID `json:"id"`
+	Name           string              `json:"name"`
+	OwnerID        *objectids.UserID   `json:"owner_id"`
+	Plugins        []string            `json:"plugins"`
+	KeycloakGroups json.RawMessage     `json:"keycloak_groups"`
+	CreateSuccess  bool                `json:"create_success"`
+	Suspended      bool                `json:"suspended"`
+	Groups         []Group             `json:"groups"`
 }
 
-func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
-	publicProjectID, err := parseInt32(chi.URLParam(r, "projectID"))
-	if err != nil || publicProjectID <= 0 {
-		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
-		return
-	}
-	h.getCurrentProjects(w, r, objectids.ProjectIDFromInt64(int64(publicProjectID)))
-}
-
-// GetCurrentProjectList owns only the exact route used by the current UI. The
-// public-project identifier is part of that compatibility contract, not a
-// caller-selected tenant scope.
+// GetCurrentProjectList lists the projects of the caller. The public-project
+// identifier is the subject of one filter, not a caller-selected tenant scope.
 func (h *Handler) GetCurrentProjectList(w http.ResponseWriter, r *http.Request) {
-	h.getCurrentProjects(w, r, 1)
+	publicProjectID, _ := objectids.Param[objectids.ProjectID](r.URL.Query().Get(CurrentProjectListPublicProjectQuery))
+	h.getCurrentProjects(w, r, publicProjectID)
 }
 
 func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, publicProjectID objectids.ProjectID) {
@@ -190,7 +182,7 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 		return
 	}
 	userID, ok := user.OwningUserID()
-	if !ok || userID > int64(^uint32(0)>>1) {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
@@ -217,8 +209,8 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 	checkPublicRole := r.URL.Query().Get("check_public_role") != ""
 	rows, err := h.projects.ListCurrentUserProjects(r.Context(), sqlcgen.ListCurrentUserProjectsParams{
 		CheckPublicRole: checkPublicRole,
-		PublicProjectID: int32(publicProjectID.Int64()),
-		UserID:          int32(userID),
+		PublicProjectID: publicProjectID,
+		UserID:          &userID,
 		Search:          search,
 		Offset:          offset,
 		Limit:           limit,
@@ -252,11 +244,12 @@ func parseInt32(value string) (int32, error) {
 func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 	projects := make([]Project, 0)
 	for _, row := range rows {
-		if len(projects) == 0 || projects[len(projects)-1].ID != row.ID {
+		id, _ := objectids.FromPG[objectids.ProjectID](row.ID)
+		if len(projects) == 0 || projects[len(projects)-1].ID != id {
 			projects = append(projects, Project{
-				ID:             row.ID,
+				ID:             id,
 				Name:           row.Name,
-				OwnerID:        row.OwnerID,
+				OwnerID:        objectids.FromPGOpt[objectids.UserID](row.OwnerID),
 				Plugins:        row.Plugins,
 				KeycloakGroups: json.RawMessage(row.KeycloakGroups),
 				CreateSuccess:  row.CreateSuccess,
@@ -268,22 +261,22 @@ func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 			continue
 		}
 		project := &projects[len(projects)-1]
-		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == int(*row.GroupID) {
+		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == *row.GroupID {
 			continue
 		}
-		project.Groups = append(project.Groups, Group{ID: int(*row.GroupID), Name: *row.GroupName})
+		project.Groups = append(project.Groups, Group{ID: *row.GroupID, Name: *row.GroupName})
 	}
 	return projects
 }
 
 type Group struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.GroupID `json:"id"`
+	Name string            `json:"name"`
 }
 
 func (h *Handler) GroupList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY id`)
+	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY name, id`)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "total": 0})
 		return

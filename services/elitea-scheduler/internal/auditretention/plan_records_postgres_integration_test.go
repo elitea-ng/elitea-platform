@@ -16,7 +16,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
 
 const (
@@ -55,11 +57,17 @@ func newPlanPool(t *testing.T, withHolds bool) *pgxpool.Pool {
 		}
 		exec(`CREATE SCHEMA IF NOT EXISTS elitea_runtime`)
 		exec(table)
+		// The person of a hold is named by GUID (shared 0436).
+		exec(`ALTER TABLE elitea_runtime.legal_holds ADD COLUMN user_guid uuid`)
+		exec(`ALTER TABLE elitea_runtime.legal_holds DROP CONSTRAINT IF EXISTS legal_holds_scope_key`)
+	}
+	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
 
-func insertPlan(t *testing.T, pool *pgxpool.Pool, id string, person int64, state string, closedAgo time.Duration) {
+func insertPlan(t *testing.T, pool *pgxpool.Pool, id string, person uint64, state string, closedAgo time.Duration) {
 	t.Helper()
 	closed := "NULL"
 	outcome := "NULL"
@@ -71,7 +79,7 @@ func insertPlan(t *testing.T, pool *pgxpool.Pool, id string, person int64, state
 		INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, scopes, credential_kind, tool, fingerprint, state, level,
 		                                     summary, steps, standing_hash, grant_hash, created_at, expires_at, closed_at, outcome)
 		VALUES ($1, $2, 'c', '1', '{}', 'mcp', 't', repeat('a', 64), $3, 'none', '', '[{"index":0}]'::jsonb,
-		        repeat('b', 64), repeat('c', 64), now() - interval '10 days', now() - interval '9 days', `+closed+`, `+outcome+`)`, id, person, state)
+		        repeat('b', 64), repeat('c', 64), now() - interval '10 days', now() - interval '9 days', `+closed+`, `+outcome+`)`, id, objectids.UserIDFromTestNumber(person), state)
 	if err != nil {
 		t.Fatalf("insert plan %s: %v", id, err)
 	}
@@ -182,8 +190,8 @@ func TestPlanRecordsOfAPersonUnderLegalHoldAreKept(t *testing.T) {
 	insertPlan(t, pool, free, 12, "applied", 200*24*time.Hour)
 	insertPlan(t, pool, released, 13, "applied", 200*24*time.Hour)
 	for _, sql := range []string{
-		`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 11, 'litigation', 1)`,
-		`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by, released_by, released_at) VALUES ('user', 13, 'old', 1, 1, now())`,
+		`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000011', 'litigation', '00000000-0000-0000-0000-000000000001')`,
+		`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by, released_by, released_at) VALUES ('user', '00000000-0000-0000-0000-000000000013', 'old', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now())`,
 	} {
 		if _, err := pool.Exec(context.Background(), sql); err != nil {
 			t.Fatal(err)

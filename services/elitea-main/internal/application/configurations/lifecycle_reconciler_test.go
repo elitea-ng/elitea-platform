@@ -19,14 +19,14 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerCredentialTypes(t *testin
 	for _, credentialType := range credentialTypes {
 		t.Run(credentialType, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			after := currentLifecycleEffectsTestSnapshot(credentialType, "ai_credentials", "Credential")
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			currentLifecycleEffectsRequireSuccess(t, result, err)
 			if got, want := recorder.callSnapshot(), []string{
-				"status:false", "resolve:configuration-uuid", "status:true",
+				"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 			}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("calls = %#v, want %#v", got, want)
 			}
@@ -35,8 +35,8 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerCredentialTypes(t *testin
 			}
 			resolution := recorder.resolutions[0]
 			if resolution.EffectID != "event-1:provider:resolve" || resolution.Revision != 4 ||
-				resolution.ProjectID != 7 || resolution.Section != "ai_credentials" ||
-				resolution.ConfigurationUUID != "configuration-uuid" ||
+				resolution.ProjectID != objectids.ProjectIDFromTestNumber(7) || resolution.Section != "ai_credentials" ||
+				resolution.ConfigurationUUID != "00000000-0000-0000-0000-000000000009" ||
 				resolution.Configuration.Type != credentialType {
 				t.Fatalf("resolution = %#v", resolution)
 			}
@@ -56,7 +56,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerModelSections(t *testing.
 	for _, section := range sections {
 		t.Run(section, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			after := currentLifecycleEffectsTestSnapshot(section+"_model", section, "Model")
 			after.Data = currentLifecycleEffectsManagedModelData("model-a")
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
@@ -64,7 +64,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerModelSections(t *testing.
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			currentLifecycleEffectsRequireSuccess(t, result, err)
 			if got, want := recorder.callSnapshot(), []string{
-				"status:false", "resolve:configuration-uuid", "status:true",
+				"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 			}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("calls = %#v, want %#v", got, want)
 			}
@@ -72,7 +72,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerModelSections(t *testing.
 				t.Fatalf("resolutions = %#v", recorder.resolutions)
 			}
 			resolution := recorder.resolutions[0]
-			if resolution.ConfigurationUUID != "configuration-uuid" || resolution.Section != section ||
+			if resolution.ConfigurationUUID != "00000000-0000-0000-0000-000000000009" || resolution.Section != section ||
 				resolution.Configuration.Data["secret"] != "{{secret.hidden}}" {
 				t.Fatalf("resolution = %#v", resolution)
 			}
@@ -95,7 +95,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerImportedModelsArePassive(
 	for _, test := range falseValues {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			after := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Imported")
 			after.Data = map[string]any{"name": "imported"}
 			if test.present {
@@ -126,7 +126,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerGenericSDKTypesArePassive
 	for _, test := range tests {
 		t.Run(test.typeName, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			after := currentLifecycleEffectsTestSnapshot(test.typeName, test.section, "Passive")
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
@@ -162,7 +162,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 
 	t.Run("private project creation is disabled", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, objectids.ProjectIDFromTestNumber(1))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Private")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
@@ -176,7 +176,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 
 	t.Run("private project update is disabled", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, objectids.ProjectIDFromTestNumber(1))
 		before := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Private")
 		before.Data = currentLifecycleEffectsManagedModelData("old-model")
 		after := before
@@ -193,14 +193,14 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 
 	t.Run("public project creation remains enabled", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, 7)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, objectids.ProjectIDFromTestNumber(7))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Public")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
 		result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 		currentLifecycleEffectsRequireSuccess(t, result, err)
 		if got, want := recorder.callSnapshot(), []string{
-			"status:false", "resolve:configuration-uuid", "status:true",
+			"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 		}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("calls = %#v, want %#v", got, want)
 		}
@@ -209,7 +209,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 
 	t.Run("private project is admitted when the policy allows it", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Private")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
@@ -220,7 +220,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 
 	t.Run("deletion is never blocked by creation policy", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, objectids.ProjectIDFromTestNumber(1))
 		before := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Private")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationDeleted, &before, nil)
 
@@ -240,7 +240,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 // gateway and the catalog.
 func TestCurrentConfigurationLifecycleEffectsReconcilerWithdrawsUnmanagedUpdate(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	before := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Model")
 	before.Data = currentLifecycleEffectsManagedModelData("model-a")
 	after := before
@@ -262,7 +262,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerWithdrawsUnmanagedUpdate(
 // it must never reach status_ok = true.
 func TestCurrentConfigurationLifecycleEffectsReconcilerRejectsNamelessManagedModel(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	after := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Nameless")
 	after.Data = map[string]any{"ai_credentials": map[string]any{"elitea_title": "OpenAI"}}
 	event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
@@ -282,7 +282,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerRejectsNamelessManagedMod
 
 func TestCurrentConfigurationLifecycleEffectsReconcilerUpdateOrder(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	before := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Before")
 	before.Data = currentLifecycleEffectsManagedModelData("old-model")
 	after := before
@@ -294,7 +294,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerUpdateOrder(t *testing.T)
 	currentLifecycleEffectsRequireSuccess(t, result, err)
 	if got, want := recorder.callSnapshot(), []string{
 		"status:false",
-		"resolve:configuration-uuid",
+		"resolve:00000000-0000-0000-0000-000000000009",
 		"rename:Before:After",
 		"status:true",
 	}; !reflect.DeepEqual(got, want) {
@@ -314,7 +314,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerUpdateOrder(t *testing.T)
 
 func TestCurrentConfigurationLifecycleEffectsReconcilerPassiveRename(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	before := currentLifecycleEffectsTestSnapshot("github", "credentials", "Before")
 	after := before
 	after.EliteaTitle = "After"
@@ -338,7 +338,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerDeleteModelSections(t *te
 	for _, section := range sections {
 		t.Run(section, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, false, objectids.ProjectIDFromTestNumber(1))
 			before := currentLifecycleEffectsTestSnapshot(section+"_model", section, "Model")
 			before.Data = currentLifecycleEffectsManagedModelData("model-a")
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationDeleted, &before, nil)
@@ -363,7 +363,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerDeleteModelSections(t *te
 
 func TestCurrentConfigurationLifecycleEffectsReconcilerImportedLLMDeleteRepairsDefaults(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	before := currentLifecycleEffectsTestSnapshot("llm_model", string(CurrentModelSectionLLM), "Imported")
 	before.Data = map[string]any{"name": "external-model", "ai_credentials": nil}
 	event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationDeleted, &before, nil)
@@ -380,7 +380,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerImportedLLMDeleteRepairsD
 
 func TestCurrentConfigurationLifecycleEffectsReconcilerUsesDeterministicEffectIDs(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 	event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
@@ -414,12 +414,12 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerReturnsOnlySafeFailureCod
 			wantCalls: []string{"status:false"},
 		},
 		{
-			name: "resolution", failCall: "resolve:configuration-uuid", wantCode: currentLifecycleProviderResolutionFailed,
+			name: "resolution", failCall: "resolve:00000000-0000-0000-0000-000000000009", wantCode: currentLifecycleProviderResolutionFailed,
 			build: func() (CurrentConfigurationLifecycleEvent, CurrentConfigurationLifecycleIntent) {
 				after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 				return currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			},
-			wantCalls: []string{"status:false", "resolve:configuration-uuid"},
+			wantCalls: []string{"status:false", "resolve:00000000-0000-0000-0000-000000000009"},
 		},
 		{
 			name: "rename", failCall: "rename:Before:After", wantCode: currentLifecycleRenameFailedCode,
@@ -446,13 +446,13 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerReturnsOnlySafeFailureCod
 				after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 				return currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			},
-			wantCalls: []string{"status:false", "resolve:configuration-uuid", "status:true"},
+			wantCalls: []string{"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true"},
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{failures: map[string]error{test.failCall: secretFailure}}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			event, intent := test.build()
 
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
@@ -472,7 +472,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerReturnsOnlySafeFailureCod
 func TestCurrentConfigurationLifecycleEffectsReconcilerPreservesCancellation(t *testing.T) {
 	t.Run("caller already canceled", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 		ctx, cancel := context.WithCancel(context.Background())
@@ -486,9 +486,9 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerPreservesCancellation(t *
 
 	t.Run("dependency deadline", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{failures: map[string]error{
-			"resolve:configuration-uuid": fmt.Errorf("secret payload: %w", context.DeadlineExceeded),
+			"resolve:00000000-0000-0000-0000-000000000009": fmt.Errorf("secret payload: %w", context.DeadlineExceeded),
 		}}
-		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 		event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 
@@ -519,13 +519,13 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerRejectsInvalidIntent(t *t
 			intent.After.Section = "credentials"
 		}},
 		{name: "wrong event project", mutate: func(event *CurrentConfigurationLifecycleEvent, _ *CurrentConfigurationLifecycleIntent) {
-			event.ProjectID = 99
+			event.ProjectID = objectids.ProjectIDFromTestNumber(99)
 		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := &currentLifecycleEffectsRecorder{}
-			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+			reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 			before := baseBefore
 			after := baseAfter
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationUpdated, &before, &after)
@@ -542,7 +542,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerRejectsInvalidIntent(t *t
 
 func TestNewCurrentConfigurationLifecycleEffectsReconcilerValidatesDependencies(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	validPolicy := CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: 1}
+	validPolicy := CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: objectids.ProjectIDFromTestNumber(1)}
 	tests := []struct {
 		name       string
 		resolver   CurrentProviderConfigurationResolver
@@ -571,7 +571,7 @@ func TestNewCurrentConfigurationLifecycleEffectsReconcilerValidatesDependencies(
 
 func TestCurrentConfigurationLifecycleEffectsReconcilerSupportsConcurrentCalls(t *testing.T) {
 	recorder := &currentLifecycleEffectsRecorder{}
-	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, 1)
+	reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 	const count = 32
 	var group sync.WaitGroup
 	group.Add(count)
@@ -579,10 +579,10 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerSupportsConcurrentCalls(t
 		go func() {
 			defer group.Done()
 			after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
-			after.UUID = fmt.Sprintf("configuration-%d", index)
+			after.ID = objectids.ConfigurationIDFromTestNumber(uint64(index + 1))
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			event.EventID = fmt.Sprintf("event-%d", index)
-			event.ConfigurationUUID = after.UUID
+			event.ConfigurationUUID = after.ID.String()
 			intent.ID = event.EventID
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			if err != nil || result.Disposition != CurrentConfigurationLifecycleReconciled {
@@ -610,7 +610,7 @@ func currentLifecycleEffectsTestReconciler(
 		recorder,
 		CurrentProviderProjectPolicy{
 			AllowProjectOwnLLMs: allowProjectOwnLLMs,
-			PublicProjectID:     objectids.ProjectIDFromInt64(int64(publicProjectID)),
+			PublicProjectID:     publicProjectID,
 		},
 	)
 	if err != nil {
@@ -624,9 +624,9 @@ func currentLifecycleEffectsTestSnapshot(
 	section string,
 	title string,
 ) CurrentConfigurationLifecycleSnapshot {
-	authorID := int32(13)
+	authorID := objectids.UserIDFromTestNumber(13)
 	return CurrentConfigurationLifecycleSnapshot{
-		ID: 9, UUID: "configuration-uuid", ProjectID: 7,
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: title, Type: typeName, Section: section,
 		StatusOK: true, Source: CurrentConfigurationSourceUser, AuthorID: &authorID,
 		Data: map[string]any{},
@@ -653,8 +653,8 @@ func currentLifecycleEffectsTestIntent(
 		snapshot = after
 	}
 	event := CurrentConfigurationLifecycleEvent{
-		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.UUID,
-		Revision: 4, Operation: operation, ActorID: 13, AttemptCount: 1,
+		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.ID.String(),
+		Revision: 4, Operation: operation, ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 	}
 	return event, CurrentConfigurationLifecycleIntent{
 		ID: event.EventID, Operation: operation, ActorID: event.ActorID, Before: before, After: after,

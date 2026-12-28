@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
@@ -79,7 +79,7 @@ type externalWaitAudit struct {
 	Event          string
 	WaitID         string
 	ExecutionID    string
-	OwnerUserID    int64
+	OwnerUserID    objectids.UserID
 	ConversationID string
 	ToolkitID      objectids.ToolkitID
 	ConditionType  string
@@ -88,7 +88,7 @@ type externalWaitAudit struct {
 	Status         string
 	Reason         string
 	ResumedBy      string
-	PersonID       int64
+	PersonID       objectids.UserID
 }
 
 // recordExternalWaitEvent mirrors one wait step into the security audit
@@ -123,35 +123,55 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 	add("reason:", event.Reason)
 	add("resumed_by:", event.ResumedBy)
 	add("conversation:", event.ConversationID)
-	if event.ToolkitID > 0 {
-		add("toolkit:", strconv.FormatInt(event.ToolkitID.Int64(), 10))
+	if event.ToolkitID.Valid() {
+		add("toolkit:", event.ToolkitID.String())
 	}
-	if event.PersonID > 0 {
-		add("person:", strconv.FormatInt(event.PersonID, 10))
+	if event.PersonID.Valid() {
+		add("person:", event.PersonID.String())
 	}
 	principal := ""
-	if event.OwnerUserID > 0 {
-		principal = "user:" + strconv.FormatInt(event.OwnerUserID, 10)
+	if event.OwnerUserID.Valid() {
+		principal = userref.Ref(event.OwnerUserID)
 	}
 	resourceID := event.WaitID
 	if resourceID == "" {
 		resourceID = event.ExecutionID
 	}
 	if err := appender.Append(ctx, tx, securityaudit.SecurityEvent{
-		ID:              id.String(),
-		Type:            securityaudit.TypeRunExternalWait,
-		TenantProjectID: event.ProjectID,
-		Action:          "run.external_wait." + event.Event,
-		Reasons:         reasons,
-		PrincipalRef:    principal,
-		ExecutionID:     auditText(event.ExecutionID),
-		ResourceType:    "external_wait",
-		ResourceID:      auditText(resourceID),
-		ToolName:        "wait_for_ci",
-	}); err != nil {
+		ID:           id.String(),
+		Type:         securityaudit.TypeRunExternalWait,
+		Action:       "run.external_wait." + event.Event,
+		Reasons:      reasons,
+		PrincipalRef: principal,
+		ExecutionID:  auditText(event.ExecutionID),
+		ResourceType: "external_wait",
+		ResourceID:   auditText(resourceID),
+		ToolName:     "wait_for_ci",
+	}.InProject(uuid.UUID(event.ProjectID))); err != nil {
 		return fmt.Errorf("external wait audit: %w", err)
 	}
 	return nil
+}
+
+// WaitLimitRefusal answers the cheap refusals of an admission (one wait per
+// response, waits per project) without writing: a caller that must not spend
+// anything before it knows the wait can be stored asks first. InsertWait keeps
+// its own check under the project's lock.
+func (r *ExternalWaitRepository) WaitLimitRefusal(ctx context.Context, run conditionwait.RunContext, maxPerProject int) (string, error) {
+	var open, sameResponse int
+	if err := r.pool.QueryRow(ctx, `
+SELECT count(*), count(*) FILTER (WHERE root_response_id = $2::uuid)
+FROM elitea_runtime.external_waits WHERE project_id = $1 AND state IN ('WAITING', 'DECIDED')`,
+		run.ProjectID, run.ResponseMessageID).Scan(&open, &sameResponse); err != nil {
+		return "", err
+	}
+	switch {
+	case sameResponse > 0:
+		return externalwait.RefusalOneWaitPerResponse, nil
+	case open >= maxPerProject:
+		return externalwait.RefusalTooManyWaits, nil
+	}
+	return "", nil
 }
 
 // InsertWait writes an admitted wait and joins or creates its target, under
@@ -178,7 +198,7 @@ func (r *ExternalWaitRepository) InsertWait(ctx context.Context, wait conditionw
 	refusal := ""
 	err = pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
 		refusal = ""
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::bigint::text, 0))`,
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.external_waits:' || $1::uuid::text, 0))`,
 			wait.Run.ProjectID); err != nil {
 			return err
 		}
@@ -223,7 +243,7 @@ RETURNING target_id::text, (xmax = 0)`,
 			return err
 		}
 		var application any
-		if wait.Run.ApplicationID > 0 {
+		if wait.Run.ApplicationID.Valid() {
 			application = wait.Run.ApplicationID
 		}
 		var chainRoot any
@@ -295,6 +315,7 @@ func nullableTime(t time.Time) any {
 // window (a new window restarts it), the rate headers are taken only when
 // this write observed them, and blocked_until only moves later.
 func mergeRateBudget(ctx context.Context, tx pgx.Tx, key string, budget externalwait.Budget, charged int) error {
+	key = externalwait.BudgetKey(key)
 	var limit, remaining any
 	var reset any
 	if budget.Known {
@@ -344,7 +365,7 @@ func (r *ExternalWaitRepository) PollerRunning(ctx context.Context) (bool, error
 // RecordRefusal writes the run.external_wait.refused event.
 func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditionwait.RunContext, toolkitID objectids.ToolkitID,
 	conditionType, repository, reason string) error {
-	if run.ProjectID <= 0 {
+	if !run.ProjectID.Valid() {
 		return nil
 	}
 	return pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
@@ -425,8 +446,8 @@ func decodeExternalConditionPause(interrupts json.RawMessage) (externalCondition
 }
 
 func canonicalUUIDText(value string) bool {
-	parsed, err := uuid.Parse(value)
-	return err == nil && parsed.String() == value
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // armExternalWait runs in the terminal transaction of a run that paused on
@@ -529,7 +550,7 @@ func externalConditionCard(pause externalConditionPause, toolkitID objectids.Too
 		"toolkit_type":   externalwait.ToolkitTypeGitHub,
 		"tool_call_id":   pause.ToolCallID,
 	}
-	if toolkitID > 0 {
+	if toolkitID.Valid() {
 		display["toolkit_id"] = toolkitID
 	}
 	if name := strings.TrimSpace(pause.ToolkitName); name != "" && len(name) <= 512 && !strings.ContainsAny(name, "\x00\r\n\t") {
@@ -611,7 +632,7 @@ type waitRow struct {
 	ParkedExecution  string
 	ParkedGeneration int64
 	ChainRoot        string
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	ToolkitID        objectids.ToolkitID
 	ConditionType    string
 	Repository       string
@@ -640,8 +661,8 @@ func scanWaitRow(row pgx.Row) (waitRow, error) {
 // lockWaitResponse takes the ledger's locks for a wait's response, in
 // order, and re-reads the wait under them.
 func lockWaitResponse(ctx context.Context, tx sqlExecutor, wait waitRow) (waitRow, bool, error) {
-	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
-		wait.ResponseID).Scan(new(int64)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`,
+		wait.ResponseID).Scan(new(objectids.MessageID)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return waitRow{}, false, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT 1 FROM elitea_runtime.execution_interrupt_responses
@@ -669,7 +690,7 @@ func (r *ExternalWaitRepository) readWait(ctx context.Context, waitID string) (w
 // Continue now), the wait DECIDED, one condition_resume wake row.
 func (r *ExternalWaitRepository) Decide(ctx context.Context, decision conditionwait.Decision) (bool, error) {
 	if len(decision.Result) == 0 || len(decision.Result) > externalwait.MaxResultBytes ||
-		(decision.ResumedBy == externalwait.ResumedByPerson) != (decision.PersonID > 0) {
+		(decision.ResumedBy == externalwait.ResumedByPerson) != (decision.PersonID.Valid()) {
 		return false, errors.New("external wait decision is invalid")
 	}
 	wait, found, err := r.readWait(ctx, decision.WaitID)
@@ -695,7 +716,7 @@ func (r *ExternalWaitRepository) Decide(ctx context.Context, decision conditionw
 			return err
 		}
 		var person, system any = nil, true
-		if decision.PersonID > 0 {
+		if decision.PersonID.Valid() {
 			person, system = decision.PersonID, false
 		}
 		var revision, responseRevision int64
@@ -725,7 +746,7 @@ SELECT decided.revision, bumped.decision_revision FROM decided, bumped`,
 			return fmt.Errorf("decide the condition card: %w", err)
 		}
 		var personID any
-		if decision.PersonID > 0 {
+		if decision.PersonID.Valid() {
 			personID = decision.PersonID
 		}
 		if _, err := tx.Exec(ctx, `
@@ -985,12 +1006,13 @@ func derefString(value *string) string {
 	return *value
 }
 
-const targetWaitColumns = `w.wait_id::text, w.project_id, COALESCE(w.application_id, 0), w.actor_user_id, w.spec::text,
-       w.created_at, w.wait_until, w.timeout_lowered, w.governed, w.toolkit_id`
+const targetWaitColumns = `w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.spec::text,
+       w.created_at, w.wait_until, w.timeout_lowered, w.governed, w.toolkit_id,
+       w.parked_execution_id, w.parked_generation`
 
 func targetWaitDest(wait *conditionwait.TargetWait, spec *string) []any {
 	return []any{&wait.WaitID, &wait.ProjectID, &wait.ApplicationID, &wait.ActorUserID, spec, &wait.CreatedAt,
-		&wait.WaitUntil, &wait.TimeoutLowered, &wait.Governed, &wait.ToolkitID}
+		&wait.WaitUntil, &wait.TimeoutLowered, &wait.Governed, &wait.ToolkitID, &wait.ExecutionID, &wait.Generation}
 }
 
 func decodeTargetWaitSpec(wait *conditionwait.TargetWait, spec string) error {
@@ -1046,7 +1068,7 @@ WITH due AS (
 UPDATE elitea_runtime.external_condition_targets t
 SET leased_until = $1::timestamptz + make_interval(secs => $3::double precision), updated_at = clock_timestamp()
 FROM due WHERE t.target_id = due.target_id
-RETURNING t.target_id::text, t.provider, t.host, t.repository, t.sha, t.credential_key, t.project_id, t.toolkit_id,
+RETURNING t.target_id::text, t.provider, t.host, t.api_path, t.repository, t.sha, t.credential_key, t.project_id, t.toolkit_id,
           t.governed, t.poll_count, COALESCE(t.error_kind, ''), t.error_streak, t.transient_streak, t.etags::text,
           t.last_state, t.first_check_seen_at, t.last_polled_at`, now.UTC(), limit, lease.Seconds(), onlyWait)
 	if err != nil {
@@ -1057,7 +1079,7 @@ RETURNING t.target_id::text, t.provider, t.host, t.repository, t.sha, t.credenti
 		var etags string
 		var lastState []byte
 		var firstSeen, lastPolled *time.Time
-		if err := row.Scan(&t.ID, &t.Provider, &t.Host, &t.Repository, &t.SHA, &t.CredentialKey, &t.ProjectID,
+		if err := row.Scan(&t.ID, &t.Provider, &t.Host, &t.APIPath, &t.Repository, &t.SHA, &t.CredentialKey, &t.ProjectID,
 			&t.ToolkitID, &t.Governed, &t.PollCount, &t.ErrorKind, &t.ErrorStreak, &t.TransientStreak, &etags,
 			&lastState, &firstSeen, &lastPolled); err != nil {
 			return t, err
@@ -1120,6 +1142,7 @@ ORDER BY w.created_at`, target.ID)
 }
 
 func readRateBudget(ctx context.Context, queryer rowQueryer, key string) (externalwait.Budget, error) {
+	key = externalwait.BudgetKey(key)
 	var budget externalwait.Budget
 	var blocked *time.Time
 	err := queryer.QueryRow(ctx, `

@@ -2,10 +2,12 @@ package authsvc
 
 // Personal access tokens v2 (issue 2960, shared 0369).
 //
-// A v2 token is `elitea_pat_<token id>_<secret>`:
+// A v2 token is `elitea_pat_<lookup number>_<secret>`:
 //
 //   - `elitea_pat_` lets secret scanners recognise a leaked token;
-//   - the token id is auth_core__token.id, a lookup key and not a secret;
+//   - the lookup number is auth_core__token.lookup_no, a handle and not a secret
+//     and not an object id (the id of a token is a GUID, ADR-0068). A token made
+//     before the upgrade has its old number there, so it keeps working;
 //   - the secret is 32 random bytes from crypto/rand, unpadded base64url
 //     (43 characters).
 //
@@ -55,9 +57,9 @@ type PATv2Secret struct {
 // Hash is the SHA-256 to store in auth_core__token.secret_hash.
 func (s PATv2Secret) Hash() []byte { return append([]byte(nil), s.hash...) }
 
-// Bearer is the full token for the row tokenID. It is shown once.
-func (s PATv2Secret) Bearer(tokenID int64) string {
-	return PATv2Prefix + strconv.FormatInt(tokenID, 10) + "_" + s.encoded
+// Bearer is the full token for the row with this lookup number. It is shown once.
+func (s PATv2Secret) Bearer(lookupNo int64) string {
+	return PATv2Prefix + strconv.FormatInt(lookupNo, 10) + "_" + s.encoded
 }
 
 func (s PATv2Secret) String() string   { return "authsvc.PATv2Secret{redacted}" }
@@ -77,19 +79,19 @@ func NewPATv2Secret() (PATv2Secret, error) {
 // is never sent to the legacy JWT parser.
 func IsPATv2(token string) bool { return strings.HasPrefix(token, PATv2Prefix) }
 
-// PATv2Display is the list form of a v2 token: the prefix and the id, with no
-// part of the secret.
-func PATv2Display(tokenID int64) string {
-	return PATv2Prefix + strconv.FormatInt(tokenID, 10) + "_…"
+// PATv2Display is the list form of a v2 token: the prefix and the lookup
+// number, with no part of the secret.
+func PATv2Display(lookupNo int64) string {
+	return PATv2Prefix + strconv.FormatInt(lookupNo, 10) + "_…"
 }
 
 var errMalformedPATv2 = errors.New("personal access token is not in the v2 form")
 
-// parsePATv2 splits a v2 bearer into the token id and the SHA-256 of its
+// parsePATv2 splits a v2 bearer into the lookup number and the SHA-256 of its
 // secret bytes. It refuses every value that the issuer cannot produce: a
-// non-canonical id, a secret that is not exactly 32 bytes of canonical
+// non-canonical number, a GUID in its place, a secret that is not exactly 32 bytes of canonical
 // unpadded base64url.
-func parsePATv2(token string) (int32, [sha256.Size]byte, error) {
+func parsePATv2(token string) (int64, [sha256.Size]byte, error) {
 	rest, ok := strings.CutPrefix(token, PATv2Prefix)
 	if !ok {
 		return 0, [sha256.Size]byte{}, errMalformedPATv2
@@ -98,7 +100,7 @@ func parsePATv2(token string) (int32, [sha256.Size]byte, error) {
 	if !ok || len(secretPart) != patV2SecretLength {
 		return 0, [sha256.Size]byte{}, errMalformedPATv2
 	}
-	id, err := strconv.ParseInt(idPart, 10, 32)
+	id, err := strconv.ParseInt(idPart, 10, 64)
 	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != idPart {
 		return 0, [sha256.Size]byte{}, errMalformedPATv2
 	}
@@ -106,7 +108,7 @@ func parsePATv2(token string) (int32, [sha256.Size]byte, error) {
 	if err != nil || len(raw) != patV2SecretBytes {
 		return 0, [sha256.Size]byte{}, errMalformedPATv2
 	}
-	return int32(id), sha256.Sum256(raw), nil
+	return id, sha256.Sum256(raw), nil
 }
 
 // patV2HashMatches compares the stored hash with the presented one in

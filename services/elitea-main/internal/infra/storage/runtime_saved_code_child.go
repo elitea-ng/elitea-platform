@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
 
@@ -25,39 +26,39 @@ const maxSavedCodeChildThread = 512
 // `map_item` or `parallel_branch` the root fan-out node nodeID owns it at
 // ordinal inside a frozen family of itemCount children (the W3-2a checks).
 // It grants nothing; the caller applies it inside the visit's transaction.
-func SavedCodeChildEdge(doc *SavedCodeDocument, version []byte, project int64, kind, nodeID, agentNodeID string, ordinal, itemCount uint32) ([2]uint64, error) {
+func SavedCodeChildEdge(doc *SavedCodeDocument, version []byte, project objectids.ProjectID, kind, nodeID, agentNodeID string, ordinal, itemCount uint32) (SavedChild, error) {
 	var root struct {
 		Instructions string `json:"instructions"`
 	}
 	if doc == nil || json.Unmarshal(version, &root) != nil || root.Instructions != doc.instructions || !codeDebugNodeID(agentNodeID) {
-		return [2]uint64{}, ErrContentUnauthorized
+		return SavedChild{}, ErrContentUnauthorized
 	}
 	family := scope.OriginalFamily{Kind: kind, NodeID: nodeID, OwnedNodeID: agentNodeID, Ordinal: ordinal}
 	switch kind {
 	case "":
 		if nodeID != "" || ordinal != 0 || itemCount != 0 {
-			return [2]uint64{}, ErrContentUnauthorized
+			return SavedChild{}, ErrContentUnauthorized
 		}
 		nodes, err := savedPipelineNodes(root.Instructions)
 		if err != nil {
-			return [2]uint64{}, ErrContentUnauthorized
+			return SavedChild{}, ErrContentUnauthorized
 		}
 		owned, err := savedOwnedNodeIDs(nodes)
 		if err != nil || owned[agentNodeID] {
 			// A fan-out owned Agent node never runs at the root.
-			return [2]uint64{}, ErrContentUnauthorized
+			return SavedChild{}, ErrContentUnauthorized
 		}
 		family = scope.OriginalFamily{Kind: "agent_graph", NodeID: agentNodeID}
 	case "map_item", "parallel_branch":
 		if err := doc.fanoutChildOwner(kind, nodeID, agentNodeID, "agent", ordinal, itemCount); err != nil {
-			return [2]uint64{}, err
+			return SavedChild{}, err
 		}
 	default:
-		return [2]uint64{}, ErrContentUnauthorized
+		return SavedChild{}, ErrContentUnauthorized
 	}
 	selected, err := savedChildEdge(version, family, project)
 	if err != nil {
-		return [2]uint64{}, ErrContentUnauthorized
+		return SavedChild{}, ErrContentUnauthorized
 	}
 	return selected, nil
 }

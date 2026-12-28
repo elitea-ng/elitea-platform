@@ -4,6 +4,7 @@ import { ApiError } from '@/api/errors';
 import { queryClient, retryDelay, shouldRetry, wireUpgradeRecovery } from '@/api/queryClient';
 import { endSession } from '@/security/endSession';
 import { __resetSessionForTests, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -39,9 +40,9 @@ describe('query cache wipe', () => {
   it('endSession clears the query cache', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     setSession({ hydrated: true, serverOrigin: 'https://ai.example.com' });
-    queryClient.setQueryData(['p', 1, 'conversations'], { rows: [1] });
+    queryClient.setQueryData(['p', gid(1), 'conversations'], { rows: [1] });
     await endSession({ reason: 'user_logout' });
-    expect(queryClient.getQueryData(['p', 1, 'conversations'])).toBeUndefined();
+    expect(queryClient.getQueryData(['p', gid(1), 'conversations'])).toBeUndefined();
     jest.restoreAllMocks();
   });
 });
@@ -66,7 +67,7 @@ describe('when the update screen clears (DEF-R4)', () => {
     setSession({ hydrated: true, serverOrigin: 'https://ai.example.com', upgradeRequired: { minVersion: '9.0.0' } });
     let calls = 0;
     const observer = new QueryObserver<string>(queryClient, {
-      queryKey: ['p', 1, 'conversation', 'c1'],
+      queryKey: ['p', gid(1), 'conversation', 'c1'],
       queryFn: async () => {
         calls += 1;
         if (calls === 1) throw new ApiError('upgrade_required', 'too old', { status: 426 });
@@ -91,7 +92,7 @@ describe('when the update screen clears (DEF-R4)', () => {
     const queryFn = jest.fn(async (): Promise<string> => {
       throw new ApiError('http', 'missing', { status: 404 });
     });
-    const observer = new QueryObserver<string>(queryClient, { queryKey: ['p', 1, 'conversation', 'gone'], queryFn });
+    const observer = new QueryObserver<string>(queryClient, { queryKey: ['p', gid(1), 'conversation', 'gone'], queryFn });
     const unsubscribe = observer.subscribe(() => {});
     await settle(observer, (r) => r.status === 'error');
 

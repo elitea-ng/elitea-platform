@@ -3,11 +3,11 @@ package auth
 import (
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -41,7 +41,7 @@ func issueBrowserSession(
 		value, lifetime, err := manager.CreateCookie(r.Context(), request)
 		if err != nil {
 			httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
-				faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
+				faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.String("user_id", request.UserID.String())))
 			return false
 		}
 		browsersession.SetCookie(w, value, secureCookies, lifetime)
@@ -52,7 +52,7 @@ func issueBrowserSession(
 	// apimw.Auth still reads it. See browsersession's package header.
 	http.SetCookie(w, &http.Cookie{
 		Name:     browsersession.CookieName,
-		Value:    makeSessionToken(secretKey, strconv.FormatInt(request.UserID, 10), request.Email),
+		Value:    makeSessionToken(secretKey, request.UserID.String(), request.Email),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   secureCookies,
@@ -105,7 +105,7 @@ func issueOrStepUpBrowserSession(
 			value, lifetime, stepped, err := manager.StepUpCookie(r.Context(), cookie.Value, sessionRef, request)
 			if err != nil {
 				httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
-					faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
+					faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.String("user_id", request.UserID.String())))
 				return false, ""
 			}
 			if stepped {
@@ -147,8 +147,8 @@ func ensurePersonalProject(ensurer personalproject.AsyncEnsurer, userID string, 
 	if ensurer == nil {
 		return
 	}
-	id, err := strconv.ParseInt(userID, 10, 64)
-	if err != nil || id <= 0 {
+	id, parsed := objectids.Param[objectids.UserID](userID)
+	if !parsed {
 		return
 	}
 	// The fire-and-forget interface is the one both request-path consumers
@@ -186,7 +186,7 @@ func ensurePersonalProject(ensurer personalproject.AsyncEnsurer, userID string, 
 // fire-and-forget method. internal/api/v2/social declares the same shape for
 // the same reason.
 type startedEnsurer interface {
-	EnsureStarted(userID int64) <-chan struct{}
+	EnsureStarted(userID objectids.UserID) <-chan struct{}
 }
 
 // defaultSignInProvisionWait bounds the wait above.
@@ -200,11 +200,10 @@ type startedEnsurer interface {
 // login started is the only one and finishes well inside the bound.
 const defaultSignInProvisionWait = 5 * time.Second
 
-// sessionUserID converts the id a provisioning path returns into the numeric
-// one a session row holds. A value that is not a positive integer is a
-// provisioning defect, and minting a session for it would create a row that
-// names no account.
-func sessionUserID(userID string) (int64, bool) {
-	id, err := strconv.ParseInt(userID, 10, 64)
-	return id, err == nil && id > 0
+// sessionUserID converts the id a provisioning path returns into the typed
+// one a session row holds. A value that is not a user GUID is a provisioning
+// defect, and minting a session for it would create a row that names no
+// account.
+func sessionUserID(userID string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](userID)
 }

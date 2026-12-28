@@ -3,21 +3,23 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use elitea_object_ids::ProjectId;
-use elitea_platform_rpc::Bearer;
+use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
 use elitea_platform_rpc::artifacts::{
     ArtifactClient, ArtifactError, Caller, ListObjects, PutObject, RuntimeClaim,
 };
 use elitea_platform_rpc::internal_tools::{
-    CallFrame, InternalToolClient, InvokeToolkit, Outcome, Scope, ToolCallError,
+    CallFrame, InternalToolClient, InvokeToolkit, Outcome, Scope, SearchSkillsRequest,
+    ToolCallError,
 };
+use elitea_platform_rpc::pb;
 use elitea_platform_rpc::testing::{FakeArtifactStore, FakeInternalTools, serve};
+use elitea_platform_rpc::{AdminGrant, Bearer, InternalRunToken};
 
-fn project(n: i64) -> ProjectId {
-    ProjectId::from_i64(n)
+fn project(n: u128) -> ProjectId {
+    ProjectId::from_test_number(n)
 }
 
-fn caller(token: &str, project_id: i64) -> Caller {
+fn caller(token: &str, project_id: u128) -> Caller {
     Caller::new(Bearer::new(token).expect("bearer"), project(project_id))
 }
 
@@ -283,6 +285,69 @@ async fn a_tool_call_streams_progress_then_its_result() {
 }
 
 #[tokio::test]
+async fn an_admin_assistant_turn_carries_its_grant_beside_the_run_credentials() {
+    let tools = FakeInternalTools::new("actor")
+        .with_admin_tools(r#"{"tools":[{"name":"whoami"}]}"#)
+        .with_admin_result(r#"{"isError":false}"#);
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let obo = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("obo");
+    let grant = AdminGrant::new("eag1.AbCdEf").expect("grant");
+    assert_eq!(
+        client
+            .list_admin_tools(&bearer, &obo, &grant)
+            .await
+            .expect("list"),
+        Outcome::Result(Bytes::from_static(br#"{"tools":[{"name":"whoami"}]}"#))
+    );
+    let result = client
+        .call_admin_tool(
+            &bearer,
+            &obo,
+            &grant,
+            "read_users",
+            Bytes::from_static(b"{\"view\":\"accounts\"}"),
+        )
+        .await
+        .expect("call");
+    assert_eq!(result, Bytes::from_static(br#"{"isError":false}"#));
+    let calls = tools.admin_calls();
+    assert_eq!(calls.len(), 2);
+    for call in &calls {
+        assert_eq!(call.bearer, "actor");
+        assert_eq!(call.grant.as_deref(), Some("eag1.AbCdEf"));
+        assert_eq!(call.obo.as_deref(), Some("eio1.eyJ2IjoxfQ.sig"));
+    }
+    assert_eq!(calls[1].name, "read_users");
+    assert_eq!(
+        calls[1].arguments,
+        Bytes::from_static(b"{\"view\":\"accounts\"}")
+    );
+}
+
+#[tokio::test]
+async fn an_admin_assistant_refusal_is_a_refusal_not_a_hop_failure() {
+    let tools = FakeInternalTools::new("actor")
+        .refusing(403, r#"{"code":"admin_assistant.grant_invalid"}"#);
+    let client = InternalToolClient::new(serve(None, Some(tools)));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let obo = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("obo");
+    let grant = AdminGrant::new("eag1.AbCdEf").expect("grant");
+    let listed = client.list_admin_tools(&bearer, &obo, &grant).await;
+    assert!(matches!(
+        listed,
+        Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403
+    ));
+    let called = client
+        .call_admin_tool(&bearer, &obo, &grant, "whoami", Bytes::new())
+        .await;
+    assert!(matches!(
+        called,
+        Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403
+    ));
+}
+
+#[tokio::test]
 async fn a_refusal_decodes_its_status_and_body() {
     let tools = FakeInternalTools::new("actor").refusing(403, r#"{"error":"MCP disabled"}"#);
     let client = InternalToolClient::new(serve(None, Some(tools)));
@@ -317,7 +382,7 @@ async fn a_toolkit_invocation_skips_progress() {
             &Bearer::new("cb").expect("bearer"),
             InvokeToolkit {
                 project_id: project(7),
-                toolkit_id: "12".to_owned(),
+                toolkit_id: "00000000-0000-0000-0000-000000000012".to_owned(),
                 tool_name: "search".to_owned(),
                 tool_params: Bytes::from_static(b"{}"),
                 request_id: "r-1".to_owned(),
@@ -326,7 +391,10 @@ async fn a_toolkit_invocation_skips_progress() {
         .await
         .expect("invoke");
     assert_eq!(result, Bytes::from_static(br#"{"ok":true,"result":"x"}"#));
-    assert_eq!(tools.calls()[0].scope, "12");
+    assert_eq!(
+        tools.calls()[0].scope,
+        "00000000-0000-0000-0000-000000000012"
+    );
 }
 
 #[tokio::test]
@@ -376,7 +444,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
         .with_provider_result(pb::ProviderToolResultV1 {
             ok: true,
             result: "an answer".to_owned(),
-            toolkit_id: "41".to_owned(),
+            toolkit_id: "00000000-0000-0000-0000-000000000041".to_owned(),
             toolkit_type: "wikis_query".to_owned(),
             invocation_id: "inv-1".to_owned(),
             ..pb::ProviderToolResultV1::default()
@@ -384,7 +452,12 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     let client = InternalToolClient::new(serve(None, Some(tools.clone())));
     let bearer = Bearer::new("actor").expect("bearer");
     let listing = client
-        .list_provider_tools(&bearer, None, project(7), "41")
+        .list_provider_tools(
+            &bearer,
+            None,
+            project(7),
+            "00000000-0000-0000-0000-000000000041",
+        )
         .await
         .expect("listing");
     assert_eq!(listing.toolkit_type, "wikis_query");
@@ -395,7 +468,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
             None,
             InvokeProviderTool {
                 project_id: project(7),
-                toolkit_id: "41".to_owned(),
+                toolkit_id: "00000000-0000-0000-0000-000000000041".to_owned(),
                 tool_name: "ask".to_owned(),
                 tool_params: Bytes::from_static(br#"{"question":"q"}"#),
                 request_id: "r-1".to_owned(),
@@ -407,7 +480,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     assert_eq!(result.result, "an answer");
     let calls = tools.calls();
     assert_eq!(calls[1].project_id, project(7));
-    assert_eq!(calls[1].scope, "41");
+    assert_eq!(calls[1].scope, "00000000-0000-0000-0000-000000000041");
     assert_eq!(calls[1].bearer, "actor");
 
     let refusing = FakeInternalTools::new("actor").refusing(403, r#"{"error":"no access"}"#);
@@ -416,4 +489,97 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
         .invoke_provider_tool(&bearer, None, InvokeProviderTool::default())
         .await;
     assert!(matches!(refused, Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403));
+}
+
+#[tokio::test]
+async fn a_launch_without_a_version_sends_an_empty_version_id() {
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchRequest;
+    use elitea_platform_rpc::pb;
+    let app = ApplicationId::from_test_number(5);
+    let tools = FakeInternalTools::new("actor").with_admit_launch(
+        "agent",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
+        },
+    );
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let launch = |version_id| AdmitDelegatedLaunchRequest {
+        project_id: project(7),
+        kind: "agent".to_owned(),
+        id: app,
+        version_id,
+        ..AdmitDelegatedLaunchRequest::default()
+    };
+    client
+        .admit_delegated_launch(&bearer, launch(None))
+        .await
+        .expect("latest");
+    let version = ApplicationVersionId::from_test_number(9);
+    client
+        .admit_delegated_launch(&bearer, launch(Some(version)))
+        .await
+        .expect("pinned");
+    let sent = tools.admit_requests();
+    assert_eq!(sent[0].version_id, "");
+    assert_eq!(sent[1].version_id, version.to_string());
+}
+
+#[tokio::test]
+async fn a_skill_search_answers_its_entries_and_counts() {
+    let entry = pb::SkillSearchEntryV1 {
+        skill_id: SkillId::from_test_number(3).to_string(),
+        skill_version_id: SkillVersionId::from_test_number(4).to_string(),
+        name: "deploy-helper".to_owned(),
+        description: "Ships a release".to_owned(),
+        argument_hint: "[env]".to_owned(),
+    };
+    let tools = FakeInternalTools::new("actor").with_skill_search(pb::SearchSkillsResponseV1 {
+        skills: vec![entry],
+        total_matching: 70,
+        capped: true,
+    });
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let answer = client
+        .search_skills(
+            &Bearer::new("actor").expect("bearer"),
+            SearchSkillsRequest {
+                project_id: project(7),
+                query: "ship a release".to_owned(),
+            },
+        )
+        .await
+        .expect("search");
+    assert_eq!(answer.total_matching, 70);
+    assert!(answer.capped);
+    assert_eq!(answer.skills.len(), 1);
+    assert_eq!(answer.skills[0].skill_id, SkillId::from_test_number(3));
+    assert_eq!(answer.skills[0].name, "deploy-helper");
+    let requests = tools.skill_search_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].query, "ship a release");
+}
+
+/// An elitea-main older than the method answers `Unimplemented`: a hop
+/// failure the caller can tell from a refusal.
+#[tokio::test]
+async fn a_skill_search_of_an_older_main_is_a_hop_failure() {
+    let tools = FakeInternalTools::new("actor");
+    let client = InternalToolClient::new(serve(None, Some(tools)));
+    let outcome = client
+        .search_skills(
+            &Bearer::new("actor").expect("bearer"),
+            SearchSkillsRequest {
+                project_id: project(7),
+                query: String::new(),
+            },
+        )
+        .await;
+    assert!(matches!(
+        outcome,
+        Err(ToolCallError::Hop(status)) if status.code() == tonic::Code::Unimplemented
+    ));
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
-const settingsTarget = "/conversation_skill_settings/prompt_lib/5/abc"
+var settingsTarget = "/conversation_skill_settings/prompt_lib/" + project5 + "/" + testConversation.String()
 
 func TestListCarriesTheConversationSkillSetting(t *testing.T) {
 	off := false
@@ -19,7 +19,7 @@ func TestListCarriesTheConversationSkillSetting(t *testing.T) {
 		stored *bool
 		want   bool
 	}{"never changed is on": {nil, true}, "turned off": {&off, false}} {
-		response := do(router(&repoStub{modelSkills: tc.stored}, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", "")
+		response := do(router(&repoStub{modelSkills: tc.stored}, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 		var body struct {
 			ModelSkills *bool `json:"model_skills"`
 		}
@@ -57,7 +57,7 @@ func TestUpdateSettingsIsAudited(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		router(&repoStub{}, allow, allow).ServeHTTP(recorder, request.WithContext(ctx))
 		annotation, ok := slot.Read()
-		if !ok || annotation.EntityType != "conversation" || annotation.EntityID == nil || *annotation.EntityID != 42 ||
+		if !ok || annotation.EntityType != "conversation" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != testConversation.String() || annotation.EntityName != "" ||
 			!strings.Contains(annotation.Action, "Turned "+value) {
 			t.Errorf("%s: annotation = %+v ok=%v", body, annotation, ok)
 		}

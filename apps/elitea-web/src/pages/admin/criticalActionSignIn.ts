@@ -46,12 +46,12 @@ const API_PREFIX = '/api/v2';
  * any of its critical actions is listed.
  */
 const REPEAT_ONLY_ACTIONS: ReadonlySet<DangerousActionKey> = new Set<DangerousActionKey>([
-  'POST /api/v2/admin/gateway/providers',
-  'PUT /api/v2/admin/gateway/providers/{configID} route',
-  'PUT /api/v2/admin/identity_providers/administration/{key} trust',
-  'PUT /api/v2/admin/identity_providers/administration/{key} disable',
-  'POST /api/v2/admin/scim_clients/administration',
-  'POST /api/v2/admin/scim_clients/administration/{id}/rotate',
+  'POST /api/v2/console/gateway/providers',
+  'PUT /api/v2/console/gateway/providers/{configID} route',
+  'PUT /api/v2/console/identity_providers/console/{key} trust',
+  'PUT /api/v2/console/identity_providers/console/{key} disable',
+  'POST /api/v2/console/scim_clients/console',
+  'POST /api/v2/console/scim_clients/console/{id}/rotate',
 ]);
 
 interface CriticalRoute {

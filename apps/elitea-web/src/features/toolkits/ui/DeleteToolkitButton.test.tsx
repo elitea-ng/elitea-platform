@@ -36,7 +36,7 @@ function renderButton(props: Partial<ComponentProps<typeof DeleteToolkitButton>>
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
           <DeleteToolkitButton
-            toolkitId="42"
+            toolkitId={'00000042-0000-4000-8001-000000000000'}
             name="My Toolkit"
             {...props}
           />

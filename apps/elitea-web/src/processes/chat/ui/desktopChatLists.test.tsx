@@ -36,13 +36,13 @@ import { ChatWithEditors } from './ChatWithEditors';
 import { testTimeout } from '@/test/timeouts';
 
 const BASE = '/api/v2';
-const PROJECT = '77';
-const EXISTING = 41;
-const CREATED = 42;
+const PROJECT = '00000077-0000-4000-8001-000000000000';
+const EXISTING = '00000041-0000-4000-8001-000000000000';
+const CREATED = '00000042-0000-4000-8001-000000000000';
 const globals = globalThis as unknown as Record<string, unknown>;
 
 interface StoredConversation {
-  id: number;
+  id: string;
   name: string;
   folderId: string | null;
   /** The date group the server puts it in; a message moves it to Today. */
@@ -55,7 +55,7 @@ let folderPosts: unknown[];
 let conversationPuts: { id: string; body: Record<string, unknown> }[];
 let messagesSent: string[];
 
-const wireRow = (c: StoredConversation, at: string) => ({ id: String(c.id), name: c.name, is_private: true, author_id: 1, updated_at: at, created_at: at });
+const wireRow = (c: StoredConversation, at: string) => ({ id: String(c.id), name: c.name, is_private: true, author_id: '00000001-0000-4000-8001-000000000000', updated_at: at, created_at: at });
 
 const OLD = new Date(Date.now() - 20 * 86_400_000).toISOString();
 
@@ -71,10 +71,10 @@ function listing() {
   };
 }
 
-function conversationHandlers(id: number) {
+function conversationHandlers(id: string) {
   return [
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${id}`, () =>
-      HttpResponse.json({ id: String(id), uuid: `conversation-uuid-${String(id)}`, name: conversations.find((c) => c.id === id)?.name ?? '', participants: [] }),
+      HttpResponse.json({ id, name: conversations.find((c) => c.id === id)?.name ?? '', participants: [] }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${id}`, () => HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 })),
   ];
@@ -85,7 +85,7 @@ function handlers() {
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT}`, () =>
       HttpResponse.json(PERMITTED.map((name) => ({ name, enabled: true }))),
     ),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Ada', avatar: '', personal_project_id: PROJECT })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, () => HttpResponse.json(listing())),
     http.post(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, async ({ request }) => {
       const body = (await request.json()) as { name: string };
@@ -111,15 +111,15 @@ function handlers() {
     }),
     http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () => {
       conversations = [{ id: CREATED, name: 'First turn', folderId: null }, ...conversations];
-      return HttpResponse.json({ id: CREATED, uuid: 'conversation-uuid-42', project_id: PROJECT, name: 'First turn', participants: [] }, { status: 201 });
+      return HttpResponse.json({ id: CREATED, project_id: PROJECT, name: 'First turn', participants: [] }, { status: 201 });
     }),
     http.post(`${BASE}/elitea_core/participants/prompt_lib/${PROJECT}/${CREATED}`, () => HttpResponse.json([])),
     ...conversationHandlers(EXISTING),
     ...conversationHandlers(CREATED),
     http.post(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/:conversationUuid`, ({ params }) => {
       // The server's listing buckets by the last message: the conversation is now in Today.
-      const id = Number(String(params['conversationUuid']).replace('conversation-uuid-', ''));
-      messagesSent.push(String(id));
+      const id = String(params['conversationUuid']);
+      messagesSent.push(id);
       conversations = conversations.map((c) => (c.id === id ? { ...c, group: 'Today' } : c));
       return HttpResponse.json({ execution_id: 'execution-1', events_url: `${BASE}/executions/${PROJECT}/execution-1/events` });
     }),
@@ -135,7 +135,7 @@ function mount(initialEntry = `/chat/${String(EXISTING)}`) {
   const frame = (children: ReactNode): ReactNode => (
     <DesktopFrame
       permissions={new Set(PERMITTED)}
-      projects={[{ id: Number(PROJECT), name: 'Platform', suspended: false }]}
+      projects={[{ id: PROJECT, name: 'Platform', suspended: false }]}
       selectedProjectId={PROJECT}
       onSelectProject={() => undefined}
     >
@@ -190,7 +190,7 @@ beforeEach(() => {
   conversationPuts = [];
   messagesSent = [];
   resetConfigForTests();
-  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '1' };
+  globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   clearNamespace();
   eventSources = installTestEventSource();
@@ -273,7 +273,7 @@ describe('the desktop chat: the title row and the selection', { timeout: testTim
 describe('the desktop chat: a message moves the chat to Today', { timeout: testTimeout(30_000) }, () => {
   it('moves a conversation from an older group to the top of Today when a message is sent', async () => {
     conversations = [
-      { id: 40, name: 'Fresh chat', folderId: null },
+      { id: '00000040-0000-4000-8001-000000000000', name: 'Fresh chat', folderId: null },
       { id: EXISTING, name: 'Release notes', folderId: null, group: 'This month' },
     ];
     const user = userEvent.setup();

@@ -7,8 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Status is the state of the copy in all stores of the deployment.
@@ -21,6 +19,9 @@ type Status struct {
 	// A write after the servers' last one cannot be missed only when this is
 	// later than that write, so the switch asks EqualSince.
 	VerifiedSince *time.Time `json:"verified_since"`
+	// Converted reports that the switch to GUIDs is done. There is nothing to
+	// compare then, and Equal is false.
+	Converted bool `json:"converted"`
 }
 
 // EqualSince reports that both lists were compared and found equal after t. The
@@ -55,14 +56,21 @@ type StoreStatus struct {
 
 // ProjectError is why a project is not equal.
 type ProjectError struct {
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Error     string              `json:"error"`
+	ProjectID int64  `json:"project_id"`
+	Error     string `json:"error"`
 }
 
 // ReadStatus reads the state tables. It does not look at the stores: a write by
 // a server that runs with the setting off is seen by the next pass only.
 func ReadStatus(ctx context.Context, pool *pgxpool.Pool) (Status, error) {
 	status := Status{Stores: []StoreStatus{}}
+	converted, err := Converted(ctx, pool)
+	if err != nil {
+		return status, fmt.Errorf("guid copies: read the status: %w", err)
+	}
+	if converted {
+		return convertedStatus(ctx, pool)
+	}
 	rows, err := pool.Query(ctx, `
 WITH known AS (
     SELECT s.store, project.id, p.objects, p.bytes, p.copied, p.failed, p.uploads_until, p.clean_started_at,
@@ -110,6 +118,30 @@ SELECT project_id, last_error FROM elitea_storage.guid_projects WHERE store = $1
 		if one.Errors, err = pgx.CollectRows(errs, pgx.RowToStructByPos[ProjectError]); err != nil {
 			return status, fmt.Errorf("guid copies: read the errors: %w", err)
 		}
+	}
+	return status, nil
+}
+
+// convertedStatus is the status after the switch: the stores that the state
+// tables still know, and the number of projects whose old names are not removed
+// yet. centry.project.id is a uuid then and cannot be joined to those numbers.
+func convertedStatus(ctx context.Context, pool *pgxpool.Pool) (Status, error) {
+	status := Status{Stores: []StoreStatus{}, Converted: true}
+	rows, err := pool.Query(ctx, `
+SELECT s.store, s.mode, s.pass_started_at, s.pass_finished_at,
+       (SELECT count(*) FROM elitea_storage.guid_projects AS p WHERE p.store = s.store)
+  FROM elitea_storage.guid_stores AS s ORDER BY s.store`)
+	if err == nil {
+		status.Stores, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (StoreStatus, error) {
+			one := StoreStatus{Errors: []ProjectError{}}
+			return one, row.Scan(&one.Store, &one.Mode, &one.PassStartedAt, &one.PassFinishedAt, &one.Projects)
+		})
+	}
+	switch {
+	case isUndefinedTable(err):
+		status.Stores = []StoreStatus{} // the clean-up dropped the tables
+	case err != nil:
+		return status, fmt.Errorf("guid copies: read the status: %w", err)
 	}
 	return status, nil
 }

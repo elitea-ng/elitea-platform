@@ -65,7 +65,7 @@ function Notices({ notices }: { readonly notices: readonly string[] }) {
   return (
     <Box component="ul" aria-live="polite" sx={{ margin: 0, paddingLeft: 2.5 }} data-testid="brand-preview-notices">
       {notices.map((notice, index) => (
-        <Typography component="li" variant="bodySmall" color="text.secondary" key={`${index}-${notice}`}>
+        <Typography component="li" variant="bodySmall" key={`${index}-${notice}`}>
           {notice}
         </Typography>
       ))}
@@ -88,14 +88,14 @@ export function LoadPanel({ state, actions }: LoadPanelProps) {
         gap: 1.5,
         padding: 2,
         borderRadius: theme.vars.shape.radiusMd,
-        border: `0.0625rem dashed ${theme.vars.palette.border.lines}`,
+        border: `0.0625rem dashed ${theme.vars.palette.role.border}`,
       })}
       data-testid="brand-preview-dropzone"
     >
       <Typography variant="headingSmall" component="h2">
         {t('entries.brandPreview.load.title', 'Load')}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('entries.brandPreview.load.hint', 'Drop brand-pack.json and assets here, or pick them below. Nothing leaves this page.')}
       </Typography>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>

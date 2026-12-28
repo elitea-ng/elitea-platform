@@ -9,11 +9,11 @@
  *  - `client_credentials`: a client id + secret exchanged at
  *    `/api/v2/scim/oauth/token` for a short-lived access token.
  *
- *   GET    /admin/scim_clients/administration
- *   POST   /admin/scim_clients/administration
- *   POST   /admin/scim_clients/administration/{id}/rotate
- *   POST   /admin/scim_clients/administration/{id}/revoke
- *   DELETE /admin/scim_clients/administration/{id}
+ *   GET    /console/scim_clients/console
+ *   POST   /console/scim_clients/console
+ *   POST   /console/scim_clients/console/{id}/rotate
+ *   POST   /console/scim_clients/console/{id}/revoke
+ *   DELETE /console/scim_clients/console/{id}
  *
  * ## The secret never enters the query cache
  *
@@ -36,7 +36,7 @@ import { unwrapBody } from "@/shared/api/unwrap";
 
 import { reasonFields, reasonHeaders, type AdminReason } from "../adminDangerousAction";
 
-const CLIENTS_URL = "/admin/scim_clients/administration";
+const CLIENTS_URL = "/console/scim_clients/console";
 
 /** Used until the listing has loaded; the server answers the same values. */
 export const SCIM_BASE_PATH = "/api/v2/scim/v2";
@@ -58,7 +58,7 @@ export interface AdminScimClient {
   /** The last four characters of the secret, so a row can be told apart. */
   readonly secret_hint: string;
   readonly status: "active" | "revoked" | "expired";
-  readonly created_by?: number | null;
+  readonly created_by?: string | null;
   readonly created_by_name?: string;
   readonly created_at: string;
   readonly last_used_at?: string | null;
@@ -87,7 +87,7 @@ const adminScimClientKeys = {
   list: () => ["admin", "scimClients", "list"] as const,
 };
 
-/** `GET /admin/scim_clients/administration`. */
+/** `GET /console/scim_clients/console`. */
 export function useAdminScimClients(): UseQueryResult<
   AdminScimClientList,
   Error
@@ -140,7 +140,7 @@ interface AdminScimClientWrite {
   readonly reason: AdminReason;
 }
 
-/** `POST /admin/scim_clients/administration` — answers the secret once. */
+/** `POST /console/scim_clients/console` — answers the secret once. */
 export function useCreateAdminScimClient(): UseMutationResult<
   AdminScimClientSecret,
   Error,
@@ -159,7 +159,7 @@ export function useCreateAdminScimClient(): UseMutationResult<
             ...(draft.expiresAt === undefined
               ? {}
               : { expires_at: draft.expiresAt }),
-            ...reasonFields("POST /api/v2/admin/scim_clients/administration", reason),
+            ...reasonFields("POST /api/v2/console/scim_clients/console", reason),
           }),
         }),
       ),
@@ -183,7 +183,7 @@ export function useRotateAdminScimClient(): UseMutationResult<
       readSecret(
         await eliteaFetch<unknown>(clientUrl(id, "rotate"), {
           method: "POST",
-          ...reasonHeaders("POST /api/v2/admin/scim_clients/administration/{id}/rotate", reason),
+          ...reasonHeaders("POST /api/v2/console/scim_clients/console/{id}/rotate", reason),
         }),
       ),
     gcTime: 0,
@@ -203,7 +203,7 @@ export function useRevokeAdminScimClient(): UseMutationResult<
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(clientUrl(id, "revoke"), {
         method: "POST",
-        ...reasonHeaders("POST /api/v2/admin/scim_clients/administration/{id}/revoke", reason),
+        ...reasonHeaders("POST /api/v2/console/scim_clients/console/{id}/revoke", reason),
       });
     },
     onSuccess: () =>
@@ -222,7 +222,7 @@ export function useDeleteAdminScimClient(): UseMutationResult<
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(clientUrl(id), {
         method: "DELETE",
-        ...reasonHeaders("DELETE /api/v2/admin/scim_clients/administration/{id}", reason),
+        ...reasonHeaders("DELETE /api/v2/console/scim_clients/console/{id}", reason),
       });
     },
     onSuccess: () =>

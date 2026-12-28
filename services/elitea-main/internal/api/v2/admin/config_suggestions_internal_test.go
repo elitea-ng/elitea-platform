@@ -1,6 +1,6 @@
 package admin
 
-// `GET /admin/plugin_config_suggestions/administration/{key}`.
+// `GET /console/plugin_config_suggestions/console/{key}`.
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -44,7 +45,7 @@ func (stub *toolkitRegistryStub) ToolkitToolNames(toolkitType string) ([]string,
 
 func suggestionsRouter(handler *Handler) *chi.Mux {
 	router := chi.NewRouter()
-	router.Get("/admin/plugin_config_suggestions/{mode}/{key}", handler.PluginConfigSuggestions)
+	router.Get("/console/plugin_config_suggestions/{mode}/{key}", handler.PluginConfigSuggestions)
 	return router
 }
 
@@ -52,7 +53,7 @@ func suggestionsGet(t *testing.T, handler *Handler, path string) (*httptest.Resp
 	t.Helper()
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 	suggestionsRouter(handler).ServeHTTP(recorder, request)
 	body := map[string]any{}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
@@ -77,7 +78,7 @@ func registryHandler() *Handler {
 // and `data.labels`, so the field asking for suggestions got `undefined`.
 func TestSuggestionsAnswerTheWrappedShape(t *testing.T) {
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_names")
+		"/console/plugin_config_suggestions/console/toolkit_names")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -95,13 +96,13 @@ func TestSuggestionsAnswerTheWrappedShape(t *testing.T) {
 
 func TestToolkitToolSuggestionsNeedTheirToolkit(t *testing.T) {
 	recorder, _ := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools")
+		"/console/plugin_config_suggestions/console/toolkit_tools")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d", recorder.Code)
 	}
 
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=github")
+		"/console/plugin_config_suggestions/console/toolkit_tools?toolkit=github")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -117,7 +118,7 @@ func TestToolkitToolSuggestionsNeedTheirToolkit(t *testing.T) {
 // render a row the operator had already saved.
 func TestAnUnknownToolkitAnswersAnEmptyListNotAnError(t *testing.T) {
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=not_a_toolkit")
+		"/console/plugin_config_suggestions/console/toolkit_tools?toolkit=not_a_toolkit")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -144,7 +145,7 @@ func TestAnEmptyRegistryReportsUnavailableRatherThanEmpty(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, source := range []string{"toolkit_names", "toolkit_tools?toolkit=github"} {
 				recorder, body := suggestionsGet(t, handler,
-					"/admin/plugin_config_suggestions/administration/"+source)
+					"/console/plugin_config_suggestions/console/"+source)
 				if recorder.Code != http.StatusNotImplemented {
 					t.Fatalf("%s: status=%d body=%s", source, recorder.Code, recorder.Body.String())
 				}
@@ -160,7 +161,7 @@ func TestAnUnknownSuggestionSourceIsRefused(t *testing.T) {
 	// 400, not an empty list: an unknown source is a caller bug, and answering
 	// "no suggestions" would hide a typo in a field's schema.
 	recorder, _ := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/not_a_source")
+		"/console/plugin_config_suggestions/console/not_a_source")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d", recorder.Code)
 	}

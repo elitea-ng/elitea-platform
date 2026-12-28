@@ -68,6 +68,7 @@ describe('hiddenToolkitTypes', () => {
 // Issue 4233 (client contract 1.147): the answer is asked about a project, so an image model that only the
 // project holds turns image generation on for that project.
 describe('useRuntimeCapabilities with a project', () => {
+  const P7 = '00000007-0000-4000-8001-000000000000';
   const PATH = '/api/v2/elitea_core/runtime_capabilities';
   const asked: (string | null)[] = [];
 
@@ -80,7 +81,7 @@ describe('useRuntimeCapabilities with a project', () => {
         asked.push(project);
         return HttpResponse.json({
           worker: 'rust',
-          internal_tools: { image_generation: project === '7' },
+          internal_tools: { image_generation: project === P7 },
           hidden_toolkit_types: [],
         });
       }),
@@ -95,13 +96,13 @@ describe('useRuntimeCapabilities with a project', () => {
   );
 
   it('sends the project, and answers for it', async () => {
-    const { result } = renderHook(() => useRuntimeCapabilities('7'), { wrapper });
+    const { result } = renderHook(() => useRuntimeCapabilities(P7), { wrapper });
     await waitFor(() => expect(result.current?.internal_tools?.['image_generation']).toBe(true));
-    expect(asked).toEqual(['7']);
+    expect(asked).toEqual([P7]);
   });
 
-  it('sends no project when there is none or it is not a positive whole number', async () => {
-    for (const project of [undefined, '', 'abc', '0', '-2', '1.5']) {
+  it('sends no project when there is none or it is not a GUID (an old number included)', async () => {
+    for (const project of [undefined, '', 'abc', '0', '-2', '1.5', '7']) {
       asked.length = 0;
       const { result, unmount } = renderHook(() => useRuntimeCapabilities(project), { wrapper });
       await waitFor(() => expect(result.current).toBeDefined());
@@ -118,7 +119,7 @@ describe('useRuntimeCapabilities with a project', () => {
           : HttpResponse.json({ worker: 'rust', internal_tools: { planner: true }, hidden_toolkit_types: [] }),
       ),
     );
-    const { result } = renderHook(() => useRuntimeCapabilities('7'), { wrapper });
+    const { result } = renderHook(() => useRuntimeCapabilities(P7), { wrapper });
     await waitFor(() => expect(result.current?.internal_tools?.['planner']).toBe(true));
   });
 });

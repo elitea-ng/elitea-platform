@@ -13,6 +13,8 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -160,11 +162,11 @@ func validateAuthoritativeInput(input *runtimev1.ToolkitExecuteReadInputV1) erro
 	if err != nil {
 		return ErrInvalidAuthoritativeToolkitReadInput
 	}
-	id, ok := toolkit["id"].(json.Number)
-	if !ok || id.String() == "" || id.String()[0] == '-' || id.String() == "0" {
+	id, ok := toolkit["id"].(string)
+	if !ok {
 		return ErrInvalidAuthoritativeToolkitReadInput
 	}
-	if _, err := id.Int64(); err != nil {
+	if _, ok := objectids.Param[objectids.ToolkitID](id); !ok {
 		return ErrInvalidAuthoritativeToolkitReadInput
 	}
 	if toolkit["type"] != input.GetToolkitType() || toolkit["toolkit_name"] != input.GetToolkitName() {

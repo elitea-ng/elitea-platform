@@ -23,7 +23,7 @@ import type {
 
 /** `id` is a Go `int` (`json:"id"`, no string formatting) — a real JSON number on the wire, unlike e.g. `UserRecord.id`. */
 export interface ParticipantWire {
-  readonly id: number;
+  readonly id: string;
   readonly entity_name: string;
   readonly entity_meta?: Readonly<Record<string, unknown>> | null;
   readonly entity_settings?: Readonly<Record<string, unknown>> | null;
@@ -107,7 +107,7 @@ function normaliseEntitySettings(wire: Readonly<Record<string, unknown>> | null 
     ...(llmSettings !== undefined && llmSettings !== null
       ? { llmSettings: llmSettings as Readonly<Record<string, unknown>> }
       : {}),
-    ...(typeof versionId === 'string' || typeof versionId === 'number' ? { versionId } : {}),
+    ...(typeof versionId === 'string' ? { versionId } : {}),
     ...('variables' in wire ? { variables: wire['variables'] } : {}),
     ...('icon_meta' in wire ? { iconMeta: wire['icon_meta'] } : {}),
     ...(toolkitType !== undefined ? { toolkitType } : {}),

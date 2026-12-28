@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -18,13 +19,13 @@ var elevationClock = time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 
 func validElevationStart() adminaccess.ElevationStart {
 	return adminaccess.ElevationStart{
-		UserID:            7,
+		UserID:            objectids.UserIDFromTestNumber(7),
 		BrowserSessionRef: 41,
 		Level:             adminaccess.ElevationLevelAdmin,
 		Path:              adminaccess.ElevationPathApproved,
 		ReasonCode:        adminaccess.ElevationReasonIncident,
 		Reason:            "the provider is down",
-		ApproverUserID:    8,
+		ApproverUserID:    objectids.UserIDFromTestNumber(8),
 		At:                elevationClock,
 		Duration:          time.Hour,
 	}
@@ -49,19 +50,21 @@ func TestStartElevationRefusesBadInputBeforeTheDatabase(t *testing.T) {
 		"empty path":               {func(s *adminaccess.ElevationStart) { s.Path = "" }, adminaccess.ErrElevationPath},
 		"unknown reason code":      {func(s *adminaccess.ElevationStart) { s.ReasonCode = "curiosity" }, adminaccess.ErrElevationReasonCode},
 		"blank reason":             {func(s *adminaccess.ElevationStart) { s.Reason = "  " }, adminaccess.ErrElevationInvalid},
-		"no person":                {func(s *adminaccess.ElevationStart) { s.UserID = 0 }, adminaccess.ErrElevationInvalid},
+		"no person":                {func(s *adminaccess.ElevationStart) { s.UserID = objectids.UserIDFromTestNumber(0) }, adminaccess.ErrElevationInvalid},
 		"no clock":                 {func(s *adminaccess.ElevationStart) { s.At = time.Time{} }, adminaccess.ErrElevationNoTimestamp},
 		"no duration":              {func(s *adminaccess.ElevationStart) { s.Duration = 0 }, adminaccess.ErrElevationInvalid},
 		"above the online ceiling": {func(s *adminaccess.ElevationStart) { s.Duration = adminaccess.MaxElevationDurationOnline + time.Second }, adminaccess.ErrElevationInvalid},
 		"above the sealed ceiling": {func(s *adminaccess.ElevationStart) {
-			s.Path, s.ApproverUserID, s.Duration = adminaccess.ElevationPathSealed, 0, adminaccess.MaxElevationDurationSealed+time.Second
+			s.Path, s.ApproverUserID, s.Duration = adminaccess.ElevationPathSealed, objectids.UserIDFromTestNumber(0), adminaccess.MaxElevationDurationSealed+time.Second
 		}, adminaccess.ErrElevationInvalid},
-		"approved with no approver": {func(s *adminaccess.ElevationStart) { s.ApproverUserID = 0 }, adminaccess.ErrElevationInvalid},
+		"approved with no approver": {func(s *adminaccess.ElevationStart) { s.ApproverUserID = objectids.UserIDFromTestNumber(0) }, adminaccess.ErrElevationInvalid},
 		"approved by the person":    {func(s *adminaccess.ElevationStart) { s.ApproverUserID = s.UserID }, adminaccess.ErrElevationInvalid},
-		"approved by the requester": {func(s *adminaccess.ElevationStart) { s.RequesterUserID, s.ApproverUserID = 9, 9 }, adminaccess.ErrElevationInvalid},
-		"self with an approver":     {func(s *adminaccess.ElevationStart) { s.Path = adminaccess.ElevationPathSelf }, adminaccess.ErrElevationInvalid},
+		"approved by the requester": {func(s *adminaccess.ElevationStart) {
+			s.RequesterUserID, s.ApproverUserID = objectids.UserIDFromTestNumber(9), objectids.UserIDFromTestNumber(9)
+		}, adminaccess.ErrElevationInvalid},
+		"self with an approver": {func(s *adminaccess.ElevationStart) { s.Path = adminaccess.ElevationPathSelf }, adminaccess.ErrElevationInvalid},
 		"self at super_admin": {func(s *adminaccess.ElevationStart) {
-			s.Path, s.ApproverUserID, s.Level = adminaccess.ElevationPathSelf, 0, adminaccess.ElevationLevelSuperAdmin
+			s.Path, s.ApproverUserID, s.Level = adminaccess.ElevationPathSelf, objectids.UserIDFromTestNumber(0), adminaccess.ElevationLevelSuperAdmin
 		}, adminaccess.ErrElevationInvalid},
 		"started before the request": {func(s *adminaccess.ElevationStart) { s.RequestedAt = s.At.Add(time.Minute) }, adminaccess.ErrElevationInvalid},
 	} {

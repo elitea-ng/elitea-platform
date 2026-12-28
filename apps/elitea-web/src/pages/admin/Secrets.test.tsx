@@ -64,26 +64,26 @@ function useSecretHandlers(
   options: { listStatus?: number; listBody?: Record<string, string> } = {},
 ): void {
   server.use(
-    http.get('*/secrets/secrets/administration/*', ({ request }) => {
+    http.get('*/secrets/secrets/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       if (options.listStatus !== undefined) {
         return HttpResponse.json(options.listBody, { status: options.listStatus });
       }
       return HttpResponse.json(LISTING);
     }),
-    http.get('*/secrets/secret/administration/*', ({ request }) => {
+    http.get('*/secrets/secret/console/*', ({ request }) => {
       recorded.push({ method: 'GET_ONE', url: request.url, body: null });
       return HttpResponse.json({ secret: REVEALED });
     }),
-    http.post('*/secrets/secret/administration/*', async ({ request }) => {
+    http.post('*/secrets/secret/console/*', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json({ message: 'Project secret was saved' });
     }),
-    http.put('*/secrets/secret/administration/*', async ({ request }) => {
+    http.put('*/secrets/secret/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json({ message: 'Project secret was updated' });
     }),
-    http.delete('*/secrets/secret/administration/*', ({ request }) => {
+    http.delete('*/secrets/secret/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return new HttpResponse(null, { status: 204 });
     }),
@@ -110,15 +110,15 @@ async function findUserSecretRow(): Promise<HTMLElement> {
   // Wait for the CELL, not just the grid: the grid element exists before the
   // listing resolves, so finding it first would search an empty body.
   await screen.findByText('shared_marker');
-  const grid = screen.getByRole('grid');
+  const grid = screen.getByRole('table');
   const row = within(grid)
     .getAllByRole('row')
-    .find((candidate) => candidate.getAttribute('data-id') === 'shared_marker');
+    .find((candidate) => candidate.getAttribute('data-row-key') === 'shared_marker');
   if (!row) throw new Error('no grid row for shared_marker');
   return row;
 }
 
-describe('Admin › Secrets', () => {
+describe('Console › Secrets', () => {
   it('splits the vault into User and Internal tabs by NAME and lists only user secrets first', async () => {
     renderAdminRoute(<AdminSecrets />);
 
@@ -136,7 +136,7 @@ describe('Admin › Secrets', () => {
 
     expect(recorded.length).toBeGreaterThan(0);
     for (const entry of recorded) {
-      expect(entry.url).toContain('/administration/');
+      expect(entry.url).toMatch(/\/console(\/|$)/);
       expect(entry.url).not.toContain('/default/');
     }
   });
@@ -155,7 +155,7 @@ describe('Admin › Secrets', () => {
     expect(await screen.findByText(REVEALED)).toBeInTheDocument();
     const reveals = recorded.filter((entry) => entry.method === 'GET_ONE');
     expect(reveals).toHaveLength(1);
-    expect(reveals[0]?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(reveals[0]?.url).toContain('/secrets/secret/console/shared_marker');
   });
 
   it('creates a secret with the legacy {secret} body', async () => {
@@ -172,7 +172,7 @@ describe('Admin › Secrets', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const write = writes()[0];
     expect(write?.method).toBe('POST');
-    expect(write?.url).toContain('/secrets/secret/administration/0/new_marker');
+    expect(write?.url).toContain('/secrets/secret/console/new_marker');
     expect(write?.body).toEqual({ secret: 'marker-two' });
   });
 
@@ -229,7 +229,7 @@ describe('Admin › Secrets', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const write = writes()[0];
     expect(write?.method).toBe('PUT');
-    expect(write?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(write?.url).toContain('/secrets/secret/console/shared_marker');
     expect(write?.body).toEqual({ secret: { old_name: 'shared_marker', value: 'marker-three' } });
   });
 
@@ -249,7 +249,7 @@ describe('Admin › Secrets', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]?.method).toBe('DELETE');
-    expect(writes()[0]?.url).toContain('/secrets/secret/administration/0/shared_marker');
+    expect(writes()[0]?.url).toContain('/secrets/secret/console/shared_marker');
   });
 
   it('shows internal secrets read-only rather than hiding them', async () => {
@@ -279,7 +279,7 @@ describe('Admin › Secrets', () => {
 
     renderAdminRoute(<AdminSecrets />);
 
-    const banner = await screen.findByTestId('admin-secrets-unavailable');
+    const banner = await screen.findByTestId('admin-secrets-table-error');
     expect(banner).toHaveTextContent('global vault is unreadable');
     expect(banner).not.toHaveTextContent('Failed to load the global secrets.');
   });
@@ -287,7 +287,7 @@ describe('Admin › Secrets', () => {
   it('renders the server’s refusal in the dialog when a create is rejected', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/secrets/secret/administration/*', async ({ request }) => {
+      http.post('*/secrets/secret/console/*', async ({ request }) => {
         recorded.push({ method: 'POST', url: request.url, body: await request.json() });
         return HttpResponse.json({ message: 'Secret "new_marker" already exists' }, { status: 400 });
       }),
@@ -322,7 +322,7 @@ describe('Admin › Secrets', () => {
 
 // Read-only mode (R3.4b, issue 2613): at the read level of `secrets` every
 // write is disabled, and the reveal, a read, still works.
-describe('Admin › Secrets - view only', () => {
+describe('Console › Secrets - view only', () => {
   it('disables create, edit and delete at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'secrets');
     renderAdminRoute(<AdminSecrets />);
@@ -336,3 +336,26 @@ describe('Admin › Secrets - view only', () => {
     expect(writes()).toEqual([]);
   });
 });
+
+describe('Console › Secrets, for a caller who reads only the settings of the page', () => {
+  it('shows the settings and asks for no secrets', async () => {
+    serveConsoleLevel('read', 'access');
+    server.use(
+      http.get('*/console/plugin_config_schemas/console', () =>
+        HttpResponse.json({
+          sections: [
+            { id: 'default_secrets', title: 'Default secrets', fields: [{ key: 'names', type: 'string', title: 'Names', default: '' }] },
+          ],
+        }),
+      ),
+      http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: {} })),
+    );
+    renderAdminRoute(<AdminSecrets />);
+    expect(await screen.findByRole('heading', { name: 'Platform secrets' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(await screen.findByTestId('admin-section-default_secrets')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+});
+

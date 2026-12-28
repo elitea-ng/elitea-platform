@@ -24,7 +24,7 @@ import { isApplicationParticipant } from './useChatBoxSend.helpers';
 import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 interface ParticipantRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly project_id?: unknown } | null;
   readonly entity_settings?: Readonly<Record<string, unknown>> | null;
 }
@@ -48,7 +48,7 @@ export function publicAgentRow(target: unknown, publicId: string): ParticipantRo
   const row = target as ParticipantRow;
   if (typeof row.id !== 'string' && typeof row.id !== 'number') return undefined;
   const projectId = row.entity_meta?.project_id;
-  if ((typeof projectId !== 'string' && typeof projectId !== 'number') || publicId === '') return undefined;
+  if (typeof projectId !== 'string' || publicId === '') return undefined;
   return isPublicProject(projectId, publicId) ? row : undefined;
 }
 

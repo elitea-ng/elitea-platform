@@ -4,30 +4,30 @@ import { builderActions, builderEntityOf, builderEntityPath, isBuilderToolName }
 
 describe('builderEntityOf', () => {
   it('reads the entity a builder_apply created', () => {
-    const output = { entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create', link: '/app/agents/all/102' };
-    expect(builderEntityOf(output)).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
-    expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' });
-    expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe(102);
+    const output = { entity_type: 'agent', entity_id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'create', link: '/app/agents/all/00000102-0000-4000-8001-000000000000' };
+    expect(builderEntityOf(output)).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
+    expect(builderEntityOf(JSON.stringify(output))).toEqual({ type: 'agent', id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'created' });
+    expect(builderEntityOf(JSON.stringify(JSON.stringify(output)))?.id).toBe('00000102-0000-4000-8001-000000000000');
   });
 
   it('reads a pipeline update through an MCP envelope', () => {
-    const output = { content: [{ type: 'text', text: JSON.stringify({ entity_type: 'pipeline', entity_id: '7', name: 'Nightly', op: 'update' }) }] };
-    expect(builderEntityOf(output)).toEqual({ type: 'pipeline', id: 7, name: 'Nightly', op: 'updated' });
+    const output = { content: [{ type: 'text', text: JSON.stringify({ entity_type: 'pipeline', entity_id: '00000007-0000-4000-8001-000000000000', name: 'Nightly', op: 'update' }) }] };
+    expect(builderEntityOf(output)).toEqual({ type: 'pipeline', id: '00000007-0000-4000-8001-000000000000', name: 'Nightly', op: 'updated' });
   });
 
   // The shape the worker persists and streams for a call of the builder's MCP
   // server: `{"output": "<the tool's JSON text>"}` as text (#3936, #4106).
   it('reads the result as the worker hands it on', () => {
-    const body = JSON.stringify({ id: 100, entity_type: 'agent', entity_id: 100, name: 'Parrot', op: 'create' });
-    const parrot = { type: 'agent', id: 100, name: 'Parrot', op: 'created' };
+    const body = JSON.stringify({ id: '00000100-0000-4000-8001-000000000000', entity_type: 'agent', entity_id: '00000100-0000-4000-8001-000000000000', name: 'Parrot', op: 'create' });
+    const parrot = { type: 'agent', id: '00000100-0000-4000-8001-000000000000', name: 'Parrot', op: 'created' };
     expect(builderEntityOf(JSON.stringify({ output: body }))).toEqual(parrot);
     expect(builderEntityOf({ output: body })).toEqual(parrot);
     expect(builderEntityOf({ output: JSON.stringify({ changeset_id: 'a', status: 'proposed' }) })).toBeUndefined();
   });
 
   it('reads the Skills Builder answer', () => {
-    const text = 'Created Skill: [Changelog](/app/skills/all/41). Saved description: "d". Tell the user by that name and link.';
-    expect(builderEntityOf(text)).toEqual({ type: 'skill', id: 41, name: 'Changelog', op: 'created' });
+    const text = 'Created Skill: [Changelog](/app/skills/all/00000041-0000-4000-8001-000000000000). Saved description: "d". Tell the user by that name and link.';
+    expect(builderEntityOf(text)).toEqual({ type: 'skill', id: '00000041-0000-4000-8001-000000000000', name: 'Changelog', op: 'created' });
     expect(builderEntityOf(text.replace('Created', 'Updated'))?.op).toBe('updated');
   });
 
@@ -36,7 +36,7 @@ describe('builderEntityOf', () => {
     expect(builderEntityOf({ changeset_id: 'a'.repeat(32), status: 'proposed' })).toBeUndefined();
     expect(builderEntityOf({ status: 'applied', entity_type: 'project_context' })).toBeUndefined();
     expect(builderEntityOf('The skill was not saved: the platform could not be reached.')).toBeUndefined();
-    expect(builderEntityOf({ entity_type: 'agent', entity_id: 0 })).toBeUndefined();
+    expect(builderEntityOf({ entity_type: 'agent', entity_id: null })).toBeUndefined();
     expect(builderEntityOf(undefined)).toBeUndefined();
   });
 });
@@ -77,8 +77,8 @@ describe('builder tool names', () => {
   });
 
   it('opens each editor under the app base', () => {
-    expect(builderEntityPath({ type: 'agent', id: 3, name: '', op: undefined })).toBe('/agents/all/3');
-    expect(builderEntityPath({ type: 'pipeline', id: 3, name: '', op: undefined })).toBe('/pipelines/all/3');
-    expect(builderEntityPath({ type: 'skill', id: 3, name: '', op: undefined })).toBe('/skills/all/3');
+    expect(builderEntityPath({ type: 'agent', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/agents/all/00000003-0000-4000-8001-000000000000');
+    expect(builderEntityPath({ type: 'pipeline', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/pipelines/all/00000003-0000-4000-8001-000000000000');
+    expect(builderEntityPath({ type: 'skill', id: '00000003-0000-4000-8001-000000000000', name: '', op: undefined })).toBe('/skills/all/00000003-0000-4000-8001-000000000000');
   });
 });

@@ -14,7 +14,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { listMicrosoftAppOffers } from '@/shared/api/generated/configurations/configurations';
 import type { MicrosoftAppOffers } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { wireId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface UseMicrosoftAppOffersParams {
   /** The credential type, for example `outlook`. `undefined` disables the read. */
@@ -22,22 +22,21 @@ export interface UseMicrosoftAppOffersParams {
   readonly projectId: ProjectId | undefined;
 }
 
-function numericProjectId(projectId: ProjectId | undefined): number | undefined {
-  const id = parseObjectId(projectId);
-  return id === null ? undefined : wireId(id);
+function readableProjectId(projectId: ProjectId | undefined): string | undefined {
+  return parseObjectId(projectId) ?? undefined;
 }
 
 export function useMicrosoftAppOffers({
   credentialType,
   projectId,
 }: UseMicrosoftAppOffersParams): UseQueryResult<MicrosoftAppOffers, Error> {
-  const id = numericProjectId(projectId);
+  const id = readableProjectId(projectId);
   return useQuery({
     queryKey: ['microsoft-app-offers', id, credentialType] as const,
     enabled: id !== undefined && credentialType !== undefined && credentialType !== '',
     retry: false,
     staleTime: 30_000,
     queryFn: async ({ signal }) =>
-      unwrapBody(await listMicrosoftAppOffers(id ?? 0, { credential_type: credentialType ?? '' }, { signal })) as MicrosoftAppOffers,
+      unwrapBody(await listMicrosoftAppOffers(id ?? '', { credential_type: credentialType ?? '' }, { signal })) as MicrosoftAppOffers,
   });
 }

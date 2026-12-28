@@ -40,13 +40,13 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const BUDGETS_URL = `${BASE_URL}/admin/app/budgets`;
+const BUDGETS_URL = `${BASE_URL}/console/budgets`;
 
-/* elitea_issues: #6009, #6022, #6178 — product gap: no Excel/export affordance exists anywhere on Admin > Budgets (#6178's "limited to 1000 rows" presupposes an export that does not exist at all) */
+/* elitea_issues: #6009, #6022, #6178 — product gap: no Excel/export affordance exists anywhere on Console > Budgets (#6178's "limited to 1000 rows" presupposes an export that does not exist at all) */
 adminTest('J-budgets-gap: Budgets has no export-to-Excel affordance', async ({ page }) => {
   adminTest.fail(
     true,
-    '#6009: product gap — Admin > Budgets has no Export-to-Excel action (nor does #6022\'s per-project Usage export exist); #6178 is NA against this app for the same reason',
+    '#6009: product gap — Console > Budgets has no Export-to-Excel action (nor does #6022\'s per-project Usage export exist); #6178 is NA against this app for the same reason',
   );
 
   await page.goto(BUDGETS_URL, { waitUntil: 'domcontentloaded' });
@@ -89,10 +89,10 @@ adminTest('J-budgets-gap: chat ErrorTrace has no budget-exceeded friendly messag
 adminTest('J-budgets-gap: no configurable budget warning threshold field exists', async ({ page }) => {
   adminTest.fail(
     true,
-    '#6012: product gap — no per-scope (Team/Personal/Member) configurable budget warning threshold exists anywhere in Admin > Features or Configuration; #6011 (threshold/limit notifications) and #6014 (warning banner above the chat input) are unimplemented for the same reason — there is no threshold config to drive them',
+    '#6012: product gap — no per-scope (Team/Personal/Member) configurable budget warning threshold exists anywhere in Console > Features or Configuration; #6011 (threshold/limit notifications) and #6014 (warning banner above the chat input) are unimplemented for the same reason — there is no threshold config to drive them',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/configuration`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/configuration`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel(/budget warning threshold/i)).toBeVisible({ timeout: 2_000 });
 });

@@ -31,8 +31,7 @@
 //!   model call.
 
 use super::restart_pg_tests::{
-    CHECKPOINT_MIGRATION, PHASE_DEADLINE, authorized_turn, connect, model_requests, pending_card,
-    run_probed_phase,
+    PHASE_DEADLINE, authorized_turn, connect, model_requests, pending_card, run_probed_phase,
 };
 use super::scoped_tests::{
     STATIC_GRAPH, Saved, answer, asking_agent, child_pipeline_yaml, ordinary_agent_request,
@@ -59,12 +58,12 @@ fn sensitive_agent() -> Value {
     json!({
         "agent_type": "agent", "instructions": "Read the release evidence and summarize it.",
         "meta": {}, "variables": [],
-        "tools": [{"id": 92, "type": "mcp", "toolkit_name": "release intelligence",
+        "tools": [{"id": "00000000-0000-0000-0000-000000000092", "type": "mcp", "toolkit_name": "release intelligence",
             "settings": {"url": "https://mcp.example.invalid/v1/mcp", "headers": null,
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["lookup_release"], "enable_caching": true, "cache_ttl": 300,
                 "ssl_verify": true}}],
-        "llm_settings": {"model_name": "child-model", "model_project_id": 23,
+        "llm_settings": {"model_name": "child-model", "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048, "reasoning_effort": null, "temperature": 0.2,
             "openai_compatible": true}
     })
@@ -171,10 +170,6 @@ async fn receipt_rows(pool: &sqlx::PgPool) -> i64 {
 async fn run_scenario(url: &str, scenario: &str, phases: &[&str]) -> IsolatedPostgres {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut pending = String::new();
     for phase in phases {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
@@ -258,7 +253,7 @@ async fn static_tool_phase(pool: &sqlx::PgPool, phase: &str, pending: &str) {
                 vec![TestModelGatewayOutcome::Response(
                     super::scoped_tests::tool_call_response(
                         "inner-call",
-                        "elitea_agent_7_v_8",
+                        "elitea_agent_0e82efb7b93bb9c8974344cc",
                         &json!({"task":"inner work"}),
                     ),
                 )],
@@ -360,12 +355,12 @@ async fn nested_gate_phase(pool: &sqlx::PgPool, phase: &str, pending: &str) {
                 vec![
                     TestModelGatewayOutcome::Response(super::scoped_tests::tool_call_response(
                         "helper-call",
-                        "elitea_agent_5_v_6",
+                        "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
                         &json!({"task":"review"}),
                     )),
                     TestModelGatewayOutcome::Response(super::scoped_tests::tool_call_response(
                         "gate-call",
-                        "elitea_agent_7_v_8",
+                        "elitea_agent_0e82efb7b93bb9c8974344cc",
                         &json!({"task":"ship it"}),
                     )),
                 ],

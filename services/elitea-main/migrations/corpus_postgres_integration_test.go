@@ -39,7 +39,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"io/fs"
 	"os"
 	"testing"
 	"time"
@@ -356,6 +358,13 @@ WHERE scope = $1 AND scope_id = $2 AND period_start = to_timestamp($3)`,
 // migration corpus. Nothing is created by hand.
 func newMigratedPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return newMigratedPoolFrom(t, migrations.Files)
+}
+
+// newMigratedPoolFrom is newMigratedPool for a corpus that is not the whole
+// one: a test that stops before a file, writes rows, and runs the rest.
+func newMigratedPoolFrom(t *testing.T, files fs.FS) *pgxpool.Pool {
+	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(databaseURLEnv))
 	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
 		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
@@ -413,11 +422,11 @@ func newMigratedPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
 
-	runner := migrate.New(pool, migrations.Files)
+	runner := migrate.New(pool, files)
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 	// The naive-clock probe the dbtest template installs, after the last
@@ -569,7 +578,7 @@ func TestMigrationCorpusBuildsUsageLedgerAndAlertConfig(t *testing.T) {
 	t.Run("soft-alert thresholds accept NULL", func(t *testing.T) {
 		// Under 0067 both columns are NOT NULL DEFAULT 80, so "this scope
 		// authored no threshold" cannot be stored and the platform default
-		// documented on PUT /admin/gateway/budget-alerts can never apply.
+		// documented on PUT /console/gateway/budget-alerts can never apply.
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, enabled, soft_alert_pct)
 VALUES ($1, 10.00, false, true, NULL)`, projectID); err != nil {
@@ -642,3 +651,20 @@ WHERE ub.project_id = $1 AND ub.user_id = $2`
 		}
 	})
 }
+
+// newConvertedPool is a database of the converted (GUID) catalog, made as a
+// fresh install makes it: the migrations of this corpus, then the switch. A test
+// of server code (it resolves a permission, reads a policy) runs on it, because
+// the server reads GUIDs; a test of the migrations themselves keeps
+// newMigratedPool, which holds the numbers of before the switch.
+func newConvertedPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return dbtest.New(t).Pool
+}
+
+// projectOne is the GUID of the project that the bootstrap schema makes, as a
+// converted database names it (the test GUID of number 1).
+const projectOne = "00000000-0000-0000-0000-000000000001"
+
+// projectGUID is the GUID a converted catalogue gives the project of a test number.
+func projectGUID(n uint64) string { return objectids.ProjectIDFromTestNumber(n).String() }

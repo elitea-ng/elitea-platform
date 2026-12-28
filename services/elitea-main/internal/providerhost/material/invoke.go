@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -23,7 +22,7 @@ import (
 
 // Rewriter turns a reference-carrying body into a material-carrying one, and
 // reports the grant it minted so a failed hop can revoke it.
-type Rewriter func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error)
+type Rewriter func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID) ([]byte, Grant, error)
 
 // Forwarder is the facade's hop, as providerhost/proxy spells it.
 type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)
@@ -36,7 +35,7 @@ type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projec
 // consumer of these parses JSON and half a document is not a shorter one.
 type Served struct {
 	ProjectID   objectids.ProjectID
-	UserID      int64
+	UserID      objectids.UserID
 	ToolkitName string
 	ToolName    string
 	Request     []byte
@@ -158,7 +157,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := OwnerID(r)
-	if userID <= 0 {
+	if !userID.Valid() {
 		// A machine principal with no owning user cannot be given a callback
 		// bearer: the token row must belong to somebody, and inventing an
 		// owner would put a credential under a user who did not ask for it.
@@ -202,7 +201,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		Revoke(r.Context(), in.Minter, logger, userID, grant.UUID)
 		status, message := Status(err, in.Status)
 		logger.Warn(in.Provider+" invoke rejected",
-			"project", projectID.Int64(), "status", status, "error", err)
+			"project", projectID, "status", status, "error", err)
 		WriteError(w, status, message)
 		return
 	}
@@ -223,7 +222,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		outcome.CaptureLimit = in.limit()
 	}
 	in.Forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)),
-		in.Path(r), strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(userID, 10))
+		in.Path(r), projectID.String(), userID.String())
 
 	// Zero means the provider never answered, which is a transport failure —
 	// it was never reached, so the invocation certainly did not start.
@@ -274,7 +273,7 @@ func ObservedForward(forward Forwarder) Forwarder {
 		forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)), providerPath, projectID, userID)
 
 		project, _ := objectids.ParseProjectID(projectID)
-		user, _ := strconv.ParseInt(userID, 10, 64)
+		user, _ := objectids.ParseUserID(userID)
 		response := outcome.Body
 		if outcome.Truncated {
 			response = nil
@@ -323,23 +322,11 @@ func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
 // PathProjectID reads and validates the {project_id} segment.
 //
-// THE UPPER BOUND IS NOT COSMETIC, and facade.ValidProjectID carries it. The
-// id is narrowed to int32 downstream to read a row (the columns are Postgres
-// `integer`), and in Go that narrowing is a silent truncation: without the
-// bound `4294967301` truncates to `5`, so a caller could name an out-of-range
-// project and have a facade resolve project 5's stored credentials — and push
-// them to the provider. CodeQL found the conversion
-// (go/incorrect-integer-conversion); the bound belongs at the only parse in
-// this request path rather than at each narrowing downstream, and NarrowRowID
-// refuses again at the narrowing itself for a caller that does not come
-// through here.
+// A path that is not a canonical GUID is not a project: the caller answers it
+// like a project nobody has. Upper case and the nil GUID are refused too, so
+// one project has one spelling in the permission resolver and the audit trail.
 func PathProjectID(r *http.Request) (objectids.ProjectID, bool) {
-	raw := chi.URLParam(r, "project_id")
-	if !facade.ValidProjectID(raw) {
-		return 0, false
-	}
-	value, err := objectids.ParseProjectID(raw)
-	return value, err == nil
+	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "project_id"))
 }
 
 // OwnerID reads the database user a callback token can belong to.
@@ -348,14 +335,14 @@ func PathProjectID(r *http.Request) (objectids.ProjectID, bool) {
 // server-derived provenance marker that only the authentication middleware
 // sets, so a context carrying a user placed there by some other path yields
 // nothing rather than an identity a facade would then sign.
-func OwnerID(r *http.Request) int64 {
+func OwnerID(r *http.Request) objectids.UserID {
 	principal, ok := auth.RuntimePrincipalFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	owner, ok := principal.OwningUserID()
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	return owner
 }

@@ -47,7 +47,7 @@ export const McpRegisteredServer = zod
   .object({
     name: zod.string(),
     tools: zod.array(McpRegisteredServerTool),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     sio_sid: zod
       .string()
       .nullable()

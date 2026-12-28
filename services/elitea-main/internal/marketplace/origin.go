@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,14 +17,14 @@ import (
 type Install struct {
 	ProjectID   objectids.ProjectID
 	EntityKind  string
-	EntityID    int64
-	ListingID   int64
-	VersionID   int64
+	EntityID    objectids.ObjectID
+	ListingID   objectids.ListingID
+	VersionID   objectids.ObjectID
 	Digest      [32]byte
 	Mode        string
 	Bindings    json.RawMessage
 	ToolsOn     bool
-	InstalledBy int64
+	InstalledBy objectids.UserID
 }
 
 // RecordInstall writes the hire. A skill attached to a second agent is added
@@ -48,19 +47,19 @@ ON CONFLICT (project_id, entity_kind, entity_id) DO NOTHING`,
 
 // StoredVersion is a listing version with what a hire needs.
 type StoredVersion struct {
-	ListingID     int64
+	ListingID     objectids.ListingID
 	ListingKind   string
 	ListingName   string
 	ListingState  string
-	VersionID     int64
+	VersionID     objectids.ObjectID
 	Name          string
 	State         string
 	Withdrawn     bool
 	Digest        [32]byte
 	Definition    json.RawMessage
 	Requirements  Requirements
-	SourceProject int64
-	EntityID      int64
+	SourceProject objectids.ProjectID
+	EntityID      objectids.ObjectID
 }
 
 // Hireable reports whether a new hire may use the version: the listing is
@@ -70,13 +69,13 @@ func (v StoredVersion) Hireable() bool {
 }
 
 // LoadVersion reads one listing version with its snapshot.
-func LoadVersion(ctx context.Context, db DB, listingID, versionID int64) (StoredVersion, error) {
+func LoadVersion(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) (StoredVersion, error) {
 	var (
 		v       StoredVersion
 		digest  []byte
 		reqsRaw []byte
 		def     []byte
-		entity  *int64
+		entity  *objectids.ObjectID
 	)
 	err := db.QueryRow(ctx, `
 SELECT l.id, l.kind, l.name, l.state, l.source_project_id, l.entity_id, v.version_id, v.name, v.state,
@@ -145,7 +144,7 @@ func GetOrigin(ctx context.Context, db DB, schema string, applicationID objectid
 	err := db.QueryRow(ctx, fmt.Sprintf(`
 SELECT meta::text FROM %s.application_versions
 WHERE application_id = $1 AND meta ? 'origin_listing_id'
-ORDER BY id LIMIT 1`, schema), applicationID).Scan(&raw)
+ORDER BY created_at, id LIMIT 1`, schema), applicationID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return legacyForkOrigin(ctx, db, schema, applicationID, lookup)
 	}
@@ -156,14 +155,14 @@ ORDER BY id LIMIT 1`, schema), applicationID).Scan(&raw)
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return Origin{}, ErrNotFound
 	}
-	listingID, versionID := metaInt(meta, MetaOriginListingID), metaInt(meta, MetaOriginVersionID)
+	listingID, versionID := metaListing(meta, MetaOriginListingID), metaObject(meta, MetaOriginVersionID)
 	kind, _ := meta[MetaOriginKind].(string)
-	if listingID <= 0 || versionID <= 0 || (kind != OriginInstalled && kind != OriginForked) {
+	if !listingID.Valid() || !versionID.Valid() || (kind != OriginInstalled && kind != OriginForked) {
 		return Origin{}, ErrNotFound
 	}
 	var (
 		origin     Origin
-		versionRaw int64
+		versionRaw objectids.ObjectID
 		digest     []byte
 		withdrawn  bool
 	)
@@ -181,8 +180,8 @@ WHERE v.listing_id = $1 AND v.version_id = $2`, listingID, versionID).
 	}
 	origin.Mode = kind
 	origin.BaseKnown = true
-	origin.ListingID = strconv.FormatInt(listingID, 10)
-	origin.VersionID = strconv.FormatInt(versionRaw, 10)
+	origin.ListingID = listingID.String()
+	origin.VersionID = versionRaw.String()
 	origin.Digest = hex.EncodeToString(digest)
 	if withdrawn && origin.VersionState == VersionAvailable {
 		// A withdrawn version reads as yanked to the agent that holds it: it
@@ -191,7 +190,7 @@ WHERE v.listing_id = $1 AND v.version_id = $2`, listingID, versionID).
 	}
 	var latest *string
 	if err := db.QueryRow(ctx, `
-SELECT (SELECT cv.version_id || '|' || cv.name || '|' || to_char(cv.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+SELECT (SELECT cv.version_id::text || '|' || cv.name || '|' || to_char(cv.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
         FROM elitea_marketplace.listing_versions cv
         WHERE cv.listing_id = $1 AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
           AND (cv.published_at, cv.version_id) > (SELECT pv.published_at, pv.version_id FROM elitea_marketplace.listing_versions pv
@@ -201,7 +200,7 @@ SELECT (SELECT cv.version_id || '|' || cv.name || '|' || to_char(cv.published_at
 	}
 	origin.LatestVer = parseVersionRef(latest)
 	origin.UpdateWidening = []Widening{}
-	if kind == OriginInstalled && lookup.ProjectID > 0 {
+	if kind == OriginInstalled && lookup.ProjectID.Valid() {
 		if held, err := LoadHeld(ctx, db, lookup.ProjectID, applicationID, false); err == nil {
 			origin.UpgradePolicy = held.Policy
 		}
@@ -215,8 +214,8 @@ SELECT (SELECT cv.version_id || '|' || cv.name || '|' || to_char(cv.published_at
 // wideningToLatest is what the newest version adds to the pinned one. A read
 // that fails answers an empty list: the card then offers the upgrade and the
 // plan names the changes.
-func wideningToLatest(ctx context.Context, db DB, listingID, pinned int64, latestID string) []Widening {
-	latest, err := strconv.ParseInt(latestID, 10, 64)
+func wideningToLatest(ctx context.Context, db DB, listingID objectids.ListingID, pinned objectids.ObjectID, latestID string) []Widening {
+	latest, err := objectids.ParseObjectID(latestID)
 	if err != nil {
 		return []Widening{}
 	}
@@ -239,7 +238,7 @@ func legacyForkOrigin(ctx context.Context, db DB, schema string, applicationID o
 	var raw []byte
 	err := db.QueryRow(ctx, fmt.Sprintf(`
 SELECT meta::text FROM %s.application_versions
-WHERE application_id = $1 AND meta ? 'parent_entity_id' ORDER BY id LIMIT 1`, schema), applicationID).Scan(&raw)
+WHERE application_id = $1 AND meta ? 'parent_entity_id' ORDER BY created_at, id LIMIT 1`, schema), applicationID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Origin{}, ErrNotFound
 	}
@@ -251,16 +250,18 @@ WHERE application_id = $1 AND meta ? 'parent_entity_id' ORDER BY id LIMIT 1`, sc
 		return Origin{}, ErrNotFound
 	}
 	parentProject, _ := meta["parent_project_id"].(string)
-	parent := metaInt(meta, "parent_entity_id")
-	if parent <= 0 || lookup.PublicProjectID == "" || parentProject != lookup.PublicProjectID {
+	// A fork of a published agent names it by GUID. The id of a
+	// listing (a fork of an installed team) is no agent of the catalogue.
+	parent := metaObject(meta, "parent_entity_id")
+	if !parent.Valid() || lookup.PublicProjectID == "" || parentProject != lookup.PublicProjectID {
 		return Origin{}, ErrNotFound
 	}
 	var origin Origin
-	var listingID int64
+	var listingID objectids.ListingID
 	var latest *string
 	err = db.QueryRow(ctx, `
 SELECT l.id, l.name, l.state,
-       (SELECT cv.version_id || '|' || cv.name || '|' || to_char(cv.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+       (SELECT cv.version_id::text || '|' || cv.name || '|' || to_char(cv.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
         FROM elitea_marketplace.listing_versions cv
         WHERE cv.listing_id = l.id AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
         ORDER BY cv.published_at DESC, cv.version_id DESC LIMIT 1)
@@ -273,26 +274,32 @@ FROM elitea_marketplace.listings l WHERE l.kind = 'agent' AND l.entity_id = $1`,
 		return Origin{}, fmt.Errorf("marketplace: find the listing of the fork: %w", err)
 	}
 	origin.Mode = OriginForked
-	origin.ListingID = strconv.FormatInt(listingID, 10)
+	origin.ListingID = listingID.String()
 	origin.LatestVer = parseVersionRef(latest)
 	origin.UpdateWidening = []Widening{}
 	return origin, nil
 }
 
-func metaInt(meta map[string]any, key string) int64 {
-	switch value := meta[key].(type) {
-	case string:
-		parsed, _ := strconv.ParseInt(value, 10, 64)
-		return parsed
-	case float64:
-		return int64(value)
+// metaObject reads a GUID out of a key of an agent version's meta. Anything
+// that is not a GUID reads as no object.
+func metaObject(meta map[string]any, key string) objectids.ObjectID {
+	text, _ := meta[key].(string)
+	id, err := objectids.ParseObjectID(text)
+	if err != nil {
+		return objectids.ObjectID{}
 	}
-	return 0
+	return id
+}
+
+func metaListing(meta map[string]any, key string) objectids.ListingID {
+	text, _ := meta[key].(string)
+	id, _ := objectids.Param[objectids.ListingID](text)
+	return id
 }
 
 // CatalogueMatch is the listing version of a catalogue version id.
 type CatalogueMatch struct {
-	ListingID   int64
+	ListingID   objectids.ListingID
 	ListingName string
 	VersionName string
 	Digest      [32]byte
@@ -300,7 +307,7 @@ type CatalogueMatch struct {
 
 // LookupByCatalogueVersion finds the listing version of a catalogue version
 // id, for a fork of a published agent that names its source by that id.
-func LookupByCatalogueVersion(ctx context.Context, db DB, kind string, catalogueVersionID int64) (CatalogueMatch, bool, error) {
+func LookupByCatalogueVersion(ctx context.Context, db DB, kind string, catalogueVersionID objectids.ObjectID) (CatalogueMatch, bool, error) {
 	var match CatalogueMatch
 	var raw []byte
 	err := db.QueryRow(ctx, `

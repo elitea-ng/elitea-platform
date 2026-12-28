@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -21,15 +21,15 @@ import (
 // selector, not a grant: every field is resolved against Main's own state
 // inside the caller's transaction (readSavedCodeChildSource).
 type savedCodeChildScope struct {
-	Schema           string                     `json:"schema"`
-	ApplicationID    uint64                     `json:"application_id"`
-	VersionID        uint64                     `json:"version_id"`
-	DefinitionSHA256 string                     `json:"definition_sha256"`
-	AgentNodeID      string                     `json:"agent_node_id"`
-	Fanout           *savedCodeChildFanoutScope `json:"fanout"`
-	ParentThreadID   string                     `json:"parent_thread_id"`
-	ChildThreadID    string                     `json:"child_thread_id"`
-	CodeNodeID       string                     `json:"code_node_id"`
+	Schema           string                         `json:"schema"`
+	ApplicationID    objectids.ApplicationID        `json:"application_id"`
+	VersionID        objectids.ApplicationVersionID `json:"version_id"`
+	DefinitionSHA256 string                         `json:"definition_sha256"`
+	AgentNodeID      string                         `json:"agent_node_id"`
+	Fanout           *savedCodeChildFanoutScope     `json:"fanout"`
+	ParentThreadID   string                         `json:"parent_thread_id"`
+	ChildThreadID    string                         `json:"child_thread_id"`
+	CodeNodeID       string                         `json:"code_node_id"`
 }
 
 // savedCodeChildFanoutScope names the root fan-out member that runs the
@@ -73,7 +73,7 @@ func decodeSavedCodeChildScope(raw json.RawMessage) (savedCodeChildScope, bool) 
 //
 // The owning source is the saved pipeline's captured pre-redemption source.
 func (reader *CodeDefinitionSourceAdapter) readSavedCodeChildSource(ctx context.Context, tx sqlExecutor, execution string, generation uint64, original storage.HTTPActionInput, access codeAccess, child savedCodeChildScope, thread, node string) (scope.SourceDefinition, error) {
-	if child.ApplicationID == 0 || child.ApplicationID > math.MaxInt32 || child.VersionID == 0 || child.VersionID > math.MaxInt32 || !scope.ValidDigest(child.DefinitionSHA256) || !scope.ValidNodeID(child.AgentNodeID) || !scope.ValidNodeID(child.CodeNodeID) || child.ChildThreadID != thread || child.CodeNodeID != node {
+	if child.ApplicationID.IsZero() || child.VersionID.IsZero() || !scope.ValidDigest(child.DefinitionSHA256) || !scope.ValidNodeID(child.AgentNodeID) || !scope.ValidNodeID(child.CodeNodeID) || child.ChildThreadID != thread || child.CodeNodeID != node {
 		return scope.SourceDefinition{}, staged("saved_child_scope", code.ErrRejected)
 	}
 	var input runtimev1.AgentExecutionInputV1
@@ -100,7 +100,7 @@ func (reader *CodeDefinitionSourceAdapter) readSavedCodeChildSource(ctx context.
 		return scope.SourceDefinition{}, staged("saved_child_root", err)
 	}
 	selected, err := storage.SavedCodeChildEdge(storage.SavedCodeDocumentFor(ctx, rootSource.Instructions), rootSource.PreRedemptionVersion, access.project, kind, fanoutNode, child.AgentNodeID, ordinal, itemCount)
-	if err != nil || selected != [2]uint64{child.ApplicationID, child.VersionID} {
+	if err != nil || selected != (storage.SavedChild{ApplicationID: child.ApplicationID, VersionID: child.VersionID}) {
 		return scope.SourceDefinition{}, staged("saved_child_edge", code.ErrRejected)
 	}
 	// C5: one read of the capture: the frozen definition (its digest is
@@ -108,19 +108,19 @@ func (reader *CodeDefinitionSourceAdapter) readSavedCodeChildSource(ctx context.
 	var definition, sourceWire, sourceDefinition []byte
 	// R2: only an absent capture is a refusal; a failed read is a dependency
 	// failure, answered retryable with its stage.
-	if err := tx.QueryRow(ctx, `SELECT d.definition_bytes,r.canonical_wire,s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 AND r.resource_project_id=c.resource_project_id AND r.actor_id=c.actor_id AND r.application_id=c.application_id AND r.version_id=c.version_id FOR SHARE OF c,d,r,s`, execution, int64(generation), int64(child.ApplicationID), int64(child.VersionID), child.DefinitionSHA256, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&definition, &sourceWire, &sourceDefinition); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT d.definition_bytes,r.canonical_wire,s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 AND r.resource_project_id=c.resource_project_id AND r.actor_id=c.actor_id AND r.application_id=c.application_id AND r.version_id=c.version_id FOR SHARE OF c,d,r,s`, execution, int64(generation), child.ApplicationID, child.VersionID, child.DefinitionSHA256, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&definition, &sourceWire, &sourceDefinition); errors.Is(err, pgx.ErrNoRows) {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	} else if err != nil {
 		return scope.SourceDefinition{}, staged("saved_child_capture", err)
 	}
-	if len(definition) == 0 || len(definition) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID.Int64(), child.ApplicationID, child.VersionID, definition) != child.DefinitionSHA256 {
+	if len(definition) == 0 || len(definition) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID, child.ApplicationID, child.VersionID, definition) != child.DefinitionSHA256 {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}
 	var wire scope.SourceWire
 	if json.Unmarshal(sourceWire, &wire) != nil || wire.ApplicationID != child.ApplicationID || wire.VersionID != child.VersionID {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}
-	source, err := scope.DecodeSourceWire(sourceWire, sourceDefinition, wire.Reference(), original.ProjectID.Int64(), original.ActorID)
+	source, err := scope.DecodeSourceWire(sourceWire, sourceDefinition, wire.Reference(), original.ProjectID, original.ActorID)
 	if err != nil || source.Reference.ApplicationID != child.ApplicationID || source.Reference.VersionID != child.VersionID {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}

@@ -94,7 +94,7 @@ const SEALED = /^\{\{secret\.[0-9a-f]{32}\}\}$/;
 const AZURE_ENDPOINT = 'https://autotest.invalid/openai';
 
 interface StoredConfiguration {
-  readonly id?: number | string;
+  readonly id?: string;
   readonly type?: string;
   readonly elitea_title?: string;
   readonly label?: string;
@@ -549,7 +549,7 @@ test('deleting an embedding model a toolkit depends on makes that toolkit fail v
       data: { name: autotestName('tk_dep'), type: 'github', settings },
     });
     expect(created.status(), await created.text()).toBe(201);
-    toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+    toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
     expect(toolkitId).not.toBe('');
 
     // The dependency is removed while the toolkit still names it. Nothing

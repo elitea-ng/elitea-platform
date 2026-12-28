@@ -35,7 +35,7 @@ pub(super) fn provider_tool_host(
 ) -> Option<ProviderToolHost> {
     let channel = model_facade.platform_channel()?;
     let bearer = Bearer::new(context.model_facade_token().as_str())?;
-    let project_id = Some(context.resource_project()).filter(|id| id.is_valid())?;
+    let project_id = Some(context.resource_project_id()).filter(|id| id.is_valid())?;
     let host = ProviderToolHost::new(InternalToolClient::new(channel), bearer, project_id);
     Some(match context.internal_run_token() {
         Some(token) => host.with_internal_run_token(token),

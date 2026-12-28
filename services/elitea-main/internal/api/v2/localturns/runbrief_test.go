@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -15,8 +16,8 @@ import (
 const (
 	briefRoot   = "0123456789abcdef0123456789abcdef"
 	briefRun    = "fedcba9876543210fedcba9876543210"
-	briefURL    = "/api/v2/elitea_core/run_brief/prompt_lib/1"
-	checkURL    = "/api/v2/elitea_core/run_check/prompt_lib/1"
+	briefURL    = "/api/v2/elitea_core/run_brief/prompt_lib/00000000-0000-0000-0000-000000000001"
+	checkURL    = "/api/v2/elitea_core/run_check/prompt_lib/00000000-0000-0000-0000-000000000001"
 	foreignRoot = "ffffffffffffffffffffffffffffffff"
 )
 
@@ -62,7 +63,7 @@ func (f *fakeRunBriefs) Check(
 
 func desktopChain() *fakeRunBriefs {
 	return &fakeRunBriefs{chain: runbrief.ChainBrief{
-		RootExecutionID: briefRoot, ProjectID: 1, OwnerUserID: 7, Origin: unattended.OriginDesktop,
+		RootExecutionID: briefRoot, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(7), Origin: unattended.OriginDesktop,
 		State: unattended.BriefPending, Failures: map[string]int{},
 	}}
 }
@@ -111,9 +112,9 @@ func TestRunBriefServesOnlyTheOwnersDesktopChain(t *testing.T) {
 		root   string
 	}{
 		"unknown chain": {func(*fakeRunBriefs) {}, briefURL, foreignRoot},
-		"another owner": {func(f *fakeRunBriefs) { f.chain.OwnerUserID = 8 }, briefURL, briefRoot},
+		"another owner": {func(f *fakeRunBriefs) { f.chain.OwnerUserID = objectids.UserIDFromTestNumber(8) }, briefURL, briefRoot},
 		"cloud chain":   {func(f *fakeRunBriefs) { f.chain.Origin = unattended.OriginCloud }, briefURL, briefRoot},
-		"other project": {func(*fakeRunBriefs) {}, "/api/v2/elitea_core/run_brief/prompt_lib/2", briefRoot},
+		"other project": {func(*fakeRunBriefs) {}, "/api/v2/elitea_core/run_brief/prompt_lib/00000000-0000-0000-0000-000000000002", briefRoot},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -131,7 +132,7 @@ func TestRunBriefServesOnlyTheOwnersDesktopChain(t *testing.T) {
 
 func TestRunBriefRefusesBadCallers(t *testing.T) {
 	h := &handler{useCase: &fakeUseCase{}, goals: desktopChain()}
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	if response := serve(t, h.runBrief, session, briefURL, RunBriefPath, briefBody(briefRoot)); response.Code != http.StatusForbidden {
 		t.Fatalf("session: status = %d", response.Code)
 	}
@@ -193,7 +194,7 @@ func TestRunCheckRefusesATurnOutsideTheChain(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	other := desktopChain()
-	other.chain.OwnerUserID = 9
+	other.chain.OwnerUserID = objectids.UserIDFromTestNumber(9)
 	h = &handler{useCase: &fakeUseCase{}, goals: other}
 	if response := serve(t, h.runCheck, tokenUser(), checkURL, RunCheckPath, checkBody(briefRun)); response.Code != http.StatusNotFound {
 		t.Fatalf("foreign chain: status = %d", response.Code)

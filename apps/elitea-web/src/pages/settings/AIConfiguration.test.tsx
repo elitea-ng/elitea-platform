@@ -38,7 +38,7 @@ import { server } from '../../test/setup';
 import { AIConfiguration } from './AIConfiguration';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '1';
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -65,7 +65,7 @@ const MODEL_CATALOGUE = {
 };
 
 const LLM_CONFIGURATION = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   project_id: PROJECT_ID,
   elitea_title: 'OpenAI GPT-4o',
   label: 'openai',
@@ -79,7 +79,7 @@ function setConfig(): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example.test/api/v2',
     vite_base_uri: '/',
-    vite_public_project_id: '99',
+    vite_public_project_id: '00000099-0000-4000-8001-000000000000',
   };
   resetConfigForTests();
 }
@@ -206,10 +206,10 @@ describe('AIConfiguration — the ModelConfiguration layer', () => {
     let postedTo = '';
     let postedBody: unknown;
     server.use(
-      http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
+      http.post('*/console/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
         postedTo = `${String(params['projectId'])}/${String(params['entityId'])}`;
         postedBody = await request.json();
-        return HttpResponse.json({ id: 1, status: 'pending' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
       }),
     );
 

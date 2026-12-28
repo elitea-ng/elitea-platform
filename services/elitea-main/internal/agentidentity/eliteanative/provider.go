@@ -225,7 +225,7 @@ func (p *Provider) assume(ctx context.Context, spec agentidentity.AssumeSpec, us
 	}
 	run := spec.Run
 	if spec.Ref.Provider != ProviderName || spec.Ref.ID == "" || run.ExternalAgentIdentityID != spec.Ref.ID ||
-		run.TenantProjectID <= 0 || run.ExecutionID == "" || run.Generation <= 0 || run.AgentBindingID == "" ||
+		!run.TenantProjectID.Valid() || run.ExecutionID == "" || run.Generation <= 0 || run.AgentBindingID == "" ||
 		run.PolicyRevisionID == "" || run.SessionExpiresAt.IsZero() || spec.TTL <= 0 {
 		return agentidentity.SessionCredential{}, ErrInvalidRequest
 	}
@@ -258,7 +258,7 @@ func (p *Provider) assume(ctx context.Context, spec agentidentity.AssumeSpec, us
 		IssuedAt: issued, NotBefore: issued, Expiry: issued + seconds, ID: jti,
 		SubjectProfile:  "ai_agent",
 		AgentInstanceID: run.ExecutionID + ":" + strconv.FormatInt(run.Generation, 10),
-		Tenant:          p.tenant, Project: strconv.FormatInt(run.TenantProjectID.Int64(), 10),
+		Tenant:          p.tenant, Project: run.TenantProjectID.String(),
 		Binding: run.AgentBindingID, VersionDigest: hex.EncodeToString(run.VersionDigest[:]),
 		PolicyRevision: run.PolicyRevisionID, Epoch: record.RevocationEpoch, User: user,
 	}

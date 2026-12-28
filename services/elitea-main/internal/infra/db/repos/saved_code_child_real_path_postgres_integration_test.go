@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"strings"
 	"sync"
@@ -32,14 +33,17 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
-const (
-	savedChildApplication = 23
-	savedChildVersion     = 29
-	otherChildApplication = 31
-	otherChildVersion     = 37
+var (
+	savedChildApplication = objectids.ApplicationIDFromTestNumber(23)
+	savedChildVersion     = objectids.ApplicationVersionIDFromTestNumber(29)
+	otherChildApplication = objectids.ApplicationIDFromTestNumber(31)
+	otherChildVersion     = objectids.ApplicationVersionIDFromTestNumber(37)
 	// An application the root selects but Main never captured.
-	uncapturedApplication = 41
-	uncapturedVersion     = 43
+	uncapturedApplication = objectids.ApplicationIDFromTestNumber(41)
+	uncapturedVersion     = objectids.ApplicationVersionIDFromTestNumber(43)
+)
+
+const (
 	// The root pipeline: Agent nodes run saved pipelines at the root
 	// (run_saved and run_again, the same saved pipeline twice), as a Map
 	// worker (map_saved) and as Parallel branches (branch_saved, branch_other).
@@ -68,7 +72,7 @@ const (
 // savedChildRootTools is the root version's tool list: each Agent node's
 // alias selects a saved pipeline application at its version.
 func savedChildRootTools() []map[string]any {
-	tool := func(alias string, application, version uint64) map[string]any {
+	tool := func(alias string, application objectids.ApplicationID, version objectids.ApplicationVersionID) map[string]any {
 		return map[string]any{"type": "application", "toolkit_name": alias, "settings": map[string]any{"application_id": application, "application_version_id": version}}
 	}
 	return []map[string]any{
@@ -82,7 +86,7 @@ func savedChildRootTools() []map[string]any {
 // pipelines (23, 29) and (31, 37), each captured by Main at freeze.
 type savedChildWorld struct {
 	*realPathWorld
-	project     int64
+	project     objectids.ProjectID
 	digest      string
 	otherDigest string
 }
@@ -90,7 +94,7 @@ type savedChildWorld struct {
 func newSavedChildWorld(t *testing.T) *savedChildWorld {
 	t.Helper()
 	r := newRealPathWorldWithVersion(t, effectsParent, effectsClaim2, 3, savedChildRootInstructions, savedChildRootTools())
-	var project int64
+	var project objectids.ProjectID
 	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, effectsParent).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +106,7 @@ func newSavedChildWorld(t *testing.T) *savedChildWorld {
 
 // capture runs Main's own freeze producer for one saved version, as the
 // nested version route does when the Worker resolves it under claim.
-func (s *savedChildWorld) capture(t *testing.T, claim storage.ContentClaim, application, version uint64, instructions string) string {
+func (s *savedChildWorld) capture(t *testing.T, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, instructions string) string {
 	t.Helper()
 	captures, err := NewExecutionChildScopesRepository(s.w.pool, nil, nil)
 	if err != nil {
@@ -299,7 +303,7 @@ func TestSavedChildCodeScopeFailsClosedOnTheProductionPathPostgres(t *testing.T)
 	root := s.rootScope("run_saved")
 	item := s.mapScope(1, 4)
 	// Another run's root thread: the same project, another conversation.
-	otherRoot := httpapp.RootGraphThread(fmt.Sprint(s.project), s.project, s.project, "other-thread")
+	otherRoot := httpapp.RootGraphThread(s.project.String(), s.project, s.project, "other-thread")
 	fanout := func(patch map[string]any) map[string]any {
 		out := map[string]any{"kind": "map_item", "node_id": "each", "ordinal": 1, "item_count": 4}
 		maps.Copy(out, patch)
@@ -312,7 +316,7 @@ func TestSavedChildCodeScopeFailsClosedOnTheProductionPathPostgres(t *testing.T)
 		code   savedCodeRequest
 		stage  string
 	}{
-		{"a version other than the selected and captured one", with(root, map[string]any{"version_id": savedChildVersion + 1}), "", validateCode, "saved_child_edge"},
+		{"a version other than the selected and captured one", with(root, map[string]any{"version_id": objectids.ApplicationVersionIDFromTestNumber(30)}), "", validateCode, "saved_child_edge"},
 		{"a digest other than the captured one", with(root, map[string]any{"definition_sha256": strings.Repeat("a", 64)}), "", validateCode, "saved_child_capture"},
 		{"an application the root selects but Main never captured for this execution", with(root, map[string]any{"application_id": uncapturedApplication, "version_id": uncapturedVersion, "agent_node_id": "run_uncaptured", "child_thread_id": s.root + "/run_uncaptured"}), "", validateCode, "saved_child_capture"},
 		{"an application the Agent node does not select", with(root, map[string]any{"application_id": otherChildApplication, "version_id": otherChildVersion, "definition_sha256": s.otherDigest}), "", validateCode, "saved_child_edge"},
@@ -335,7 +339,7 @@ func TestSavedChildCodeScopeFailsClosedOnTheProductionPathPostgres(t *testing.T)
 		{"a Parallel branch at the wrong ordinal", with(s.branchScope(), map[string]any{"fanout": map[string]any{"kind": "parallel_branch", "node_id": "gather", "ordinal": 1, "item_count": 2}}), "", validateCode, "saved_child_edge"},
 		{"a Parallel branch count that is not its declared count", with(s.branchScope(), map[string]any{"fanout": map[string]any{"kind": "parallel_branch", "node_id": "gather", "ordinal": 0, "item_count": 3}}), "", validateCode, "saved_child_edge"},
 		{"a root Agent node named as a fan-out member", with(item, map[string]any{"agent_node_id": "run_saved", "child_thread_id": "m1:item-1/run_saved"}), "", validateCode, "saved_child_edge"},
-		{"an unknown scope field", with(root, map[string]any{"project_id": 1}), "", validateCode, "source"},
+		{"an unknown scope field", with(root, map[string]any{"project_id": "00000000-0000-0000-0000-000000000001"}), "", validateCode, "source"},
 	}
 	for index, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -574,27 +578,27 @@ func TestRealRefusalsStayRefusalsAfterTheDependencyFailureSplitPostgres(t *testi
 }
 
 func TestNestedSavedCodeParentChainedScopesRealPathPostgres(t *testing.T) {
-	const (
-		silverCleanApp        uint64 = 23
-		silverCleanVer        uint64 = 29
-		silverBatchApp        uint64 = 31
-		silverBatchVer        uint64 = 37
-		goldBuildApp          uint64 = 53
-		goldBuildVer          uint64 = 59
-		loadPostgresApp       uint64 = 61
-		loadPostgresVer       uint64 = 67
-		loadMysqlApp          uint64 = 71
-		loadMysqlVer          uint64 = 77
-		httpOnlyApp           uint64 = 81
-		httpOnlyVer           uint64 = 83
-		blockedParentApp      uint64 = 91
-		blockedParentVer      uint64 = 93
-		agentNativeParentApp  uint64 = 101
-		agentNativeParentVer  uint64 = 103
-		helperAgentApp        uint64 = 105
-		helperAgentVer        uint64 = 107
-		blockedHelperAgentApp uint64 = 109
-		blockedHelperAgentVer uint64 = 111
+	var (
+		silverCleanApp        = objectids.ApplicationIDFromTestNumber(23)
+		silverCleanVer        = objectids.ApplicationVersionIDFromTestNumber(29)
+		silverBatchApp        = objectids.ApplicationIDFromTestNumber(31)
+		silverBatchVer        = objectids.ApplicationVersionIDFromTestNumber(37)
+		goldBuildApp          = objectids.ApplicationIDFromTestNumber(53)
+		goldBuildVer          = objectids.ApplicationVersionIDFromTestNumber(59)
+		loadPostgresApp       = objectids.ApplicationIDFromTestNumber(61)
+		loadPostgresVer       = objectids.ApplicationVersionIDFromTestNumber(67)
+		loadMysqlApp          = objectids.ApplicationIDFromTestNumber(71)
+		loadMysqlVer          = objectids.ApplicationVersionIDFromTestNumber(77)
+		httpOnlyApp           = objectids.ApplicationIDFromTestNumber(81)
+		httpOnlyVer           = objectids.ApplicationVersionIDFromTestNumber(83)
+		blockedParentApp      = objectids.ApplicationIDFromTestNumber(91)
+		blockedParentVer      = objectids.ApplicationVersionIDFromTestNumber(93)
+		agentNativeParentApp  = objectids.ApplicationIDFromTestNumber(101)
+		agentNativeParentVer  = objectids.ApplicationVersionIDFromTestNumber(103)
+		helperAgentApp        = objectids.ApplicationIDFromTestNumber(105)
+		helperAgentVer        = objectids.ApplicationVersionIDFromTestNumber(107)
+		blockedHelperAgentApp = objectids.ApplicationIDFromTestNumber(109)
+		blockedHelperAgentVer = objectids.ApplicationVersionIDFromTestNumber(111)
 	)
 
 	rootYAML := `entry_point: silver_clean
@@ -811,7 +815,7 @@ nodes:
     tool: blocked_helper_agent
 `
 
-	appTool := func(alias string, app, ver uint64) map[string]any {
+	appTool := func(alias string, app objectids.ApplicationID, ver objectids.ApplicationVersionID) map[string]any {
 		return map[string]any{
 			"type":         "application",
 			"toolkit_name": alias,
@@ -829,7 +833,7 @@ nodes:
 		appTool("blocked_parent", blockedParentApp, blockedParentVer),
 		appTool("agent_native_parent", agentNativeParentApp, agentNativeParentVer),
 	})
-	var project int64
+	var project objectids.ProjectID
 	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, effectsParent).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
@@ -853,7 +857,7 @@ nodes:
 	}
 	r.repo.sources = sources
 
-	captureTypedVersion := func(appID, verID uint64, agentType, instructions string, tools []map[string]any) string {
+	captureTypedVersion := func(appID objectids.ApplicationID, verID objectids.ApplicationVersionID, agentType, instructions string, tools []map[string]any) string {
 		t.Helper()
 		payload := map[string]any{"instructions": instructions, "agent_type": agentType}
 		if tools != nil {
@@ -865,11 +869,11 @@ nodes:
 		}
 		digest := scope.FrozenDefinitionDigest(project, appID, verID, raw)
 		if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), r.claim, appID, verID, digest, raw, raw); err != nil {
-			t.Fatalf("capture (%d,%d): %v", appID, verID, err)
+			t.Fatalf("capture (%s,%s): %v", appID, verID, err)
 		}
 		return digest
 	}
-	captureVersion := func(appID, verID uint64, instructions string, tools []map[string]any) string {
+	captureVersion := func(appID objectids.ApplicationID, verID objectids.ApplicationVersionID, instructions string, tools []map[string]any) string {
 		return captureTypedVersion(appID, verID, "pipeline", instructions, tools)
 	}
 
@@ -900,7 +904,7 @@ nodes:
 		appTool("blocked_helper_agent", blockedHelperAgentApp, blockedHelperAgentVer),
 	})
 
-	agentGraphFamily := func(parentThread, childThread, nodeID string, appID, verID uint64, admitted []string) scope.OriginalFamily {
+	agentGraphFamily := func(parentThread, childThread, nodeID string, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, admitted []string) scope.OriginalFamily {
 		t.Helper()
 		batch := "batch-" + nodeID
 		call := "call-" + nodeID

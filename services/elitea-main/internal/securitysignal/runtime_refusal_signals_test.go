@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
@@ -34,7 +35,7 @@ func TestARuntimeRefusalIsOneUnauthenticatedAuthnFailed(t *testing.T) {
 	want := []string{"plane:output", "rpc:Publish", "reason:workload_session_not_accepted", "peer:spiffe://elitea.test/workload/worker-1"}
 	if in.Type != "access.authn_failed" || in.Disposition != DispositionRejected || !slices.Equal(in.Labels, want) ||
 		in.API != "elitea.runtime.v1.ExecutionOutputService/Publish" || in.ClientKey != "10.0.0.9" ||
-		in.Actor != (InputActor{Type: "unknown", Role: "subject"}) || in.ProjectID != 0 || in.SourceService != "" ||
+		in.Actor != (InputActor{Type: "unknown", Role: "subject"}) || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.SourceService != "" ||
 		in.ExecutionID != "0123456789abcdef0123456789abcdef" || in.Target != nil || in.ConversationID != "" {
 		t.Fatalf("input = %+v", in)
 	}
@@ -63,7 +64,7 @@ func TestAContentPlaneRefusalIsARuntimeAuthnFailed(t *testing.T) {
 	in, ok := DeriveRuntimeRefusalSignal(r)
 	want := []string{"plane:content", "rpc:GetInput", "reason:claim_invalid", "peer:spiffe://elitea.test/workload/worker-1"}
 	if !ok || in.Type != "access.authn_failed" || !slices.Equal(in.Labels, want) ||
-		in.API != "elitea.runtime.v1.RuntimeContentService/GetInput" || in.ProjectID != 0 {
+		in.API != "elitea.runtime.v1.RuntimeContentService/GetInput" || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) {
 		t.Fatalf("input = %+v (%v)", in, ok)
 	}
 }

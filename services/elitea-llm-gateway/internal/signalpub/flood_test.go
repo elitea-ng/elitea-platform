@@ -25,6 +25,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	natspkg "github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
@@ -97,7 +98,7 @@ func TestAFullVolumeStreamRefusesTheFoldedFloodAndNeverTheDetection(t *testing.T
 
 	const total, seconds = 100_000, 10
 	injection := testSignal(t, 900_000, "content.prompt_injection")
-	injection.UserID = 9
+	injection.UserID = objectids.UserIDFromTestNumber(9)
 	for sec := range seconds {
 		for n := range total / seconds {
 			p.Publish(refusal(t, sec*total+n, 8, 42))

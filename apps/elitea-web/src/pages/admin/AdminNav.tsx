@@ -151,7 +151,7 @@ export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): Rea
   return (
     <Box
       component="nav"
-      aria-label={t('pages.admin.nav.ariaLabel', 'Admin navigation')}
+      aria-label={t('pages.admin.nav.ariaLabel', 'Console navigation')}
       data-testid="admin-nav"
       sx={(theme: Theme) => ({
         position: 'relative',

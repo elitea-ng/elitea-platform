@@ -13,8 +13,8 @@ import { createFakePushBrowser, type FakePushBrowser } from '../lib/webPush.fake
 import { WebPushToggle } from './WebPushToggle';
 
 const BASE = '/api/v2';
-const CONFIG = `${BASE}/notifications/push_config/prompt_lib/7`;
-const SUBSCRIPTIONS = `${BASE}/notifications/push_subscriptions/prompt_lib/7`;
+const CONFIG = `${BASE}/notifications/push_config/prompt_lib/00000007-0000-4000-8001-000000000000`;
+const SUBSCRIPTIONS = `${BASE}/notifications/push_subscriptions/prompt_lib/00000007-0000-4000-8001-000000000000`;
 
 const KEY = 'BAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8';
 
@@ -24,7 +24,7 @@ function mount(browser: FakePushBrowser): void {
     <QueryClientProvider client={client}>
       <div data-testid="host">
         <WebPushToggle
-          projectId="7"
+          projectId={'00000007-0000-4000-8001-000000000000'}
           env={browser.env}
         />
       </div>

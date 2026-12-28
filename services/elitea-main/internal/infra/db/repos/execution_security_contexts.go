@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -60,18 +60,18 @@ type securityContextFacts struct {
 var ErrGovernedBindingChanged = errors.New("the agent binding changed while governed credentials were resolved")
 
 // bindingVersion is the version whose agent binding the run binds.
-func (facts securityContextFacts) bindingVersion() int64 {
-	if facts.bindingVersionID > 0 {
-		return facts.bindingVersionID.Int64()
+func (facts securityContextFacts) bindingVersion() objectids.ApplicationVersionID {
+	if facts.bindingVersionID.Valid() {
+		return facts.bindingVersionID
 	}
-	return facts.applicationVersionID.Int64()
+	return facts.applicationVersionID
 }
 
 // recordFacts reads the facts every admission record carries.
 func recordFacts(record executiondomain.Admission, admittedAt time.Time, applicationVersionID objectids.ApplicationVersionID) securityContextFacts {
-	tenant, _ := strconv.ParseInt(record.Job.ResourceProjectID, 10, 64)
+	tenant, _ := objectids.Param[objectids.ProjectID](record.Job.ResourceProjectID)
 	return securityContextFacts{
-		tenantProjectID:      objectids.ProjectIDFromInt64(tenant),
+		tenantProjectID:      tenant,
 		actorID:              record.Job.ActorID,
 		applicationVersionID: applicationVersionID,
 		admittedAt:           admittedAt,
@@ -138,11 +138,11 @@ WHERE execution_id = $1 AND profile = 'elitea.credential-profile.governed.v1'`, 
 	} else if err := bindInferredAuthority(ctx, rows, &built, facts); err != nil {
 		return securitycontext.Reference{}, err
 	}
-	if facts.applicationID > 0 && facts.applicationVersionID > 0 {
+	if facts.applicationID.Valid() && facts.applicationVersionID.Valid() {
 		built.ApplicationID, built.ApplicationVersionID = facts.applicationID, facts.applicationVersionID
 	}
 	if governed := facts.governed; governed != nil {
-		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) {
+		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != facts.bindingVersion() {
 			return securitycontext.Reference{}, ErrGovernedBindingChanged
 		}
 		for _, ref := range governed.References {
@@ -175,7 +175,7 @@ func bindInferredAuthority(ctx context.Context, rows rowFunc, built *securitycon
 	if facts.actorID != "" {
 		built.ActorChain = []securitycontext.ActorLink{{Kind: "user", Ref: facts.actorID}}
 	}
-	if facts.applicationVersionID > 0 {
+	if facts.applicationVersionID.Valid() {
 		if err := bindActiveAgentIdentity(ctx, rows, built, facts); err != nil {
 			return err
 		}
@@ -211,7 +211,7 @@ var ErrRunAuthorityReleaseRolledBack = errors.New("the agent was rolled back to 
 // is attributed to.
 func bindMandateAuthority(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts, authority securitycontext.RunAuthority) error {
 	var (
-		subject                    *int64
+		subject                    *objectids.UserID
 		mandateEpoch, bindingEpoch int64
 		bindingID, delegationID    string
 		applicationID              objectids.ApplicationID
@@ -219,6 +219,10 @@ func bindMandateAuthority(ctx context.Context, rows rowFunc, built *securitycont
 		digest                     []byte
 		delegationEpoch            *int64
 	)
+	mandateID, ok := objectids.Param[objectids.ObjectID](authority.MandateID)
+	if !ok {
+		return ErrRunAuthorityNotUsable
+	}
 	err := rows(ctx, `
 SELECT m.subject_user_id, m.revocation_epoch, b.id::text, b.revocation_epoch, b.definition_digest,
        b.application_id, b.application_version_id, coalesce(m.delegation_id::text, ''), d.revocation_epoch
@@ -230,10 +234,10 @@ JOIN elitea_identity.external_agent_identities AS e
 LEFT JOIN elitea_identity.delegations AS d
   ON d.id = m.delegation_id AND d.tenant_project_id = m.tenant_project_id
  AND d.state = 'active' AND d.expires_at > $3
-WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
+WHERE m.id = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
   AND m.not_before <= $3 AND m.expires_at > $3
   AND m.kind IN ('autonomous', 'delegated_background')`,
-		authority.MandateID, facts.tenantProjectID, facts.admittedAt,
+		mandateID, facts.tenantProjectID, facts.admittedAt,
 	).Scan(&subject, &mandateEpoch, &bindingID, &bindingEpoch, &digest, &applicationID, &versionID, &delegationID, &delegationEpoch)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrRunAuthorityNotUsable
@@ -241,7 +245,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 	if err != nil {
 		return fmt.Errorf("read the run's mandate: %w", err)
 	}
-	subjectID := int64(0)
+	subjectID := objectids.UserID{}
 	if subject != nil {
 		subjectID = *subject
 	}
@@ -251,20 +255,20 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 		len(digest) != len(runtimedomain.Digest{}),
 		delegationID != "" && delegationEpoch == nil:
 		return ErrRunAuthorityNotUsable
-	case facts.applicationVersionID > 0 && objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) != facts.applicationVersionID &&
+	case facts.applicationVersionID.Valid() && facts.bindingVersion() != facts.applicationVersionID &&
 		versionID == facts.applicationVersionID:
 		// The mandate binds the trigger's version, and a rollback made the
 		// run execute an earlier release's version row.
 		return ErrRunAuthorityReleaseRolledBack
-	case facts.applicationVersionID > 0 && versionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()),
+	case facts.applicationVersionID.Valid() && versionID != facts.bindingVersion(),
 		// The mandate's binding pins another definition than the one the
 		// run executes (#1462).
 		definitionMismatch(facts, runtimedomain.Digest(digestArray(digest))):
 		return ErrRunAuthorityNotUsable
 	}
 	built.SubjectPrincipalRef, built.ActorChain = "", nil
-	if subjectID > 0 {
-		built.SubjectPrincipalRef = strconv.FormatInt(subjectID, 10)
+	if subjectID.Valid() {
+		built.SubjectPrincipalRef = subjectID.String()
 		built.ActorChain = []securitycontext.ActorLink{{Kind: "user", Ref: built.SubjectPrincipalRef}}
 	}
 	if authority.Caller != (securitycontext.Caller{}) {
@@ -273,7 +277,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 	built.AgentBindingID, built.AgentBindingEpoch = bindingID, bindingEpoch
 	built.DefinitionDigest = runtimedomain.Digest(digestArray(digest))
 	built.MandateID, built.MandateEpoch = authority.MandateID, mandateEpoch
-	if facts.applicationVersionID == 0 {
+	if facts.applicationVersionID.IsZero() {
 		// A run that executes no agent version (a scheduled index run,
 		// #1473) names the agent its mandate binds, so the broker's agent
 		// binding gate compares the binding with that agent.
@@ -299,7 +303,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 // audit; the comparison is repeated here because the binding is read again
 // in this transaction.
 func bindActiveAgentIdentity(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts) error {
-	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()))
+	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, facts.bindingVersion())
 	if err != nil || !found {
 		return err
 	}
@@ -439,8 +443,14 @@ func callerFromContext(ctx context.Context) securitycontext.Caller {
 // (check 6) then denies every governed credential use of the run. An
 // autonomous mandate never serves a run that has a user.
 func bindRunAuthority(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts) error {
-	userID, _ := strconv.ParseInt(facts.actorID, 10, 64)
-	if userID > 0 {
+	var userID objectids.UserID
+	if facts.actorID != "" && !strings.HasPrefix(facts.actorID, "service:") && !strings.HasPrefix(facts.actorID, "system:") {
+		var parseErr error
+		if userID, parseErr = objectids.ParseUserID(facts.actorID); parseErr != nil || !userID.Valid() {
+			// An actor that is neither a person nor a named service: the run is
+			// not known to have no user, so no autonomous mandate serves it.
+			return nil
+		}
 		var id string
 		var epoch int64
 		err := rows(ctx, `
@@ -475,7 +485,7 @@ LEFT JOIN elitea_identity.delegations AS d
   ON d.id = m.delegation_id AND d.tenant_project_id = m.tenant_project_id
 WHERE m.tenant_project_id = $1 AND m.agent_binding_id = $2::uuid AND m.state = 'active'
   AND m.not_before <= $4 AND m.expires_at > $4
-  AND CASE WHEN $3::bigint > 0
+  AND CASE WHEN $3::uuid <> '00000000-0000-0000-0000-000000000000'
            THEN m.kind = 'delegated_background' AND m.subject_user_id = $3
            ELSE m.kind = 'autonomous' END
 ORDER BY m.id

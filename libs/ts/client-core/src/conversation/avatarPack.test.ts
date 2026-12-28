@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { AVATAR_PACK_SCHEMA, AVATAR_SLOTS, avatarPackOf, avatarSource, avatarStillUrl, isAgentMediaUrl, packDefaultAvatarKey } from './avatarPack';
 
-const media = (ext: string, project = '1') => `/api/v2/agent_media/${project}/${'ab'.repeat(32)}.${ext}`;
+const media = (ext: string, project = '00000001-0000-4000-8001-000000000000') => `/api/v2/agent_media/${project}/${'ab'.repeat(32)}.${ext}`;
 const poster = media('png');
 
 const pack = {

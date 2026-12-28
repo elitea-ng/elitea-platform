@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -80,7 +81,7 @@ func (g grants) ResolvePermissions(context.Context, auth.User, string, string) (
 
 func person() auth.User {
 	return auth.User{
-		ID: "7", UserID: "7", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
+		ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
 		BrowserSessionProvider: browsersession.ProviderForm, BrowserSessionAuthenticationProven: true,
 		BrowserSessionAuthenticatedAt: time.Now().Add(-time.Minute),
 	}
@@ -88,8 +89,8 @@ func person() auth.User {
 
 func serve(store adminplans.Store, user *auth.User, resolver auth.PermissionResolver, method, path, body string) *httptest.ResponseRecorder {
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin", func(r chi.Router) { adminplans.New(store, resolver).Register(r) })
-	req := httptest.NewRequest(method, "/api/v2/admin"+path, strings.NewReader(body))
+	r.Route("/api/v2/console", func(r chi.Router) { adminplans.New(store, resolver).Register(r) })
+	req := httptest.NewRequest(method, "/api/v2/console"+path, strings.NewReader(body))
 	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonMaintenance)
 	if user != nil {
 		ctx = auth.ContextWithAuthenticatedUser(ctx, *user, auth.AuthenticationSourceSession)
@@ -165,7 +166,7 @@ func TestOpeningAPlanOnlyShowsIt(t *testing.T) {
 	if w.Code != http.StatusOK || len(store.calls) != 1 || store.calls[0] != "show" {
 		t.Fatalf("status %d, calls %v", w.Code, store.calls)
 	}
-	if store.person.UserID != 7 || store.person.Kind != auth.CredentialKindForm || store.person.BrowserSessionRef != 3 {
+	if store.person.UserID != objectids.UserIDFromTestNumber(7) || store.person.Kind != auth.CredentialKindForm || store.person.BrowserSessionRef != 3 {
 		t.Fatalf("the person is %+v", store.person)
 	}
 	if got := w.Header().Get("Cache-Control"); !strings.Contains(got, "no-store") {
@@ -211,8 +212,8 @@ func TestTheReasonTextOfADecisionMayComeInTheHeader(t *testing.T) {
 	user := person()
 	store := &fakeStore{}
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin", func(r chi.Router) { adminplans.New(store, grants{"x"}).Register(r) })
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", strings.NewReader(`{"digest":"d","typed_name":"Team Blue"}`))
+	r.Route("/api/v2/console", func(r chi.Router) { adminplans.New(store, grants{"x"}).Register(r) })
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/console/plans/"+planID+"/confirm", strings.NewReader(`{"digest":"d","typed_name":"Team Blue"}`))
 	req.Header.Set(adminaccess.ReasonHeader, "caf%C3%A9%20budget")
 	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonOther)
 	w := httptest.NewRecorder()

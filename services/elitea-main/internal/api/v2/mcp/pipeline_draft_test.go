@@ -24,7 +24,7 @@ type stubPipelineToolkitExecutor struct {
 	status   int
 }
 
-func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
 	if s.err != nil {
 		return internalApplicationExecution{}, s.err
 	}
@@ -57,10 +57,10 @@ type stubPipelineAppExecutor struct {
 	newVersions  []map[string]any
 	relations    []map[string]any
 	instructions string
-	agentTypes   map[int64]string
+	agentTypes   map[string]string
 }
 
-func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -71,9 +71,9 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 		if instr == "" {
 			instr = "entry_point: step1\nstate:\n  query: str\n  out: str\nnodes:\n  - id: step1\n    type: state_modifier\n    template: \"{{ query }}\"\n    output: [out]\n    transition: END\n"
 		}
-		appID := int64(501)
-		if idArg, ok := integerArg(args["application_id"]); ok && idArg > 0 {
-			appID = idArg
+		appID := guidText(501)
+		if given, ok := args["application_id"].(string); ok && given != "" {
+			appID = given
 		}
 		agentType := "pipeline"
 		if s.agentTypes != nil {
@@ -86,7 +86,7 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 			"name":        "ExistingPipe",
 			"description": "Existing pipeline",
 			"version_details": map[string]any{
-				"id":                  int64(601),
+				"id":                  guidText(601),
 				"name":                "base",
 				"agent_type":          agentType,
 				"instructions":        instr,
@@ -96,11 +96,11 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 	case internalCreateApplication:
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":                 int64(701),
-			"default_version_id": int64(801),
+			"id":                 guidText(701),
+			"default_version_id": guidText(801),
 			"name":               args["name"],
 			"version_details": map[string]any{
-				"id":         int64(801),
+				"id":         guidText(801),
 				"agent_type": "pipeline",
 			},
 		})
@@ -111,13 +111,13 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.Project
 		}
 		return jsonExecution(http.StatusCreated, map[string]any{
 			"id":                args["version_id"],
-			"backup_version_id": int64(602),
+			"backup_version_id": guidText(602),
 			"instructions":      s.instructions,
 		})
 	case internalCreateVersion:
 		s.newVersions = append(s.newVersions, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":         int64(802),
+			"id":         guidText(802),
 			"name":       args["name"],
 			"agent_type": "pipeline",
 		})
@@ -151,16 +151,16 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubPipelineAppExecutor{
 		apps: []map[string]any{
-			{"id": 501, "name": "ExistingPipe", "description": "helper", "default_version_id": 601},
+			{"id": guidText(501), "name": "ExistingPipe", "description": "helper", "default_version_id": guidText(601)},
 		},
 	}
 	toolkits := &stubPipelineToolkitExecutor{
 		toolkits: []map[string]any{
-			{"id": 11, "name": "orders_toolkit", "type": "openapi"},
+			{"id": guidText(11), "name": "orders_toolkit", "type": "openapi"},
 		},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -182,7 +182,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -198,7 +198,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 				"arguments": args,
 			},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	// 1. draft_pipeline_init
@@ -331,15 +331,15 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"expected_revision": 4,
 		"mode":              "create",
 	})
-	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
+	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != guidText(701) || saveRes["version_id"] != guidText(801) {
 		t.Fatalf("save_pipeline create failed: isErr=%v res=%+v", isErr, saveRes)
 	}
-	savedSess, err := draftStore.Get(context.Background(), 7, 41, draftID, time.Now().UTC())
-	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != 701 || savedSess.VersionID == nil || *savedSess.VersionID != 801 {
+	savedSess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), draftID, time.Now().UTC())
+	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != objectids.ApplicationIDFromTestNumber(701) || savedSess.VersionID == nil || *savedSess.VersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
 		t.Fatalf("expected saved application_id=701 & version_id=801 persisted on draft session, got sess=%+v err=%v", savedSess, err)
 	}
 	csID, _ := saveRes["changeset_id"].(string)
-	cs, _ := csStore.Get(context.Background(), 7, csID)
+	cs, _ := csStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), csID)
 	if cs == nil || !cs.Applied || cs.EntityType != "pipeline" {
 		t.Fatalf("expected applied pipeline changeset, got %+v", cs)
 	}
@@ -349,7 +349,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 
 	// 6b. run_pipeline(draft_id=...) without explicit application_id resolves persisted target IDs!
 	var observedTool Tool
-	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, tool Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ objectids.UserID, tool Tool, _ string) map[string]any {
 		observedTool = tool
 		return map[string]any{
 			"isError": false,
@@ -360,18 +360,18 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"draft_id": draftID,
 		"task":     "Run created draft",
 	})
-	if isErrDraftRun || draftRunRes["application_id"] != float64(701) || draftRunRes["version_id"] != float64(801) || draftRunRes["output"] != "ETL batch completed" {
+	if isErrDraftRun || draftRunRes["application_id"] != guidText(701) || draftRunRes["version_id"] != guidText(801) || draftRunRes["output"] != "ETL batch completed" {
 		t.Fatalf("expected run_pipeline(draft_id) to resolve (701, 801) and return output, got isErr=%v res=%+v", isErrDraftRun, draftRunRes)
 	}
-	if observedTool.applicationID != 701 || observedTool.applicationVersionID != 801 {
-		t.Fatalf("expected runner to receive (701, 801), got (%d, %d)", observedTool.applicationID, observedTool.applicationVersionID)
+	if observedTool.applicationID != objectids.ApplicationIDFromTestNumber(701) || observedTool.applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
+		t.Fatalf("expected runner to receive (701, 801), got (%s, %s)", observedTool.applicationID, observedTool.applicationVersionID)
 	}
 	h.pipelineRunHook = nil
 
 	// 7. Clone existing pipeline into a draft -> modify -> save_pipeline update_draft (creates backup version)
 	isErr, cloneRes := call("draft_pipeline_init", map[string]any{
-		"application_id": 501,
-		"version_id":     601,
+		"application_id": guidText(501),
+		"version_id":     guidText(601),
 	})
 	if isErr || cloneRes["node_count"] != float64(1) {
 		t.Fatalf("clone draft_pipeline_init failed: isErr=%v res=%+v", isErr, cloneRes)
@@ -382,13 +382,13 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		"expected_revision": 1,
 		"mode":              "update_draft",
 	})
-	if isErr || updSave["backup_version_id"] != float64(602) {
+	if isErr || updSave["backup_version_id"] != guidText(602) {
 		t.Fatalf("save_pipeline update_draft failed: isErr=%v res=%+v", isErr, updSave)
 	}
 
 	// 8. run_pipeline dispatches via StartCurrentApplication (here stub returns ErrUnsupportedCurrentAgentStart -> error status)
 	isErrRun, runRes := call("run_pipeline", map[string]any{
-		"application_id": 501,
+		"application_id": guidText(501),
 		"task":           "Run ETL",
 		"input_state":    map[string]any{"query": "orders"},
 	})
@@ -401,14 +401,14 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	draftStore := NewMemoryPipelineDraftStore()
 	csStore := NewMemoryBuilderChangesetStore()
 	apps := &stubPipelineAppExecutor{
-		apps:       []map[string]any{{"id": 501, "name": "RealAgent"}},
-		agentTypes: map[int64]string{901: "classic"},
+		apps:       []map[string]any{{"id": guidText(501), "name": "RealAgent"}},
+		agentTypes: map[string]string{guidText(901): "classic"},
 	}
 	toolkits := &stubPipelineToolkitExecutor{
-		toolkits: []map[string]any{{"id": 11, "name": "real_jira"}},
+		toolkits: []map[string]any{{"id": guidText(11), "name": "real_jira"}},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -416,11 +416,11 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 			"models.applications.version.update",
 			"models.chat.messages.create",
 		},
-		"42": { // Viewer (read-only)
+		"00000000-0000-0000-0000-000000000042": { // Viewer (read-only)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 		},
-		"43": { // Other project member with write rights (cannot touch 41's drafts!)
+		"00000000-0000-0000-0000-000000000043": { // Other project member with write rights (cannot touch 41's drafts!)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -442,15 +442,15 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 				if userID != "" {
 					ctx := auth.ContextWithUser(r.Context(), auth.User{ID: userID, UserID: userID})
 					if len(oboOps) > 0 {
-						uid := int64(41)
-						if userID == "42" {
-							uid = 42
+						uid := objectids.UserIDFromTestNumber(41)
+						if userID == "00000000-0000-0000-0000-000000000042" {
+							uid = objectids.UserIDFromTestNumber(42)
 						}
 						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 							Version:           1,
 							Ctx:               "ctx-matrix",
 							ActorUserID:       uid,
-							ProjectID:         7,
+							ProjectID:         objectids.ProjectIDFromTestNumber(7),
 							AllowedOperations: oboOps,
 							Epoch:             1,
 						})
@@ -472,11 +472,11 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 			"method":  "tools/call",
 			"params":  map[string]any{"name": toolName, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, makeRouter(userID, oboOps), "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, makeRouter(userID, oboOps), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	// Owner creates a draft.
-	isErr, initRes := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	isErr, initRes := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":    "GuardPipe",
 		"trigger": "schedule",
 		"state":   map[string]any{"query": "str"},
@@ -506,7 +506,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	}
 	for _, tc := range badBatches {
 		t.Run(tc.name, func(t *testing.T) {
-			badErr, badMap := callAs("41", nil, "add_or_update_nodes", map[string]any{
+			badErr, badMap := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 				"draft_id":          draftID,
 				"expected_revision": 1,
 				"nodes": []any{
@@ -522,7 +522,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 				t.Fatalf("%s: error feedback exceeded 1500 chars (%d)", tc.name, len(encoded))
 			}
 			// Verify revision is still 1!
-			sess, err := draftStore.Get(context.Background(), 7, 41, draftID, time.Now().UTC())
+			sess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), draftID, time.Now().UTC())
 			if err != nil || sess.Revision != 1 {
 				t.Fatalf("%s: expected atomic rollback to rev 1, got sess=%+v err=%v", tc.name, sess, err)
 			}
@@ -534,7 +534,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	for i := range over16 {
 		over16[i] = map[string]any{"id": fmt.Sprintf("n_%d", i), "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}
 	}
-	if err17, _ := callAs("41", nil, "add_or_update_nodes", map[string]any{
+	if err17, _ := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": 1, "nodes": over16,
 	}); !err17 {
 		t.Fatal("expected >16 nodes per batch to be refused")
@@ -547,7 +547,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		for j := 0; j < 16; j++ {
 			batch[j] = map[string]any{"id": fmt.Sprintf("node_%03d", b*16+j), "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}
 		}
-		bErr, bRes := callAs("41", nil, "add_or_update_nodes", map[string]any{
+		bErr, bRes := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 			"draft_id": draftID, "expected_revision": rev, "nodes": batch,
 		})
 		if bErr {
@@ -555,7 +555,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		}
 		rev++
 	}
-	if over128Err, _ := callAs("41", nil, "add_or_update_nodes", map[string]any{
+	if over128Err, _ := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": rev,
 		"nodes": []any{map[string]any{"id": "node_129", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}},
 	}); !over128Err {
@@ -563,7 +563,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	}
 
 	// 3. Stale expected_revision CAS returns conflict.
-	staleErr, staleRes := callAs("41", nil, "connect_edges", map[string]any{
+	staleErr, staleRes := callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": draftID, "expected_revision": 1, "entry_point": "node_000", "edges": []any{},
 	})
 	if !staleErr || staleRes["status"] != "conflict" {
@@ -572,18 +572,18 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 
 	// 4. YAML alias/anchor bomb & deep nesting amplification checks in validate_pipeline_yaml.
 	aliasBomb := "entry_point: n1\nnodes:\n  - id: n1\n    type: state_modifier\n    template: ok\nstate:\n  a: &a [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n  b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]\n  c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]\n  d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]\n  e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]\n"
-	_, bombRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": aliasBomb})
+	_, bombRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": aliasBomb})
 	if bombRes["ok"] != false {
 		t.Fatalf("expected YAML alias bomb to fail validation, got %+v", bombRes)
 	}
 	deepYAML := "entry_point: n1\nnodes:\n  - id: n1\n    type: state_modifier\n    template: ok\nstate:\n  x: " + strings.Repeat("[", 70) + "1" + strings.Repeat("]", 70) + "\n"
-	_, deepRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": deepYAML})
+	_, deepRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": deepYAML})
 	if deepRes["ok"] != false {
 		t.Fatalf("expected >64 depth YAML to fail validation, got %+v", deepRes)
 	}
 
 	// 5. CREDENTIALS_VIA_FORM refusal on raw secrets (while {{secret.KEY}} passes).
-	secErr, secRes := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	secErr, secRes := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":        "BadSecretPipe",
 		"description": "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secretpayload",
 	})
@@ -597,36 +597,36 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		t.Fatal("unauthenticated draft_pipeline_init must fail")
 	}
 	// Foreign project actor (77) refused:
-	if fErr, _ := callAs("77", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); !fErr {
+	if fErr, _ := callAs("00000000-0000-0000-0000-000000000077", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); !fErr {
 		t.Fatal("foreign actor validate_pipeline_yaml must fail")
 	}
 	// Viewer (42) allowed validate_pipeline_yaml(yaml), refused draft_pipeline_init & save_pipeline:
-	if vErr, vRes := callAs("42", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); vErr || vRes["ok"] != true {
+	if vErr, vRes := callAs("00000000-0000-0000-0000-000000000042", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); vErr || vRes["ok"] != true {
 		t.Fatalf("viewer validate_pipeline_yaml should pass, got isErr=%v %+v", vErr, vRes)
 	}
-	if vErr, _ := callAs("42", nil, "draft_pipeline_init", map[string]any{"name": "ViewerDraft"}); !vErr {
+	if vErr, _ := callAs("00000000-0000-0000-0000-000000000042", nil, "draft_pipeline_init", map[string]any{"name": "ViewerDraft"}); !vErr {
 		t.Fatal("viewer draft_pipeline_init must be refused")
 	}
 	// Other user (43) in same project CANNOT access/mutate owner (41)'s draft (uniform 404):
-	if oErr, oRes := callAs("43", nil, "add_or_update_nodes", map[string]any{
+	if oErr, oRes := callAs("00000000-0000-0000-0000-000000000043", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": rev,
 		"nodes": []any{map[string]any{"id": "hijack", "type": "state_modifier", "template": "x"}},
 	}); !oErr || !strings.Contains(fmt.Sprint(oRes), "not found") {
 		t.Fatalf("other user must get uniform not found on owner's draft, got isErr=%v %+v", oErr, oRes)
 	}
 	// OBO Read-only token allows validate_pipeline_yaml, refuses draft_pipeline_init & run_pipeline:
-	if roErr, _ := callAs("41", []string{OBOOpRead}, "validate_pipeline_yaml", map[string]any{"draft_id": draftID}); roErr {
+	if roErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRead}, "validate_pipeline_yaml", map[string]any{"draft_id": draftID}); roErr {
 		t.Fatal("OBO read token should allow validate_pipeline_yaml")
 	}
-	if roErr, _ := callAs("41", []string{OBOOpRead}, "draft_pipeline_init", map[string]any{"name": "X"}); !roErr {
+	if roErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRead}, "draft_pipeline_init", map[string]any{"name": "X"}); !roErr {
 		t.Fatal("OBO read token must refuse draft_pipeline_init")
 	}
 	// OBO Build token refuses run_pipeline (needs run):
-	if bErr, _ := callAs("41", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": 501, "task": "go"}); !bErr {
+	if bErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": guidText(501), "task": "go"}); !bErr {
 		t.Fatal("OBO build-only token must refuse run_pipeline")
 	}
 	// OBO Run-only token refuses save_pipeline (needs build):
-	if rErr, _ := callAs("41", []string{OBOOpRun}, "save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": rev, "mode": "create"}); !rErr {
+	if rErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRun}, "save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": rev, "mode": "create"}); !rErr {
 		t.Fatal("OBO run-only token must refuse save_pipeline")
 	}
 
@@ -652,26 +652,26 @@ nodes:
     output: [query]
     transition: END
 `
-	if _, comRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": validCommentAndTripleQuote}); comRes["ok"] != true {
+	if _, comRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": validCommentAndTripleQuote}); comRes["ok"] != true {
 		t.Fatalf("Jinja comment + Python triple-quoted strings should validate cleanly, got %+v", comRes)
 	}
 
 	// 8. W4C-03: save_pipeline refuses overwriting a classic agent in update_draft & new_version modes.
-	_, cInit := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	_, cInit := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":  "ClassicOverwriteAttempt",
 		"state": map[string]any{"query": "str"},
 	})
 	cDraftID := cInit["draft_id"].(string)
-	_, _ = callAs("41", nil, "add_or_update_nodes", map[string]any{
+	_, _ = callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 1,
 		"nodes": []any{map[string]any{"id": "step1", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}, "transition": "END"}},
 	})
-	_, _ = callAs("41", nil, "connect_edges", map[string]any{
+	_, _ = callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 2, "entry_point": "step1", "edges": []any{},
 	})
 	for _, saveMode := range []string{"update_draft", "new_version"} {
-		clErr, clRes := callAs("41", nil, "save_pipeline", map[string]any{
-			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": 901, "version_id": 601,
+		clErr, clRes := callAs("00000000-0000-0000-0000-000000000041", nil, "save_pipeline", map[string]any{
+			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": guidText(901), "version_id": guidText(601),
 		})
 		if !clErr || clRes["status"] != "invalid" || !strings.Contains(fmt.Sprint(clRes["message"]), "not pipeline") {
 			t.Fatalf("expected save_pipeline(%s) on classic agent 901 to be refused, got isErr=%v %+v", saveMode, clErr, clRes)
@@ -679,7 +679,7 @@ nodes:
 	}
 
 	// 9. W4C-04: connect_edges refuses raw credential material.
-	ceErr, ceRes := callAs("41", nil, "connect_edges", map[string]any{
+	ceErr, ceRes := callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 3, "entry_point": "step1",
 		"edges": []any{map[string]any{"from": "step1", "to": "END", "kind": "transition", "route_key": "Authorization: Bearer sk-secret1234567890"}},
 	})
@@ -692,7 +692,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	draftStore := NewMemoryPipelineDraftStore()
 	csStore := NewMemoryBuilderChangesetStore()
 	apps := &stubPipelineAppExecutor{
-		apps: []map[string]any{{"id": 501, "name": "RealAgent"}},
+		apps: []map[string]any{{"id": guidText(501), "name": "RealAgent"}},
 	}
 	// Create 150 toolkits so target toolkit #145 sits beyond limit=100!
 	manyToolkits := make([]map[string]any, 150)
@@ -701,7 +701,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	}
 	toolkits := &stubPipelineToolkitExecutor{toolkits: manyToolkits}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -719,7 +719,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	)
 	h.internalApplications = apps
 	h.internalToolkits = toolkits
-	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, _ Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ objectids.UserID, _ Tool, _ string) map[string]any {
 		return map[string]any{
 			"isError": false,
 			"content": []map[string]any{{"type": "text", "text": oversizedOutput}},
@@ -729,7 +729,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -739,7 +739,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 			"params": map[string]any{"name": toolName, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(payload))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(payload))))
 	}
 
 	_, initRes := call("draft_pipeline_init", map[string]any{"name": "RacePipe", "state": map[string]any{"query": "str"}})
@@ -824,7 +824,7 @@ type failingTargetCASStore struct {
 
 func (f *failingTargetCASStore) CompareAndSwapWithTarget(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -843,7 +843,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	apps := &stubPipelineAppExecutor{}
 	toolkits := &stubPipelineToolkitExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -863,7 +863,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -876,7 +876,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 			"method":  "tools/call",
 			"params":  map[string]any{"name": name, "arguments": args},
 		})
-		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(b))))
 	}
 
 	_, initRes := call("draft_pipeline_init", map[string]any{"name": "StringIDPipe", "state": map[string]any{"query": "str"}})
@@ -890,7 +890,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	if isErr || saveRes["status"] != "saved" {
 		t.Fatalf("save_pipeline failed: isErr=%v res=%+v", isErr, saveRes)
 	}
-	if saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
+	if saveRes["application_id"] != guidText(701) || saveRes["version_id"] != guidText(801) {
 		t.Fatalf("expected numeric application_id=701 and version_id=801 from string IDs, got %+v", saveRes)
 	}
 }
@@ -910,7 +910,7 @@ nodes:
     output: [out]
     transition: END
 `
-	rLLM := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-llm", "chat", badLLM)
+	rLLM := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-llm", "chat", badLLM)
 	if rLLM.OK || len(rLLM.Errors) == 0 || rLLM.Errors[0].Rule != "R_LLM_INPUT_MAPPING_KEY" {
 		t.Fatalf("expected R_LLM_INPUT_MAPPING_KEY for llm prompt key, got %+v", rLLM)
 	}
@@ -930,7 +930,7 @@ nodes:
     output: [out]
     transition: END
 `
-	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-llm", "chat", goodLLM); !rGood.OK {
+	if rGood := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-llm", "chat", goodLLM); !rGood.OK {
 		t.Fatalf("expected allowed llm input_mapping keys to pass, got %+v", rGood.Errors)
 	}
 
@@ -945,7 +945,7 @@ nodes:
       text: { type: variable, value: summary }
     transition: END
 `
-	rPrinter := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-printer", "chat", badPrinter)
+	rPrinter := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-printer", "chat", badPrinter)
 	if rPrinter.OK || len(rPrinter.Errors) == 0 || rPrinter.Errors[0].Rule != "R_PRINTER_INPUT_MAPPING_KEY" {
 		t.Fatalf("expected R_PRINTER_INPUT_MAPPING_KEY for printer text key, got %+v", rPrinter)
 	}
@@ -961,7 +961,7 @@ nodes:
       printer: { type: variable, value: summary }
     transition: END
 `
-	if rGoodP := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
+	if rGoodP := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
 		t.Fatalf("expected printer key to pass, got %+v", rGoodP.Errors)
 	}
 }
@@ -985,7 +985,7 @@ nodes:
     output: [resolution]
     transition: END
 `
-	rBad := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-py", "chat", badPy)
+	rBad := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-py", "chat", badPy)
 	if rBad.OK || len(rBad.Errors) == 0 || rBad.Errors[0].Rule != "R_CODE_SYNTAX" {
 		t.Fatalf("expected R_CODE_SYNTAX for top-level return in Python code node, got %+v", rBad)
 	}
@@ -1009,7 +1009,7 @@ nodes:
     output: [resolution]
     transition: END
 `
-	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
+	if rGood := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
 		t.Fatalf("expected expression + helper return Python code node to pass, got %+v", rGood.Errors)
 	}
 
@@ -1030,7 +1030,7 @@ nodes:
     output: [a, b]
     transition: END
 `
-	rWarn := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "warn-py", "chat", multiOut)
+	rWarn := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "warn-py", "chat", multiOut)
 	if !rWarn.OK || len(rWarn.Warnings) == 0 || rWarn.Warnings[0].Rule != "W_CODE_STRUCTURED_OUTPUT" {
 		t.Fatalf("expected W_CODE_STRUCTURED_OUTPUT warning for multi-output code without structured_output: true, got %+v", rWarn)
 	}
@@ -1042,7 +1042,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		draftStore := NewMemoryPipelineDraftStore()
 		csStore := NewMemoryBuilderChangesetStore()
 		apps := &stubPipelineAppExecutor{
-			apps: []map[string]any{{"id": int64(1), "name": "w3a-saved-analyst", "agent_type": "agent"}},
+			apps: []map[string]any{{"id": guidText(1), "name": "w3a-saved-analyst", "agent_type": "agent"}},
 		}
 		actorPerms := []string{
 			"models.applications.applications.list",
@@ -1054,23 +1054,23 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		if withRelPerm {
 			actorPerms = append(actorPerms, "models.applications.application_relation.patch")
 		}
-		perms := &rolePermissionResolver{permsByUser: map[string][]string{"41": actorPerms}}
+		perms := &rolePermissionResolver{permsByUser: map[string][]string{"00000000-0000-0000-0000-000000000041": actorPerms}}
 		h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
 			WithPipelineDraftStore(draftStore),
 			WithBuilderChangesetStore(csStore),
 		)
 		h.internalApplications = apps
 		h.pipelineAgentLookup = func(_ context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (objectids.ApplicationID, objectids.ApplicationVersionID, bool, error) {
-			if projectID == 7 && parentAppID == 701 && parentVerID == 801 && alias == "w3a-saved-analyst" {
-				return 11, 22, false, nil
+			if projectID == objectids.ProjectIDFromTestNumber(7) && parentAppID == objectids.ApplicationIDFromTestNumber(701) && parentVerID == objectids.ApplicationVersionIDFromTestNumber(801) && alias == "w3a-saved-analyst" {
+				return objectids.ApplicationIDFromTestNumber(11), objectids.ApplicationVersionIDFromTestNumber(22), false, nil
 			}
-			return 0, 0, false, nil
+			return objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(0), false, nil
 		}
 
 		r := chi.NewRouter()
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 			})
 		})
 		r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -1080,7 +1080,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 				"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 				"params": map[string]any{"name": name, "arguments": args},
 			})
-			return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+			return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", string(b))))
 		}
 
 		_, initRes := call("draft_pipeline_init", map[string]any{
@@ -1117,8 +1117,8 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		t.Fatalf("expected 1 internalUpdateAgentRelation call, got %+v", appsWithPerm.relations)
 	}
 	rel := appsWithPerm.relations[0]
-	if rel["application_id"] != int64(11) || rel["version_id"] != int64(22) ||
-		rel["entity_id"] != int64(701) || rel["entity_version_id"] != int64(801) || rel["has_relation"] != true {
+	if rel["application_id"] != guidText(11) || rel["version_id"] != guidText(22) ||
+		rel["entity_id"] != guidText(701) || rel["entity_version_id"] != guidText(801) || rel["has_relation"] != true {
 		t.Fatalf("unexpected relation args: %+v", rel)
 	}
 	linked, _ := resWithPerm["linked_agents"].([]any)
@@ -1143,14 +1143,14 @@ type stringIDPipelineAppExecutor struct {
 	*stubPipelineAppExecutor
 }
 
-func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	if operation == internalCreateApplication {
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{
-			"id":   "701",
+			"id":   guidText(701),
 			"name": args["name"],
 			"version_details": map[string]any{
-				"id":         "801",
+				"id":         guidText(801),
 				"agent_type": "pipeline",
 			},
 		})

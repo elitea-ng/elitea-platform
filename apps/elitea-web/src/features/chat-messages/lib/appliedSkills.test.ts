@@ -4,7 +4,7 @@ import { appliedSkillActions, appliedSkillNames } from './appliedSkills';
 
 describe('appliedSkillNames', () => {
   it('reads the live turn from the final frame and a reload from the message meta', () => {
-    const skills = [{ skill_id: 1, name: 'first' }, { skill_id: 2, name: 'second' }];
+    const skills = [{ skill_id: '00000001-0000-4000-8001-000000000000', name: 'first' }, { skill_id: '00000002-0000-4000-8001-000000000000', name: 'second' }];
     expect(appliedSkillNames({ responseMetadata: { invoked_skills: skills } })).toEqual(['first', 'second']);
     expect(appliedSkillNames({ responseMetadata: undefined, invokedSkills: skills })).toEqual(['first', 'second']);
   });

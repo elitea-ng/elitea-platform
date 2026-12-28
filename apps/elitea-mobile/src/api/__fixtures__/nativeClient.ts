@@ -9,14 +9,20 @@
 export const FIXTURE_ORIGIN = 'https://ai.example.com';
 
 /**
+ * The client contract the server speaks. The test in `src/api/serverDiscovery.test.ts` reads the
+ * server's own discovery document (`contract/discovery.golden.json`) and fails when this differs.
+ */
+export const SERVER_CONTRACT = '2.2';
+
+/**
  * Discovery with a registered native client: `native_auth` endpoints are the
  * public origin plus `/api/v2/auth/native/{authorize,token,revoke}`, S256 only;
  * the brand pack URL is content-addressed with the pack's ETag value.
  */
 export function discoveryDocument(overrides: Record<string, unknown> = {}) {
   return {
-    server_version: '1.62',
-    client_contract: '1.0',
+    server_version: '9.0',
+    client_contract: SERVER_CONTRACT,
     deployment_kind: 'self_hosted',
     display_name: 'Elitea',
     brand_pack_url: `${FIXTURE_ORIGIN}/api/v2/branding/pack.json?v=4f1c2b9e0a7d`,
@@ -29,6 +35,7 @@ export function discoveryDocument(overrides: Record<string, unknown> = {}) {
     },
     client_policy: { require_device_lock: true, offline_enabled: false, min_client_version: '' },
     min_client_version: {},
+    attachments: attachmentPolicy(),
     ...overrides,
   };
 }
@@ -179,9 +186,9 @@ export function attachmentPolicy(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** A client contract 1.1 discovery document (v4.2.0): `attachments` added. */
+/** The discovery document with the attachment limits; the name is kept for the tests that use it. */
 export function discoveryDocument11(overrides: Record<string, unknown> = {}) {
-  return discoveryDocument({ server_version: '4.2', client_contract: '1.1', attachments: attachmentPolicy(), ...overrides });
+  return discoveryDocument({ attachments: attachmentPolicy(), ...overrides });
 }
 
 /**
@@ -202,11 +209,9 @@ export function dataControls(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** A client contract 1.3 discovery document (server branch feat/client-contract-1-3, 507a13b0c). */
+/** The discovery document with the data controls; the name is kept for the tests that use it. */
 export function discoveryDocument13(overrides: Record<string, unknown> = {}, controls: Record<string, unknown> = {}) {
   return discoveryDocument11({
-    server_version: '4.7',
-    client_contract: '1.3',
     client_policy: { require_device_lock: false, offline_enabled: true, min_client_version: '', ...dataControls(controls) },
     ...overrides,
   });

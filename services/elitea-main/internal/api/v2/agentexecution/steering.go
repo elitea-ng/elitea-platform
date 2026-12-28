@@ -85,7 +85,7 @@ func NewCurrentAgentSteeringRoute(
 			CurrentAgentSteeringMode,
 			func(request *http.Request) (string, bool) {
 				projectID := chi.URLParam(request, "projectID")
-				_, valid := positiveCanonicalID(projectID)
+				_, valid := positiveProjectID(projectID)
 				return projectID, valid
 			},
 			CurrentAgentSteeringPermission,
@@ -175,7 +175,7 @@ func (handler *steeringHandler) queue(writer http.ResponseWriter, request *http.
 		return
 	}
 	target.TargetCallID = targetCallID
-	limitKey := "actor:" + strconv.FormatInt(target.ActorUserID, 10)
+	limitKey := "actor:" + target.ActorUserID.String()
 	if admitted, retry := handler.limiter.Take(limitKey); !admitted {
 		writer.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
 		writeJSON(writer, http.StatusTooManyRequests, map[string]any{
@@ -339,10 +339,11 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 		digest := sha256.Sum256([]byte(content))
 		action += "; content sha256 " + hex.EncodeToString(digest[:]) + ", " + strconv.Itoa(len(content)) + " bytes"
 	}
+	auditProject := target.ProjectID
 	handler.audit.Record(context.WithoutCancel(request.Context()), audit.Event{
 		Timestamp:  handler.now().UTC(),
-		UserID:     audit.ID(target.ActorUserID),
-		ProjectID:  audit.ID(target.ProjectID),
+		UserGUID:   audit.UserGUID(target.ActorUserID),
+		ProjectID:  &auditProject,
 		EventType:  audit.EventTypeChat,
 		Action:     action,
 		HTTPMethod: request.Method,

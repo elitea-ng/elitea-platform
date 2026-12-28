@@ -21,7 +21,7 @@
 import type { Notification, NotificationEventType, NotificationScope } from '@/entities/notification';
 
 import type { NotificationMetaWire, NotificationWire } from './notifications';
-import { wireIdOrNone } from '@elitea/client-core/ids';
+import { hasId } from '@elitea/client-core/ids';
 
 /**
  * Extra `meta` fields `notificationLegacy.helpers.js:50-230`'s `parseInformation`
@@ -178,11 +178,11 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
 /**
  * The row's scope (client contract 1.75, issue 2485). A known `scope` wins.
  * An unknown value (a later contract) or none (a server before 1.75) falls
- * back to `project_id`: 0, which no project has, is a platform notification.
+ * back to `project_id`: none (`null`) is a platform notification.
  */
 export function notificationScope(wire: Pick<NotificationWire, 'scope' | 'project_id'>): NotificationScope {
   if (wire.scope === 'platform' || wire.scope === 'project') return wire.scope;
-  return wireIdOrNone(wire.project_id) === undefined ? 'platform' : 'project';
+  return hasId(wire.project_id) ? 'project' : 'platform';
 }
 
 /** Wire -> domain. `id`/`project_id` are coerced to `string` (E1 types both as `string`; the Go backend uses numeric primary keys). */
@@ -196,7 +196,7 @@ export function normalizeNotification(wire: NotificationWire): NormalizedNotific
     isSeen: wire.is_seen,
     scope,
     ...(meta !== undefined && { meta }),
-    ...(scope === 'project' && wire.project_id !== undefined && { projectId: String(wire.project_id) }),
+    ...(scope === 'project' && hasId(wire.project_id) && { projectId: wire.project_id }),
   };
 }
 

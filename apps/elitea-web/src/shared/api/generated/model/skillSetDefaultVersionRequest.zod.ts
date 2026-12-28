@@ -45,9 +45,9 @@ import * as zod from "zod";
 export const SkillSetDefaultVersionRequest = zod
   .object({
     version_id: zod
-      .union([zod.string(), zod.int()])
+      .uuid()
       .describe(
-        "The version to mark default. Numeric or string; must name a version of this skill.",
+        "The version to mark default; must name a version of this skill.",
       ),
   })
   .describe(

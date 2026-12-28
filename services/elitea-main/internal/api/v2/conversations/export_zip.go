@@ -129,7 +129,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 		return nil, apierr.NotImplemented("chat attachments are not stored on this deployment")
 	}
 	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return nil, apierr.BadRequest("invalid project id")
 	}
 	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID)
@@ -139,10 +139,10 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if bucketName == "" {
 		bucketName = storage.DefaultAttachmentBucket
 	}
-	// A conversation with no uuid has no attachment space: the gate below
+	// A conversation whose id is not a GUID has no attachment space: the gate below
 	// fails closed instead of matching a key that starts with "/".
-	prefix := doc.UUID + "/"
-	prefixValid := uuidKeyPrefix.MatchString(doc.UUID)
+	prefix := doc.ID + "/"
+	prefixValid := uuidKeyPrefix.MatchString(doc.ID)
 
 	var files []exportFile
 	seen := map[string]int{} // key -> index in files

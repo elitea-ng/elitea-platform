@@ -44,7 +44,7 @@ func TestAFormOnlyDeploymentRefusesTheLegacySignedCookie(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/info", nil)
 			request.AddCookie(&http.Cookie{
 				Name:  "elitea_session",
-				Value: signedSessionCookie(t, browserSessionTestSecret, "1", time.Now().Add(time.Hour)),
+				Value: signedSessionCookie(t, browserSessionTestSecret, "00000000-0000-0000-0000-000000000001", time.Now().Add(time.Hour)),
 			})
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)

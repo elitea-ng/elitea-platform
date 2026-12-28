@@ -3,11 +3,11 @@ package security
 // The notification routes API (ADR-0058 decision 8 and decision 9, story
 // E5.6d, issue 2673): who is told about which signals, on which channels.
 //
-//	GET    /api/v2/admin/security_signal_routes              security.signals.view
-//	POST   /api/v2/admin/security_signal_routes              security.signals.manage
-//	GET    /api/v2/admin/security_signal_routes/{route_id}   security.signals.view
-//	PUT    /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
-//	DELETE /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
+//	GET    /api/v2/console/security_signal_routes              security.signals.view
+//	POST   /api/v2/console/security_signal_routes              security.signals.manage
+//	GET    /api/v2/console/security_signal_routes/{route_id}   security.signals.view
+//	PUT    /api/v2/console/security_signal_routes/{route_id}   security.signals.manage
+//	DELETE /api/v2/console/security_signal_routes/{route_id}   security.signals.manage
 //
 // The writes are `deny` under a break-glass elevation (decision 8 rule 7;
 // the administration action table). Each write commits with a
@@ -26,7 +26,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes paths, relative to /api/v2/admin.
+// The routes paths, relative to /api/v2/console.
 const (
 	AdminRoutesPath = "/security_signal_routes"
 	AdminRoutePath  = "/security_signal_routes/{route_id}"
@@ -47,10 +47,10 @@ const (
 // RouteService is what the routes API needs (notify.RouteManager).
 type RouteService interface {
 	List(ctx context.Context) ([]notify.Route, error)
-	Get(ctx context.Context, id int64) (notify.Route, error)
-	Create(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Update(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Delete(ctx context.Context, id, authorID int64) error
+	Get(ctx context.Context, id objectids.ObjectID) (notify.Route, error)
+	Create(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Update(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Delete(ctx context.Context, id objectids.ObjectID, authorID objectids.UserID) error
 }
 
 // RoutesHandler serves the routes API.
@@ -92,7 +92,7 @@ func readView(route notify.Route, showIDs bool) RouteView {
 	n := len(v.Recipients.UserIDs)
 	v.Recipients.UserCount = &n
 	if !showIDs {
-		v.Recipients.UserIDs = []int64{}
+		v.Recipients.UserIDs = []objectids.UserID{}
 	}
 	return v
 }
@@ -112,10 +112,10 @@ func (h *RoutesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler)
 // users are user ids; the editor shows their names through the user lookup
 // and never stores them.
 type RouteRecipients struct {
-	Kind       string   `json:"kind"`
-	Permission *string  `json:"permission"`
-	Roles      []string `json:"roles"`
-	UserIDs    []int64  `json:"user_ids"`
+	Kind       string             `json:"kind"`
+	Permission *string            `json:"permission"`
+	Roles      []string           `json:"roles"`
+	UserIDs    []objectids.UserID `json:"user_ids"`
 	// UserCount is how many named users the route reaches. A read sets it;
 	// a write ignores it. A caller without security.signals.manage gets the
 	// count and an empty user_ids: who receives security alerts is not shown
@@ -125,7 +125,7 @@ type RouteRecipients struct {
 
 // RouteView is one route (v2.yaml SecuritySignalRoute).
 type RouteView struct {
-	ID                int64                 `json:"id"`
+	ID                objectids.ObjectID    `json:"id"`
 	Name              string                `json:"name"`
 	Enabled           bool                  `json:"enabled"`
 	IsDefault         bool                  `json:"is_default"`
@@ -133,6 +133,7 @@ type RouteView struct {
 	MinConfidence     string                `json:"min_confidence"`
 	Categories        []string              `json:"categories"`
 	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludePlatform   bool                  `json:"include_platform"`
 	IncludeFloorTypes bool                  `json:"include_floor_types"`
 	IncludeDerived    bool                  `json:"include_derived"`
 	Recipients        RouteRecipients       `json:"recipients"`
@@ -150,18 +151,6 @@ type RouteList struct {
 	FloorTypes []string `json:"floor_types"`
 }
 
-// convertIDs changes the type of every id in s. It returns nil for nil.
-func convertIDs[To, From ~int64](s []From) []To {
-	if s == nil {
-		return nil
-	}
-	out := make([]To, len(s))
-	for i, id := range s {
-		out[i] = To(id)
-	}
-	return out
-}
-
 func orNone[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -169,11 +158,27 @@ func orNone[T any](s []T) []T {
 	return s
 }
 
+// splitPlatform separates the platform partition, which the route holds as the
+// nil GUID in its project list, from the projects: the contract names it
+// include_platform and never sends the nil GUID out.
+func splitPlatform(ids []objectids.ProjectID) (projects []objectids.ProjectID, platform bool) {
+	projects = make([]objectids.ProjectID, 0, len(ids))
+	for _, id := range ids {
+		if id.Valid() {
+			projects = append(projects, id)
+		} else {
+			platform = true
+		}
+	}
+	return projects, platform
+}
+
 func routeView(r notify.Route) RouteView {
+	projects, platform := splitPlatform(r.ProjectIDs)
 	v := RouteView{
 		ID: r.ID, Name: r.Name, Enabled: r.Enabled, IsDefault: r.IsDefault,
 		MinSeverity: string(r.MinSeverity), MinConfidence: string(r.MinConfidence),
-		Categories: orNone(r.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](r.ProjectIDs)),
+		Categories: orNone(r.Categories), ProjectIDs: projects, IncludePlatform: platform,
 		IncludeFloorTypes: r.IncludeFloorTypes, IncludeDerived: r.IncludeDerived,
 		Recipients: RouteRecipients{
 			Kind: string(r.Recipients.Kind), Roles: orNone(r.Recipients.Roles), UserIDs: orNone(r.Recipients.UserIDs),
@@ -200,6 +205,7 @@ type routeBody struct {
 	MinConfidence     string                `json:"min_confidence"`
 	Categories        []string              `json:"categories"`
 	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludePlatform   bool                  `json:"include_platform"`
 	IncludeFloorTypes bool                  `json:"include_floor_types"`
 	IncludeDerived    bool                  `json:"include_derived"`
 	Recipients        *RouteRecipients      `json:"recipients"`
@@ -219,10 +225,15 @@ func (b routeBody) route() (notify.Route, string) {
 	case b.Recipients == nil:
 		return notify.Route{}, "recipients is required"
 	}
+	projects := orNone(b.ProjectIDs)
+	if b.IncludePlatform {
+		// The route holds the platform partition as the nil GUID in its list.
+		projects = append(slices.Clone(projects), objectids.ProjectID{})
+	}
 	r := notify.Route{
 		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
 		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
-		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](b.ProjectIDs)),
+		Categories: orNone(b.Categories), ProjectIDs: projects,
 		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
 		Recipients: notify.Recipients{
 			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),
@@ -355,13 +366,12 @@ func (h *RoutesHandler) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-func routeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "route_id"), 10, 64)
-	if err != nil || id <= 0 {
+func routeID(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	id, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "route_id"))
+	if !ok {
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal notification route not found")
-		return 0, false
 	}
-	return id, true
+	return id, ok
 }
 
 func decodeRoute(w http.ResponseWriter, r *http.Request) (notify.Route, bool) {
@@ -396,8 +406,8 @@ func writeRouteError(ctx context.Context, w http.ResponseWriter, err error) {
 
 // annotateRoute names the route and the change in the admin audit row of
 // the request; never a recipient.
-func annotateRoute(ctx context.Context, action string, id int64, change string) {
+func annotateRoute(ctx context.Context, action string, id objectids.ObjectID, change string) {
 	audit.Annotate(ctx, audit.Annotation{
-		Action: action, EntityType: notify.RouteResource, EntityID: &id, EntityName: change,
+		Action: action, EntityType: notify.RouteResource, EntityGUID: audit.GUID(id), EntityName: change,
 	})
 }

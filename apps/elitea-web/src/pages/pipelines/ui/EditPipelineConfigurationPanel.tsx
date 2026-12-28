@@ -12,7 +12,8 @@ import type { EditPipelineEditorBridge } from '../lib/useEditPipelineEditorBridg
 import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersionFields';
 import { EditPipelineToolsPanel } from './EditPipelineToolsPanel';
 import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { newTag } from '@/entities/tag';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The pipeline editor's left pane — the real configuration form, replacing
@@ -84,8 +85,8 @@ function forkOrigin(activeVersion: ApplicationVersionDetail | undefined): {
   const meta: Record<string, unknown> = activeVersion?.meta ?? {};
   const parentProjectId = meta['parent_project_id'];
   const parentEntityId = meta['parent_entity_id'];
-  const forkedProjectId = typeof parentProjectId === 'string' || typeof parentProjectId === 'number' ? String(parentProjectId) : undefined;
-  const forkedApplicationId = typeof parentEntityId === 'string' || typeof parentEntityId === 'number' ? String(parentEntityId) : undefined;
+  const forkedProjectId = parseObjectId(parentProjectId) ?? undefined;
+  const forkedApplicationId = parseObjectId(parentEntityId) ?? undefined;
   return {
     isForked: forkedProjectId !== undefined && forkedApplicationId !== undefined,
     forkedProjectId,
@@ -104,7 +105,7 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
   }, [applyVersionField]);
   const handleMcpAccessChange = useCallback((enabled: boolean) => {
     const withoutMcp = tags.filter((tag) => tag.name !== 'mcp');
-    const mcpTag = tags.find((tag) => tag.name === 'mcp') ?? { id: -1, name: 'mcp', data: null };
+    const mcpTag = tags.find((tag) => tag.name === 'mcp') ?? newTag('mcp');
     setTags(enabled ? [...withoutMcp, mcpTag] : withoutMcp);
   }, [setTags, tags]);
 
@@ -141,7 +142,7 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
           beforeAdvanced: (
             <EditPipelineTriggersPanel
               projectId={projectId}
-              versionId={activeVersion === undefined ? undefined : wireId(activeVersion.id)}
+              versionId={activeVersion === undefined ? undefined : activeVersion.id}
               isReadOnly={isReadOnly}
               versionInstructions={activeVersion?.instructions}
             />

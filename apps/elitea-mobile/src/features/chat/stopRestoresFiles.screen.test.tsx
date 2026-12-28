@@ -21,6 +21,7 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
@@ -92,8 +93,8 @@ jest.mock('@/features/chat/attachments/pickers', () => ({
   discardPickerCopy: (uri: string) => mockDeleted.push(uri),
 }));
 
-const P = 90107;
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const P = gid(90107);
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 const Q = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
 const ANSWER = 'aa5ea578-4aae-55a8-a361-08dae0136a9e';
@@ -103,19 +104,18 @@ const STOP = `/elitea_core/task/prompt_lib/${P}/${ANSWER}`;
 const PICKED = 'file:///picked/notes.md';
 
 const conversation = (groups: unknown[]) => ({
-  id: '3',
-  uuid: UUID,
+  id: gid(3),
   project_id: String(P),
   name: 'files',
-  created_by: '7',
+  created_by: gid(7),
   is_private: true,
   message_count: groups.length,
   meta: {},
   created_at: '2026-10-05T07:00:00Z',
   updated_at: '2026-10-05T07:00:00Z',
   participants: [
-    { id: 1, entity_name: 'user', entity_meta: { id: 7 }, entity_settings: {}, meta: {} },
-    { id: 4, entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: MODEL, model_project_id: P } }, meta: { name: 'EliteA' } },
+    { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} },
+    { id: gid(4), entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: MODEL, model_project_id: P } }, meta: { name: 'EliteA' } },
   ],
   message_groups: groups,
 });
@@ -124,7 +124,7 @@ const conversation = (groups: unknown[]) => ({
 function installServer(afterStop: unknown[]): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: conversation([]) }, { status: 200, body: conversation(afterStop) });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: conversation([]) }, { status: 200, body: conversation(afterStop) });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('POST', UPLOAD, { status: 201, body: [{ filepath: `/chat-attachments/${UUID}/notes-8000.md`, file_size: 13 }] });
   server.on('POST', SEND, {
@@ -150,7 +150,7 @@ beforeEach(() => {
   mockQueueSends = false;
   mockQueued.length = 0;
   mockStream = fakeStreamTransport();
-  mockParams = { id: '3' };
+  mockParams = { id: gid(3) };
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13()) });
@@ -259,7 +259,7 @@ describe('Stop before any output with files (#29)', () => {
   });
 
   it('stopped elsewhere (another device): the turn ends stopped with no Stop of ours, and the held copy is deleted (SEC-1)', async () => {
-    installServer([{ ...questionGroup, uuid: Q, content: 'summarise this' }]);
+    installServer([{ ...questionGroup, id: Q, content: 'summarise this' }]);
     await renderWithQueries(<ThreadScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Attach files' }));
     await waitFor(() => expect(screen.getByLabelText(/notes\.md, ready/)).toBeTruthy());
@@ -280,7 +280,7 @@ describe('Stop before any output with files (#29)', () => {
   });
 
   it('a question the server kept (output was written): the file copy is deleted, nothing comes back', async () => {
-    const server = installServer([{ ...questionGroup, uuid: Q, content: 'summarise this' }]);
+    const server = installServer([{ ...questionGroup, id: Q, content: 'summarise this' }]);
     await sendWithNotesThenStop(server);
     await waitFor(() => expect(mockDeleted).toContain(PICKED));
     expect(screen.queryByLabelText(/notes\.md, /)).toBeNull();

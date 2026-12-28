@@ -51,12 +51,12 @@ export const GenerateApplicationDraftRequest = zod.object({
     ),
   llm_settings: DraftLlmSettings.optional(),
   application_id: zod
-    .int()
+    .uuid()
     .nullish()
     .describe(
       "NOT SERVED, for the same reason as skill_id on the skill draft: it selects legacy's edit mode, which rewrites a stored agent version. A request carrying it is refused with 400.\n",
     ),
-  version_id: zod.int().nullish().describe("NOT SERVED. See application_id."),
+  version_id: zod.uuid().nullish().describe("NOT SERVED. See application_id."),
 });
 
 export type GenerateApplicationDraftRequest = zod.input<

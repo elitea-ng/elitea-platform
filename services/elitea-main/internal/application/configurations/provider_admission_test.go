@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,9 +28,8 @@ func admissionSnapshot(configType, section string, data map[string]any) CurrentC
 		data = map[string]any{}
 	}
 	return CurrentConfigurationLifecycleSnapshot{
-		ID:          11,
-		UUID:        "3f3f1f2e-0000-4000-8000-000000000001",
-		ProjectID:   7,
+		ID:          objectids.ConfigurationIDFromTestNumber(11),
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "Credential",
 		Type:        configType,
 		Section:     section,
@@ -38,7 +38,7 @@ func admissionSnapshot(configType, section string, data map[string]any) CurrentC
 }
 
 func TestCurrentProviderAdmissionRequiresCompleteDependencies(t *testing.T) {
-	if _, err := NewCurrentProviderAdmission(nil, CurrentProviderProjectPolicy{PublicProjectID: 1}); err == nil {
+	if _, err := NewCurrentProviderAdmission(nil, CurrentProviderProjectPolicy{PublicProjectID: objectids.ProjectIDFromTestNumber(1)}); err == nil {
 		t.Fatal("nil resolver was accepted")
 	}
 	if _, err := NewCurrentProviderAdmission(&admissionResolverStub{}, CurrentProviderProjectPolicy{}); err == nil {
@@ -53,7 +53,7 @@ func TestCurrentProviderAdmissionAdmitsResolvedCredential(t *testing.T) {
 	resolver := &admissionResolverStub{}
 	admission, err := NewCurrentProviderAdmission(
 		resolver,
-		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: 1},
+		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestCurrentProviderAdmissionAdmitsResolvedCredential(t *testing.T) {
 		t.Fatalf("resolver calls = %d, want 1", len(resolver.calls))
 	}
 	call := resolver.calls[0]
-	if call.ProjectID != 7 || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.UUID {
+	if call.ProjectID != objectids.ProjectIDFromTestNumber(7) || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.ID.String() {
 		t.Fatalf("resolution = %#v", call)
 	}
 }
@@ -83,7 +83,7 @@ func TestCurrentProviderAdmissionRefusesUnresolvedCredential(t *testing.T) {
 	resolver := &admissionResolverStub{err: errors.New("secret reference does not resolve")}
 	admission, err := NewCurrentProviderAdmission(
 		resolver,
-		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: 1},
+		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestCurrentProviderAdmissionAppliesProjectPolicy(t *testing.T) {
 	resolver := &admissionResolverStub{}
 	admission, err := NewCurrentProviderAdmission(
 		resolver,
-		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: false, PublicProjectID: 1},
+		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: false, PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestCurrentProviderAdmissionAppliesProjectPolicy(t *testing.T) {
 	}
 
 	public := admissionSnapshot("open_ai", "ai_credentials", map[string]any{"api_key": "literal"})
-	public.ProjectID = 1
+	public.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	admitted, err := admission.AdmitCurrentProviderConfiguration(context.Background(), public)
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestCurrentProviderAdmissionModelRows(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			admission, err := NewCurrentProviderAdmission(
 				&admissionResolverStub{},
-				CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: 1},
+				CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -201,7 +201,7 @@ func TestCurrentProviderAdmissionModelRows(t *testing.T) {
 func TestCurrentProviderAdmissionReportsContextFailure(t *testing.T) {
 	admission, err := NewCurrentProviderAdmission(
 		&admissionResolverStub{},
-		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: 1},
+		CurrentProviderProjectPolicy{AllowProjectOwnLLMs: true, PublicProjectID: objectids.ProjectIDFromTestNumber(1)},
 	)
 	if err != nil {
 		t.Fatal(err)

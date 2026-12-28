@@ -17,6 +17,7 @@ use elitea_inventory_engine::retrieval::admin_tools::{
 };
 use elitea_inventory_engine::runner::Runner;
 use elitea_inventory_engine::store::{self, GraphKey};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -213,7 +214,11 @@ async fn a_graph_deleted_meanwhile_is_refused_not_recreated() {
     let Some(pool) = common::database("smart_normalize_gone").await else {
         return;
     };
-    let key = GraphKey::new(9, 91).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(9),
+        ToolkitId::from_test_number(91),
+    )
+    .expect("key");
     let refused = elitea_inventory_engine::native::load_existing(&pool, key).await;
     assert!(
         refused.is_err_and(|e| e.message.contains("nothing was changed")),
@@ -269,7 +274,11 @@ async fn the_native_runner_maps_through_the_model_and_writes_the_store() {
     let Some(pool) = common::database("smart_normalize").await else {
         return;
     };
-    let key = GraphKey::new(9, 90).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(9),
+        ToolkitId::from_test_number(90),
+    )
+    .expect("key");
     let first = store::save(&pool, key, &graph()).await.expect("save");
     let gateway = common::gateway(mapper).await;
     let (_vectors, vector_url) = common::fake_vector(&[("k", 9)]).await;
@@ -297,8 +306,8 @@ async fn the_native_runner_maps_through_the_model_and_writes_the_store() {
     let arguments = |params: Value| {
         let mut base = Map::new();
         base.insert("family".to_owned(), json!("inventory"));
-        base.insert("project_id".to_owned(), json!(9));
-        base.insert("application_id".to_owned(), json!(90));
+        base.insert("project_id".to_owned(), guid(9).into());
+        base.insert("application_id".to_owned(), guid(90).into());
         let mut params = params.as_object().cloned().unwrap_or_default();
         params.insert(
             "llm_settings".to_owned(),
@@ -364,4 +373,9 @@ async fn the_native_runner_maps_through_the_model_and_writes_the_store() {
             .is_some_and(|m| m.starts_with("no LLM model is configured")),
         "{refused}"
     );
+}
+
+/// The canonical GUID text of test number `n`.
+fn guid(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
 }

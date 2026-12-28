@@ -29,7 +29,6 @@ function mockPermissions(names: readonly string[]): void {
 function datasetRow(overrides: Record<string, unknown> = {}) {
   return {
     id: '5',
-    uuid: 'd-5',
     name: 'Support answers',
     description: '',
     application_id: null,
@@ -80,7 +79,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     expect(await screen.findByTestId('dataset-cases-active-count')).toHaveTextContent('1 active');
@@ -121,7 +120,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Include this case in runs' }));
@@ -146,7 +145,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     expect(await screen.findByRole('checkbox', { name: 'Include this case in runs' })).toBeDisabled();
@@ -164,7 +163,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
 
     const name = await screen.findByText('Support answers');
     const icon = screen.getByTestId('evaluation-dataset-shared-5');
@@ -185,7 +184,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     const input = await screen.findByTestId('dataset-case-input-text-12');
@@ -220,7 +219,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     const first = within(await screen.findByTestId('dataset-case-11')).getByRole('checkbox');
@@ -258,7 +257,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     await userEvent.click(within(await screen.findByTestId('dataset-case-11')).getByRole('checkbox'));
@@ -285,7 +284,7 @@ describe('dataset case exclusion', () => {
       ),
     );
 
-    renderWithEvaluationProviders(<EvaluationDatasetsView projectId="1" applicationId={42} />);
+    renderWithEvaluationProviders(<EvaluationDatasetsView projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000042-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('evaluation-dataset-row-5'));
 
     await userEvent.click(await screen.findByTestId('dataset-case-view-details-11'));

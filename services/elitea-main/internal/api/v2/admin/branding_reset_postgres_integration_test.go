@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -30,16 +31,16 @@ func brandingResetEnvironment(t *testing.T) (chi.Router, *memoryObjectStore, *v2
 		admin.WithBrandingAssets(assets),
 		admin.WithPermissionResolver(grantingResolver("configuration.branding")),
 	)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/branding/administration", handler.BrandingRead)
-	router.Put("/admin/branding/administration", handler.BrandingSave)
-	router.Delete("/admin/branding/administration", handler.BrandingReset)
+	router.Get("/console/branding/console", handler.BrandingRead)
+	router.Put("/console/branding/console", handler.BrandingSave)
+	router.Delete("/console/branding/console", handler.BrandingReset)
 	rows := func() int {
 		var count int
 		if err := pool.QueryRow(context.Background(),
@@ -70,7 +71,7 @@ INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 
 func TestBranding_ResetDeletesEveryRowOfTheSection(t *testing.T) {
 	router, _, _, rows := brandingResetEnvironment(t)
-	rec := configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec := configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{
 			platformconfig.KeyBrandingProductName: "Acme AI",
 			platformconfig.KeyBrandingHue:         "#FF6600",
@@ -83,7 +84,7 @@ func TestBranding_ResetDeletesEveryRowOfTheSection(t *testing.T) {
 		t.Fatalf("rows before reset = %d, want 4", got)
 	}
 
-	rec = configDo(t, router, http.MethodDelete, "/admin/branding/administration", nil)
+	rec = configDo(t, router, http.MethodDelete, "/console/branding/console", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d (body %s)", rec.Code, rec.Body.String())
 	}
@@ -117,7 +118,7 @@ func TestBranding_SaveSparesAFreshUnreferencedUploadAndCollectsAnOldOne(t *testi
 	}
 
 	// This administrator saves something unrelated.
-	rec := configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec := configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{platformconfig.KeyBrandingProductName: "Acme AI"},
 	})
 	if rec.Code != http.StatusOK {
@@ -132,7 +133,7 @@ func TestBranding_SaveSparesAFreshUnreferencedUploadAndCollectsAnOldOne(t *testi
 	}
 
 	// The uploader's save then references a file that still exists.
-	rec = configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec = configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{platformconfig.KeyBrandingLogoMark: fresh.Path},
 	})
 	if rec.Code != http.StatusOK {

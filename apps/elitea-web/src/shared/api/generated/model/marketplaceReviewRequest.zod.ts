@@ -49,7 +49,7 @@ export const marketplaceReviewRequestBodyMax = 2000;
 export const MarketplaceReviewRequest = zod
   .object({
     version_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "A version the project hired. Omitted means the newest one it hired.",

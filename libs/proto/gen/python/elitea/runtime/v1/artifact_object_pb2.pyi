@@ -31,8 +31,8 @@ class ArtifactRefusalV1(_message.Message):
 class ArtifactListBucketsRequestV1(_message.Message):
     __slots__ = ("project_id",)
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
-    def __init__(self, project_id: _Optional[int] = ...) -> None: ...
+    project_id: str
+    def __init__(self, project_id: _Optional[str] = ...) -> None: ...
 
 class ArtifactBucketV1(_message.Message):
     __slots__ = ("name", "retention_days", "size_bytes", "object_count")
@@ -63,10 +63,10 @@ class ArtifactCreateBucketRequestV1(_message.Message):
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     RETENTION_DAYS_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     name: str
     retention_days: int
-    def __init__(self, project_id: _Optional[int] = ..., name: _Optional[str] = ..., retention_days: _Optional[int] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., name: _Optional[str] = ..., retention_days: _Optional[int] = ...) -> None: ...
 
 class ArtifactListObjectsRequestV1(_message.Message):
     __slots__ = ("project_id", "bucket", "prefix", "delimiter", "page_size", "cursor", "max_pages", "claim")
@@ -78,7 +78,7 @@ class ArtifactListObjectsRequestV1(_message.Message):
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     MAX_PAGES_FIELD_NUMBER: _ClassVar[int]
     CLAIM_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     bucket: str
     prefix: str
     delimiter: str
@@ -86,7 +86,7 @@ class ArtifactListObjectsRequestV1(_message.Message):
     cursor: str
     max_pages: int
     claim: ArtifactRuntimeClaimV1
-    def __init__(self, project_id: _Optional[int] = ..., bucket: _Optional[str] = ..., prefix: _Optional[str] = ..., delimiter: _Optional[str] = ..., page_size: _Optional[int] = ..., cursor: _Optional[str] = ..., max_pages: _Optional[int] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., bucket: _Optional[str] = ..., prefix: _Optional[str] = ..., delimiter: _Optional[str] = ..., page_size: _Optional[int] = ..., cursor: _Optional[str] = ..., max_pages: _Optional[int] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
 
 class ArtifactObjectInfoV1(_message.Message):
     __slots__ = ("key", "size_bytes", "media_type", "etag", "modified_at")
@@ -118,11 +118,11 @@ class ArtifactObjectRefV1(_message.Message):
     BUCKET_FIELD_NUMBER: _ClassVar[int]
     KEY_FIELD_NUMBER: _ClassVar[int]
     CLAIM_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     bucket: str
     key: str
     claim: ArtifactRuntimeClaimV1
-    def __init__(self, project_id: _Optional[int] = ..., bucket: _Optional[str] = ..., key: _Optional[str] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., bucket: _Optional[str] = ..., key: _Optional[str] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
 
 class ArtifactStatRequestV1(_message.Message):
     __slots__ = ("object",)
@@ -164,13 +164,13 @@ class ArtifactPutObjectHeadV1(_message.Message):
     MEDIA_TYPE_FIELD_NUMBER: _ClassVar[int]
     OVERWRITE_FIELD_NUMBER: _ClassVar[int]
     CLAIM_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     bucket: str
     key: str
     media_type: str
     overwrite: bool
     claim: ArtifactRuntimeClaimV1
-    def __init__(self, project_id: _Optional[int] = ..., bucket: _Optional[str] = ..., key: _Optional[str] = ..., media_type: _Optional[str] = ..., overwrite: _Optional[bool] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., bucket: _Optional[str] = ..., key: _Optional[str] = ..., media_type: _Optional[str] = ..., overwrite: _Optional[bool] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
 
 class ArtifactPutObjectRequestV1(_message.Message):
     __slots__ = ("head", "data")
@@ -196,11 +196,11 @@ class ArtifactDeleteBatchRequestV1(_message.Message):
     BUCKET_FIELD_NUMBER: _ClassVar[int]
     KEYS_FIELD_NUMBER: _ClassVar[int]
     CLAIM_FIELD_NUMBER: _ClassVar[int]
-    project_id: int
+    project_id: str
     bucket: str
     keys: _containers.RepeatedScalarFieldContainer[str]
     claim: ArtifactRuntimeClaimV1
-    def __init__(self, project_id: _Optional[int] = ..., bucket: _Optional[str] = ..., keys: _Optional[_Iterable[str]] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, project_id: _Optional[str] = ..., bucket: _Optional[str] = ..., keys: _Optional[_Iterable[str]] = ..., claim: _Optional[_Union[ArtifactRuntimeClaimV1, _Mapping]] = ...) -> None: ...
 
 class ArtifactDeleteFailureV1(_message.Message):
     __slots__ = ("key", "code", "message")

@@ -66,6 +66,7 @@ func contentRefusalServer(t *testing.T, sink runtimesignal.Sink) *ContentServer 
 	server.runtimeBuilders = &RuntimeEntityBuilderService{}
 	server.runtimeAgentMemory = &RuntimeAgentMemoryService{}
 	server.runtimeHandFloor = &RuntimeHandFloorService{}
+	server.runtimeWebhookGrant = &RuntimeWebhookGrantService{}
 	server.runtimeProposeAgent = &RuntimeProposeAgentService{}
 	server.runtimeProposeDismissal = &RuntimeProposeDismissalService{}
 	server.runtimeMarketplaceWorkforce = &RuntimeMarketplaceWorkforceService{}
@@ -119,6 +120,10 @@ func TestEveryContentPlaneAuthenticationRefusalRaisesItsSignal(t *testing.T) {
 		},
 		"HandFloor": func(s *ContentServer, ctx context.Context) error {
 			_, err := s.HandFloor(ctx, &runtimev1.HandFloorRequestV1{Scope: scope, RequestJson: body})
+			return err
+		},
+		"UseWebhookGrant": func(s *ContentServer, ctx context.Context) error {
+			_, err := s.UseWebhookGrant(ctx, &runtimev1.UseWebhookGrantRequestV1{Scope: scope, RequestJson: body})
 			return err
 		},
 		"ReadArtifact": func(s *ContentServer, ctx context.Context) error {

@@ -9,13 +9,14 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { isThreadTarget, ThreadTargetLine } from '@/entities/thread-target';
+import { Webhooks } from '@/entities/inbound-webhook';
 import { t } from '@/shared/i18n';
+import { BaseModal } from '@/shared/ui/BaseModal';
 import { InfoLabelWithTooltip } from '@/shared/ui/InfoLabelWithTooltip';
 import { SingleSelect } from '@/shared/ui/SingleSelect';
 import { ClockIcon } from '@/shared/ui/icons/clock-icon';
 
 import { PipelineScheduleModal } from './PipelineScheduleModal';
-import { PipelineWebhookModal } from './PipelineWebhookModal';
 import type { TriggerListEntry } from './triggerTypeSelector.lib';
 import { useTriggerSurface } from './useTriggerSurface';
 import type { VersionId } from '@elitea/client-core/ids';
@@ -79,6 +80,7 @@ interface TriggerRowListProps {
   readonly onDelete: (kind: TriggerListEntry['kind']) => void;
 }
 
+
 /**
  * What this pipeline version actually has configured — one row per kind,
  * because the two Go facilities are independent and both can be on at once
@@ -107,19 +109,21 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
           <TriggerActionButton
             tooltip={entry.kind === 'schedule'
               ? t('pipelines.triggerTypeSelector.editSchedule', 'Edit schedule')
-              : t('pipelines.triggerTypeSelector.editWebhook', 'Edit webhook settings')}
+              : t('pipelines.triggerTypeSelector.manageWebhooks', 'Manage webhooks')}
             onClick={() => onEdit(entry.kind)}
             disabled={disabled}
             testId={`pipeline-trigger-edit-${entry.kind}`}
             icon={entry.kind === 'schedule' ? <ClockIcon style={{ width: '1rem', height: '1rem' }} /> : <LinkIcon sx={iconStyle} />}
           />
-          <TriggerActionButton
-            tooltip={t('pipelines.triggerTypeSelector.deleteTrigger', 'Delete trigger')}
-            onClick={() => onDelete(entry.kind)}
-            disabled={disabled}
-            testId={`pipeline-trigger-delete-${entry.kind}`}
-            icon={<DeleteOutlineIcon sx={iconStyle} />}
-          />
+          {entry.kind === 'schedule' && (
+            <TriggerActionButton
+              tooltip={t('pipelines.triggerTypeSelector.deleteTrigger', 'Delete trigger')}
+              onClick={() => onDelete(entry.kind)}
+              disabled={disabled}
+              testId={`pipeline-trigger-delete-${entry.kind}`}
+              icon={<DeleteOutlineIcon sx={iconStyle} />}
+            />
+          )}
           {isThreadTarget(entry.target) && (
             <Box sx={threadLineSx}>
               <ThreadTargetLine
@@ -145,7 +149,7 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
  * (chat_message | schedule | webhook) and a schedule/webhook jsonb blob, over
  * a legacy route that no longer exists. `internal/api/v2/pipelinetriggers`
  * serves two INDEPENDENT facilities instead -- `/pipeline_schedules` and
- * `/pipeline_triggers` -- with no trigger-type column at all and with both
+ * the webhook routes -- with no trigger-type column at all and with both
  * able to exist on one pipeline version. So:
  *
  *  - the dropdown still offers Chat Message / Schedule / Webhook, because
@@ -156,10 +160,10 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
  *  - whatever is configured is LISTED beneath it, one row per kind, each
  *    with its own edit and delete action, because both can be on at once and
  *    a single-valued control cannot say so.
- *  - the Webhook modal shows the endpoint URL and the credential the backend
- *    hands back, with reveal/rotate/revoke, and the per-trigger mode the Go
- *    inbound route verifies: Custom, GitHub, GitLab secret token and GitLab
- *    signing token (#970, legacy issue 6664).
+ *  - the Webhook window is `entities/inbound-webhook`: it lists the webhooks
+ *    of the version and makes, rotates, pauses and revokes them, with the
+ *    mode the inbound route verifies: Custom, GitHub, GitLab secret token and
+ *    GitLab signing token (#970, legacy issue 6664).
  *
  * OTHER DEVIATIONS FROM BASELINE:
  *  1. `useFormikContext()` -> explicit `versionId`/`versionInstructions`
@@ -221,7 +225,7 @@ export function TriggerTypeSelector(props: TriggerTypeSelectorProps): ReactNode 
         disabled={controlsDisabled}
         onEdit={kind => (kind === 'schedule' ? surface.openScheduleModal() : surface.openWebhookModal())}
         onDelete={kind => {
-          void surface.actions.handleDeleteKind(kind);
+          if (kind === 'schedule') void surface.actions.handleDeleteSchedule();
         }}
       />
 
@@ -236,25 +240,15 @@ export function TriggerTypeSelector(props: TriggerTypeSelectorProps): ReactNode 
         target={surface.schedule}
       />
 
-      <PipelineWebhookModal
+      <BaseModal
         open={surface.isWebhookModalOpen}
         onClose={surface.closeWebhookModal}
-        webhookUrl={surface.webhookUrl}
-        secretValue={surface.revealedSecret}
-        authMode={surface.webhookAuthMode}
-        provider={surface.webhookProvider}
-        signatureHeader={surface.webhookSignatureHeader}
-        isLoading={surface.isUpdating}
-        onReveal={() => {
-          void surface.actions.handleRevealWebhook();
-        }}
-        onRotate={(mode, target) => surface.actions.handleRotateWebhook(mode, target)}
-        projectId={surface.projectId}
-        target={surface.webhook}
-        onRevoke={() => {
-          void surface.actions.handleDeleteKind('webhook');
-        }}
-        onNotify={props.onNotifySuccess}
+        title={t('pipelines.triggerTypeSelector.webhooksTitle', 'Webhooks')}
+        variant="complex"
+        fullscreen="wide"
+        actions={{ cancelText: t('pipelines.triggerTypeSelector.webhooksClose', 'Close') }}
+        data-testid="pipeline-webhooks-modal"
+        content={<Webhooks projectId={surface.projectId} versionId={surface.versionId} kind="pipeline" isReadOnly={disabled} />}
       />
     </Box>
   );

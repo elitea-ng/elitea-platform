@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -84,7 +84,7 @@ func RequireResolvedPermissionsForProjectOrCentral(
 				return
 			}
 			if err == nil && hasIntersection(requiredSet, permissionSet(resolution.Permissions)) {
-				user.UserID = strconv.FormatInt(resolution.UserID, 10)
+				user.UserID = resolution.UserID.String()
 				ctx := auth.ContextWithUser(r.Context(), user)
 				ctx = context.WithValue(ctx, resolvedProjectPermissionsKey{}, resolvedProjectPermissions{
 					mode: mode, projectID: projectID, permissions: append([]string(nil), resolution.Permissions...),
@@ -117,29 +117,29 @@ func HoldsCentralPermission(ctx context.Context, resolver auth.PermissionResolve
 }
 
 // ResolveCentralPermission answers whether the caller holds any of
-// `permissions` in the administration mode, and the resolved numeric user id
+// `permissions` in the administration mode, and the resolved user id
 // when it does. A native device session holds none at any administration check
 // that stands in for a route gate (ADR-0059 decision 7), and a denied
 // resolution is false, not an error.
 func ResolveCentralPermission(
 	ctx context.Context, resolver auth.PermissionResolver, permissions ...string,
-) (userID int64, held bool, err error) {
+) (userID objectids.UserID, held bool, err error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok || resolver == nil || len(permissions) == 0 {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if nativeAtAdministrationGate(user, auth.PermissionModeAdministration) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
 	if errors.Is(err, auth.ErrPermissionDenied) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	if !hasIntersection(permissionSet(permissions), permissionSet(resolution.Permissions)) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	return resolution.UserID, true, nil
 }

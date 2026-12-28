@@ -27,7 +27,7 @@ func upgradeCard(t *testing.T, name string) []byte {
 }
 
 func TestRaiseReplaysAToolGuardCardRaisedBeforeTheApprovalRuleRelease(t *testing.T) {
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	first, err := h.repo.Raise(t.Context(), h.raiseInput(response, upgradeCard(t, "pre-1540")))
 	if err != nil || first.Replay {

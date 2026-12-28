@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
@@ -34,13 +35,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
-const codingPath = "/admin/plugin_config_values/administration/coding_clients"
+const codingPath = "/console/plugin_config_values/console/coding_clients"
 
 func codingEnvironment(t *testing.T, boot codingclients.Boot, permissions ...string) (*pgxpool.Pool, chi.Router) {
 	t.Helper()
 	pool := newConfigPool(t)
 	applySecurityAuditOutbox(t, context.Background(), pool)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	if len(permissions) == 0 {
 		permissions = []string{"admin.auth.users.super_admin", "runtime.plugins"}
 	}

@@ -29,7 +29,7 @@ func TestCheckProposal(t *testing.T) {
 		t.Fatalf("retire = %+v %v", got, err)
 	}
 	demote, err := CheckProposal(ProposalInput{Stage: StageDemote, Rationale: "x", Narrowing: Narrowing{
-		RemoveToolkitIDs: []objectids.ToolkitID{3, 1, 3}, RemoveCapabilities: []string{"can_review_agents", " can_review_agents"},
+		RemoveToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(3), objectids.ToolkitIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(3)}, RemoveCapabilities: []string{"can_review_agents", " can_review_agents"},
 		ToolkitTypeCeiling: []string{"GitHub", "github"},
 	}})
 	if err != nil || len(demote.Narrowing.RemoveToolkitIDs) != 2 || len(demote.Narrowing.RemoveCapabilities) != 1 ||
@@ -39,8 +39,12 @@ func TestCheckProposal(t *testing.T) {
 	if _, err := CheckNarrowing(Narrowing{RemoveCapabilities: []string{"can_fly"}}); err == nil {
 		t.Fatal("an unknown capability passed")
 	}
-	if _, err := CheckNarrowing(Narrowing{RemoveToolkitIDs: []objectids.ToolkitID{-1}}); err == nil {
-		t.Fatal("a negative toolkit id passed")
+	if _, err := CheckNarrowing(Narrowing{RemoveToolkitIDs: []objectids.ToolkitID{{}}}); err == nil {
+		t.Fatal("a toolkit id that is not a GUID passed")
+	}
+	// The ids come out in the order of the GUID bytes, once each.
+	if got := demote.Narrowing.RemoveToolkitIDs; got[0] != objectids.ToolkitIDFromTestNumber(1) || got[1] != objectids.ToolkitIDFromTestNumber(3) {
+		t.Fatalf("ids = %v", got)
 	}
 }
 
@@ -97,8 +101,8 @@ func TestNarrowMetaNeverSwitchesMemoryOrTheHeartbeatOn(t *testing.T) {
 }
 
 func TestCheckAgentProposalGuards(t *testing.T) {
-	ok := GuardSubject{ProposerApplicationID: 1, ProposerTier: "high", ProposerIsWorkforceManager: true,
-		TargetApplicationID: 2, TargetTier: "medium", TargetState: StateActive}
+	ok := GuardSubject{ProposerApplicationID: objectids.ApplicationIDFromTestNumber(1), ProposerTier: "high", ProposerIsWorkforceManager: true,
+		TargetApplicationID: objectids.ApplicationIDFromTestNumber(2), TargetTier: "medium", TargetState: StateActive}
 	if err := CheckAgentProposal(ok, StageRetire); err != nil {
 		t.Fatalf("a valid proposal was refused: %v", err)
 	}
@@ -109,7 +113,7 @@ func TestCheckAgentProposalGuards(t *testing.T) {
 	}{
 		"not a manager": {func(s *GuardSubject) { s.ProposerIsWorkforceManager = false }, StageWatch, OutcomeNotAllowed},
 		"low manager":   {func(s *GuardSubject) { s.ProposerTier = "low" }, StageWatch, OutcomeNotAllowed},
-		"self":          {func(s *GuardSubject) { s.TargetApplicationID = 1 }, StageWatch, OutcomeGuardRefused},
+		"self":          {func(s *GuardSubject) { s.TargetApplicationID = objectids.ApplicationIDFromTestNumber(1) }, StageWatch, OutcomeGuardRefused},
 		"hirer":         {func(s *GuardSubject) { s.TargetHiredProposer = true }, StageWatch, OutcomeGuardRefused},
 		"other manager": {func(s *GuardSubject) { s.TargetIsWorkforceManager = true }, StageWatch, OutcomeGuardRefused},
 		"higher tier":   {func(s *GuardSubject) { s.TargetTier = "critical"; s.ProposerTier = "high" }, StageWatch, OutcomeGuardRefused},
@@ -132,11 +136,11 @@ func TestCheckAgentProposalGuards(t *testing.T) {
 }
 
 func TestRetiredErrorRefusal(t *testing.T) {
-	status, body, ok := HTTPRefusal(&RetiredError{ApplicationID: 5, Nested: true})
-	if !ok || status != http.StatusConflict || body["code"] != NestedAgentRetiredCode || body["application_id"] != int64(5) {
+	status, body, ok := HTTPRefusal(&RetiredError{ApplicationID: objectids.ApplicationIDFromTestNumber(5), Nested: true})
+	if !ok || status != http.StatusConflict || body["code"] != NestedAgentRetiredCode || body["application_id"] != "00000000-0000-0000-0000-000000000005" {
 		t.Fatalf("nested = %d %v %v", status, body, ok)
 	}
-	_, body, _ = HTTPRefusal(&RetiredError{ApplicationID: 5})
+	_, body, _ = HTTPRefusal(&RetiredError{ApplicationID: objectids.ApplicationIDFromTestNumber(5)})
 	if body["code"] != AgentRetiredCode {
 		t.Fatalf("own = %v", body)
 	}

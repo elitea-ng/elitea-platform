@@ -6,7 +6,7 @@ package adminaccess
 // A group bound to an administration role gives the role to its members, and
 // the ledger row (binding, user) in elitea_auth.scim_group_members records
 // it. Such an assignment is MANAGED: the identity provider decides it. The
-// assignment routes (set_admin_role and DELETE /admin/modes/administration)
+// assignment routes (set_admin_role and DELETE /console/modes/console)
 // refuse to remove it with 409 role_managed_by_group, and the answer names the
 // binding: the person leaves the group at the identity provider, or a global
 // administrator deletes the binding. A console removal would last only until
@@ -24,6 +24,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // CodeRoleManagedByGroup: the write would remove an administration role that a
@@ -36,7 +38,7 @@ const ManagedRoleAuditAction = "role.managed_change_refused"
 
 // ManagedBinding is one administration binding that gives a person a role.
 type ManagedBinding struct {
-	ID          int64
+	ID          objectids.ScimGroupID
 	DisplayName string
 }
 
@@ -45,7 +47,7 @@ type ManagedBinding struct {
 func ManagedByGroup(role string, bindings []ManagedBinding) *Refusal {
 	names := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
-		names = append(names, strconv.FormatInt(binding.ID, 10)+" ("+strconv.Quote(binding.DisplayName)+")")
+		names = append(names, binding.ID.String()+" ("+strconv.Quote(binding.DisplayName)+")")
 	}
 	return &Refusal{
 		Code: CodeRoleManagedByGroup,

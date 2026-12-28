@@ -32,7 +32,7 @@ function AgentTask({ worker, channels, disabled, change }: AgentTaskProps): Reac
       choices={['fixed', 'variable', 'fstring']} disabled={disabled}
       change={(next) => change({ ...mapping, type: next, value: extensionText(mapping['value']) })} />
     {type === 'variable'
-      ? <ExtensionChoice label={t('pipelines.graphExtensions.workerTaskChannel', 'Worker task channel')}
+      ? <ExtensionChoice names label={t('pipelines.graphExtensions.workerTaskChannel', 'Worker task channel')}
         value={extensionText(mapping['value'])} choices={['', ...channels]} disabled={disabled}
         change={(value) => change(nextMapping(value))} />
       : <ExtensionField label={t('pipelines.graphExtensions.workerTask', 'Worker task value')}

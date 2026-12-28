@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Issue #4088: the seal reads an MCP toolkit's typed header values as secret
@@ -26,7 +28,7 @@ func TestPinnedPlaintextSchemasSealTheMCPHeaders(t *testing.T) {
 		data := map[string]any{"url": "https://mcp.example.test/mcp", "headers": map[string]any{
 			"Authorization": plaintextMCPTestHeader, "X-Test": "plain", "X-Ref": "Bearer {{secret.user_named}}", "X-Empty": "",
 		}}
-		got := reasonsByField(classifyPlaintextRow(1, plaintextTableToolkit, 1, toolkitType, data, schemas))
+		got := reasonsByField(classifyPlaintextRow(objectids.ProjectIDFromTestNumber(1), plaintextTableToolkit, plaintextRowID("1"), toolkitType, data, schemas))
 		if got["headers.Authorization"] != reasonSecretNotSealed || got["headers.X-Test"] != reasonSecretNotSealed || len(got) != 2 {
 			t.Fatalf("%s findings = %v, want the two typed headers as secret_field_not_sealed only", toolkitType, got)
 		}
@@ -70,7 +72,7 @@ func TestPlaintextReportKeepsAnUnmovedHeaderCredential(t *testing.T) {
 		"Authorization": "Bearer ghp_" + strings.Repeat("a", 36) + " {{secret.suffix}}",
 		"X-Test":        "plain",
 	}}
-	got := reasonsByField(classifyPlaintextRow(1, plaintextTableToolkit, 1, "mcp", data, schemas))
+	got := reasonsByField(classifyPlaintextRow(objectids.ProjectIDFromTestNumber(1), plaintextTableToolkit, plaintextRowID("1"), "mcp", data, schemas))
 	if got["headers.X-Test"] != reasonSecretNotSealed || got["headers.Authorization"] != reasonDeclaredNotSecret {
 		t.Fatalf("findings = %v, want X-Test moved and Authorization left for a manual fix", got)
 	}

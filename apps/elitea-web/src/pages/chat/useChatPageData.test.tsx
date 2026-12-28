@@ -24,8 +24,8 @@ import { nameToReplace } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 
 const BASE = '/api/v2';
-const PROJECT = '77';
-const CONVERSATION = '5';
+const PROJECT = '00000077-0000-4000-8001-000000000000';
+const CONVERSATION = '00000005-0000-4000-8001-000000000000';
 
 const MESSAGE_ROWS = [{ id: 'm1' }, { id: 'm2' }];
 
@@ -110,7 +110,7 @@ describe('useChatPageData', () => {
       authorHandler(),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         detailsServed += 1;
-        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { version_id: detailsServed } }] });
+        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { served: detailsServed } }] });
       }),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         messagesServed += 1;
@@ -127,7 +127,7 @@ describe('useChatPageData', () => {
     // What an agent's version switch does (participantApi: invalidate the details only).
     await client.invalidateQueries({ queryKey: ['conversation', 'details', PROJECT, CONVERSATION] });
 
-    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { version_id: 2 } }]));
+    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { served: 2 } }]));
     expect(messagesServed).toBe(1);
     expect(result.current.activeConversation?.message_groups).toBe(before);
   });
@@ -140,7 +140,6 @@ describe('useChatPageData', () => {
         items: [
           {
             id: '41',
-            uid: '00000000-0000-4000-8000-000000000041',
             role: 'user',
             content: 'question',
             metadata: { interaction_uuid: 'interaction-1' },
@@ -148,7 +147,6 @@ describe('useChatPageData', () => {
           },
           {
             id: '42',
-            uid: '00000000-0000-4000-8000-000000000042',
             role: 'assistant',
             content: 'answer',
             metadata: { thread_id: 'thread-1' },
@@ -164,13 +162,11 @@ describe('useChatPageData', () => {
     const groups = result.current.activeConversation?.message_groups ?? [];
     expect(groups[0]).toMatchObject({
       id: '41',
-      uuid: '00000000-0000-4000-8000-000000000041',
       role: 'user',
       meta: { interaction_uuid: 'interaction-1' },
     });
     expect(groups[1]).toMatchObject({
       id: '42',
-      uuid: '00000000-0000-4000-8000-000000000042',
       role: 'assistant',
       reply_to_id: '41',
       question_id: '41',
@@ -221,8 +217,8 @@ describe('useChatPageData', () => {
       ),
       messagesHandler({
         items: [
-          { id: '41', uid: '00000000-0000-4000-8000-000000000041', role: 'user', content: question, created_at: '2026-12-10T10:00:00Z' },
-          { id: '42', uid: '00000000-0000-4000-8000-000000000042', role: 'assistant', content: 'The lamp of LYNX12101335 turns.', created_at: '2026-12-10T10:00:05Z' },
+          { id: '41', role: 'user', content: question, created_at: '2026-12-10T10:00:00Z' },
+          { id: '42', role: 'assistant', content: 'The lamp of LYNX12101335 turns.', created_at: '2026-12-10T10:00:05Z' },
         ],
       }),
     );

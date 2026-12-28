@@ -3,7 +3,6 @@ package runtoken
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -49,7 +48,7 @@ SELECT EXISTS (
     AND j.actor_id = $6
 )`,
 		binding.ClaimID, binding.ExecutionID, int64(binding.Generation), binding.FenceToken,
-		binding.ProjectID, strconv.FormatInt(binding.UserID, 10),
+		binding.ProjectID, binding.UserID.String(),
 	).Scan(&live)
 	if err != nil {
 		return false, err

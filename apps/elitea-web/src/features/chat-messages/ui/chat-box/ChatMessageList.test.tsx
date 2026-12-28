@@ -57,7 +57,7 @@ const USER_MESSAGE_WITH_ATTACHMENT = {
   messageItems: [
     {
       item_type: 'attachment_message',
-      uuid: 'att-1',
+      id: 'att-1',
       item_details: {
         name: 'report.pdf',
         filepath: '/my-bucket/folder/report.pdf',
@@ -73,7 +73,7 @@ describe('ChatMessageList attachment download threading', () => {
     globals['elitea_ui_config'] = {
       vite_server_url: '/api/v2',
       vite_base_uri: '/',
-      vite_public_project_id: '1',
+      vite_public_project_id: '00000001-0000-4000-8001-000000000000',
     };
     resetConfigForTests();
     configureGeneratedClient({ baseUrl: BASE });
@@ -136,27 +136,26 @@ const EDIT_LABEL = 'Edit the message and regenerate answer';
  * `entity_meta` at all, so `userOptionalFields` omits `userId` and the
  * question reaches the list stating no author.
  */
-function buildPersistedTranscript(authorUserId: number | undefined): readonly ChatMessage[] {
+function buildPersistedTranscript(authorUserId: string | undefined): readonly ChatMessage[] {
   const participants = [
     {
-      id: 1,
+      id: '00000001-0000-4000-8001-000000000000',
       entity_name: 'user',
-      ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: 90106 } }),
+      ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: '00090106-0000-4000-8001-000000000000' } }),
       meta: { user_name: 'Reader' },
     },
-    { id: 229, entity_name: 'application', entity_meta: { id: '274', name: 'agent' }, meta: { name: 'agent' } },
+    { id: '00000229-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000274-0000-4000-8001-000000000000', name: 'agent' }, meta: { name: 'agent' } },
   ] as unknown as MessageParticipantWire[];
   const messageGroups = [
     {
-      id: 1069,
-      uuid: 'q-uuid',
-      author_participant_id: 1,
-      sent_to_id: 229,
+      id: 'q-uuid',
+      author_participant_id: '00000001-0000-4000-8001-000000000000',
+      sent_to_id: '00000229-0000-4000-8001-000000000000',
       content: 'my own question',
       created_at: '2026-08-29T10:00:00Z',
-      message_items: [{ id: 1, item_details: { content: 'my own question' } }],
+      message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'my own question' } }],
     },
-    { id: 1070, uuid: 'a-uuid', author_participant_id: 229, reply_to_id: 1069, content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
+    { id: 'a-uuid', author_participant_id: '00000229-0000-4000-8001-000000000000', reply_to_id: '00001069-0000-4000-8001-000000000000', content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
   ] as unknown as MessageGroupWire[];
   return convertMessagesToChatHistory(messageGroups, participants);
 }
@@ -171,7 +170,7 @@ function renderList(chatHistory: readonly ChatMessage[], userId: string, assista
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
         <ChatMessageList
           chatHistory={chatHistory}
-          projectId="90106"
+          projectId={'00090106-0000-4000-8001-000000000000'}
           userId={userId}
           assistant={assistant}
           messageActions={{ onSubmitEditedMessage: () => undefined, onDeleteAnswer: () => undefined }}
@@ -182,28 +181,24 @@ function renderList(chatHistory: readonly ChatMessage[], userId: string, assista
 }
 
 describe('ChatMessageList question-edit eligibility', () => {
-  it("offers the edit control on the reader's OWN reloaded question (author id a number in the payload, current author id a string)", () => {
-    const chatHistory = buildPersistedTranscript(6);
-    // normalise turned the numeric entity_meta.id into a string on the message.
-    expect(chatHistory[0]?.userId).toBe('6');
-    // useGetCurrentAuthor states the id as a string.
-    renderList(chatHistory, '6');
+  it("offers the edit control on the reader's OWN reloaded question", () => {
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
+    expect(chatHistory[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
   });
 
   it('withholds the edit control when the question was authored by SOMEONE ELSE', () => {
-    const chatHistory = buildPersistedTranscript(7);
-    renderList(chatHistory, '6');
+    const chatHistory = buildPersistedTranscript('00000007-0000-4000-8001-000000000000');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
   });
 
-  it('still offers the edit control when the current author id arrives as a NUMBER (string-vs-number robustness)', () => {
-    const chatHistory = buildPersistedTranscript(6);
-    // The /social/author envelope is unvalidated; a bare `===` against the
-    // string message.userId would fail on a numeric id, so this pins the
-    // String()-normalised comparison.
+  it('takes a current author id that is an old number as nobody: no edit control', () => {
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
+    // The /social/author envelope is unvalidated, so a number can arrive here.
     renderList(chatHistory, 6 as unknown as string);
-    expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
+    expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
   });
 
   it("keeps edit AND delete while the reader is UNRESOLVED — ChatBox states '' , not undefined", () => {
@@ -213,7 +208,7 @@ describe('ChatMessageList question-edit eligibility', () => {
     // failed outright — arrives here as the empty string, never `undefined`.
     // Gating on `userId === undefined` alone made the hatch unreachable and
     // silently refused the reader both controls on their own message.
-    const chatHistory = buildPersistedTranscript(6);
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
     renderList(chatHistory, '');
     expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
     // The AI answer's delete goes through `canDeleteAiMessage`, i.e. the
@@ -227,7 +222,7 @@ describe('ChatMessageList question-edit eligibility', () => {
     // becomes editable and deletable by whoever opens it.
     const chatHistory = buildPersistedTranscript(undefined);
     expect(chatHistory[0]?.userId).toBeUndefined();
-    renderList(chatHistory, '6');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
     expect(openReplyMenusAndFind('answer-delete')).toBeNull();
   });
@@ -241,7 +236,7 @@ describe('ChatMessageList question-edit eligibility', () => {
  */
 describe('ChatMessageList question side', () => {
   it("draws the reader's own question on the right under the reader's name, and the answer under the assistant's", () => {
-    renderList(buildPersistedTranscript(6), '6', { name: 'Support agent', readerName: 'Alice Reader' });
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000', { name: 'Support agent', readerName: 'Alice Reader' });
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-end' });
     const [own, answer] = screen.getAllByTestId('chat-message-author');
     expect(own).toHaveTextContent('Alice Reader');
@@ -250,25 +245,25 @@ describe('ChatMessageList question side', () => {
 
   it("never says 'You' for a question whose author is not stated, and never uses the reader's name for it (issue 2029)", () => {
     const history = buildPersistedTranscript(undefined).map((message) => (message.role === 'user' ? { ...message, name: '' } : message));
-    renderList(history, '6', { readerName: 'Alice Reader' });
+    renderList(history, '00000006-0000-4000-8001-000000000000', { readerName: 'Alice Reader' });
     expect(screen.queryByText('You')).toBeNull();
     expect(screen.queryByText('Alice Reader')).toBeNull();
   });
 
   it("falls back to 'You' for a stated-own question when the reader's name is unknown", () => {
-    renderList(buildPersistedTranscript(6), '6', {});
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000', {});
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('You');
   });
 
 
   it("draws someone else's question on the left under their name", () => {
-    renderList(buildPersistedTranscript(7), '6');
+    renderList(buildPersistedTranscript('00000007-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000');
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-start' });
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('Reader');
   });
 
   it('draws an unattributed question, or one read before the reader resolves, as the reader\'s own', () => {
-    renderList(buildPersistedTranscript(undefined), '6');
+    renderList(buildPersistedTranscript(undefined), '00000006-0000-4000-8001-000000000000');
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-end' });
   });
 });
@@ -351,7 +346,7 @@ describe('ChatMessageList: canvas-from-selection on the LAST message', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             // The stuck/stale page-level flag this bug is about.
             isStreaming
@@ -383,7 +378,7 @@ describe('ChatMessageList: canvas-from-selection on the LAST message', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             isStreaming
             canvas={{ onCreateFromSelection: vi.fn() }}
@@ -422,7 +417,7 @@ describe('ChatMessageList speaking mode', () => {
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
           <ChatMessageList
             chatHistory={chatHistory}
-            projectId="90106"
+            projectId={'00090106-0000-4000-8001-000000000000'}
             userId="6"
             tts={{ autoSpeak, onAutoSpeak }}
           />
@@ -452,12 +447,12 @@ describe('ChatMessageList persisted assistant attribution', () => {
   it('keeps two reloaded pipeline authors when the composer selection changes', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const participants = [
-      { id: 135, entity_name: 'application', entity_meta: { name: 'Pipeline Alpha' } },
-      { id: '136', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
+      { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Pipeline Alpha' } },
+      { id: '00000136-0000-4000-8001-000000000000', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
     ] as unknown as readonly MessageParticipantWire[];
     const messages = [
-      { id: 1, uuid: 'alpha', role: 'assistant', author_participant_id: '135', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
-      { id: 2, uuid: 'beta', role: 'assistant', author_participant_id: 136, content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
+      { id: 'alpha', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
+      { id: 'beta', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
     ] as unknown as readonly MessageGroupWire[];
     const history = convertMessagesToChatHistory(messages, participants);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

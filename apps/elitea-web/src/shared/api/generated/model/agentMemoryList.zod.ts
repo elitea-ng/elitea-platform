@@ -50,7 +50,7 @@ export const AgentMemoryList = zod
     people: zod
       .array(
         zod.object({
-          id: zod.int(),
+          id: zod.uuid(),
           name: zod.string(),
         }),
       )

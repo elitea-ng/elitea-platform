@@ -14,13 +14,11 @@ import type { ConfigurationPageWire, ConfigurationWire } from '../api/configurat
 
 export function normalizeCredential(wire: ConfigurationWire): Credential {
   const credential: Credential = {
-    id: String(wire.uid ?? wire.id ?? ''),
+    id: String(wire.id ?? ''),
     type: wire.type,
   };
   return {
     ...credential,
-    ...(wire.uid !== undefined ? { uid: wire.uid } : {}),
-    ...(wire.uuid !== undefined ? { uuid: wire.uuid } : {}),
     ...(wire.data !== undefined ? { data: wire.data } : {}),
     ...(wire.elitea_title !== undefined ? { eliteaTitle: wire.elitea_title } : {}),
     ...(wire.label !== undefined ? { label: wire.label } : {}),

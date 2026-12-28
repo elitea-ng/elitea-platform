@@ -46,12 +46,12 @@ export const SkillForkPayload = zod.object({
   skills: zod
     .array(
       zod.object({
-        id: zod.int().optional(),
+        id: zod.uuid().optional(),
         name: zod.string().optional(),
         description: zod.string().optional(),
-        owner_id: zod.int().optional(),
-        project_id: zod.int().optional(),
-        user_id: zod.int().optional(),
+        owner_id: zod.uuid().optional(),
+        project_id: zod.uuid().optional(),
+        user_id: zod.uuid().optional(),
         entity: zod.string().optional(),
         created_at: zod.iso.datetime({ offset: true }).optional(),
         import_uuid: zod
@@ -64,10 +64,10 @@ export const SkillForkPayload = zod.object({
         versions: zod
           .array(
             zod.object({
-              id: zod.int().optional(),
+              id: zod.uuid().optional(),
               name: zod.string().optional(),
               instructions: zod.string().optional(),
-              author_id: zod.int().optional(),
+              author_id: zod.uuid().optional(),
               meta: zod.record(zod.string(), zod.unknown()).nullish(),
               tags: zod
                 .array(

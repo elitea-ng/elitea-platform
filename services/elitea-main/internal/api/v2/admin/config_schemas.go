@@ -25,7 +25,7 @@ import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/admin
 // Removing a reason is how a section becomes live — and it is only correct to
 // remove one once something in this platform READS the values. `resources` is
 // the section that passes that test: apps/elitea-web's Help Center reads it back
-// through `GET /admin/plugin_config_values/prompt_lib/resources`.
+// through `GET /console/plugin_config_values/prompt_lib/resources`.
 
 const (
 	// extraUIConfigUnavailable used to cover the `extra_ui_config.*` sections
@@ -41,7 +41,7 @@ const (
 
 	// governanceElsewhereUnavailable — the LLM-governance fields are NOT saved
 	// through this endpoint even in the reference: elitea-main has its own CRUD
-	// at `/admin/gateway/governance` writing `gateway.governance_config`, and
+	// at `/console/gateway/governance` writing `gateway.governance_config`, and
 	// the SPA's page for it is `pages/admin/GatewayGovernance.tsx`.
 	//
 	// The reason this section is unavailable has CHANGED, and the change is the
@@ -60,7 +60,7 @@ const (
 	// accurate by the gateway catching up with it. Migration 0093 records that,
 	// because 0067 is checksum-immutable once applied
 	// (internal/infra/db/migrate/manifest.go) and cannot be edited.
-	governanceElsewhereUnavailable = "LLM governance is authored on the Model limits and rules page (Admin › Models and " +
+	governanceElsewhereUnavailable = "LLM governance is authored on the Model limits and rules page (Console › Models and " +
 		"spend › Model limits and rules), not through this page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
 		"value document. Definitions saved there ARE enforced: the LLM gateway reads gateway.governance_config and " +
 		"applies budgets, rate limits, model and MCP allowlists, credential rate policy and CEL routing rules on " +
@@ -87,7 +87,7 @@ const (
 	// when the admission plane is absent — no database, or 0107 unapplied — and
 	// it is still the sentence those endpoints return.
 	serviceDescriptorsElsewhereUnavailable = "provider registrations are administered on their own page " +
-		"(Admin › Platform › Service Descriptors), not through this form: a registration is a descriptor plus an " +
+		"(Console › Platform › Service Descriptors), not through this form: a registration is a descriptor plus an " +
 		"admission decision, and this page is a flat form over a single value document. Registrations recorded " +
 		"there are stored and listed; a recorded descriptor is NOT in force until an admission overlay is issued, " +
 		"and its page says which state each one is in."
@@ -138,7 +138,7 @@ const (
 	// What HAS changed is that the values now have somewhere to go and
 	// something that reads them. `elitea_auth.identity_providers` (shared
 	// migration 0095) holds one typed revision per provider, the admin surface
-	// at `/admin/identity_providers/administration` authors it, and the browser
+	// at `/console/identity_providers/console` authors it, and the browser
 	// login path resolves the enabled definition on every login.
 	//
 	// FORM USERS ARE NOT PART OF THAT, and this says so. The form provider's
@@ -147,7 +147,7 @@ const (
 	// startup after the deployment's own environment and vault resolution. It
 	// is not a row this service may rewrite, and an editor here would present
 	// a control whose saves the next restart discards.
-	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and access), " +
+	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Console › People and projects), " +
 		"which writes typed OIDC and SAML definitions rather than plugin configuration. The plugin-config value " +
 		"endpoints cannot serve this section: two of its fields are credentials, and those are sealed in the " +
 		"platform vault instead of stored in a settings row. Form users stay in the deployment's mounted user file " +
@@ -177,17 +177,17 @@ const (
 	// value list can express none of that, so the section points at its
 	// managed surface, as `auth` and `email` do.
 	nativeClientsElsewhereUnavailable = "native clients are registered on their own page " +
-		"(Admin › Platform › Client applications), which validates every redirect URI and revokes the devices " +
+		"(Console › Platform › Client applications), which validates every redirect URI and revokes the devices " +
 		"of a client it disables. The plugin-config value endpoints cannot serve this section. A deployment " +
 		"may also list clients in the NATIVE_CLIENTS_PATH file; a client saved here overrides a file entry " +
 		"with the same id."
 
 	// microsoftAppsElsewhereUnavailable — the Default app registry holds a
 	// client secret per app, sealed in the platform database and never returned,
-	// so it is served by its own routes (/admin/microsoft_oauth_apps) and not by
+	// so it is served by its own routes (/console/microsoft_oauth_apps) and not by
 	// the plugin-config value endpoints.
 	microsoftAppsElsewhereUnavailable = "Microsoft apps are registered on their own page " +
-		"(Admin › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
+		"(Console › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
 		"setup checklist. The plugin-config value endpoints cannot serve this section."
 
 	emailElsewhereUnavailable = "outbound e-mail is configured on the E-mail editor, which stores the relay " +
@@ -342,7 +342,7 @@ func placeAgentPolicies(sections []map[string]any) []map[string]any {
 // see analyticsSection() below and platformconfig.KeyAnalyticsEnabled.
 
 func configSections() []map[string]any {
-	return placeAgentPolicies([]map[string]any{
+	return applyFormTexts(placeAgentPolicies([]map[string]any{
 		guardrailsSection(),
 		agentMonitoringSection(),
 		defaultSecretsSection(),
@@ -393,7 +393,7 @@ func configSections() []map[string]any {
 		microsoftAppsSection(),
 		agenticAdministrationSection(),
 		codingClientsSection(),
-	})
+	}))
 }
 
 // serviceDescriptorsSection is declared HERE rather than appended by the page.
@@ -621,7 +621,7 @@ func agentPublishingSection() map[string]any {
 			{
 				"key":         "publish_whitelist_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Publishing Allowed Projects",
 				"description": "Projects where publishing remains allowed while it is blocked globally. If empty, publishing is blocked everywhere.",
 				"path":        "publishing_guardrail.whitelist_project_ids",
@@ -698,7 +698,7 @@ func skillPublishingSection() map[string]any {
 			{
 				"key":         "skill_publish_whitelist_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Skill Publishing Allowed Projects",
 				"description": "Projects where skill publishing remains allowed while it is blocked globally. If empty, skill publishing is blocked everywhere.",
 				"path":        "skill_publishing_guardrail.whitelist_project_ids",
@@ -711,7 +711,7 @@ func skillPublishingSection() map[string]any {
 			{
 				"key":         "trusted_skill_publisher_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Trusted Skill Publishers",
 				"description": "Projects whose skills every project trusts. A skill added from one of these projects is applied as an instruction, with no per-project review. Any other skill from another project stays quoted data until the project trusts that exact version. Use it for your organization's own skill library only: a later edit by a trusted publisher takes effect without a reading.",
 				"path":        "skill_publishing_guardrail.trusted_publisher_project_ids",
@@ -857,7 +857,7 @@ func analyticsSection() map[string]any {
 const llmProxyUnavailable = "the LLM proxy is not configured as plugin values on this platform. Its runtime " +
 	"status is read from the gateway itself, its model prices are rows in gateway.gateway_models keyed on " +
 	"provider and model, and neither is a field in a settings document. The Models and spend pages " +
-	"(Admin › Models and spend) serve all three; this page's value endpoints cannot."
+	"(Console › Models and spend) serve all three; this page's value endpoints cannot."
 
 // llmProxySection is the admin surface for Elitea's LLM gateway.
 //
@@ -1092,7 +1092,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_project_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Scoped Projects",
 				"description": "Projects this governance entry applies to. Empty means all projects.",
 				"path":        "scope.project_ids",
@@ -1109,7 +1109,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_agent_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Throttled Agents",
 				"description": "Rate limits only. Agent (application) ids of the ONE project in Scoped Projects. Each agent gets its own per-minute counter, in addition to the project rate limit. Maximum 100.",
 				"path":        "scope.agent_ids",
@@ -1119,7 +1119,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_user_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Throttled Users",
 				"description": "Rate limits only. User ids. Each user gets its own per-minute counter across the scoped projects, in addition to the project rate limit. Maximum 100.",
 				"path":        "scope.user_ids",
@@ -1221,7 +1221,7 @@ func authSection() map[string]any {
 		// Declaring them here would describe controls this page cannot serve,
 		// which is the "renders as a working control and is not one" failure
 		// rejectUnavailableField exists to stop. The typed editor at
-		// `/admin/identity_providers/administration` collects the real
+		// `/console/identity_providers/console` collects the real
 		// equivalents, and it collects more of them than these five could
 		// express.
 		"fields": []map[string]any{},
@@ -1405,7 +1405,7 @@ func resourcesSection() map[string]any {
 		// inference it disagrees with.
 		//
 		// Nothing about the Help Center's own read changes: it calls
-		// `GET /admin/plugin_config_values/prompt_lib/resources`, which is a
+		// `GET /console/plugin_config_values/prompt_lib/resources`, which is a
 		// separate route with no notion of which admin page authored the row.
 		"title":          "Help Center",
 		"description":    "Configure the resource cards shown on the environment-wide Help Center page.",
@@ -1505,7 +1505,7 @@ func dedicatedBannerSection() map[string]any {
 //
 // LIVE: every field is read by `internal/platformconfig.LoadBranding` through
 // `internal/api/v2/branding`'s resolver on the next bootstrap.js request. The
-// typed Branding routes (`/admin/branding/administration`, branding.go) edit
+// typed Branding routes (`/console/branding/console`, branding.go) edit
 // the same rows with the same rules and add the layer/effective-pack view the
 // dedicated admin page needs; this section is the same editor without the
 // preview, so an operator can rebrand from the Configuration page today.
@@ -1569,7 +1569,7 @@ func brandingSection() map[string]any {
 				"type":  "array",
 				"title": "Self-hosted font faces",
 				"description": "Up to two uploaded WOFF2 faces the app declares as @font-face: " +
-					"[{family, url, weight?, style?}]. url is the path an upload to /admin/branding/assets/font returned.",
+					"[{family, url, weight?, style?}]. url is the path an upload to /console/branding/assets/font returned.",
 				"section": "branding",
 				"default": []any{},
 				"items":   map[string]any{"type": "object"},
@@ -1638,10 +1638,11 @@ func supportAssistantSection() map[string]any {
 				// the id afterwards does not withdraw the memberships already
 				// written. An operator cannot weigh that from "auto-created if
 				// left empty", which is all this field used to say.
-				"key":   "support_project_id",
-				"type":  "integer",
-				"title": "Support Project ID",
-				"description": "Project ID used by the support assistant for conversations. Leave empty to have a " +
+				"key":    "support_project_id",
+				"type":   "string",
+				"format": "guid",
+				"title":  "Support Project ID",
+				"description": "Project GUID used by the support assistant for conversations. Leave empty to have a " +
 					"dedicated hidden project created automatically — that is the recommended setting. WARNING: " +
 					"naming an existing project here enrols EVERY user on the platform into it as a viewer, " +
 					"giving them read access to that project's conversations and agents. Memberships already " +
@@ -1652,7 +1653,8 @@ func supportAssistantSection() map[string]any {
 			},
 			{
 				"key":         "support_agent_project_id",
-				"type":        "integer",
+				"type":        "string",
+				"format":      "guid",
 				"title":       "Agent Project ID",
 				"description": "Project ID where the support agent is located. Leave empty to use the support project itself.",
 				"path":        "support_agent_project_id",
@@ -1661,7 +1663,8 @@ func supportAssistantSection() map[string]any {
 			},
 			{
 				"key":         "support_agent_id",
-				"type":        "integer",
+				"type":        "string",
+				"format":      "guid",
 				"title":       "Agent ID",
 				"description": "Application ID of the support agent. Until this is set the assistant stays hidden, because it has nothing to answer with.",
 				"path":        "support_agent_id",

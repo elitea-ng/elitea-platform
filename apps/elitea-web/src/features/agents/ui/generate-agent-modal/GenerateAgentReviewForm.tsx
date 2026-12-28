@@ -45,8 +45,8 @@ import { ResourceSuggestions } from './ResourceSuggestions';
  */
 /** One suggestion category's selection state — grouped per-category, then all five grouped into `GenerateAgentReviewFormProps.selection`, to stay under the §3.5 12-prop budget (13 flat props otherwise — this component originally had one `selectedIds`/`onToggle` pair per suggestion category). */
 export interface SuggestionSelection {
-  readonly selectedIds: ReadonlySet<number | string>;
-  readonly onToggle: (id: number | string) => void;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onToggle: (id: string) => void;
 }
 
 export interface GenerateAgentDraftSelection {

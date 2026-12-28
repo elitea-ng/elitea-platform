@@ -29,16 +29,16 @@ export type WikiConversationSummary = ToolkitConversation;
  * is the toolkit row, written by the server when the conversation was opened.
  */
 export function listWikiConversations(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
 ): Promise<readonly WikiConversationSummary[]> {
   return listToolkitConversations({ projectId, toolkitId, source: 'deepwiki', keyField: 'wiki_chat_key' });
 }
 
 /** One of this toolkit's wiki conversations by id, past the listing's first page. */
 export function findWikiConversation(
-  projectId: ProjectId | string,
-  toolkitId: ToolkitId | string,
+  projectId: ProjectId,
+  toolkitId: ToolkitId,
   conversationId: string,
 ): Promise<WikiConversationSummary | undefined> {
   return findToolkitConversation({ projectId, toolkitId, source: 'deepwiki', keyField: 'wiki_chat_key' }, conversationId);
@@ -53,7 +53,7 @@ export function findWikiConversation(
  * empty bubble. `reply_to_id` says which side spoke.
  */
 export async function loadWikiTranscript(
-  projectId: ProjectId | string,
+  projectId: ProjectId,
   conversationId: string,
 ): Promise<readonly ChatMessage[]> {
   return messagesFromGroups(await loadStoredGroups(projectId, conversationId));
@@ -84,6 +84,6 @@ function capabilityOf(capability: unknown): ChatCapability | undefined {
 }
 
 /** Delete one stored wiki conversation, through the ordinary conversation delete. */
-export function deleteWikiConversation(projectId: ProjectId | string, conversationId: string): Promise<void> {
+export function deleteWikiConversation(projectId: ProjectId, conversationId: string): Promise<void> {
   return deleteToolkitConversation(projectId, conversationId);
 }

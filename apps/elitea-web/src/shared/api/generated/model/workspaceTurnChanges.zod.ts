@@ -55,7 +55,7 @@ export const WorkspaceTurnChanges = zod
         "The turn's number on the live chain (1: the first cloud turn after the handoff); null when the worker could not tell.",
       ),
     response_message_id: zod
-      .string()
+      .uuid()
       .nullish()
       .describe("The chat answer the turn produced."),
     created_at: zod.iso.datetime({ offset: true }),

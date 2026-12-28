@@ -1,7 +1,7 @@
 /**
  * The administration roles the Users page can assign (ADR-0059 R0.8c, issue
  * 2586), read from the central permission matrix
- * (`GET /admin/permissions/administration/administration`).
+ * (`GET /console/permissions/console/console`).
  *
  * The matrix is the roles API of this console: one boolean column per role,
  * and, since R0.8c, a `roles` list that says which column is built-in and with
@@ -32,7 +32,7 @@ export interface AdministrationRole {
   readonly holdsPermissions: boolean;
 }
 
-const MATRIX_URL = '/admin/permissions/administration/administration';
+const MATRIX_URL = '/console/permissions/console/console';
 
 /**
  * Under the Roles page's key namespace (`['admin', 'roles']`), so a matrix

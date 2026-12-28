@@ -9,7 +9,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -159,7 +158,7 @@ type Admission struct {
 	// ReleaseID is the agent release the run executes (ADR-0040 decision
 	// 2); zero for any other run. The admission writes it to
 	// agent_execution_jobs.release_id.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// BindingVersionID is the version whose agent binding the admission
 	// binds when it differs from the run's version: the release's own
 	// version row for a release run (release.go). Zero binds the run's
@@ -202,7 +201,7 @@ func (a Admission) ApplicationID() objectids.ApplicationID {
 		// the gateway throttle and spend see it.
 		return a.CurrentIdleCompactionTurn.ApplicationID
 	}
-	return 0
+	return objectids.ApplicationID{}
 }
 
 // ParticipantID is the chat participant the run answers as (shared 0227,
@@ -211,7 +210,7 @@ func (a Admission) ApplicationID() objectids.ApplicationID {
 // compaction, which inherit the participant of the run they continue in the
 // admission transaction. A turn with a participant here is that agent's new
 // turn: it cancels the agent's armed idle check.
-func (a Admission) ParticipantID() int64 {
+func (a Admission) ParticipantID() objectids.ParticipantID {
 	switch {
 	case a.CurrentTurn != nil:
 		return a.CurrentTurn.TargetParticipantID
@@ -222,7 +221,7 @@ func (a Admission) ParticipantID() int64 {
 	case a.CurrentContinueTurn != nil:
 		return a.CurrentContinueTurn.TargetParticipantID
 	}
-	return 0
+	return objectids.ParticipantID{}
 }
 
 type AtomicAdmissionStore interface {
@@ -403,8 +402,8 @@ func (s *AdmissionService) Submit(
 	}
 	rootBudget := request.RootBudget.Clone()
 	if rootBudget == nil && request.Input != nil && request.Input.GetOrchestratorConfig().GetEnabled() {
-		if projectID, convErr := strconv.ParseInt(request.Identity.ResourceProjectID, 10, 64); convErr == nil && projectID > 0 {
-			rootBudget = DefaultRootBudget(executionID, objectids.ProjectIDFromInt64(projectID), createdAt)
+		if projectID, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID); ok {
+			rootBudget = DefaultRootBudget(executionID, projectID, createdAt)
 		}
 	} else if rootBudget != nil && rootBudget.RootExecutionID == "" {
 		rootBudget.RootExecutionID = executionID
@@ -422,7 +421,7 @@ func (s *AdmissionService) Submit(
 		CurrentIdleCompactionTurn: request.CurrentIdleCompactionTurn.Clone(),
 		GovernedCredentials:       governed,
 		ReleaseID:                 releaseID(request.Release),
-		BindingVersionID:          objectids.ApplicationVersionIDFromInt64((bindingVersionID(request.Release, 0)).Int64()),
+		BindingVersionID:          bindingVersionID(request.Release, objectids.ApplicationVersionID{}),
 		Unattended:                request.Unattended.Clone(),
 		HandoffCompletion:         request.HandoffCompletion.Clone(),
 		CloudThread:               request.CloudThread && request.HandoffCompletion == nil,
@@ -517,8 +516,8 @@ func validateAgentTurns(request SubmitRequest, generation string) error {
 			request.IdempotencyKey != FanoutWakeIdempotencyKey(turn.ResponseMessageID, turn.DecisionRevision) ||
 			turn.ResponseMessageID != request.ClientMessageID || turn.ConversationUUID != request.ClientStreamID ||
 			turn.ExecutionGeneration != generation || request.SIOEvent != "chat_continue_predict" ||
-			strconv.FormatInt(turn.ProjectID.Int64(), 10) != request.Identity.ResourceProjectID ||
-			strconv.FormatInt(turn.ActorUserID, 10) != request.Identity.ActorID {
+			turn.ProjectID.String() != request.Identity.ResourceProjectID ||
+			turn.ActorUserID.String() != request.Identity.ActorID {
 			return ErrInvalidAgentAdmission
 		}
 	}
@@ -531,9 +530,9 @@ func validateAgentTurns(request SubmitRequest, generation string) error {
 			request.IdempotencyKey != IdleCompactionIdempotencyKey(turn.SourceExecutionID) ||
 			turn.ResponseMessageID != request.ClientMessageID || turn.ConversationUUID != request.ClientStreamID ||
 			turn.ExecutionGeneration != generation || request.SIOEvent != "chat_continue_predict" ||
-			strconv.FormatInt(turn.ProjectID.Int64(), 10) != request.Identity.ResourceProjectID ||
-			strconv.FormatInt(turn.ActorUserID, 10) != request.Identity.ActorID ||
-			(turn.ApplicationID > 0) != (request.CapabilityID == executiondomain.AgentApplicationCapability) {
+			turn.ProjectID.String() != request.Identity.ResourceProjectID ||
+			turn.ActorUserID.String() != request.Identity.ActorID ||
+			turn.ApplicationID.Valid() != (request.CapabilityID == executiondomain.AgentApplicationCapability) {
 			return ErrInvalidAgentAdmission
 		}
 	}
@@ -610,13 +609,13 @@ func (s *AdmissionService) WithNestedMemoryToolkits(tools NestedApplicationTools
 // HiddenMemoryToolkits answers which of toolkitIDs project folder access hides
 // from userID (repos.WorkerEgressSources.HiddenToolkits).
 type HiddenMemoryToolkits interface {
-	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
+	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
 }
 
 // HiddenNestedApplications answers which of applicationIDs project folder
 // access hides from userID (repos.WorkerEgressSources.HiddenApplications).
 type HiddenNestedApplications interface {
-	HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error)
+	HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error)
 }
 
 // WithHiddenMemoryToolkits strips memory toolkits hidden from the acting user
@@ -670,7 +669,7 @@ func requestApplicationID(request SubmitRequest) objectids.ApplicationID {
 	case request.CurrentIdleCompactionTurn != nil:
 		return request.CurrentIdleCompactionTurn.ApplicationID
 	}
-	return 0
+	return objectids.ApplicationID{}
 }
 
 // checkRetired refuses a retired agent or a retired sub-agent.
@@ -678,29 +677,29 @@ func (s *AdmissionService) checkRetired(ctx context.Context, request SubmitReque
 	if s.retired == nil {
 		return nil
 	}
-	project, err := strconv.ParseInt(request.Identity.ResourceProjectID, 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
+	if !ok {
 		return nil
 	}
 	own := requestApplicationID(request)
-	if own == 0 && request.CurrentFanoutWakeTurn != nil && request.CapabilityID == executiondomain.AgentApplicationCapability {
+	if own.IsZero() && request.CurrentFanoutWakeTurn != nil && request.CapabilityID == executiondomain.AgentApplicationCapability {
 		// A fan-out wake carries no application id of its own; the parked
 		// run's frozen application names the agent it resumes, and a
 		// retired agent's parked wake is refused like any start of it.
 		own = frozenApplicationID(request.Input)
 	}
 	ids := append([]objectids.ApplicationID{}, children...)
-	if own > 0 {
+	if own.Valid() {
 		ids = append(ids, own)
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	retired, err := s.retired.RetiredAgents(ctx, objectids.ProjectIDFromInt64(project), ids)
+	retired, err := s.retired.RetiredAgents(ctx, project, ids)
 	if err != nil {
 		return fmt.Errorf("read the retired agents: %w", err)
 	}
-	if own > 0 && retired[own] {
+	if own.Valid() && retired[own] {
 		return &agentworkforce.RetiredError{ApplicationID: own}
 	}
 	for _, child := range children {
@@ -744,17 +743,17 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 		}
 		return filtered, finishToolkitTypes(types), nil
 	}
-	project, err := strconv.ParseInt(request.Identity.ResourceProjectID, 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
+	if !ok {
 		return nil, nil, ErrInvalidAgentAdmission
 	}
-	seen := map[[2]int64]bool{}
+	seen := map[childRef]bool{}
 	frontier := children
 	for depth := 0; len(frontier) > 0; depth++ {
 		if depth >= maxNestedMemoryDepth {
 			return nil, nil, fmt.Errorf("%w: sub-agents nest deeper than %d", ErrInvalidAgentAdmission, maxNestedMemoryDepth)
 		}
-		var unseen [][2]int64
+		var unseen []childRef
 		for _, child := range frontier {
 			if seen[child] {
 				continue
@@ -769,12 +768,12 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 		if err != nil {
 			return nil, nil, err
 		}
-		var next [][2]int64
+		var next []childRef
 		for _, child := range unseen {
-			if hiddenApps[child[0]] {
+			if hiddenApps[child.Application] {
 				continue
 			}
-			tools, err := s.nested.NestedApplicationTools(ctx, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(child[0]), objectids.ApplicationVersionIDFromInt64(child[1]))
+			tools, err := s.nested.NestedApplicationTools(ctx, project, child.Application, child.Version)
 			if err != nil {
 				return nil, nil, fmt.Errorf("read a sub-agent's toolkits for the run's memory toolkits: %w", err)
 			}
@@ -790,13 +789,13 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 	}
 	nestedApplications := make([]objectids.ApplicationID, 0, len(seen))
 	for child := range seen {
-		nestedApplications = append(nestedApplications, objectids.ApplicationIDFromInt64(child[0]))
+		nestedApplications = append(nestedApplications, child.Application)
 	}
-	slices.Sort(nestedApplications)
+	slices.SortFunc(nestedApplications, objectids.Compare[objectids.ApplicationID])
 	if err := s.checkRetired(ctx, request, slices.Compact(nestedApplications)); err != nil {
 		return nil, nil, err
 	}
-	slices.Sort(ids)
+	slices.SortFunc(ids, objectids.Compare[objectids.ToolkitID])
 	ids = slices.Compact(ids)
 	filtered, err := s.filterHiddenMemoryToolkits(ctx, request, ids)
 	if err != nil {
@@ -807,8 +806,8 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 
 // hiddenNestedAppsForLevel returns the folder-hidden application ids in level
 // for the acting user (FU-353-07). Fails closed on lookup error or malformed
-// non-numeric actor ids.
-func (s *AdmissionService) hiddenNestedAppsForLevel(ctx context.Context, project int64, request SubmitRequest, level [][2]int64) (map[int64]bool, error) {
+// actor ids.
+func (s *AdmissionService) hiddenNestedAppsForLevel(ctx context.Context, project objectids.ProjectID, request SubmitRequest, level []childRef) (map[objectids.ApplicationID]bool, error) {
 	if s.hiddenApps == nil || len(level) == 0 {
 		return nil, nil
 	}
@@ -820,31 +819,30 @@ func (s *AdmissionService) hiddenNestedAppsForLevel(ctx context.Context, project
 		return nil, nil
 	}
 	appIDs := childApplications(level)
-	slices.Sort(appIDs)
 	appIDs = slices.Compact(appIDs)
-	hidden, err := s.hiddenApps.HiddenApplications(ctx, objectids.ProjectIDFromInt64(project), actor, appIDs)
+	hidden, err := s.hiddenApps.HiddenApplications(ctx, project, actor, appIDs)
 	if err != nil {
 		return nil, fmt.Errorf("filter hidden nested applications for actor: %w", err)
 	}
 	if len(hidden) == 0 {
 		return nil, nil
 	}
-	out := make(map[int64]bool, len(hidden))
+	out := make(map[objectids.ApplicationID]bool, len(hidden))
 	for _, id := range hidden {
-		out[id.Int64()] = true
+		out[id] = true
 	}
 	return out, nil
 }
 
 // filterHiddenMemoryToolkits removes any memory toolkit hidden from the acting
 // user by project folder access rules. Fails closed on read errors or malformed
-// non-numeric actor ids.
+// actor ids.
 func (s *AdmissionService) filterHiddenMemoryToolkits(ctx context.Context, request SubmitRequest, ids []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	if s.hiddenToolkits == nil || len(ids) == 0 {
 		return ids, nil
 	}
-	project, err := strconv.ParseInt(request.Identity.ResourceProjectID, 10, 64)
-	if err != nil || project <= 0 {
+	project, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
+	if !ok {
 		return nil, ErrInvalidAgentAdmission
 	}
 	actor, hasActor, err := parseStrictAdmissionActorID(request.Identity.ActorID)
@@ -854,52 +852,44 @@ func (s *AdmissionService) filterHiddenMemoryToolkits(ctx context.Context, reque
 	if !hasActor {
 		return ids, nil
 	}
-	hidden, err := s.hiddenToolkits.HiddenToolkits(ctx, objectids.ProjectIDFromInt64(project), actor, ids)
+	hidden, err := s.hiddenToolkits.HiddenToolkits(ctx, project, actor, ids)
 	if err != nil {
 		return nil, fmt.Errorf("filter hidden memory toolkits for actor: %w", err)
 	}
 	if len(hidden) == 0 {
 		return ids, nil
 	}
-	drop := make(map[int64]bool, len(hidden))
+	drop := make(map[objectids.ToolkitID]bool, len(hidden))
 	for _, id := range hidden {
-		drop[id.Int64()] = true
+		drop[id] = true
 	}
 	out := make([]objectids.ToolkitID, 0, len(ids))
 	for _, id := range ids {
-		if !drop[id.Int64()] {
+		if !drop[id] {
 			out = append(out, id)
 		}
 	}
 	return out, nil
 }
 
-func parseStrictAdmissionActorID(raw string) (int64, bool, error) {
+func parseStrictAdmissionActorID(raw string) (objectids.UserID, bool, error) {
 	if raw == "" {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
-	if raw[0] < '1' || raw[0] > '9' || len(raw) > 19 {
-		return 0, false, errors.New("malformed actor id")
-	}
-	for i := 1; i < len(raw); i++ {
-		if raw[i] < '0' || raw[i] > '9' {
-			return 0, false, errors.New("malformed actor id")
-		}
-	}
-	parsed, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || parsed <= 0 {
-		return 0, false, errors.New("malformed actor id")
+	parsed, err := objectids.ParseUserID(raw)
+	if err != nil || !parsed.Valid() {
+		return objectids.UserID{}, false, errors.New("malformed actor id")
 	}
 	return parsed, true, nil
 }
 
 // childApplications is the application ids of sub-agent references.
-func childApplications(children [][2]int64) []objectids.ApplicationID {
+func childApplications(children []childRef) []objectids.ApplicationID {
 	out := make([]objectids.ApplicationID, 0, len(children))
 	for _, child := range children {
-		out = append(out, objectids.ApplicationIDFromInt64(child[0]))
+		out = append(out, child.Application)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, objectids.Compare[objectids.ApplicationID])
 	return slices.Compact(out)
 }
 
@@ -921,7 +911,7 @@ func memoryToolkitIDs(capabilityID string, input *runtimev1.AgentExecutionInputV
 // Nothing nested inside an entry is read, so text the caller supplied (user
 // input, chat history, a tool's settings or arguments) can never add one. A
 // frozen set that cannot be decoded fails the admission.
-func frozenToolkitSet(capabilityID string, input *runtimev1.AgentExecutionInputV1) ([]objectids.ToolkitID, [][2]int64, error) {
+func frozenToolkitSet(capabilityID string, input *runtimev1.AgentExecutionInputV1) ([]objectids.ToolkitID, []childRef, error) {
 	raw, err := frozenToolkitsRaw(capabilityID, input)
 	if err != nil {
 		return nil, nil, err
@@ -991,19 +981,16 @@ func finishToolkitTypes(types []string) []string {
 // none or it is not readable.
 func frozenApplicationID(input *runtimev1.AgentExecutionInputV1) objectids.ApplicationID {
 	if input == nil || len(input.GetApplication()) == 0 {
-		return 0
+		return objectids.ApplicationID{}
 	}
 	var application struct {
-		ID json.Number `json:"id"`
+		ID json.RawMessage `json:"id"`
 	}
 	if json.Unmarshal(input.GetApplication(), &application) != nil {
-		return 0
+		return objectids.ApplicationID{}
 	}
-	id, err := application.ID.Int64()
-	if err != nil || id <= 0 {
-		return 0
-	}
-	return objectids.ApplicationIDFromInt64(id)
+	id, _ := jsonID[objectids.ApplicationID](application.ID)
+	return id
 }
 
 func frozenToolkitsRaw(capabilityID string, input *runtimev1.AgentExecutionInputV1) (json.RawMessage, error) {
@@ -1034,7 +1021,7 @@ func frozenToolkitsRaw(capabilityID string, input *runtimev1.AgentExecutionInput
 
 // toolkitEntries reads one frozen `tools` list: the memory toolkit ids and
 // the sub-agent (application id, version id) pairs of its top-level entries.
-func toolkitEntries(raw json.RawMessage) ([]objectids.ToolkitID, [][2]int64, error) {
+func toolkitEntries(raw json.RawMessage) ([]objectids.ToolkitID, []childRef, error) {
 	ids := []objectids.ToolkitID{}
 	if len(raw) == 0 || string(raw) == "null" {
 		return ids, nil, nil
@@ -1043,7 +1030,7 @@ func toolkitEntries(raw json.RawMessage) ([]objectids.ToolkitID, [][2]int64, err
 	if err := json.Unmarshal(raw, &tools); err != nil {
 		return nil, nil, fmt.Errorf("the frozen toolkit set is not a list: %w", err)
 	}
-	var children [][2]int64
+	var children []childRef
 	for _, entry := range tools {
 		var tool struct {
 			Type     string          `json:"type"`
@@ -1058,23 +1045,34 @@ func toolkitEntries(raw json.RawMessage) ([]objectids.ToolkitID, [][2]int64, err
 		}
 		switch tool.Type {
 		case "memory":
-			if id, ok := positiveJSONInt(tool.ID); ok && !slices.Contains(ids, objectids.ToolkitIDFromInt64(id)) {
-				ids = append(ids, objectids.ToolkitIDFromInt64(id))
+			if id, ok := jsonID[objectids.ToolkitID](tool.ID); ok && !slices.Contains(ids, id) {
+				ids = append(ids, id)
 			}
 		case "application":
-			application, okApplication := positiveJSONInt(tool.Settings.ApplicationID)
-			version, okVersion := positiveJSONInt(tool.Settings.VersionID)
+			application, okApplication := jsonID[objectids.ApplicationID](tool.Settings.ApplicationID)
+			version, okVersion := jsonID[objectids.ApplicationVersionID](tool.Settings.VersionID)
 			if okApplication && okVersion {
-				children = append(children, [2]int64{application, version})
+				children = append(children, childRef{Application: application, Version: version})
 			}
 		}
 	}
-	slices.Sort(ids)
+	slices.SortFunc(ids, objectids.Compare[objectids.ToolkitID])
 	return ids, children, nil
 }
 
-// positiveJSONInt is a JSON integer above zero.
-func positiveJSONInt(raw json.RawMessage) (int64, bool) {
-	id, err := strconv.ParseInt(string(raw), 10, 64)
-	return id, err == nil && id > 0
+// childRef is a sub-agent entry of a frozen toolkit set: the application and
+// the version the run froze.
+type childRef struct {
+	Application objectids.ApplicationID
+	Version     objectids.ApplicationVersionID
+}
+
+// jsonID is a JSON string that holds a GUID of the kind T. A number, other
+// text and the nil GUID are not an id.
+func jsonID[T ~[16]byte](raw json.RawMessage) (T, bool) {
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return T{}, false
+	}
+	return objectids.Param[T](text)
 }

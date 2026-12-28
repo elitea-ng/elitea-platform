@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 // State is a thread's ownership state (ADR-0034 decision 7).
@@ -82,7 +83,7 @@ const (
 	MediaType = "application/x-git-bundle"
 
 	// GrantTTL is the lifetime of an upload grant and of a presigned URL.
-	GrantTTL = 15 * time.Minute
+	GrantTTL = storage.UploadGrantTTL
 	// MultipartThreshold: a segment above it is uploaded in parts on a backend
 	// with native multipart (the ADR-0016 S16 threshold).
 	MultipartThreshold = 64 << 20
@@ -118,7 +119,7 @@ type Thread struct {
 // (ExecutionID), which the later gRPC adapter takes from the claim.
 type Caller struct {
 	Writer      Writer
-	UserID      int64
+	UserID      objectids.UserID
 	ExecutionID string
 }
 
@@ -205,13 +206,13 @@ func ValidUUID(value string) bool { return uuidPattern.MatchString(value) }
 func ValidRefName(value string) bool { return refNamePattern.MatchString(value) }
 
 func validThread(thread Thread) bool {
-	return thread.ProjectID > 0 && thread.ProjectID <= 2147483647 && ValidUUID(thread.ConversationUUID)
+	return thread.ProjectID.Valid() && ValidUUID(thread.ConversationUUID)
 }
 
 func validCaller(caller Caller) bool {
 	switch caller.Writer {
 	case WriterDesktop:
-		return caller.UserID > 0 && caller.UserID <= 2147483647
+		return caller.UserID.Valid()
 	case WriterCloudExecutor:
 		return caller.ExecutionID != "" && len(caller.ExecutionID) <= 64
 	}

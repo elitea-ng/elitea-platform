@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -18,14 +19,19 @@ import (
 
 // tracingAccessStub answers CanManageTracing with allowed and records the
 // (project, user) pairs it was asked about.
+type tracingAsk struct {
+	project objectids.ProjectID
+	user    objectids.UserID
+}
+
 type tracingAccessStub struct {
 	allowed bool
 	err     error
-	asked   [][2]int64
+	asked   []tracingAsk
 }
 
-func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID, userID int64) (bool, error) {
-	stub.asked = append(stub.asked, [2]int64{projectID, userID})
+func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
+	stub.asked = append(stub.asked, tracingAsk{projectID, userID})
 	return stub.allowed, stub.err
 }
 
@@ -65,10 +71,10 @@ func TestNewTracingRuleRequiresTheCatalogueAndTheAccessCheck(t *testing.T) {
 // the handler's rules decide.
 func allowEveryCurrentMutationPermission() auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 			handler.CurrentConfigurationCreatePermission,
 			handler.CurrentConfigurationUpdatePermission,
 			handler.CurrentConfigurationDeletePermission,
@@ -84,16 +90,16 @@ func allowEveryCurrentMutationPermission() auth.PermissionResolver {
 // route's 403, and nothing reaches the mutator; a caller who manages tracing
 // gets through, and so does a write of another type.
 func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
-	const tracingRow, otherRow = 9, 10
-	reader := currentMutationReader{types: map[int32]string{tracingRow: "langfuse", otherRow: "github"}}
+	var tracingRow, otherRow = 9, 10
+	reader := currentMutationReader{types: map[objectids.ConfigurationID]string{objectids.ConfigurationIDFromTestNumber(uint64(tracingRow)): "langfuse", objectids.ConfigurationIDFromTestNumber(uint64(otherRow)): "github"}}
 	writes := []struct {
 		name, method, path, body string
 		success                  int
 	}{
-		{"create a tracing type", http.MethodPost, "/api/v2/configurations/configurations/7",
+		{"create a tracing type", http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			`{"elitea_title":"trace","type":"langfuse","data":{}}`, http.StatusOK},
-		{"update a tracing row", http.MethodPut, "/api/v2/configurations/configuration/7/9", `{}`, http.StatusOK},
-		{"delete a tracing row", http.MethodDelete, "/api/v2/configurations/configuration/7/9", ``, http.StatusNoContent},
+		{"update a tracing row", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", `{}`, http.StatusOK},
+		{"delete a tracing row", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", ``, http.StatusNoContent},
 	}
 	for _, write := range writes {
 		for _, allowed := range []bool{false, true} {
@@ -114,7 +120,7 @@ func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
 					t.Fatalf("status = %d (want %d), mutator calls = %d, body = %s",
 						response.Code, write.success, mutator.calls, response.Body.String())
 				}
-				if len(access.asked) != 1 || access.asked[0] != [2]int64{7, 11} {
+				if len(access.asked) != 1 || access.asked[0] != (tracingAsk{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)}) {
 					t.Fatalf("tracing access asked %v, want once about project 7 and user 11", access.asked)
 				}
 			})
@@ -126,7 +132,7 @@ func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
 		mutator := &currentConfigurationMutatorStub{}
 		route := newTracingMutationRoute(t, mutator, reader, access)
 		response := httptest.NewRecorder()
-		route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/10", ``))
+		route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000010", ``))
 		if response.Code != http.StatusNoContent || mutator.calls != 1 || len(access.asked) != 0 {
 			t.Fatalf("status = %d, mutator calls = %d, tracing asked %v", response.Code, mutator.calls, access.asked)
 		}
@@ -137,7 +143,7 @@ func TestReviewedConfigurationWritesApplyTheTracingRule(t *testing.T) {
 		mutator := &currentConfigurationMutatorStub{}
 		route := newTracingMutationRoute(t, mutator, reader, access)
 		response := httptest.NewRecorder()
-		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/7/9", `{}`))
+		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", `{}`))
 		assertCurrentMutationError(t, response, http.StatusForbidden,
 			"tracing configurations are managed by project admins", "type")
 		if mutator.calls != 0 {
@@ -153,16 +159,16 @@ func TestReviewedConfigurationReadByIDHidesATracingRow(t *testing.T) {
 	for _, allowed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "tracing not managed", true: "tracing managed"}[allowed], func(t *testing.T) {
 			reader := &currentConfigurationReaderStub{
-				get: func(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
-					return configurationapp.CurrentConfiguration{ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "langfuse", Shared: true}, nil
+				get: func(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
+					return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: "langfuse", Shared: true}, nil
 				},
 			}
-			route, err := handler.NewCurrentConfigurationReadRoute(reader, 1, currentReadAuth(t),
+			route, err := handler.NewCurrentConfigurationReadRoute(reader, objectids.ProjectIDFromTestNumber(1), currentReadAuth(t),
 				allowEveryCurrentMutationPermission(), testTracingRuleWith(t, &tracingAccessStub{allowed: allowed}))
 			if err != nil {
 				t.Fatal(err)
 			}
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/configuration/7/9", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
 			signInCurrentRead(request)
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -200,6 +206,6 @@ func currentReadAuth(t *testing.T) apimw.AuthConfig {
 }
 
 func signInCurrentRead(request *http.Request) {
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 }

@@ -139,7 +139,7 @@ func TestBranchSummaryBoundIgnoresHTMLEscaping(t *testing.T) {
 
 func TestForkedFromNamesTheModeAndTheCut(t *testing.T) {
 	cut := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
-	meta := map[string]any{ForkedFromMetaKey: map[string]any{"conversation_id": float64(5), "mode": "rewind",
+	meta := map[string]any{ForkedFromMetaKey: map[string]any{"conversation_id": "00000000-0000-0000-0000-000000000005", "mode": "rewind",
 		"cut_message_uuid": cut, "branch_summary": validSummaryValue(), "fork_id": cut}}
 	ff := forkedFrom(meta)
 	if ff["mode"] != ForkModeRewind || ff["cut_message_uuid"] != cut || ff["fork_id"] != nil || ff["branch_summary"] != nil {
@@ -150,10 +150,28 @@ func TestForkedFromNamesTheModeAndTheCut(t *testing.T) {
 		t.Fatalf("the detail's branch_summary = %v", ff["branch_summary"])
 	}
 	// A fork made before rewinds is a fork, and carries no summary.
-	older := map[string]any{ForkedFromMetaKey: map[string]any{"conversation_id": float64(5), "branch_summary": validSummaryValue()}}
+	older := map[string]any{ForkedFromMetaKey: map[string]any{"conversation_id": "00000000-0000-0000-0000-000000000005", "branch_summary": validSummaryValue()}}
 	ff = forkedFrom(older)
 	annotateBranchSummary(older, ff)
 	if ff["mode"] != ForkModeFork || ff["branch_summary"] != nil {
 		t.Fatalf("an older fork's forked_from = %v", ff)
+	}
+	// A marker an old fork wrote with a number names no chat any more.
+	numbered := map[string]any{ForkedFromMetaKey: map[string]any{"conversation_id": float64(5)}}
+	if got := forkedFrom(numbered); got != nil {
+		t.Fatalf("a numbered fork marker is shown: %v", got)
+	}
+}
+
+// The cut of a stored marker is the GUID of a message. A stored value that is not
+// its canonical text (upper case, a number) is left out of the answer.
+func TestForkMarkerOptionsShowsACutThatIsACanonicalGUIDOnly(t *testing.T) {
+	cut := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
+	for spelling, shown := range map[string]bool{cut: true, strings.ToUpper(cut): false, "7": false, "not-a-guid": false} {
+		out := map[string]any{}
+		forkMarkerOptions(map[string]any{"mode": "rewind", "cut_message_uuid": spelling}, out)
+		if _, got := out["cut_message_uuid"]; got != shown {
+			t.Errorf("cut_message_uuid %q shown = %v, want %v", spelling, got, shown)
+		}
 	}
 }

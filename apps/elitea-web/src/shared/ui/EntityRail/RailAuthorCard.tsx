@@ -201,7 +201,7 @@ export function RailAuthorCardView({ name, avatar, statistic, indexesTotal, isLo
 
 export interface RailAuthorCardProps {
   /** `undefined` disables the request (nothing to ask for) and renders nothing. */
-  readonly authorId: number | undefined;
+  readonly authorId: string | undefined;
   /** The route the statistic line is keyed off (`AuthorInformation.jsx:42` reads `location.pathname`). */
   readonly pathname: string;
   /** Overrides the pathname lookup — for `/user-public/:tab`, whose prefix names no entity while its TAB does. */
@@ -211,7 +211,7 @@ export interface RailAuthorCardProps {
 
 /** `RailAuthorCardView` wired to the real, already-generated `GetAuthorDetail` client. */
 export function RailAuthorCard({ authorId, pathname, statKind, indexesTotal }: RailAuthorCardProps): ReactNode {
-  const query = useGetAuthorDetail(authorId ?? 0, { query: { enabled: authorId !== undefined } });
+  const query = useGetAuthorDetail(authorId ?? '', { query: { enabled: authorId !== undefined } });
   const detail = useMemo(() => (unwrapBody(query.data) ?? {}) as RailAuthorCounts & { name?: string; avatar?: string }, [query.data]);
 
   const descriptor = statKind === undefined ? railStatForPath(pathname) : railStatForKind(statKind);

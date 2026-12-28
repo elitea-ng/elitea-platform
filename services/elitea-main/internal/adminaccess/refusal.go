@@ -2,10 +2,10 @@ package adminaccess
 
 import (
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -33,7 +33,7 @@ type Refusal struct {
 	Bindings []ManagedBinding
 	// PlaneProjectID is the project of a refusal of the PROJECT plane (a
 	// project member changing that project's roles): its security signal
-	// is in that project's partition. 0 is the administration plane (the
+	// is in that project's partition. the zero id is the administration plane (the
 	// platform partition). It is not part of the answer.
 	PlaneProjectID objectids.ProjectID
 	// Status is the HTTP status of the answer; 0 is 403. The last-administrator
@@ -65,14 +65,14 @@ func (r *Refusal) Body() map[string]any {
 	if len(r.Permissions) > 0 {
 		body["permissions"] = r.Permissions
 	}
-	if r.ProjectID > 0 {
-		body["project_id"] = r.ProjectID.Int64()
+	if r.ProjectID.Valid() {
+		body["project_id"] = r.ProjectID
 	}
 	if len(r.Bindings) > 0 {
 		bindings := make([]map[string]any, 0, len(r.Bindings))
 		for _, binding := range r.Bindings {
 			bindings = append(bindings, map[string]any{
-				"id": strconv.FormatInt(binding.ID, 10), "display_name": binding.DisplayName,
+				"id": binding.ID.String(), "display_name": binding.DisplayName,
 			})
 		}
 		body["bindings"] = bindings
@@ -91,7 +91,7 @@ func (r *Refusal) Body() map[string]any {
 // Write answers 403 (or the refusal's own Status) with the refusal, and gives the audit row of the request a
 // domain action. The audit middleware records every refused admin write
 // (internal/api/middleware/audit.go, event type `api`); without the
-// annotation the row says only "PUT /api/v2/admin/permissions/{scope}/{mode}"
+// annotation the row says only "PUT /api/v2/console/permissions/{scope}/{mode}"
 // with status 403, which does not say that an escalation was refused.
 func Write(w http.ResponseWriter, r *http.Request, refusal *Refusal) {
 	action := RefusalAuditAction
@@ -106,8 +106,8 @@ func Write(w http.ResponseWriter, r *http.Request, refusal *Refusal) {
 		EntityType: "role",
 		EntityName: refusal.Role,
 	}
-	if refusal.ProjectID > 0 {
-		annotation.ProjectID = audit.ID(refusal.ProjectID)
+	if refusal.ProjectID.Valid() {
+		annotation.ProjectID = &refusal.ProjectID
 	}
 	audit.Annotate(r.Context(), annotation)
 	signalEscalationRefused(r, refusal)

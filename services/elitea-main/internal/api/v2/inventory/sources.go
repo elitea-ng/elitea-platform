@@ -119,9 +119,8 @@ func (cfg SourcesConfig) Expander(toolkits material.ToolkitReader, settings mate
 		Allowed:      cfg.SourceTypes,
 		SourcesField: "sources",
 		AllowlistEnv: SourceTypesEnv,
-		// The row ids of the expander are int32, the width of the column.
-		Confirm: func(ctx context.Context, sourceID int32, owner map[string]any, sourceType string, source map[string]any) error {
-			return refreshapp.Confirm(ctx, objectids.ToolkitIDFromInt64(int64(sourceID)), owner, sourceType, source)
+		Confirm: func(ctx context.Context, sourceID objectids.ToolkitID, owner map[string]any, sourceType string, source map[string]any) error {
+			return refreshapp.Confirm(ctx, sourceID, owner, sourceType, source)
 		},
 	}
 }

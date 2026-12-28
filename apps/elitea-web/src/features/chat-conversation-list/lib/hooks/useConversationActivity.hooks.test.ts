@@ -54,7 +54,7 @@ describe('applyConversationActivity', () => {
       expect(data?.dateGroups[0]?.conversations[0]?.id).toBe('9');
     }
     const invalidate = vi.spyOn(client, 'invalidateQueries');
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: 9, state: 'running', last_activity_at: NOW }))!);
+    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000009-0000-4000-8001-000000000000', state: 'running', last_activity_at: NOW }))!);
     applyConversationActivity(client, 'settled', '9');
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['folder', 'list'] });
     expect(resolveRowActivity({ id: '9', activity: { state: 'idle', since: NOW }, lastActivityAt: NOW }).state).toBe('idle');

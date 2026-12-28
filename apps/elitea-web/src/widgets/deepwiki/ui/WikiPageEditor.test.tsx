@@ -56,7 +56,7 @@ describe('WikiPageEditor', () => {
     const append = vi.spyOn(FormData.prototype, 'append');
     const onSaved = vi.fn();
     const onClose = vi.fn();
-    show(<WikiPageEditor open onClose={onClose} projectId="7" pageKey={KEY} markdown="# Old" onSaved={onSaved} />);
+    show(<WikiPageEditor open onClose={onClose} projectId={'00000007-0000-4000-8001-000000000000'} pageKey={KEY} markdown="# Old" onSaved={onSaved} />);
 
     await user.click(screen.getByTestId('wiki-page-editor-save'));
 
@@ -83,7 +83,7 @@ describe('WikiPageEditor', () => {
       ),
     );
     const onClose = vi.fn();
-    show(<WikiPageEditor open onClose={onClose} projectId="7" pageKey={KEY} markdown="# Old" />);
+    show(<WikiPageEditor open onClose={onClose} projectId={'00000007-0000-4000-8001-000000000000'} pageKey={KEY} markdown="# Old" />);
 
     await user.click(screen.getByTestId('wiki-page-editor-save'));
 

@@ -1,52 +1,45 @@
 package configurations
 
-import "strings"
-import "strconv"
+import (
+	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
+
+// MaxCurrentConfigurationIDs bounds the list of ids that one read filters by.
 const MaxCurrentConfigurationIDs = 100
 
-// ParseCurrentConfigurationIDs accepts comma-separated positive IDs. Empty text means no filter.
-func ParseCurrentConfigurationIDs(raw string) ([]int32, error) {
+// ParseCurrentConfigurationIDs reads a comma-separated list of ids. Empty text means no filter.
+// Text that is no id is an error: a filter that is dropped would list every row.
+func ParseCurrentConfigurationIDs(raw string) ([]objectids.ConfigurationID, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	if len(raw) > MaxCurrentConfigurationIDs*12 {
-		return nil, ErrInvalidCurrentConfigurationRequest
-	}
-	parts := strings.Split(raw, ",")
+	parts := strings.SplitN(raw, ",", MaxCurrentConfigurationIDs+1)
 	if len(parts) > MaxCurrentConfigurationIDs {
 		return nil, ErrInvalidCurrentConfigurationRequest
 	}
-	ids := make([]int32, 0, len(parts))
+	ids := make([]objectids.ConfigurationID, 0, len(parts))
 	for _, part := range parts {
-		value := strings.TrimSpace(part)
-		if value == "" {
+		id, ok := objectids.Param[objectids.ConfigurationID](strings.TrimSpace(part))
+		if !ok {
 			return nil, ErrInvalidCurrentConfigurationRequest
 		}
-		for _, digit := range value {
-			if digit < '0' || digit > '9' {
-				return nil, ErrInvalidCurrentConfigurationRequest
-			}
-		}
-		id, err := strconv.ParseInt(value, 10, 32)
-		if err != nil || id <= 0 {
-			return nil, ErrInvalidCurrentConfigurationRequest
-		}
-		ids = append(ids, int32(id))
+		ids = append(ids, id)
 	}
 	return NormalizeCurrentConfigurationIDs(ids)
 }
 
 // NormalizeCurrentConfigurationIDs validates and copies IDs, retaining first occurrence order.
 // Nil and empty slices both mean no filter.
-func NormalizeCurrentConfigurationIDs(ids []int32) ([]int32, error) {
+func NormalizeCurrentConfigurationIDs(ids []objectids.ConfigurationID) ([]objectids.ConfigurationID, error) {
 	if len(ids) > MaxCurrentConfigurationIDs {
 		return nil, ErrInvalidCurrentConfigurationRequest
 	}
-	var result []int32
-	seen := make(map[int32]bool, len(ids))
+	var result []objectids.ConfigurationID
+	seen := make(map[objectids.ConfigurationID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 {
+		if !id.Valid() {
 			return nil, ErrInvalidCurrentConfigurationRequest
 		}
 		if !seen[id] {

@@ -51,13 +51,13 @@ SELECT pg_get_constraintdef(oid) FROM pg_constraint
 // pass and error_open.
 func TestScorecardHitDecisionPerOutcome(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	seedCurrentAgentContinuationSchema(t, pool)
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
 	const app int64 = 991721
 	seedWorkforceAgent(t, pool, app, "medium", `{}`)
-	seedEgressExecution(t, pool, "exec-hit-2487", wfProject, app)
+	seedEgressExecution(t, pool, "exec-hit-2487", wfProject, wfApp(app))
 	want := map[string]int{
 		guardrailoutcome.Pass: 0, guardrailoutcome.Flagged: 1, guardrailoutcome.Warned: 1,
 		guardrailoutcome.Masked: 1, guardrailoutcome.Blocked: 1, guardrailoutcome.ErrorOpen: 0,
@@ -72,13 +72,13 @@ func TestScorecardHitDecisionPerOutcome(t *testing.T) {
 		wfExec(t, pool, `
 INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
        detector_type, action, outcome, fail_mode, labels)
-VALUES ($1, 8, 'exec-hit-2487', '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000008', 'exec-hit-2487', '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
 			wfProject, outcome)
 		now = time.Now().UTC().Add(time.Minute)
 		if _, err := store.ScorecardPass(ctx); err != nil {
 			t.Fatalf("%s: pass: %v", outcome, err)
 		}
-		cards, err := store.Scorecards(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), 7)
+		cards, err := store.Scorecards(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(app)), 7)
 		if err != nil || len(cards) != 1 {
 			t.Fatalf("%s: cards = %+v %v", outcome, cards, err)
 		}

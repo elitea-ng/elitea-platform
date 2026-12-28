@@ -51,7 +51,7 @@
  *
  * So no test here shares a row with anything any more. `beforeEach` PROVISIONS
  * A PROJECT (`fixtures/scratchProject.ts` — the real
- * `POST /projects/project/administration` pipeline, ~250 ms), the page is
+ * `POST /projects/project/console` pipeline, ~250 ms), the page is
  * switched to it through the product's own switcher, the assertions run there,
  * and `afterEach` deletes it. Project 1 is not read or written by this file at
  * all, the mutex is gone, and so are the "reset the shared row first" steps

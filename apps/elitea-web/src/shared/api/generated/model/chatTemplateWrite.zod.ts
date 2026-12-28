@@ -59,10 +59,9 @@ export const ChatTemplateWrite = zod
       .array(
         zod.object({
           kind: zod.enum(["agent", "pipeline", "toolkit", "mcp", "skill"]),
-          id: zod.int().min(1),
+          id: zod.uuid(),
           project_id: zod
-            .int()
-            .min(1)
+            .uuid()
             .optional()
             .describe("The template's own project when absent."),
           name: zod.string().optional().describe("Ignored"),

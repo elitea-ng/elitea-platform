@@ -1,4 +1,4 @@
-import { wireId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 /**
  * lib/mermaidQuickFix.ts — the pure half of the canvas mermaid quick-fix
  * (Canvas slice 2b). Ported from `apps/elitea-ui/src/components/
@@ -37,7 +37,7 @@ function toModelInfo(
   if (name === undefined || name === '' || projectId === undefined || projectId === '') return null;
   const modelProjectId = parseObjectId(projectId);
   if (modelProjectId === null) return null;
-  return { modelName: String(name), modelProjectId: wireId(modelProjectId), tooltip: `Quick Fix: ${name} (${label})`, isFallback };
+  return { modelName: String(name), modelProjectId: modelProjectId, tooltip: `Quick Fix: ${name} (${label})`, isFallback };
 }
 
 /**

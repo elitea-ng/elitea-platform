@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -19,12 +20,12 @@ func TestPlatformSettingsCarriesTheCallersClientTelemetry(t *testing.T) {
 		policy string
 	}{
 		"signed out":      {nil, "default_on"},
-		"browser session": {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindSession}, "default_on"},
-		"personal token":  {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindToken}, "default_on"},
-		"desktop session": {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "macos"}, "default_off"},
-		"mobile session":  {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "android"}, "default_off"},
+		"browser session": {&auth.User{UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession}, "default_on"},
+		"personal token":  {&auth.User{UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindToken}, "default_on"},
+		"desktop session": {&auth.User{UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindNative, NativePlatform: "macos"}, "default_off"},
+		"mobile session":  {&auth.User{UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindNative, NativePlatform: "android"}, "default_off"},
 		// A native session of no known kind fails closed, never web.
-		"other session": {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, "forbidden"},
+		"other session": {&auth.User{UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, "forbidden"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if test.user != nil {

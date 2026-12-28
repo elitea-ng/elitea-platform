@@ -3,8 +3,8 @@ package steprunner
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -18,7 +18,7 @@ var ErrCredentialKind = errors.New("steprunner: this credential kind cannot run 
 // fields, so the principal carries the credential kind that the permission
 // resolver and the admission function decide on.
 type Person struct {
-	UserID int64
+	UserID objectids.UserID
 	Email  string
 	// Kind is `mcp` (an external client), `run` (the assistant's reads and
 	// plans) or `session` / `form` (an apply from the console).
@@ -32,6 +32,13 @@ type Person struct {
 	// BrowserSessionRef is the server-side browser session of a `session` or
 	// `form` credential.
 	BrowserSessionRef int64
+	// AssistantGrant is the execution grant a `run` credential acts under
+	// (ADR-0064 section 4): the admin assistant's turn. Empty is a run token
+	// with no administration set.
+	AssistantGrant string
+	// AssistantTurn is the turn of that grant: the audit row of each step names
+	// it (Event.TurnID).
+	AssistantTurn string
 }
 
 // PersonOf reads the person out of a principal that authenticated an
@@ -44,6 +51,7 @@ func PersonOf(user auth.User) (Person, error) {
 	return Person{
 		UserID: id, Email: user.Email, Kind: user.CredentialKind, TokenID: user.TokenID,
 		ClientID: user.NativeClientID, Scopes: user.CredentialScopes, BrowserSessionRef: user.BrowserSessionRef,
+		AssistantGrant: user.AssistantGrantID, AssistantTurn: user.AssistantTurnID,
 	}, nil
 }
 
@@ -52,10 +60,10 @@ func PersonOf(user auth.User) (Person, error) {
 // zero kind resolves nothing, and a token kind with no token row or a browser
 // kind with no session is a shape the resolver would refuse anyway.
 func (p Person) User() (auth.User, error) {
-	if p.UserID <= 0 {
+	if !p.UserID.Valid() {
 		return auth.User{}, fmt.Errorf("%w: no person", ErrCredentialKind)
 	}
-	id := strconv.FormatInt(p.UserID, 10)
+	id := p.UserID.String()
 	user := auth.User{ID: id, UserID: id, Email: p.Email, CredentialKind: p.Kind}
 	switch p.Kind {
 	case auth.CredentialKindMCP:
@@ -69,6 +77,12 @@ func (p Person) User() (auth.User, error) {
 			return auth.User{}, fmt.Errorf("%w: a run credential names its token", ErrCredentialKind)
 		}
 		user.AuthType, user.TokenID = "token", p.TokenID
+		if p.AssistantGrant != "" {
+			// The assistant's turn: the personal data scope of its reads travels
+			// with it. They cut nothing; the standing set decides.
+			user.AssistantGrantID, user.AssistantTurnID = p.AssistantGrant, p.AssistantTurn
+			user.CredentialScopes = append([]string(nil), p.Scopes...)
+		}
 	case auth.CredentialKindSession, auth.CredentialKindForm:
 		if p.BrowserSessionRef <= 0 {
 			return auth.User{}, fmt.Errorf("%w: a console credential names its session", ErrCredentialKind)

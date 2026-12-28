@@ -1,7 +1,7 @@
 package repos
 
 // The mandate attachments of unattended runs (tenant 0158, issue #1122):
-// pipeline_schedules.mandate_id, pipeline_triggers.mandate_id and
+// pipeline_schedules.mandate_id and
 // index_schedule_mandates, and the security audit events of attaching,
 // detaching and refusing. Built only with credential governance on.
 //
@@ -15,9 +15,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -42,7 +42,7 @@ type MandateAttachment struct {
 	// MandateID is the attached mandate (Attach only).
 	MandateID string
 	// ActorID is the user who attaches or detaches.
-	ActorID int64
+	ActorID objectids.UserID
 }
 
 // UnattendedRunMandates is the PostgreSQL store of the attachments and the
@@ -74,12 +74,13 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 	if err := s.ready(); err != nil {
 		return runmandate.Target{}, err
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID.Int64(), 10))
+	schema, err := tenantschema.Quote(a.ProjectID.String())
 	if err != nil {
 		return runmandate.Target{}, ErrAttachmentTargetNotFound
 	}
 	target := runmandate.Target{Origin: a.Origin, TenantProjectID: a.ProjectID, ApplicationVersionID: a.VersionID}
-	var id int64
+	var id objectids.ObjectID
+	var toolkit objectids.ToolkitID
 	switch a.Origin {
 	case runmandate.OriginPipelineSchedule:
 		// The input the fire-time check reads (runmandate.ScheduleInput):
@@ -91,23 +92,19 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 			Scan(&id, &target.Cron, &input, &kind, &prompt)
 		input = runmandate.ScheduleInput(kind, input, prompt)
 		target.Input = &input
-	case runmandate.OriginPipelineTrigger:
-		err = s.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.pipeline_triggers WHERE version_id = $1 AND revoked_at IS NULL`, schema), a.VersionID).
-			Scan(&id)
 	case runmandate.OriginIndexSchedule:
-		target.ApplicationVersionID = 0
+		target.ApplicationVersionID = objectids.ApplicationVersionID{}
 		var schedules []byte
 		err = s.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT id, meta::jsonb -> 'indexes_meta' -> $2::text -> 'schedules' FROM %s.elitea_tools
 WHERE id = $1 AND jsonb_typeof(meta::jsonb -> 'indexes_meta' -> $2::text) = 'object'`, schema),
-			a.ToolkitID, a.IndexName).Scan(&id, &schedules)
+			a.ToolkitID, a.IndexName).Scan(&toolkit, &schedules)
 		if err == nil {
 			// Every per-user schedule of the index runs under the one
 			// attachment, so the attach checks each cron (#1122).
 			target.Crons, err = indexScheduleCrons(schedules)
 		}
-		target.ResourceID = strconv.FormatInt(a.ToolkitID.Int64(), 10) + ":" + a.IndexName
+		target.ResourceID = a.ToolkitID.String() + ":" + a.IndexName
 	default:
 		return runmandate.Target{}, ErrAttachmentTargetNotFound
 	}
@@ -118,7 +115,7 @@ WHERE id = $1 AND jsonb_typeof(meta::jsonb -> 'indexes_meta' -> $2::text) = 'obj
 		return runmandate.Target{}, fmt.Errorf("read the unattended run target: %w", err)
 	}
 	if target.ResourceID == "" {
-		target.ResourceID = strconv.FormatInt(id, 10)
+		target.ResourceID = id.String()
 	}
 	return target, nil
 }
@@ -138,7 +135,7 @@ func (s *UnattendedRunMandates) write(ctx context.Context, a MandateAttachment, 
 	if err := s.ready(); err != nil {
 		return err
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID.Int64(), 10))
+	schema, err := tenantschema.Quote(a.ProjectID.String())
 	if err != nil {
 		return ErrAttachmentTargetNotFound
 	}
@@ -153,14 +150,9 @@ func (s *UnattendedRunMandates) write(ctx context.Context, a MandateAttachment, 
 	defer func() { _ = tx.Rollback(ctx) }()
 	var affected int64
 	switch a.Origin {
-	case runmandate.OriginPipelineSchedule, runmandate.OriginPipelineTrigger:
-		table := "pipeline_schedules"
-		live := ""
-		if a.Origin == runmandate.OriginPipelineTrigger {
-			table, live = "pipeline_triggers", " AND revoked_at IS NULL"
-		}
+	case runmandate.OriginPipelineSchedule:
 		tag, execErr := tx.Exec(ctx, fmt.Sprintf(
-			`UPDATE %s.%s SET mandate_id = $2 WHERE version_id = $1%s`, schema, table, live), a.VersionID, value)
+			`UPDATE %s.pipeline_schedules SET mandate_id = $2 WHERE version_id = $1`, schema), a.VersionID, value)
 		err, affected = execErr, tag.RowsAffected()
 	case runmandate.OriginIndexSchedule:
 		if value == nil {
@@ -193,16 +185,15 @@ ON CONFLICT (toolkit_id, index_name) DO UPDATE SET
 		action = "unattended_run.mandate.detach"
 	}
 	event := securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeDecision,
-		TenantProjectID: a.ProjectID,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         []string{"origin." + string(a.Origin)},
-		PrincipalRef:    auditUserRef(strconv.FormatInt(a.ActorID, 10)),
-		MandateRef:      mandateID,
-		ResourceType:    string(a.Origin),
-		ResourceID:      target.ResourceID,
-	}
+		Type:         securityaudit.TypeDecision,
+		Action:       action,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      []string{"origin." + string(a.Origin)},
+		PrincipalRef: auditUserRef(a.ActorID.String()),
+		MandateRef:   mandateID,
+		ResourceType: string(a.Origin),
+		ResourceID:   target.ResourceID,
+	}.InProject(uuid.UUID(a.ProjectID))
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return fmt.Errorf("audit mandate attachment: %w", err)
 	}
@@ -218,7 +209,7 @@ func (s *UnattendedRunMandates) IndexScheduleMandate(ctx context.Context, projec
 	if s == nil || s.pool == nil {
 		return "", errors.New("unattended run mandates: no database pool")
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -241,16 +232,15 @@ func (s *UnattendedRunMandates) RecordRunRefusal(ctx context.Context, refusal ru
 		return err
 	}
 	event := securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeDecision,
-		Time:            refusal.At,
-		TenantProjectID: refusal.Target.TenantProjectID,
-		Action:          "unattended_run.admit",
-		Effect:          securityaudit.EffectDeny,
-		Reasons:         []string{refusalReason(refusal.Code), "origin." + string(refusal.Target.Origin)},
-		MandateRef:      refusal.MandateID,
-		ResourceType:    string(refusal.Target.Origin),
-		ResourceID:      refusal.Target.ResourceID,
-	}
+		Type:         securityaudit.TypeDecision,
+		Time:         refusal.At,
+		Action:       "unattended_run.admit",
+		Effect:       securityaudit.EffectDeny,
+		Reasons:      []string{refusalReason(refusal.Code), "origin." + string(refusal.Target.Origin)},
+		MandateRef:   refusal.MandateID,
+		ResourceType: string(refusal.Target.Origin),
+		ResourceID:   refusal.Target.ResourceID,
+	}.InProject(uuid.UUID(refusal.Target.TenantProjectID))
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		return s.audit.Append(ctx, tx, event)
 	})

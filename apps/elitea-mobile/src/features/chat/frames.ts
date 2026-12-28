@@ -9,6 +9,7 @@ import {
   type SseEvent,
   type SteeringItem,
 } from '@elitea/client-core/stream';
+import { objectIdSchema } from '@/api/ids';
 
 /**
  * Execution event-stream frames, validated at the boundary (the wire is not
@@ -37,8 +38,8 @@ export const NodeEventSchema = z.looseObject({
    * Client contract 1.38: the participant the run answers as and the
    * answer's addressees (empty is everyone), on every frame of a chat run.
    */
-  participant_id: z.number().int().nullish(),
-  addressed_to: z.array(z.number().int()).nullish(),
+  participant_id: objectIdSchema.nullish(),
+  addressed_to: z.array(objectIdSchema).nullish(),
   /** An `agent_state` frame's state (`AGENT_STATE`). */
   state: z.string().max(32).nullish(),
 });

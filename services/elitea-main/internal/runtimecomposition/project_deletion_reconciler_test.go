@@ -8,7 +8,6 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"slices"
@@ -16,19 +15,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 )
 
 type fakeDeletionJournal struct {
 	mu        sync.Mutex
-	claimable []int64
+	claimable []objectids.ProjectID
 	claimErr  error
-	failures  map[int64]error
+	failures  map[objectids.ProjectID]error
 	// unfinished lists ids whose run ends with no error and no completion (a
 	// quiet failure the journal retries).
-	unfinished map[int64]bool
+	unfinished map[objectids.ProjectID]bool
 	graces     []time.Duration
-	resumed    []int64
+	resumed    []objectids.ProjectID
 	// claimedWhileWorking records, for each claim, how many rows were claimed
 	// and not yet resumed: one lease per row means it is never above zero.
 	claimedWhileWorking []int
@@ -40,25 +40,25 @@ func (f *fakeDeletionJournal) ClaimNextDeletion(_ context.Context, grace time.Du
 	defer f.mu.Unlock()
 	f.graces = append(f.graces, grace)
 	if f.claimErr != nil {
-		return 0, false, f.claimErr
+		return objectids.ProjectID{}, false, f.claimErr
 	}
 	if len(f.claimable) == 0 {
-		return 0, false, nil
+		return objectids.ProjectID{}, false, nil
 	}
 	f.claimedWhileWorking = append(f.claimedWhileWorking, f.outstanding)
 	f.outstanding++
 	id := f.claimable[0]
 	f.claimable = f.claimable[1:]
-	return objectids.ProjectIDFromInt64(id), true, nil
+	return id, true, nil
 }
 
 func (f *fakeDeletionJournal) ResumeDeletion(_ context.Context, projectID objectids.ProjectID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.resumed = append(f.resumed, projectID.Int64())
+	f.resumed = append(f.resumed, projectID)
 	f.outstanding--
-	err := f.failures[projectID.Int64()]
-	return err == nil && !f.unfinished[projectID.Int64()], err
+	err := f.failures[projectID]
+	return err == nil && !f.unfinished[projectID], err
 }
 
 func newTestDeletionReconciler(t *testing.T, journal ProjectDeletionJournal, config ProjectDeletionReconcilerConfig) *ProjectDeletionReconciler {
@@ -75,12 +75,12 @@ func newTestDeletionReconciler(t *testing.T, journal ProjectDeletionJournal, con
 // batch.
 func TestProjectDeletionReconcilerResumesTheClaimedBatch(t *testing.T) {
 	journal := &fakeDeletionJournal{
-		claimable: []int64{3, 4, 5, 6},
-		failures: map[int64]error{
-			4: errors.Join(projectprovisioning.ErrTenantSchemaNotRemoved),
-			5: projectprovisioning.ErrProjectNotFound, // the row is gone: nothing was finished
+		claimable: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(4), objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(6)},
+		failures: map[objectids.ProjectID]error{
+			objectids.ProjectIDFromTestNumber(4): errors.Join(projectprovisioning.ErrTenantSchemaNotRemoved),
+			objectids.ProjectIDFromTestNumber(5): projectprovisioning.ErrProjectNotFound, // the row is gone: nothing was finished
 		},
-		unfinished: map[int64]bool{6: true}, // a planned wait: no error, not complete
+		unfinished: map[objectids.ProjectID]bool{objectids.ProjectIDFromTestNumber(6): true}, // a planned wait: no error, not complete
 	}
 	reconciler := newTestDeletionReconciler(t, journal,
 		ProjectDeletionReconcilerConfig{GracePeriod: 7 * time.Minute, BatchSize: 3})
@@ -89,7 +89,7 @@ func TestProjectDeletionReconcilerResumesTheClaimedBatch(t *testing.T) {
 	if err != nil || worked != 3 {
 		t.Fatalf("RunOnce = %d, %v; want 3 rows worked", worked, err)
 	}
-	if !slices.Equal(journal.resumed, []int64{3, 4, 5}) {
+	if !slices.Equal(journal.resumed, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(4), objectids.ProjectIDFromTestNumber(5)}) {
 		t.Fatalf("resumed %v, want the claimed batch [3 4 5]", journal.resumed)
 	}
 	if got := journal.graces[0]; got != 7*time.Minute {
@@ -175,7 +175,7 @@ func TestProjectDeletionReconcilerRunStopsWithTheContext(t *testing.T) {
 // A run the process stopped (ctx ended, no error, not complete) is neither
 // finished nor failed: the journal row stays open and nothing is counted.
 func TestProjectDeletionReconcilerDoesNotCountAnInterruptedRun(t *testing.T) {
-	journal := &fakeDeletionJournal{claimable: []int64{9}, unfinished: map[int64]bool{9: true}}
+	journal := &fakeDeletionJournal{claimable: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(9)}, unfinished: map[objectids.ProjectID]bool{objectids.ProjectIDFromTestNumber(9): true}}
 	reconciler := newTestDeletionReconciler(t, journal, ProjectDeletionReconcilerConfig{})
 	ctx, cancel := context.WithCancel(context.Background())
 	journalWithCancel := &cancelOnResume{fakeDeletionJournal: journal, cancel: cancel}

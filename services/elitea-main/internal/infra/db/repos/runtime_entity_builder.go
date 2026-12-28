@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -67,17 +65,17 @@ var (
 func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	name string,
 	description string,
 	instructions string,
 ) (storage.RuntimeSkillRecord, error) {
-	if actorID <= 0 || actorID > math.MaxInt32 {
+	if !actorID.Valid() {
 		return storage.RuntimeSkillRecord{}, errors.New("runtime skill write: actor is invalid")
 	}
 	// Model-written text: cut to the entity limits (issue 1968) rather than fail the write.
 	name, description = entitylimits.Truncate(name, entitylimits.MaxNameLength), entitylimits.Truncate(description, entitylimits.MaxDescriptionLength)
-	projectKey := strconv.FormatInt(projectID.Int64(), 10)
+	projectKey := projectID.String()
 	tenantSchema := schema(projectKey)
 	ownerID, err := tenantschema.OwnerID(projectKey)
 	if err != nil {
@@ -94,7 +92,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	created := false
 	err = tx.QueryRow(
 		ctx,
-		fmt.Sprintf(`SELECT id FROM %s.skills WHERE name = $1 ORDER BY id LIMIT 1`, tenantSchema),
+		fmt.Sprintf(`SELECT id FROM %s.skills WHERE name = $1 ORDER BY created_at, id LIMIT 1`, tenantSchema),
 		name,
 	).Scan(&skillID)
 	switch {
@@ -111,7 +109,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 		var insertedName, insertedDescription string
 		var createdAt any
 		if insertErr := tx.QueryRow(
-			ctx, createSkillSQL(tenantSchema), name, description, ownerID.Int64(), actorID,
+			ctx, createSkillSQL(tenantSchema), name, description, ownerID.ID(), actorID,
 		).Scan(&skillID, &insertedName, &insertedDescription, &createdAt); insertErr != nil {
 			return storage.RuntimeSkillRecord{}, fmt.Errorf("runtime skill write: create: %w", insertErr)
 		}
@@ -182,10 +180,10 @@ func (r *CurrentRuntimeEntityBuilderRepository) ReadRuntimeProjectContext(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (storage.RuntimeProjectContextRecord, error) {
-	tenantSchema := schema(strconv.FormatInt(projectID.Int64(), 10))
+	tenantSchema := schema(projectID.String())
 	var data []byte
 	err := r.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT data FROM %s.configuration WHERE type = 'project_context' LIMIT 1`, tenantSchema,
+		`SELECT data FROM %s.configuration WHERE type = 'project_context' ORDER BY seq LIMIT 1`, tenantSchema,
 	)).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return storage.RuntimeProjectContextRecord{}, nil
@@ -225,7 +223,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) WriteRuntimeProjectContext(
 	content string,
 	enabled bool,
 ) error {
-	tenantSchema := schema(strconv.FormatInt(projectID.Int64(), 10))
+	tenantSchema := schema(projectID.String())
 	data, err := json.Marshal(map[string]any{"content": content, "enabled": enabled})
 	if err != nil {
 		return fmt.Errorf("runtime project context write: encode: %w", err)
@@ -249,7 +247,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) WriteRuntimeProjectContext(
 		VALUES ($1, 'Project Context', $2, 'project_context', 'project_context', $3, true, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
 		ON CONFLICT (elitea_title) DO UPDATE
 			SET data = EXCLUDED.data, updated_at = (NOW() AT TIME ZONE 'UTC')`, tenantSchema),
-		projectID, fmt.Sprintf("project_context_%d", projectID), data,
+		projectID, fmt.Sprintf("project_context_%s", projectID), data,
 	); err != nil {
 		return fmt.Errorf("runtime project context write: insert: %w", err)
 	}

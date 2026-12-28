@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -15,7 +16,7 @@ import (
 // agent_lifecycle Configuration section on every call (a save applies at
 // once), the release gate (nil: NoGate), the kill switch gate's
 // invalidation (nil: none) and the candidate digest of the release store.
-func ComposeAgentLifecycle(pool *pgxpool.Pool, gate agentlifecycle.ReleaseGate, suspensionChanged func(id int64)) (*AgentLifecycle, error) {
+func ComposeAgentLifecycle(pool *pgxpool.Pool, gate agentlifecycle.ReleaseGate, suspensionChanged func(id objectids.ObjectID)) (*AgentLifecycle, error) {
 	appender, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return nil, err

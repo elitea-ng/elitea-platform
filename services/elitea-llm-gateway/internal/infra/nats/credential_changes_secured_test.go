@@ -7,6 +7,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestSecuredCredentialChangesCrossFromMainToTheGateway runs the credential
@@ -32,7 +34,7 @@ func TestSecuredCredentialChangesCrossFromMainToTheGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	payload, err := natsconn.EncodeCredentialChange(natsconn.CredentialChange{OwnerProjectID: 7, ConfigurationID: "42"})
+	payload, err := natsconn.EncodeCredentialChange(natsconn.CredentialChange{OwnerProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: "00000000-0000-4000-8000-000000000042"})
 	if err != nil {
 		t.Fatal(err)
 	}

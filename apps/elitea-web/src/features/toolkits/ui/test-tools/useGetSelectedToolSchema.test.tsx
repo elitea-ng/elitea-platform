@@ -147,12 +147,12 @@ describe('useGetSelectedToolSchema', () => {
   it('loads the saved instance argument schema for an OpenAPI operation', async () => {
     server.use(
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ openapi: {} })),
-      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/31', () => HttpResponse.json({
+      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000031-0000-4000-8001-000000000000', () => HttpResponse.json({
         tools: [{ name: 'echo_marker' }],
         args_schemas: { echo_marker: { type: 'object', properties: { marker: { type: 'string' } }, required: ['marker'] } },
       })),
     );
-    const { box } = renderSelectedToolSchema({ toolkitType: 'openapi', toolkitId: '31', toolOptionType: 'echo_marker', availableMcpTools: undefined });
+    const { box } = renderSelectedToolSchema({ toolkitType: 'openapi', toolkitId: '00000031-0000-4000-8001-000000000000', toolOptionType: 'echo_marker', availableMcpTools: undefined });
     await waitFor(() => expect(box.current?.toolSchema?.required).toEqual(['marker']));
     expect(box.current?.toolSchema?.properties).toEqual({ marker: { type: 'string' } });
     expect(box.current?.isError).toBe(false);
@@ -162,14 +162,14 @@ describe('useGetSelectedToolSchema', () => {
     let reads = 0;
     server.use(
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ openapi: {} })),
-      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/31', () => {
+      http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000031-0000-4000-8001-000000000000', () => {
         reads += 1;
         return reads === 1 ? HttpResponse.json({}, { status: 503 }) : HttpResponse.json({
           tools: [{ name: 'ping' }], args_schemas: { ping: { type: 'object', properties: {} } },
         });
       }),
     );
-    const { box } = renderSelectedToolSchema({ toolkitType: 'openapi', toolkitId: '31', toolOptionType: 'ping', availableMcpTools: undefined });
+    const { box } = renderSelectedToolSchema({ toolkitType: 'openapi', toolkitId: '00000031-0000-4000-8001-000000000000', toolOptionType: 'ping', availableMcpTools: undefined });
     await waitFor(() => expect(box.current?.isError).toBe(true));
     expect(box.current?.toolSchema).toBeNull();
     box.current?.refetch();
@@ -215,12 +215,12 @@ it('uses the discovery authorization reference when loading argument schemas', a
   let reference: string | null = null;
   server.use(
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ mcp: {} })),
-    http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/19', ({ request }) => {
+    http.get('/api/v2/elitea_core/toolkit_available_tools/prompt_lib/proj-1/00000019-0000-4000-8001-000000000000', ({ request }) => {
       reference = request.headers.get('X-MCP-Authorization-Reference');
       return HttpResponse.json({ tools: [{ name: 'echo_marker' }], args_schemas: { echo_marker: { type: 'object', properties: { marker: { type: 'string' } } } } });
     }),
   );
-  const { box } = renderSelectedToolSchema({ toolkitType: 'mcp', toolkitId: '19', toolOptionType: 'echo_marker', availableMcpTools: undefined, getAuthorizationReference: () => 'A'.repeat(43) });
+  const { box } = renderSelectedToolSchema({ toolkitType: 'mcp', toolkitId: '00000019-0000-4000-8001-000000000000', toolOptionType: 'echo_marker', availableMcpTools: undefined, getAuthorizationReference: () => 'A'.repeat(43) });
   await waitFor(() => expect(box.current?.toolSchema?.properties).toEqual({ marker: { type: 'string' } }));
   expect(reference).toBe('A'.repeat(43));
 });

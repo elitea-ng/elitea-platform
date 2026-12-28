@@ -11,11 +11,7 @@ package projectaccess_test
 // It runs on the real schema: 001_initial.sql and the shared corpus.
 
 import (
-	"context"
-	"fmt"
-	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,23 +20,22 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/projectaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const elevationProject = 4343
+var elevationProject = objectids.ProjectIDFromTestNumber(4343)
 
 func TestASuperAdminLevelElevationDoesNotPassTheProjectAccessCheck(t *testing.T) {
 	pool := newMembershipDatabase(t)
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx,
-		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES (%d, 'r21b project', 1)`, elevationProject)); err != nil {
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'r21b project', '00000000-0000-0000-0000-000000000001')`, elevationProject); err != nil {
 		t.Fatalf("seed the project: %v", err)
 	}
 	holder := seedMembershipPerson(t, pool, adminaccess.RoleAdmin)
@@ -73,7 +68,7 @@ VALUES ($1, $2, 'oidc', now() + interval '1 day', 0) RETURNING ref`,
 		t.Fatalf("start the elevation: %v", err)
 	}
 
-	id := strconv.FormatInt(holder, 10)
+	id := holder.String()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(ctx,
 		auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession, BrowserSessionRef: session},
 		auth.PermissionModeAdministration, "")
@@ -90,7 +85,7 @@ VALUES ($1, $2, 'oidc', now() + interval '1 day', 0) RETURNING ref`,
 	}
 }
 
-func member(t *testing.T, pool *pgxpool.Pool, userID int64) bool {
+func member(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) bool {
 	t.Helper()
 	var passes bool
 	if err := pool.QueryRow(t.Context(), `SELECT `+projectaccess.Membership(1, 2),
@@ -100,9 +95,9 @@ func member(t *testing.T, pool *pgxpool.Pool, userID int64) bool {
 	return passes
 }
 
-func seedMembershipPerson(t *testing.T, pool *pgxpool.Pool, role string) int64 {
+func seedMembershipPerson(t *testing.T, pool *pgxpool.Pool, role string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'R2.1b') RETURNING id`,
 		"r21b-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -117,59 +112,9 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 	return id
 }
 
-// newMembershipDatabase is an isolated database with 001_initial.sql and the
-// shared corpus applied.
+// newMembershipDatabase is an isolated database of the converted (GUID) catalog:
+// the project access check reads project ids as GUIDs.
 func newMembershipDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open admin pool: %v", err)
-	}
-	defer adminPool.Close()
-	databaseName := fmt.Sprintf("elitea_projectaccess_elevation_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create isolated database: %v", err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatalf("open isolated pool: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s: the DROP queues behind the CREATE DATABASE calls of every
-		// package `go test ./...` runs at the same time (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		dropPool, err := pgxpool.New(dropCtx, databaseURL)
-		if err != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+quoted+" WITH (FORCE)")
-	})
-	bootstrap, err := os.ReadFile("../migrations/001_initial.sql")
-	if err != nil {
-		t.Fatalf("read the bootstrap schema: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }

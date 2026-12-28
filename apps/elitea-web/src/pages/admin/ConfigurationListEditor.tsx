@@ -1,7 +1,8 @@
 /**
  * The list editor behind the Features page's two array fields — unit A14,
  * issue #200: `agent_categories` (strings) and `publish_whitelist_project_ids`
- * (integers).
+ * (project GUIDs).
+ * A field of plain numbers, such as the export thresholds, uses the integer editor.
  *
  * A row per entry rather than one comma-separated box. A category may legitimately
  * contain a comma ("Knowledge, Docs & Research" is the shape of the built-in
@@ -15,7 +16,7 @@
  * (`validateArrayItems`), and that is the boundary. This is the courtesy: both
  * consumers of these arrays type-assert their elements and SKIP what does not
  * match, so an entry of the wrong type would have been stored, echoed back and
- * rendered while doing nothing. Catching "12a" as a project id at the moment of
+ * rendered while doing nothing. Catching a wrong project id at the moment of
  * typing is much cheaper than catching it as a whitelist that mysteriously omits
  * one project.
  *
@@ -29,11 +30,14 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+
+import { parseObjectId } from '@elitea/client-core/ids';
 
 import { t } from '@/shared/i18n';
 
 /** The element type a field declares, as far as this editor distinguishes them. */
-export type ConfigListItemType = 'string' | 'integer';
+export type ConfigListItemType = 'string' | 'integer' | 'guid';
 
 /**
  * Reads a stored value into editable rows.
@@ -61,7 +65,15 @@ export function listRowError(row: string, itemType: ConfigListItemType): string 
   if (itemType === 'integer' && !/^-?\d+$/.test(trimmed)) {
     return t(
       'pages.admin.features.list.integer',
-      'Enter a whole number — this is a project id, and a value that is not one is ignored by the guardrail.',
+      'Enter a whole number.',
+    );
+  }
+  // A GUID list (the scoped projects and agents of a governance entry): the
+  // server refuses anything that is not a lower-case GUID, so say it at the row.
+  if (itemType === 'guid' && parseObjectId(trimmed) !== trimmed) {
+    return t(
+      'pages.admin.features.list.guid',
+      'Enter an ID in the form 00000000-0000-4000-8000-000000000001 (lower case, with dashes).',
     );
   }
   return undefined;
@@ -129,6 +141,11 @@ export function ConfigurationListEditor({
       data-testid={`admin-config-list-${fieldKey}`}
       sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
     >
+      {rows.length === 0 ? (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+          {t('pages.admin.configuration.list.empty', 'Nothing added yet.')}
+        </Typography>
+      ) : null}
       {rows.map((row, index) => {
         const error = listRowError(row, itemType);
         return (
@@ -171,12 +188,13 @@ export function ConfigurationListEditor({
           size="small"
           variant="secondary"
           disabled={disabled}
+          aria-label={`${t('pages.admin.features.list.add', 'Add entry')} — ${label}`}
           onClick={() => {
             onChange([...rows, '']);
           }}
           sx={{ textTransform: 'none' }}
         >
-          {`${t('pages.admin.features.list.add', 'Add entry')} — ${label}`}
+          {t('pages.admin.configuration.list.add', 'Add')}
         </Button>
       </Box>
     </Box>

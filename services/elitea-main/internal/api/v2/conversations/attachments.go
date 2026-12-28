@@ -139,15 +139,15 @@ type AttachmentStore interface {
 	// copied it was born expired after the project's first attachment aged
 	// past retention_days. Each attachment carries its own deadline
 	// instead — see the RecordAttachmentObject call below.
-	RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (bucketID int64, err error)
+	RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (bucketID objectids.BucketID, err error)
 	// ReserveAttachmentObject claims key in the bucket for an upload whose
 	// bytes are not written yet: it inserts a placeholder metadata row unless
 	// a row already holds the key, and reports whether this caller got it.
 	// The unique (bucket_id, key) index is the arbiter, so two concurrent
 	// uploads never both get one key (#1059). RecordAttachmentObject then
 	// overwrites the placeholder with the stored object's size and type.
-	ReserveAttachmentObject(ctx context.Context, bucketID int64, key string, mediaType string, expiresAt *time.Time) (bool, error)
-	RecordAttachmentObject(ctx context.Context, bucketID int64, key string, byteLength int64, mediaType string, expiresAt *time.Time) error
+	ReserveAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, mediaType string, expiresAt *time.Time) (bool, error)
+	RecordAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, byteLength int64, mediaType string, expiresAt *time.Time) error
 
 	// LookupAttachmentBucket resolves the same reserved system bucket
 	// RequireAttachmentBucket returns, but LOOKUP ONLY: it returns
@@ -157,17 +157,17 @@ type AttachmentStore interface {
 	// empty, retention-stamped bucket row — the create belongs to the upload
 	// path alone. Not found simply means nothing was ever stored, which is
 	// not an error for a delete.
-	LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (bucketID int64, err error)
+	LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (bucketID objectids.BucketID, err error)
 	// ListAttachmentObjectKeys returns the keys of the elitea_storage.objects
 	// metadata rows under keyPrefix in one bucket. DeleteAttachments derives
 	// its delete set from these ROWS, never from an ObjectStore.List of the
 	// bucket: the bucket is shared by every conversation in the project, and
 	// an object in it with no metadata row was not written by
 	// finalizeAttachment, so it is not this route's to delete.
-	ListAttachmentObjectKeys(ctx context.Context, bucketID int64, keyPrefix string) ([]string, error)
+	ListAttachmentObjectKeys(ctx context.Context, bucketID objectids.BucketID, keyPrefix string) ([]string, error)
 	// DeleteAttachmentObjects removes the metadata rows naming keys. Bytes
 	// are the caller's job and must go FIRST — see DeleteAttachments.
-	DeleteAttachmentObjects(ctx context.Context, bucketID int64, keys []string) error
+	DeleteAttachmentObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error
 	// AttachmentObject reads the metadata row of one stored attachment:
 	// the bucket is the project's reserved SYSTEM bucket of that name, and
 	// a row exists for exactly key. Anything else is storage.ErrNotFound —
@@ -285,7 +285,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	projectIDStr := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
 	}
@@ -298,7 +298,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	// refuses any attachment reference whose name is not prefixed by the
 	// conversation's UUID (internal/application/agentexecution/attachments.go,
 	// currentTurnAttachments — "this file was uploaded to this conversation").
-	// So an object keyed by the numeric id can never ride a turn. Before this
+	// So an object keyed by another id can never ride a turn. Before this
 	// guard the mismatch was silent and expensive: the upload answered 201 with
 	// a filepath, the very next start was refused 400 BEFORE admissions.Submit
 	// ran, and the user lost the question while the bytes sat in the bucket
@@ -306,16 +306,11 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	// resolveUploadConversationId in
 	// apps/elitea-web/src/widgets/chat-box/ui/hooks/useChatBoxHandlers.helpers.ts).
 	//
-	// A DECIMAL INTEGER IS THE WHOLE TEST, deliberately, rather than "must
-	// parse as a UUID". This route is the only writer of these keys but it is
-	// not the only reader of the parameter — DeleteAttachments derives a key
-	// PREFIX from the same value — and a stricter shape check here would refuse
-	// identifiers that are wrong in some other way with a message about UUIDs
-	// that may not be true. A numeric id is the one wrong value a client
-	// plausibly holds and sends, because it is the identifier every sibling
-	// conversation route accepts.
-	if _, numeric := strconv.ParseUint(conversationID, 10, 64); numeric == nil {
-		apierr.Write(w, apierr.BadRequest("conversation id must be the conversation uuid: a chat attachment is stored as {conversationUUID}/{filename}, and an object keyed by the numeric id cannot be attached to a message"))
+	// A chat attachment is stored as {conversationGUID}/{filename}. Text that is
+	// not a chat GUID (a number, upper case, the nil GUID) names no chat: the
+	// same answer as for a GUID nobody has.
+	if _, ok := objectids.Param[objectids.ConversationID](conversationID); !ok {
+		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return
 	}
 
@@ -476,7 +471,7 @@ const attachmentNameRetries = 4
 // image.jpg, and a long conversation collects hundreds). Concurrent uploads
 // of one name race on the unique (bucket_id, key) index, so a lost insert
 // moves on to the next number and finally to a random suffix.
-func (h *Handler) reserveAttachmentKey(ctx context.Context, bucketID int64, projectIDStr, bucketName, conversationID, name, contentType string, expiresAt *time.Time) (string, storage.ObjectRef, error) {
+func (h *Handler) reserveAttachmentKey(ctx context.Context, bucketID objectids.BucketID, projectIDStr, bucketName, conversationID, name, contentType string, expiresAt *time.Time) (string, storage.ObjectRef, error) {
 	try := func(candidate string) (string, storage.ObjectRef, bool, error) {
 		key := conversationID + "/" + candidate
 		ref, err := storage.NewObjectRef(projectIDStr, bucketName, key)
@@ -587,7 +582,7 @@ func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore,
 		return "", apierr.Internal("attachment storage is not configured")
 	}
 	h := &Handler{store: store, attachments: attachments}
-	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID.Int64(), 10), conversationUUID, fileName, contentType, content)
+	created, err := h.storeAttachment(ctx, projectID, projectID.String(), conversationUUID, fileName, contentType, content)
 	if err != nil {
 		return "", err
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -46,7 +45,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 	if original.Source.ResourceProjectID != request.ProjectID || original.Source.ActorID != request.ActorID {
 		return nil, unsupportedStart("original source belongs to another project or actor")
 	}
-	verified, err := scope.DecodeSourceWire(original.Source.CanonicalWire, original.Source.PreRedemptionVersion, original.Source.Reference, request.ProjectID.Int64(), request.ActorID)
+	verified, err := scope.DecodeSourceWire(original.Source.CanonicalWire, original.Source.PreRedemptionVersion, original.Source.Reference, request.ProjectID, request.ActorID)
 	if err != nil {
 		return nil, unsupportedStartBecause("original source wire does not verify", err)
 	}
@@ -54,10 +53,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 		return nil, unsupportedStart("original source instructions differ from the verified wire")
 	}
 	project, actor := request.ProjectID, request.ActorID
-	if project > math.MaxInt32 || actor > math.MaxInt32 {
-		return nil, unsupportedStart("original source project or actor id is out of range")
-	}
-	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, objectids.ProjectIDFromInt64(int64(int32(project))), int32(actor))
+	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, project, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +63,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 // Rehydrate exactly the registry materialized for the original saved handles.
 // Matching uses application/version and the whole frozen handle, never a name
 // lookup. All non-application source fields remain from the raw capture.
-func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project objectids.ProjectID, actor int32) (json.RawMessage, error) {
+func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project objectids.ProjectID, actor objectids.UserID) (json.RawMessage, error) {
 	if len(admittedTools) == 0 || len(admittedTools) > 8388608 || !validJSONArray(admittedTools) {
 		return nil, unsupportedStart("original admitted application handles are empty, oversized or not an array")
 	}
@@ -159,11 +155,11 @@ func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, pr
 	return encoded, nil
 }
 
-func originalApplicationHandle(tool map[string]any, project objectids.ProjectID, actor int32) (map[string]any, bool) {
+func originalApplicationHandle(tool map[string]any, project objectids.ProjectID, actor objectids.UserID) (map[string]any, bool) {
 	if tool["id"] == nil {
 		return freezeCurrentAdhocApplicationReference(tool, project, actor)
 	}
-	return freezeCurrentStoredApplicationReference(tool)
+	return freezeCurrentStoredApplicationReference(tool, project)
 }
 
 func originalApplicationHandleKey(tool map[string]any) string {

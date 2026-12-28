@@ -20,21 +20,21 @@ const contentSx = {
 
 function descriptionSx(theme: Theme) {
   return {
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
   };
 }
 
 const fieldWrapperSx = {
   display: 'flex',
   flexDirection: 'column' as const,
-  gap: '0.5rem',
+  gap: 1,
 };
 
 const actionsSx = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'flex-end',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 export interface RequestAccessModalProps {

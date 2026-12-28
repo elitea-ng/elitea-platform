@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const attachPublicSkillBodyForkOnlyDefault = false;
 export const attachPublicSkillBodyEntityTypeDefault = `agent`;
 export const AttachPublicSkillBody = zod.object({
-  public_skill_id: zod.int(),
-  public_version_id: zod.int(),
+  public_skill_id: zod.uuid(),
+  public_version_id: zod.uuid(),
   agent_version_ids: zod
-    .array(zod.int())
+    .array(zod.uuid())
     .optional()
     .describe("Required unless `fork_only` is true."),
   fork_only: zod

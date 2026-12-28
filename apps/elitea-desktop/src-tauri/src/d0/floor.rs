@@ -59,9 +59,9 @@
 //! on the handing turn and `turn_continued` (kind [`HANDED_KIND`]) when the
 //! receiver starts; a loop guard's stop is a `floor_stopped` with `guard`.
 
+use elitea_object_ids::{ApplicationId, ParticipantId, ProjectId};
 use std::collections::BTreeMap;
 
-use elitea_object_ids::{ApplicationId, ProjectId};
 use serde_json::{Value, json};
 
 use super::definition::ModelChoice;
@@ -128,7 +128,7 @@ pub fn check_request(request: &TurnRequest) -> Result<(), TurnError> {
     if request
         .addressed_to
         .iter()
-        .any(|id| *id <= 0 || !seen.insert(*id))
+        .any(|id| !id.is_valid() || !seen.insert(*id))
     {
         return Err(invalid("The addressed agents are not valid."));
     }
@@ -176,7 +176,10 @@ pub fn check_request(request: &TurnRequest) -> Result<(), TurnError> {
 /// agent it continues, so the floor routes it back to that agent and not
 /// to the lead.
 #[must_use]
-pub fn addressed(request: &TurnRequest, answering: &super::api::AnsweringParticipant) -> Vec<i64> {
+pub fn addressed(
+    request: &TurnRequest,
+    answering: &super::api::AnsweringParticipant,
+) -> Vec<ParticipantId> {
     if !request.addressed_to.is_empty() {
         return request.addressed_to.clone();
     }
@@ -192,11 +195,11 @@ pub fn addressed(request: &TurnRequest, answering: &super::api::AnsweringPartici
 
 /// The name a conversation participant goes by in a relayed transcript.
 fn author_name(participants: &[Value], group: &Value) -> String {
-    let author = group.get("author_participant_id").and_then(Value::as_i64);
+    let author = ParticipantId::from_field(group, "author_participant_id");
     let participant = author.and_then(|id| {
         participants
             .iter()
-            .find(|participant| participant.get("id").and_then(Value::as_i64) == Some(id))
+            .find(|participant| ParticipantId::from_field(participant, "id") == Some(id))
     });
     let named = |participant: &Value| {
         [
@@ -283,7 +286,7 @@ fn clip(text: &str, max: usize) -> String {
 pub struct FloorNext {
     pub question_id: String,
     pub position: usize,
-    pub participant_id: i64,
+    pub participant_id: ParticipantId,
     pub name: String,
     pub cloud: bool,
     pub workspace_id: String,
@@ -302,7 +305,7 @@ pub struct FloorNext {
     /// agent.
     pub hand_id: Option<String>,
     /// The agent that handed the floor, for a hand-off.
-    pub from: Option<i64>,
+    pub from: Option<ParticipantId>,
     /// The person's model choice per agent (#3145): the next local agent
     /// runs on its own, a hand-off's receiver too (a model is no permission).
     pub agent_models: BTreeMap<ApplicationId, ModelChoice>,
@@ -317,7 +320,8 @@ impl FloorNext {
         Self {
             question_id: question_id.to_owned(),
             position: 0,
-            participant_id: 0,
+            // No agent yet: the nil id is in no thread.
+            participant_id: ParticipantId::default(),
             name: String::new(),
             cloud: false,
             workspace_id: request.workspace_id.clone(),
@@ -469,14 +473,14 @@ pub fn status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elitea_object_ids::ApplicationVersionId;
+    use crate::testutil::{guid, guid_text};
 
     fn answering(agents: usize) -> super::super::api::AnsweringParticipant {
         super::super::api::AnsweringParticipant {
-            id: 77,
-            application_id: ApplicationId::from_i64(5),
+            id: guid(77),
+            application_id: guid(5),
             conversation_uuid: "99999999-2222-4333-8444-555555555555".into(),
-            numeric_id: Some(42),
+            chat_id: Some(guid(42)),
             message_count: None,
             agents,
             cloud: false,
@@ -487,10 +491,10 @@ mod tests {
     fn turn(unattended: Option<super::super::unattended::UnattendedTurn>) -> TurnRequest {
         TurnRequest {
             workspace_id: "w1".into(),
-            project_id: ProjectId::from_i64(1),
-            conversation_id: json!(42),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            project_id: guid(1),
+            conversation_id: json!(guid_text(42)),
+            application_id: guid(5),
+            version_id: guid(9),
             prompt: "Continue".into(),
             plan_mode: false,
             bypass: false,
@@ -525,16 +529,16 @@ mod tests {
         assert!(addressed(&turn(Some(root)), &answering(2)).is_empty());
         assert_eq!(
             addressed(&turn(Some(next.clone())), &answering(2)),
-            vec![77]
+            vec![guid(77)]
         );
         // A thread of one agent sends no address, as before.
         assert!(addressed(&turn(Some(next.clone())), &answering(1)).is_empty());
         // The person's own addressees win.
         let named = TurnRequest {
-            addressed_to: vec![88],
+            addressed_to: vec![guid(88)],
             ..turn(Some(next))
         };
-        assert_eq!(addressed(&named, &answering(2)), vec![88]);
+        assert_eq!(addressed(&named, &answering(2)), vec![guid(88)]);
     }
 
     /// #3145: the person's model per agent goes with the message to every
@@ -543,26 +547,26 @@ mod tests {
     fn the_messages_later_turns_carry_each_agents_model_choice() {
         let choice = ModelChoice::parse("gpt-5", Some("high")).unwrap();
         let request = TurnRequest {
-            agent_models: std::iter::once((ApplicationId::from_i64(6), choice.clone())).collect(),
+            agent_models: std::iter::once((guid(6), choice.clone())).collect(),
             ..turn(None)
         };
         let hand = FloorNext::template(&request, "q-1", "u-1");
         assert_eq!(
-            hand.agent_models.get(&ApplicationId::from_i64(6)),
+            hand.agent_models.get(&guid::<ApplicationId>(6)),
             Some(&choice)
         );
-        assert!(!hand.agent_models.contains_key(&ApplicationId::from_i64(5)));
+        assert!(!hand.agent_models.contains_key(&guid::<ApplicationId>(5)));
     }
 
     #[test]
     fn a_cloud_agent_gets_the_conversation_text_under_each_authors_name() {
         let participants = vec![
-            json!({"id": 70, "entity_name": "user", "entity_meta": {"id": 1}}),
-            json!({"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "name": "Coder"}}),
+            json!({"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}}),
+            json!({"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "name": "Coder"}}),
         ];
         let groups = vec![
-            json!({"id": 1, "author_participant_id": 70, "message_items": [{"item_type": "text_message", "item_details": {"content": "Fix the test"}}]}),
-            json!({"id": 2, "author_participant_id": 77, "message_items": [{"item_type": "text_message", "item_details": {"content": "Fixed."}}]}),
+            json!({"id": guid_text(1), "author_participant_id": guid_text(70), "message_items": [{"item_type": "text_message", "item_details": {"content": "Fix the test"}}]}),
+            json!({"id": guid_text(2), "author_participant_id": guid_text(77), "message_items": [{"item_type": "text_message", "item_details": {"content": "Fixed."}}]}),
         ];
         let input = cloud_input(&groups, &participants, FLOOR_NOTE);
         assert!(
@@ -579,7 +583,7 @@ mod tests {
     fn the_oldest_messages_go_first_when_the_text_is_too_long() {
         let big = "x".repeat(MAX_CLOUD_INPUT_BYTES / 2);
         let groups: Vec<Value> = (1..=3)
-            .map(|id| json!({"id": id, "author_participant_id": 70, "message_items": [{"content": format!("{id}{big}")}]}))
+            .map(|id| json!({"id": id, "author_participant_id": guid_text(70), "message_items": [{"content": format!("{id}{big}")}]}))
             .collect();
         let input = cloud_input(&groups, &[], "now");
         assert!(input.len() <= MAX_CLOUD_INPUT_BYTES);
@@ -590,8 +594,8 @@ mod tests {
     fn a_newest_message_too_long_to_fit_is_cut_not_dropped() {
         let big = "é".repeat(MAX_CLOUD_INPUT_BYTES);
         let groups = vec![
-            json!({"id": 1, "author_participant_id": 70, "message_items": [{"content": "older"}]}),
-            json!({"id": 2, "author_participant_id": 70, "message_items": [{"content": format!("newest{big}")}]}),
+            json!({"id": guid_text(1), "author_participant_id": guid_text(70), "message_items": [{"content": "older"}]}),
+            json!({"id": guid_text(2), "author_participant_id": guid_text(70), "message_items": [{"content": format!("newest{big}")}]}),
         ];
         let input = cloud_input(&groups, &[], FLOOR_NOTE);
         assert!(input.len() <= MAX_CLOUD_INPUT_BYTES, "{}", input.len());

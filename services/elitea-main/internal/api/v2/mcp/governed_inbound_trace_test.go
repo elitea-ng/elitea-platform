@@ -29,10 +29,10 @@ func TestGovernedInboundContinuesTheCallersTraceOnlyWhenAdmitted(t *testing.T) {
 
 	h := newInboundHarness(t, false)
 	router := apimw.OtelMiddleware(h.router(true))
-	for name, bearer := range map[string]string{"admitted": h.token(t, nil), "refused": h.token(t, map[string]any{"aud": "https://other.example/app/7/mcp"})} {
+	for name, bearer := range map[string]string{"admitted": h.token(t, nil), "refused": h.token(t, map[string]any{"aud": "https://other.example/app/00000000-0000-0000-0000-000000000007/mcp"})} {
 		t.Run(name, func(t *testing.T) {
 			h.reached = nil
-			request := httptest.NewRequest(http.MethodPost, "/app/7/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+			request := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 			request.Header.Set("Content-Type", "application/json")
 			request.Header.Set("Authorization", "Bearer "+bearer)
 			request.Header.Set("traceparent", "00-"+callerTrace+"-00f067aa0ba902b7-01")

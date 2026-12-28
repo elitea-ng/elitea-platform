@@ -54,6 +54,14 @@ test("only a clean exit with passed tests and none ignored is a pass", () => {
   assert.match(runner.verdict("a", 0, "nothing"), /no deno test summary/);
 });
 
+test("node --test verdict requires clean exit, passed tests, and none skipped or todo", () => {
+  assert.equal(runner.nodeVerdict("n", 0, "ℹ tests 2\nℹ pass 2\nℹ fail 0\nℹ skipped 0\nℹ todo 0\n"), null);
+  assert.match(runner.nodeVerdict("n", 1, "ℹ tests 2\nℹ pass 1\nℹ fail 1\nℹ skipped 0\nℹ todo 0\n"), /exited 1/);
+  assert.match(runner.nodeVerdict("n", 0, "ℹ tests 2\nℹ pass 1\nℹ fail 0\nℹ skipped 1\nℹ todo 0\n"), /1 skipped/);
+  assert.match(runner.nodeVerdict("n", 0, "ℹ tests 1\nℹ pass 0\nℹ fail 0\nℹ skipped 0\nℹ todo 1\n"), /no test passed/);
+  assert.match(runner.nodeVerdict("n", 0, "nothing"), /no node --test summary/);
+});
+
 test("offline files run cached-only with the network denied; native preparation alone reaches registries", () => {
   const fixtures = { bundle: "/b", digest: DIGEST, wheels: "/w", scratch: "/s", javascriptLock: "/j/deno.lock", profileWheels: "/p" };
   const offline = runner.testArgs("python_bundle_test.mjs", runner.TESTS["python_bundle_test.mjs"], fixtures, "/lock");

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const UserActivity = zod
   .object({
-    user_id: zod.string(),
+    user_id: zod.uuid(),
     email: zod
       .string()
       .describe(

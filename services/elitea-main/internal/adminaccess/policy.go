@@ -4,10 +4,10 @@
 // # The defect it closes
 //
 // Before this package, only the ASSIGNMENT of `super_admin` was guarded. The
-// role matrix save (`PUT /admin/permissions/{scope}/{mode}`) had no check
+// role matrix save (`PUT /console/permissions/{scope}/{mode}`) had no check
 // against the caller's own set, so a holder of the administration `admin` role
 // could add `admin.auth.users.super_admin` to `admin` and become a global
-// administrator in one request. `POST|DELETE /admin/modes/administration`
+// administrator in one request. `POST|DELETE /console/modes/console`
 // assigned any role in the mode. Two ADR-0059 reviews (A-2, B-1) found it.
 //
 // # The rule, per plane
@@ -88,10 +88,12 @@
 package adminaccess
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SuperAdminPermission is the permission that separates `super_admin` from
@@ -338,8 +340,8 @@ func SuperAdminRequired() *Refusal {
 // CheckSelfAssignment refuses an assignment or a removal whose target is the
 // caller, unless the caller is a standing global administrator. `role` names
 // the role the write gives or takes, for the message.
-func CheckSelfAssignment(callerID int64, superAdmin bool, targetID int64, role string) *Refusal {
-	if superAdmin || callerID <= 0 || callerID != targetID {
+func CheckSelfAssignment(callerID objectids.UserID, superAdmin bool, targetID objectids.UserID, role string) *Refusal {
+	if superAdmin || !callerID.Valid() || callerID != targetID {
 		return nil
 	}
 	return &Refusal{
@@ -392,17 +394,17 @@ type ProjectGain struct {
 }
 
 // Widened compares the caller's per-project sets before and after a write. It
-// returns the first project (lowest id) where the caller gained a permission.
-func Widened(before, after map[int64]Set) (ProjectGain, bool) {
-	ids := make([]int64, 0, len(after))
+// returns the first project (first in GUID order) where the caller gained a permission.
+func Widened(before, after map[objectids.ProjectID]Set) (ProjectGain, bool) {
+	ids := make([]objectids.ProjectID, 0, len(after))
 	for id := range after {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	slices.SortFunc(ids, objectids.Compare[objectids.ProjectID])
 	for _, id := range ids {
 		gained := Missing(before[id], after[id].Names())
 		if len(gained) > 0 {
-			return ProjectGain{ProjectID: objectids.ProjectIDFromInt64(id), Permissions: gained}, true
+			return ProjectGain{ProjectID: id, Permissions: gained}, true
 		}
 	}
 	return ProjectGain{}, false

@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.152
- * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
+ * client contract:    2.2
+ * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -34,29 +34,6 @@ export interface paths {
          *     sign-in".
          */
         get: operations["getClientDiscovery"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/security_signals/{signal_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
-                signal_id: components["parameters"]["SecuritySignalId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Read one security signal of any project
-         * @description The admin console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
-         */
-        get: operations["getSecuritySignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -96,7 +73,7 @@ export interface paths {
             header?: never;
             path: {
                 bucket: string;
-                projectID: number;
+                projectID: string;
             };
             cookie?: never;
         };
@@ -118,7 +95,7 @@ export interface paths {
                 bucket: string;
                 /** @description May itself contain `/` characters. */
                 key: string;
-                projectID: number;
+                projectID: string;
             };
             cookie?: never;
         };
@@ -427,7 +404,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -451,7 +428,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -475,8 +452,8 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
-                entry_id: number;
+                application_id: string;
+                entry_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -500,7 +477,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -547,7 +524,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                app_version_id: number;
+                app_version_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -585,7 +562,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -646,7 +623,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation UUID. A numeric id is refused with 400: the file is stored as `{conversation_uuid}/{file name}`. */
+                /** @description The conversation UUID. Any other text is refused with 400: the file is stored as `{conversation_uuid}/{file name}`. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -694,7 +671,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation UUID (a numeric id is a 400), as in the attachment's `filepath`. */
+                /** @description The conversation UUID (any other text is a 400), as in the attachment's `filepath`. */
                 conversation_id: string;
                 /** @description The file name: the last segment of the attachment's `filepath` (`/{bucket}/{conversation_uuid}/{name}`), percent-encoded. A name with a slash, a backslash, `..` or a control character is a 400. */
                 name: string;
@@ -777,7 +754,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -837,7 +814,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID. Both resolve, the same way the conversation detail read resolves them. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -874,7 +851,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The source conversation's numeric id or its UUID; both resolve. */
+                /** @description The source conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -951,7 +928,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -989,7 +966,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1032,7 +1009,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1067,9 +1044,9 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
-                pin_id: number;
+                pin_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1096,7 +1073,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1142,7 +1119,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1226,7 +1203,7 @@ export interface paths {
          * @description Creates a conversation owned by the caller, private unless
          *     `is_private: false` is sent, with the caller's personalization and the
          *     project's chat defaults applied. Answers 201 with the stored
-         *     conversation; its `uuid` is the id the chat send and the attachment
+         *     conversation; its `id` is the id the chat send and the attachment
          *     upload take.
          */
         post: operations["createConversation"];
@@ -1242,8 +1219,8 @@ export interface paths {
             header?: never;
             path: {
                 /** @description The caller agent or pipeline of the edge. A grant of another agent answers 404. */
-                application_id: number;
-                grant_id: number;
+                application_id: string;
+                grant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1277,8 +1254,8 @@ export interface paths {
             header?: never;
             path: {
                 /** @description The caller agent or pipeline of the edge. */
-                application_id: number;
-                grant_id: number;
+                application_id: string;
+                grant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1319,7 +1296,7 @@ export interface paths {
             header?: never;
             path: {
                 /** @description The caller agent or pipeline Y of the edges, the one whose editors approve. */
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1353,7 +1330,7 @@ export interface paths {
             header?: never;
             path: {
                 /** @description The caller agent or pipeline Y of the edge. */
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1635,7 +1612,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                step_id: number;
+                step_id: string;
             };
             cookie?: never;
         };
@@ -1644,7 +1621,7 @@ export interface paths {
          * @description The light projection plus the heavy fields.
          *
          *     `message_group_id` is REQUIRED and is matched together with the step
-         *     id: it is what confines a numeric step id to the message the caller is
+         *     id: it is what confines a step id to the message the caller is
          *     reading, so a step from elsewhere is a 404 rather than a body.
          */
         get: operations["getMessageTrace"];
@@ -1661,7 +1638,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                conversation_id: number;
+                conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1697,7 +1674,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation. The list takes its numeric id or its UUID; the send takes the UUID only, and it must equal the body's `conversation_uuid`. */
+                /** @description The conversation. On a send it must equal the body's `conversation_uuid`. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1770,7 +1747,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1805,10 +1782,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description The participant row id (`ConversationParticipant.id`), not the entity id. */
-                participant_id: number;
+                participant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -1836,7 +1813,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -1852,11 +1829,11 @@ export interface paths {
          *     most 100. The batch is all-or-nothing.
          *
          *     Per kind (`entity_name`):
-         *     - `user`: `entity_meta.id` is the USER id (> 0). Send
+         *     - `user`: `entity_meta.id` is the USER id. Send
          *       `entity_meta.user_name` too; it becomes the participant's
          *       `meta.user_name`, which is what transcripts show.
-         *     - `application` and `pipeline`: `entity_meta.id` (> 0) and
-         *       `entity_meta.project_id` (> 0; defaults to the path project), plus
+         *     - `application` and `pipeline`: `entity_meta.id` and
+         *       `entity_meta.project_id` (defaults to the path project), plus
          *       `entity_meta.name` for display. Send `entity_settings.version_id`:
          *       a chat send to an application participant runs that version, and a
          *       participant without one cannot be targeted by a send.
@@ -1885,7 +1862,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 version_name: string;
             };
             cookie?: never;
@@ -1966,7 +1943,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The assistant answer to regenerate (its `uid`, the send's `response_message_id`). */
+                /** @description The assistant answer to regenerate (its `id`, the send's `response_message_id`). */
                 message_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -2048,7 +2025,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to stop (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to stop (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -2100,7 +2077,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -2280,7 +2257,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                tool_id: number;
+                tool_id: string;
             };
             cookie?: never;
         };
@@ -2315,7 +2292,7 @@ export interface paths {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
                 /** @description Saved toolkit ID in the authorized project. */
-                toolkit_id: number;
+                toolkit_id: string;
             };
             cookie?: never;
         };
@@ -2526,7 +2503,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                notification_id: number;
+                notification_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -2608,13 +2585,11 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/project/default/{public_project_id}": {
+    "/projects/project/default": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                public_project_id: number;
-            };
+            path?: never;
             cookie?: never;
         };
         /**
@@ -2627,9 +2602,33 @@ export interface paths {
          *
          *     The handler reads `check_public_role` as presence only. Any value, also
          *     `false`, sets the flag true. The flag reaches the query, which then
-         *     hides the public project from a caller who is not an admin of it.
+         *     hides the project `public_project_id` from a caller who is not an admin
+         *     of it. The list needs `public_project_id` for nothing else.
          */
         get: operations["listProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security_signals/{signal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one security signal of any project (the address native apps use)
+         * @description The same read as `getSecuritySignal`, at an address that names neither the console nor a mode: the mobile signal screen (ADR-0058 story E5.16). The same permission and the same answer. The envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
+         */
+        get: operations["getClientSecuritySignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2674,7 +2673,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                entity_id: number;
+                entity_id: string;
                 entity_type: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -2692,7 +2691,7 @@ export interface paths {
          *     centry.social_pins key defined by migrations/shared/0064_centry_social_pins.sql.
          *
          *     Client contract 1.4 (entity_type `conversation`, entity_id the
-         *     conversation's numeric id): the pin is the project's, shared by its
+         *     conversation's id): the pin is the project's, shared by its
          *     members, and shows as `is_pinned` on the conversation's list row. A
          *     new pin re-delivers that row in the `changes_since` delta of every
          *     member who can see the conversation, so a pin set in the web app
@@ -2832,6 +2831,7 @@ export interface components {
             name: string;
             /** @description References to existing project skills. */
             skills?: {
+                /** Format: uuid */
                 id: string;
                 name?: string;
             }[];
@@ -2839,6 +2839,7 @@ export interface components {
             soul?: components["schemas"]["AgentSoulV1"];
             /** @description References to existing project toolkits. Attaching them is a human step in review. */
             tools?: {
+                /** Format: uuid */
                 id: string;
                 name?: string;
                 type?: string;
@@ -2851,8 +2852,8 @@ export interface components {
         };
         /** @description NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryEntry. */
         AgentMemoryEntry: {
-            /** Format: int64 */
-            application_id: number;
+            /** Format: uuid */
+            application_id: string;
             content: string;
             conversation_uuid: string | null;
             /** Format: date-time */
@@ -2860,24 +2861,25 @@ export interface components {
             execution_id: string | null;
             /** @description Every version, newest first. Only on the single-entry read. */
             history?: components["schemas"]["AgentMemoryEntryVersion"][];
-            /** Format: int64 */
-            id: number;
+            /** Format: uuid */
+            id: string;
             kind: components["schemas"]["AgentMemoryKind"];
+            /** Format: uuid */
             message_id: string | null;
             pinned: boolean;
             status: components["schemas"]["AgentMemoryStatus"];
             /**
-             * Format: int64
+             * Format: uuid
              * @description The person the entry is about. Visible only to that person and the agent's managers.
              */
-            subject_user_id: number | null;
+            subject_user_id: string | null;
             /** Format: date-time */
             updated_at: string;
             version: number;
             /** @enum {string} */
             written_by_kind: "agent" | "person";
-            /** Format: int64 */
-            written_by_user_id: number | null;
+            /** Format: uuid */
+            written_by_user_id: string | null;
         };
         /** @description NOTE(W2): internal/infra/db/repos/agent_memory.go, AgentMemoryVersion. */
         AgentMemoryEntryVersion: {
@@ -2890,8 +2892,8 @@ export interface components {
             version: number;
             /** @enum {string} */
             written_by_kind: "agent" | "person";
-            /** Format: int64 */
-            written_by_user_id: number | null;
+            /** Format: uuid */
+            written_by_user_id: string | null;
         };
         /** @enum {string} */
         AgentMemoryKind: "fact" | "preference" | "episode" | "cursor";
@@ -2907,8 +2909,8 @@ export interface components {
             opted_out: boolean;
             /** @description The names of the people the rows are about or were written by, by user id. A user without a name is left out. */
             people: {
-                /** Format: int64 */
-                id: number;
+                /** Format: uuid */
+                id: string;
                 name: string;
             }[];
             rows: components["schemas"]["AgentMemoryEntry"][];
@@ -3080,16 +3082,19 @@ export interface components {
             unattended_tools?: string[];
         };
         AgentWorkforceAgent: {
-            /** Format: int64 */
-            application_id: number;
+            /** Format: uuid */
+            application_id: string;
             application_name: string;
             /**
              * Format: date-time
              * @description The workforce policy hired the agent (it is on probation until a manager keeps it).
              */
             auto_hired_at: string | null;
-            /** Format: int64 */
-            business_owner_id: number;
+            /**
+             * Format: uuid
+             * @description Null for an agent without this owner.
+             */
+            business_owner_id: string | null;
             /** @description The caller holds agents.workforce.manage here (only on getAgentWorkforce). */
             can_manage?: boolean;
             /**
@@ -3118,27 +3123,30 @@ export interface components {
              * @description Until when an agent manager can undo the automatic hire.
              */
             probation_until: string | null;
-            /** Format: int64 */
-            project_id: number;
+            /** Format: uuid */
+            project_id: string;
             /** Format: date-time */
             purge_after: string | null;
             /** Format: date-time */
             reinstate_until: string | null;
             /** Format: date-time */
             retired_at: string | null;
-            /** Format: int64 */
-            retired_by: number | null;
+            /** Format: uuid */
+            retired_by: string | null;
             risk_tier: string;
             /** @description The latest scorecard (only on getAgentWorkforce). */
             scorecard?: components["schemas"]["AgentScorecard"] | null;
             /**
-             * Format: int64
-             * @description The active suspension, 0 for none.
+             * Format: uuid
+             * @description The active suspension, null for none.
              */
-            suspension_id: number;
+            suspension_id: string | null;
             suspension_source: string;
-            /** Format: int64 */
-            technical_owner_id: number;
+            /**
+             * Format: uuid
+             * @description Null for an agent without this owner.
+             */
+            technical_owner_id: string | null;
             /** @description The watch flag. */
             under_review: boolean;
             /** Format: date-time */
@@ -3154,33 +3162,33 @@ export interface components {
             remove_capabilities?: string[];
             /** @description Drop the agent as the lead of every conversation it leads. */
             remove_lead?: boolean;
-            remove_toolkit_ids?: number[];
+            remove_toolkit_ids?: string[];
             /** @description Keep only toolkits of these types (an allowlist; empty is no ceiling). */
             toolkit_type_ceiling?: string[];
         };
         AgentWorkforceNesting: {
-            /** Format: int64 */
-            application_id: number;
+            /** Format: uuid */
+            application_id: string;
             name: string;
         };
         AgentWorkforceProposal: {
             /** Format: date-time */
             appeal_decided_at: string | null;
-            /** Format: int64 */
-            appeal_decided_by_user_id: number | null;
+            /** Format: uuid */
+            appeal_decided_by_user_id: string | null;
             appeal_note: string | null;
             appeal_reason: string | null;
             /** @description open, granted or upheld. */
             appeal_state: string | null;
             /** Format: date-time */
             appealed_at: string | null;
-            /** Format: int64 */
-            appealed_by_user_id: number | null;
+            /** Format: uuid */
+            appealed_by_user_id: string | null;
             /**
-             * Format: int64
-             * @description The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).
+             * Format: uuid
+             * @description The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).
              */
-            application_id: number;
+            application_id: string | null;
             application_name: string;
             /** @description What applying the stage changed (the reinstate and appeal reversal read it). */
             applied: {
@@ -3190,8 +3198,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             decided_at: string | null;
-            /** Format: int64 */
-            decided_by_user_id: number | null;
+            /** Format: uuid */
+            decided_by_user_id: string | null;
             decision_note: string | null;
             /** @description The latest scorecard when the proposal was made. */
             evidence: {
@@ -3199,20 +3207,20 @@ export interface components {
             } | null;
             evidence_digest: string;
             execution_id: string | null;
-            /** Format: int64 */
-            id: number;
+            /** Format: uuid */
+            id: string;
             /** @description dismiss or demote (the ladder), hire_listing (a workforce manager proposes hiring a Marketplace listing version) or feedback_report (a workforce manager's drafted report on a hired agent). */
             kind: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The Marketplace listing of a hire_listing or feedback_report.
              */
-            listing_id: number | null;
+            listing_id: string | null;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The listing version to hire, or the version the hired agent was installed from.
              */
-            listing_version_id: number | null;
+            listing_version_id: string | null;
             narrowing: components["schemas"]["AgentWorkforceNarrowing"];
             owner_comment: string | null;
             /** @description What a Marketplace kind carries. A hire_listing has mode (install or fork), bindings_hint ([{requirement_key, toolkit_id}]), listing_name, version_name, tier, has_write_tools and required_types. A feedback_report has outcome, reason_code, scorecard (the platform-filled summary), listing_name and hired_agent_id; its text is the rationale. Empty for the ladder. */
@@ -3221,15 +3229,15 @@ export interface components {
             };
             /** @description The rule of a stage the workforce policy applied or noticed (source policy). */
             policy_rule: string | null;
-            /** Format: int64 */
-            project_id: number;
-            /** Format: int64 */
-            proposed_by_user_id: number | null;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            proposed_by_user_id: string | null;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The workforce manager that proposed it.
              */
-            proposer_application_id: number | null;
+            proposer_application_id: string | null;
             rationale: string;
             /** @description person, workforce_manager or policy (the project's automatic dismissal policy). */
             source: string;
@@ -3250,8 +3258,8 @@ export interface components {
              * @description With workforce_retention_pending.
              */
             purge_after?: string | null;
-            /** Format: int64 */
-            workforce_proposal_id?: number;
+            /** Format: uuid */
+            workforce_proposal_id?: string;
         };
         /** @description NOTE(W2): internal/domain/applications/types.go:15-50 — required set = json tags WITHOUT omitempty (id, name, tags, created_at, owner_id, is_forked, meta, has_interrupt) PLUS updated_at, whose omitempty is ineffective on a time.Time (always marshaled; zero sentinel when unscanned). Every other omitempty field is optional (absent when zero-valued). */
         Application: {
@@ -3264,8 +3272,10 @@ export interface components {
             authors?: components["schemas"]["Author"][];
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
             created_by?: string;
             description?: string;
+            /** Format: uuid */
             folder_id?: string;
             has_interrupt: boolean;
             /**
@@ -3274,8 +3284,11 @@ export interface components {
              */
             readonly has_swarm?: boolean;
             icon?: string;
+            /** Format: uuid */
             id: string;
             is_forked: boolean;
+            /** @description The stable identity of the agent inside its project (ADR-0070): 1 to 64 characters, lower-case letters, digits, `-` and `_`, unique in the project. Null when the agent has none. A copy (an import, a clone, a fork, an install) has none. */
+            key?: string | null;
             /**
              * @description The most agent tiers on one path, the root included (shared contract application-composition-limits-v1.json). An agent or pipeline root counts as one tier, so a candidate fits as a tool when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only with `include_nesting_tiers=true`.
              * @example 6
@@ -3288,7 +3301,9 @@ export interface components {
                 [key: string]: unknown;
             };
             name: string;
+            /** Format: uuid */
             owner_id: string;
+            /** Format: uuid */
             project_id?: string;
             status?: string;
             /** @description Tag NAMES, deduplicated and sorted, taken from every version of the application (repos/applications.go List, tagsExpr). ALWAYS present: an application with no tags carries an empty array, not null and not an absent key (issue 841). Only the LIST response fills it; Get and Create build their own maps. */
@@ -3306,8 +3321,10 @@ export interface components {
             created_at: string;
             description: string;
             icon: string;
+            /** Format: uuid */
             id: string;
             name: string;
+            /** Format: uuid */
             owner_id: string;
             type: string;
             version_details?: components["schemas"]["ApplicationVersionDetail"];
@@ -3329,9 +3346,13 @@ export interface components {
             created_at: string;
             description: string;
             icon: string;
+            /** Format: uuid */
             id: string;
             name: string;
-            /** @description Populated from applications.created_by. */
+            /**
+             * Format: uuid
+             * @description Populated from applications.created_by.
+             */
             owner_id: string;
             version_details?: components["schemas"]["ApplicationVersionDetail"];
             versions: components["schemas"]["ApplicationVersionSummary"][];
@@ -3363,9 +3384,13 @@ export interface components {
             description: string;
             icon_meta?: components["schemas"]["ProjectIconMeta"];
             name: string;
-            skill_id: number;
-            /** @description NULL when the attachment names a version the skill no longer has. Read it together with `version_missing`. */
-            version_id?: number | null;
+            /** Format: uuid */
+            skill_id: string;
+            /**
+             * Format: uuid
+             * @description NULL when the attachment names a version the skill no longer has. Read it together with `version_missing`.
+             */
+            version_id?: string | null;
             /** @description True when entity_skill_mapping points at a version that is gone. The row is still listed, because hiding it would report the agent as having no skill at all. */
             version_missing: boolean;
             version_name: string;
@@ -3384,15 +3409,20 @@ export interface components {
         /** @description NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go). */
         ApplicationVersionDetail: {
             agent_type?: string;
+            /** Format: uuid */
             application_id: string;
             author?: components["schemas"]["Author"];
+            /** Format: uuid */
             author_id?: string;
             /** @description ADR-0050 decision 6: the version's avatar pack, or null when it has none (the client then reads `meta.icon_meta`). Served by the version-detail read and both write echoes. */
             avatar_pack?: components["schemas"]["AgentAvatarPackV1"] | null;
             conversation_starters?: components["schemas"]["ConversationStarters"];
             /** Format: date-time */
             created_at?: string;
-            /** @description Numeric id serialized as string. */
+            /**
+             * Format: uuid
+             * @description The version's id.
+             */
             id: string;
             instructions?: string;
             is_forked?: boolean;
@@ -3416,7 +3446,10 @@ export interface components {
             agent_type: string;
             /** Format: date-time */
             created_at: string;
-            /** @description Numeric id serialized as string (strconv.Itoa). */
+            /**
+             * Format: uuid
+             * @description The version's id.
+             */
             id: string;
             /** @description The version's prompt text, always present as "" when the column is NULL (COALESCE in getVersions). Restored for issue 844 — the projection dropped it, so a client reading the prompt off the version LIST saw null on a response that otherwise looked complete. */
             instructions?: string;
@@ -3434,7 +3467,8 @@ export interface components {
         };
         /** @description One file sent with a message (`item_type` `attachment_message`). `item_details.filepath` is `/{bucket}/{conversation_uuid}/{name}`; download it with downloadConversationAttachment using the last segment as the name. */
         AttachmentMessageItem: {
-            id: number;
+            /** Format: uuid */
+            id: string;
             item_details: components["schemas"]["AttachmentMessageItemDetails"];
             /** @description `attachment_message`. */
             item_type: string;
@@ -3452,7 +3486,8 @@ export interface components {
             }[];
             /** @description `/{bucket}/{name}` — the value a chat send's `payload.attachments[].filepath` carried. */
             filepath: string;
-            id: number;
+            /** Format: uuid */
+            id: string;
             item_type: string;
             /** @description The stored object name, `{conversation_uuid}/{file name}`. */
             name: string;
@@ -3462,6 +3497,7 @@ export interface components {
         /** @description NOTE(W2): internal/domain/applications/types.go:5-9 (no omitempty on any field) and the inline author maps in internal/api/v2/applications/handler.go:451, 600, 790. */
         Author: {
             email: string;
+            /** Format: uuid */
             id: string;
             name: string;
         };
@@ -3652,7 +3688,7 @@ export interface components {
              * @description True when `percent_used` has reached `warning_pct` — the
              *     soft-alert threshold this scope resolves, which is the
              *     project's own value, else the platform value an operator set
-             *     through `PUT /admin/gateway/budget-alerts`, else 80.
+             *     through `PUT /console/gateway/budget-alerts`, else 80.
              *
              *     The server answers it rather than each client deriving it, so a
              *     warning banner and the percentage beside it cannot disagree,
@@ -3674,8 +3710,6 @@ export interface components {
             /** @description `authorize` or `skip` (agent.continue.authorization.v1, single request). */
             authorization_action?: string;
             authorization_request_id?: string;
-            /** Format: uuid */
-            conversation_uuid: string;
             /** @description The single-pause decision, one the pause frame's `available_actions` offered: `approve`, `reject`, `edit`, `block_with_comment` or `answer`. */
             hitl_action?: string;
             /** @description Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. */
@@ -3695,8 +3729,6 @@ export interface components {
              * @description The paused answer's message id.
              */
             message_id: string;
-            /** Format: int64 */
-            project_id: number;
             thread_id?: string;
             user_declined_mcp_servers?: string[];
             user_input?: string;
@@ -3708,8 +3740,8 @@ export interface components {
          *       "code": "execution_suspended",
          *       "message": "An administrator stopped this agent.",
          *       "scope": "agent",
-         *       "scope_key": "31",
-         *       "suspension_id": 12,
+         *       "scope_key": "66c32f2a-cf41-4b52-9e60-419965a1015e",
+         *       "suspension_id": "00000000-0000-4000-8000-010000000012",
          *       "blocked_notice": {
          *         "kind": "suspended",
          *         "reported": true
@@ -3732,10 +3764,10 @@ export interface components {
             /** @description Client contract 1.123. With `execution_suspended`, the key of the scope (the project or agent id, or the toolkit type); absent for the platform scope. */
             scope_key?: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description Client contract 1.123. With `execution_suspended`, the id of the suspension.
              */
-            suspension_id?: number;
+            suspension_id?: string;
             /** @description Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`. */
             tool?: string;
         };
@@ -3747,7 +3779,10 @@ export interface components {
             /** @description The turn's event stream, ALWAYS a same-origin absolute path (`/api/v2/executions/{project_id}/{execution_id}/events`), never a full URL. Resolve it against the deployment origin. */
             events_url: string;
             execution_id: string;
-            /** @description The UUID of the assistant message group the turn writes (its `uid` in the message list). */
+            /**
+             * Format: uuid
+             * @description The UUID of the assistant message group the turn writes (its `id` in the message list).
+             */
             response_message_id: string;
             /** @description Equal to `execution_id` (legacy name). */
             task_id: string;
@@ -3769,24 +3804,19 @@ export interface components {
         /** @description A project skill picked for one turn, by id. */
         ChatProjectSkillPick: {
             /**
-             * Format: int64
+             * Format: uuid
              * @description The skill's id (`listSkills`), at most 2147483647.
              */
-            id: number;
+            id: string;
             /** @enum {string} */
             source: "project";
         };
-        /** @description NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). `message_id` and `stream_id` must both equal the path's message id. */
+        /** @description NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). The path names the project and the answer. */
         ChatRegenerateRequest: {
             /** Format: uuid */
             conversation_uuid: string;
-            /**
-             * Format: uuid
-             * @description The answer being regenerated; equals the path's message id.
-             */
-            message_id: string;
-            /** Format: int64 */
-            participant_id?: number;
+            /** Format: uuid */
+            participant_id?: string;
             payload: {
                 llm_settings?: {
                     [key: string]: unknown;
@@ -3796,8 +3826,6 @@ export interface components {
                 };
                 user_input: string;
             };
-            /** Format: int64 */
-            project_id: number;
             /**
              * Format: uuid
              * @description The question being re-answered (lowercase canonical UUID).
@@ -3808,28 +3836,22 @@ export interface components {
              * @description Client generated, lowercase canonical UUID: the idempotency key of this regeneration. A retry with the same id replays it.
              */
             regeneration_id: string;
-            /**
-             * Format: uuid
-             * @description Equals `message_id`.
-             */
-            stream_id: string;
             /** @description Absent or empty for a plain retry. One `text_message` item to regenerate from an EDITED question. */
             updated_items?: {
                 content: string;
+                /**
+                 * Format: uuid
+                 * @description The id of the question's stored text item, when the client has it.
+                 */
+                id?: string;
                 /** @description Must be `text_message`. */
                 item_type: string;
-                uuid?: string;
             }[];
         };
         /** @description The body of a chat send. NOTE(W2): internal/api/v2/agentexecution/route.go:143 (`currentApplicationStartBody`). The body must be ONE JSON value of at most 512 KiB. */
         ChatSendRequest: {
-            /** @description ADR-0050 decision 7c — the agents this message is for, by participant id (positive, unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`. */
-            addressed_to?: number[];
-            /**
-             * Format: uuid
-             * @description Must equal the path's conversation id.
-             */
-            conversation_uuid: string;
+            /** @description ADR-0050 decision 7c — the agents this message is for, by participant id (unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`. */
+            addressed_to?: string[];
             /** Format: uuid */
             interaction_uuid?: string;
             /** @description `@everyone`: every project member except the sender is notified. */
@@ -3842,10 +3864,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * Format: int64
-             * @description The participant that answers. Required (> 0) for `agent.execute.application.v1`; 0 or absent for a model chat (`agent.execute.adhoc.v1`).
+             * Format: uuid
+             * @description The participant that answers. Required for `agent.execute.application.v1`; absent for a model chat (`agent.execute.adhoc.v1`).
              */
-            participant_id?: number;
+            participant_id?: string;
             payload: {
                 attachments?: components["schemas"]["ChatStartAttachment"][];
                 /** @description Project skills picked in the composer's `~` menu (client contract 1.19): skills of the path's project that the answering agent version does not carry. Each entry names the skill by id only. The server reads the skill's `base` version itself under the caller's permissions (`models.applications.skills.details` and folder access); no skill text is accepted from the client. A picked skill is applied to this turn, counts toward the five skills one message may name (with the `~name` skills of the message; the skills pinned to the conversation do not count toward them) and toward the 64 KiB of instructions that pinned and named skills share, and is not added to the agent's `load_skill` catalogue. Accepted by `agent.execute.application.v1` and, since skills epic 2169, by the model-chat `agent.execute.adhoc.v1` (a chat with only a model has no version, so every pick is applied to the turn). Text of a skill forked from another project that the project has not trusted reaches the model as quoted untrusted data. A repeated id, more than five entries or another `source` answers 400. */
@@ -3853,23 +3875,18 @@ export interface components {
                 user_input: string;
             };
             /**
-             * Format: int64
-             * @description Must equal the path's project id.
-             */
-            project_id: number;
-            /**
              * Format: uuid
              * @description REQUIRED, client generated, a LOWERCASE canonical UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`; an upper-case spelling is refused). It is the admission idempotency key of the turn: generate it once per user message, persist it with the unsent message, and send the same value on every retry.
              */
             question_id: string;
             /**
-             * Format: int64
-             * @description Runs one release of the participant's agent, published or withdrawn (listApplicationReleases). Absent or 0 runs the participant's version, which is the agent's published release when that version is published. Only for `agent.execute.application.v1`. A release that is not a release of the agent answers 404 `release_not_found`; a release whose pinned toolkits or configurations changed answers 409 `release_toolkit_drifted`; a withdrawn release of an agent with sub-agents answers 409 `release_withdrawn_dependencies_removed`, because the unpublish removed the sub-agent copies its publish made (ApplicationReleaseRefusal).
+             * Format: uuid
+             * @description Runs one release of the participant's agent, published or withdrawn (listApplicationReleases). Absent runs the participant's version, which is the agent's published release when that version is published. Only for `agent.execute.application.v1`. A release that is not a release of the agent answers 404 `release_not_found`; a release whose pinned toolkits or configurations changed answers 409 `release_toolkit_drifted`; a withdrawn release of an agent with sub-agents answers 409 `release_withdrawn_dependencies_removed`, because the unpublish removed the sub-agent copies its publish made (ApplicationReleaseRefusal).
              */
-            release_id?: number;
+            release_id?: string;
             unattended?: components["schemas"]["ChatUnattendedRequest"];
             /** @description USER ids this message mentions (at most 64; `entity_meta.id` of a user participant, never a participant row id). `userIds` is accepted as an alias. Each project member named, except the sender, gets one `chat_user_mentioned` notification once the turn is admitted — on both execution contracts (an ad-hoc model chat notifies since client contract 1.1). An id that is not a project member is dropped silently; a replay of the same `question_id` notifies nobody again. With no `addressed_to` the message is for these people alone: it is stored and notifies them, and starts no turn (client contract 1.53). */
-            user_ids?: number[];
+            user_ids?: string[];
         };
         ChatStartAttachment: {
             /** @description Exactly the `filepath` the attachment upload returned. */
@@ -4048,8 +4065,11 @@ export interface components {
         ConfigurationModelItem: {
             /** @description `reviewed` only, and section=llm only. What the gateway charges per 1M cached input tokens, in USD; it applies no cache discount today, so it equals the input price. Absent or null when unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule). */
             cached_input_cost_per_1m_tokens?: number | null;
-            /** @description `compat` only. A copy of `id`. */
-            config_id?: number;
+            /**
+             * Format: uuid
+             * @description `compat` only. A copy of `id`.
+             */
+            config_id?: string;
             /** @description `compat` only. A copy of `name`. */
             config_name?: string;
             /** @description `reviewed` only. */
@@ -4072,8 +4092,11 @@ export interface components {
             gateway_model_id?: string;
             /** @description `reviewed` only. */
             high_tier?: boolean | null;
-            /** @description `compat` only, and it is the CONFIGURATION row id, not a model id. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`. */
-            id?: number;
+            /**
+             * Format: uuid
+             * @description `compat` only, and it is the id of the CONFIGURATION, not of a model. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`.
+             */
+            id?: string;
             /** @description `reviewed` only, and section=llm only. USD per 1M input tokens from the gateway's price catalogue (gateway.gateway_models, the table the budget gate prices with). Absent or null when the price is unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule: the caller's personal project, or the project admin role). */
             input_cost_per_1m_tokens?: number | null;
             /** @description `compat` only, and it is ALWAYS false: that handler does not read the project default. Read `default_model_name` on the envelope instead. */
@@ -4090,8 +4113,11 @@ export interface components {
             openai_compatible?: boolean | null;
             /** @description `reviewed` only, and section=llm only. USD per 1M output tokens from the gateway's price catalogue. Absent or null when unknown or when the caller may not see amounts (the budget routes' can_see_amounts rule). */
             output_cost_per_1m_tokens?: number | null;
-            /** @description BOTH, and a NUMBER on both, for the reason ConfigurationRow gives. */
-            project_id: number;
+            /**
+             * Format: uuid
+             * @description BOTH.
+             */
+            project_id: string;
             /**
              * @description `reviewed` only, and section=llm only (ADR-0038 decision 3). How the runtime controls the model's thinking: effort sends reasoning_effort, budget sends a thinking budget or adaptive thinking, toggle sends chat_template_kwargs.enable_thinking, fixed_on and fixed_off send nothing. The model's own data.reasoning_control wins; else the first family default of elitea_runtime.model_reasoning_defaults that matches the name, for a model with supports_reasoning true (shared migration 0225). ABSENT when neither declares a form: the runtime then keeps its previous form.
              * @example toggle
@@ -4125,23 +4151,35 @@ export interface components {
             default_model_configured?: boolean;
             /** @description `reviewed` only. `compat` emits neither this key nor the one below, and its `is_default` is always false, so a client reading a default model from a compat deployment gets nothing rather than a wrong answer. */
             default_model_name?: string | null;
-            /** @description `reviewed` only. */
-            default_model_project_id?: number | null;
+            /**
+             * Format: uuid
+             * @description `reviewed` only.
+             */
+            default_model_project_id?: string | null;
             /** @description `reviewed` only, and omitted when unset. */
             high_tier_default_model_name?: string | null;
-            /** @description `reviewed` only, and omitted when unset. */
-            high_tier_default_model_project_id?: number | null;
+            /**
+             * Format: uuid
+             * @description `reviewed` only, and omitted when unset.
+             */
+            high_tier_default_model_project_id?: string | null;
             items: components["schemas"]["ConfigurationModelItem"][];
             /** @description `reviewed` only, and omitted when unset. */
             low_tier_default_model_name?: string | null;
-            /** @description `reviewed` only, and omitted when unset. */
-            low_tier_default_model_project_id?: number | null;
+            /**
+             * Format: uuid
+             * @description `reviewed` only, and omitted when unset.
+             */
+            low_tier_default_model_project_id?: string | null;
             total: number;
         };
         /** @description NOTE(W2): the union of internal/api/v2/configurations/handler.go's Configuration (compat) and internal/api/v2/configurations/dto.go's CurrentConfigurationDTO (reviewed). */
         ConfigurationRow: {
-            /** @description BOTH. */
-            author_id?: number | null;
+            /**
+             * Format: uuid
+             * @description BOTH.
+             */
+            author_id?: string | null;
             /** @description BOTH. */
             created_at: string;
             data?: {
@@ -4149,8 +4187,11 @@ export interface components {
             };
             /** @description BOTH. The row's stored title, and the name every reader resolves a credential by: a toolkit stores the reference `{"github_configuration": {"elitea_title": …}}`, and the credential picker builds its options from this field. `compat` served the column as `name` alone until the two were aligned, so against that handler the picker offered nothing to link. */
             elitea_title?: string;
-            /** @description The `configuration` row id. BOTH handlers emit it. */
-            id?: number;
+            /**
+             * Format: uuid
+             * @description The configuration's id. BOTH handlers emit it.
+             */
+            id?: string;
             /** @description `reviewed` only. */
             is_pinned?: boolean;
             /** @description BOTH. `compat` omits the key when the column is empty; `reviewed` emits null. */
@@ -4163,8 +4204,11 @@ export interface components {
             options?: {
                 [key: string]: unknown;
             };
-            /** @description BOTH, and a NUMBER on both. It was a string on `compat` until the two were aligned, and a client comparing the two routes with `===` broke on exactly one deployment. */
-            project_id: number;
+            /**
+             * Format: uuid
+             * @description BOTH.
+             */
+            project_id: string;
             /** @description The catalogue section the type belongs to. The list is filtered on it, one request per section. */
             section: string;
             /** @description BOTH. True when the row is published to the public project. */
@@ -4179,8 +4223,6 @@ export interface components {
             type: string;
             /** @description BOTH. */
             updated_at?: string | null;
-            /** @description BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead. */
-            uuid?: string;
         };
         /** @description NOTE(W2): the `shared` block, read from the PUBLIC project's schema. `compat` always emits the block and leaves it empty when no public project is configured; `reviewed` omits the key instead. */
         ConfigurationSharedPage: {
@@ -4202,10 +4244,10 @@ export interface components {
         /** @description Client contract 1.10. The member who archived the conversation. Present on a list row only when `is_archived` is true. `name` is the user's display name, or an empty string when the server cannot resolve one. */
         ConversationArchivedBy: {
             /**
-             * Format: int64
+             * Format: uuid
              * @description The user id.
              */
-            id: number;
+            id: string;
             name: string;
         };
         /** @description A chunk of a chunked upload was stored; the file is assembled when the last chunk arrives, and that request answers 201. NOTE(W2): internal/api/v2/conversations/attachments.go:425. */
@@ -4248,12 +4290,17 @@ export interface components {
         ConversationDetail: {
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
             created_by: string;
             description?: string;
             editor_test_runs?: components["schemas"]["EditorTestRunsPage"];
-            /** @description Null when the conversation sits outside every folder. */
+            /**
+             * Format: uuid
+             * @description Null when the conversation sits outside every folder.
+             */
             folder_id?: string | null;
             forked_from?: components["schemas"]["ConversationForkedFrom"];
+            /** Format: uuid */
             id: string;
             instructions?: string;
             /** @description Always present; a row that cannot say reads as private. */
@@ -4271,12 +4318,11 @@ export interface components {
             };
             name: string;
             participants: components["schemas"]["ConversationParticipant"][];
+            /** Format: uuid */
             project_id: string;
             source?: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid?: string;
             /** @description Who runs the thread's turns now (ADR-0034): `local` (also when the thread was never sent), `cloud` (the cloud executor owns a handed-off Local work thread) or `returning` (a take back is under way). */
             workspace_executor?: string;
         };
@@ -4290,15 +4336,16 @@ export interface components {
              * @description When this document was produced, in UTC.
              */
             exported_at: string;
+            /** Format: uuid */
             id: string;
             /** @description The number of messages in `messages`, which is the whole transcript. */
             message_count: number;
             messages: components["schemas"]["ConversationExportMessage"][];
             name: string;
+            /** Format: uuid */
             project_id: string;
             /** Format: date-time */
             updated_at: string;
-            uuid?: string;
         };
         ConversationExportMessage: {
             /** @description The display name of the participant that wrote the message, when the participant list resolves one. Absent for a message whose author cannot be named; the Markdown document then falls back to the role. */
@@ -4307,14 +4354,13 @@ export interface components {
             content_type?: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
             id: string;
             metadata?: {
                 [key: string]: unknown;
             };
             /** @description `user` or `assistant` as the transcript stored it. Passed through rather than normalised, so an export records what was written. */
             role: string;
-            /** @description The message group's UUID, when it has one. */
-            uid?: string;
         };
         /** @description Client contract 1.11. The conversation this conversation was forked from (forkConversation), and the fork point. Absent when the conversation is not a fork. The source can be deleted, or become invisible to the reader, later; then the ids stay and `name` is absent. */
         ConversationForkedFrom: {
@@ -4325,25 +4371,21 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
-            /** @description The source conversation's numeric id. */
-            conversation_id: number;
             /**
              * Format: uuid
-             * @description The source conversation's UUID.
+             * @description The source conversation's id.
              */
-            conversation_uuid?: string;
+            conversation_id: string;
             /**
              * Format: uuid
-             * @description The UUID of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.
+             * @description The id of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.
              */
             cut_message_uuid?: string;
-            /** @description The numeric id of the fork point message group. Absent when the whole conversation was forked. */
-            message_id?: number;
             /**
              * Format: uuid
-             * @description The UUID of the fork point message group, when there is one.
+             * @description The id of the fork point message group. Absent when the whole conversation was forked.
              */
-            message_uuid?: string;
+            message_id?: string;
             /** @description `fork` or `rewind` (forkConversation's `mode`). A fork made before rewinds existed reads `fork`. A client lists the source of a rewind under it as the earlier attempt. */
             mode?: string;
             /** @description getConversation only. The source conversation's current name. Present only when the source still exists and the reader can see it; a client shows the "Forked from" link only then. */
@@ -4363,13 +4405,14 @@ export interface components {
         /** @description One message group of a transcript. NOTE(W2): internal/api/v2/conversations/handler.go:74 (`Message`). Delta rows (`changes_since`) use the same projection, byte for byte. */
         ConversationMessage: {
             /** @description Client contract 1.38: the participant ids the message is for. Empty is everyone. The frames of the run that writes an answer carry the same list. */
-            addressed_to?: number[];
+            addressed_to?: string[];
             /**
              * @description Client contract 1.38: the author participant's kind when the message was written. A message an attachment wrote (a toolkit answer) is `agent`.
              * @enum {string}
              */
             author_kind?: "human" | "agent" | "ephemeral_agent" | "system";
-            author_participant_id?: number;
+            /** Format: uuid */
+            author_participant_id?: string;
             /**
              * @description Client contract 1.38: what started the message. Absent when unknown.
              * @enum {string}
@@ -4377,10 +4420,14 @@ export interface components {
             cause?: "human_message" | "agent_mention" | "heartbeat" | "delegation" | "system";
             content: string;
             content_type?: string;
+            /** Format: uuid */
             conversation_id: string;
             /** Format: date-time */
             created_at: string;
-            /** @description The message group's numeric id, as a string. Tombstones carry it as an integer. */
+            /**
+             * Format: uuid
+             * @description The message group's id. For an assistant answer this is the `response_message_id` the send returned. A tombstone carries it as `id`.
+             */
             id: string;
             /** @description Present (true) only while the turn is in flight. */
             is_streaming?: boolean;
@@ -4393,7 +4440,7 @@ export interface components {
                 /** @description On an answer: the skills the run applied, each once. Client contract 1.121 (ADR-0050 amendment 3, decision 7) adds the skills the model loaded from the skill catalogue, marked `loaded_by_model` with the skill version it read. Absent when the run applied none. */
                 invoked_skills?: components["schemas"]["MessageInvokedSkill"][];
                 /** @description Client contract 1.14. On a user's message: the user ids the sender tagged (the send's `user_ids`), deduplicated, in the order sent, at most 64. Absent when the message tags nobody and on messages sent before 1.14. These are who was TAGGED, not who was notified: notification only reaches project members other than the sender. */
-                mentioned_user_ids?: number[];
+                mentioned_user_ids?: string[];
                 /** @description Client contract 1.14. On a user's message: true when it tagged `@everyone` (the send's `sending_to_everyone`); absent otherwise. */
                 mentions_everyone?: boolean;
                 /** @description Client contract 1.48 (ADR-0050 decision 4). On a cloud answer whose agent started temporary sub-agents (`spawn_agent`): one lane per child, as its `agent_subagent` frames left it. Show each under the `spawn_agent` tool row whose call id is its `parent_call_id`, with its display name and a "temporary" badge. Absent when the answer started none. */
@@ -4401,15 +4448,17 @@ export interface components {
             } & {
                 [key: string]: unknown;
             };
-            reply_to_id?: number;
+            /** Format: uuid */
+            reply_to_id?: string;
             /** @description `user` or `assistant`. */
             role: string;
-            /** @description Deprecated in client contract 1.38: read `addressed_to`. Kept for one release; it is the single addressee when there is one. */
-            sent_to_id?: number;
+            /**
+             * Format: uuid
+             * @description Deprecated in client contract 1.38: read `addressed_to`. Kept for one release; it is the single addressee when there is one.
+             */
+            sent_to_id?: string;
             /** @description The in-flight turn's execution id; present only with `is_streaming`. */
             task_id?: string;
-            /** @description The message group's UUID. For an assistant answer this is the `response_message_id` the send returned. */
-            uid: string;
             /**
              * Format: date-time
              * @description When the group was last rewritten (an answer finalised or regenerated). Omitted when never.
@@ -4439,12 +4488,18 @@ export interface components {
         ConversationParticipant: {
             /** @description The stable keys are typed below; every other key is the kind's own. For a `user` participant `id` is the USER id — the value a chat send's `user_ids` mention list carries — never the participant row id. */
             entity_meta?: ({
-                /** @description The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`. */
-                id?: number;
+                /**
+                 * Format: uuid
+                 * @description The GUID of a user, an application, a pipeline or a toolkit; `entity_name` says which. Absent for `llm` and `dummy`.
+                 */
+                id?: string;
                 /** @description An `llm` participant's model. */
                 model_name?: string;
-                /** @description The project that owns an application, pipeline or toolkit. */
-                project_id?: number;
+                /**
+                 * Format: uuid
+                 * @description The project that owns an application, pipeline or toolkit.
+                 */
+                project_id?: string;
             } & {
                 [key: string]: unknown;
             }) | null;
@@ -4453,12 +4508,16 @@ export interface components {
             entity_settings?: ({
                 /** @description One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version's own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422. */
                 context_history?: string | null;
-                /** @description The application or pipeline version a chat send to this participant runs. */
-                version_id?: number;
+                /**
+                 * Format: uuid
+                 * @description The application or pipeline version a chat send to this participant runs.
+                 */
+                version_id?: string;
             } & {
                 [key: string]: unknown;
             }) | null;
-            id: number;
+            /** Format: uuid */
+            id: string;
             /**
              * @description Client contract 1.38: what the participant is. Absent for an attachment (a toolkit, a prompt), which is in the conversation but never speaks. Read it instead of inferring from `entity_name`.
              * @enum {string}
@@ -4477,14 +4536,20 @@ export interface components {
         /** @description One participant to add (see `addConversationParticipants` for the keys each kind needs). NOTE(W2): internal/api/v2/conversations/participant_settings.go:131 (`Participant.Validate`). */
         ConversationParticipantCreate: {
             entity_meta: {
-                /** @description The user, application, pipeline or toolkit id. */
-                id?: number;
+                /**
+                 * Format: uuid
+                 * @description The GUID of a user, an application, a pipeline or a toolkit; `entity_name` says which.
+                 */
+                id?: string;
                 /** @description An `llm` participant's model. */
                 model_name?: string;
                 /** @description The display name of an application, pipeline or toolkit. */
                 name?: string;
-                /** @description The owning project of an application, pipeline or toolkit; defaults to the path project. */
-                project_id?: number;
+                /**
+                 * Format: uuid
+                 * @description The owning project of an application, pipeline or toolkit; defaults to the path project.
+                 */
+                project_id?: string;
                 /** @description A user's display name. */
                 user_name?: string;
             } & {
@@ -4495,8 +4560,11 @@ export interface components {
             entity_settings?: {
                 /** @description One of since_joined or full (no enum: the values collide with generated constants). ADR-0050 decision 9b: `since_joined` is "share history from: now" when an agent is added; the agent sees only what was said after it joined, plus its own answers. Absent or `full` is the version's own `meta.context.history`. It only narrows a version that sees everything. Any other value is refused 422. */
                 context_history?: string | null;
-                /** @description The application or pipeline version to run. */
-                version_id?: number;
+                /**
+                 * Format: uuid
+                 * @description The application or pipeline version to run.
+                 */
+                version_id?: string;
             } & {
                 [key: string]: unknown;
             };
@@ -4516,10 +4584,16 @@ export interface components {
         };
         /** @description Client contract 1.12. The caller's read marker of a conversation after markConversationRead. */
         ConversationReadState: {
-            /** @description The conversation's numeric id. */
-            conversation_id: number;
-            /** @description The numeric id of the message group the marker points to. Absent when the conversation has no message. */
-            last_read_message_id?: number;
+            /**
+             * Format: uuid
+             * @description The conversation's id.
+             */
+            conversation_id: string;
+            /**
+             * Format: uuid
+             * @description The id of the message group the marker points to. Absent when the conversation has no message.
+             */
+            last_read_message_id?: string;
             /**
              * Format: date-time
              * @description The read marker, in UTC. It never moves back: a read of an older message keeps the newer marker.
@@ -4542,34 +4616,34 @@ export interface components {
             /** @description False when the pin is not applied for the caller: a project skill they cannot read, or a listing version that is yanked, withdrawn or delisted. A turn skips such a pin for that caller, and the client says so. */
             available: boolean;
             description: string;
-            /** Format: int64 */
-            id: number;
+            /** Format: uuid */
+            id: string;
             /** @description `project` (a project skill) or `listing` (a Marketplace skill listing version, pinned by reference). */
             kind: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The listing, for kind `listing`.
              */
-            listing_id?: number;
+            listing_id?: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The pinned version of the listing, for kind `listing`.
              */
-            listing_version_id?: number;
+            listing_version_id?: string;
             /** @description The skill's name; for a listing, the listing's. Empty when the listing is gone, so the pin can still be removed. */
             name: string;
             /** Format: date-time */
             pinned_at: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The user id of the person who pinned it.
              */
-            pinned_by: number;
+            pinned_by: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The project skill, for kind `project`.
              */
-            skill_id?: number;
+            skill_id?: string;
             trust: components["schemas"]["ConversationSkillTrust"];
             /** @description The listing version's name, for kind `listing`. */
             version_name?: string;
@@ -4587,10 +4661,10 @@ export interface components {
         /** @description The state of a pinned skill's text (ADR-0051 amendment 1, A1.6). */
         ConversationSkillTrust: {
             /**
-             * Format: int64
+             * Format: uuid
              * @description The project a forked skill came from, when it has one.
              */
-            publisher_project_id?: number;
+            publisher_project_id?: string;
             /** @description `trusted` or `untrusted`. A listing pinned by reference is always `untrusted`. */
             state: string;
         };
@@ -4615,7 +4689,8 @@ export interface components {
             };
             /** @description Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false. */
             has_attachments?: boolean;
-            id: number;
+            /** Format: uuid */
+            id: string;
             /** @description Client contract 1.10. The conversation is archived in its project (archiveConversation). The archive is shared by the project, as the pin is: every member who can see the row sees the same value. An archived row keeps its `is_pinned`; a client leaves archived rows out of its pinned section. An archive or unarchive re-delivers the row in the `changes_since` delta of every member who can see it; it does not change `updated_at`. A server before 1.10 omits the field, which means not archived. */
             is_archived: boolean;
             /** @description Client contract 1.4. The conversation is pinned in its project: the project holds a conversation pin for it (pinEntity with entity_type `conversation`, the pin the web app's "Pin on top" sets). A pin is shared by the project, not kept per member, and the row never says who pinned it. A pin or unpin re-delivers the row in the `changes_since` delta; it does not change `updated_at`. A server before 1.4 omits the field, which means not pinned. */
@@ -4636,21 +4711,19 @@ export interface components {
             /** @description Client contract 1.12. For the CALLER: an answer of the conversation (a message that no user participant wrote, that does not stream, including a pause for the user) changed after the caller's read marker (markConversationRead). A message of a user never makes the conversation unread. The value is personal: two members can see different values on the same row. A server before 1.12 omits the field, which means read. */
             unread?: boolean;
             updated_at: string;
-            /**
-             * Format: uuid
-             * @description Client contract 1.11. The conversation's UUID, the id the chat send and the attachment routes take.
-             */
-            uuid?: string;
             /** @description Client contract 1.8 (ADR-0034). Who runs the thread's turns now: `local`, `cloud` or `returning`. A handoff transition re-delivers the row in the `changes_since` delta. */
             workspace_executor?: string;
         };
-        /** @description A conversation as the create route answers it (201). `id` is the numeric id AS A STRING; `uuid` is the id the chat send path takes. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201). */
+        /** @description A conversation as the create route answers it (201). NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201). */
         CreatedConversation: {
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
             created_by: string;
             description?: string;
+            /** Format: uuid */
             folder_id?: string | null;
+            /** Format: uuid */
             id: string;
             instructions?: string;
             is_private?: boolean;
@@ -4660,17 +4733,16 @@ export interface components {
             };
             name: string;
             participants?: components["schemas"]["ConversationParticipant"][];
+            /** Format: uuid */
             project_id: string;
             source?: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid?: string;
         };
         /** @description An agent in the closure of an edge. */
         DelegationClosureNode: {
-            /** Format: int64 */
-            application_id: number;
+            /** Format: uuid */
+            application_id: string;
             /** @description 0 for the callee itself, then one more per approved grant below it. */
             depth: number;
             items: components["schemas"]["DelegationItem"][];
@@ -4680,20 +4752,20 @@ export interface components {
         DelegationDrift: {
             added: components["schemas"]["DelegationItem"][];
             /**
-             * Format: int64
+             * Format: uuid
              * @description The callee version the changed set was read from; re-approving lists this version's set.
              */
-            callee_version_id: number;
+            callee_version_id: string;
             /** @description The SHA-256 of the callee's current set. One notification is sent per edge and digest. */
             digest: string;
         };
         /** @description The 409 of approveDelegationGrant under the governed profile, or the plain error body of any other 409. */
         DelegationGovernedError: {
             /**
-             * Format: int64
+             * Format: uuid
              * @description The change request to approve.
              */
-            change_request_id?: number;
+            change_request_id?: string;
             /** @description `DELEGATION_GOVERNED` when the grant is approved through its change request. */
             code?: string;
             error: string;
@@ -4704,22 +4776,22 @@ export interface components {
             approve_blocked_reason?: string;
             /** Format: date-time */
             approved_at?: string;
-            /** Format: int64 */
-            approved_by?: number;
-            /** Format: int64 */
-            callee_application_id: number;
+            /** Format: uuid */
+            approved_by?: string;
+            /** Format: uuid */
+            callee_application_id: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The callee version the grant was taken from.
              */
-            callee_version_id: number;
-            /** Format: int64 */
-            caller_application_id: number;
+            callee_version_id: string;
+            /** Format: uuid */
+            caller_application_id: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The change request that approves a governed grant.
              */
-            change_request_id?: number;
+            change_request_id?: string;
             /** @description The state of that change request. */
             change_state?: string;
             /** Format: date-time */
@@ -4731,29 +4803,29 @@ export interface components {
             edge_kind: string;
             /** @description Approved through an ADR-0040 change request, with maker-checker. */
             governed: boolean;
-            /** Format: int64 */
-            id: number;
+            /** Format: uuid */
+            id: string;
             items: components["schemas"]["DelegationItem"][];
             /** @description A pending grant the migration wrote for a composition that existed before grants. */
             legacy: boolean;
             omitted: components["schemas"]["DelegationItem"][];
             /** @description `attach`, `marketplace_hire`, `marketplace_upgrade` or `migration`. */
             origin: string;
-            /** Format: int64 */
-            proposed_by?: number;
+            /** Format: uuid */
+            proposed_by?: string;
             /** @description The SHA-256 of the set the callee held when the grant was proposed; a different current digest is drift. */
             requested_digest: string;
             requested_items: components["schemas"]["DelegationItem"][];
             /** Format: date-time */
             revoked_at?: string;
-            /** Format: int64 */
-            revoked_by?: number;
+            /** Format: uuid */
+            revoked_by?: string;
             /** @description Client contract 1.149. True when approving this grant needs a person other than its proposer: the platform setting `require_second_approver` was on when the grant was proposed, or is on now for a grant not yet approved. Always false for a governed grant, whose change request has its own maker-checker. The server refuses the proposer's approval whatever a client shows. */
             second_approver_required?: boolean;
             /** @description `pending` (not approved yet), `approved`, `stale` (the callee now holds more than the grant recorded, see `drift`; the grant still covers what it recorded and the callee runs without the new items), `superseded` (replaced by a re-approval) or `revoked`. */
             state: string;
-            /** Format: int64 */
-            superseded_by?: number;
+            /** Format: uuid */
+            superseded_by?: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -4780,22 +4852,22 @@ export interface components {
             code?: "DELEGATION_GRANT_MISSING" | "DELEGATION_DEPTH_EXCEEDED";
             depth?: number;
             edge: {
-                /** Format: int64 */
-                callee_id?: number;
+                /** Format: uuid */
+                callee_id?: string;
                 callee_name: string;
                 /**
-                 * Format: int64
+                 * Format: uuid
                  * @description The calling saved agent; absent when the caller has no saved identity.
                  */
-                caller_id?: number;
+                caller_id?: string;
                 caller_name?: string;
                 /** @enum {string} */
                 kind: "agent_tool" | "pipeline_child" | "sub_agent" | "pipeline_node";
             };
             /** @description When `can_review` is false: the people to ask (the caller's registry owners, else its owner), by display name. */
             editors?: string[];
-            /** Format: int64 */
-            grant_id?: number;
+            /** Format: uuid */
+            grant_id?: string;
             /** @description The `tool_run_id` of the call the notice answers; it sits at that row. */
             id: string;
             /** @enum {string} */
@@ -4820,11 +4892,11 @@ export interface components {
         DelegationPreview: {
             /** @description The items the person asking holds access to and could approve. */
             approvable: components["schemas"]["DelegationItem"][];
-            /** Format: int64 */
-            callee_application_id: number;
+            /** Format: uuid */
+            callee_application_id: string;
             callee_name: string;
-            /** Format: int64 */
-            callee_version_id: number;
+            /** Format: uuid */
+            callee_version_id: string;
             closure: components["schemas"]["DelegationClosureNode"][];
             /** @description The SHA-256 of what the callee version holds. */
             digest: string;
@@ -4893,9 +4965,13 @@ export interface components {
         };
         /** @description Immutable Test identity. Main derives actor and project from authenticated authority. */
         EditorTestContext: {
+            /** Format: uuid */
             actor_id: string;
+            /** Format: uuid */
             application_id: string;
+            /** Format: uuid */
             application_version_id: string;
+            /** Format: uuid */
             project_id: string;
             /** @enum {integer} */
             revision: 1;
@@ -4921,10 +4997,10 @@ export interface components {
             /** Format: uuid */
             question_id: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description Original response group for this execution and generation. Never substitute a newer response.
              */
-            response_message_group_id?: number;
+            response_message_group_id?: string;
             /** Format: uuid */
             response_message_id: string;
             /** Format: date-time */
@@ -4979,7 +5055,10 @@ export interface components {
              * @description An idempotency key. A request whose `fork_id` already made a fork of the caller answers that fork (201, its row now, with an empty `forked_messages`) and copies nothing; one that made a fork of another source, fork point or mode answers 409 `fork_id_conflict`.
              */
             fork_id?: string;
-            /** @description The fork point: the numeric id or the UUID of a message group of the source conversation, a user message or an assistant message. Absent: the whole conversation. */
+            /**
+             * Format: uuid
+             * @description The fork point: the id of a message group of the source conversation, a user message or an assistant message. Absent: the whole conversation.
+             */
             message_id?: string;
             /** @description `fork` (the default) or `rewind`. A rewind is a fork that also records the abandoned turns after the fork point as `forked_from.branch_summary`; it needs `message_id`. Any other value answers 400. */
             mode?: string;
@@ -5073,8 +5152,11 @@ export interface components {
         LlmSettings: {
             max_tokens?: number;
             model_name?: string;
-            /** @description Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597). */
-            model_project_id?: string | number;
+            /**
+             * Format: uuid
+             * @description Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597).
+             */
+            model_project_id?: string;
             /** @description One of auto, off, low, medium, high, xhigh or max (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both. */
             reasoning_effort?: string;
             temperature?: number;
@@ -5149,7 +5231,10 @@ export interface components {
         };
         /** @description Client contract 1.12. The body of markConversationRead. An absent body, or an absent `message_id`, reads the conversation up to now. */
         MarkConversationReadRequest: {
-            /** @description The numeric id or the UUID of a message group of the conversation: the caller read the conversation up to and including that message. A number is also accepted. */
+            /**
+             * Format: uuid
+             * @description The id of a message group of the conversation: the caller read the conversation up to and including that message.
+             */
             message_id?: string;
         };
         /** @description One facet value and how many listings carry it. Each count honours every search filter except the facet it belongs to. */
@@ -5214,6 +5299,7 @@ export interface components {
             flagged: boolean;
             /** @description Shown to a moderator. */
             hide_reason?: string;
+            /** Format: uuid */
             id: string;
             /** @description `review`, `workforce_report` or `signal`. */
             kind: string;
@@ -5231,6 +5317,7 @@ export interface components {
             state: string;
             /** Format: date-time */
             updated_at: string;
+            /** Format: uuid */
             version_id: string;
             version_name: string;
         };
@@ -5249,10 +5336,14 @@ export interface components {
         };
         /** @description One hire of the listing in the project in the path (internal/marketplace/search.go). */
         MarketplaceHired: {
-            /** @description The project agent or skill. */
+            /**
+             * Format: uuid
+             * @description The project agent or skill.
+             */
             application_id: string;
             /** @description `install` or `fork`. */
             mode: string;
+            /** Format: uuid */
             version_id: string;
             version_name: string;
         };
@@ -5268,7 +5359,10 @@ export interface components {
             /** @description The newest version that is neither yanked nor withdrawn. Null when none is left. */
             current_version?: components["schemas"]["MarketplaceVersionRef"] | null;
             description: string;
-            /** @description The public catalogue agent or skill. Try in chat, likes and the public read use it. */
+            /**
+             * Format: uuid
+             * @description The public catalogue agent or skill. Try in chat, likes and the public read use it.
+             */
             entity_id: string;
             featured: boolean;
             has_write_tools: boolean;
@@ -5277,7 +5371,10 @@ export interface components {
             /** @description Projects that hired or added it. */
             hires: number;
             icon_url?: string | null;
-            /** @description The listing id. */
+            /**
+             * Format: uuid
+             * @description The listing id.
+             */
             id: string;
             is_liked: boolean;
             /** @description `agent` or `skill`. */
@@ -5297,6 +5394,7 @@ export interface components {
         };
         /** @description The person who published the listing (internal/marketplace/search.go). */
         MarketplacePublisher: {
+            /** Format: uuid */
             id: string;
             name: string;
         };
@@ -5308,12 +5406,16 @@ export interface components {
             rating_count: number;
             /** @description Visible workforce reports. */
             report_count: number;
-            /** @description `0` for every version together. */
-            version_id: string;
+            /**
+             * Format: uuid
+             * @description The listing version of the bucket; null on the overall bucket, which sums every version.
+             */
+            version_id: string | null;
             version_name: string;
         };
         /** @description A version the caller's project hired (internal/marketplace/feedback.go ReviewableVersions). */
         MarketplaceReviewVersion: {
+            /** Format: uuid */
             id: string;
             name: string;
         };
@@ -5346,7 +5448,10 @@ export interface components {
         };
         /** @description A listing version by name (internal/marketplace/search.go). */
         MarketplaceVersionRef: {
-            /** @description The catalogue version id. */
+            /**
+             * Format: uuid
+             * @description The catalogue version id.
+             */
             id: string;
             name: string;
             /** Format: date-time */
@@ -5375,9 +5480,14 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
+            /** Format: uuid */
             id: string;
+            /** Format: uuid */
             project_id: string;
-            /** @description The conversation this memory was captured from, when it was saved via the "Remember this" message action (chat_conversations.uuid). Absent when typed directly into the settings panel. Informational only — the source conversation may since have been deleted (tenant/0137_personal_memory_entries.sql's own header explains why this deliberately holds no foreign key). */
+            /**
+             * Format: uuid
+             * @description The conversation this memory was captured from, when it was saved via the "Remember this" message action (chat_conversations.uuid). Absent when typed directly into the settings panel. Informational only — the source conversation may since have been deleted (tenant/0137_personal_memory_entries.sql's own header explains why this deliberately holds no foreign key).
+             */
             source_conversation_id?: string | null;
             /** @description Free-form labels for the settings panel's own search/filter. Never more than 16 (memories.MaxTags). */
             tags: string[];
@@ -5393,6 +5503,7 @@ export interface components {
             content: string;
             /** @description Defaults to `true` when omitted on create; on update it is a full-record field like the rest. */
             enabled?: boolean;
+            /** Format: uuid */
             source_conversation_id?: string;
             tags?: string[];
         };
@@ -5402,7 +5513,8 @@ export interface components {
             min_messages_for_summary?: number;
             summary_instructions?: string;
             summary_model_name?: string;
-            summary_model_project_id?: number;
+            /** Format: uuid */
+            summary_model_project_id?: string;
             summary_trigger_ratio?: number;
             target_summary_tokens?: number;
         };
@@ -5433,11 +5545,11 @@ export interface components {
         /**
          * @description One skill a run applied (`metadata.invoked_skills`). NOTE(W2): internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).
          * @example {
-         *       "skill_id": 7,
+         *       "skill_id": "0acf31b0-f480-4d3a-bf3e-0d86c54029af",
          *       "name": "DeployCheck",
          *       "icon_meta": null,
          *       "loaded_by_model": true,
-         *       "skill_version_id": 107
+         *       "skill_version_id": "0449c83b-f9d9-4851-8c19-d41be4c5fcc6"
          *     }
          */
         MessageInvokedSkill: {
@@ -5447,13 +5559,13 @@ export interface components {
             /** @description Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model loaded this skill from the skill catalogue: show "Skill: name, used by the model". Absent for a skill the person or the agent applied. */
             loaded_by_model?: boolean;
             name: string;
-            /** Format: int64 */
-            skill_id: number;
+            /** Format: uuid */
+            skill_id: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description Client contract 1.121. The skill version the model read; set with `loaded_by_model`.
              */
-            skill_version_id?: number;
+            skill_version_id?: string;
         };
         MessageTraceListing: {
             rows: components["schemas"]["MessageTraceStep"][];
@@ -5506,14 +5618,14 @@ export interface components {
             finish_reason?: string | null;
             /** Format: date-time */
             finished_at?: string | null;
-            /** Format: int64 */
-            id: number;
+            /** Format: uuid */
+            id: string;
             /** @description True for a tool call that failed. A call that paused for the user (contract 1.2, `finish_reason` `awaiting_approval`, `awaiting_input` or `interrupted`) is not an error. */
             is_error: boolean;
             /** @description `tool_call` or `thinking_step`. */
             kind: string;
-            /** Format: int64 */
-            message_group_id: number;
+            /** Format: uuid */
+            message_group_id: string;
             model_name?: string | null;
             parent_agent_call_id?: string | null;
             parent_agent_name?: string | null;
@@ -5597,10 +5709,10 @@ export interface components {
             /** @description The device whose token authenticated this request. */
             current: boolean;
             /**
-             * Format: int64
+             * Format: uuid
              * @description Client contract 1.148. The project a model endpoint sign-in bills. Null for every other session.
              */
-            default_project_id: number | null;
+            default_project_id: string | null;
             /** @description Client contract 1.148. The name of that project, given only to a viewer who belongs to it. Null when there is no default project or the viewer is not a member: the id is then all a client has. */
             default_project_name: string | null;
             /** @description The name the app claimed at sign-in. */
@@ -5659,7 +5771,7 @@ export interface components {
             redirect_uri?: string;
             /** @description The current refresh token (refresh_token grant). */
             refresh_token?: string;
-            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the numeric project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
+            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/console`, `{origin}/app/{project}/mcp` (the project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
             resource?: string;
         };
         /** @description A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`). */
@@ -5691,14 +5803,15 @@ export interface components {
         Notification: {
             created_at: string;
             event_type: string;
-            id: number;
+            /** Format: uuid */
+            id: string;
             is_seen: boolean;
-            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries the NUMERIC conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). For `chat_user_added` (issue 3706) another user added the recipient to a conversation, through createConversation's participants or addConversationParticipants; one row per person who was not a participant before, never the actor: `conversation_id` (the conversation UUID), `conversation_name`, `project_id`, `project_name`, `actor`, `initiator_name` (the actor's name, for readers that predate `actor`) and `message` ("<actor> added you to [<conversation>]() in the <project> project."; the `[...]()` link opens the conversation). For `user_was_added_to_some_project_as_teammate` (issue 3707) another user made the recipient a member of a project: a project invite, or a bulk invite pair that made them a member (a role added to a member, and a membership given provisionally under an elevation, write none); `project_id`, `project_name`, `actor`, `initiator_name` and `message` ("You have been added to [<project>]() project."; the link opens the project's chats). Both rows are written only for a member of the row's project. A row an older release wrote carries other keys (`users`, `initiator_name`) and may have no `message` (internal/infra/db/repos/membership_notification.go). */
+            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries no usable conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). For `chat_user_added` (issue 3706) another user added the recipient to a conversation, through createConversation's participants or addConversationParticipants; one row per person who was not a participant before, never the actor: `conversation_id` (the conversation UUID), `conversation_name`, `project_id`, `project_name`, `actor`, `initiator_name` (the actor's name, for readers that predate `actor`) and `message` ("<actor> added you to [<conversation>]() in the <project> project."; the `[...]()` link opens the conversation). For `user_was_added_to_some_project_as_teammate` (issue 3707) another user made the recipient a member of a project: a project invite, or a bulk invite pair that made them a member (a role added to a member, and a membership given provisionally under an elevation, write none); `project_id`, `project_name`, `actor`, `initiator_name` and `message` ("You have been added to [<project>]() project."; the link opens the project's chats). Both rows are written only for a member of the row's project. A row an older release wrote carries other keys (`users`, `initiator_name`) and may have no `message` (internal/infra/db/repos/membership_notification.go). */
             meta: {
                 /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate` (issues 3706, 3707): who added the recipient. `name` is empty when it could not be resolved. */
                 actor?: {
-                    /** Format: int64 */
-                    id: number;
+                    /** Format: uuid */
+                    id: string;
                     name: string;
                 };
                 /** @description `chat_user_added`: the name of the conversation the recipient was added to. */
@@ -5711,32 +5824,35 @@ export interface components {
                 project_name?: string;
                 /** @description `chat_user_mentioned`: who mentioned the recipient. `name` is empty when it could not be resolved. */
                 sender?: {
-                    /** Format: int64 */
-                    id: number;
+                    /** Format: uuid */
+                    id: string;
                     name: string;
                 };
             } & {
                 [key: string]: unknown;
             };
-            /** @description The project the notification is about, or 0 for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row; the wire keeps a required integer so a client before 1.75 still reads it. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others. */
-            project_id: number;
             /**
-             * @description Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` > 0), `platform` when it names none (`project_id` 0). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.75), by `project_id` alone (0 is platform).
+             * Format: uuid
+             * @description The project the notification is about, or null for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others.
+             */
+            project_id: string | null;
+            /**
+             * @description Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` is a GUID), `platform` when it names none (`project_id` is null). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.75), by `project_id` alone (null is platform).
              * @enum {string}
              */
             scope?: "platform" | "project";
             updated_at: string | null;
-            user_id: number;
-            uuid: string;
+            /** Format: uuid */
+            user_id: string;
         };
         /** @description NOTE(W2): internal/api/v2/notifications/api.go:405 (`decodeCurrentNotificationBulkDelete`). */
         NotificationBulkDeleteRequest: {
-            ids: number[];
+            ids: string[];
         };
         /** @description NOTE(W2): internal/api/v2/notifications/api.go:383 (`decodeCurrentNotificationBulkUpdate`). */
         NotificationBulkSeenRequest: {
             /** @description The string `all`, or an array of notification ids. */
-            ids: string | number[];
+            ids: string | string[];
             is_seen: boolean;
         };
         /** @description NOTE(W2): the notification routes write the compatibility `{"ok": false, "error": ...}` envelope that shipped clients parse on every failure, including "Notification is not found", which answers 400 rather than 404 (internal/api/v2/notifications/api.go:479-491). */
@@ -5801,10 +5917,10 @@ export interface components {
             email?: string;
             name: string;
             /**
-             * Format: int64
+             * Format: uuid
              * @description The USER id — `entity_meta.id` of a user participant and a `user_ids` mention entry.
              */
-            user_id: number;
+            user_id: string;
         };
         /** @description One page of participant candidates. NOTE(W2): internal/api/v2/conversations/candidates.go:75 (`participantCandidatesPage`). */
         ParticipantCandidatesPage: {
@@ -5820,12 +5936,12 @@ export interface components {
         };
         /** @description The body of pinConversationSkill: either `skill_id` alone, or `listing_id` with `listing_version_id`. Any other key, or both forms, answers 400. */
         PinConversationSkillRequest: {
-            /** Format: int64 */
-            listing_id?: number;
-            /** Format: int64 */
-            listing_version_id?: number;
-            /** Format: int64 */
-            skill_id?: number;
+            /** Format: uuid */
+            listing_id?: string;
+            /** Format: uuid */
+            listing_version_id?: string;
+            /** Format: uuid */
+            skill_id?: string;
         };
         PipelineSettings: {
             [key: string]: unknown;
@@ -5838,7 +5954,8 @@ export interface components {
         };
         /** @description NOTE(W2): internal/api/v2/projects/handler.go — the Group struct. */
         ProjectGroup: {
-            id: number;
+            /** Format: uuid */
+            id: string;
             name: string;
         };
         /** @description NOTE(W2): the exact object internal/api/v2/eliteacore/handler.go's normalizeProjectIconMeta produces — the two keys `name` and `url`, each of which may be null, and NO other key survives the write. A null `icon_meta` means the project has no icon. */
@@ -5852,18 +5969,21 @@ export interface components {
         ProjectWithGroups: {
             create_success: boolean;
             groups: components["schemas"]["ProjectGroup"][];
-            id: number;
+            /** Format: uuid */
+            id: string;
             keycloak_groups: {
                 [key: string]: unknown;
             };
             name: string;
-            owner_id: number;
+            /** Format: uuid */
+            owner_id: string;
             plugins: string[];
             suspended: boolean;
         };
         /** @description NOTE(W2): publicApplicationDetail response, internal/api/v2/eliteacore/handler.go:1477-1483. */
         PublicApplicationDetail: {
             description: string;
+            /** Format: uuid */
             id: string;
             name: string;
             version_details: components["schemas"]["ApplicationVersionDetail"];
@@ -5877,6 +5997,7 @@ export interface components {
         PublicApplicationSummary: {
             agent_type: string;
             description: string;
+            /** Format: uuid */
             id: string;
             /** @description Whether the CALLER has liked this application. Always false when the request carries no user identity. */
             is_liked: boolean;
@@ -5884,22 +6005,28 @@ export interface components {
             likes: number;
             meta: components["schemas"]["VersionMeta"] | null;
             name: string;
-            /** @description Always the public project id. */
+            /**
+             * Format: uuid
+             * @description Always the public project id.
+             */
             project_id: string;
             /** @description Tags of the published version. Empty when the version has none; never null. */
             tags: components["schemas"]["PublicApplicationTag"][];
+            /** Format: uuid */
             version_id: string;
             version_name: string;
         };
         /** @description One tag of the published version, as the catalogue row carries it (internal/api/v2/eliteacore/public_applications.go). Only the id and the name are aggregated — the tag's `data` jsonb is not read here. */
         PublicApplicationTag: {
-            id: number;
+            /** Format: uuid */
+            id: string;
             name: string;
         };
         /** @description NOTE(W2): internal/api/v2/eliteacore/handler.go:1729-1734. The limit/days query params are accepted but not read by the handler. */
         RecommendationsResponse: {
             applications: {
                 description: string;
+                /** Format: uuid */
                 id: string;
                 likes: number;
                 name: string;
@@ -5983,7 +6110,7 @@ export interface components {
          * @description One stored security signal: the list's fields, the signal object of the envelope as stored (its detector, provenance, locator and evidence digests), and the contributing signals of a derived signal.
          * @example {
          *       "signal_id": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
-         *       "project_id": 7,
+         *       "project_id": "254d24d7-d582-43db-8eba-218657890e39",
          *       "time": "2026-12-07T09:45:00.000000Z",
          *       "recorded_at": "2026-12-07T09:45:00.081342Z",
          *       "type": "derived.prompt_attack_burst",
@@ -6043,10 +6170,10 @@ export interface components {
             floor: boolean;
             origin: string;
             /**
-             * Format: int64
-             * @description 0 is the platform partition.
+             * Format: uuid
+             * @description The project that owns the signal; null is the platform partition.
              */
-            project_id: number;
+            project_id: string | null;
             /** Format: date-time */
             recorded_at: string;
             severity: string;
@@ -6129,14 +6256,17 @@ export interface components {
          * @description What the signal is about. A person target is named by a subject surrogate.
          * @example {
          *       "type": "application",
-         *       "id": "31",
-         *       "release_id": "12"
+         *       "id": "66c32f2a-cf41-4b52-9e60-419965a1015e",
+         *       "release_id": "00000000-0000-4000-8000-006000000012"
          *     }
          */
         SecuritySignalTarget: {
-            /** @description The agent id, or a subject surrogate for a person. */
+            /** @description The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format). */
             id?: string;
-            /** @description The agent release. */
+            /**
+             * Format: uuid
+             * @description The agent release.
+             */
             release_id?: string;
             /** @description The target kind, for example application (an agent) or user. */
             type?: string;
@@ -6155,14 +6285,19 @@ export interface components {
             };
             /** Format: date-time */
             created_at: string;
-            /** @description skills.meta.default_version_id (issue 874), mirroring applications.meta.default_version_id. The version a NEW attachment proposes. Does NOT change which version an EXISTING agent attachment resolves at chat time — that stays keyed off entity_skill_mapping.skill_version_id, fixed at attach time. */
+            /**
+             * Format: uuid
+             * @description skills.meta.default_version_id (issue 874), mirroring applications.meta.default_version_id. The version a NEW attachment proposes. Does NOT change which version an EXISTING agent attachment resolves at chat time — that stays keyed off entity_skill_mapping.skill_version_id, fixed at attach time.
+             */
             default_version_id?: string;
             description?: string;
+            /** Format: uuid */
             id: string;
             /** @description The CURRENT version's instructions — `base`'s, unless the request named another version (getSkillVersion, updateSkillVersion) — also available at version_details.instructions. */
             instructions?: string;
             is_default: boolean;
             name: string;
+            /** Format: uuid */
             project_id: string;
             /** @description The current version's tags (also available at version_details.tags). */
             tags?: string[];
@@ -6193,8 +6328,8 @@ export interface components {
         SkillTrustState: {
             /** @description True when the skill was written in another project. */
             foreign: boolean;
-            /** Format: int64 */
-            publisher_project_id?: number;
+            /** Format: uuid */
+            publisher_project_id?: string;
             /** @description True when `state` is `trusted` because an administrator trusts the publisher project (client contract 1.64), not because this project reviewed the text. Absent otherwise. */
             publisher_trusted?: boolean;
             /** @description `not_required` (not foreign), `trusted` or `untrusted`. */
@@ -6204,13 +6339,17 @@ export interface components {
         SkillVersion: {
             /** Format: date-time */
             created_at?: string;
+            /** Format: uuid */
             id?: string;
             instructions: string;
             /** @description Whether this is the version named by Skill.default_version_id — the version a NEW attachment proposes. Does not affect which version an EXISTING agent attachment resolves at chat time; see Skill.default_version_id. */
             is_default?: boolean;
             /** @description "base" is the always-present working copy every skill has had since creation, and is reserved — it cannot be deleted or reused as a NAMED version's name. Since issue 874 a skill may carry additional named versions alongside it, created by createSkillVersion. */
             name: string;
-            /** @description The version this one was cloned from (createSkillVersion) or restored from (restoreSkillVersion). Absent when the row has no recorded ancestor. */
+            /**
+             * Format: uuid
+             * @description The version this one was cloned from (createSkillVersion) or restored from (restoreSkillVersion). Absent when the row has no recorded ancestor.
+             */
             parent_version_id?: string;
             /** @description "draft" or "published" (#249). A published version is frozen: updateSkillVersion and deleteSkillVersion both refuse it with 409, mirroring application_versions' own guard. */
             status?: string;
@@ -6223,10 +6362,17 @@ export interface components {
             default_summarization?: components["schemas"]["MemorySummarization"];
             description: string;
             email: string;
-            /** @description NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row's su.user_id. */
+            /**
+             * Format: uuid
+             * @description NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row's su.user_id.
+             */
             id: string;
             name: string;
-            personal_project_id: string;
+            /**
+             * Format: uuid
+             * @description The caller's personal project; null until it is provisioned (the web app then goes to onboarding).
+             */
+            personal_project_id: string | null;
             /** @description Arbitrary user-defined personalization payload. */
             personalization?: unknown;
             /** @description The caller's own federated identity references, exactly as public.auth_core__user_provider.provider_ref stores them (`oidc:<sub>`, `saml:<nameid>`, or a bare subject the legacy runtime wrote). An operator copies one of these into the deployment's `identity.initial_global_admins` to make a global administrator, which previously needed a SELECT against the production database. Absent when the account holds none: a Form password login creates no provider row. Never another user's — the read is keyed on the authenticated principal's own user id. */
@@ -6253,10 +6399,7 @@ export interface components {
         /** @description Continue the original before/after occurrence. Main resolves its frozen checkpoint and version; the browser supplies neither. */
         StaticPipelineRootContinuation: {
             /** Format: uuid */
-            conversation_uuid: string;
-            /** Format: uuid */
             message_id: string;
-            project_id: number;
             static_pause_id: string;
             thread_id?: string;
             user_input: string;
@@ -6264,10 +6407,7 @@ export interface components {
         /** @description Continue only selected original saved-pipeline leaves. Main atomically retains every unselected occurrence. */
         StaticPipelineToolsContinuation: {
             /** Format: uuid */
-            conversation_uuid: string;
-            /** Format: uuid */
             message_id: string;
-            project_id: number;
             static_decisions: components["schemas"]["StaticPipelineLeafDecision"][];
             thread_id?: string;
         };
@@ -6281,10 +6421,10 @@ export interface components {
         /** @description One steering message of a running turn (client contract 1.27). NOTE(W2): internal/api/v2/agentexecution/steering.go:303 (`steeringView`). */
         SteeringMessage: {
             /**
-             * Format: int64
+             * Format: uuid
              * @description The user who queued it.
              */
-            author_id: number;
+            author_id: string;
             content: string;
             /** Format: date-time */
             created_at: string;
@@ -6332,13 +6472,13 @@ export interface components {
             agent_id: string;
             /** @description The profile's avatar key (`default:<name>`); display only. */
             avatar?: string;
-            /** @description Client contract 1.50. This lane's own sub-agents (depth 2), folded here by Main from their own rows; absent or empty for a depth-1 lane with no nested children. A `SubAgentLane` here never itself carries `children` (sub-agent depth is at most 2), so the items are `SubAgentLaneChild`. */
+            /** @description Client contract 1.50. This lane's own sub-agents (one level deeper), folded here by Main from their own rows; absent or empty for a lane with no nested children. Each item is a `SubAgentLaneChild`, which may carry its own `children` of the same shape, down to depth 6 (a reader must not assume a fixed depth). */
             children?: components["schemas"]["SubAgentLaneChild"][];
             /**
-             * @description Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).
+             * @description Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).
              * @enum {integer}
              */
-            depth?: 1 | 2;
+            depth?: 1 | 2 | 3 | 4 | 5 | 6;
             /** @description The profile's display name; absent when the spawn named none. */
             display_name?: string;
             /** @description Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...). */
@@ -6348,7 +6488,7 @@ export interface components {
             label?: string;
             ordinal: number;
             output_tokens?: number;
-            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
+            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
             parent_agent_id?: string;
             /** @description The `tool_run_id` of the `spawn_agent` call that started it. */
             parent_call_id: string;
@@ -6361,16 +6501,16 @@ export interface components {
             status: "running" | "completed" | "failed" | "budget_exhausted" | "cancelled";
             steps?: number;
         };
-        /** @description Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its parent's `children`: a `SubAgentLane` without `children` of its own. */
+        /** @description Client contract 1.50 (issue 1872). A nested sub-agent lane (depth 2 through 6) under its parent's `children`: a `SubAgentLane` whose own `children`, when any, are further `SubAgentLaneChild` lanes. */
         SubAgentLaneChild: {
             agent_id: string;
             /** @description The profile's avatar key (`default:<name>`); display only. */
             avatar?: string;
             /**
-             * @description Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).
+             * @description Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).
              * @enum {integer}
              */
-            depth?: 1 | 2;
+            depth?: 1 | 2 | 3 | 4 | 5 | 6;
             /** @description The profile's display name; absent when the spawn named none. */
             display_name?: string;
             /** @description Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...). */
@@ -6380,7 +6520,7 @@ export interface components {
             label?: string;
             ordinal: number;
             output_tokens?: number;
-            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
+            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
             parent_agent_id?: string;
             /** @description The `tool_run_id` of the `spawn_agent` call that started it. */
             parent_call_id: string;
@@ -6418,21 +6558,21 @@ export interface components {
             /** Format: date-time */
             deleted_at: string;
             /**
-             * Format: int64
-             * @description The removed item's integer id (for a message, the message group id).
+             * Format: uuid
+             * @description The id of the removed conversation, message (its message group) or notification.
              */
-            id: number;
+            id: string;
             /** @enum {string} */
             reason: "deleted" | "access_lost";
-            /** @description The removed item's uuid; null only where none was stored. */
-            uuid: string | null;
         };
         /** @description NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860). id/type/name are `elitea_tools` columns (internal/infra/db/migrations/001_initial.sql:177-179); description is COALESCE'd to `''` (never null, handler.go:822). created_at and author_id match the migration's `created_at TIMESTAMP NOT NULL` / `author_id INTEGER NOT NULL` (migration :182-183). The listing query intentionally selects only those migrated columns. */
         ToolkitInstance: {
-            author_id: number;
+            /** Format: uuid */
+            author_id: string;
             /** Format: date-time */
             created_at: string;
             description: string;
+            /** Format: uuid */
             id: string;
             meta: {
                 [key: string]: unknown;
@@ -6470,8 +6610,11 @@ export interface components {
         };
         /** @description The body of updateConversation. Every key is optional and only the keys present are written; a native client renames with `name` alone. NOTE(W2): internal/api/v2/conversations/handler.go (`Update`, `conversationNameFromBody`) reads these keys and ignores any other. */
         UpdateConversationRequest: {
-            /** @description One of the caller's own folders; `null` takes it out of its folder. */
-            folder_id?: number | null;
+            /**
+             * Format: uuid
+             * @description One of the caller's own folders; `null` takes it out of its folder.
+             */
+            folder_id?: string | null;
             instructions?: string;
             /** @description `false` publishes the conversation in its project. Making a public conversation private is the author's alone. */
             is_private?: boolean;
@@ -6482,12 +6625,15 @@ export interface components {
             /** @description The new title, trimmed; 1 to 128 characters after trimming, no control characters. `null` does not rename. */
             name?: string | null;
         };
-        /** @description A conversation as updateConversation answers it. `id` is the numeric id AS A STRING, as in createConversation's answer; `uuid` is the id the chat send path takes. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning. */
+        /** @description A conversation as updateConversation answers it. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning. */
         UpdatedConversation: {
             /** Format: date-time */
             created_at: string;
+            /** Format: uuid */
             created_by: string;
+            /** Format: uuid */
             folder_id?: string | null;
+            /** Format: uuid */
             id: string;
             instructions?: string;
             is_private: boolean;
@@ -6495,11 +6641,10 @@ export interface components {
                 [key: string]: unknown;
             };
             name: string;
+            /** Format: uuid */
             project_id: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid: string;
         };
         UsageDailyEntry: {
             /** Format: int64 */
@@ -6620,15 +6765,20 @@ export interface components {
             budget_period?: "monthly";
             /** @description Present for scope=user only. See MemberBudget.enforced. */
             enforced?: boolean;
-            project_id: number;
+            /** Format: uuid */
+            project_id: string;
             /** @enum {string} */
             scope: "project" | "user";
-            /** @description Null for scope=project. */
-            user_id: number | null;
+            /**
+             * Format: uuid
+             * @description Null for scope=project.
+             */
+            user_id: string | null;
         } & components["schemas"]["UsageDimensions"] & components["schemas"]["BudgetState"];
         VersionMeta: {
             /** @description Written by UpdateAttachmentStorage as {"toolkit_id": "..."} (eliteacore/handler.go:1777-1781). */
             attachment_storage?: {
+                /** Format: uuid */
                 toolkit_id?: string;
             };
             /** @description What the agent may do beyond its tools. Absent is none. A save whose block is not an object of booleans is refused with 422 capabilities_block_invalid. */
@@ -6659,13 +6809,17 @@ export interface components {
             notes?: string;
             /** @description The shape the agent's final answer must have (ADR-0043 decision 2). Null or absent is no contract. A save with an invalid contract is refused with 422 OUTPUT_CONTRACT_INVALID. */
             output_contract?: components["schemas"]["OutputContract"] | null;
+            /** Format: uuid */
             parent_author_id?: string;
+            /** Format: uuid */
             parent_entity_id?: string;
+            /** Format: uuid */
             parent_project_id?: string;
             /** @description The agent's heartbeat (ADR-0050 decision 2): how often it wakes, its quiet hours, what it reads, where it acts and its daily limits. The heartbeat reads the block of the published release. A save with an invalid block is refused with 422 proactivity_invalid. */
             proactivity?: components["schemas"]["AgentProactivity"] | null;
             /** @description The author's run caps of this agent (ADR-0041 decision 3). Each key LOWERS the platform's cap for the agent's risk tier (Configuration › Run caps); the lower value applies. A save that sets a value above the tier's cap is refused with 422 RUN_CAP_ABOVE_TIER. Omit a key, or set it to null, to keep the tier's cap. `step_limit` still bounds each agent loop: with `max_model_turns` the lower of the two stops first. */
             run_caps?: components["schemas"]["VersionRunCaps"] | null;
+            /** Format: uuid */
             source_version_id?: string;
             step_limit?: number | null;
             /** @description The agent's tool envelope (ADR-0050 decision 3): per-tool call limits, the tools it may use unattended, and the tools its sub-agents may get. Main freezes it, with the platform's agents ceilings, into each run; nested agents follow the root agent's. A save with an invalid block is refused with 422 tool_envelope_invalid. */
@@ -6688,22 +6842,31 @@ export interface components {
         /** @description NOTE(W2): tag entries emitted by ExportImportGet (eliteacore/handler.go:2650-2655 — name always a scanned string there) and Fork's response echo (:2431-2438), which builds entries from unvalidated client maps: a fork payload tag without a name yields {"name": null, ...}. Hence name is nullable and not required. NOTE(#345): the same shape is now also the WRITE shape — `tags` on VersionWriteRequest refs this schema, matching the legacy runtime's own PromptTagUpdateModel (name, optional data, optional id). */
         VersionTag: {
             data?: unknown;
-            /** @description NOTE(#345): the `tags` row this association points at. The applications handler emits it on every version-detail read (versionTags, internal/api/v2/applications/handler.go). The export and fork echoes project name and data only, so it is optional. A write ignores it: the handler matches a tag by name, the same way the legacy runtime does (legacy/plugins/elitea_core/utils/application_utils.py:219-226). */
-            id?: number;
+            /**
+             * Format: uuid
+             * @description NOTE(#345): the `tags` row this association points at. The applications handler emits it on every version-detail read (versionTags, internal/api/v2/applications/handler.go). The export and fork echoes project name and data only, so it is optional. A write ignores it: the handler matches a tag by name, the same way the legacy runtime does (legacy/plugins/elitea_core/utils/application_utils.py:219-226).
+             */
+            id?: string;
             name?: string | null;
         };
-        /** @description NOTE(W2): two row shapes merged into one `tools` array — entity_tool_mapping rows carry id/tool_id/entity_type/selected_tools, plus the joined elitea_tools payload under `config` in fetchVersionDetails (applications/handler.go:256-271) but under `settings` in GetVersionExpanded (:1101-1114) and publicApplicationDetail (eliteacore/handler.go:1411-1425); application_tools rows carry id/name/type/settings plus author_id in fetchVersionDetails and author_id in GetVersionExpanded, and publicApplicationDetail emits the sub-agent references as their own entries. `project_id` names the project the tool belongs to and is emitted by GetVersionExpanded on EVERY tool and by publicApplicationDetail on the sub-agent entries; it is what lets the runtime say which tenant schema an `application`-type tool refers to. Only `id` is common to all. The IMPORT and the FORK echoes carry a third shape: the import names each link it wrote with `id`, `name` and `type` taken from the toolkit it imported (eliteacore/handler.go, the link phase of ExportImportPost) — the two literals `"custom"` and `""` that stood there named no toolkit at all — and the fork writes an empty list, because it copies no toolkit. On that import path `id` is the `elitea_tools` row and it is serialized as a STRING, unlike the integer the read paths above emit. */
+        /** @description NOTE(W2): two row shapes merged into one `tools` array — entity_tool_mapping rows carry id/tool_id/entity_type/selected_tools, plus the joined elitea_tools payload under `config` in fetchVersionDetails (applications/handler.go:256-271) but under `settings` in GetVersionExpanded (:1101-1114) and publicApplicationDetail (eliteacore/handler.go:1411-1425); application_tools rows carry id/name/type/settings plus author_id in fetchVersionDetails and author_id in GetVersionExpanded, and publicApplicationDetail emits the sub-agent references as their own entries. `project_id` names the project the tool belongs to and is emitted by GetVersionExpanded on EVERY tool and by publicApplicationDetail on the sub-agent entries; it is what lets the runtime say which tenant schema an `application`-type tool refers to. Only `id` is common to all. The IMPORT and the FORK echoes carry a third shape: the import names each link it wrote with `id`, `name` and `type` taken from the toolkit it imported (eliteacore/handler.go, the link phase of ExportImportPost) — the two literals `"custom"` and `""` that stood there named no toolkit at all — and the fork writes an empty list, because it copies no toolkit. `id` names the toolkit on every path. */
         VersionToolRef: {
+            /** Format: uuid */
             author_id?: string;
             config?: components["schemas"]["ToolSettings"];
             entity_type?: string;
-            /** @description entity_tool_mapping.id or application_tools.id */
-            id: number;
+            /**
+             * Format: uuid
+             * @description The toolkit that the version uses (the same id as tool_id), or the agent, for a sub-agent row of an old tenant.
+             */
+            id: string;
             name?: string;
-            project_id?: number;
+            /** Format: uuid */
+            project_id?: string;
             selected_tools?: components["schemas"]["SelectedTools"];
             settings?: components["schemas"]["ToolSettings"];
-            tool_id?: number;
+            /** Format: uuid */
+            tool_id?: string;
             type?: string;
         };
         /** @description NOTE(W2): DB-backed paths always emit both keys as strings (applications/handler.go:318-321; eliteacore ExportImportGet :2629). The echo paths do NOT guarantee that: CreateVersion returns the client's raw variables array verbatim (applications/handler.go: 772-778, 797 — keys may be absent entirely) and Fork rebuilds entries from unvalidated client maps (eliteacore/handler.go:2421-2428 — "name"/"value" marshal as null when missing). Hence no required list and nullable on both. */
@@ -6717,6 +6880,8 @@ export interface components {
             /** @description ADR-0050 decision 6. Omit the key to leave the stored pack alone; null clears it; an object replaces it whole and also writes its still into `meta.icon_meta`, so a client that reads only the old field shows it. Every url must be media uploaded to this project (`/api/v2/agent_media/{this project}/...`). A pack that breaks a rule is REFUSED with a 400 `avatar_pack_invalid` before anything is written. */
             avatar_pack?: components["schemas"]["AgentAvatarPackV1"] | null;
             conversation_starters?: components["schemas"]["ConversationStarters"];
+            /** @description PUT only. The hex SHA-256 of the instructions the caller read. When it is sent, the save is refused with a 409 whose `error` is `version_instructions_changed` unless the stored instructions still have that digest; the check runs under the version's row lock, in the same transaction as the write, so a newer edit is never overwritten. Omit it for no precondition. */
+            expected_instructions_sha256?: string;
             /** @description Omit the key to leave the stored text alone. An explicit empty string CLEARS the column — it is the clearing value, since the property is not nullable and a client must be able to erase the text it wrote (issue 824). */
             instructions?: string;
             llm_settings?: components["schemas"]["LlmSettings"];
@@ -7019,54 +7184,6 @@ export interface operations {
             };
         };
     };
-    getSecuritySignal: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
-                "X-Client-Version"?: components["parameters"]["XClientVersion"];
-            };
-            path: {
-                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
-                signal_id: components["parameters"]["SecuritySignalId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The signal */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecuritySignalDetail"];
-                };
-            };
-            400: components["responses"]["400"];
-            401: components["responses"]["401"];
-            403: components["responses"]["403"];
-            /** @description No signal with this id */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            426: components["responses"]["ClientUpgradeRequired"];
-            /** @description The ledger cannot be read (no database) */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     getAgentMedia: {
         parameters: {
             query?: never;
@@ -7122,7 +7239,7 @@ export interface operations {
             };
             path: {
                 bucket: string;
-                projectID: number;
+                projectID: string;
             };
             cookie?: never;
         };
@@ -7215,7 +7332,7 @@ export interface operations {
                 bucket: string;
                 /** @description May itself contain `/` characters. */
                 key: string;
-                projectID: number;
+                projectID: string;
             };
             cookie?: never;
         };
@@ -7647,7 +7764,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7692,14 +7809,14 @@ export interface operations {
                 /** @description Who wrote the entry's current version: agent or person (another value is 400). */
                 source?: string;
                 status?: components["schemas"]["AgentMemoryStatus"];
-                subject_user_id?: number;
+                subject_user_id?: string;
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7730,8 +7847,8 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                application_id: number;
-                entry_id: number;
+                application_id: string;
+                entry_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7777,7 +7894,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7812,7 +7929,7 @@ export interface operations {
     listAgentWorkforceProposals: {
         parameters: {
             query?: {
-                application_id?: number;
+                application_id?: string;
                 /** @description Omitted: the ladder's proposals (dismiss and demote). hire_listing or feedback_report: that kind. marketplace: both. dismiss, demote or all. The Marketplace kinds are the agent manager's to read. */
                 kind?: string;
                 limit?: number;
@@ -7858,7 +7975,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                app_version_id: number;
+                app_version_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7889,7 +8006,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -7918,7 +8035,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -8041,7 +8158,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation UUID. A numeric id is refused with 400: the file is stored as `{conversation_uuid}/{file name}`. */
+                /** @description The conversation UUID. Any other text is refused with 400: the file is stored as `{conversation_uuid}/{file name}`. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8109,7 +8226,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation UUID (a numeric id is a 400), as in the attachment's `filepath`. */
+                /** @description The conversation UUID (any other text is a 400), as in the attachment's `filepath`. */
                 conversation_id: string;
                 /** @description The file name: the last segment of the attachment's `filepath` (`/{bucket}/{conversation_uuid}/{name}`), percent-encoded. A name with a slash, a backslash, `..` or a control character is a 400. */
                 name: string;
@@ -8148,7 +8265,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A numeric conversation id, an invalid file name, or an `X-Client-Version` that does not parse. */
+            /** @description A conversation id that is no GUID, an invalid file name, or an `X-Client-Version` that does not parse. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8283,7 +8400,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8317,7 +8434,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8354,7 +8471,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID. Both resolve, the same way the conversation detail read resolves them. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8409,7 +8526,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The source conversation's numeric id or its UUID; both resolve. */
+                /** @description The source conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8422,7 +8539,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new conversation, in the row shape of listConversations. `uuid`, `source`, `forked_from` and `forked_messages` are always present on this response. */
+            /** @description The new conversation, in the row shape of listConversations. `source`, `forked_from` and `forked_messages` are always present on this response. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8465,7 +8582,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8529,7 +8646,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8575,7 +8692,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8621,9 +8738,9 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
-                pin_id: number;
+                pin_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -8638,7 +8755,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A pin id that is not a positive integer, or a native client version that does not parse (invalid_client_version). */
+            /** @description A pin id that is not a GUID, or a native client version that does not parse (invalid_client_version). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8662,7 +8779,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8704,7 +8821,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8777,7 +8894,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8811,7 +8928,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8857,7 +8974,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -8987,8 +9104,8 @@ export interface operations {
             };
             path: {
                 /** @description The caller agent or pipeline of the edge. A grant of another agent answers 404. */
-                application_id: number;
-                grant_id: number;
+                application_id: string;
+                grant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9022,8 +9139,8 @@ export interface operations {
             };
             path: {
                 /** @description The caller agent or pipeline of the edge. A grant of another agent answers 404. */
-                application_id: number;
-                grant_id: number;
+                application_id: string;
+                grant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9066,8 +9183,8 @@ export interface operations {
             };
             path: {
                 /** @description The caller agent or pipeline of the edge. */
-                application_id: number;
-                grant_id: number;
+                application_id: string;
+                grant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9125,7 +9242,7 @@ export interface operations {
             };
             path: {
                 /** @description The caller agent or pipeline Y of the edges, the one whose editors approve. */
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9153,8 +9270,8 @@ export interface operations {
     previewDelegationGrant: {
         parameters: {
             query: {
-                callee_application_id: number;
-                callee_version_id: number;
+                callee_application_id: string;
+                callee_version_id: string;
                 /** @description `sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`. */
                 edge_kind: string;
             };
@@ -9164,7 +9281,7 @@ export interface operations {
             };
             path: {
                 /** @description The caller agent or pipeline Y of the edge. */
-                application_id: number;
+                application_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9368,9 +9485,9 @@ export interface operations {
                      * @example {
                      *       "rows": [
                      *         {
-                     *           "id": "7",
+                     *           "id": "00000000-0000-4000-8000-007000000007",
                      *           "kind": "agent",
-                     *           "entity_id": "42",
+                     *           "entity_id": "1732b557-827c-4275-aef7-b38615fe7963",
                      *           "name": "Changelog Writer",
                      *           "description": "Drafts release notes from merged pull requests.",
                      *           "category": "Development",
@@ -9379,12 +9496,12 @@ export interface operations {
                      *             "release"
                      *           ],
                      *           "publisher": {
-                     *             "id": "3",
+                     *             "id": "00000000-0000-4000-8000-001000000003",
                      *             "name": "Dana Owner"
                      *           },
                      *           "tier": "medium",
                      *           "current_version": {
-                     *             "id": "311",
+                     *             "id": "a62696f1-c4a4-457d-8cc0-e55fe1d0962b",
                      *             "name": "v2.3",
                      *             "published_at": "2026-10-30T09:00:00Z"
                      *           },
@@ -9729,7 +9846,7 @@ export interface operations {
                 /** @description Original admitted execution. Supply with execution_generation, response_message_id and message_group_id. Mismatched or superseded identity returns no trace. */
                 execution_id?: string;
                 /** @description The owning message group, from the trace-list row. */
-                message_group_id: number;
+                message_group_id: string;
                 /** @description Original response UUID. The execution binding must belong to the authenticated actor and exact project. Ordinary callers may omit all identity fields. */
                 response_message_id?: string;
             };
@@ -9740,7 +9857,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                step_id: number;
+                step_id: string;
             };
             cookie?: never;
         };
@@ -9755,7 +9872,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessageTraceStepDetail"];
                 };
             };
-            /** @description message_group_id was missing or not a positive integer. */
+            /** @description message_group_id was missing or not a GUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9790,9 +9907,9 @@ export interface operations {
                 /** @description Filter by step kind. Allowed values are `tool_call` and `thinking_step`; anything else is a 400 rather than an empty page. */
                 kind?: string;
                 limit?: number;
-                /** @description Scope to a single message group. A value that is not a positive integer is a 400 rather than an ignored filter — dropping it would return the whole conversation to a caller that asked for one message. Omit the parameter to ask for the whole conversation. */
-                message_group_id?: number;
-                /** @description Comma-separated loaded message-group ids, at most 200. Duplicates are collapsed; a non-integer member is a 400. */
+                /** @description Scope to a single message group. A value that is not a GUID is a 400 rather than an ignored filter — dropping it would return the whole conversation to a caller that asked for one message. Omit the parameter to ask for the whole conversation. */
+                message_group_id?: string;
+                /** @description Comma-separated ids of the loaded message groups, at most 200. Duplicates are collapsed; a member that is no GUID is a 400. */
                 message_group_ids?: string;
                 offset?: number;
                 /** @description Original response UUID. The execution binding must belong to the authenticated actor and exact project. Ordinary callers may omit all identity fields. */
@@ -9803,7 +9920,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                conversation_id: number;
+                conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -9858,7 +9975,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation. The list takes its numeric id or its UUID; the send takes the UUID only, and it must equal the body's `conversation_uuid`. */
+                /** @description The conversation. On a send it must equal the body's `conversation_uuid`. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -9903,7 +10020,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation. The list takes its numeric id or its UUID; the send takes the UUID only, and it must equal the body's `conversation_uuid`. */
+                /** @description The conversation. On a send it must equal the body's `conversation_uuid`. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10028,7 +10145,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10079,10 +10196,10 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description The participant row id (`ConversationParticipant.id`), not the entity id. */
-                participant_id: number;
+                participant_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -10121,7 +10238,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The conversation's numeric id or its UUID; both resolve. */
+                /** @description The conversation's id. */
                 conversation_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10164,7 +10281,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                application_id: number;
+                application_id: string;
                 version_name: string;
             };
             cookie?: never;
@@ -10283,7 +10400,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The assistant answer to regenerate (its `uid`, the send's `response_message_id`). */
+                /** @description The assistant answer to regenerate (its `id`, the send's `response_message_id`). */
                 message_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10466,7 +10583,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to stop (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to stop (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -10534,7 +10651,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -10553,7 +10670,7 @@ export interface operations {
                      *         {
                      *           "id": "7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11",
                      *           "response_message_id": "3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20",
-                     *           "author_id": 1,
+                     *           "author_id": "00000000-0000-4000-8000-001000000001",
                      *           "content": "Skip the tests for now and only fix the build.",
                      *           "state": "injected",
                      *           "revision": 1,
@@ -10613,7 +10730,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -10639,7 +10756,7 @@ export interface operations {
                      * @example {
                      *       "id": "7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11",
                      *       "response_message_id": "3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20",
-                     *       "author_id": 1,
+                     *       "author_id": "00000000-0000-4000-8000-001000000001",
                      *       "content": "Skip the tests for now and only fix the build.",
                      *       "state": "pending",
                      *       "revision": 1,
@@ -10825,7 +10942,7 @@ export interface operations {
                      * @example {
                      *       "id": "7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11",
                      *       "response_message_id": "3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20",
-                     *       "author_id": 1,
+                     *       "author_id": "00000000-0000-4000-8000-001000000001",
                      *       "content": "Fix the build first, then run the unit tests.",
                      *       "state": "pending",
                      *       "revision": 2,
@@ -10935,7 +11052,7 @@ export interface operations {
                      *         {
                      *           "id": "7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11",
                      *           "response_message_id": "3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20",
-                     *           "author_id": 1,
+                     *           "author_id": "00000000-0000-4000-8000-001000000001",
                      *           "content": "Skip the tests for now and only fix the build.",
                      *           "state": "handed_off",
                      *           "revision": 1,
@@ -10990,7 +11107,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                tool_id: number;
+                tool_id: string;
             };
             cookie?: never;
         };
@@ -11022,7 +11139,7 @@ export interface operations {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
                 /** @description Saved toolkit ID in the authorized project. */
-                toolkit_id: number;
+                toolkit_id: string;
             };
             cookie?: never;
         };
@@ -11491,7 +11608,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                notification_id: number;
+                notification_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -11539,7 +11656,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                notification_id: number;
+                notification_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
             };
@@ -11793,14 +11910,14 @@ export interface operations {
             query?: {
                 /** @description Presence-only flag. The handler ignores the value, so `check_public_role=false` also switches the check on. */
                 check_public_role?: boolean;
+                /** @description The public project, for `check_public_role`. Without it the check hides nothing. */
+                public_project_id?: string;
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
-            path: {
-                public_project_id: number;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -11817,6 +11934,54 @@ export interface operations {
             400: components["responses"]["InvalidClientVersion"];
             401: components["responses"]["401"];
             426: components["responses"]["ClientUpgradeRequired"];
+        };
+    };
+    getClientSecuritySignal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySignalDetail"];
+                };
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description No signal with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            426: components["responses"]["ClientUpgradeRequired"];
+            /** @description The ledger cannot be read (no database) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getCurrentAuthor: {
@@ -11839,12 +12004,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "42",
+                     *       "id": "00000000-0000-4000-8000-001000000042",
                      *       "name": "Example User",
                      *       "email": "example.user@example.test",
                      *       "avatar": "",
                      *       "description": "",
-                     *       "personal_project_id": "42"
+                     *       "personal_project_id": "a5d409dc-e3ff-4e37-a40d-b39455c0483f"
                      *     }
                      */
                     "application/json": components["schemas"]["SocialAuthorProfile"];
@@ -11863,7 +12028,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                entity_id: number;
+                entity_id: string;
                 entity_type: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -11922,7 +12087,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                entity_id: number;
+                entity_id: string;
                 entity_type: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];

@@ -17,6 +17,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/client"
 )
 
+// clientVersion is the version the suite states as a client. Contract 2.0
+// serves clients from 2.0.0 on; an older one is answered 426.
+const clientVersion = "2.0.0"
+
 // config is everything the suite reads from its environment. The defaults
 // match deploy/scripts/native-conformance.sh and the E2E seed.
 type config struct {
@@ -189,7 +193,7 @@ func (cfg config) authorize(t *testing.T, discovery client.Discovery, persona, p
 	authorizeURL := client.AuthorizeURL(discovery.NativeAuth.AuthorizationEndpoint, client.AuthorizationRequest{
 		ClientID: cfg.ClientID, RedirectURI: cfg.RedirectURI, State: state,
 		Challenge: client.S256Challenge(verifier), DeviceName: device, Platform: "linux",
-		ClientVersion: "1.0.0",
+		ClientVersion: clientVersion,
 	})
 	b := browser.New()
 	callbackURL, consents, err := b.Drive(ctx, authorizeURL, "allow", cfg.signInStrategies(t, persona, provider)...)
@@ -215,7 +219,7 @@ func (cfg config) signIn(t *testing.T, discovery client.Discovery, persona, prov
 	t.Helper()
 	ctx := testContext(t, time.Minute)
 	granted := cfg.authorize(t, discovery, persona, provider, device)
-	api := client.New(cfg.Origin).WithVersion("1.0.0")
+	api := client.New(cfg.Origin).WithVersion(clientVersion)
 	tokens, err := api.ExchangeCode(ctx, discovery.NativeAuth.TokenEndpoint, cfg.ClientID, cfg.RedirectURI,
 		granted.code, granted.verifier)
 	if err != nil {

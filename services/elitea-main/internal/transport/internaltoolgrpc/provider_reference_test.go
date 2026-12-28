@@ -58,29 +58,29 @@ func (f *inventoryFake) handler() http.Handler {
 	row := func(w http.ResponseWriter, body string) { _, _ = io.WriteString(w, body) }
 	r.Get("/api/v2/elitea_core/tool/prompt_lib/{projectID}/{toolkitID}", func(w http.ResponseWriter, r *http.Request) {
 		switch chi.URLParam(r, "toolkitID") {
-		case "51": // nothing chosen
-			row(w, `{"id":51,"type":"inventory_search","settings":{}}`)
-		case "52": // null
-			row(w, `{"id":52,"type":"inventory_search","settings":{"inventory_toolkit":null}}`)
-		case "53": // readable inventory toolkit
-			row(w, `{"id":53,"type":"inventory_search","settings":{"inventory_toolkit":60}}`)
-		case "54": // gone
-			row(w, `{"id":54,"type":"inventory_search","settings":{"inventory_toolkit":61}}`)
-		case "55": // exists, the caller may not read it
-			row(w, `{"id":55,"type":"inventory_search","settings":{"inventory_toolkit":62}}`)
-		case "56": // not an inventory toolkit
-			row(w, `{"id":56,"type":"inventory_search","settings":{"inventory_toolkit":63}}`)
-		case "57": // expanded object form, readable
-			row(w, `{"id":57,"type":"inventory_search","settings":{"inventory_toolkit":{"id":60}}}`)
-		case "58": // points at itself
-			row(w, `{"id":58,"type":"inventory_search","settings":{"inventory_toolkit":58}}`)
-		case "60":
-			row(w, `{"id":60,"type":"inventory","settings":{}}`)
-		case "62":
+		case "00000000-0000-0000-0000-000000000051": // nothing chosen
+			row(w, `{"id":"00000000-0000-0000-0000-000000000051","type":"inventory_search","settings":{}}`)
+		case "00000000-0000-0000-0000-000000000052": // null
+			row(w, `{"id":"00000000-0000-0000-0000-000000000052","type":"inventory_search","settings":{"inventory_toolkit":null}}`)
+		case "00000000-0000-0000-0000-000000000053": // readable inventory toolkit
+			row(w, `{"id":"00000000-0000-0000-0000-000000000053","type":"inventory_search","settings":{"inventory_toolkit":"00000000-0000-0000-0000-000000000060"}}`)
+		case "00000000-0000-0000-0000-000000000054": // gone
+			row(w, `{"id":"00000000-0000-0000-0000-000000000054","type":"inventory_search","settings":{"inventory_toolkit":"00000000-0000-0000-0000-000000000061"}}`)
+		case "00000000-0000-0000-0000-000000000055": // exists, the caller may not read it
+			row(w, `{"id":"00000000-0000-0000-0000-000000000055","type":"inventory_search","settings":{"inventory_toolkit":"00000000-0000-0000-0000-000000000062"}}`)
+		case "00000000-0000-0000-0000-000000000056": // not an inventory toolkit
+			row(w, `{"id":"00000000-0000-0000-0000-000000000056","type":"inventory_search","settings":{"inventory_toolkit":"00000000-0000-0000-0000-000000000063"}}`)
+		case "00000000-0000-0000-0000-000000000057": // expanded object form, readable
+			row(w, `{"id":"00000000-0000-0000-0000-000000000057","type":"inventory_search","settings":{"inventory_toolkit":{"id":"00000000-0000-0000-0000-000000000060"}}}`)
+		case "00000000-0000-0000-0000-000000000058": // points at itself
+			row(w, `{"id":"00000000-0000-0000-0000-000000000058","type":"inventory_search","settings":{"inventory_toolkit":"00000000-0000-0000-0000-000000000058"}}`)
+		case "00000000-0000-0000-0000-000000000060":
+			row(w, `{"id":"00000000-0000-0000-0000-000000000060","type":"inventory","settings":{}}`)
+		case "00000000-0000-0000-0000-000000000062":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(w, `{"error":"no access"}`)
-		case "63":
-			row(w, `{"id":63,"type":"github","settings":{}}`)
+		case "00000000-0000-0000-0000-000000000063":
+			row(w, `{"id":"00000000-0000-0000-0000-000000000063","type":"github","settings":{}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -122,7 +122,7 @@ func inventoryBridge(t *testing.T) (*internaltoolgrpc.Server, *inventoryFake) {
 
 func callInventory(server *internaltoolgrpc.Server, toolkit objectids.ToolkitID, tool string) error {
 	_, err := server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
 	})
 	return err
 }
@@ -133,16 +133,16 @@ func callInventory(server *internaltoolgrpc.Server, toolkit objectids.ToolkitID,
 func TestInventorySearchWithoutAnInventoryToolkitRefusesEveryTool(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
-	for _, toolkit := range []objectids.ToolkitID{51, 52} {
+	for _, toolkit := range []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(51), objectids.ToolkitIDFromTestNumber(52)} {
 		for _, tool := range inventorySearchTools {
 			err := callInventory(server, toolkit, tool)
 			if status.Code(err) != codes.FailedPrecondition {
-				t.Fatalf("toolkit %d %s: %v, want FailedPrecondition", toolkit, tool, err)
+				t.Fatalf("toolkit %s %s: %v, want FailedPrecondition", toolkit, tool, err)
 			}
 			message := status.Convert(err).Message()
 			if !strings.HasPrefix(message, faults.InventorySourceNotConfigured.String()+":") ||
 				!strings.Contains(message, "inventory_toolkit") {
-				t.Fatalf("toolkit %d %s: message %q names no registered code or field", toolkit, tool, message)
+				t.Fatalf("toolkit %s %s: message %q names no registered code or field", toolkit, tool, message)
 			}
 		}
 	}
@@ -159,21 +159,21 @@ func TestInventorySearchWithAnUnusableTargetRefusesAlike(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
 	var first string
-	for _, toolkit := range []objectids.ToolkitID{54, 55, 56, 58} {
+	for _, toolkit := range []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(54), objectids.ToolkitIDFromTestNumber(55), objectids.ToolkitIDFromTestNumber(56), objectids.ToolkitIDFromTestNumber(58)} {
 		for _, tool := range inventorySearchTools {
 			err := callInventory(server, toolkit, tool)
 			if status.Code(err) != codes.FailedPrecondition {
-				t.Fatalf("toolkit %d %s: %v", toolkit, tool, err)
+				t.Fatalf("toolkit %s %s: %v", toolkit, tool, err)
 			}
 			message := status.Convert(err).Message()
 			if !strings.HasPrefix(message, faults.InventorySourceUnavailable.String()+":") || !strings.Contains(message, "inventory_toolkit") {
-				t.Fatalf("toolkit %d %s: message %q", toolkit, tool, message)
+				t.Fatalf("toolkit %s %s: message %q", toolkit, tool, message)
 			}
 			if first == "" {
 				first = message
 			}
 			if message != first {
-				t.Fatalf("toolkit %d answers differently:\n%q\n%q", toolkit, message, first)
+				t.Fatalf("toolkit %s answers differently:\n%q\n%q", toolkit, message, first)
 			}
 		}
 	}
@@ -186,13 +186,13 @@ func TestInventorySearchWithAnUnusableTargetRefusesAlike(t *testing.T) {
 func TestInventorySearchWithAReadableTargetStillRuns(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
-	for _, toolkit := range []objectids.ToolkitID{53, 57} {
+	for _, toolkit := range []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(53), objectids.ToolkitIDFromTestNumber(57)} {
 		for _, tool := range inventorySearchTools {
 			result, err := server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
-				ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
 			})
 			if err != nil || !result.GetOk() {
-				t.Fatalf("toolkit %d %s: %v %+v", toolkit, tool, err, result)
+				t.Fatalf("toolkit %s %s: %v %+v", toolkit, tool, err, result)
 			}
 		}
 	}
@@ -216,12 +216,12 @@ func TestAGovernedInventorySearchGetsTheSameRefusal(t *testing.T) {
 	server.WithGovernedProviderHandler(&countingHandler{next: fake.handler(), swap: true})
 	ctx := asCaller(governedToken)
 	for _, tool := range []string{"search_knowledge_graph", "get_entity_details", "get_index_status"} {
-		for toolkit, code := range map[objectids.ToolkitID]faults.Code{51: faults.InventorySourceNotConfigured, 54: faults.InventorySourceUnavailable, 55: faults.InventorySourceUnavailable} {
+		for toolkit, code := range map[objectids.ToolkitID]faults.Code{objectids.ToolkitIDFromTestNumber(51): faults.InventorySourceNotConfigured, objectids.ToolkitIDFromTestNumber(54): faults.InventorySourceUnavailable, objectids.ToolkitIDFromTestNumber(55): faults.InventorySourceUnavailable} {
 			_, err := server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
-				ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{}`),
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{}`),
 			})
 			if status.Code(err) != codes.FailedPrecondition || !strings.HasPrefix(status.Convert(err).Message(), code.String()+":") {
-				t.Fatalf("governed toolkit %d %s: %v", toolkit, tool, err)
+				t.Fatalf("governed toolkit %s %s: %v", toolkit, tool, err)
 			}
 		}
 	}

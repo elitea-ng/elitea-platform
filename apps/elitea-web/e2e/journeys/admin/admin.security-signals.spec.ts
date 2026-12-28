@@ -1,5 +1,5 @@
 /**
- * Journey: Admin › Security signals (ADR-0058 decision 9).
+ * Journey: Console › Security signals (ADR-0058 decision 9).
  *
  * E5.3 (issue 2405): the administrator opens the item from the navigation,
  * the Overview tab opens, and it shows the counts the aggregates route
@@ -38,6 +38,7 @@ import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '..
 import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -48,14 +49,14 @@ interface Aggregates {
 
 test('the overview opens for an administrator and shows the counts and the posture card', async ({ page }) => {
   const aggregates = page.waitForResponse(
-    (r) => r.url().includes('/api/v2/admin/security_signals/aggregates') && r.request().method() === 'GET',
+    (r) => r.url().includes('/api/v2/console/security_signals/aggregates') && r.request().method() === 'GET',
   );
   const posture = page.waitForResponse(
-    (r) => r.url().includes('/api/v2/admin/security_signals/posture') && r.request().method() === 'GET',
+    (r) => r.url().includes('/api/v2/console/security_signals/posture') && r.request().method() === 'GET',
   );
-  await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
   await clickNavItem(page, 'security-signals');
-  await expect(page).toHaveURL(/\/admin\/app\/security\/signals$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals$/);
   await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('admin-security-signals-tab-overview')).toHaveAttribute('aria-selected', 'true');
 
@@ -86,11 +87,11 @@ test('the overview opens for an administrator and shows the counts and the postu
 test('the Signals tab opens on the list route and shows a seeded signal', async ({ page }) => {
   const seeded = await seededSignalId(page.request);
   const listed = page.waitForResponse(
-    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signals') && r.request().method() === 'GET',
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/console/security_signals') && r.request().method() === 'GET',
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-security-signals-tab-signals').click();
-  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/list$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/list$/);
   await expect(page.getByTestId('admin-security-signals-tab-signals')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
 
@@ -104,7 +105,7 @@ test('the Signals tab opens on the list route and shows a seeded signal', async 
   // Narrowed to the seeded type, the seeded row is on the first page,
   // whatever the journeys before this one recorded.
   const narrowed = page.waitForResponse(
-    (r) => r.url().includes('/api/v2/admin/security_signals?') && r.url().includes(`type=${SEEDED_SIGNAL_TYPE}`),
+    (r) => r.url().includes('/api/v2/console/security_signals?') && r.url().includes(`type=${SEEDED_SIGNAL_TYPE}`),
   );
   await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
   expect((await narrowed).status()).toBe(200);
@@ -113,12 +114,12 @@ test('the Signals tab opens on the list route and shows a seeded signal', async 
 
 test('a seeded signal opens in the detail drawer', async ({ page }) => {
   const seeded = await seededSignalId(page.request);
-  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals/list`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
   const row = page.getByTestId(`security-signal-row-${seeded}`);
   await expect(row).toBeVisible({ timeout: 20_000 });
   const detail = page.waitForResponse(
-    (r) => new URL(r.url()).pathname.endsWith(`/api/v2/admin/security_signals/${seeded}`) && r.request().method() === 'GET',
+    (r) => new URL(r.url()).pathname.endsWith(`/api/v2/console/security_signals/${seeded}`) && r.request().method() === 'GET',
   );
   await row.click();
 
@@ -133,10 +134,10 @@ test('a derived signal opens from its address with its contributing signals', as
   // No derived signal is seeded (no rule fires on the stack): the detail is
   // served from the `v2.yaml` example over the real console.
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
+  await page.goto(`${BASE_URL}/console/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
     waitUntil: 'domcontentloaded',
   });
   await expect(page.getByTestId('security-signal-contributing')).toBeVisible({ timeout: 20_000 });
@@ -165,7 +166,7 @@ const EVIDENCE_SIGNAL = {
 test('the evidence link reaches the run step list in one click', async ({ page }) => {
   const project = EVIDENCE_SIGNAL.project_id;
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${EVIDENCE_SIGNAL.signal_id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${EVIDENCE_SIGNAL.signal_id}`),
     (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
   );
   await page.route(
@@ -203,7 +204,7 @@ test('the evidence link reaches the run step list in one click', async ({ page }
         },
       }),
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/${EVIDENCE_SIGNAL.signal_id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals/${EVIDENCE_SIGNAL.signal_id}`, { waitUntil: 'domcontentloaded' });
   const drawer = page.getByTestId('security-signal-drawer');
   await expect(drawer.getByTestId('security-signal-steps')).toBeVisible({ timeout: 20_000 });
   await expect(drawer.getByTestId('security-signal-step-1')).toHaveAttribute('data-referenced', 'true');
@@ -226,7 +227,7 @@ test('marking a signal a false positive removes it from the overview count and s
   if (!first) throw new Error('the signal list example has no signal');
   let marked = false;
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals'),
     (route) =>
       route.fulfill({
         json: {
@@ -236,7 +237,7 @@ test('marking a signal a false positive removes it from the overview count and s
       }),
   );
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${first.signal_id}`),
     (route) =>
       route.fulfill({
         json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [], triage_state: marked ? 'false_positive' : first.triage_state },
@@ -245,17 +246,17 @@ test('marking a signal a false positive removes it from the overview count and s
   // The overview's counts as the server answers them: the signal is one of
   // the open high-severity signals until its review, and leaves them after.
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/aggregates'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals/aggregates'),
     (route) =>
       route.fulfill({
         json: { ...SECURITY_SIGNAL_AGGREGATES_EXAMPLE, open_high_severity: SECURITY_SIGNAL_AGGREGATES_EXAMPLE.open_high_severity - (marked ? 1 : 0) },
       }),
   );
   const acted = page.waitForRequest(
-    (r) => r.url().endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/false_positive`) && r.method() === 'POST',
+    (r) => r.url().endsWith(`/api/v2/console/security_signals/${first.signal_id}/actions/false_positive`) && r.method() === 'POST',
   );
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/false_positive`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${first.signal_id}/actions/false_positive`),
     (route) => {
       marked = true;
       return route.fulfill({
@@ -268,7 +269,7 @@ test('marking a signal a false positive removes it from the overview count and s
   );
 
   const before = SECURITY_SIGNAL_AGGREGATES_EXAMPLE.open_high_severity;
-  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', String(before), { timeout: 20_000 });
   await page.getByTestId('admin-security-signals-tab-signals').click();
   await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
@@ -298,11 +299,11 @@ const TUNED_RULE = 'derived.egress_probe';
 
 test('an administrator turns a rule off on the Rules tab and the change shows in the Audit Trail', async ({ page }) => {
   const listed = page.waitForResponse(
-    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signal_rules') && r.request().method() === 'GET',
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/console/security_signal_rules') && r.request().method() === 'GET',
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-security-signals-tab-rules').click();
-  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/rules$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/rules$/);
   const read = await listed;
   expect(read.status(), await read.text()).toBe(200);
   await expect(page.getByTestId('security-rules')).toHaveAttribute('data-writable', 'true');
@@ -333,8 +334,8 @@ test('an administrator turns a rule off on the Rules tab and the change shows in
 
   // The recorder writes within a quarter second; reload until the row is in.
   await expect(async () => {
-    const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
-    await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+    const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/console'));
+    await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
     const body = (await (await listing).json()) as { rows?: { root_action?: string; start_time?: string }[] };
     const fresh = (body.rows ?? []).filter(
       (entry) => entry.root_action === 'security_signal_rule.updated' && new Date(String(entry.start_time)).getTime() >= changedAt,
@@ -344,7 +345,7 @@ test('an administrator turns a rule off on the Rules tab and the change shows in
   await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'security_signal_rule.updated' }).first()).toBeVisible();
 
   // Leave the rule as seeded: Reset to default from its drawer.
-  await page.goto(`${BASE_URL}/admin/app/security/signals/rules`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals/rules`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId(`security-rule-row-${TUNED_RULE}`).click({ timeout: 20_000 });
   const [restored] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}/reset`)),
@@ -362,18 +363,18 @@ test('an administrator throttles a person from a signal, sees it active and ends
   // The served response: none until the throttle, then the one it started.
   let throttle: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
   );
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${first.signal_id}`),
     (route) => route.fulfill({ json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, actor: subject, contributing_signal_ids: [] } }),
   );
   const acted = page.waitForRequest(
-    (r) => r.url().endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/throttle_user`) && r.method() === 'POST',
+    (r) => r.url().endsWith(`/api/v2/console/security_signals/${first.signal_id}/actions/throttle_user`) && r.method() === 'POST',
   );
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/throttle_user`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${first.signal_id}/actions/throttle_user`),
     (route) => {
       const now = Date.now();
       throttle = {
@@ -389,12 +390,12 @@ test('an administrator throttles a person from a signal, sees it active and ends
     },
   );
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signal_responses'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signal_responses'),
     (route) => route.fulfill({ json: { responses: throttle === null ? [] : [throttle] } }),
   );
-  const ended = page.waitForRequest((r) => r.url().endsWith(`/api/v2/admin/security_signal_responses/${example.id}:end`) && r.method() === 'POST');
+  const ended = page.waitForRequest((r) => r.url().endsWith(`/api/v2/console/security_signal_responses/${example.id}:end`) && r.method() === 'POST');
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signal_responses/${example.id}:end`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signal_responses/${example.id}:end`),
     (route) => {
       const now = new Date().toISOString();
       throttle = throttle === null ? null : { ...throttle, state: 'ended', ended_at: now, ended_by: 'operator' };
@@ -405,9 +406,9 @@ test('an administrator throttles a person from a signal, sees it active and ends
   // The console document is the real server's, never routed: the button's
   // gate reads the two actions the throttle needs from it.
   const consoleRead = page.waitForResponse(
-    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/console') && r.request().method() === 'GET',
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/console/capabilities') && r.request().method() === 'GET',
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals/list`, { waitUntil: 'domcontentloaded' });
   const consoleDocument = (await (await consoleRead).json()) as { actions?: unknown };
   expect(consoleDocument.actions).toEqual(expect.arrayContaining(['security_signals_review', 'llm_policy_manage']));
   await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
@@ -427,7 +428,7 @@ test('an administrator throttles a person from a signal, sees it active and ends
   await page.getByRole('dialog', { name: 'Security signal' }).getByRole('button', { name: 'Close' }).click();
 
   await page.getByTestId('admin-security-signals-tab-responses').click();
-  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/responses$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/responses$/);
   const row = page.getByTestId(`security-response-row-${example.id}`);
   await expect(row.getByTestId('security-response-state')).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
   await row.getByTestId(`security-response-end-${example.id}`).click();
@@ -448,17 +449,17 @@ test('resolving a pseudonym needs the action and a reason, and shows the person 
   if (!first) throw new Error('the signal list example has no signal');
   const detail = { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] };
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/security_signals/${first.signal_id}`),
     (route) => route.fulfill({ json: detail }),
   );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/${first.signal_id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/signals/${first.signal_id}`, { waitUntil: 'domcontentloaded' });
   const drawer = page.getByTestId('security-signal-drawer');
   await expect(drawer.getByTestId('security-signal-actor-id')).toBeVisible({ timeout: 20_000 });
   await expect(drawer.getByTestId('security-signal-reidentify')).toHaveCount(0);
 
   let granted = false;
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    (url) => url.pathname.endsWith('/api/v2/console/capabilities'),
     async (route) => {
       const response = await route.fetch();
       const document = (await response.json()) as { actions?: string[] };
@@ -467,14 +468,14 @@ test('resolving a pseudonym needs the action and a reason, and shows the person 
     },
   );
   const resolved = page.waitForRequest(
-    (r) => r.url().endsWith('/api/v2/admin/security_signals/administration/reidentify') && r.method() === 'POST',
+    (r) => r.url().endsWith('/api/v2/console/security_signals/console/reidentify') && r.method() === 'POST',
   );
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals/console/reidentify'),
     (route) =>
       route.fulfill({
         headers: { 'Cache-Control': 'no-store' },
-        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' } },
+        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' } },
       }),
   );
   await page.reload({ waitUntil: 'domcontentloaded' });

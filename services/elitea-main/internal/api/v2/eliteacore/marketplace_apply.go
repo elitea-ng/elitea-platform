@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,7 +29,7 @@ import (
 
 // ApplyMarketplaceTx applies an approved upgrade or upstream merge in tx.
 func (h *Handler) ApplyMarketplaceTx(ctx context.Context, tx pgx.Tx, apply agentlifecycle.MarketplaceApply) error {
-	schema, err := tenantschema.QuoteInt(apply.ProjectID.Int64())
+	schema, err := tenantschema.Quote(apply.ProjectID.String())
 	if err != nil {
 		return fmt.Errorf("marketplace apply: project schema: %w", err)
 	}
@@ -56,8 +55,8 @@ func (h *Handler) ApplyMarketplaceTx(ctx context.Context, tx pgx.Tx, apply agent
 		// approved re-approves the edges.
 		return nil
 	}
-	if len(approvers) == 0 && apply.ActorID > 0 {
-		proposer, approvers = apply.ActorID, []int64{apply.ActorID}
+	if len(approvers) == 0 && apply.ActorID.Valid() {
+		proposer, approvers = apply.ActorID, []objectids.UserID{apply.ActorID}
 	}
 	return h.reconcileComposition(ctx, tx, repos.CompositionApproval{
 		ProjectID: apply.ProjectID, RootApplicationID: apply.ApplicationID, Origin: origin,
@@ -70,7 +69,7 @@ func (h *Handler) ApplyMarketplaceTx(ctx context.Context, tx pgx.Tx, apply agent
 // hireable. A version yanked, withdrawn or delisted since the request is
 // ErrNotHireable, which the approval answers as stale.
 func loadTarget(ctx context.Context, tx pgx.Tx, apply agentlifecycle.MarketplaceApply) (marketplace.StoredVersion, error) {
-	target, err := marketplace.LoadVersion(ctx, tx, apply.ListingID, apply.VersionID.Int64())
+	target, err := marketplace.LoadVersion(ctx, tx, apply.ListingID, apply.VersionID)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return marketplace.StoredVersion{}, agentlifecycle.Refuse(agentlifecycle.StaleCode, "The listing version no longer exists. Reject the request.")
 	}
@@ -136,11 +135,11 @@ func (h *Handler) applyUpgradeTx(ctx context.Context, tx pgx.Tx, schema string, 
 		return err
 	}
 
-	var baseVersion int64
+	var baseVersion objectids.ApplicationVersionID
 	var metaText string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id, meta::text FROM %s.application_versions
-WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, schema), apply.ApplicationID).
+WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY created_at, id LIMIT 1`, schema), apply.ApplicationID).
 		Scan(&baseVersion, &metaText); err != nil {
 		return fmt.Errorf("marketplace apply: find the installed version: %w", err)
 	}
@@ -168,14 +167,14 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, s
 	}
 	var packDoc any
 	_ = json.Unmarshal(node.Version.AvatarPack, &packDoc) // null reads as no pack
-	avatar, avatarErr := h.carriedAvatarPack(ctx, map[string]any{"avatar_pack": packDoc, "meta": snapshotMeta}, strconv.FormatInt(apply.ProjectID.Int64(), 10))
+	avatar, avatarErr := h.carriedAvatarPack(ctx, map[string]any{"avatar_pack": packDoc, "meta": snapshotMeta}, apply.ProjectID.String())
 	if avatarErr != nil {
 		// The files of the new avatar could not be copied: keep the one the agent has.
 		slog.WarnContext(ctx, "marketplace apply: the avatar could not be copied", "application_id", apply.ApplicationID, "error", avatarErr)
 	}
 	meta[marketplace.MetaOriginKind] = marketplace.OriginInstalled
-	meta[marketplace.MetaOriginListingID] = strconv.FormatInt(target.ListingID, 10)
-	meta[marketplace.MetaOriginVersionID] = strconv.FormatInt(target.VersionID, 10)
+	meta[marketplace.MetaOriginListingID] = target.ListingID.String()
+	meta[marketplace.MetaOriginVersionID] = target.VersionID.String()
 	meta[marketplace.MetaOriginDigest] = hex.EncodeToString(target.Digest[:])
 	meta[marketplace.MetaOriginVersionName] = target.Name
 	meta[marketplace.MetaOriginListingName] = target.ListingName
@@ -186,10 +185,10 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, s
 
 	// Take the old definition off: its tool mappings through the old bindings,
 	// and its embedded agents.
-	if err := marketplace.DetachTools(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), prevNode, marketplace.BindingMap(held.Bindings)); err != nil {
+	if err := marketplace.DetachTools(ctx, tx, schema, baseVersion, prevNode, marketplace.BindingMap(held.Bindings)); err != nil {
 		return err
 	}
-	if err := removeNested(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), prevNode); err != nil {
+	if err := removeNested(ctx, tx, schema, baseVersion, prevNode); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -208,21 +207,21 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 		apply.ApplicationID, entitylimits.Truncate(node.Description, entitylimits.MaxDescriptionLength)); err != nil {
 		return fmt.Errorf("marketplace apply: write the description: %w", err)
 	}
-	if err := writeTags(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), node.Tags); err != nil {
+	if err := writeTags(ctx, tx, schema, baseVersion, node.Tags); err != nil {
 		return err
 	}
-	owner, err := tenantOwnerID(strconv.FormatInt(apply.ProjectID.Int64(), 10))
+	owner, err := tenantOwnerID(apply.ProjectID.String())
 	if err != nil {
 		return err
 	}
 	author := apply.ActorID
-	if author <= 0 {
-		author = 1
+	if !author.Valid() {
+		return errors.New("marketplace apply: the request names no person to write the agent")
 	}
-	if err := installNested(ctx, tx, schema, owner.Int64(), author, objectids.ApplicationVersionIDFromInt64(baseVersion), node); err != nil {
+	if err := installNested(ctx, tx, schema, owner.ID(), author, baseVersion, node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)
 	}
-	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID, objectids.ApplicationVersionIDFromInt64(baseVersion), node, marketplace.BindingMap(payload.Bindings)); err != nil {
+	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID, baseVersion, node, marketplace.BindingMap(payload.Bindings)); err != nil {
 		return err
 	}
 	if err := marketplace.MoveInstall(ctx, tx, apply.ProjectID, apply.ApplicationID, target, payload.Bindings); err != nil {
@@ -258,7 +257,7 @@ func revalidateBindings(ctx context.Context, q relationQuerier, schema string, r
 	stale := func(msg string) error { return agentlifecycle.Refuse(agentlifecycle.StaleCode, msg) }
 	for _, binding := range bindings {
 		item, ok := byKey[binding.RequirementKey]
-		if !ok || binding.Disabled || binding.ToolkitID <= 0 {
+		if !ok || binding.Disabled || !binding.ToolkitID.Valid() {
 			continue
 		}
 		switch item.Kind {
@@ -292,7 +291,7 @@ func writeTags(ctx context.Context, q relationQuerier, schema string, versionID 
 		return fmt.Errorf("marketplace apply: clear the tags: %w", err)
 	}
 	for _, tag := range tags {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name, data) VALUES ($1, '{}'::jsonb)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {
@@ -325,17 +324,17 @@ ORDER BY m.id DESC LIMIT 1`, schema), parentVersionID, nested.ToolName).Scan(&ap
 		if err != nil {
 			return fmt.Errorf("marketplace apply: find the nested agent %q: %w", nested.ToolName, err)
 		}
-		childVersion, versionErr := strconv.ParseInt(versionText, 10, 64)
-		childApp, appErr := strconv.ParseInt(appText, 10, 64)
-		if versionErr == nil {
-			if err := removeNested(ctx, q, schema, objectids.ApplicationVersionIDFromInt64(childVersion), nested.Node); err != nil {
+		childVersion, versionOK := objectids.Param[objectids.ApplicationVersionID](versionText)
+		childApp, appOK := objectids.Param[objectids.ApplicationID](appText)
+		if versionOK {
+			if err := removeNested(ctx, q, schema, childVersion, nested.Node); err != nil {
 				return err
 			}
 		}
-		if _, err := deleteApplicationToolReferences(ctx, q, schema, strconv.FormatInt(parentVersionID.Int64(), 10), appText, versionText); err != nil {
+		if _, err := deleteApplicationToolReferences(ctx, q, schema, parentVersionID, childApp, childVersion); err != nil {
 			return fmt.Errorf("marketplace apply: detach the nested agent %q: %w", nested.ToolName, err)
 		}
-		if appErr != nil {
+		if !appOK {
 			continue
 		}
 		// The skill attachments of the nested versions go with them, so the
@@ -368,7 +367,7 @@ func applyMergeTx(ctx context.Context, tx pgx.Tx, schema string, apply agentlife
 	var kind string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT COALESCE(meta->>'origin_kind', 'forked') FROM %s.application_versions
-WHERE application_id = $1 ORDER BY id LIMIT 1`, schema), apply.ApplicationID).Scan(&kind); err != nil {
+WHERE application_id = $1 ORDER BY created_at, id LIMIT 1`, schema), apply.ApplicationID).Scan(&kind); err != nil {
 		return fmt.Errorf("marketplace apply: read the fork: %w", err)
 	}
 	if kind == marketplace.OriginInstalled {

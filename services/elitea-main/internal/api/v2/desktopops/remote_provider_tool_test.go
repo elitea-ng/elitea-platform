@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -58,7 +59,7 @@ func TestRemoteToolkitRunsAProviderToolThroughTheBridge(t *testing.T) {
 		t.Fatalf("provider calls = %d", len(providers.calls))
 	}
 	call := providers.calls[0]
-	if call.ProjectID != 3 || call.ToolkitID != 61 || call.Tool != "search_wiki" || call.Bearer != "desktop-token" ||
+	if call.ProjectID != objectids.ProjectIDFromTestNumber(3) || call.ToolkitID != objectids.ToolkitIDFromTestNumber(61) || call.Tool != "search_wiki" || call.Bearer != "desktop-token" ||
 		string(call.Arguments) != `{"query":"setup"}` || call.RequestID != "r1" {
 		t.Fatalf("call = %+v", call)
 	}

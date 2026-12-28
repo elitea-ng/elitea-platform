@@ -222,7 +222,6 @@ func databaseReadinessCheck(pool *pgxpool.Pool) health.Check {
 
 func TestRuntimeRunnersSurviveADatabaseOutageAndLogEachTransitionOnce(t *testing.T) {
 	direct := newArtifactRetentionPostgresPool(t)
-	applyArtifactRetentionSharedMigrations(t, direct)
 	target := net.JoinHostPort(direct.Config().ConnConfig.Host, strconv.Itoa(int(direct.Config().ConnConfig.Port)))
 	proxy := startCuttableProxy(t, target)
 
@@ -427,7 +426,6 @@ func TestRuntimeRunnersWaitOutADatabaseInRecoveryMode(t *testing.T) {
 // database is unreachable.
 func TestWorkloadSessionRefusalsAgainstARealDatabaseAndACutOne(t *testing.T) {
 	direct := newArtifactRetentionPostgresPool(t)
-	applyArtifactRetentionSharedMigrations(t, direct)
 	ctx := context.Background()
 	if _, err := direct.Exec(ctx, `
 INSERT INTO elitea_runtime.workload_sessions (workload_session_id, workload_identity, producer_id, issued_at, expires_at, revoked_at) VALUES

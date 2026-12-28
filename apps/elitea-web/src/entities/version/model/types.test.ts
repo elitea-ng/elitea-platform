@@ -19,7 +19,7 @@ describe('Version.author', () => {
   it('accepts the CreateVersion response shape (author populated, authorId absent)', () => {
     const version: Version = {
       id: '42',
-      applicationId: '7',
+      applicationId: '00000007-0000-4000-8001-000000000000',
       name: 'v2',
       status: 'draft',
       isForked: false,

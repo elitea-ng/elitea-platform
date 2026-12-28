@@ -45,7 +45,7 @@ export CHAT_STREAM_SKIP_CHECK=1
 # The engine's model calls bill the wiki toolkit's project (the E2E seed's
 # 90200), and the gateway resolves a model per project: seed the mock chat
 # and embedding rows there too (standalone-stack.sh seed-llm / seed-index).
-export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-90200}"
+export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-00000000-0000-4000-8000-000000090200}"
 export CHAT_STREAM_PROJECT="${DEEPWIKI_REAL_PROJECT:-elitea-deepwiki-real}"
 export CHAT_STREAM_PORT="${DEEPWIKI_REAL_PORT:-8087}"
 # The runtime that holds the images is the one compose runs on: CI sets
@@ -107,7 +107,8 @@ export E2E_REAL_ENGINE_BRANCH="$NATIVE_REF"
 export E2E_REAL_ENGINE_COMMIT="$HEAD_SHA"
 # The anonymous repository toolkit `seed-deepwiki-public` writes: the
 # seed's 9010 carries a literal token GitHub refuses with 401.
-export E2E_REAL_ENGINE_CODE_TOOLKIT=9011
+# An object id is a GUID; this is the test GUID of 9011 (testGuid in e2e).
+export E2E_REAL_ENGINE_CODE_TOOLKIT=00000000-0000-4000-8000-000000009011
 export CHAT_STREAM_EXTRA_SEEDS="seed-deepwiki-public ${CHAT_STREAM_EXTRA_SEEDS:-}"
 
 # `image inspect`, not podman's `image exists`: `docker image exists` is not a

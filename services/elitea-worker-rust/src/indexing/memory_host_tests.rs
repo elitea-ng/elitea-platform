@@ -4,6 +4,9 @@
 //! projects and namespaces, the token fence, and the failure sentence of each
 //! cause.
 
+use elitea_object_ids::ProjectId;
+use elitea_object_ids::ToolkitId;
+use elitea_object_ids::UserId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -105,17 +108,17 @@ struct Harness {
 
 async fn harness(memory_model: Option<&str>, refuse: Option<StatusCode>) -> Harness {
     let fake = FakeVector::new(&[
-        (TOKEN_A, 1),
-        (TOKEN_A2, 1),
-        (TOKEN_B, 2),
-        (TOKEN_NOUSER, 1),
-        (TOKEN_SHARED, 1),
+        (TOKEN_A, ProjectId::from_test_number(1)),
+        (TOKEN_A2, ProjectId::from_test_number(1)),
+        (TOKEN_B, ProjectId::from_test_number(2)),
+        (TOKEN_NOUSER, ProjectId::from_test_number(1)),
+        (TOKEN_SHARED, ProjectId::from_test_number(1)),
     ])
     .with_users(&[
-        (TOKEN_A, 10),
-        (TOKEN_A2, 11),
-        (TOKEN_B, 10),
-        (TOKEN_SHARED, 10),
+        (TOKEN_A, UserId::from_test_number(10)),
+        (TOKEN_A2, UserId::from_test_number(11)),
+        (TOKEN_B, UserId::from_test_number(10)),
+        (TOKEN_SHARED, UserId::from_test_number(10)),
     ])
     .with_shared_conversation(TOKEN_SHARED);
     let (address, server) = fake.clone().serve().await.expect("serve");
@@ -199,11 +202,11 @@ async fn call_in(
 }
 
 /// The toolkit the helpers call as.
-const TOOLKIT: u64 = 41;
+const TOOLKIT: u128 = 41;
 
 async fn call_toolkit(
     host: &ClaimIndexToolHost,
-    toolkit_id: u64,
+    toolkit_id: u128,
     scope: MemoryScope,
     tool: MemoryToolName,
     namespace: &str,
@@ -212,7 +215,7 @@ async fn call_toolkit(
     match host
         .memory(MemoryToolCall {
             tool,
-            toolkit_id,
+            toolkit_id: ToolkitId::from_test_number(toolkit_id),
             namespace,
             scope,
             arguments: &arguments,

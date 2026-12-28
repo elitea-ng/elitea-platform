@@ -22,7 +22,7 @@ export interface SnippetPart {
 }
 
 export interface SearchHit {
-  id: number;
+  id: ObjectId;
   name: string;
   /** The row's `updated_at` (server time), for the age column. */
   updatedAt: string;
@@ -77,7 +77,7 @@ export function snippetParts(raw: string): SnippetPart[] {
 }
 
 interface HitRow {
-  id: number;
+  id: ObjectId;
   name: string;
   updated_ms: number | null;
   row_json: string | null;

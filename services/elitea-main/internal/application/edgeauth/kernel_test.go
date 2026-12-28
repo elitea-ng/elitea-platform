@@ -526,19 +526,19 @@ func TestMalformedTypedDependencyResultsFailClosed(t *testing.T) {
 		{
 			name: "accepted token missing token ID",
 			result: CredentialResult{Resolution: CredentialAccepted, Principal: auth.User{
-				ID: "7", UserID: "7", AuthType: "token",
+				ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token",
 			}},
 		},
 		{
 			name: "accepted token compatibility ID is not owner",
 			result: CredentialResult{Resolution: CredentialAccepted, Principal: auth.User{
-				ID: "42", UserID: "7", TokenID: "42", AuthType: "token",
+				ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token",
 			}},
 		},
 		{
 			name: "rejection unexpectedly carries a principal",
 			result: CredentialResult{Resolution: CredentialRejected, Principal: auth.User{
-				ID: "7",
+				ID: "00000000-0000-0000-0000-000000000007",
 			}},
 		},
 		{name: "unknown credential resolution", result: CredentialResult{}},
@@ -728,7 +728,7 @@ func TestDecisionAuthorizedBrowserRequiresCoherentKernelResultAndReturnsClone(t 
 
 	got, ok := decision.AuthorizedBrowser()
 	if !ok || got.Provider != "form" || string(got.ProviderAttributes) != `{"nameid":"user"}` ||
-		got.Principal.UserID != "7" {
+		got.Principal.UserID != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("authorization = %+v, ok=%v", got, ok)
 	}
 	got.ProviderAttributes[2] = 'X'
@@ -788,9 +788,9 @@ func validRequest(traversal TraversalPolicy) Request {
 
 func validTokenPrincipalFixture() auth.User {
 	return auth.User{
-		ID:       "7",
-		UserID:   "7",
-		TokenID:  "42",
+		ID:       "00000000-0000-0000-0000-000000000007",
+		UserID:   "00000000-0000-0000-0000-000000000007",
+		TokenID:  "00000000-0000-0000-0000-000000000042",
 		Email:    "user@example.test",
 		AuthType: "token",
 	}
@@ -800,8 +800,8 @@ func validBrowserAuthorizationFixture() browserapp.Authorization {
 	expiration := time.Now().UTC().Add(time.Hour)
 	return browserapp.Authorization{
 		Principal: auth.User{
-			ID:       "7",
-			UserID:   "7",
+			ID:       "00000000-0000-0000-0000-000000000007",
+			UserID:   "00000000-0000-0000-0000-000000000007",
 			Email:    "user@example.test",
 			AuthType: "session",
 		},

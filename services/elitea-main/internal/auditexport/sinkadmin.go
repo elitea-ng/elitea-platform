@@ -110,9 +110,9 @@ type SinkTester struct {
 
 const testSinkSQL = `
 SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version, delivery_seq_next,
-       coalesce(project_id, 0)
+       coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid)
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1 AND type <> 'internal'`
+ WHERE id = $1 AND type <> 'internal'`
 
 func (t *SinkTester) now() time.Time {
 	if t.Now != nil {
@@ -143,10 +143,10 @@ func (t *SinkTester) reserve(sinkID string) bool {
 
 // SinkTestEvent is the platform.sink_test envelope with eventID and seq.
 func SinkTestEvent(eventID string, seq int64, at time.Time) Event {
-	return projectSinkTestEvent(eventID, seq, at, 0)
+	return projectSinkTestEvent(eventID, seq, at, objectids.ProjectID{})
 }
 
-// projectSinkTestEvent is the test event of a sink of project (0: a
+// projectSinkTestEvent is the test event of a sink of project (the zero id: a
 // platform sink, the platform partition): a project sink's test names its
 // own project, so it never carries the platform tenant.
 func projectSinkTestEvent(eventID string, seq int64, at time.Time, project objectids.ProjectID) Event {
@@ -156,7 +156,7 @@ func projectSinkTestEvent(eventID string, seq int64, at time.Time, project objec
 		DeliverySeq: &seq,
 		Signal: &Signal{Type: SinkTestType, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "platform",
 			Severity: string(securitysignal.SeverityInfo)},
-		Tenant:  Tenant{ProjectID: &project},
+		Tenant:  TenantOf(project),
 		Actor:   Actor{Type: "system", ID: "system", Role: "affected"},
 		Action:  SinkTestType,
 		Outcome: OutcomeSuccess,
@@ -172,7 +172,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 	if t != nil && t.Enabled != nil && !t.Enabled() {
 		return SinkTestResult{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
 	}
-	return t.test(ctx, sinkID, actor, 0)
+	return t.test(ctx, sinkID, actor, objectids.ProjectID{})
 }
 
 // test sends the test event. project is the project of a project sink's
@@ -182,7 +182,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	if t == nil || t.DB == nil || t.Factory == nil || t.AdminAudit == nil {
 		return SinkTestResult{}, errors.New("auditexport: the sink tester needs a database, a sink factory and an admin audit recorder")
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkTestResult{}, sinkError(SinkErrNoActor, "a sink test needs the acting user", ErrNoActor)
 	}
 	record, _, err := t.readRecord(ctx, sinkID)
@@ -254,7 +254,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	action := fmt.Sprintf("tested export sink %s: %s", record.Name, result.Message)
 	status := int32(200)
 	t.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: at.UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: at.UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 	return result, nil
@@ -266,7 +266,7 @@ func (t *SinkTester) readRecord(ctx context.Context, sinkID string) (StoredSink,
 		options []byte
 		counter int64
 	)
-	err := t.DB.QueryRow(ctx, testSinkSQL, sinkID).Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
+	err := t.DB.QueryRow(ctx, testSinkSQL, sinkRowID(sinkID)).Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
 		&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version, &counter, &s.ProjectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StoredSink{}, 0, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)

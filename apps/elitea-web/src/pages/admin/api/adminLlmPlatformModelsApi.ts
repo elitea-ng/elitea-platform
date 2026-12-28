@@ -1,6 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's platform MODELS —
- * `/api/v2/admin/gateway/platform_models`.
+ * `/api/v2/console/gateway/platform_models`.
  *
  * ## The other half of a platform provider
  *
@@ -38,7 +38,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const MODELS_URL = '/admin/gateway/platform_models';
+const MODELS_URL = '/console/gateway/platform_models';
 
 /**
  * Human labels for the five dispatchable model types.
@@ -59,8 +59,7 @@ export function platformModelTypeLabel(type: string): string {
 }
 
 export interface PlatformModel {
-  readonly id: number;
-  readonly uuid: string;
+  readonly id: string;
   /** The id a caller addresses the model by. */
   readonly elitea_title: string;
   readonly type: string;
@@ -100,7 +99,7 @@ export interface PlatformModel {
    */
   readonly share_scope?: string;
   /** Empty for every scope but `projects`. */
-  readonly shared_with?: readonly number[];
+  readonly shared_with?: readonly string[];
   /**
    * The row's stored `data` object, ENTIRE — the merge base the edit dialog
    * writes its own fields over.
@@ -184,7 +183,7 @@ export interface PlatformModelData {
    * not about what the model can do.
    */
   readonly share_scope?: string;
-  readonly shared_with?: readonly number[];
+  readonly shared_with?: readonly string[];
   readonly [field: string]: unknown;
 }
 
@@ -220,7 +219,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
     return {
       items: [],
       total: 0,
-      public_project_id: 0,
+      public_project_id: '',
       model_types: [],
       credential_names: [],
     };
@@ -228,7 +227,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
   const base = {
     items: body.items ?? [],
     total: body.total ?? 0,
-    public_project_id: body.public_project_id ?? 0,
+    public_project_id: body.public_project_id ?? '',
     model_types: body.model_types ?? [],
     credential_names: body.credential_names ?? [],
   };
@@ -238,7 +237,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
   return { ...typed, credential_error: body.credential_error };
 }
 
-/** `GET /admin/gateway/platform_models`. */
+/** `GET /console/gateway/platform_models`. */
 export function useAdminPlatformModels(): UseQueryResult<PlatformModelList, Error> {
   return useQuery({
     queryKey: platformModelKeys.all,
@@ -266,7 +265,7 @@ export function useCreatePlatformModel(): UseMutationResult<void, Error, Platfor
 }
 
 /**
- * `PUT /admin/gateway/platform_models/{id}` — a PARTIAL update.
+ * `PUT /console/gateway/platform_models/{id}` — a PARTIAL update.
  *
  * The TYPE is not resent: it cannot change, because the server derives the
  * `section` from it and a stored row's pair is already correct. Restating it
@@ -275,7 +274,7 @@ export function useCreatePlatformModel(): UseMutationResult<void, Error, Platfor
 export function useUpdatePlatformModel(): UseMutationResult<
   void,
   Error,
-  { readonly id: number; readonly draft: Omit<PlatformModelDraft, 'type'> }
+  { readonly id: string; readonly draft: Omit<PlatformModelDraft, 'type'> }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -291,7 +290,7 @@ export function useUpdatePlatformModel(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/gateway/platform_models/{id}`.
+ * `DELETE /console/gateway/platform_models/{id}`.
  *
  * Withdraws the model from every project at once. Unlike a credential, nothing
  * else references it — a project that had been addressing it simply stops
@@ -300,14 +299,14 @@ export function useUpdatePlatformModel(): UseMutationResult<
 export function useDeletePlatformModel(): UseMutationResult<
   void,
   Error,
-  { readonly id: number; readonly reason: AdminReason }
+  { readonly id: string; readonly reason: AdminReason }
 > {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(`${MODELS_URL}/${String(id)}`, {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/gateway/platform_models/{configID}', reason),
+        ...reasonHeaders('DELETE /api/v2/console/gateway/platform_models/{configID}', reason),
       });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: platformModelKeys.all }),

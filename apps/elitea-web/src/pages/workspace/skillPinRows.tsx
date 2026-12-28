@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 
 import { describeWorkspaceError, type SuggestionItem } from '@/features/workspace';
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 import type { ComposerSkill } from './useAgentSkills';
 import type { SkillPinControls } from './useThreadSkillPins';
@@ -26,7 +27,7 @@ export interface SkillPinRows {
 export function staleSkillItems(rows: SkillPinRows): SuggestionItem[] {
   return rows.stale.map((id) => ({
     key: `stale-pin:${id}`,
-    label: t('workspace.composer.skillGone', 'Skill {{id}} is not available', { id }),
+    label: t('workspace.composer.skillGone', 'Skill {{id}} is not available', { id: shortId(id) }),
     section: t('workspace.composer.skillsGone', 'Pinned skills you can no longer use'),
     action: { label: t('workspace.composer.skillUnpin', 'Unpin'), onClick: () => rows.run('unpin', { id, name: id }) },
   }));

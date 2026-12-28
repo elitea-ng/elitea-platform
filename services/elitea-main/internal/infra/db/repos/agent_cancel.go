@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -63,7 +62,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 	if repository == nil || repository.projects == nil || request.Validate() != nil {
 		return agentexecutionapp.CurrentAgentCancelOutcome{}, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
+	projectID, valid := currentAgentDatabaseID(request.ProjectID)
 	if !valid {
 		return agentexecutionapp.CurrentAgentCancelOutcome{}, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
@@ -89,8 +88,8 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 					ctx,
 					sqlcgen.IsCurrentAgentCancellationReplayParams{
 						ResponseMessageID: request.ResponseMessageID,
-						ProjectID:         int32(projectID),
-						ActorUserID:       request.ActorUserID,
+						ProjectID:         projectID,
+						ActorUserID:       objectids.PG(request.ActorUserID),
 					},
 				)
 				if replayErr != nil {
@@ -102,8 +101,8 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 				ctx,
 				sqlcgen.CancelCurrentAgentExecutionParams{
 					ResponseMessageID: responseMessageID,
-					ProjectID:         int32(projectID),
-					ActorUserID:       request.ActorUserID,
+					ProjectID:         projectID,
+					ActorUserID:       objectids.PG(request.ActorUserID),
 				},
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {
@@ -120,8 +119,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 			if queryErr != nil {
 				return fmt.Errorf("cancel current agent execution: %w", queryErr)
 			}
-			if row.QuestionMessageGroupID == nil || *row.QuestionMessageGroupID <= 0 ||
-				row.ResponseMessageGroupID <= 0 || row.ExecutionID == "" ||
+			if !row.QuestionMessageGroupID.Valid || !row.ResponseMessageGroupID.Valid || row.ExecutionID == "" ||
 				row.ClientExecutionGeneration == "" {
 				return errors.New("current agent cancellation target is incomplete")
 			}
@@ -146,12 +144,12 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 			// control), but on a held conversation it keeps the question
 			// rather than deleting an empty turn (#1507). Nor does it fail
 			// when the hold cannot be read: it keeps the turn then.
-			held := stopKeepsHeldTurn(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), conversationID, row.ExecutionID)
+			held := stopKeepsHeldTurn(ctx, tx, projectID, conversationID, row.ExecutionID)
 			projection, projectionErr := queries.ProjectCurrentAgentStop(
 				ctx,
 				sqlcgen.ProjectCurrentAgentStopParams{
 					ResponseMessageGroupID: row.ResponseMessageGroupID,
-					QuestionMessageGroupID: *row.QuestionMessageGroupID,
+					QuestionMessageGroupID: row.QuestionMessageGroupID,
 					ExecutionID:            row.ExecutionID,
 					ExecutionGeneration:    row.ClientExecutionGeneration,
 					KeepHeld:               held,
@@ -176,7 +174,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 					return closeErr
 				}
 				// The steering of the deleted turn goes with it, now.
-				return DiscardTurnSteering(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), conversationID, request.ResponseMessageID)
+				return DiscardTurnSteering(ctx, tx, projectID, conversationID, request.ResponseMessageID)
 			}
 			if !projection.Deleted && !projection.Retained && !projection.Salvaged &&
 				!projection.QuestionDeleted {
@@ -241,7 +239,7 @@ type governedRefusalQuerier interface {
 	ProjectGovernedContinuationRefusal(
 		context.Context,
 		sqlcgen.ProjectGovernedContinuationRefusalParams,
-	) (int32, error)
+	) (objectids.MessageID, error)
 }
 
 // SettleGovernedRefusal settles the paused turn of a governed continuation
@@ -262,7 +260,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 		request.Reason == "" || len(request.Reason) > 256 || request.Code == "" {
 		return false, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
-	projectID, valid := currentAgentDatabaseID(request.ProjectID.Int64())
+	projectID, valid := currentAgentDatabaseID(request.ProjectID)
 	if !valid {
 		return false, agentexecutionapp.ErrInvalidCurrentAgentCancel
 	}
@@ -282,8 +280,8 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			}
 			row, queryErr := queries.CancelCurrentAgentExecution(ctx, sqlcgen.CancelCurrentAgentExecutionParams{
 				ResponseMessageID: responseMessageID,
-				ProjectID:         int32(projectID),
-				ActorUserID:       request.ActorUserID,
+				ProjectID:         projectID,
+				ActorUserID:       objectids.PG(request.ActorUserID),
 			})
 			if errors.Is(queryErr, pgx.ErrNoRows) {
 				return nil
@@ -291,7 +289,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			if queryErr != nil {
 				return fmt.Errorf("cancel the refused governed continuation: %w", queryErr)
 			}
-			if row.ResponseMessageGroupID <= 0 || row.ExecutionID == "" || row.ClientExecutionGeneration == "" {
+			if !row.ResponseMessageGroupID.Valid || row.ExecutionID == "" || row.ClientExecutionGeneration == "" {
 				return errors.New("governed refusal settlement target is incomplete")
 			}
 			if err := cancelNodeRecovery(ctx, tx, row.ExecutionID, uint64(row.Generation)); err != nil {
@@ -319,7 +317,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			// The refused continuation can never apply the decision: the
 			// pause ends in the ledger as cancelled (ADR-0041 decision 5).
 			if err := closeApprovalPauses(ctx, tx, request.ResponseMessageID, ApprovalOutcomeCancelled,
-				0, "governed_refusal"); err != nil {
+				objectids.UserID{}, "governed_refusal"); err != nil {
 				return err
 			}
 			settled = true
@@ -339,7 +337,7 @@ var _ agentexecutionapp.GovernedRefusalSettler = (*CurrentAgentCancelRepository)
 // the stop's transaction) is logged and answered as held: keeping the rows
 // is the safe direction, and a stop must never fail for the hold lookup.
 func stopKeepsHeldTurn(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationID objectids.ConversationID, executionID string) bool {
-	if conversationID <= 0 {
+	if !conversationID.Valid() {
 		return false
 	}
 	if _, err := tx.Exec(ctx, `SAVEPOINT stop_legal_hold_lookup`); err != nil {
@@ -347,7 +345,7 @@ func stopKeepsHeldTurn(ctx context.Context, tx sqlExecutor, projectID objectids.
 			"execution_id", executionID, "project_id", projectID, "err", err)
 		return true
 	}
-	held, err := conversationHeld(ctx, holdReader{tx}, strconv.FormatInt(projectID.Int64(), 10), conversationID.Int64())
+	held, err := conversationHeld(ctx, holdReader{tx}, projectID.String(), conversationID)
 	if err != nil {
 		slog.WarnContext(ctx, "agent stop: legal hold lookup failed; keeping the turn",
 			"execution_id", executionID, "project_id", projectID, "conversation_id", conversationID, "err", err)

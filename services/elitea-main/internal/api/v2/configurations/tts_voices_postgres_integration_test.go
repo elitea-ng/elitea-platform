@@ -52,13 +52,13 @@ func newTTSVoicesFixture(t *testing.T, lister *fakeVoiceLister) (chi.Router, *pg
 	t.Helper()
 	pool := newGlobalScopePool(t)
 	ctx := context.Background()
-	schema := fmt.Sprintf("p_%d", globalScopeProject)
+	schema := schemaOf(globalScopeProject)
 
 	credentialData := `{"api_base":"https://example.invalid","api_key":"{{secret.k}}"}`
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, $2, 'azure_open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb,
+			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($1, $2, 'azure_open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb,
 			false, true, 'user', now() AT TIME ZONE 'UTC')`, schema),
 		globalScopeProject, ttsCredentialTitle, credentialData); err != nil {
 		t.Fatalf("seed credential row: %v", err)
@@ -68,8 +68,8 @@ func newTTSVoicesFixture(t *testing.T, lister *fakeVoiceLister) (chi.Router, *pg
 	modelData := fmt.Sprintf(`{"ai_credentials":{"elitea_title":%q}}`, ttsCredentialTitle)
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, $2, 'tts_model', 'tts', $3::jsonb, '{"note":"kept"}'::jsonb,
+			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($1, $2, 'tts_model', 'tts', $3::jsonb, '{"note":"kept"}'::jsonb,
 			false, true, 'user', now() AT TIME ZONE 'UTC')`, schema),
 		globalScopeProject, ttsModelTitle, modelData); err != nil {
 		t.Fatalf("seed tts model row: %v", err)
@@ -88,7 +88,7 @@ func newTTSVoicesFixture(t *testing.T, lister *fakeVoiceLister) (chi.Router, *pg
 
 func getTTSVoices(t *testing.T, router chi.Router, query string) ttsVoicesBody {
 	t.Helper()
-	target := fmt.Sprintf("/api/v2/tts_voices/%d?%s", globalScopeProject, query)
+	target := fmt.Sprintf("/api/v2/tts_voices/%s?%s", globalScopeProject.String(), query)
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -108,8 +108,8 @@ func storedMeta(t *testing.T, pool *pgxpool.Pool) map[string]any {
 	t.Helper()
 	var raw []byte
 	query := fmt.Sprintf(
-		`SELECT meta FROM p_%d.configuration WHERE elitea_title = $1 AND section = 'tts'`,
-		globalScopeProject)
+		`SELECT meta FROM %s.configuration WHERE elitea_title = $1 AND section = 'tts'`,
+		schemaOf(globalScopeProject))
 	if err := pool.QueryRow(context.Background(), query, ttsModelTitle).Scan(&raw); err != nil {
 		t.Fatalf("read meta: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestTTSVoicesGatewayFailureIsNotAnEmptyList(t *testing.T) {
 	lister := &fakeVoiceLister{err: fmt.Errorf("gateway unreachable")}
 	router, _ := newTTSVoicesFixture(t, lister)
 
-	target := fmt.Sprintf("/api/v2/tts_voices/%d?model_name=%s", globalScopeProject, ttsModelTitle)
+	target := fmt.Sprintf("/api/v2/tts_voices/%s?model_name=%s", globalScopeProject.String(), ttsModelTitle)
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

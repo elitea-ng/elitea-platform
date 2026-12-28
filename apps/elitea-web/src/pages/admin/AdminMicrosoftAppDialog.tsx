@@ -1,5 +1,5 @@
 /**
- * Register or edit one Microsoft app (Admin › Configuration › Microsoft apps).
+ * Register or edit one Microsoft app (Console › Configuration › Microsoft apps).
  *
  * The rules are the SERVER's: the dialog shows what the server refused beside the
  * field it names (`field` in the 400), and stays open holding what was typed. The
@@ -170,7 +170,7 @@ export function AdminMicrosoftAppDialog({
   const submit = () => {
     const request = microsoftAppRequest(form);
     if (isFormRefusal(request)) {
-      setLocalError(t('pages.admin.microsoftApps.dialog.projectIdsInvalid', 'Enter numeric project IDs separated by commas.'));
+      setLocalError(t('pages.admin.microsoftApps.dialog.projectIdsInvalid', 'Enter project IDs separated by commas.'));
       return;
     }
     setLocalError(undefined);

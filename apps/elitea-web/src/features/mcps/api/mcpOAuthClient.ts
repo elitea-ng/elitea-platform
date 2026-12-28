@@ -58,6 +58,12 @@ function withoutNullish<T extends Record<string, unknown>>(body: T): Partial<T> 
   return filtered;
 }
 
+/** The sign-in proxy lives under a project. A caller that has none cannot sign in; it never guesses one. */
+export function requireOAuthProject(projectId: ProjectId | undefined): ProjectId {
+  if (projectId === undefined || projectId === '') throw new Error('MCP sign-in needs a project');
+  return projectId;
+}
+
 async function postOAuthProxy<T>(path: string, projectId: ProjectId, body: Record<string, unknown>): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(`${path}/${projectId}`, {
     method: 'POST',

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const RetentionPolicy = zod
   .object({
     data_class: zod.string(),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     min_age_days: zod.int(),
     max_age_days: zod.int().nullable().describe("Null keeps the data forever."),
     allow_project_override: zod.boolean(),
@@ -59,7 +59,7 @@ export const RetentionPolicy = zod
       .string()
       .describe("What applies the maximum of this data class."),
     updated_by: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("Null on a seeded row nobody has edited."),
     updated_at: zod.iso.datetime({ offset: true }),

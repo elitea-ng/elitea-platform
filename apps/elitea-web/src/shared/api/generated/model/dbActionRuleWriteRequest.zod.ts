@@ -47,7 +47,6 @@ export const dbActionRuleWriteRequestNameMax = 128;
 export const dbActionRuleWriteRequestNameRegExp = new RegExp(
   "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
 );
-
 export const dbActionRuleWriteRequestDatabaseNameMax = 128;
 
 export const dbActionRuleWriteRequestDatabaseNameRegExp = new RegExp(
@@ -65,7 +64,7 @@ export const DbActionRuleWriteRequest = zod
       .string()
       .max(dbActionRuleWriteRequestNameMax)
       .regex(dbActionRuleWriteRequestNameRegExp),
-    configuration_id: zod.int().min(1),
+    configuration_id: zod.uuid(),
     dialect: zod.enum(["postgres", "mysql"]),
     database_name: zod
       .string()

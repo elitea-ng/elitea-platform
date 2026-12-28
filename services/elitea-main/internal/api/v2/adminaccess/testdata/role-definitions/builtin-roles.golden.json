@@ -493,6 +493,17 @@
               "level": "write"
             }
           ]
+        },
+        {
+          "id": "agents_governance",
+          "label_key": "pages.admin.console.area.agents_governance",
+          "items": [
+            {
+              "id": "agent-policies",
+              "label_key": "pages.admin.console.item.agent-policies",
+              "level": "write"
+            }
+          ]
         }
       ],
       "held_by_caller": false,

@@ -15,6 +15,8 @@
  * "not ported yet" into "unknown frame", and output is then dropped silently.
  */
 
+import type { ParticipantId } from '../ids';
+
 /** The SSE `event:` names of the durable execution replay stream. */
 export const EXECUTION_EVENT = {
   /** One chat stream frame (`FRAME_TYPE`) as JSON data. */
@@ -201,9 +203,9 @@ export interface AgentActivity {
   /** Who a `waiting` agent waits on. */
   readonly waiting_on?: WaitingOn | undefined;
   /** The agent waited on, consulted or handed to. */
-  readonly peer_participant_id?: number | undefined;
+  readonly peer_participant_id?: ParticipantId | undefined;
   /** The receivers, on the frame that ends a turn with a hand-off. */
-  readonly handoff_to?: readonly number[] | undefined;
+  readonly handoff_to?: readonly ParticipantId[] | undefined;
 }
 
 export type FrameType = (typeof FRAME_TYPE)[keyof typeof FRAME_TYPE];

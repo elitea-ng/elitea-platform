@@ -46,8 +46,8 @@ import { CredentialKind } from "./credentialKind.zod";
 export const CredentialRevokeResult = zod.object({
   kind: CredentialKind,
   credential_id: zod.string(),
-  project_id: zod.int().nullish(),
-  owner_id: zod.int().nullish(),
+  project_id: zod.uuid().nullish(),
+  owner_id: zod.uuid().nullish(),
   revoked_at: zod.iso.datetime({ offset: true }),
 });
 

@@ -161,7 +161,7 @@ export async function createConfiguration(
         `${(await response.text()).slice(0, 300)}`,
     );
   }
-  const body = (await response.json()) as { id?: string | number };
+  const body = (await response.json()) as { id?: string };
   const id = String(body.id ?? '');
   if (id === '') {
     throw new Error(`createConfiguration(${section}): the create answered no id`);

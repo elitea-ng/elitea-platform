@@ -9,8 +9,8 @@
 CREATE SCHEMA elitea_storage;
 
 CREATE TABLE elitea_storage.buckets (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    project_id      BIGINT      NOT NULL,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id uuid      NOT NULL,
     name            TEXT        NOT NULL,
     display_name    TEXT        NOT NULL DEFAULT '',
     bucket_type     TEXT        NOT NULL DEFAULT 'local',
@@ -29,8 +29,8 @@ CREATE UNIQUE INDEX buckets_project_name_uniq
     ON elitea_storage.buckets (project_id, name) WHERE deleted_at IS NULL;
 
 CREATE TABLE elitea_storage.objects (
-    id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    bucket_id      BIGINT      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    bucket_id uuid      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
     key            TEXT        NOT NULL,
     byte_length    BIGINT      NOT NULL,
     media_type     TEXT        NOT NULL DEFAULT 'application/octet-stream',
@@ -47,7 +47,7 @@ CREATE UNIQUE INDEX objects_bucket_key_uniq ON elitea_storage.objects (bucket_id
 CREATE INDEX objects_expiry ON elitea_storage.objects (expires_at) WHERE expires_at IS NOT NULL;
 
 CREATE TABLE elitea_storage.project_storage_policy (
-    project_id             BIGINT PRIMARY KEY,
+    project_id uuid PRIMARY KEY,
     max_object_bytes       BIGINT,
     max_total_bytes        BIGINT,
     retention_default_days INTEGER,
@@ -62,8 +62,8 @@ CREATE TABLE elitea_storage.project_storage_policy (
 -- not grouped with digest_alg/digest despite the conceptual relationship.
 CREATE TABLE elitea_storage.transfer_grants (
     id           UUID        PRIMARY KEY,
-    project_id   BIGINT      NOT NULL,
-    bucket_id    BIGINT      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
+    project_id uuid      NOT NULL,
+    bucket_id uuid      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
     key          TEXT        NOT NULL,
     method       TEXT        NOT NULL,
     content_type TEXT        NOT NULL DEFAULT '',
@@ -80,7 +80,7 @@ CREATE INDEX grants_expiry ON elitea_storage.transfer_grants (expires_at);
 
 -- 0059_attachment_chunks.sql (S20a).
 CREATE TABLE elitea_storage.attachment_chunks (
-    project_id      BIGINT      NOT NULL,
+    project_id uuid      NOT NULL,
     conversation_id TEXT        NOT NULL,
     file_id         TEXT        NOT NULL,
     chunk_index     INTEGER     NOT NULL,

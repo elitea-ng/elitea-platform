@@ -18,6 +18,7 @@ use elitea_agent_runtime::host::{
     HostError, HostErrorCode, MemoryEntry, MemoryRecall, MemoryStore,
 };
 use elitea_agent_runtime::memory_tools::MemoryTools;
+use elitea_object_ids::MemoryId;
 use futures::StreamExt as _;
 use serde_json::Value;
 
@@ -54,7 +55,7 @@ impl MemoryStore for InMemoryStore {
     async fn save(&self, content: &str) -> Result<MemoryEntry, HostError> {
         let mut entries = self.0.lock().unwrap();
         let entry = MemoryEntry {
-            id: entries.len() as u64 + 1,
+            id: MemoryId::from_test_number(entries.len() as u128 + 1),
             content: content.to_owned(),
         };
         entries.push(entry.clone());
@@ -74,7 +75,7 @@ impl MemoryStore for InMemoryStore {
             .collect())
     }
 
-    async fn get(&self, id: u64) -> Result<Option<MemoryEntry>, HostError> {
+    async fn get(&self, id: MemoryId) -> Result<Option<MemoryEntry>, HostError> {
         Ok(self
             .0
             .lock()
@@ -84,7 +85,7 @@ impl MemoryStore for InMemoryStore {
             .cloned())
     }
 
-    async fn delete(&self, id: u64) -> Result<(), HostError> {
+    async fn delete(&self, id: MemoryId) -> Result<(), HostError> {
         let mut entries = self.0.lock().unwrap();
         let before = entries.len();
         entries.retain(|entry| entry.id != id);

@@ -45,7 +45,7 @@ func TestScheduleOnApprovalRequiredIsSavedValidatedAndDefaulted(t *testing.T) {
 	h := newHarness(t)
 	installApprovalTables(t, h.pool)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID)
 
 	h.saveSchedule(t, versionID, "0 3 * * *", true)
 	if got := h.readSchedule(t, versionID)["on_approval_required"]; got != "fail" {
@@ -79,56 +79,5 @@ VALUES ('approvals', 'unattended_default', '"notify_and_wait"', now() AT TIME ZO
 	h.saveSchedule(t, versionID, "0 3 * * *", true)
 	if got := h.readSchedule(t, versionID)["on_approval_required"]; got != "notify_and_wait" {
 		t.Fatalf("platform default = %v, want notify_and_wait", got)
-	}
-}
-
-func TestTriggerRunSnapshotsItsOnApprovalRequired(t *testing.T) {
-	h := newHarness(t)
-	installApprovalTables(t, h.pool)
-	versionID := seedPipeline(t, h.pool, homeSchema, "Inbound", ownerUserID)
-	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID),
-		`{"on_approval_required":"notify_and_wait"}`, nil)
-	if response.Code != http.StatusOK {
-		t.Fatalf("mint: %d %s", response.Code, response.Body.String())
-	}
-	body := decode(t, response)
-	if body["on_approval_required"] != "notify_and_wait" {
-		t.Fatalf("trigger view = %v", body)
-	}
-	tokenID, _ := body["token_id"].(string)
-	secret, _ := body["secret"].(string)
-	fired := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"go"}`,
-		map[string]string{"Authorization": "Bearer " + secret})
-	if fired.Code != http.StatusAccepted {
-		t.Fatalf("fire: %d %s", fired.Code, fired.Body.String())
-	}
-	request, ok := h.start.last()
-	if !ok {
-		t.Fatal("nothing was dispatched")
-	}
-	var origin, action string
-	var version, owner int64
-	if err := h.pool.QueryRow(context.Background(), `
-SELECT trigger_origin, version_id, owner_user_id, on_approval_required
-FROM elitea_runtime.unattended_run_policies WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
-		request.ConversationUUID).Scan(&origin, &version, &owner, &action); err != nil {
-		t.Fatalf("run snapshot: %v", err)
-	}
-	if origin != "webhook" || version != versionID || owner != ownerUserID || action != "notify_and_wait" {
-		t.Fatalf("snapshot = %s %d %d %s", origin, version, owner, action)
-	}
-	// A later change does not change the snapshot of a run in flight.
-	rotated := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID),
-		`{"on_approval_required":"skip"}`, nil)
-	if rotated.Code != http.StatusOK || decode(t, rotated)["on_approval_required"] != "skip" {
-		t.Fatalf("rotate: %d %s", rotated.Code, rotated.Body.String())
-	}
-	if err := h.pool.QueryRow(context.Background(), `
-SELECT on_approval_required FROM elitea_runtime.unattended_run_policies
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, request.ConversationUUID).Scan(&action); err != nil ||
-		action != "notify_and_wait" {
-		t.Fatalf("snapshot after change = %s (%v)", action, err)
 	}
 }

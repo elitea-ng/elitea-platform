@@ -360,13 +360,31 @@ impl NativePipelineApplicationResolver {
                     let has_db = member.as_ref().is_some_and(
                         crate::agents::application_tools::ScopedAgentMember::has_db_nodes,
                     );
+                    let has_code_nodes = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_nodes,
+                    );
+                    let has_code_debug = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_debug,
+                    );
+                    let has_code_workspace = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_workspace,
+                    );
+                    let has_platform_broker = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_platform_broker,
+                    );
                     let agent_owner = super::saved_child_scope_provider::SavedChildHttpOwner::new(
                         fingerprint.application_id(),
                         fingerprint.version_id(),
                         &fingerprint.definition_digest(),
                         std::collections::BTreeSet::new(),
                     )
-                    .with_action_kinds(has_http, has_db);
+                    .with_action_kinds(has_http, has_db)
+                    .with_code_capabilities(
+                        has_code_nodes,
+                        has_code_debug,
+                        has_code_workspace,
+                        has_platform_broker,
+                    );
                     let purposes = agent_owner.requested_purposes();
                     let provider: Arc<
                         dyn super::saved_child_scope_provider::SavedChildScopeProvider,
@@ -433,8 +451,8 @@ impl NativePipelineApplicationResolver {
                     .checkpoint_catalog()
                     .and_then(|catalog| catalog.root.as_ref())
                     .filter(|revision| {
-                        revision.application_id > 0
-                            && revision.version_id > 0
+                        revision.application_id.is_valid()
+                            && revision.version_id.is_valid()
                             && revision.definition_digest == definition.definition_digest()
                     })
                     .ok_or(ApplicationExecutionError::Unavailable)?;
@@ -461,8 +479,9 @@ impl NativePipelineApplicationResolver {
         };
         let mut digest = digest::Context::new(&digest::SHA256);
         digest.update(b"elitea.graph.parallel.saved-participant.v1\0");
-        digest.update(&application_id.to_be_bytes());
-        digest.update(&version_id.to_be_bytes());
+        // The canonical GUID text, 36 bytes each.
+        digest.update(application_id.to_string().as_bytes());
+        digest.update(version_id.to_string().as_bytes());
         digest.update(&definition_digest);
         let mut result = [0; 32];
         result.copy_from_slice(digest.finish().as_ref());

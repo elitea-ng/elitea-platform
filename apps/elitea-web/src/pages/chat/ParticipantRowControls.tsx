@@ -27,7 +27,7 @@ import { t } from '@/shared/i18n';
 
 /** What one row shows. */
 export interface ParticipantRowView {
-  readonly participantId: number;
+  readonly participantId: string;
   readonly name: string;
   readonly cloud: boolean;
   readonly isLead: boolean;
@@ -44,15 +44,16 @@ export interface ParticipantRowActions {
   /** The thread is handed off (ADR-0034): where an agent runs cannot change. */
   readonly executorLocked: boolean;
   readonly disabled: boolean;
-  readonly onSetLead: (participantId: number) => void;
+  /** Makes the agent the lead; `undefined` clears the lead. */
+  readonly onSetLead: (participantId: string | undefined) => void;
   readonly onAddress: (name: string) => void;
-  readonly onSetCloud: (participantId: number, cloud: boolean) => void;
-  readonly onEdit: (participantId: number) => void;
-  readonly onRemove: (participantId: number) => void;
+  readonly onSetCloud: (participantId: string, cloud: boolean) => void;
+  readonly onEdit: (participantId: string) => void;
+  readonly onRemove: (participantId: string) => void;
   /** "Model in this thread…" (#3145): opens the agent's model choice; absent: not offered (the web's chat has its own). */
-  readonly onModel?: ((participantId: number) => void) | undefined;
+  readonly onModel?: ((participantId: string) => void) | undefined;
   /** The model chosen for the agent in this thread; `undefined`: its own (no badge). */
-  readonly modelOf?: ((participantId: number) => string | undefined) | undefined;
+  readonly modelOf?: ((participantId: string) => string | undefined) | undefined;
 }
 
 function RowMenu({ row, actions }: { readonly row: ParticipantRowView; readonly actions: ParticipantRowActions }): ReactNode {
@@ -77,7 +78,7 @@ function RowMenu({ row, actions }: { readonly row: ParticipantRowView; readonly 
       </IconButton>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} onClick={stop}>
         {actions.canLead && (row.isLead ? (
-          <MenuItem onClick={choose(() => actions.onSetLead(0))} data-testid="participant-lead-clear">{t('chat.lead.clear', 'Clear lead')}</MenuItem>
+          <MenuItem onClick={choose(() => actions.onSetLead(undefined))} data-testid="participant-lead-clear">{t('chat.lead.clear', 'Clear lead')}</MenuItem>
         ) : (
           <MenuItem onClick={choose(() => actions.onSetLead(id))} data-testid="participant-lead-make">{t('chat.lead.make', 'Make lead')}</MenuItem>
         ))}

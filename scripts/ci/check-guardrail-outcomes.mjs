@@ -11,7 +11,7 @@
 //               services/elitea-main/migrations/shared/*.sql;
 //   - openapi:  the `action` and `outcome` enums of RunGuardrailVerdict in
 //               services/elitea-main/api/openapi/v2.yaml;
-//   - schema:   the `disposition` enum of libs/jsonschema/audit/v1/event.schema.json;
+//   - schema:   the `disposition` enum of libs/jsonschema/audit/v2/event.schema.json;
 //   - registry: `dispositions` of services/elitea-main/internal/securitysignal/registry.go,
 //               whose constants must be the package's;
 //   - mapping:  every outcome but pass maps to a disposition of the list,
@@ -33,7 +33,7 @@ export const PATHS = {
   migrations: 'services/elitea-main/migrations/shared',
   lib: 'libs/go/guardrailoutcome/guardrailoutcome.go',
   openapi: 'services/elitea-main/api/openapi/v2.yaml',
-  schema: 'libs/jsonschema/audit/v1/event.schema.json',
+  schema: 'libs/jsonschema/audit/v2/event.schema.json',
   registry: 'services/elitea-main/internal/securitysignal/registry.go',
 };
 

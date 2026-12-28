@@ -170,7 +170,7 @@ func (cache *fakeExtractionCache) LoadAttachmentExtraction(_ context.Context, pr
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	cache.loads++
-	if projectID != 4242 || extractorVersion != extract.Version {
+	if projectID != objectids.ProjectIDFromTestNumber(4242) || extractorVersion != extract.Version {
 		return AttachmentExtraction{}, AttachmentObjectVersion{}, false, errors.New("wrong lookup")
 	}
 	if cache.loadErr != nil {
@@ -211,7 +211,7 @@ func (f extractorFunc) Extract(ctx context.Context, data []byte) (extract.Docume
 func TestAttachmentObjectServiceUsesTheSidecar(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/report.pdf"
-	version := AttachmentObjectVersion{ObjectID: 9, ByteLength: 4, UpdatedAt: 77, MediaType: "application/pdf"}
+	version := AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 4, UpdatedAt: 77, MediaType: "application/pdf"}
 
 	t.Run("a hit never opens the object", func(t *testing.T) {
 		t.Parallel()

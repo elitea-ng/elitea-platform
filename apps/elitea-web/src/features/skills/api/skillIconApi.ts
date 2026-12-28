@@ -38,7 +38,7 @@ import {
   uploadSkillIconForVersion as uploadSkillIconForVersionRequest,
 } from '@/shared/api/generated/skills/skills';
 import { unwrapListPage } from '@/shared/api/unwrap';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** One entry of the uploaded-icon gallery. */
 interface SkillIcon {
@@ -117,7 +117,7 @@ export async function uploadSkillIcon(
   // gives the bound upload its own path because the trailing segment is a
   // different operation with a 404 the two-segment form cannot answer.
   const response = params.versionId
-    ? await uploadSkillIconForVersionRequest(projectId, wireId(params.versionId), form)
+    ? await uploadSkillIconForVersionRequest(projectId, params.versionId, form)
     : await uploadSkillIconRequest(projectId, form);
   return (response as { data: SkillIconMeta }).data;
 }
@@ -152,7 +152,7 @@ export async function bindSkillIcon(
   // them empty rather than omitting them, which is exactly what the legacy
   // runtime's UpdateIcon model accepts.
   const body = params.iconMeta ?? { name: '', url: '' };
-  await bindSkillIconRequest(projectId, wireId(params.versionId), { ...body });
+  await bindSkillIconRequest(projectId, params.versionId, { ...body });
 }
 
 export function useBindSkillIconMutation(

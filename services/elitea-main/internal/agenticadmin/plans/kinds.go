@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -45,11 +46,11 @@ type Kind struct {
 	// (StepSpec.Slot).
 	Slot    *Slot
 	RunSlot func(ctx context.Context, facts steprunner.Facts, params json.RawMessage, value *slots.Value) (StepResult, error)
-	// Project answers the project the step touches (0 for none), for the audit
+	// Project answers the project the step touches (the zero id for none), for the audit
 	// row of the step: the row of the REST route carries it, and the trail's
 	// project filter must find the plan's. A kind whose routes take a project
 	// must set it.
-	Project func(params json.RawMessage) int64
+	Project func(params json.RawMessage) objectids.ProjectID
 }
 
 func (k Kind) validate() error {

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -66,7 +67,7 @@ func TestEliteaNativeIsNotBuiltWithTheFlagOff(t *testing.T) {
 				t.Fatalf("flag off read %s", name)
 			}
 			return "", false
-		}, nil, 1, nil)
+		}, nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider != nil || got.WellKnown != nil || got.Delegation != nil {
 		t.Fatalf("flag off built %+v, %v", got, err)
 	}
@@ -76,7 +77,7 @@ func TestEliteaNativeIsNotBuiltWithTheFlagOff(t *testing.T) {
 // (ADR-0044 decision 4); the provider does not join the registry.
 func TestEliteaNativeFlagOffBuildsTheDelegationSignerOnly(t *testing.T) {
 	env, _, _ := agentAssertionEnv(t)
-	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.LegacyAdmission(false), profile.PolicyRevision{}, lookupOf(env), nil, 1, nil)
+	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.LegacyAdmission(false), profile.PolicyRevision{}, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider != nil || got.WellKnown == nil || got.Delegation == nil {
 		t.Fatalf("flag off with a ring: %+v, %v", got, err)
 	}
@@ -91,7 +92,7 @@ func TestEliteaNativeDelegationOnlyRingBuildsNoProvider(t *testing.T) {
 	env, _, _ := agentAssertionEnv(t)
 	env[eliteanative.EnvConfig] = strings.Replace(env[eliteanative.EnvConfig],
 		`[{"id":"aws","audience":"sts.amazonaws.com","claims_profile":"aws"}]`, `[]`, 1)
-	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, 1, nil)
+	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider != nil || got.WellKnown == nil || got.Delegation == nil {
 		t.Fatalf("delegation-only ring: %+v, %v", got, err)
 	}
@@ -102,7 +103,7 @@ func TestEliteaNativeDelegationOnlyRingBuildsNoProvider(t *testing.T) {
 func TestEliteaNativeIsNotBuiltWithoutConfigurationOrPolicy(t *testing.T) {
 	revision := agentAssertionRevision(agentidentity.IdentityModeEliteaNative)
 	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision,
-		lookupOf(map[string]string{}), nil, 1, nil)
+		lookupOf(map[string]string{}), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider != nil || got.WellKnown != nil {
 		t.Fatalf("unconfigured built %+v, %v", got, err)
 	}
@@ -110,7 +111,7 @@ func TestEliteaNativeIsNotBuiltWithoutConfigurationOrPolicy(t *testing.T) {
 	// A key file that does not exist proves no key is loaded.
 	env[eliteanative.EnvConfig] = strings.Replace(env[eliteanative.EnvConfig], "agent.pem", "missing.pem", 1)
 	denied := agentAssertionRevision(agentidentity.IdentityModeDedicatedAgent)
-	got, err = eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(denied), denied, lookupOf(env), nil, 1, nil)
+	got, err = eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(denied), denied, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider != nil || got.WellKnown != nil || got.Delegation != nil {
 		t.Fatalf("a revision without elitea_native built %+v, %v", got, err)
 	}
@@ -119,7 +120,7 @@ func TestEliteaNativeIsNotBuiltWithoutConfigurationOrPolicy(t *testing.T) {
 func TestEliteaNativeIsBuiltWhenConfigured(t *testing.T) {
 	revision := agentAssertionRevision(agentidentity.IdentityModeEliteaNative)
 	env, _, _ := agentAssertionEnv(t)
-	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, 1, nil)
+	got, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil || got.Provider == nil || got.WellKnown == nil {
 		t.Fatalf("configured: %+v, %v", got, err)
 	}
@@ -128,7 +129,7 @@ func TestEliteaNativeIsBuiltWhenConfigured(t *testing.T) {
 	}
 	// A set but invalid configuration refuses boot.
 	env[eliteanative.EnvConfig] = `{"keys":[]}`
-	if _, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, 1, nil); !errors.Is(err, eliteanative.ErrInvalidConfig) {
+	if _, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil); !errors.Is(err, eliteanative.ErrInvalidConfig) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -139,7 +140,7 @@ func TestEliteaNativeIsBuiltWhenConfigured(t *testing.T) {
 func TestEliteaNativeRefusesBootWhenItReusesAnotherPurposesKey(t *testing.T) {
 	revision := agentAssertionRevision(agentidentity.IdentityModeEliteaNative)
 	boot := func(env map[string]string) error {
-		_, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, 1, nil)
+		_, err := eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 		return err
 	}
 	_, commandKey, err := ed25519.GenerateKey(rand.Reader)
@@ -230,7 +231,7 @@ func TestEliteaNativeBootsWithTheChartsSecretVolumes(t *testing.T) {
 		"ELITEA_EGRESS_TOKEN_SIGNING_KEY_FILE": secretVolume(t, "signing.pem", egressKey),
 	}
 	boot := func() (eliteaNativeAgentIdentity, error) {
-		return eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, 1, nil)
+		return eliteaNativeAgentIdentityAtBoot(context.Background(), profile.GovernedAdmission(revision), revision, lookupOf(env), nil, objectids.ProjectIDFromTestNumber(1), nil)
 	}
 	if got, err := boot(); err != nil || got.Provider == nil {
 		t.Fatalf("boot over Secret volumes: %+v, %v", got, err)

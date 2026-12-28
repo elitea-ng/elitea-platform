@@ -12,8 +12,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -60,7 +60,7 @@ func (d *AgentDefinitionDigests) DefinitionDigest(ctx context.Context, tenantPro
 	if d == nil || d.versions == nil {
 		return [32]byte{}, false, errors.New("agent definition digests: no version reader")
 	}
-	if tenantProjectID <= 0 || applicationID <= 0 || applicationVersionID <= 0 {
+	if !tenantProjectID.Valid() || !applicationID.Valid() || !applicationVersionID.Valid() {
 		return [32]byte{}, false, nil
 	}
 	record, err := d.versions.ReadCurrentApplicationVersion(ctx, tenantProjectID, applicationID, applicationVersionID)
@@ -87,14 +87,13 @@ func (d *AgentDefinitionDigests) RecordDefinitionMismatch(ctx context.Context, t
 	}
 	return pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
 		return d.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type:            securityaudit.TypeDecision,
-			TenantProjectID: tenantProjectID,
-			Action:          "agent_identity_binding.bind",
-			Effect:          securityaudit.EffectDeny,
-			Reasons:         []string{ReasonDefinitionDigestMismatch, "application." + strconv.FormatInt(applicationID.Int64(), 10)},
-			AgentBindingID:  bindingID,
-			ResourceType:    "application_version",
-			ResourceID:      strconv.FormatInt(applicationVersionID.Int64(), 10),
-		})
+			Type:           securityaudit.TypeDecision,
+			Action:         "agent_identity_binding.bind",
+			Effect:         securityaudit.EffectDeny,
+			Reasons:        []string{ReasonDefinitionDigestMismatch, "application." + applicationID.String()},
+			AgentBindingID: bindingID,
+			ResourceType:   "application_version",
+			ResourceID:     applicationVersionID.String(),
+		}.InProject(uuid.UUID(tenantProjectID)))
 	})
 }

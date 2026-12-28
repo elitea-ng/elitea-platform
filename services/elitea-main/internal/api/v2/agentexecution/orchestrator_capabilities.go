@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -13,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
@@ -96,7 +99,7 @@ func newOrchestratorCapabilitiesRoute(
 			CurrentApplicationStartMode,
 			func(request *http.Request) (string, bool) {
 				projectID := chi.URLParam(request, "projectID")
-				_, valid := positiveCanonicalID(projectID)
+				_, valid := positiveProjectID(projectID)
 				return projectID, valid
 			},
 			CurrentApplicationStartPermission,
@@ -133,19 +136,48 @@ type searchCapabilitiesBody struct {
 }
 
 type describeCapabilityBody struct {
-	Kind      string                         `json:"kind"`
-	ID        int64                          `json:"id"`
-	VersionID objectids.ApplicationVersionID `json:"version_id"`
+	Kind      string             `json:"kind"`
+	ID        objectids.ObjectID `json:"id"`
+	VersionID objectids.ObjectID `json:"version_id"`
 }
 
 type admitDelegatedLaunchBody struct {
-	ParentExecutionID string                         `json:"parent_execution_id"`
-	ParentGeneration  uint64                         `json:"parent_generation"`
-	Kind              string                         `json:"kind"`
-	ID                int64                          `json:"id"`
-	VersionID         objectids.ApplicationVersionID `json:"version_id"`
-	ActiveAncestorIDs []int64                        `json:"active_ancestor_ids"`
-	CurrentDepth      uint32                         `json:"current_depth"`
+	ParentExecutionID string                    `json:"parent_execution_id"`
+	ParentGeneration  uint64                    `json:"parent_generation"`
+	Kind              string                    `json:"kind"`
+	ID                objectids.ObjectID        `json:"id"`
+	VersionID         objectids.ObjectID        `json:"version_id"`
+	ActiveAncestorIDs []objectids.ApplicationID `json:"active_ancestor_ids"`
+	CurrentDepth      uint32                    `json:"current_depth"`
+	ClaimID           string                    `json:"claim_id"`
+	FenceToken        []byte                    `json:"fence_token"`
+	ParentLaunchID    string                    `json:"parent_launch_id"`
+	CallID            string                    `json:"call_id"`
+	BatchEventID      string                    `json:"batch_event_id"`
+	Ordinal           uint32                    `json:"ordinal"`
+	ArgumentsSHA256   string                    `json:"arguments_sha256"`
+}
+
+func verifiedPeerCertificate(ctx context.Context) *x509.Certificate {
+	p, ok := peer.FromContext(ctx)
+	if !ok || p.AuthInfo == nil {
+		return nil
+	}
+	var state credentials.TLSInfo
+	switch info := p.AuthInfo.(type) {
+	case credentials.TLSInfo:
+		state = info
+	case *credentials.TLSInfo:
+		if info != nil {
+			state = *info
+		}
+	default:
+		return nil
+	}
+	if len(state.State.VerifiedChains) == 0 || len(state.State.VerifiedChains[0]) == 0 {
+		return nil
+	}
+	return state.State.VerifiedChains[0][0]
 }
 
 func decodeOrchestratorJSON(writer http.ResponseWriter, request *http.Request, dst any) bool {
@@ -175,11 +207,11 @@ func rawJSONOrNil(raw []byte) json.RawMessage {
 	return json.RawMessage(raw)
 }
 
-func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64, int64, bool) {
+func orchestratorActor(writer http.ResponseWriter, request *http.Request) (objectids.ProjectID, objectids.UserID, bool) {
 	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
 		writeInvalidExecutionRequestFault(writer, request, nil)
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
@@ -187,17 +219,17 @@ func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	actorUserID, ok := user.OwningUserID()
-	if !ok || actorUserID <= 0 {
+	if !ok || !actorUserID.Valid() {
 		writeJSON(writer, http.StatusUnauthorized, map[string]string{
 			"error":   "unauthorized",
 			"message": "authentication is required",
 		})
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
-	return projectID.Int64(), actorUserID, true
+	return projectID, actorUserID, true
 }
 
 func writeCapabilityError(writer http.ResponseWriter, request *http.Request, err error) {
@@ -224,7 +256,7 @@ func (h *orchestratorCapabilitiesHandler) Search(writer http.ResponseWriter, req
 		return
 	}
 	out, err := h.useCase.SearchCapabilities(request.Context(), agentexecutionapp.SearchCapabilitiesRequest{
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
 		Query:       strings.TrimSpace(body.Query),
 		Kinds:       body.Kinds,
@@ -251,7 +283,7 @@ func (h *orchestratorCapabilitiesHandler) Describe(writer http.ResponseWriter, r
 		return
 	}
 	out, err := h.useCase.DescribeCapability(request.Context(), agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
 		Kind:        strings.TrimSpace(body.Kind),
 		ID:          body.ID,
@@ -282,15 +314,23 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		return
 	}
 	out, err := h.useCase.AdmitDelegatedLaunch(request.Context(), agentexecutionapp.AdmitDelegatedLaunchRequest{
-		ProjectID:         objectids.ProjectIDFromInt64(projectID),
+		ProjectID:         projectID,
 		ActorUserID:       actorUserID,
 		ParentExecutionID: strings.TrimSpace(body.ParentExecutionID),
 		ParentGeneration:  body.ParentGeneration,
 		Kind:              strings.TrimSpace(body.Kind),
 		ID:                body.ID,
 		VersionID:         body.VersionID,
-		ActiveAncestorIDs: ancestorIDs(body.ActiveAncestorIDs),
+		ActiveAncestorIDs: body.ActiveAncestorIDs,
 		CurrentDepth:      body.CurrentDepth,
+		ClaimID:           body.ClaimID,
+		FenceToken:        body.FenceToken,
+		PeerCertificate:   verifiedPeerCertificate(request.Context()),
+		ParentLaunchID:    body.ParentLaunchID,
+		CallID:            body.CallID,
+		BatchEventID:      body.BatchEventID,
+		Ordinal:           body.Ordinal,
+		ArgumentsSHA256:   body.ArgumentsSHA256,
 	})
 	if err != nil {
 		writeCapabilityError(writer, request, err)
@@ -308,17 +348,9 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		"grant_json":              rawJSONOrNil(out.GrantJSON),
 		"required_toolkit_types":  out.RequiredToolkitTypes,
 		"required_data_classes":   out.RequiredDataClasses,
+		"launch_id":               out.LaunchID,
+		"launch_digest_sha256":    out.LaunchDigestSHA256,
+		"definition_sha256":       out.DefinitionSHA256,
+		"admitted_depth":          out.AdmittedDepth,
 	})
-}
-
-// ancestorIDs reads the numbers of the request into the id type of the agents.
-func ancestorIDs(ids []int64) []objectids.ApplicationID {
-	if ids == nil {
-		return nil
-	}
-	out := make([]objectids.ApplicationID, len(ids))
-	for i, id := range ids {
-		out[i] = objectids.ApplicationIDFromInt64(id)
-	}
-	return out
 }

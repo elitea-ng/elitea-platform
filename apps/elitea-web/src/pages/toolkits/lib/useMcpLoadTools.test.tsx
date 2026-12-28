@@ -40,14 +40,14 @@ afterEach(() => {
 describe('useMcpLoadTools', () => {
   it('contributes nothing for a toolkit that is not MCP-shaped', () => {
     const { result } = renderHook(
-      () => useMcpLoadTools({ projectId: '1', editToolDetail: detail({ type: 'github' }), onChangeToolDetail: vi.fn() }),
+      () => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: detail({ type: 'github' }), onChangeToolDetail: vi.fn() }),
       { wrapper },
     );
     expect(result.current).toBeUndefined();
   });
 
   it('contributes nothing when there is no toolkit at all', () => {
-    const { result } = renderHook(() => useMcpLoadTools({ projectId: '1', editToolDetail: null, onChangeToolDetail: vi.fn() }), { wrapper });
+    const { result } = renderHook(() => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: null, onChangeToolDetail: vi.fn() }), { wrapper });
     expect(result.current).toBeUndefined();
   });
 
@@ -63,7 +63,7 @@ describe('useMcpLoadTools', () => {
     { name: 'a pre-built MCP can load with no URL of its own', toolkitType: 'mcp_context7', settings: {}, can: true },
   ])('$name', ({ toolkitType, settings, can }) => {
     const { result } = renderHook(
-      () => useMcpLoadTools({ projectId: '1', editToolDetail: detail({ type: toolkitType, settings }), onChangeToolDetail: vi.fn() }),
+      () => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: detail({ type: toolkitType, settings }), onChangeToolDetail: vi.fn() }),
       { wrapper },
     );
     expect(result.current?.canLoadTools).toBe(can);
@@ -102,7 +102,7 @@ describe('useMcpLoadTools', () => {
       settings: { url: 'https://mcp-mock:8443/mcp', timeout: 120, headers: { Authorization: 'Bearer t' } },
     });
 
-    const { result } = renderHook(() => useMcpLoadTools({ projectId: '1', editToolDetail, onChangeToolDetail }), { wrapper });
+    const { result } = renderHook(() => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail, onChangeToolDetail }), { wrapper });
     act(() => result.current?.onLoadTools());
 
     await waitFor(() => expect(onChangeToolDetail).toHaveBeenCalledTimes(1));
@@ -127,7 +127,7 @@ describe('useMcpLoadTools', () => {
     const onChangeToolDetail = vi.fn();
     const editToolDetail = detail({ settings: { url: 'https://mcp-mock:8443/mcp' } });
 
-    const { result } = renderHook(() => useMcpLoadTools({ projectId: '1', editToolDetail, onChangeToolDetail }), { wrapper });
+    const { result } = renderHook(() => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail, onChangeToolDetail }), { wrapper });
     act(() => result.current?.onLoadTools());
 
     await waitFor(() => expect(onChangeToolDetail).toHaveBeenCalledTimes(1));
@@ -156,7 +156,7 @@ describe('useMcpLoadTools', () => {
     const remote = renderHook(
       () =>
         useMcpLoadTools({
-          projectId: '1',
+          projectId: '00000001-0000-4000-8001-000000000000',
           editToolDetail: detail({ type: 'mcp', settings: { url: 'https://mcp-mock:8443/mcp' } }),
           onChangeToolDetail: vi.fn(),
         }),
@@ -167,7 +167,7 @@ describe('useMcpLoadTools', () => {
     expect(bodies[0]?.['toolkit_type']).toBeUndefined();
 
     const prebuilt = renderHook(
-      () => useMcpLoadTools({ projectId: '1', editToolDetail: detail({ type: 'mcp_context7', settings: {} }), onChangeToolDetail: vi.fn() }),
+      () => useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: detail({ type: 'mcp_context7', settings: {} }), onChangeToolDetail: vi.fn() }),
       { wrapper },
     );
     act(() => prebuilt.result.current?.onLoadTools());
@@ -186,7 +186,7 @@ describe('useMcpLoadTools', () => {
     const { result } = renderHook(
       () =>
         useMcpLoadTools({
-          projectId: '1',
+          projectId: '00000001-0000-4000-8001-000000000000',
           editToolDetail: detail({ settings: { url: 'https://mcp-mock:8443/mcp', timeout: '90' } }),
           onChangeToolDetail: vi.fn(),
         }),
@@ -208,7 +208,7 @@ describe('useMcpLoadTools', () => {
     const { result } = renderHook(
       () =>
         useMcpLoadTools({
-          projectId: '1',
+          projectId: '00000001-0000-4000-8001-000000000000',
           editToolDetail: detail({ settings: { url: 'https://dead.example/mcp' } }),
           onChangeToolDetail,
         }),
@@ -234,7 +234,7 @@ describe('useMcpLoadTools', () => {
     const { result } = renderHook(
       () =>
         useMcpLoadTools({
-          projectId: '1',
+          projectId: '00000001-0000-4000-8001-000000000000',
           editToolDetail: detail({ settings: { url: 'https://mcp-mock:8443/mcp' } }),
           onChangeToolDetail: vi.fn(),
         }),
@@ -250,9 +250,9 @@ describe('useMcpLoadTools', () => {
 
   it('answers a click on Login with a message: the reason when the server refuses (issue 2125)', async () => {
     server.use(http.post(PATH, () => HttpResponse.json({ success: false, error: 'Unauthorized' })));
-    const detailWithHeader = detail({ id: 7, settings: { url: 'https://mcp-mock:8443/mcp', headers: { Authorization: 'Bearer {{secret.token}}' } } });
+    const detailWithHeader = detail({ id: '00000007-0000-4000-8001-000000000000', settings: { url: 'https://mcp-mock:8443/mcp', headers: { Authorization: 'Bearer {{secret.token}}' } } });
     function Probe() {
-      const slot = useMcpLoadTools({ projectId: '1', editToolDetail: detailWithHeader, onChangeToolDetail: vi.fn() });
+      const slot = useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: detailWithHeader, onChangeToolDetail: vi.fn() });
       return <>{slot?.mcpAuthStatus}</>;
     }
     render(
@@ -269,9 +269,9 @@ describe('useMcpLoadTools', () => {
 
   it('answers a successful Login with the tool count, and the message can be dismissed (issue 2125)', async () => {
     server.use(http.post(PATH, () => HttpResponse.json({ success: true, tools: [{ name: 'echo' }], args_schemas: { echo: { properties: {} }, bad: 'x' } })));
-    const savedDetail = detail({ id: 7, settings: { url: 'https://mcp-mock:8443/mcp' } });
+    const savedDetail = detail({ id: '00000007-0000-4000-8001-000000000000', settings: { url: 'https://mcp-mock:8443/mcp' } });
     function Probe() {
-      const slot = useMcpLoadTools({ projectId: '1', editToolDetail: savedDetail, onChangeToolDetail: vi.fn() });
+      const slot = useMcpLoadTools({ projectId: '00000001-0000-4000-8001-000000000000', editToolDetail: savedDetail, onChangeToolDetail: vi.fn() });
       return <>{slot?.mcpAuthStatus}</>;
     }
     render(
@@ -292,7 +292,7 @@ describe('useMcpLoadTools', () => {
     const { result } = renderHook(
       () =>
         useMcpLoadTools({
-          projectId: '1',
+          projectId: '00000001-0000-4000-8001-000000000000',
           editToolDetail: detail({ settings: { url: 'https://mcp-mock:8443/mcp' } }),
           onChangeToolDetail: vi.fn(),
         }),
@@ -332,7 +332,7 @@ describe('useMcpLoadTools', () => {
       const hook = renderHook(
         () =>
           useMcpLoadTools({
-            projectId: '1',
+            projectId: '00000001-0000-4000-8001-000000000000',
             editToolDetail: detail({ settings: { url: 'https://mcp.example/mcp', scopes: ['read', 7, 'write'] } }),
             onChangeToolDetail,
           }),

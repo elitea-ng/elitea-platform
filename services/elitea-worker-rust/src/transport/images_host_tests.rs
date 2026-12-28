@@ -29,6 +29,8 @@ use super::runtime_context::ClaimScopedEliteaContext;
 use crate::indexing::tools::LazyStepbackModel;
 use crate::toolkits::{FrozenToolSnapshot, ToolAdmissionPolicy};
 
+/// The project of the claim: the GUID `ClaimScopedEliteaContext::fixture(42, ..)` names.
+const PROJECT: &str = "00000000-0000-0000-0000-000000000042";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake";
 
 /// What the gateway saw: route, headers of interest and the body.
@@ -131,9 +133,10 @@ impl Rig {
             Arc::clone(&gateway) as Arc<dyn ModelGatewayTransport>,
             Duration::from_secs(5),
         );
-        let host = ClaimOfficeHost::new(runtime, "pat-token", "42", LazyStepbackModel::unbound())
-            .expect("host")
-            .with_images(images, context);
+        let host =
+            ClaimOfficeHost::new(runtime, "pat-token", PROJECT, LazyStepbackModel::unbound())
+                .expect("host")
+                .with_images(images, context);
         let host = match budget {
             Some(budget) => host.with_budget(budget),
             None => host,
@@ -142,7 +145,7 @@ impl Rig {
         let authority = ArtifactToolAuthority::new(Arc::new(NoPlatform) as Arc<dyn PlatformWriter>)
             .with_office(Arc::new(host));
         let version = json!({"tools": [{
-            "id": 9, "type": "imagegen", "toolkit_name": "pics",
+            "id": "00000000-0000-0000-0000-000000000009", "type": "imagegen", "toolkit_name": "pics",
             "settings": {"image_generation_model": "E2E-MOCK-IMAGE-MODEL", "bucket": "pics",
                          "name_prefix": "e2e-proof-"}
         }]});
@@ -218,7 +221,7 @@ async fn generate_image_calls_the_gateway_under_the_claim_and_stores_the_png() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].path, "/llm/v1/images/generations");
     assert_eq!(seen[0].content_type, "application/json");
-    assert_eq!(seen[0].project, "42");
+    assert_eq!(seen[0].project, "00000000-0000-0000-0000-000000000042");
     assert_eq!(seen[0].execution, "0123456789abcdef0123456789abcdef");
     assert_eq!(seen[0].authorization, "Bearer pat-token");
     let body: Value = serde_json::from_slice(&seen[0].body).expect("json");
@@ -397,7 +400,7 @@ async fn object_size_is_the_declared_length_of_a_head() {
     api.put("cat.png", vec![7_u8; 1234]);
     let runtime = Arc::new(api.runtime());
     let host =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     assert_eq!(
         host.object_size("pics", "cat.png").await.expect("size"),
         Some(1234)
@@ -423,7 +426,7 @@ async fn an_unusable_upload_file_name_is_an_invalid_request_and_nothing_is_sent(
     );
     // A call that is never sent gives its budget unit back.
     let budget = super::model_text::ModelCallBudget::new(1);
-    let host = ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound())
+    let host = ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound())
         .expect("host")
         .with_images(
             images,
@@ -466,13 +469,13 @@ async fn a_direct_call_lists_imagegen_and_refuses_its_write_tools_without_a_roun
     ) as Arc<dyn PlatformWriter>)
     .with_office(Arc::new(NoRoundTripImagesHost));
     let config = serde_json::to_vec(&json!({
-        "id": 9, "type": "imagegen", "toolkit_name": "pics",
+        "id": "00000000-0000-0000-0000-000000000009", "type": "imagegen", "toolkit_name": "pics",
         "settings": {"image_generation_model": "m", "bucket": "pics"}
     }))
     .expect("config");
     let request = DirectToolkitRequest::parse_call(
         "imagegen",
-        "9",
+        "00000000-0000-0000-0000-000000000009",
         "generate_image",
         &config,
         br#"{"prompt":"a cat"}"#,
@@ -522,7 +525,7 @@ async fn a_host_without_the_images_client_does_not_serve_the_toolkit() {
     let api = ObjectApi::new();
     let runtime = Arc::new(api.runtime());
     let host =
-        ClaimOfficeHost::new(runtime, "pat", "42", LazyStepbackModel::unbound()).expect("host");
+        ClaimOfficeHost::new(runtime, "pat", PROJECT, LazyStepbackModel::unbound()).expect("host");
     assert!(!host.serves_images());
     let refused = host
         .generate_images(elitea_agent_runtime::toolkits::ImageGenerateRequest {
@@ -643,7 +646,7 @@ async fn stepback_office_and_images_stop_at_the_one_shared_cap() {
         Arc::clone(&gateway) as Arc<dyn ModelGatewayTransport>,
         Duration::from_secs(5),
     );
-    let host = ClaimOfficeHost::new(runtime, "pat-token", "42", model(&budget))
+    let host = ClaimOfficeHost::new(runtime, "pat-token", PROJECT, model(&budget))
         .expect("host")
         .with_images(
             images,

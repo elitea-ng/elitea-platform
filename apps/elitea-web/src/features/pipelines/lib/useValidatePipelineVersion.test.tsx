@@ -39,7 +39,7 @@ describe('useValidatePipelineVersion', () => {
         HttpResponse.json({ valid: true }, { status: 200 }),
       ),
     );
-    const { result } = renderHook(() => useValidatePipelineVersion({ projectId: 'p1', applicationId: 1, versionId: 2 }), {
+    const { result } = renderHook(() => useValidatePipelineVersion({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), {
       wrapper,
     });
 
@@ -52,7 +52,7 @@ describe('useValidatePipelineVersion', () => {
         HttpResponse.json({ error: 'not found' }, { status: 404 }),
       ),
     );
-    const { result } = renderHook(() => useValidatePipelineVersion({ projectId: 'p1', applicationId: 1, versionId: 2 }), {
+    const { result } = renderHook(() => useValidatePipelineVersion({ projectId: 'p1', applicationId: '00000001-0000-4000-8001-000000000000', versionId: '00000002-0000-4000-8001-000000000000' }), {
       wrapper,
     });
 

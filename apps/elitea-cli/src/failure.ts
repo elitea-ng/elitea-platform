@@ -26,6 +26,8 @@ export const EXIT = {
   temporary: 5,
   /** The run is not finished: parked for a person, or still working when the wait ended. */
   pending: 6,
+  /** A command that checks or writes files refused: a problem in a file, drift, a published or live version. */
+  refused: 7,
   /** Interrupted with Ctrl-C. */
   interrupted: 130,
 } as const;
@@ -63,11 +65,20 @@ export class SignInError extends Error {
   }
 }
 
+/** A refusal of the check or the apply: the files or the server's state do not allow it. Exit 7. */
+export class Refused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Refused";
+  }
+}
+
 /** A message, an exit code and a kind for any error a command can end with. */
 export function failureOf(error: unknown): Failure {
   if (error instanceof NotSignedIn) return { code: EXIT.signedOut, kind: "signed_out", message: safeText(error.message, 500) };
   if (error instanceof Unsupported) return { code: EXIT.unsupported, kind: "unsupported", message: safeText(error.message, 1_000) };
   if (error instanceof SignInError) return { code: EXIT.failed, kind: "sign_in", message: safeText(error.message, 1_000) };
+  if (error instanceof Refused) return { code: EXIT.refused, kind: "refused", message: safeText(error.message, 1_000) };
   if (error instanceof UsageError) return { code: EXIT.usage, kind: "usage", message: safeText(error.message, 1_000) };
   if (error instanceof TokenError) {
     const message = safeText(error.message, 1_000);

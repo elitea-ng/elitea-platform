@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -26,8 +25,8 @@ type CurrentIndexCancelRequest struct {
 }
 
 func (r CurrentIndexCancelRequest) Validate() error {
-	if r.ProjectID <= 0 || r.ProjectID > math.MaxInt32 ||
-		r.ToolkitID <= 0 || r.ToolkitID > math.MaxInt32 ||
+	if !r.ProjectID.Valid() ||
+		!r.ToolkitID.Valid() ||
 		!validCurrentIndexCancelName(r.IndexName) ||
 		!validCurrentIndexExecutionID(r.ExecutionID) {
 		return ErrInvalidCurrentIndexCancel

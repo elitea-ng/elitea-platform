@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +55,7 @@ SELECT brief_state FROM elitea_runtime.run_chains WHERE root_execution_id = $1`,
 
 // markMessageMeta merges fields into one answer's meta.
 func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageID string, fields map[string]any) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -67,7 +66,7 @@ func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.Project
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = COALESCE(meta, '{}'::jsonb) || $2::jsonb
-WHERE uuid = $1::uuid`, schema), messageID, string(mark)); err != nil {
+WHERE id = $1::uuid`, schema), messageID, string(mark)); err != nil {
 		return fmt.Errorf("run brief: mark the answer: %w", err)
 	}
 	return nil
@@ -245,7 +244,7 @@ func (r *RunChainsRepository) RecordCheck(
 		var (
 			response *string
 			origin   string
-			project  int64
+			project  objectids.ProjectID
 		)
 		err := tx.QueryRow(ctx, `
 WITH linked AS (
@@ -281,7 +280,7 @@ WHERE execution_id = $2 AND root_execution_id = $1`, root, executionID).Scan(&pr
 		if origin != unattended.OriginCloud || response == nil {
 			return nil
 		}
-		return markMessageMeta(ctx, tx, objectids.ProjectIDFromInt64(project), *response, map[string]any{"goal_check": result.Public()})
+		return markMessageMeta(ctx, tx, project, *response, map[string]any{"goal_check": result.Public()})
 	})
 	return stored, err
 }
@@ -306,18 +305,18 @@ func (r *RunChainsRepository) RootRequest(ctx context.Context, root string) (str
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
 	var text string
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index), '')
+SELECT COALESCE(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), '')
 FROM %[1]s.chat_message_group AS answer
 JOIN %[1]s.chat_message_group AS question ON question.id = answer.reply_to_id
 JOIN %[1]s.chat_message_items AS i ON i.message_group_id = question.id
 JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
-WHERE answer.uuid = $1::uuid`, schema), response).Scan(&text)
+WHERE answer.id = $1::uuid`, schema), response).Scan(&text)
 	if err != nil {
 		return "", fmt.Errorf("run brief: read the request: %w", err)
 	}
@@ -335,14 +334,14 @@ func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (stri
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 WITH anchor AS (
     SELECT conversation_id, COALESCE(reply_to_id, id) AS first_id
-    FROM %[1]s.chat_message_group WHERE uuid = $1::uuid
+    FROM %[1]s.chat_message_group WHERE id = $1::uuid
 )
 SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
        COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -359,16 +358,17 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                                            ORDER BY e.key LIMIT $6) AS a)
                                 WHEN octet_length(s.tool_inputs::text) <= $4 THEN s.tool_inputs
                                 ELSE to_jsonb($5::text) END,
-                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.id)
+                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.seq)
                  FROM %[1]s.chat_message_trace_step AS s
                  WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), '[]'::jsonb),
-       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index)
+       COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq)
                  FROM %[1]s.chat_message_items AS i
                  JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
                  WHERE i.message_group_id = g.id), '')
 FROM %[1]s.chat_message_group AS g, anchor
-WHERE g.conversation_id = anchor.conversation_id AND g.id >= anchor.first_id
-ORDER BY g.id DESC
+WHERE g.conversation_id = anchor.conversation_id AND g.seq >= (
+    SELECT first.seq FROM %[1]s.chat_message_group AS first WHERE first.id = anchor.first_id)
+ORDER BY g.seq DESC
 LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
 		transcriptArgReadRunes, transcriptArgOmitted, transcriptArgKeys)
 	if err != nil {
@@ -440,9 +440,9 @@ func transcriptPart(question bool, tools, text string) string {
 }
 
 // rootAnswer is a chain's project and its root's answer message.
-func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (int64, string, error) {
+func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (objectids.ProjectID, string, error) {
 	var (
-		project  int64
+		project  objectids.ProjectID
 		response *string
 	)
 	err := r.pool.QueryRow(ctx, `
@@ -451,10 +451,10 @@ FROM elitea_runtime.run_chains AS c
 JOIN elitea_runtime.run_chain_links AS k ON k.execution_id = c.root_execution_id
 WHERE c.root_execution_id = $1`, root).Scan(&project, &response)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, "", nil
+		return objectids.ProjectID{}, "", nil
 	}
 	if err != nil {
-		return 0, "", fmt.Errorf("run brief: read the root: %w", err)
+		return objectids.ProjectID{}, "", fmt.Errorf("run brief: read the root: %w", err)
 	}
 	if response == nil {
 		return project, "", nil

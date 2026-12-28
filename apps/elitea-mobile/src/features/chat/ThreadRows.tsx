@@ -198,7 +198,7 @@ export function ProjectInstructionsMarker({ applied, files }: { applied: boolean
 /** What a refused outbox item carried besides its text (kept on "Send again"). */
 function extrasOf(item: OutboxItem): SendExtras {
   try {
-    const { mentions, attachments, addressedTo } = restorePreparedTurn(item.bodyJson).request;
+    const { mentions, attachments, addressedTo } = restorePreparedTurn(item.bodyJson, item).request;
     // Refused for an addressee that left: sent again, the floor decides instead.
     return { mentions, attachments, addressedTo: item.lastError === 'addressee_not_in_conversation' ? null : addressedTo };
   } catch (error) {
@@ -255,7 +255,7 @@ export function GuardrailNoticeRows({
  * A run of agent-to-agent messages (decision 7e) folded into one "Side conversation (n)" row; a
  * tap opens it into compact "A → B" rows, each with its text.
  */
-export function SideTalkRow({ messages, nameOf }: { messages: readonly ChatMessage[]; nameOf: (participantId: number) => string | null }) {
+export function SideTalkRow({ messages, nameOf }: { messages: readonly ChatMessage[]; nameOf: (participantId: ObjectId) => string | null }) {
   const { colors, radius } = useDesign();
   const [open, setOpen] = useState(false);
   return (

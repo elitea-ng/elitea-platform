@@ -8,6 +8,8 @@ import { HttpResponse, http } from 'msw';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { ThemeProvider } from '@mui/material/styles';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import HelpCenterPage, { resolveLinks } from './HelpCenterPage';
@@ -22,7 +24,7 @@ const videoLibraryConfig = RESOURCE_CARD_CONFIGS[2]!;
 
 /**
  * The Help Center now READS its cards from
- * `GET /admin/plugin_config_values/prompt_lib/resources` — the section the admin
+ * `GET /console/plugin_config_values/prompt_lib/resources` — the section the admin
  * Configuration page writes (unit A14, issue #200). Before that the hook made no
  * request at all, and the endpoint it would have called returned chat and upload
  * limits, which is why every card rendered an empty state.
@@ -52,7 +54,7 @@ afterEach(() => {
 function serveResourceValues(values: Record<string, unknown>): void {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_values/prompt_lib/resources', () =>
+    http.get('*/console/plugin_config_values/prompt_lib/resources', () =>
       HttpResponse.json({ values }),
     ),
   );
@@ -92,7 +94,7 @@ describe('resolveLinks (finding #3 regression)', () => {
   });
 
   /*
-   * The real shape on the wire: `GET /admin/plugin_config_values/prompt_lib/
+   * The real shape on the wire: `GET /console/plugin_config_values/prompt_lib/
    * resources` answers every card's `linksKey` as `[]`, not an absent key,
    * on a fresh deployment (confirmed live) — an empty array must fall back
    * to defaultLinks too, or #891's fix never actually applies in production.
@@ -174,10 +176,41 @@ describe('HelpCenterPage', () => {
     expect(region).toHaveAttribute('tabindex', '0');
   });
 
+  it('spaces the introduction and the grid of cards on the spacing scale', async () => {
+    serveResourceValues({});
+    renderHelpCenter(<HelpCenterPage />);
+
+    const intro = getComputedStyle((await screen.findByText('Explore Help Center')).parentElement as HTMLElement);
+    expect(intro.gap).toBe(spacingStep(1));
+    expect([intro.paddingTop, intro.paddingBottom]).toEqual([spacingStep(2), spacingStep(2)]);
+
+    const card = document.querySelector(`[data-tour="${documentationConfig.tourTargetId}"]`);
+    expect(getComputedStyle(card?.parentElement as HTMLElement).gap).toBe(spacingStep(2));
+  });
+
+  it('paints the introduction, the links, the badge and the empty state in the colour roles', async () => {
+    serveResourceValues({
+      [documentationConfig.linksKey]: [
+        { title: 'Getting started', url: 'https://docs.example.com/start' },
+        { title: 'Legacy guide' },
+      ],
+    });
+    renderHelpCenter(<HelpCenterPage />);
+
+    expect(rulesOf(await screen.findByRole('link', { name: 'Getting started' }))).toContain(
+      'color: var(--el-palette-role-signal)',
+    );
+    const intro = screen.getByText('Guides, documentation, and release notes to support your work.');
+    expect(rulesOf(intro.parentElement as HTMLElement)).toContain('color: var(--el-palette-role-text)');
+    for (const muted of ['Legacy guide (undefined)', 'Latest', /^No videos yet\./]) {
+      expect(rulesOf(screen.getByText(muted))).toContain('color: var(--el-palette-role-textMuted)');
+    }
+  });
+
   it('falls back to every card enabled with no links when the read fails', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/admin/plugin_config_values/prompt_lib/resources', () =>
+      http.get('*/console/plugin_config_values/prompt_lib/resources', () =>
         HttpResponse.json({ error: 'boom' }, { status: 500 }),
       ),
     );
@@ -196,7 +229,7 @@ describe('HelpCenterPage', () => {
     // still show it. The empty state names the state and the place where an
     // administrator adds the links.
     const cardsWithNoDefault = RESOURCE_CARD_CONFIGS.filter((config) => config.defaultLinks === undefined);
-    expect(screen.getAllByText(/An administrator can add links in Admin › Configuration › Help Center\./)).toHaveLength(
+    expect(screen.getAllByText(/An administrator can add links in Console › Configuration › Help center\./)).toHaveLength(
       cardsWithNoDefault.length,
     );
     expect(screen.getByText(/^No videos yet\./)).toBeInTheDocument();

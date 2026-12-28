@@ -15,7 +15,7 @@ import (
 )
 
 type embeddingConfigurationReaderStub struct {
-	configurations map[int32]CurrentEmbeddingConfiguration
+	configurations map[objectids.ProjectID]CurrentEmbeddingConfiguration
 	calls          []embeddingConfigurationCall
 	err            error
 }
@@ -33,7 +33,7 @@ func (s *embeddingConfigurationReaderStub) FindCurrentEmbeddingConfiguration(_ c
 	if s.err != nil {
 		return CurrentEmbeddingConfiguration{}, false, s.err
 	}
-	configuration, found := s.configurations[int32(projectID.Int64())]
+	configuration, found := s.configurations[projectID]
 	return configuration, found, nil
 }
 
@@ -45,20 +45,20 @@ func (s *embeddingConfigurationReaderStub) FindCurrentEmbeddingConfiguration(_ c
 // bound configuration identity and in the exact reader calls made.
 func TestCurrentEmbeddingBindingResolverBindsTheConfigurationRowTheGatewayReads(t *testing.T) {
 	projectLocal := currentEmbeddingConfiguration(
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		"00000000-0000-0000-0000-000000000701",
 		"embed",
 		false,
 	)
 	publicShared := currentEmbeddingConfiguration(
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		"00000000-0000-0000-0000-000000000101",
 		"embed",
 		true,
 	)
 	tests := []struct {
 		name       string
-		configs    map[int32]CurrentEmbeddingConfiguration
+		configs    map[objectids.ProjectID]CurrentEmbeddingConfiguration
 		wantCalls  []embeddingConfigurationCall
 		wantConfig *CurrentEmbeddingConfiguration
 	}{
@@ -67,11 +67,11 @@ func TestCurrentEmbeddingBindingResolverBindsTheConfigurationRowTheGatewayReads(
 			// row: if the public project were searched first (or at all), the
 			// bound uuid and digest would be the public one.
 			name: "project local wins over identically named shared model",
-			configs: map[int32]CurrentEmbeddingConfiguration{
-				7: projectLocal,
-				1: publicShared,
+			configs: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+				objectids.ProjectIDFromTestNumber(7): projectLocal,
+				objectids.ProjectIDFromTestNumber(1): publicShared,
 			},
-			wantCalls:  []embeddingConfigurationCall{{projectID: 7, modelName: "embed"}},
+			wantCalls:  []embeddingConfigurationCall{{projectID: objectids.ProjectIDFromTestNumber(7), modelName: "embed"}},
 			wantConfig: &projectLocal,
 		},
 		{
@@ -79,12 +79,12 @@ func TestCurrentEmbeddingBindingResolverBindsTheConfigurationRowTheGatewayReads(
 			// misses, and only with sharedOnly: a private public-project row
 			// must stay invisible to another tenant.
 			name: "public fallback is consulted second and shared-only",
-			configs: map[int32]CurrentEmbeddingConfiguration{
-				1: publicShared,
+			configs: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+				objectids.ProjectIDFromTestNumber(1): publicShared,
 			},
 			wantCalls: []embeddingConfigurationCall{
-				{projectID: 7, modelName: "embed"},
-				{projectID: 1, modelName: "embed", sharedOnly: true},
+				{projectID: objectids.ProjectIDFromTestNumber(7), modelName: "embed"},
+				{projectID: objectids.ProjectIDFromTestNumber(1), modelName: "embed", sharedOnly: true},
 			},
 			wantConfig: &publicShared,
 		},
@@ -95,11 +95,11 @@ func TestCurrentEmbeddingBindingResolverBindsTheConfigurationRowTheGatewayReads(
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			configurations := &embeddingConfigurationReaderStub{configurations: test.configs}
-			resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+			resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 			if err != nil {
 				t.Fatal(err)
 			}
-			binding, err := resolver.Resolve(context.Background(), 7, "embed", nil)
+			binding, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,13 +160,13 @@ func TestCurrentEmbeddingBindingResolverBindsTheConfigurationRowTheGatewayReads(
 //     model the operator did not ask for.
 func TestCurrentEmbeddingBindingResolverRefusesAModelNameNoRowHolds(t *testing.T) {
 	configurations := &embeddingConfigurationReaderStub{
-		configurations: map[int32]CurrentEmbeddingConfiguration{},
+		configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{},
 	}
-	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding, err := resolver.Resolve(context.Background(), 7, "embed", nil)
+	binding, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil)
 	if !errors.Is(err, ErrCurrentEmbeddingBindingUnavailable) {
 		t.Fatalf("err=%v want=%v", err, ErrCurrentEmbeddingBindingUnavailable)
 	}
@@ -176,8 +176,8 @@ func TestCurrentEmbeddingBindingResolverRefusesAModelNameNoRowHolds(t *testing.T
 	// Both scopes were searched before the refusal. Refusing before the public
 	// scope is read would break the shared-model case above.
 	wantCalls := []embeddingConfigurationCall{
-		{projectID: 7, modelName: "embed"},
-		{projectID: 1, modelName: "embed", sharedOnly: true},
+		{projectID: objectids.ProjectIDFromTestNumber(7), modelName: "embed"},
+		{projectID: objectids.ProjectIDFromTestNumber(1), modelName: "embed", sharedOnly: true},
 	}
 	if !reflect.DeepEqual(configurations.calls, wantCalls) {
 		t.Fatalf("configuration calls=%+v want=%+v", configurations.calls, wantCalls)
@@ -190,18 +190,18 @@ func TestCurrentEmbeddingBindingResolverRefusesAModelNameNoRowHolds(t *testing.T
 	withOther := &embeddingNameAwareReaderStub{
 		rows: map[string]CurrentEmbeddingConfiguration{
 			"some-other-embedding": currentEmbeddingConfiguration(
-				7,
+				objectids.ProjectIDFromTestNumber(7),
 				"00000000-0000-0000-0000-000000000702",
 				"some-other-embedding",
 				false,
 			),
 		},
 	}
-	resolverWithOther, err := NewCurrentEmbeddingBindingResolver(withOther, 1)
+	resolverWithOther, err := NewCurrentEmbeddingBindingResolver(withOther, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding, err = resolverWithOther.Resolve(context.Background(), 7, "embed", nil)
+	binding, err = resolverWithOther.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil)
 	if !errors.Is(err, ErrCurrentEmbeddingBindingUnavailable) {
 		t.Fatalf("err=%v want=%v", err, ErrCurrentEmbeddingBindingUnavailable)
 	}
@@ -212,7 +212,7 @@ func TestCurrentEmbeddingBindingResolverRefusesAModelNameNoRowHolds(t *testing.T
 	// The control: the very same reader admits the name it does hold. Without
 	// this line the assertions above would also pass against a resolver that
 	// refused every request.
-	admitted, err := resolverWithOther.Resolve(context.Background(), 7, "some-other-embedding", nil)
+	admitted, err := resolverWithOther.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "some-other-embedding", nil)
 	if err != nil {
 		t.Fatalf("the reader's own row must still bind: %v", err)
 	}
@@ -242,13 +242,13 @@ func TestCurrentEmbeddingBindingResolverRejectsDuplicateMutableDefinitions(t *te
 	configurations := &embeddingConfigurationReaderStub{
 		err: ErrCurrentEmbeddingBindingAmbiguous,
 	}
-	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := resolver.Resolve(
 		context.Background(),
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		"embed",
 		nil,
 	); !errors.Is(err, ErrCurrentEmbeddingBindingAmbiguous) {
@@ -260,12 +260,12 @@ func TestCurrentEmbeddingBindingResolverRejectsDuplicateMutableDefinitions(t *te
 }
 
 func TestCurrentEmbeddingBindingResolverRequiresConfigurationReader(t *testing.T) {
-	if _, err := NewCurrentEmbeddingBindingResolver(nil, 1); err == nil {
+	if _, err := NewCurrentEmbeddingBindingResolver(nil, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("resolver composed without a configuration reader")
 	}
 	if _, err := NewCurrentEmbeddingBindingResolver(
 		&embeddingConfigurationReaderStub{},
-		0,
+		objectids.ProjectID{},
 	); err == nil {
 		t.Fatal("resolver composed without a public project")
 	}
@@ -273,40 +273,40 @@ func TestCurrentEmbeddingBindingResolverRequiresConfigurationReader(t *testing.T
 
 func TestCurrentEmbeddingBindingResolverRetainsAuthoritativeDefaultTupleWithDuplicateName(t *testing.T) {
 	public := currentEmbeddingConfiguration(
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 		"00000000-0000-0000-0000-000000000101",
 		"embed",
 		true,
 	)
 	configurations := &embeddingConfigurationReaderStub{
-		configurations: map[int32]CurrentEmbeddingConfiguration{
-			7: currentEmbeddingConfiguration(
-				7,
+		configurations: map[objectids.ProjectID]CurrentEmbeddingConfiguration{
+			objectids.ProjectIDFromTestNumber(7): currentEmbeddingConfiguration(
+				objectids.ProjectIDFromTestNumber(7),
 				"00000000-0000-0000-0000-000000000701",
 				"embed",
 				false,
 			),
-			1: public,
+			objectids.ProjectIDFromTestNumber(1): public,
 		},
 	}
-	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	preferredProjectID := objectids.ProjectID(1)
-	first, err := resolver.Resolve(context.Background(), 7, "embed", &preferredProjectID)
+	preferredProjectID := objectids.ProjectIDFromTestNumber(1)
+	first, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", &preferredProjectID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := resolver.Resolve(context.Background(), 7, "embed", &preferredProjectID)
+	second, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", &preferredProjectID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("restart changed binding: first=%+v second=%+v", first, second)
 	}
-	if first.ModelProjectID != 1 ||
-		first.ConfigurationProjectID != 1 ||
+	if first.ModelProjectID != objectids.ProjectIDFromTestNumber(1) ||
+		first.ConfigurationProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		first.ConfigurationUUID != public.UUID ||
 		first.ConfigurationDigest.IsZero() {
 		t.Fatalf("default tuple bound the wrong duplicate: %+v", first)
@@ -319,8 +319,8 @@ func TestCurrentEmbeddingBindingResolverRetainsAuthoritativeDefaultTupleWithDupl
 		t.Fatalf("current route drifted: %+v", first)
 	}
 	if !reflect.DeepEqual(configurations.calls, []embeddingConfigurationCall{
-		{projectID: 1, modelName: "embed", sharedOnly: true},
-		{projectID: 1, modelName: "embed", sharedOnly: true},
+		{projectID: objectids.ProjectIDFromTestNumber(1), modelName: "embed", sharedOnly: true},
+		{projectID: objectids.ProjectIDFromTestNumber(1), modelName: "embed", sharedOnly: true},
 	}) {
 		t.Fatalf("default configuration lookup=%+v", configurations.calls)
 	}
@@ -329,15 +329,15 @@ func TestCurrentEmbeddingBindingResolverRetainsAuthoritativeDefaultTupleWithDupl
 func TestCurrentEmbeddingBindingResolverRejectsDefaultFromUnrelatedProject(t *testing.T) {
 	resolver, err := NewCurrentEmbeddingBindingResolver(
 		&embeddingConfigurationReaderStub{},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unrelatedProjectID := objectids.ProjectID(8)
+	unrelatedProjectID := objectids.ProjectIDFromTestNumber(8)
 	if _, err := resolver.Resolve(
 		context.Background(),
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		"embed",
 		&unrelatedProjectID,
 	); !errors.Is(err, ErrInvalidCurrentEmbeddingBinding) {
@@ -347,7 +347,7 @@ func TestCurrentEmbeddingBindingResolverRejectsDefaultFromUnrelatedProject(t *te
 
 func TestCurrentEmbeddingBindingConfigurationChangeChangesDigest(t *testing.T) {
 	first := currentEmbeddingConfiguration(
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		"00000000-0000-0000-0000-000000000701",
 		"embed",
 		false,
@@ -371,7 +371,7 @@ func TestCurrentEmbeddingBindingConfigurationChangeChangesDigest(t *testing.T) {
 func TestCurrentEmbeddingBindingAcceptsCurrentOptionalCredentialReference(t *testing.T) {
 	configuration := CurrentEmbeddingConfiguration{
 		UUID:      "00000000-0000-0000-0000-000000000701",
-		ProjectID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Type:      "embedding_model",
 		Section:   "embedding",
 		Data:      json.RawMessage(`{"name":"external-embedding","ai_credentials":null}`),
@@ -390,12 +390,12 @@ func TestCurrentEmbeddingBindingAcceptsCurrentOptionalCredentialReference(t *tes
 func TestCurrentEmbeddingBindingResolverRedactsDependencyFailuresAndPreservesCancellation(t *testing.T) {
 	resolver, err := NewCurrentEmbeddingBindingResolver(
 		&embeddingConfigurationReaderStub{err: errors.New("credential-details")},
-		1,
+		objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = resolver.Resolve(context.Background(), 7, "embed", nil)
+	_, err = resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), "embed", nil)
 	if !errors.Is(err, ErrCurrentEmbeddingBindingUnavailable) ||
 		strings.Contains(err.Error(), "credential-details") {
 		t.Fatalf("error=%v", err)
@@ -403,7 +403,7 @@ func TestCurrentEmbeddingBindingResolverRedactsDependencyFailuresAndPreservesCan
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = resolver.Resolve(ctx, 7, "embed", nil)
+	_, err = resolver.Resolve(ctx, objectids.ProjectIDFromTestNumber(7), "embed", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation error=%v", err)
 	}
@@ -413,10 +413,10 @@ func TestEmbeddingBindingValidationContract(t *testing.T) {
 	valid := EmbeddingBinding{
 		SchemaVersion:          CurrentEmbeddingBindingSchema,
 		ModelName:              "embed",
-		ResolvedModelGroup:     "1_embed",
+		ResolvedModelGroup:     objectids.ProjectIDFromTestNumber(1).String() + "_embed",
 		Route:                  "public",
-		ModelProjectID:         1,
-		ConfigurationProjectID: 1,
+		ModelProjectID:         objectids.ProjectIDFromTestNumber(1),
+		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000101",
 		ConfigurationDigest:    currentEmbeddingDigest("valid"),
 	}
@@ -426,9 +426,12 @@ func TestEmbeddingBindingValidationContract(t *testing.T) {
 	tests := []EmbeddingBinding{
 		func() EmbeddingBinding { value := valid; value.Route = "raw"; return value }(),
 		func() EmbeddingBinding { value := valid; value.ResolvedModelGroup = "embed"; return value }(),
-		func() EmbeddingBinding { value := valid; value.ModelProjectID = -1; return value }(),
 		func() EmbeddingBinding { value := valid; value.ConfigurationUUID = ""; return value }(),
-		func() EmbeddingBinding { value := valid; value.ConfigurationProjectID = 7; return value }(),
+		func() EmbeddingBinding {
+			value := valid
+			value.ConfigurationProjectID = objectids.ProjectIDFromTestNumber(7)
+			return value
+		}(),
 		func() EmbeddingBinding {
 			value := valid
 			value.ModelName = strings.Repeat("x", maxEmbeddingBindingIdentity+1)
@@ -479,8 +482,8 @@ func TestEmbeddingBindingValidationSharedGoPythonFixture(t *testing.T) {
 				ModelName:              test.Document.ModelName,
 				ResolvedModelGroup:     test.Document.ResolvedModelGroup,
 				Route:                  test.Document.Route,
-				ModelProjectID:         objectids.ProjectIDFromInt64(int64(test.Document.ModelProjectID)),
-				ConfigurationProjectID: objectids.ProjectIDFromInt64(int64(test.Document.ConfigurationProjectID)),
+				ModelProjectID:         test.Document.ModelProjectID,
+				ConfigurationProjectID: test.Document.ConfigurationProjectID,
 				ConfigurationUUID:      test.Document.ConfigurationUUID,
 				ConfigurationDigest:    digest,
 			}
@@ -507,7 +510,7 @@ func currentEmbeddingConfiguration(
 	})
 	return CurrentEmbeddingConfiguration{
 		UUID:      uuid,
-		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID: projectID,
 		Type:      "embedding_model",
 		Section:   "embedding",
 		Data:      data,

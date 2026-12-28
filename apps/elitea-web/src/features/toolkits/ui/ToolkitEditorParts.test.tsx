@@ -20,8 +20,8 @@ function renderButton(isCreating: boolean) {
       toolkitId={isCreating ? undefined : '7'}
       isDirty
       validationState={{ hasErrors: true, triggerValidation }}
-      createProjectId="1"
-      saveProjectId="1"
+      createProjectId={'00000001-0000-4000-8001-000000000000'}
+      saveProjectId={'00000001-0000-4000-8001-000000000000'}
       deps={deps}
       onToolkitCreated={vi.fn()}
       onToolkitSaved={vi.fn()}

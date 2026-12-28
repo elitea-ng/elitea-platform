@@ -34,9 +34,9 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationSuper)
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusCreated)
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors", "new_name": "reviewers"}), http.StatusOK)
 	renamed := eventsOfKind(accessEvents(t, env.pool), "role_renamed")
 	if len(renamed) != 1 {
@@ -44,19 +44,19 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	}
 	event := renamed[0]
 	if event.Action != "admin.access.role_renamed" || event.Subject != "role/administration:reviewers" ||
-		event.Partition != "0" || event.Principal != fmt.Sprintf("user:%d", env.ids[escalationSuper]) ||
+		event.Partition != securityaudit.PlatformPartitionGUID || event.Principal != fmt.Sprintf("user:%s", env.ids[escalationSuper]) ||
 		setOf(event.Access.Before...) != "auditors" || setOf(event.Access.After...) != "reviewers" ||
 		event.Access.Mode != "administration" || len(event.Access.Fields) != 0 {
 		t.Fatalf("event = %+v", event)
 	}
 
 	// A rename to the same name changes nothing and appends nothing.
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/console/roles/console/console",
 		map[string]any{"name": "reviewers", "new_name": "reviewers"}), http.StatusOK)
 	if got := eventsOfKind(accessEvents(t, env.pool), "role_renamed"); len(got) != 1 {
 		t.Fatalf("role_renamed events = %+v after a same-name rename, want still one", got)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // A central `default` role is renamed with its project copies; the event
@@ -80,7 +80,7 @@ func TestADefaultRoleRenameRecordsTheProjectCopies(t *testing.T) {
 		strings.Join(renamed[0].Access.Fields, ",") != "project_role_copies" {
 		t.Fatalf("role_renamed events = %+v, want one naming the project copies", renamed)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // Apply to Projects appends one summary event per role whose project grants
@@ -93,17 +93,17 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 		t.Fatalf("create = %d", recorder.Code)
 	}
 	before := readMatrix(t, matrix, "administration", "default")
-	if recorder := adminDo(t, matrix, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, matrix, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, before, "models.alpha.view", newRole, true)); recorder.Code != http.StatusOK {
 		t.Fatalf("grant = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := adminDo(t, matrix, http.MethodPost, "/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, matrix, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	pushed := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed")
 	var ours []accessEventRow
 	for _, event := range pushed {
-		if event.Partition != "0" || event.Access.Mode != "default" || !strings.HasPrefix(event.Subject, "project_roles/team:") {
+		if event.Partition != securityaudit.PlatformPartitionGUID || event.Access.Mode != "default" || !strings.HasPrefix(event.Subject, "project_roles/team:") {
 			t.Fatalf("push event = %+v, want the platform partition, mode default and a team subject", event)
 		}
 		if event.Subject == "project_roles/team:"+newRole {
@@ -116,20 +116,20 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 	}
 
 	count := len(pushed)
-	if recorder := adminDo(t, matrix, http.MethodPost, "/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, matrix, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("second sync = %d", recorder.Code)
 	}
 	if got := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed"); len(got) != count {
 		t.Fatalf("a sync that changed nothing appended %d events", len(got)-count)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The personal-project matrix save appends one summary event per role it
 // changed, with what it removed and what it added.
 func TestAPersonalProjectPushAppendsOneSummaryEventPerRole(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
-	recorder := adminDo(t, router, http.MethodPut, "/admin/user_project_permissions/administration?append_user_role",
+	recorder := adminDo(t, router, http.MethodPut, "/console/user_project_permissions/console?append_user_role",
 		map[string][]string{"editor": {"models.beta.view"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", recorder.Code, recorder.Body.String())
@@ -141,12 +141,12 @@ func TestAPersonalProjectPushAppendsOneSummaryEventPerRole(t *testing.T) {
 	event := pushed[0]
 	// The second personal project's editor held models.alpha.view, which the
 	// role-map body replaces.
-	if event.Subject != "project_roles/personal:editor" || event.Partition != "0" || event.Access.Mode != "" ||
+	if event.Subject != "project_roles/personal:editor" || event.Partition != securityaudit.PlatformPartitionGUID || event.Access.Mode != "" ||
 		setOf(event.Access.Before...) != "models.alpha.view" || setOf(event.Access.After...) != "models.beta.view" ||
 		strings.Join(event.Access.Fields, ",") != "roles_assigned" {
 		t.Fatalf("event = %+v", event)
 	}
-	requireChainsVerify(t, pool, 0)
+	requireChainsVerify(t, pool, securityaudit.PlatformPartitionGUID)
 }
 
 // A failed append fails the push and the rename: nothing moves.
@@ -156,7 +156,7 @@ func TestAFailedAppendRollsThePushAndTheRenameBack(t *testing.T) {
 		admin.WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")}))
 	router := userProjectPermissionsRouter(failing)
 	beforeGrants := storedProjectGrants(t, pool, secondPersonalProjectID, "editor")
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/user_project_permissions/administration",
+	if recorder := adminDo(t, router, http.MethodPut, "/console/user_project_permissions/console",
 		map[string][]string{"editor": {"models.beta.view"}}); recorder.Code == http.StatusOK {
 		t.Fatalf("a push answered 200 with a failed append: %s", recorder.Body.String())
 	}

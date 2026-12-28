@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -139,7 +138,7 @@ func (handler *currentIndexScheduleDeleteHandler) delete(
 		case errors.Is(err, indexscheduleapp.ErrScheduleUserNotFound):
 			target := ""
 			if targetUserID == nil {
-				target = strconv.FormatInt(actorUserID, 10)
+				target = actorUserID.String()
 			} else {
 				target = *targetUserID
 			}

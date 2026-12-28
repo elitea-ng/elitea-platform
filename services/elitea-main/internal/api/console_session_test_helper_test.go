@@ -5,10 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -45,8 +45,8 @@ func (consoleSessionStore) Validate(_ context.Context, cookieValue string) (brow
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		return browsersession.Session{}, browsersession.ErrMalformedCookie
 	}
-	uid, err := strconv.ParseInt(claims.UID, 10, 64)
-	if err != nil {
+	uid, ok := objectids.Param[objectids.UserID](claims.UID)
+	if !ok {
 		return browsersession.Session{}, browsersession.ErrMalformedCookie
 	}
 	now := time.Now()

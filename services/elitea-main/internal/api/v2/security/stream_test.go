@@ -6,13 +6,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -82,7 +82,7 @@ func streamWith(source FeedSource, central, member bool, projects ...int64) *Str
 		Source: source, Central: callerHolds(central), Member: callerHolds(member),
 		InProject: func(_ *http.Request, projectID string) (bool, error) {
 			for _, p := range projects {
-				if projectID == strconv.FormatInt(p, 10) {
+				if projectID == objectids.ProjectIDFromTestNumber(uint64(p)).String() {
 					return true, nil
 				}
 			}
@@ -104,7 +104,7 @@ func TestStreamRefusesBeforeStreaming(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			tc.stream.Serve(rec, httptest.NewRequest(http.MethodGet, "/api/v2/admin"+StreamPath, nil))
+			tc.stream.Serve(rec, httptest.NewRequest(http.MethodGet, "/api/v2/console"+StreamPath, nil))
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
 			}

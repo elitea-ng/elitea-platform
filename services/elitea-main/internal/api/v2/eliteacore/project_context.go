@@ -26,11 +26,11 @@ const (
 )
 
 type projectContextDetail struct {
-	ID                    *int32  `json:"id"`
-	Content               string  `json:"content"`
-	Enabled               bool    `json:"enabled"`
-	ActivationDescription *string `json:"activation_description"`
-	UpdatedAt             *string `json:"updated_at"`
+	ID                    *objectids.ConfigurationID `json:"id"`
+	Content               string                     `json:"content"`
+	Enabled               bool                       `json:"enabled"`
+	ActivationDescription *string                    `json:"activation_description"`
+	UpdatedAt             *string                    `json:"updated_at"`
 }
 
 type projectContextUpdate struct {
@@ -58,13 +58,13 @@ func (h *Handler) ProjectContext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	numericProjectID, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || numericProjectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	if !projectOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 
-	detail, err := h.readProjectContext(r.Context(), schema, objectids.ProjectIDFromInt64(int64(int32(numericProjectID))))
+	detail, err := h.readProjectContext(r.Context(), schema, project)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "project context read failed", "project_id", projectID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read project context"})
@@ -82,9 +82,10 @@ func (h *Handler) readProjectContext(
 		SELECT id, data, updated_at
 		FROM %s.configuration
 		WHERE project_id = $1 AND type = 'project_context'
+		ORDER BY seq
 		LIMIT 1`, schema)
 	var (
-		id        int32
+		id        objectids.ConfigurationID
 		data      []byte
 		updatedAt *time.Time
 	)
@@ -121,13 +122,13 @@ func (h *Handler) UpdateProjectContext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	numericProjectID, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || numericProjectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	if !projectOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 
-	detail, err := h.writeProjectContext(r, schema, objectids.ProjectIDFromInt64(int64(int32(numericProjectID))), update)
+	detail, err := h.writeProjectContext(r, schema, project, update)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "project context write failed", "project_id", projectID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update project context"})
@@ -152,10 +153,11 @@ func (h *Handler) writeProjectContext(
 		SELECT id, data
 		FROM %s.configuration
 		WHERE project_id = $1 AND type = 'project_context'
+		ORDER BY seq
 		LIMIT 1
 		FOR UPDATE`, schema)
 	var (
-		id           int32
+		id           objectids.ConfigurationID
 		existingData []byte
 	)
 	err = tx.QueryRow(r.Context(), selectQuery, projectID).Scan(&id, &existingData)
@@ -184,7 +186,7 @@ func (h *Handler) writeProjectContext(
 	}
 
 	var (
-		storedID        int32
+		storedID        objectids.ConfigurationID
 		storedData      []byte
 		storedUpdatedAt *time.Time
 	)
@@ -196,7 +198,7 @@ func (h *Handler) writeProjectContext(
 			INSERT INTO %s.configuration
 				(project_id, label, elitea_title, type, section, data, meta, shared,
 				 status_ok, source, created_at, updated_at)
-			VALUES ($1::integer, 'Project Context', 'project_context_' || $1::text, 'project_context',
+			VALUES ($1::uuid, 'Project Context', 'project_context_' || $1::text, 'project_context',
 				'project_settings', $2, '{}'::jsonb, false, true, 'system', (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, data, updated_at`, schema)
 		err = tx.QueryRow(r.Context(), insertQuery, projectID, encoded).
@@ -229,9 +231,9 @@ func (h *Handler) DeleteProjectContext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	numericProjectID, err := strconv.ParseInt(projectID, 10, 32)
-	if err != nil || numericProjectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	if !projectOK {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 
@@ -239,12 +241,13 @@ func (h *Handler) DeleteProjectContext(w http.ResponseWriter, r *http.Request) {
 		WITH target AS (
 			SELECT id FROM %s.configuration
 			WHERE project_id = $1 AND type = 'project_context'
+			ORDER BY seq
 			LIMIT 1
 		)
 		DELETE FROM %s.configuration AS configuration
 		USING target
 		WHERE configuration.id = target.id`, schema, schema)
-	result, err := h.pool.Exec(r.Context(), query, int32(numericProjectID))
+	result, err := h.pool.Exec(r.Context(), query, project)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "project context delete failed", "project_id", projectID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete project context"})
@@ -303,7 +306,7 @@ func decodeProjectContextUpdate(body io.Reader) (projectContextUpdate, error) {
 	return result, nil
 }
 
-func decodeProjectContextDetail(id int32, data []byte, updatedAt *time.Time) (projectContextDetail, error) {
+func decodeProjectContextDetail(id objectids.ConfigurationID, data []byte, updatedAt *time.Time) (projectContextDetail, error) {
 	var fields map[string]json.RawMessage
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if err := decoder.Decode(&fields); err != nil || fields == nil || requireProjectContextJSONEnd(decoder) != nil {

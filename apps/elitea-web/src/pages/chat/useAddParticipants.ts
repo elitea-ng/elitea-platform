@@ -21,7 +21,7 @@
 import { useCallback, useState } from 'react';
 
 import { useAddParticipantMutation } from '@/entities/participant';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { hasId, idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** @public What `ChatPage` needs to render the panel control and the picker. */
 export interface UseAddParticipantsResult {
@@ -36,15 +36,11 @@ export interface UseAddParticipantsResult {
 }
 
 /** One participant row, in the shape `AddParticipant`'s handler reads. */
-function toUserParticipant(id: string | number): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {
+function toUserParticipant(id: string): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {
   // The id ALONE. `ListParticipants` resolves the display name server-side
   // from `auth_core__user` into `meta.user_name`; a name sent from here would
   // put this browser's idea of the person onto everyone else's screen.
-  return { entity_name: 'user', entity_meta: { id: String(id) }, entity_settings: {} };
-}
-
-function isId(value: unknown): value is string | number {
-  return typeof value === 'string' || typeof value === 'number';
+  return { entity_name: 'user', entity_meta: { id }, entity_settings: {} };
 }
 
 export function useAddParticipants(params: {
@@ -67,7 +63,7 @@ export function useAddParticipants(params: {
   const addUsers = useCallback(
     (users: readonly Record<string, unknown>[]) => {
       if (projectId === undefined || conversationId === undefined) return;
-      const rows = users.map((user) => user['id']).filter(isId).map(toUserParticipant);
+      const rows = users.map((user) => idOrNone(user['id'])).filter(hasId).map(toUserParticipant);
       if (rows.length === 0) return;
       addParticipants({ projectId, conversationId, participants: rows });
     },

@@ -67,7 +67,7 @@ type AgentRunRequest struct {
 	RunID     string
 	CaseID    string
 	// ActorUserID is the run's author: the identity the agent run signs.
-	ActorUserID int
+	ActorUserID objectids.UserID
 	// ApplicationID and VersionID pin the agent version the run scores.
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
@@ -271,10 +271,10 @@ func (o *Orchestrator) runtimeCase(
 		request.ActorUserID = *run.CreatedBy
 	}
 	if run.ApplicationID != nil {
-		request.ApplicationID = objectids.ApplicationIDFromInt64(int64(*run.ApplicationID))
+		request.ApplicationID = *run.ApplicationID
 	}
 	if run.ApplicationVersionID != nil {
-		request.VersionID = objectids.ApplicationVersionIDFromInt64(int64(*run.ApplicationVersionID))
+		request.VersionID = *run.ApplicationVersionID
 	}
 
 	started := time.Now()

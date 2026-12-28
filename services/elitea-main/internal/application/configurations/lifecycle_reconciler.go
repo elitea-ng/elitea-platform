@@ -127,14 +127,13 @@ type CurrentProviderConfigurationResolver interface {
 }
 
 type CurrentConfigurationLifecycleStatusUpdate struct {
-	EffectID          string
-	EventID           string
-	Revision          int64
-	ProjectID         objectids.ProjectID
-	ConfigurationID   int32
-	ConfigurationUUID string
-	StatusOK          bool
-	SafeCode          string
+	EffectID        string
+	EventID         string
+	Revision        int64
+	ProjectID       objectids.ProjectID
+	ConfigurationID objectids.ConfigurationID
+	StatusOK        bool
+	SafeCode        string
 }
 
 // CurrentConfigurationLifecycleStatusWriter updates status internally and
@@ -222,7 +221,7 @@ func NewCurrentConfigurationLifecycleEffectsReconciler(
 	deletedLLM CurrentDeletedLLMEffects,
 	policy CurrentProviderProjectPolicy,
 ) (*CurrentConfigurationLifecycleEffectsReconciler, error) {
-	if resolver == nil || status == nil || renames == nil || deletedLLM == nil || policy.PublicProjectID <= 0 {
+	if resolver == nil || status == nil || renames == nil || deletedLLM == nil || !policy.PublicProjectID.Valid() {
 		return nil, ErrInvalidCurrentConfigurationLifecycleEffectsReconciler
 	}
 	return &CurrentConfigurationLifecycleEffectsReconciler{
@@ -319,7 +318,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) reconcileCurrentConfigu
 		effect := CurrentConfigurationRenameEffect{
 			EffectID: currentConfigurationLifecycleEffectID(event.EventID, currentLifecycleEffectRename),
 			EventID:  event.EventID, Revision: event.Revision, ProjectID: after.ProjectID,
-			ConfigurationUUID: after.UUID, Type: after.Type,
+			ConfigurationUUID: after.ID.String(), Type: after.Type,
 			BeforeTitle: before.EliteaTitle, AfterTitle: after.EliteaTitle,
 		}
 		if result, err, failed := currentConfigurationLifecycleEffectFailure(
@@ -382,7 +381,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) releaseCurrentDeletedMo
 ) (CurrentConfigurationLifecycleReconcileResult, error, bool) {
 	section := CurrentModelSection(before.Section)
 	if r.defaults == nil || !IsSupportedCurrentModelSection(section) ||
-		before.ProjectID <= 0 || before.ProjectID == r.policy.PublicProjectID {
+		!before.ProjectID.Valid() || before.ProjectID == r.policy.PublicProjectID {
 		return CurrentConfigurationLifecycleReconcileResult{}, nil, false
 	}
 	name, _ := before.Data["name"].(string)
@@ -427,7 +426,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) resolveCurrentProviderC
 		EffectID:          currentConfigurationLifecycleEffectID(event.EventID, currentLifecycleEffectProviderResolve),
 		Revision:          event.Revision,
 		ProjectID:         configuration.ProjectID,
-		ConfigurationUUID: configuration.UUID,
+		ConfigurationUUID: configuration.ID.String(),
 		Section:           configuration.Section,
 		Configuration:     configuration,
 	}
@@ -450,7 +449,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) setCurrentConfiguration
 		EffectID: currentConfigurationLifecycleEffectID(event.EventID, effectSuffix),
 		EventID:  event.EventID, Revision: event.Revision,
 		ProjectID: configuration.ProjectID, ConfigurationID: configuration.ID,
-		ConfigurationUUID: configuration.UUID, StatusOK: statusOK, SafeCode: safeCode,
+		StatusOK: statusOK, SafeCode: safeCode,
 	}
 	return currentConfigurationLifecycleEffectFailure(
 		ctx, r.status.SetCurrentConfigurationLifecycleStatus(ctx, update), currentLifecycleStatusFailedCode,
@@ -602,12 +601,12 @@ func validCurrentConfigurationLifecycleEffectsIntent(
 	intent CurrentConfigurationLifecycleIntent,
 ) bool {
 	if event.EventID == "" || intent.ID != event.EventID || intent.Operation != event.Operation ||
-		event.ProjectID <= 0 || event.ConfigurationUUID == "" || event.Revision <= 0 {
+		!event.ProjectID.Valid() || event.ConfigurationUUID == "" || event.Revision <= 0 {
 		return false
 	}
 	validSnapshot := func(snapshot *CurrentConfigurationLifecycleSnapshot) bool {
-		return snapshot != nil && snapshot.ID > 0 && snapshot.ProjectID == event.ProjectID &&
-			snapshot.UUID == event.ConfigurationUUID && snapshot.Type != "" && snapshot.Section != ""
+		return snapshot != nil && snapshot.ID.Valid() && snapshot.ProjectID == event.ProjectID &&
+			snapshot.ID.String() == event.ConfigurationUUID && snapshot.Type != "" && snapshot.Section != ""
 	}
 	switch intent.Operation {
 	case CurrentConfigurationCreated:
@@ -618,7 +617,7 @@ func validCurrentConfigurationLifecycleEffectsIntent(
 		if !validSnapshot(intent.Before) || !validSnapshot(intent.After) {
 			return false
 		}
-		return intent.Before.ID == intent.After.ID && intent.Before.UUID == intent.After.UUID &&
+		return intent.Before.ID == intent.After.ID &&
 			intent.Before.ProjectID == intent.After.ProjectID && intent.Before.Type == intent.After.Type &&
 			intent.Before.Section == intent.After.Section
 	default:

@@ -1,0 +1,44 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The watchdog. Helm has no hook for an upgrade whose Job died and never came
+  back, so a CronJob looks every five minutes: it takes the run lock, and when
+  it finds an active run with no live holder and a heartbeat older than ten
+  minutes, it puts the old servers back (`elitea-migrate upgrade watchdog`).
+  After the swap it only logs and holds: only a new `helm upgrade` can apply the
+  new manifests. With no run recorded, and with a converted database, it does
+  nothing and needs no administrator DSN.
+
+  An exempt workload: the fence of the upgrade leaves it alone (its name label
+  is elitea-upgrade).
+*/ -}}
+{{- $w := (.Values.upgrade | default dict).watchdog | default dict }}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" . "suffix" "upgrade-watchdog") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade-watchdog") | nindent 4 }}
+spec:
+  schedule: {{ $w.schedule | default "*/5 * * * *" | quote }}
+  # Two runs at once would only wait for each other's lock.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-watchdog") | nindent 8 }}
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      podReplacementPolicy: Failed
+      template:
+        metadata:
+          labels:
+            {{- include "elitea.upgrade.selectorLabels" (dict "ctx" . "component" "upgrade-watchdog") | nindent 12 }}
+        spec:
+          {{- include "elitea.upgrade.podSpec" (dict "ctx" . "args" (list "watchdog") "stored" false) | nindent 10 }}
+{{- end }}

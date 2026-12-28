@@ -2,6 +2,7 @@ import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
 import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 
 import { ChatParticipantType } from '../../model/constants';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * #3982: why a toolkit participant of this chat will be skipped by the agent
@@ -22,7 +23,7 @@ export function useToolkitParticipantUnavailableReason(participant: {
   const isToolkit = participant.entity_name === ChatParticipantType.Toolkits;
   const meta = (participant.entity_meta ?? {}) as { readonly project_id?: unknown };
   const settings = (participant.entity_settings ?? {}) as { readonly toolkit_type?: unknown };
-  const projectId = typeof meta.project_id === 'number' || typeof meta.project_id === 'string' ? String(meta.project_id) : '';
+  const projectId = parseObjectId(meta.project_id) ?? '';
   const toolkitType = typeof settings.toolkit_type === 'string' ? settings.toolkit_type : undefined;
   const query = useListToolkits(projectId, { query: { enabled: isToolkit && projectId !== '' && toolkitType !== undefined } });
   if (!isToolkit) return undefined;

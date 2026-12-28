@@ -10,8 +10,7 @@ import { HttpResponse, http } from 'msw';
 import { server } from '@/test/setup';
 
 const PROVIDER = {
-  id: 4,
-  uuid: 'uuid-4',
+  id: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -25,8 +24,7 @@ const PROVIDER = {
 };
 
 const PLATFORM_MODEL = {
-  id: 11,
-  uuid: 'uuid-11',
+  id: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
   section: 'llm',
@@ -109,27 +107,27 @@ const LOGS = {
 /** Serves every read of the seven pages. */
 export function serveGatewayReads(): void {
   server.use(
-    http.get('*/admin/gateway/providers', () =>
-      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: 1, provider_types: ['open_ai'] }),
+    http.get('*/console/gateway/providers', () =>
+      HttpResponse.json({ items: [PROVIDER], total: 1, public_project_id: '00000001-0000-4000-8001-000000000000', provider_types: ['open_ai'] }),
     ),
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items: [PLATFORM_MODEL],
         total: 1,
-        public_project_id: 1,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
         model_types: ['llm_model'],
         credential_names: ['platform-openai'],
       }),
     ),
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({
         model_name: 'gpt-4o',
-        model_project_id: 1,
+        model_project_id: '00000001-0000-4000-8001-000000000000',
         available: true,
         candidates: [{ name: 'gpt-4o', display_name: 'gpt-4o' }],
       }),
     ),
-    http.get('*/admin/gateway/metered-prices', () =>
+    http.get('*/console/gateway/metered-prices', () =>
       HttpResponse.json({
         currency: 'USD',
         prices: [
@@ -137,10 +135,10 @@ export function serveGatewayReads(): void {
         ],
       }),
     ),
-    http.get('*/admin/gateway/status', () => HttpResponse.json(STATUS)),
-    http.get('*/admin/gateway/models', () => HttpResponse.json(CATALOGUE)),
-    http.get('*/admin/gateway/usage', () => HttpResponse.json(USAGE)),
-    http.get('*/admin/gateway/logs', () => HttpResponse.json(LOGS)),
-    http.get('*/admin/gateway/budget-alerts', () => HttpResponse.json({ enabled: true, threshold_pct: 80 })),
+    http.get('*/console/gateway/status', () => HttpResponse.json(STATUS)),
+    http.get('*/console/gateway/models', () => HttpResponse.json(CATALOGUE)),
+    http.get('*/console/gateway/usage', () => HttpResponse.json(USAGE)),
+    http.get('*/console/gateway/logs', () => HttpResponse.json(LOGS)),
+    http.get('*/console/gateway/budget-alerts', () => HttpResponse.json({ enabled: true, threshold_pct: 80 })),
   );
 }

@@ -2,6 +2,7 @@ package pipelineruns
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -109,7 +110,7 @@ func failedProposal(executionID string) executionapp.SettlementProposal {
 func TestSettlementHookEmitsSucceededForATrackedRun(t *testing.T) {
 	tracker := newFakeTracker()
 	started := time.Now().Add(-5 * time.Second)
-	run := Run{ExecutionID: "exec-1", ProjectID: "proj-1", ApplicationID: 42, VersionID: 7, ConversationUUID: "conv-1", Origin: "Webhook"}
+	run := Run{ExecutionID: "exec-1", ProjectID: "proj-1", ApplicationID: objectids.ApplicationIDFromTestNumber(42), VersionID: objectids.ApplicationVersionIDFromTestNumber(7), ConversationUUID: "conv-1", Origin: "Webhook"}
 	tracker.seed(run, started, "")
 	emitter := &fakeEmitter{}
 
@@ -130,7 +131,7 @@ func TestSettlementHookEmitsSucceededForATrackedRun(t *testing.T) {
 	if !ok {
 		t.Fatalf("payload type = %T, want RunOutcomePayload", call.payload)
 	}
-	if payload.ExecutionID != "exec-1" || payload.ApplicationID != 42 || payload.VersionID != 7 || payload.ConversationUUID != "conv-1" {
+	if payload.ExecutionID != "exec-1" || payload.ApplicationID != objectids.ApplicationIDFromTestNumber(42) || payload.VersionID != objectids.ApplicationVersionIDFromTestNumber(7) || payload.ConversationUUID != "conv-1" {
 		t.Errorf("payload identity = %+v", payload)
 	}
 	if payload.Status != "succeeded" {
@@ -146,7 +147,7 @@ func TestSettlementHookEmitsSucceededForATrackedRun(t *testing.T) {
 
 func TestSettlementHookEmitsFailedWithTheErrorSummary(t *testing.T) {
 	tracker := newFakeTracker()
-	run := Run{ExecutionID: "exec-2", ProjectID: "proj-2", ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-2", Origin: "Schedule"}
+	run := Run{ExecutionID: "exec-2", ProjectID: "proj-2", ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-2", Origin: "Schedule"}
 	tracker.seed(run, time.Now(), "the pipeline's tool call timed out")
 	emitter := &fakeEmitter{}
 
@@ -171,7 +172,7 @@ func TestSettlementHookEmitsFailedWithTheErrorSummary(t *testing.T) {
 
 func TestSettlementHookEmitsFailedForACancelledRun(t *testing.T) {
 	tracker := newFakeTracker()
-	run := Run{ExecutionID: "exec-3", ProjectID: "proj-3", ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-3", Origin: "Webhook"}
+	run := Run{ExecutionID: "exec-3", ProjectID: "proj-3", ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-3", Origin: "Webhook"}
 	tracker.seed(run, time.Now(), "")
 	emitter := &fakeEmitter{}
 
@@ -206,7 +207,7 @@ func TestSettlementHookIsSilentForAnUntrackedExecution(t *testing.T) {
 
 func TestSettlementHookEmitsAtMostOnceAcrossReplays(t *testing.T) {
 	tracker := newFakeTracker()
-	run := Run{ExecutionID: "exec-4", ProjectID: "proj-4", ApplicationID: 1, VersionID: 1, ConversationUUID: "conv-4", Origin: "Webhook"}
+	run := Run{ExecutionID: "exec-4", ProjectID: "proj-4", ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1), ConversationUUID: "conv-4", Origin: "Webhook"}
 	tracker.seed(run, time.Now(), "")
 	emitter := &fakeEmitter{}
 

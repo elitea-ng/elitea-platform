@@ -1,0 +1,11 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: state_modifier
+  template: "x"
+  output: [out]
+  transition: END
+  bogus_key: 1

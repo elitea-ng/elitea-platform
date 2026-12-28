@@ -52,7 +52,7 @@ func newEvalDatasetsRouterOn(repo *EvalDatasetsRepo) http.Handler {
 
 func createEvalDataset(t *testing.T, router http.Handler, body string) evaluation.Dataset {
 	t.Helper()
-	response := callEvalRoute(t, router, http.MethodPost, "/eval_datasets/prompt_lib/1", body)
+	response := callEvalRoute(t, router, http.MethodPost, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("create dataset: expected 201, got %d: %s", response.Code, response.Body.String())
 	}
@@ -69,7 +69,7 @@ func createEvalDataset(t *testing.T, router http.Handler, body string) evaluatio
 func readEvalDataset(t *testing.T, router http.Handler, datasetID string) evaluation.DatasetDetail {
 	t.Helper()
 	response := callEvalRoute(t, router, http.MethodGet,
-		"/eval_dataset/prompt_lib/1/"+datasetID, "")
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+datasetID, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("get dataset: expected 200, got %d: %s", response.Code, response.Body.String())
 	}
@@ -105,18 +105,18 @@ func TestEvalDatasetRoundTripsThroughTheRoutes(t *testing.T) {
 		t.Error("an empty dataset answered `cases: null` rather than []")
 	}
 	detailBody := callEvalRoute(t, router, http.MethodGet,
-		"/eval_dataset/prompt_lib/1/"+created.ID, "").Body.String()
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+created.ID, "").Body.String()
 	if !strings.Contains(detailBody, `"cases":[]`) {
 		t.Errorf("the detail read omits the `cases` key entirely: %s", detailBody)
 	}
 	// And the LIST must NOT carry one, because a `cases: []` on every row tells
 	// a client that a dataset with ten cases has none.
 	if strings.Contains(callEvalRoute(t, router, http.MethodGet,
-		"/eval_datasets/prompt_lib/1", "").Body.String(), `"cases"`) {
+		"/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001", "").Body.String(), `"cases"`) {
 		t.Error("the dataset listing carries a `cases` key it cannot fill")
 	}
 
-	listResponse := callEvalRoute(t, router, http.MethodGet, "/eval_datasets/prompt_lib/1", "")
+	listResponse := callEvalRoute(t, router, http.MethodGet, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	if listResponse.Code != http.StatusOK {
 		t.Fatalf("list: %d %s", listResponse.Code, listResponse.Body.String())
 	}
@@ -140,7 +140,7 @@ func TestEvalDatasetCaseRoundTripsWithItsVariables(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"Cases","description":"","application_id":null,"is_shared":false}`)
 
 	addResponse := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID,
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID,
 		`{"input":"what is {{topic}}?","variables":{"topic":"Go"},"expected_output":"a language"}`)
 	if addResponse.Code != http.StatusCreated {
 		t.Fatalf("add case: expected 201, got %d: %s", addResponse.Code, addResponse.Body.String())
@@ -178,12 +178,12 @@ func TestEvalDatasetCaseKeepsAnAbsentExpectedOutputDistinctFromAnEmptyOne(t *tes
 	dataset := createEvalDataset(t, router, `{"name":"Cases","description":"","application_id":null,"is_shared":false}`)
 
 	if code := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID,
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID,
 		`{"input":"no answer stated","variables":{}}`).Code; code != http.StatusCreated {
 		t.Fatalf("add case: %d", code)
 	}
 	if code := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID,
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID,
 		`{"input":"an empty answer stated","variables":{},"expected_output":""}`).Code; code != http.StatusCreated {
 		t.Fatalf("add case: %d", code)
 	}
@@ -211,13 +211,13 @@ func TestEvalDatasetRefusesMoreCasesThanTheCap(t *testing.T) {
 	for index := 0; index < evaluation.MaxCasesPerDataset; index++ {
 		body := fmt.Sprintf(`{"input":"question %d","variables":{}}`, index)
 		if code := callEvalRoute(t, router, http.MethodPost,
-			"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, body).Code; code != http.StatusCreated {
+			"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, body).Code; code != http.StatusCreated {
 			t.Fatalf("case %d: expected 201, got %d", index, code)
 		}
 	}
 
 	overflow := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, `{"input":"one too many","variables":{}}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, `{"input":"one too many","variables":{}}`)
 	if overflow.Code != http.StatusConflict {
 		t.Fatalf("the cap was not enforced: got %d %s", overflow.Code, overflow.Body.String())
 	}
@@ -236,7 +236,7 @@ func TestEvalDatasetCaseCannotBeEditedThroughAnotherDataset(t *testing.T) {
 	second := createEvalDataset(t, router, `{"name":"Second","description":"","application_id":null,"is_shared":false}`)
 
 	addResponse := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+first.ID, `{"input":"first's case","variables":{}}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+first.ID, `{"input":"first's case","variables":{}}`)
 	if addResponse.Code != http.StatusCreated {
 		t.Fatalf("add case: %d", addResponse.Code)
 	}
@@ -246,7 +246,7 @@ func TestEvalDatasetCaseCannotBeEditedThroughAnotherDataset(t *testing.T) {
 	}
 
 	stolen := callEvalRoute(t, router, http.MethodPut,
-		"/eval_dataset_case/prompt_lib/1/"+second.ID+"/"+added.ID,
+		"/eval_dataset_case/prompt_lib/00000000-0000-0000-0000-000000000001/"+second.ID+"/"+added.ID,
 		`{"input":"rewritten through the wrong dataset","variables":{}}`)
 	if stolen.Code != http.StatusNotFound {
 		t.Fatalf("a case was edited through another dataset: %d %s", stolen.Code, stolen.Body.String())
@@ -265,15 +265,15 @@ func TestEvalDatasetDeleteReportsAMissAsAMiss(t *testing.T) {
 	dataset := createEvalDataset(t, router, `{"name":"Doomed","description":"","application_id":null,"is_shared":false}`)
 
 	if code := callEvalRoute(t, router, http.MethodDelete,
-		"/eval_dataset/prompt_lib/1/"+dataset.ID, "").Code; code != http.StatusNoContent {
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, "").Code; code != http.StatusNoContent {
 		t.Fatalf("first delete: expected 204, got %d", code)
 	}
 	if code := callEvalRoute(t, router, http.MethodDelete,
-		"/eval_dataset/prompt_lib/1/"+dataset.ID, "").Code; code != http.StatusNotFound {
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, "").Code; code != http.StatusNotFound {
 		t.Fatalf("second delete: expected 404, got %d", code)
 	}
 	if code := callEvalRoute(t, router, http.MethodGet,
-		"/eval_dataset/prompt_lib/1/"+dataset.ID, "").Code; code != http.StatusNotFound {
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, "").Code; code != http.StatusNotFound {
 		t.Fatalf("the deleted dataset is still readable: %d", code)
 	}
 }
@@ -285,18 +285,18 @@ func TestEvalDatasetDeleteRemovesItsCases(t *testing.T) {
 
 	dataset := createEvalDataset(t, router, `{"name":"Doomed","description":"","application_id":null,"is_shared":false}`)
 	if code := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, `{"input":"q","variables":{}}`).Code; code != http.StatusCreated {
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, `{"input":"q","variables":{}}`).Code; code != http.StatusCreated {
 		t.Fatalf("add case: %d", code)
 	}
 	if code := callEvalRoute(t, router, http.MethodDelete,
-		"/eval_dataset/prompt_lib/1/"+dataset.ID, "").Code; code != http.StatusNoContent {
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, "").Code; code != http.StatusNoContent {
 		t.Fatalf("delete: %d", code)
 	}
 	// The case is unreachable through the route, which is the only reachability
 	// that matters: a re-created dataset with the same id cannot exist (the
 	// sequence never rewinds), so an orphan would be invisible for ever.
 	if code := callEvalRoute(t, router, http.MethodGet,
-		"/eval_dataset/prompt_lib/1/"+dataset.ID, "").Code; code != http.StatusNotFound {
+		"/eval_dataset/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, "").Code; code != http.StatusNotFound {
 		t.Fatalf("the dataset survived its delete: %d", code)
 	}
 }
@@ -315,7 +315,7 @@ func TestEvalDatasetHandlerAndTableRefuseTheSameShapes(t *testing.T) {
 	}
 	for name, body := range bad {
 		t.Run(name, func(t *testing.T) {
-			response := callEvalRoute(t, router, http.MethodPost, "/eval_datasets/prompt_lib/1", body)
+			response := callEvalRoute(t, router, http.MethodPost, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 			if response.Code != http.StatusBadRequest {
 				t.Errorf("expected 400, got %d: %s", response.Code, response.Body.String())
 			}
@@ -330,7 +330,7 @@ func TestEvalDatasetHandlerAndTableRefuseTheSameShapes(t *testing.T) {
 	for name, body := range badCases {
 		t.Run(name, func(t *testing.T) {
 			response := callEvalRoute(t, router, http.MethodPost,
-				"/eval_dataset_cases/prompt_lib/1/"+dataset.ID, body)
+				"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/"+dataset.ID, body)
 			if response.Code != http.StatusBadRequest {
 				t.Errorf("expected 400, got %d: %s", response.Code, response.Body.String())
 			}
@@ -344,7 +344,7 @@ func TestEvalDatasetHandlerAndTableRefuseTheSameShapes(t *testing.T) {
 func TestEvalDatasetCaseOnAMissingDatasetIs404(t *testing.T) {
 	router := newEvalDatasetsRouter(t)
 	response := callEvalRoute(t, router, http.MethodPost,
-		"/eval_dataset_cases/prompt_lib/1/98765", `{"input":"q","variables":{}}`)
+		"/eval_dataset_cases/prompt_lib/00000000-0000-0000-0000-000000000001/98765", `{"input":"q","variables":{}}`)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", response.Code, response.Body.String())
 	}
@@ -356,10 +356,10 @@ func TestEvalDatasetsArePerProject(t *testing.T) {
 	router := newEvalDatasetsRouter(t)
 	createEvalDataset(t, router, `{"name":"Project one only","description":"","application_id":null,"is_shared":false}`)
 
-	// p_2 does not exist in this template, so the read must FAIL rather than
-	// answer p_1's rows. Failing closed is the requirement; the status is
+	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
+	// answer p_00000000000000000000000000000001's rows. Failing closed is the requirement; the status is
 	// whatever the missing relation produces.
-	other := callEvalRoute(t, router, http.MethodGet, "/eval_datasets/prompt_lib/2", "")
+	other := callEvalRoute(t, router, http.MethodGet, "/eval_datasets/prompt_lib/00000000-0000-0000-0000-000000000002", "")
 	if other.Code == http.StatusOK && strings.Contains(other.Body.String(), "Project one only") {
 		t.Fatalf("project 2 was served project 1's datasets: %s", other.Body.String())
 	}

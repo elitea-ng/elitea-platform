@@ -51,6 +51,8 @@ func TestDeadlineAdmissionTextsMatchTheFaultRegistry(t *testing.T) {
 		"CodeDeadlineInsufficient":           codeDeadlineInsufficientSafeMessage,
 		"CodePackageNotAllowed":              codePackageNotAllowedSafeMessage,
 		"CodePackageLockMismatch":            codePackageLockMismatchSafeMessage,
+		"CodeImportRefused":                  outputapp.CodeImportRefusedSentence,
+		"CodePackageRefused":                 outputapp.CodePackageRefusedSentence,
 		"FanoutDeadlineInsufficient":         fanoutDeadlineInsufficientSafeMessage,
 		"FanoutAgentCallsPipeline":           fanoutAgentCallsPipelineSafeMessage,
 		"FanoutAgentToolPipelineUnsupported": fanoutAgentToolPipelineUnsupportedSafeMessage,

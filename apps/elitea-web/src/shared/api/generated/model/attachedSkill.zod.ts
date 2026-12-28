@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const AttachedSkill = zod
   .object({
-    skill_id: zod.int(),
+    skill_id: zod.uuid(),
     name: zod.string(),
     description: zod.string(),
     instructions: zod

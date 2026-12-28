@@ -82,9 +82,9 @@ function Harness({ onChange }: { readonly onChange: (link: WikiLink) => void }) 
   const [link, setLink] = useState<WikiLink>({ page: null, slug: null });
   return (
     <WikiWorkspace
-      projectId="7"
+      projectId={'00000007-0000-4000-8001-000000000000'}
       identity={IDENTITY}
-      toolkitId="42"
+      toolkitId={'00000042-0000-4000-8001-000000000000'}
       link={link}
       onLinkChange={(next) => {
         onChange(next);

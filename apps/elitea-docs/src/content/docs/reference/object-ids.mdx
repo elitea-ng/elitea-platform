@@ -1,0 +1,133 @@
+---
+title: "Object ids and client contract 2.0"
+description: "Which ids are GUIDs, the one accepted text form, what a number or a malformed id gets as an answer, client contract 2.0, and how to translate an old number with the mapping table."
+---
+
+Every object in the platform is named by a **GUID**: projects, chats, agents, toolkits, skills, users, messages, configurations and all the others. No object has a number any more (ADR-0068). This page is for people who write clients, scripts, SQL, SIEM rules and MCP calls.
+
+## Which ids are GUIDs
+
+| Object | Where you see it |
+| --- | --- |
+| Project | `project_id` in addresses, bodies and answers. `/app/<project GUID>/mcp`. |
+| Chat (conversation) | The chat id in addresses and in the chat link. |
+| Agent or pipeline | `application_id`. |
+| Agent or pipeline version | `version_id`. |
+| Toolkit and MCP toolkit | `toolkit_id`. |
+| Skill and skill version | `skill_id`, `skill_version_id`. |
+| Agent team | The team id. |
+| User | `user_id`, `owner_id`, `author_id`, `created_by`, and the participant of a chat that is a person. |
+| Participant and message of a chat | `participant_id`, `message_group_id`, `message_item_id`, `reply_to_id`, `addressed_to`, and the id of a canvas. |
+| Folder, bucket, tag | `folder_id`, the bucket id, the tag id. |
+| Configuration: a credential, a provider, a model | `configuration_id`. |
+| Dataset, run, memory, notification, listing, release, share link | The id of the row, and each field that points to it. |
+| Role | The role id. People and scripts still name a role by its name. |
+| Suspension, legal hold, outbound webhook, security response and route | The id of the row. |
+
+A row that points to an object holds the GUID of that object. A field that can hold a user or an agent (`entity_meta.id`, `owner_id`, `group_id`) holds a GUID too. The field next to it (`entity_name`, `owner_type`) says which kind it is.
+
+These values stay numbers, because they are not the id of an object:
+
+- Counters and positions: the sequence number of an event, the position of an item in a list, a turn, a step, a number of rows, a size.
+- A revision that is shown as a version, for example `version: 3` of a memory.
+- A row in the audit trail and in the audit chain (`AuditSpan.id`, `link_id`, `row_id`). The number is the place of the row in the chain.
+- The digits in a personal token (`elitea_pat_<digits>_<secret>`). They are a part of the secret text, not an id for another call.
+
+A field with no object is `null` or is left out. It is never `0`.
+
+`project_id` is still `project_id`. Only its type changed: `string` with `format: uuid`.
+
+## One id per object
+
+An object has one id, and the field is `id`. Some objects had a second one before: `uuid` of a chat, a message, a canvas, a configuration, a notification, a personal token or an evaluation row, and `uid` of a message in a list. These fields are gone. The value was the same GUID.
+
+A field that points to **another** object keeps its name, also when the name ends in `_uuid`: `last_run_conversation_uuid` of a trigger, `message_group_uuid` of a canvas, `configuration_uuid` of a binding.
+
+A request names an object once. An id that is in the address is not in the body:
+
+```bash
+curl -sS -X POST "$ELITEA/api/v2/elitea_core/messages/prompt_lib/<project GUID>/<chat GUID>?execution_contract=agent.execute.application.v1" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"question_id":"<a new GUID>","participant_id":"<participant GUID>","payload":{"user_input":"Hello"}}'
+```
+
+An address holds no placeholder id. The list of your projects is `GET /api/v2/projects/project/default`, and the platform secrets are `/api/v2/secrets/secrets/console`.
+
+## The one text form
+
+An id is **36 characters, lower case, with dashes**: `6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f`. The server reads no other form. Upper case, braces, a text without dashes, spaces, the old number and the all-zero GUID are all refused, exactly as a GUID that no object has. The server never sends the all-zero GUID as "no object". A field that may be empty is `null`.
+
+Digests, signatures, cache keys and stored keys that hold an id use the same text.
+
+Do not sort by GUID to get the time order. A GUID has no time order.
+
+## What a malformed id gets
+
+A number or other malformed text gets **the same answer as a GUID that does not exist**. The answer gives no hint, no redirect and no alias.
+
+| Where the id is | Answer |
+| --- | --- |
+| In an address | The answer of an unknown GUID on that route. On a project route that first checks access it is `403`. For an agent, a chat or a toolkit inside a project it is `404`. |
+| In a query value or a filter | The same as an unknown GUID. A filter gives an **empty list**, not an error. |
+| In a JSON body | **`400`**, a malformed body. A number, other text and the all-zero GUID are refused. `null` means "no value". |
+
+One route keeps a typed `400` with the code `invalid_project_id` for a malformed project: the creation of a personal token (the project is in the body). The delegated MCP authorization routes take the project from the address, so a malformed project there answers like a GUID that does not exist (`toolkit_not_found`). Handle the `400` in a client that reads the project from user input.
+
+## Client contract 2.0
+
+Client contract 2.0 is a new major version. It changes the type of an id, which is a breaking change for every client.
+
+- The OpenAPI file (`services/elitea-main/api/openapi/v2.yaml`) states `x-elitea-client-contract` (2.1 today; 2.0 began the major). The discovery document at `/.well-known/elitea-client` serves the same value as `client_contract`.
+- Contract 2.1 adds `GET /api/v2/security_signals/{signal_id}`: the same read, permission and answer as `GET /api/v2/console/security_signals/{signal_id}`, at an address that names no console. Native apps use it.
+- The lock file `client-contract/v2.lock.json` starts the promise of 2.0. The lock of 1.0 stays as the record of the old one.
+- Native clients send their version in the header `X-Client-Version`. The minimum version of every native client is **2.0.0**, whatever the deployment saved. An older app gets `426 Upgrade Required` on its first request, and its sign-in is refused the same way.
+- The generated web and mobile clients and the Go server types come from the same file.
+- The desktop and the mobile app accept client contract **2** only, any minor version of it. When the server speaks an older major, the app says that the workspace runs an older version than the app works with and that the administrator has to upgrade it. When the server speaks a newer major, the app says that it needs an update. A build of the repository checks that the server and both apps name the same major (`scripts/ci/check-client-contract-major.mjs`). The apps delivered with 9.0.0 and 9.0.1 do not connect to a server of 9.x or 10.0: install the app of the release that follows.
+- A tool of the MCP servers takes the GUID as a string argument, for example `{"toolkit_id": "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"}`. A number is refused.
+
+An address that was stored with a project number, such as `/api/v2/agent_media/7/<file>`, is rewritten by the upgrade to the GUID of the project, so an avatar, an icon or an attachment shown before the upgrade shows after it. The address of a project that was deleted stays as it was and shows nothing.
+
+A call that passes an id as a number, for example in an old script of the Python SDK, fails after the upgrade. Pass the id as a string and read the new ids from the API.
+
+## Names in the database and in events
+
+- The schema of a project is `p_` and its GUID **without dashes** (32 hexadecimal digits): `p_6f1d4a522c3b4e8a9d570a1b2c3d4e5f`. It was `p_7`.
+- The ids in a security audit event of a project chain are in `data.project_guid`. The data schema of such an event is `urn:elitea:security-audit:v2`. Older chains keep `data.tenant_project_id` and the schema `urn:elitea:security-audit:v1`.
+- Audit export events have the schema `elitea.audit.v2`. See the [audit event schema](/reference/audit-event-schema/).
+- The inbound webhook address is `/api/v2/hooks/<webhook GUID>`.
+
+## Translate an old number
+
+The upgrade writes the old number of every object that moved to a GUID in the table `elitea_audit.guid_number_map` of the converted database.
+
+| Column | Meaning |
+| --- | --- |
+| `kind` | The kind of the object, for example `project`, `agent`, `agent_version`, `toolkit`, `chat`, `skill`, `skill_version`, `agent_team`, `user`, `participant`, `configuration`, `release`, `listing` or `bucket`. Messages, message items, trace steps and canvas versions are not in the table: there are too many of them, and nothing outside the platform names one. |
+| `old_project_number` | The number of the project that held the object. For a project it is the project's own number. For an object that belongs to the platform and not to one project, such as a user, a role, a release or a listing, it is `0`. |
+| `old_number` | The old number of the object. |
+| `guid` | The GUID. |
+| `old_digest`, `new_digest` | The definition digest before and after, for objects that a release or a binding pins. |
+| `run_id` | The upgrade run that wrote the row. |
+
+The primary key is `(kind, old_project_number, old_number)`. The same number in two projects is two rows and two different GUIDs.
+
+```sql
+-- the agent that was number 31 in project 7
+SELECT guid FROM elitea_audit.guid_number_map
+ WHERE kind = 'agent' AND old_project_number = 7 AND old_number = 31;
+```
+
+```sql
+-- the person who was user number 12
+SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 12;
+```
+
+A record that must name who did something keeps a GUID that belongs to nobody when the person was deleted before the upgrade. That GUID is in the table under the kind `deleted_user`.
+
+Rules for the table:
+
+- Only the owner role reads it. The platform role gets a read right for one purpose: to find the old database name of a project in a legacy PgVector store. Other roles get none.
+- It is in every backup because it is a table.
+- The upgrade writes the SHA-256 of its rows into the closing events of the old audit chains. `elitea-migrate upgrade mapping-export > mapping.csv` writes it as a file.
+- The clean-up after the keep time keeps this table. Keep it as long as an outside system may hold an old number: old SIEM events, tickets, saved links and exports.
+- A number that is not in the table was never an object that the upgrade moved. Do not guess a GUID for it.

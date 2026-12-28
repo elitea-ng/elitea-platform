@@ -13,6 +13,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ─── fake NATS client ────────────────────────────────────────────────────────
@@ -264,10 +266,11 @@ func (t *trackingNopTx) Rollback(_ context.Context) error { return nil }
 
 // ─── test helpers ─────────────────────────────────────────────────────────────
 
+var testProject = objectids.ProjectIDFromTestNumber(7)
+
 const (
-	testProject   = 7
 	testScope     = "project"
-	testScopeID   = "42"
+	testScopeID   = "00000000-0000-0000-0000-000000000007"
 	testPeriod    = int64(1_000_000)
 	testPeriodEnd = int64(1_086_400) // +1 day
 )
@@ -714,7 +717,7 @@ func TestUpdateUsage_DeltaPayloadRoundTrip(t *testing.T) {
 		EventID      string `json:"event_id"`
 		Scope        string `json:"scope"`
 		ScopeID      string `json:"scope_id"`
-		ProjectID    int    `json:"project_id"`
+		ProjectID    string `json:"project_id"`
 		OrgID        *int   `json:"org_id,omitempty"`
 		PeriodStart  int64  `json:"period_start"`
 		PeriodEnd    int64  `json:"period_end"`
@@ -732,8 +735,8 @@ func TestUpdateUsage_DeltaPayloadRoundTrip(t *testing.T) {
 	if got.ScopeID != testScopeID {
 		t.Errorf("scope_id = %q, want %q", got.ScopeID, testScopeID)
 	}
-	if got.ProjectID != testProject {
-		t.Errorf("project_id = %d, want %d", got.ProjectID, testProject)
+	if got.ProjectID != testProject.String() {
+		t.Errorf("project_id = %s, want %s", got.ProjectID, testProject)
 	}
 	if got.DeltaNanoUSD != costNano {
 		t.Errorf("delta_nano_usd = %d, want %d", got.DeltaNanoUSD, costNano)
@@ -1072,7 +1075,7 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	db := &fakeDB{rowErr: failmode.ErrNoBudgetRow}
 	gs := newStore(nc, db)
 
-	userID := 7
+	userID := objectids.UserIDFromTestNumber(7)
 	dims := &failmode.UsageDimensions{
 		UserID:           &userID,
 		Provider:         "openai",
@@ -1101,12 +1104,12 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	var envelope struct {
 		DeltaNanoUSD int64 `json:"delta_nano_usd"`
 		Usage        *struct {
-			UserID           *int   `json:"user_id"`
-			Provider         string `json:"provider"`
-			Model            string `json:"model"`
-			PromptTokens     int64  `json:"prompt_tokens"`
-			CompletionTokens int64  `json:"completion_tokens"`
-			OccurredAtUnix   int64  `json:"occurred_at"`
+			UserID           *string `json:"user_id"`
+			Provider         string  `json:"provider"`
+			Model            string  `json:"model"`
+			PromptTokens     int64   `json:"prompt_tokens"`
+			CompletionTokens int64   `json:"completion_tokens"`
+			OccurredAtUnix   int64   `json:"occurred_at"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(published[0], &envelope); err != nil {
@@ -1115,8 +1118,8 @@ func TestUpdateUsage_PublishesUsageDimensions(t *testing.T) {
 	if envelope.Usage == nil {
 		t.Fatalf("delta carries no usage object; the ledger row would never be written: %s", published[0])
 	}
-	if envelope.Usage.UserID == nil || *envelope.Usage.UserID != userID {
-		t.Fatalf("usage.user_id = %v, want %d", envelope.Usage.UserID, userID)
+	if envelope.Usage.UserID == nil || *envelope.Usage.UserID != userID.String() {
+		t.Fatalf("usage.user_id = %v, want the GUID text %v", envelope.Usage.UserID, userID)
 	}
 	if envelope.Usage.Provider != "openai" || envelope.Usage.Model != "gpt-4o" {
 		t.Fatalf("usage provider/model = (%q, %q), want (openai, gpt-4o)",

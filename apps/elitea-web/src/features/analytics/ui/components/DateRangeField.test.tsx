@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { DateRangeField, dateRangeFieldErrorMessage } from './DateRangeField';
 
@@ -50,6 +51,26 @@ describe('DateRangeField', () => {
     const input = container.querySelector('input');
     expect(input).not.toBeNull();
     expect(input?.value).toContain('2026');
+  });
+
+  it('underlines the field in the border role, and in the primary role while it is open', () => {
+    const field = (open: boolean) => (
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <DateRangeField
+          label="From:"
+          value={new Date('2026-07-20T00:00:00.000Z')}
+          onChange={() => {}}
+          open={open}
+          onOpen={() => {}}
+          onClose={() => {}}
+        />
+      </LocalizationProvider>
+    );
+    const { getByText, rerender } = renderWithTheme(field(false));
+    const underline = () => rulesOf(getByText('From:').parentElement as HTMLElement);
+    expect(underline()).toContain('border-bottom: 0.0625rem solid var(--el-palette-role-border)');
+    rerender(field(true));
+    expect(underline()).toContain('border-bottom: 0.0625rem solid var(--el-palette-role-primary)');
   });
 
   it('does not crash without minDateTime/maxDateTime (both optional)', () => {

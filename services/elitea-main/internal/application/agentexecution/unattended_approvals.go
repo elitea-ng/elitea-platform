@@ -30,7 +30,7 @@ const (
 // every pending pause of the run, each with its refusal.
 type UnattendedSkipTarget struct {
 	ProjectID         objectids.ProjectID
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	ConversationUUID  string
 	ResponseMessageID string
 	ExecutionID       string

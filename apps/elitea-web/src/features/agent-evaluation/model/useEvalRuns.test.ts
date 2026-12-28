@@ -40,7 +40,7 @@ describe('query keys', () => {
 
   it('nests every run key under the run root', () => {
     const root = evalRunQueryKeys.runs('1');
-    expect(evalRunQueryKeys.runList('1', 42).slice(0, root.length)).toEqual([...root]);
+    expect(evalRunQueryKeys.runList('1', '00000042-0000-4000-8001-000000000000').slice(0, root.length)).toEqual([...root]);
     expect(evalRunQueryKeys.run('1', '9').slice(0, root.length)).toEqual([...root]);
     expect(evalRunQueryKeys.scorecard('1', '9').slice(0, root.length)).toEqual([...root]);
   });
@@ -52,13 +52,13 @@ describe('query keys', () => {
    */
   it('separates one agent’s listing from another’s and from the project-wide one', () => {
     const projectWide = evalRunQueryKeys.datasetList('1', undefined);
-    const agentScoped = evalRunQueryKeys.datasetList('1', 42);
-    const otherAgent = evalRunQueryKeys.datasetList('1', 43);
+    const agentScoped = evalRunQueryKeys.datasetList('1', '00000042-0000-4000-8001-000000000000');
+    const otherAgent = evalRunQueryKeys.datasetList('1', '00000043-0000-4000-8001-000000000000');
     expect(agentScoped).not.toEqual(projectWide);
     expect(agentScoped).not.toEqual(otherAgent);
   });
 
   it('separates one project’s keys from another’s', () => {
-    expect(evalRunQueryKeys.runList('1', 42)).not.toEqual(evalRunQueryKeys.runList('2', 42));
+    expect(evalRunQueryKeys.runList('1', '00000042-0000-4000-8001-000000000000')).not.toEqual(evalRunQueryKeys.runList('2', '00000042-0000-4000-8001-000000000000'));
   });
 });

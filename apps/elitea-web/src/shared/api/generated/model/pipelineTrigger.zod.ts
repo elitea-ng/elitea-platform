@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const PipelineTrigger = zod
   .object({
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     enabled: zod.boolean().nullish(),
     schedule: zod.unknown().nullish(),
     type: zod.string().nullish(),

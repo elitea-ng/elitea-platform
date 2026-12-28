@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	publicapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -40,32 +41,32 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		userID    string
-		actorID   int64
+		actorID   objectids.UserID
 		want      int
 		wantCalls int
 	}{
 		{
 			name:      "project admin allowed",
-			userID:    "3",
-			actorID:   3,
+			userID:    "00000000-0000-0000-0000-000000000003",
+			actorID:   objectids.UserIDFromTestNumber(3),
 			want:      http.StatusOK,
 			wantCalls: 1,
 		},
 		{
 			name:      "project editor allowed",
-			userID:    "4",
-			actorID:   4,
+			userID:    "00000000-0000-0000-0000-000000000004",
+			actorID:   objectids.UserIDFromTestNumber(4),
 			want:      http.StatusOK,
 			wantCalls: 1,
 		},
 		{
 			name:   "project viewer denied before delete",
-			userID: "5",
+			userID: "00000000-0000-0000-0000-000000000005",
 			want:   http.StatusForbidden,
 		},
 		{
 			name:   "other project editor denied before delete",
-			userID: "8",
+			userID: "00000000-0000-0000-0000-000000000008",
 			want:   http.StatusForbidden,
 		},
 	} {
@@ -88,7 +89,7 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 				response,
 				newIndexRBACRequest(
 					http.MethodDelete,
-					"/api/v2/elitea_core/index_meta/prompt_lib/1/9/meta-1",
+					"/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1",
 					test.userID,
 					nil,
 				),
@@ -105,9 +106,9 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 			}
 			if test.wantCalls == 1 &&
 				deleter.request != (indexmetaapp.DeleteRequest{
-					ProjectID:   1,
+					ProjectID:   objectids.ProjectIDFromTestNumber(1),
 					ActorUserID: test.actorID,
-					ToolkitID:   9,
+					ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 					IndexMetaID: "meta-1",
 				}) {
 				t.Fatalf("request=%+v", deleter.request)

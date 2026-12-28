@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AttachmentMessageItemDetails = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   item_type: zod.string(),
   name: zod
     .string()

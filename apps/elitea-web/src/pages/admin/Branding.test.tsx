@@ -1,5 +1,5 @@
 /**
- * Admin › Branding (ADR-0024 WP4), against MSW.
+ * Console › Branding (ADR-0024 WP4), against MSW.
  *
  * The page is mounted under a real (memory) router because its unsaved-changes
  * guard is a TanStack `useBlocker`, which needs one; the settings, save and
@@ -41,7 +41,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 // `#${'…'}` keeps R-T1 (`elitea/no-raw-color`) out of a test about hex input.
 const NEW_HUE = `#${'e8461a'}`;
-const LOGO_PATH = '/api/v2/branding/assets/logo-full/0123abcd.svg';
+const LOGO_PATH = '/api/v2/branding/assets/logo-full/00000123-0000-4000-8001-000000000000abcd.svg';
 
 const STORED: BrandingSettings = {
   // The server answers every section key, the unedited ones too — a package
@@ -235,7 +235,7 @@ describe('AdminBranding', () => {
   it('shows the server refusal beside the field it names, and as a toast', async () => {
     const reason = `"brand_hue" must be a six-digit hex colour such as #${'1A73E8'}`;
     server.use(
-      http.put('*/admin/branding/administration', () =>
+      http.put('*/console/branding/console', () =>
         HttpResponse.json({ error: reason }, { status: 400 }),
       ),
     );

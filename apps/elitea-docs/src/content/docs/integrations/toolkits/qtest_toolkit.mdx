@@ -36,7 +36,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 <Accordion title="Available tools (26)">
 
-The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 | Tool | Category |
 |---|---|
@@ -78,6 +78,8 @@ When the list is not empty, the toolkit's **Project ID** must be on it, or the t
 **List projects** is a read-only tool that takes no argument. It answers with the projects the credential can see, as `{target, id, name, ...}` entries, and **target** is the project id as text. When **Allowed Targets** is not empty, the answer holds only the projects on the list. At most 1,000 projects are read before the list is applied, so on a very large QTest a listed project may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+An index run reads the project that the toolkit names when the run starts, and the index keeps it (with the branch, for a code toolkit). A scheduled run reads that project again, even if the toolkit's own one was changed since, so the index keeps the content it was made from. If the list no longer holds it, the scheduled run does not start and fails with `target_not_allowed`; the failure shows in the history of the index and in a notification to the person who made the schedule. Index again by hand to read the toolkit's current project.
 
 When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
 

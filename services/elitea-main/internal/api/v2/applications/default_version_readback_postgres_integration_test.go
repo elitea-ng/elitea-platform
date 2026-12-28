@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -56,15 +57,15 @@ func defaultVersionID(t *testing.T, body map[string]any) string {
 // version row itself.
 func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("default-readback"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("default-readback"))
 	applicationID := created["id"].(string)
 	baseVersionID := created["version_details"].(map[string]any)["id"].(string)
 
 	// A second version, so "is_default" has something to discriminate against.
-	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID,
+	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 		map[string]any{"name": "v2"})
 	if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 		t.Fatalf("create second version: %d %s", recorder.Code, recorder.Body.String())
@@ -74,7 +75,7 @@ func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 	// Before any default is set the application reports none — an empty string,
 	// not a missing `meta` object. The two are different answers: "no default
 	// recorded" versus "this response cannot tell you".
-	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if got := defaultVersionID(t, fetched); got != "" {
 		t.Errorf("a fresh application reports default_version_id = %q, want the empty string", got)
 	}
@@ -84,13 +85,15 @@ func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 		}
 	}
 
+	// The path names the version. A version in the body changes nothing.
 	recorder, _ = do(t, router, http.MethodPatch,
-		"/default_version/prompt_lib/1/"+applicationID+"/"+secondVersionID, nil)
+		"/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID,
+		map[string]any{"version_id": baseVersionID})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("set default version: %d %s", recorder.Code, recorder.Body.String())
 	}
 
-	_, afterSet := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	_, afterSet := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if got := defaultVersionID(t, afterSet); got != secondVersionID {
 		t.Errorf("meta.default_version_id = %q, want %q", got, secondVersionID)
 	}
@@ -107,23 +110,23 @@ func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 // and fail here.
 func TestHandlerPostgres_ExactlyOneVersionIsDefault(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("default-moves"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("default-moves"))
 	applicationID := created["id"].(string)
 	baseVersionID := created["version_details"].(map[string]any)["id"].(string)
-	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID, map[string]any{"name": "v2"})
+	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, map[string]any{"name": "v2"})
 	secondVersionID := second["id"].(string)
 
 	for _, want := range []string{secondVersionID, baseVersionID} {
 		recorder, _ := do(t, router, http.MethodPatch,
-			"/default_version/prompt_lib/1/"+applicationID+"/"+want, nil)
+			"/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+want, nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("set default to %s: %d %s", want, recorder.Code, recorder.Body.String())
 		}
 
-		_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+		_, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 		if got := defaultVersionID(t, fetched); got != want {
 			t.Errorf("meta.default_version_id = %q, want %q", got, want)
 		}

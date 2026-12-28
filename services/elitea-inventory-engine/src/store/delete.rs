@@ -37,6 +37,7 @@
 use super::{GraphKey, Result, lock, sources};
 use elitea_object_ids::{ProjectId, ToolkitId};
 use sqlx::postgres::PgPool;
+use sqlx::types::Uuid;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -171,8 +172,8 @@ async fn remove_checked(
                  OR EXISTS (SELECT 1 FROM inventory_graph.vector_staged_generations
                              WHERE project_id = $1 AND application_id = $2)",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_one(&mut *transaction)
         .await?;
         if held {
@@ -200,8 +201,8 @@ async fn remove_checked(
             "WITH d AS (DELETE FROM {table} WHERE project_id = $1 AND application_id = $2 RETURNING 1)
              SELECT count(*) FROM d"
         )))
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_one(&mut *transaction)
         .await?;
     }
@@ -211,8 +212,8 @@ async fn remove_checked(
         "DELETE FROM inventory_graph.vector_staged_generations
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .execute(&mut *transaction)
     .await?;
     // The extraction checkpoints of its sources (#3907) go with the graph.
@@ -223,8 +224,8 @@ async fn remove_checked(
              VALUES ($1, $2)
              ON CONFLICT (project_id, application_id) DO UPDATE SET deleted_at = clock_timestamp()",
         )
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .execute(&mut *transaction)
         .await?;
     }
@@ -275,8 +276,8 @@ pub async fn is_tombstoned(pool: &PgPool, key: GraphKey) -> Result<bool> {
         "SELECT EXISTS (SELECT 1 FROM inventory_graph.deleted_toolkits
                          WHERE project_id = $1 AND application_id = $2)",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_one(pool)
     .await?)
 }
@@ -457,8 +458,8 @@ pub async fn activity_since_conn(
         "SELECT updated_at::text FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2 AND updated_at > $3::timestamptz",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(listed_at)
     .fetch_optional(&mut *connection)
     .await?;
@@ -471,8 +472,8 @@ pub async fn activity_since_conn(
             AND (started_at > $3::timestamptz OR last_updated > $3::timestamptz)
           ORDER BY last_updated DESC LIMIT 1",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(listed_at)
     .fetch_optional(&mut *connection)
     .await?;
@@ -510,9 +511,12 @@ pub async fn activity_since_many(
     if keys.is_empty() {
         return Ok(std::collections::HashMap::new());
     }
-    let projects: Vec<i64> = keys.iter().map(|key| key.project_id.as_i64()).collect();
-    let toolkits: Vec<i64> = keys.iter().map(|key| key.application_id.as_i64()).collect();
-    let rows: Vec<(i64, i64, Option<String>, Option<String>)> = sqlx::query_as(
+    let projects: Vec<Uuid> = keys.iter().map(|key| key.project_id.as_uuid()).collect();
+    let toolkits: Vec<Uuid> = keys
+        .iter()
+        .map(|key| key.application_id.as_uuid())
+        .collect();
+    let rows: Vec<(Uuid, Uuid, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT w.project_id, w.application_id,
                 (SELECT g.updated_at::text FROM inventory_graph.graphs g
                   WHERE g.project_id = w.project_id AND g.application_id = w.application_id
@@ -521,7 +525,7 @@ pub async fn activity_since_many(
                   WHERE s.project_id = w.project_id AND s.application_id = w.application_id
                     AND (s.started_at > $3::timestamptz OR s.last_updated > $3::timestamptz)
                   ORDER BY s.last_updated DESC LIMIT 1)
-           FROM unnest($1::bigint[], $2::bigint[]) AS w(project_id, application_id)",
+           FROM unnest($1::uuid[], $2::uuid[]) AS w(project_id, application_id)",
     )
     .bind(&projects)
     .bind(&toolkits)
@@ -534,8 +538,8 @@ pub async fn activity_since_many(
             let reason = activity_reason(graph_at, source_at, listed_at)?;
             Some((
                 GraphKey {
-                    project_id: ProjectId::from_i64(project_id),
-                    application_id: ToolkitId::from_i64(application_id),
+                    project_id: ProjectId::from_uuid(project_id),
+                    application_id: ToolkitId::from_uuid(application_id),
                 },
                 reason,
             ))
@@ -547,12 +551,12 @@ pub async fn activity_since_many(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectDeletion {
     /// The toolkits whose graph state was deleted, in the order they were.
-    pub deleted: Vec<i64>,
+    pub deleted: Vec<ToolkitId>,
     /// What each deleted toolkit held, in the same order as `deleted`.
-    pub by_toolkit: Vec<(i64, Removed)>,
+    pub by_toolkit: Vec<(ToolkitId, Removed)>,
     /// The toolkits that still have state because a write holds them (or,
     /// when the rounds ran out, because they kept appearing), in id order.
-    pub busy: Vec<i64>,
+    pub busy: Vec<ToolkitId>,
     /// What the deleted graphs held, together.
     pub removed: Removed,
 }
@@ -574,17 +578,18 @@ pub const MAX_PROJECT_ROUNDS: usize = 5;
 /// # Errors
 ///
 /// [`super::StoreError::Database`].
-pub async fn project_toolkits(pool: &PgPool, project_id: i64) -> Result<Vec<i64>> {
-    Ok(sqlx::query_scalar(
+pub async fn project_toolkits(pool: &PgPool, project_id: ProjectId) -> Result<Vec<ToolkitId>> {
+    let toolkits: Vec<Uuid> = sqlx::query_scalar(
         "SELECT application_id FROM (
              SELECT application_id FROM inventory_graph.graphs WHERE project_id = $1
              UNION SELECT application_id FROM inventory_graph.sources WHERE project_id = $1
              UNION SELECT application_id FROM inventory_graph.documents WHERE project_id = $1
          ) toolkits ORDER BY application_id",
     )
-    .bind(project_id)
+    .bind(project_id.as_uuid())
     .fetch_all(pool)
-    .await?)
+    .await?;
+    Ok(toolkits.into_iter().map(ToolkitId::from_uuid).collect())
 }
 
 /// Delete every graph of `project_id` (and only that project's), one
@@ -602,7 +607,7 @@ pub async fn project_toolkits(pool: &PgPool, project_id: i64) -> Result<Vec<i64>
 ///
 /// [`super::StoreError::Database`]. Graphs deleted before the failure stay
 /// deleted; the call is idempotent.
-pub async fn delete_project(pool: &PgPool, project_id: i64) -> Result<ProjectDeletion> {
+pub async fn delete_project(pool: &PgPool, project_id: ProjectId) -> Result<ProjectDeletion> {
     delete_project_observed(pool, project_id, |_| std::future::ready(())).await
 }
 
@@ -615,7 +620,7 @@ pub async fn delete_project(pool: &PgPool, project_id: i64) -> Result<ProjectDel
 /// See [`delete_project`].
 pub async fn delete_project_observed<F, Fut>(
     pool: &PgPool,
-    project_id: i64,
+    project_id: ProjectId,
     mut between_rounds: F,
 ) -> Result<ProjectDeletion>
 where
@@ -628,10 +633,10 @@ where
         busy: Vec::new(),
         removed: Removed::default(),
     };
-    let mut busy: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
+    let mut busy: std::collections::BTreeSet<ToolkitId> = std::collections::BTreeSet::new();
     let mut settled = false;
     for round in 1..=MAX_PROJECT_ROUNDS {
-        let pending: Vec<i64> = project_toolkits(pool, project_id)
+        let pending: Vec<ToolkitId> = project_toolkits(pool, project_id)
             .await?
             .into_iter()
             .filter(|toolkit| !busy.contains(toolkit))
@@ -642,8 +647,8 @@ where
         }
         for application_id in pending {
             let key = GraphKey {
-                project_id: ProjectId::from_i64(project_id),
-                application_id: ToolkitId::from_i64(application_id),
+                project_id,
+                application_id,
             };
             match delete_graph(pool, key).await? {
                 GraphDeletion::Deleted { removed } => {
@@ -699,7 +704,7 @@ pub async fn stored_count(pool: &PgPool) -> Result<i64> {
 
 /// Every graph key with any state in the database, with its entity count.
 async fn stored_keys(pool: &PgPool) -> Result<Vec<(GraphKey, i64, String)>> {
-    let rows: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+    let rows: Vec<(Uuid, Uuid, i64, String)> = sqlx::query_as(
         "SELECT k.project_id, k.application_id,
                 (SELECT count(*) FROM inventory_graph.entities e
                   WHERE e.project_id = k.project_id AND e.application_id = k.application_id),
@@ -720,8 +725,8 @@ async fn stored_keys(pool: &PgPool) -> Result<Vec<(GraphKey, i64, String)>> {
         .map(|(project_id, application_id, entities, updated)| {
             (
                 GraphKey {
-                    project_id: ProjectId::from_i64(project_id),
-                    application_id: ToolkitId::from_i64(application_id),
+                    project_id: ProjectId::from_uuid(project_id),
+                    application_id: ToolkitId::from_uuid(application_id),
                 },
                 entities,
                 updated,
@@ -741,18 +746,18 @@ async fn stored_keys(pool: &PgPool) -> Result<Vec<(GraphKey, i64, String)>> {
 #[allow(clippy::implicit_hasher)] // the caller's plain sets; no other hasher is used
 pub async fn orphans(
     pool: &PgPool,
-    projects: &HashSet<i64>,
-    toolkits: Option<&HashSet<(i64, i64)>>,
+    projects: &HashSet<ProjectId>,
+    toolkits: Option<&HashSet<(ProjectId, ToolkitId)>>,
 ) -> Result<Vec<OrphanGraph>> {
     Ok(stored_keys(pool)
         .await?
         .into_iter()
         .filter_map(|(key, entities, updated_at)| {
-            let reason = if !projects.contains(&key.project_id.as_i64()) {
+            let reason = if !projects.contains(&key.project_id) {
                 "project"
-            } else if toolkits.is_some_and(|known| {
-                !known.contains(&(key.project_id.as_i64(), key.application_id.as_i64()))
-            }) {
+            } else if toolkits
+                .is_some_and(|known| !known.contains(&(key.project_id, key.application_id)))
+            {
                 "toolkit"
             } else {
                 return None;

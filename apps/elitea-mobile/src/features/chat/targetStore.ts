@@ -9,7 +9,7 @@ import type { ObjectId } from '@/api/ids';
  * to the agent that answered last) and wiped with the session.
  */
 
-const targets = new Map<string, number>();
+const targets = new Map<string, ObjectId>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -20,11 +20,11 @@ export function targetKey(projectId: ObjectId, conversationRef: string): string 
   return `${projectId}:${conversationRef}`;
 }
 
-export function getTarget(key: string): number | null {
+export function getTarget(key: string): ObjectId | null {
   return targets.get(key) ?? null;
 }
 
-export function setTarget(key: string, participantId: number | null): void {
+export function setTarget(key: string, participantId: ObjectId | null): void {
   if (participantId === null) targets.delete(key);
   else targets.set(key, participantId);
   emit();
@@ -37,7 +37,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useTarget(key: string | null): number | null {
+export function useTarget(key: string | null): ObjectId | null {
   const read = useCallback(() => (key ? getTarget(key) : null), [key]);
   return useSyncExternalStore(subscribe, read, read);
 }

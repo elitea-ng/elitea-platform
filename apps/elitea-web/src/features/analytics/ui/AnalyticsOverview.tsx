@@ -9,6 +9,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis
 
 import type { ProjectAnalytics, UserActivity } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { pickChartColor, pickMedalColor } from '../lib/constants';
 import { fmtNum } from '../lib/format';
@@ -68,7 +69,7 @@ const cardSx = (theme: Theme) => ({
 });
 
 const titleSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   marginBottom: theme.spacing(0.5),
   display: 'block',
 });
@@ -110,7 +111,7 @@ const initialSx = (theme: Theme) => ({
 });
 
 const emailSx = (theme: Theme, clickable: boolean) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   fontWeight: 500,
   display: 'block',
   ...(clickable ? { '&:hover': { textDecoration: 'underline' } } : {}),
@@ -124,7 +125,7 @@ const statsSx = (theme: Theme) => ({
 });
 
 const scoreSx = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   fontWeight: 700,
   fontSize: theme.typography.bodyMedium.fontSize,
   flexShrink: 0,
@@ -145,7 +146,7 @@ function displayName(user: UserActivity): string {
 
 function AnalyticsOverviewImpl({ data, onUserClick, totalCost, totalCostPeriod }: AnalyticsOverviewProps): ReactNode {
   const theme = useTheme();
-  const axisStroke = theme.vars.palette.text.primary;
+  const axisStroke = theme.vars.palette.role.textMuted;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
 
   const dailyActivity = data.daily_activity;
@@ -278,7 +279,7 @@ function AnalyticsOverviewImpl({ data, onUserClick, totalCost, totalCostPeriod }
                         noWrap
                         sx={emailSx(theme, clickable)}
                       >
-                        {displayName(user)}
+                        <ShortIds text={displayName(user)} />
                       </Typography>
                       <Typography
                         variant="bodySmall"

@@ -41,7 +41,7 @@ function mount(projectName: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(
     <QueryClientProvider client={client}>
-      <ProjectGeneral projectId="7" projectName={projectName} />
+      <ProjectGeneral projectId={'00000007-0000-4000-8001-000000000000'} projectName={projectName} />
     </QueryClientProvider>,
   );
 }
@@ -66,7 +66,7 @@ beforeEach(() => {
     // The Send to cloud section's read (ProjectGeneral.cloudExecutor.test.tsx covers it).
     http.get(`${BASE}/elitea_core/project_cloud_executor/prompt_lib/:projectId`, () =>
       HttpResponse.json({
-        project_id: 7, platform_enabled: false, project_default_enabled: false,
+        project_id: '00000007-0000-4000-8001-000000000000', platform_enabled: false, project_default_enabled: false,
         explicit: null, source: 'default', enabled: false,
       }),
     ),
@@ -92,13 +92,13 @@ describe('Settings › General — project identity edit gate', () => {
 
   it('lets the owner of a personal project edit its identity as an editor', async () => {
     grant(['models.project_context.edit']);
-    mount('project_user_42');
+    mount('project_user_00000042-0000-4000-8001-000000000000');
     expect(await screen.findByRole('button', { name: EDIT_LABEL })).toBeInTheDocument();
   });
 
   it('shows a viewer the identity read-only, even in a personal project', async () => {
     const served = grant(['models.project_context.view']);
-    mount('project_user_42');
+    mount('project_user_00000042-0000-4000-8001-000000000000');
     expect(await editControlAfterLoad(served)).toBeNull();
   });
 });

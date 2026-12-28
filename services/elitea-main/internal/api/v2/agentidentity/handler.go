@@ -1,12 +1,12 @@
 // Package agentidentity serves the admin API for agent identity bindings and
 // mandates (ADR-0039, issue #1112):
 //
-//	GET  /api/v2/admin/agent_identities
-//	POST /api/v2/admin/agent_identities
-//	POST /api/v2/admin/agent_identities/{id}:approve|:suspend|:revoke|:repin
-//	GET  /api/v2/admin/mandates
-//	POST /api/v2/admin/mandates
-//	POST /api/v2/admin/mandates/{id}:approve|:suspend|:revoke
+//	GET  /api/v2/console/agent_identities
+//	POST /api/v2/console/agent_identities
+//	POST /api/v2/console/agent_identities/{id}:approve|:suspend|:revoke|:repin
+//	GET  /api/v2/console/mandates
+//	POST /api/v2/console/mandates
+//	POST /api/v2/console/mandates/{id}:approve|:suspend|:revoke
 //
 // router.go mounts these only when RouterConfig.AgentIdentityAdmin is set,
 // which the composition root does only with the governance flag on. With it
@@ -73,6 +73,7 @@ type Handler struct {
 	service     Service
 	now         func() time.Time
 	definitions DefinitionDigests
+	choices     Choices
 }
 
 // WithDefinitionDigests makes every binding view carry the computed digest
@@ -158,8 +159,11 @@ func decode(w http.ResponseWriter, r *http.Request, into any) bool {
 
 type listWindow struct {
 	tenantProjectID objectids.ProjectID
-	state           string
-	limit, offset   int
+	// tenantGiven is true when the query names a project. A value that is not
+	// a GUID answers like a GUID no project has: noMatch, an empty list.
+	tenantGiven, noMatch bool
+	state                string
+	limit, offset        int
 }
 
 func parseListWindow(r *http.Request) (listWindow, bool) {
@@ -173,11 +177,10 @@ func parseListWindow(r *http.Request) (listWindow, bool) {
 		value, err := strconv.Atoi(raw)
 		return value, err == nil && value >= min
 	}
-	tenantProjectID, ok := parseInt("tenant_project_id", 1)
-	if !ok {
-		return listWindow{}, false
+	if id, given, ok := objectids.OptionalParam[objectids.ProjectID](query.Get("tenant_project_id")); given {
+		out.tenantGiven = true
+		out.tenantProjectID, out.noMatch = id, !ok
 	}
-	out.tenantProjectID = objectids.ProjectIDFromInt64(int64(tenantProjectID))
 	limit, ok := parseInt("limit", 1)
 	if !ok || limit > 200 {
 		return listWindow{}, false
@@ -244,13 +247,17 @@ func (h *Handler) computedDigests(ctx context.Context, views []bindingView) {
 	if h.definitions == nil {
 		return
 	}
-	type version struct{ tenant, application, version int64 }
+	type version struct {
+		tenant      objectids.ProjectID
+		application objectids.ApplicationID
+		version     objectids.ApplicationVersionID
+	}
 	seen := map[version]*string{}
 	for i := range views {
-		key := version{views[i].TenantProjectID.Int64(), views[i].ApplicationID.Int64(), views[i].ApplicationVersionID.Int64()}
+		key := version{views[i].TenantProjectID, views[i].ApplicationID, views[i].ApplicationVersionID}
 		value, ok := seen[key]
 		if !ok {
-			digest, found, err := h.definitions.DefinitionDigest(ctx, objectids.ProjectIDFromInt64(key.tenant), objectids.ApplicationIDFromInt64(key.application), objectids.ApplicationVersionIDFromInt64(key.version))
+			digest, found, err := h.definitions.DefinitionDigest(ctx, key.tenant, key.application, key.version)
 			if err == nil && found {
 				encoded := hex.EncodeToString(digest[:])
 				value = &encoded
@@ -268,12 +275,16 @@ func (h *Handler) writeBinding(w http.ResponseWriter, r *http.Request, status in
 	writeJSON(w, status, views[0])
 }
 
-// ListBindings serves GET /admin/agent_identities.
+// ListBindings serves GET /console/agent_identities.
 func (h *Handler) ListBindings(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := agentidentity.BindingState(window.state)
 	if !ok || (state != "" && !state.Valid()) {
 		writeError(w, http.StatusBadRequest, "invalid tenant_project_id, state, limit or offset")
+		return
+	}
+	if window.noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []bindingView{}})
 		return
 	}
 	rows, err := h.service.ListBindings(r.Context(), agentidentity.ListFilter{
@@ -301,7 +312,7 @@ type bindingCreate struct {
 	WorkloadIdentity        string                         `json:"workload_identity"`
 }
 
-// CreateBinding serves POST /admin/agent_identities.
+// CreateBinding serves POST /console/agent_identities.
 func (h *Handler) CreateBinding(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -345,22 +356,22 @@ func (h *Handler) transitionBinding(action agentidentity.Action) http.HandlerFun
 	}
 }
 
-// ApproveBinding serves POST /admin/agent_identities/{id}:approve.
+// ApproveBinding serves POST /console/agent_identities/{id}:approve.
 func (h *Handler) ApproveBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionApprove)(w, r)
 }
 
-// SuspendBinding serves POST /admin/agent_identities/{id}:suspend.
+// SuspendBinding serves POST /console/agent_identities/{id}:suspend.
 func (h *Handler) SuspendBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionSuspend)(w, r)
 }
 
-// RevokeBinding serves POST /admin/agent_identities/{id}:revoke.
+// RevokeBinding serves POST /console/agent_identities/{id}:revoke.
 func (h *Handler) RevokeBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionRevoke)(w, r)
 }
 
-// RepinBinding serves POST /admin/agent_identities/{id}:repin (#1462): it
+// RepinBinding serves POST /console/agent_identities/{id}:repin (#1462): it
 // moves the binding to the computed definition digest of its version, read
 // under the binding's row lock. The binding returns to proposed with the
 // caller as proposer, so a different user must :approve it again (the
@@ -402,7 +413,7 @@ type mandateView struct {
 	TenantProjectID  objectids.ProjectID `json:"tenant_project_id"`
 	Kind             string              `json:"kind"`
 	AgentBindingID   string              `json:"agent_binding_id"`
-	SubjectUserID    *int64              `json:"subject_user_id"`
+	SubjectUserID    *objectids.UserID   `json:"subject_user_id"`
 	DelegationID     *string             `json:"delegation_id"`
 	OperationScopes  []string            `json:"operation_scopes"`
 	ResourceScopes   []string            `json:"resource_scopes"`
@@ -433,12 +444,16 @@ func (h *Handler) viewMandate(m mandate.Mandate) mandateView {
 	}
 }
 
-// ListMandates serves GET /admin/mandates.
+// ListMandates serves GET /console/mandates.
 func (h *Handler) ListMandates(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := mandate.State(window.state)
 	if !ok || (state != "" && !state.Valid()) {
 		writeError(w, http.StatusBadRequest, "invalid tenant_project_id, state, limit or offset")
+		return
+	}
+	if window.noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []mandateView{}})
 		return
 	}
 	rows, err := h.service.ListMandates(r.Context(), mandate.ListFilter{
@@ -460,7 +475,7 @@ type mandateCreate struct {
 	TenantProjectID objectids.ProjectID `json:"tenant_project_id"`
 	Kind            string              `json:"kind"`
 	AgentBindingID  string              `json:"agent_binding_id"`
-	SubjectUserID   *int64              `json:"subject_user_id"`
+	SubjectUserID   *objectids.UserID   `json:"subject_user_id"`
 	DelegationID    *string             `json:"delegation_id"`
 	OperationScopes []string            `json:"operation_scopes"`
 	ResourceScopes  []string            `json:"resource_scopes"`
@@ -468,7 +483,7 @@ type mandateCreate struct {
 	ExpiresAt       *time.Time          `json:"expires_at"`
 }
 
-// CreateMandate serves POST /admin/mandates.
+// CreateMandate serves POST /console/mandates.
 func (h *Handler) CreateMandate(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -512,22 +527,22 @@ func (h *Handler) transitionMandate(action mandate.Action) http.HandlerFunc {
 	}
 }
 
-// ApproveMandate serves POST /admin/mandates/{id}:approve.
+// ApproveMandate serves POST /console/mandates/{id}:approve.
 func (h *Handler) ApproveMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionApprove)(w, r)
 }
 
-// SuspendMandate serves POST /admin/mandates/{id}:suspend.
+// SuspendMandate serves POST /console/mandates/{id}:suspend.
 func (h *Handler) SuspendMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionSuspend)(w, r)
 }
 
-// RevokeMandate serves POST /admin/mandates/{id}:revoke.
+// RevokeMandate serves POST /console/mandates/{id}:revoke.
 func (h *Handler) RevokeMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionRevoke)(w, r)
 }
 
-// DefinitionDigestOf serves GET /admin/agent_identities/definition_digest: the
+// DefinitionDigestOf serves GET /console/agent_identities/definition_digest: the
 // digest a binding pins for an agent version that has no identity yet, so an
 // operator does not type it. The version is read in the named project only.
 func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
@@ -535,16 +550,16 @@ func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "definition digests are not available")
 		return
 	}
-	var ids [3]int64
-	for i, name := range []string{"project_id", "application_id", "version_id"} {
-		value, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
-		if err != nil || value <= 0 {
-			writeError(w, http.StatusBadRequest, name+" must be a positive integer")
-			return
-		}
-		ids[i] = value
+	query := r.URL.Query()
+	project, projectOK := objectids.Param[objectids.ProjectID](query.Get("project_id"))
+	application, applicationOK := objectids.Param[objectids.ApplicationID](query.Get("application_id"))
+	version, versionOK := objectids.Param[objectids.ApplicationVersionID](query.Get("version_id"))
+	if !projectOK || !applicationOK || !versionOK {
+		// Text that is not a GUID answers like a GUID nothing has.
+		writeError(w, http.StatusNotFound, "no such agent version in that project")
+		return
 	}
-	digest, found, err := h.definitions.DefinitionDigest(r.Context(), objectids.ProjectIDFromInt64(ids[0]), objectids.ApplicationIDFromInt64(ids[1]), objectids.ApplicationVersionIDFromInt64(ids[2]))
+	digest, found, err := h.definitions.DefinitionDigest(r.Context(), project, application, version)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "agent identity admin: internal error")
 		return

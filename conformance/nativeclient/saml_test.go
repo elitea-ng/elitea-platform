@@ -14,7 +14,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/samlidp"
 )
 
-const samlProviderPath = "/api/v2/admin/identity_providers/administration/conformance-saml"
+const samlProviderPath = "/api/v2/console/identity_providers/console/conformance-saml"
 
 // ── 2b. Native sign-in through SAML ──────────────────────────────────────────
 //

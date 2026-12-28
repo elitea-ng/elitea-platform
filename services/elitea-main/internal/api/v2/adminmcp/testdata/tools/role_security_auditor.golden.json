@@ -16,7 +16,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/console/capabilities, unchanged.",
         "inputSchema": {
           "additionalProperties": false,
           "type": "object"
@@ -144,8 +144,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -212,7 +214,7 @@
                             "type": "boolean"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"
@@ -406,7 +408,7 @@
                                       "type": "string"
                                     },
                                     "id": {
-                                      "type": "integer"
+                                      "type": "string"
                                     },
                                     "name": {
                                       "type": "string"
@@ -556,7 +558,7 @@
                       "type": "array"
                     },
                     "user_id": {
-                      "type": "integer"
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -585,7 +587,7 @@
                             "type": "string"
                           },
                           "actor_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "approver_email": {
                             "type": "string"
@@ -594,7 +596,7 @@
                             "type": "string"
                           },
                           "approver_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "elevation_id": {
                             "type": "string"
@@ -615,7 +617,7 @@
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "kind": {
                             "type": "string"
@@ -636,7 +638,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "reason": {
                             "type": "string"
@@ -689,7 +691,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "user_name": {
                             "type": "string"
@@ -798,8 +800,10 @@
               "type": "integer"
             },
             "project_id": {
-              "description": "One project's id.",
-              "type": "integer"
+              "description": "One project's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "signal_id": {
               "description": "The signal id.",
@@ -832,8 +836,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -909,7 +915,13 @@
                           "duration_ms": {
                             "type": "number"
                           },
+                          "entity_id": {
+                            "type": "string"
+                          },
                           "entity_name": {
+                            "type": "string"
+                          },
+                          "entity_type": {
                             "type": "string"
                           },
                           "event_type": {
@@ -940,7 +952,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "span_id": {
                             "type": "string"
@@ -964,7 +976,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "via": {
                             "type": "string"
@@ -1041,7 +1053,7 @@
                             "type": "string"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "recorded_at": {
                             "type": "string"
@@ -1141,7 +1153,7 @@
                       "type": "string"
                     },
                     "project_id": {
-                      "type": "integer"
+                      "type": "string"
                     },
                     "recorded_at": {
                       "type": "string"
@@ -1343,7 +1355,7 @@
                       "items": {
                         "properties": {
                           "agent_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "count": {
                             "type": "integer"
@@ -1360,7 +1372,7 @@
                             "type": "integer"
                           },
                           "project_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"
@@ -1506,8 +1518,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -1555,7 +1569,7 @@
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "is_active": {
                             "type": "boolean"
@@ -1601,7 +1615,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "user_name": {
                             "type": "string"
@@ -1638,7 +1652,7 @@
                             "type": "boolean"
                           },
                           "default_project_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "default_project_name": {
                             "type": "string"
@@ -1677,7 +1691,7 @@
                             "type": "array"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"

@@ -7,7 +7,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
-	"strconv"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
@@ -76,7 +75,7 @@ type ClaimAuthorizer interface {
 // the same answer the REST route's RBAC middleware gets from the permission
 // resolver.
 type PermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // RemovalDisposition is Main's decision on one `remove_index` request, which
@@ -177,7 +176,7 @@ func (r *ClaimRemover) RemoveIndex(
 	if r == nil || ctx == nil {
 		return "", ErrInvalidClaimRemovalRequest
 	}
-	if request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 ||
+	if !request.ToolkitID.Valid() ||
 		!validText(request.IndexName, indexmetaapp.MaxCurrentIndexMetaCollectionBytes) ||
 		!indexingapp.ValidCanonicalUUID(request.IndexID) {
 		return "", ErrInvalidClaimRemovalRequest
@@ -193,15 +192,14 @@ func (r *ClaimRemover) RemoveIndex(
 		}
 		return "", dependencyError(ctx, ErrClaimRemovalUnavailable, err)
 	}
-	if principal.ProjectID <= 0 || principal.ProjectID > math.MaxInt32 {
+	if !principal.ProjectID.Valid() {
 		return "", ErrClaimUnauthorized
 	}
 	// Only an interactive run has a user to check; a schedule's or an LLM's
 	// index ingest never calls remove_index, and if one did it would have no
 	// principal the permission could be read for.
-	actorID, err := strconv.ParseInt(principal.ActorID, 10, 64)
-	if principal.Initiator != claimInitiatorUser || err != nil || actorID <= 0 ||
-		actorID > math.MaxInt32 || strconv.FormatInt(actorID, 10) != principal.ActorID {
+	actorID, err := objectids.ParseUserID(principal.ActorID)
+	if principal.Initiator != claimInitiatorUser || err != nil || !actorID.Valid() || actorID.String() != principal.ActorID {
 		return RemovalForbidden, nil
 	}
 	allowed, err := r.permissions.HasProjectPermission(ctx, actorID, principal.ProjectID, IndexDeletePermission)

@@ -146,6 +146,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // RunPermission is what a caller must hold in the project for a pipeline to
@@ -198,14 +200,18 @@ type Handler struct {
 	// executionJobsSeen remembers that the shared execution jobs table exists
 	// (lastrun.go), so a settings read does not probe for it every time.
 	executionJobsSeen atomic.Bool
-	pool              *pgxpool.Pool
-	start             AgentStartUseCase
-	vault             HiddenVault
-	permissions       auth.PermissionResolver
-	recorder          audit.Recorder
-	logger            *slog.Logger
-	events            EventEmitter
-	runTracker        RunTracker
+	// legacySecretsRetired remembers that a pass over the vault entries of the
+	// legacy triggers ended with nothing left and nothing failed
+	// (legacy_secrets.go), so the sweep does not repeat the deletes for ever.
+	legacySecretsRetired atomic.Bool
+	pool                 *pgxpool.Pool
+	start                AgentStartUseCase
+	vault                HiddenVault
+	permissions          auth.PermissionResolver
+	recorder             audit.Recorder
+	logger               *slog.Logger
+	events               EventEmitter
+	runTracker           RunTracker
 	// governed makes every unattended run mandate-bound (governed.go). Nil
 	// with credential governance off.
 	governed *runmandate.Service
@@ -217,6 +223,17 @@ type Handler struct {
 	rechecks        ExternalConditionRechecker
 	rechecksEnabled func(context.Context) (bool, error)
 	recheckLimiter  recheckLimiter
+	// connections checks that the owner's connections of a version work
+	// before a webhook is made, moved or accepted (webhook_connections.go).
+	// Nil where it is not composed.
+	connections ConnectionChecker
+	// grants voids the grants of a webhook when its owner changes
+	// (webhook_owner.go). Nil until the grant store is composed.
+	grants GrantVoider
+	// grantStore is the store of the grants of "run without asking"
+	// (webhook_grants.go). It is made from the pool, so every composition of
+	// the handler has it.
+	grantStore *repos.WebhookGrantStore
 }
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
@@ -325,6 +342,12 @@ func WithLogger(logger *slog.Logger) Option {
 // panicking, which is what keeps a composition without a database mountable.
 func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
 	handler := &Handler{pool: pool, logger: slog.Default()}
+	if pool != nil {
+		handler.grantStore = repos.NewWebhookGrantStore(pool, platformconfig.WebhookGrantSettingsSource{Pool: pool})
+		// The handler is its own voider: a void ends the grant, writes the
+		// audit row and tells the owner (webhook_grants.go).
+		handler.grants = handler
+	}
 	for _, option := range options {
 		option(handler)
 	}

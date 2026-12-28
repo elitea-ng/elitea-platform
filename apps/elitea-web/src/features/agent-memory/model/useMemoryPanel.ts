@@ -14,15 +14,14 @@ import { triggerBlobDownload } from '@/shared/lib/download';
 import { EMPTY_MEMORY_FILTERS, MEMORY_PAGE_SIZE, type MemoryFilters } from '../lib/memoryFilters';
 import type { MemoryRowAction } from '../ui/MemoryEntryRow';
 import { readAllAgentMemory, useAgentMemoryList, useAgentMemoryWrites } from './useAgentMemory';
-import type { AgentId } from '@elitea/client-core/ids';
+import { idOrNone, type AgentId, type UserId } from '@elitea/client-core/ids';
 
 const NO_ROWS: readonly AgentMemoryEntry[] = [];
 
 /** The signed-in user's id, as `useGetCurrentAuthor` answers it (the same read the participants list uses). */
-function useCurrentUserId(): number | undefined {
+function useCurrentUserId(): UserId | undefined {
   const author = useGetCurrentAuthor();
-  const id = Number((author.data?.data as SocialAuthorProfile | undefined)?.id);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return idOrNone((author.data?.data as SocialAuthorProfile | undefined)?.id);
 }
 
 export function useMemoryPanel(projectId: string, applicationId: AgentId) {
@@ -32,7 +31,7 @@ export function useMemoryPanel(projectId: string, applicationId: AgentId) {
   const list = useAgentMemoryList(projectId, applicationId, filters, offset);
   const writes = useAgentMemoryWrites(projectId, applicationId);
   const [editing, setEditing] = useState<AgentMemoryEntry | undefined>(undefined);
-  const [historyOf, setHistoryOf] = useState<number | undefined>(undefined);
+  const [historyOf, setHistoryOf] = useState<string | undefined>(undefined);
   const [deleting, setDeleting] = useState<AgentMemoryEntry | undefined>(undefined);
   const [confirmClear, setConfirmClear] = useState(false);
   const [notice, setNotice] = useState<{ readonly severity: 'success' | 'error'; readonly message: string } | undefined>(undefined);
@@ -42,8 +41,8 @@ export function useMemoryPanel(projectId: string, applicationId: AgentId) {
   // offering someone after a filter or a page leaves them off the rows. The
   // filter is on the person a note is ABOUT, so it offers only subjects;
   // `people` also names writers, for the rows and the history.
-  const [names, setNames] = useState<ReadonlyMap<number, string>>(() => new Map());
-  const [subjects, setSubjects] = useState<ReadonlySet<number>>(() => new Set());
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [subjects, setSubjects] = useState<ReadonlySet<string>>(() => new Set());
   const page = list.data;
   useEffect(() => {
     if (page === undefined) return;

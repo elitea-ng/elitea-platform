@@ -48,7 +48,7 @@ export const tagSkillCountMin = 0;
 
 export const Tag = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     application_count: zod.int().min(tagApplicationCountMin).optional(),
     skill_count: zod.int().min(tagSkillCountMin).optional(),

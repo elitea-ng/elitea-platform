@@ -297,7 +297,7 @@ func buildIntStore(nc *integNATS, db *integDB) *governance.GovernanceStore {
 // ── integration test constants ────────────────────────────────────────────────
 
 const (
-	integProjectIDStr = "42"
+	integProjectIDStr = "00000000-0000-0000-0000-000000000042"
 	// integLimitNano is the hard budget limit used in the over-budget subtests:
 	// 100 USD expressed in nano-USD.
 	integLimitNano = int64(100) * failmode.NanoUSD

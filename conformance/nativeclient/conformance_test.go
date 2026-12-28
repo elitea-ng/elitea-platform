@@ -36,8 +36,8 @@ var scenarios = []string{
 	"device_revocation",
 }
 
-const adminClientsPath = "/api/v2/admin/native_clients/administration"
-const policyPath = "/api/v2/admin/plugin_config_values/administration/native_client_policy"
+const adminClientsPath = "/api/v2/console/native_clients/console"
+const policyPath = "/api/v2/console/plugin_config_values/console/native_client_policy"
 
 func TestNativeClientConformance(t *testing.T) {
 	cfg := loadConfig(t)
@@ -95,10 +95,9 @@ type suite struct {
 	main      *session
 	projectID objectids.ProjectID
 	// conversation is the chat scenarios' conversation (uuid and numeric id).
-	conversationUUID string
-	conversationID   string
-	admission        client.ChatAdmission
-	prompt           string
+	conversationID string
+	admission      client.ChatAdmission
+	prompt         string
 	// head is the stream's first connection, read while the turn was live.
 	head      []client.Frame
 	completed map[string]bool
@@ -244,9 +243,8 @@ func (s *suite) discoveryDocument(t *testing.T) {
 	if len(native.CodeChallengeMethodsSupported) != 1 || native.CodeChallengeMethodsSupported[0] != "S256" {
 		t.Errorf("code_challenge_methods_supported = %v, want [S256]", native.CodeChallengeMethodsSupported)
 	}
-	if !strings.HasPrefix(doc.ClientContract, "1.") {
-		t.Errorf("client_contract %q, want major 1", doc.ClientContract)
-	}
+	// The major version both native apps accept, read from their source.
+	requireAppsAcceptContract(t, doc.ClientContract)
 	if !majorMinor.MatchString(doc.ServerVersion) {
 		t.Errorf("server_version %q is not major.minor (coordinator decision 3)", doc.ServerVersion)
 	}
@@ -340,7 +338,7 @@ func (s *suite) signInScenario(t *testing.T) {
 	// produced (RFC 6749 §4.1.2): an intercepted code is worth nothing once
 	// the real app has redeemed it.
 	granted := s.cfg.authorize(t, s.discovery, s.cfg.User, "oidc", "conformance replay")
-	public := client.New(s.cfg.Origin).WithVersion("1.0.0")
+	public := client.New(s.cfg.Origin).WithVersion(clientVersion)
 	first, err := public.ExchangeCode(ctx, s.discovery.NativeAuth.TokenEndpoint, s.cfg.ClientID, s.cfg.RedirectURI,
 		granted.code, granted.verifier)
 	if err != nil {

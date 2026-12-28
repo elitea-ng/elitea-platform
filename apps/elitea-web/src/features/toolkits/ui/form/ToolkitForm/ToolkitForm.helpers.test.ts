@@ -333,7 +333,7 @@ describe('applyAutoSelectFormReset', () => {
       { isAutoSelect: true, section: 'credentials' },
       { type: 'github', settings: { github_configuration: null } },
       'settings.github_configuration',
-      { id: 7 },
+      { id: '00000007-0000-4000-8001-000000000000' },
       onResetForm,
     );
     expect(onResetForm).not.toHaveBeenCalled();
@@ -346,17 +346,17 @@ describe('applyAutoSelectFormReset', () => {
       { isAutoSelect: true, section: 'embedding' },
       { type: 'github', settings: { embedding_model: null } },
       'settings.embedding_model',
-      { id: 9 },
+      { id: '00000009-0000-4000-8001-000000000000' },
       onResetForm,
     );
-    expect(onResetForm).toHaveBeenCalledWith({ type: 'github', settings: { embedding_model: { id: 9 } } });
+    expect(onResetForm).toHaveBeenCalledWith({ type: 'github', settings: { embedding_model: { id: '00000009-0000-4000-8001-000000000000' } } });
   });
 });
 
 describe('toToolCustomDetail (#3951)', () => {
   it('reads name and description from the toolkit, never from its settings', () => {
-    const detail = { id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } };
-    expect(toToolCustomDetail(detail, detail)).toEqual({ index: undefined, id: 3, type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } });
+    const detail = { id: '00000003-0000-4000-8001-000000000000', type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } };
+    expect(toToolCustomDetail(detail, detail)).toEqual({ index: undefined, id: '00000003-0000-4000-8001-000000000000', type: 'mcp', name: 'Saved', description: 'Kept', settings: { description: 'not this', url: 'u' } });
   });
 
   it('prefers the form values the create page keeps name and description in', () => {

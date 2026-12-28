@@ -31,19 +31,19 @@ func frameEvent(t *testing.T, eventType string, payload any) natsbus.Event {
 func projectFrame(id string, project *int64) securitysignal.FeedFrame {
 	var typed *objectids.ProjectID
 	if project != nil {
-		typed = new(objectids.ProjectIDFromInt64(*project))
+		typed = new(objectids.ProjectIDFromTestNumber(uint64(*project)))
 	}
 	return securitysignal.FeedFrame{SignalID: id, ProjectID: typed, Type: "access.authz_denied", Severity: "medium"}
 }
 
-func ptr[T ~int64](v T) *T { return &v }
+func ptr[T any](v T) *T { return &v }
 
 // viewerOf is a project-only viewer holding the project permission in the
 // given projects.
 func viewerOf(projects ...int64) viewerScope {
 	return viewerScope{holds: func(id objectids.ProjectID) bool {
 		for _, p := range projects {
-			if p == id.Int64() {
+			if p == numberOfTestProject(id) {
 				return true
 			}
 		}
@@ -117,8 +117,8 @@ func TestRelayFrameNeverLeaksAnotherProjectsID(t *testing.T) {
 		projectFrame(idB, ptr(projectB)),
 		// B's id in a frame that claims project A but carries a field the
 		// relay does not know: dropped whole.
-		map[string]any{"signal_id": idB, "project_id": projectA, "type": "access.authz_denied", "severity": "medium", "audience": []int{1}},
-		map[string]any{"signal_id": idB, "project_id": projectB, "type": "access.authz_denied", "severity": "medium"},
+		map[string]any{"signal_id": idB, "project_id": objectids.ProjectIDFromTestNumber(uint64(projectA)), "type": "access.authz_denied", "severity": "medium", "audience": []int{1}},
+		map[string]any{"signal_id": idB, "project_id": objectids.ProjectIDFromTestNumber(uint64(projectB)), "type": "access.authz_denied", "severity": "medium"},
 	} {
 		if out, ok := relayFrame(frameEvent(t, StreamEventType, payload), viewer); ok || strings.Contains(string(out), idB) {
 			t.Fatalf("relayed %s to a viewer of project A", out)
@@ -130,15 +130,15 @@ func TestRelayFrameDropsMalformedFrames(t *testing.T) {
 	const id = "11111111-1111-4111-8111-111111111111"
 	central := viewerScope{central: true}
 	for name, payload := range map[string]any{
-		"extra field":       map[string]any{"signal_id": id, "project_id": projectA, "type": "access.authz_denied", "severity": "medium", "content": "x"},
-		"not a uuid":        projectFrame("not-a-uuid", ptr(projectA)),
-		"zero project":      projectFrame(id, ptr(int64(0))),
-		"negative project":  projectFrame(id, ptr(int64(-3))),
-		"unknown severity":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: "access.authz_denied", Severity: "urgent"},
-		"empty type":        securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Severity: "low"},
-		"type with markup":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: "<b>x</b>", Severity: "low"},
-		"type too long":     securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: strings.Repeat("a", maxFrameType+1), Severity: "low"},
-		"array, not object": []any{id},
+		"extra field":        map[string]any{"signal_id": id, "project_id": objectids.ProjectIDFromTestNumber(uint64(projectA)), "type": "access.authz_denied", "severity": "medium", "content": "x"},
+		"not a uuid":         projectFrame("not-a-uuid", ptr(projectA)),
+		"zero project":       projectFrame(id, ptr(int64(0))),
+		"project not a guid": map[string]any{"signal_id": id, "project_id": "-3", "type": "access.authz_denied", "severity": "medium"},
+		"unknown severity":   securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(projectA))), Type: "access.authz_denied", Severity: "urgent"},
+		"empty type":         securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(projectA))), Severity: "low"},
+		"type with markup":   securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(projectA))), Type: "<b>x</b>", Severity: "low"},
+		"type too long":      securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(projectA))), Type: strings.Repeat("a", maxFrameType+1), Severity: "low"},
+		"array, not object":  []any{id},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if out, ok := relayFrame(frameEvent(t, StreamEventType, payload), central); ok {
@@ -155,9 +155,9 @@ func TestRelayFrameDropsMalformedFrames(t *testing.T) {
 // The scope remembers a project's answer until the refresh, and is bounded.
 func TestProjectScopeRemembersUntilReset(t *testing.T) {
 	calls := 0
-	scope := newProjectScope(func(id objectids.ProjectID) bool { calls++; return id.Int64() == projectA })
+	scope := newProjectScope(func(id objectids.ProjectID) bool { calls++; return numberOfTestProject(id) == projectA })
 	for range 3 {
-		if !scope.holds(objectids.ProjectIDFromInt64(projectA)) || scope.holds(objectids.ProjectIDFromInt64(projectB)) {
+		if !scope.holds(objectids.ProjectIDFromTestNumber(uint64(projectA))) || scope.holds(objectids.ProjectIDFromTestNumber(uint64(projectB))) {
 			t.Fatal("wrong answer")
 		}
 	}
@@ -165,12 +165,12 @@ func TestProjectScopeRemembersUntilReset(t *testing.T) {
 		t.Fatalf("resolved %d times, want once per project", calls)
 	}
 	scope.reset()
-	scope.holds(objectids.ProjectIDFromInt64(projectA))
+	scope.holds(objectids.ProjectIDFromTestNumber(uint64(projectA)))
 	if calls != 3 {
 		t.Fatalf("resolved %d times after the reset, want 3", calls)
 	}
 	for id := int64(100); id < 100+maxScopedProjects+5; id++ {
-		scope.holds(objectids.ProjectIDFromInt64(id))
+		scope.holds(objectids.ProjectIDFromTestNumber(uint64(id)))
 	}
 	if len(scope.held) > maxScopedProjects {
 		t.Fatalf("remembers %d projects, want at most %d", len(scope.held), maxScopedProjects)

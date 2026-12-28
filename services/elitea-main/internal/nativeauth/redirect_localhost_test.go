@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ADR-0064 Amendment 2, A2.6: `localhost` is a redirect host for an `mcp`
@@ -211,7 +212,7 @@ func TestTheDatabaseLayerCannotCarryTheLocalhostFlag(t *testing.T) {
 		RedirectURIs: []string{"http://localhost/callback"}, AllowLocalhostRedirect: true,
 	}
 	// The refusal comes before any database access.
-	_, err := (&Store{}).UpsertClient(context.Background(), client, 1)
+	_, err := (&Store{}).UpsertClient(context.Background(), client, objectids.UserIDFromTestNumber(1))
 	var invalid *ClientValidationError
 	if !errors.As(err, &invalid) || invalid.Reasons["allow_localhost_redirect"] == "" {
 		t.Fatalf("UpsertClient = %v, want a validation refusal", err)

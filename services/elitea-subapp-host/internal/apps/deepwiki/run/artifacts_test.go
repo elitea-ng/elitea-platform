@@ -13,11 +13,11 @@ import (
 // ArtifactObjectService.
 func TestTheArtifactSettingsAreTheBearerAndTheProject(t *testing.T) {
 	for _, llmSettings := range []map[string]any{
-		{"api_base": "https://elitea-platform.invalid/llm/v1", "api_key": "minted", "organization": "90200"},
-		{"openai_api_base": "http://x/llm/v1", "openai_api_key": "minted", "project_id": 90200.0},
-		{"api_key": "minted", "openai_organization": "90200", "project_id": "1"},
+		{"api_base": "https://elitea-platform.invalid/llm/v1", "api_key": "minted", "organization": "00000000-0000-0000-0000-000000090200"},
+		{"openai_api_base": "http://x/llm/v1", "openai_api_key": "minted", "project_id": "00000000-0000-0000-0000-000000090200"},
+		{"api_key": "minted", "openai_organization": "00000000-0000-0000-0000-000000090200", "project_id": "00000000-0000-0000-0000-000000000001"},
 	} {
-		if got := run.ExtractArtifactSettings(llmSettings); got.APIKey != "minted" || got.ProjectID != "90200" {
+		if got := run.ExtractArtifactSettings(llmSettings); got.APIKey != "minted" || got.ProjectID != "00000000-0000-0000-0000-000000090200" {
 			t.Errorf("%v → %+v", llmSettings, got)
 		}
 	}

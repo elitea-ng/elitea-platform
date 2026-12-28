@@ -2,8 +2,8 @@ package admin
 
 // The admin Projects surface: one listing read and one suspend write.
 //
-//	GET /admin/projects/{mode}                    — the paginated project list
-//	PUT /admin/project_suspend/{mode}/{projectID} — toggle the suspended flag
+//	GET /console/projects/{mode}                    — the paginated project list
+//	PUT /console/project_suspend/{mode}/{projectID} — toggle the suspended flag
 //
 // ## What was here before unit A14
 //
@@ -59,10 +59,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
 )
@@ -103,17 +105,17 @@ var sortableProjectColumns = map[string]string{
 // legacy-era aliases the existing admin_ui client and the QA suite read, kept
 // so this endpoint stays drop-in.
 type projectRow struct {
-	ID           int      `json:"id"`
-	Name         string   `json:"name"`
-	ProjectName  string   `json:"project_name"`
-	OwnerID      int      `json:"owner_id"`
-	OwnerName    string   `json:"owner_name"`
-	AdminName    string   `json:"admin_name"`
-	AdminNames   []string `json:"admin_names"`
-	Status       string   `json:"status"`
-	Suspended    bool     `json:"suspended"`
-	CreateSucces bool     `json:"create_success"`
-	IsPersonal   bool     `json:"is_personal"`
+	ID           objectids.ProjectID `json:"id"`
+	Name         string              `json:"name"`
+	ProjectName  string              `json:"project_name"`
+	OwnerID      objectids.UserID    `json:"owner_id"`
+	OwnerName    string              `json:"owner_name"`
+	AdminName    string              `json:"admin_name"`
+	AdminNames   []string            `json:"admin_names"`
+	Status       string              `json:"status"`
+	Suspended    bool                `json:"suspended"`
+	CreateSucces bool                `json:"create_success"`
+	IsPersonal   bool                `json:"is_personal"`
 	// WorkspaceBytes is the storage the project's cloud copies of desktop
 	// Local work threads use: its live workspace segments (ADR-0034
 	// decision 3). It is apart from artifact usage and does not count
@@ -136,7 +138,7 @@ type projectListingParams struct {
 	sortOrder   string
 }
 
-// Projects serves `GET /admin/projects/{mode}`.
+// Projects serves `GET /console/projects/{mode}`.
 //
 // Response body: {rows, total, counts:{team,personal}} — `counts` is computed
 // over ALL projects, unfiltered, because it labels the page's two tabs, while
@@ -201,7 +203,7 @@ func (h *Handler) projectCounts(ctx context.Context) (map[string]int, error) {
 	var all, personal int
 	if err := h.pool.QueryRow(ctx, `
 SELECT COUNT(*), COUNT(*) FILTER (WHERE `+personalProjectPredicate+`)
-FROM centry.project p`).Scan(&all, &personal); err != nil {
+FROM centry.project p WHERE `+assistantproject.NotHidden("p.id")).Scan(&all, &personal); err != nil {
 		return nil, fmt.Errorf("count projects: %w", err)
 	}
 	return map[string]int{"team": all - personal, "personal": personal}, nil
@@ -215,7 +217,8 @@ FROM centry.project p`).Scan(&all, &personal); err != nil {
 // `auth_search_users` and ORing the returned ids into the query; the sub-select
 // below is the same question asked in one round trip.
 func projectFilters(params projectListingParams) (where string, args []any) {
-	conditions := make([]string, 0, 2)
+	// The admin assistant's hidden project is in no listing (ADR-0064 section 4).
+	conditions := []string{assistantproject.NotHidden("p.id")}
 	switch params.projectType {
 	case "personal":
 		conditions = append(conditions, personalProjectPredicate)
@@ -234,9 +237,6 @@ func projectFilters(params projectListingParams) (where string, args []any) {
           AND (owner.name ILIKE %[1]s OR owner.email ILIKE %[1]s)
     )
 )`, placeholder))
-	}
-	if len(conditions) == 0 {
-		return "", args
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
@@ -361,7 +361,7 @@ func projectStatus(suspended, createSuccess bool) string {
 
 /* ── write ─────────────────────────────────────────────────────────────── */
 
-// ProjectSuspend serves `PUT /admin/project_suspend/{mode}/{projectID}`.
+// ProjectSuspend serves `PUT /console/project_suspend/{mode}/{projectID}`.
 //
 // This handler existed in this package before unit A14 but was mounted on NO
 // route — dead code with no caller, the pattern #126/#129/#134/#136/#138/#149
@@ -386,9 +386,10 @@ func (h *Handler) ProjectSuspend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+	// A malformed id answers like an unknown project (ADR-0068).
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
 

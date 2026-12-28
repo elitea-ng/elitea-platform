@@ -3,7 +3,7 @@ use crate::sandbox::request::{Language, PreparedJob};
 
 const FIXTURE: &[u8] =
     include_bytes!("../../../../libs/proto/elitea/runtime/v1/code_workspace_manifest_v1.json");
-const ROOT: &str = "ccbf5e3ba22d5a09f07b063e4b8e65b7a7b1c6e6b4d0c6c4a5bb285e519c21c1";
+const ROOT: &str = "b7f0cb318213523075d0f8f495f33b7a7255c17a19d90ccab97d73ca971b8f34";
 fn manifest() -> WorkspaceManifest {
     WorkspaceManifest::from_transport(FIXTURE, ROOT, &WorkspacePolicy::default()).unwrap()
 }

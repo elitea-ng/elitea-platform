@@ -31,13 +31,13 @@ moka = { version = "=0.12.16", default-features = false, features = ["future"] }
 prost = "=0.14.6"
 # The Qdrant gRPC client, matched to the server (qdrant/qdrant:v1.19.2).
 # `serde` converts payload values to and from JSON; no snapshot download.
-qdrant-client = { version = "=1.20.0", default-features = false, features = ["serde"] }
+qdrant-client = { version = "=1.21.0", default-features = false, features = ["serde"] }
 # The process crypto provider (ring), chosen explicitly: the OTLP exporter's
 # reqwest also links aws-lc-rs, and with two providers rustls picks none.
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std"] }
 serde_json = "=1.0.157"
 sha2 = "=0.11.3"
-thiserror = "=2.0.21"
+thiserror = "=2.0.24"
 tokio = { version = "=1.55.0", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 # The TLS acceptor of the gRPC listener (a reloading certificate resolver).
@@ -45,7 +45,7 @@ tokio-rustls = { version = "=0.26.6", default-features = false, features = ["rin
 tonic = { version = "=0.14.11", features = ["tls-ring", "tls-connect-info"] }
 tonic-prost = "=0.14.11"
 tracing = "=0.1.45"
-uuid = { version = "=1.29.3", features = ["v5"] }
+uuid = { version = "=1.30.0", features = ["v5"] }
 x509-parser = { version = "=0.18.1", default-features = false }
 
 [build-dependencies]
@@ -53,6 +53,8 @@ protoc-bin-vendored = "=3.3.0"
 tonic-prost-build = "=0.14.11"
 
 [dev-dependencies]
+# Test ids such as `ProjectId::from_test_number(7)`.
+elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The log capture of tests/log_format.rs (ADR-0058 E8.11b).
 elitea-faults = { path = "../../libs/rust/faults", features = ["logtest"] }
 rcgen = "=0.14.12"

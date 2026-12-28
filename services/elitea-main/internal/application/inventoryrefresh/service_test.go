@@ -25,7 +25,11 @@ const (
 	sha0Old  = "0000000000000000000000000000000000000000"
 )
 
-var testKey = Key{ProjectID: 7, ToolkitID: 40, SourceID: 41}
+var testKey = Key{ProjectID: pid(7), ToolkitID: tid(40), SourceID: tid(41)}
+
+// pid and tid are the project and toolkit ids of a test number.
+func pid(n int) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(uint64(n)) }
+func tid(n int) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(uint64(n)) }
 
 // world is everything the poller talks to, in memory.
 type world struct {
@@ -35,7 +39,7 @@ type world struct {
 	// the Inventory toolkit's entry for the source
 	enabled     bool
 	minInterval time.Duration
-	actor       int64
+	actor       objectids.UserID
 	// unconfirmed: no person confirmed the source as it is now.
 	unconfirmed bool
 	// fingerprint is what the source toolkit read at confirmation; the
@@ -81,7 +85,7 @@ type world struct {
 
 func newWorld() *world {
 	return &world{projectsFail: map[objectids.ProjectID]bool{},
-		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), enabled: true, minInterval: time.Hour, actor: 9,
+		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), enabled: true, minInterval: time.Hour, actor: objectids.UserIDFromTestNumber(9),
 		rows: map[Key]State{}, leased: map[Key]time.Time{}, head: sha1Head, etag: `"e1"`,
 		indexed: sha0Old, toolkitType: "github", runs: map[string]Run{},
 	}
@@ -114,7 +118,7 @@ func (w *world) pass(t *testing.T, service *Service) PassResult {
 type worldCatalog world
 
 func (c *worldCatalog) Projects(_ context.Context, after objectids.ProjectID, _ int) ([]objectids.ProjectID, error) {
-	if after < testKey.ProjectID {
+	if after.Compare(testKey.ProjectID) < 0 {
 		return []objectids.ProjectID{testKey.ProjectID}, nil
 	}
 	return nil, nil
@@ -142,12 +146,12 @@ type worldStore world
 
 func (s *worldStore) ScanDue(_ context.Context, now time.Time, _ time.Duration) (ScanClaim, error) {
 	s.scans++
-	return ScanClaim{Due: s.scans == 1 || s.cursor > 0, Cursor: s.cursor}, nil
+	return ScanClaim{Due: s.scans == 1 || !s.cursor.IsZero(), Cursor: s.cursor}, nil
 }
 func (s *worldStore) ScanAdvance(_ context.Context, cursor objectids.ProjectID, finished bool) error {
 	s.cursor = cursor
 	if finished {
-		s.cursor = 0
+		s.cursor = objectids.ProjectID{}
 		s.scanFinished++
 	}
 	return nil
@@ -167,7 +171,7 @@ func (s *worldStore) Claim(_ context.Context, now time.Time, limit int, lease ti
 			keys = append(keys, key)
 		}
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i].SourceID < keys[j].SourceID })
+	sort.Slice(keys, func(i, j int) bool { return keys[i].SourceID.Compare(keys[j].SourceID) < 0 })
 	var out []State
 	for _, key := range keys {
 		if len(out) == limit {
@@ -204,7 +208,7 @@ func mergeBudget(stored externalwait.Budget, state State) externalwait.Budget {
 
 type worldToolkits world
 
-func (t *worldToolkits) Toolkit(_ context.Context, key Key, actor int64, fingerprint string) (SourceToolkit, error) {
+func (t *worldToolkits) Toolkit(_ context.Context, key Key, actor objectids.UserID, fingerprint string) (SourceToolkit, error) {
 	if t.toolkitErr != nil {
 		return SourceToolkit{}, t.toolkitErr
 	}
@@ -498,8 +502,8 @@ func TestAStuckRunIsShownAndTheSourceRecovers(t *testing.T) {
 // scan that ran out of time goes on after the project it stopped at.
 func TestTheScanAdvancesPastAFailingProjectAndKeepsItsCursor(t *testing.T) {
 	w := newWorld()
-	w.projectsFail[testKey.ProjectID-1] = true
-	catalog := &pagedCatalog{worldCatalog: (*worldCatalog)(w), failing: w.projectsFail, pages: [][]objectids.ProjectID{{3, 6}, {testKey.ProjectID}}}
+	w.projectsFail[pid(6)] = true
+	catalog := &pagedCatalog{worldCatalog: (*worldCatalog)(w), failing: w.projectsFail, pages: [][]objectids.ProjectID{{pid(3), pid(6)}, {testKey.ProjectID}}}
 	service, err := NewService(Config{Catalog: catalog, Store: (*worldStore)(w), Toolkits: (*worldToolkits)(w),
 		GitHub: (*worldGitHub)(w), Inventory: (*worldInventory)(w),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: w.clock, Draw: func() float64 { return 0 }})
@@ -507,8 +511,8 @@ func TestTheScanAdvancesPastAFailingProjectAndKeepsItsCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.pass(t, service)
-	if w.scanFinished != 1 || w.cursor != 0 {
-		t.Fatalf("the scan did not finish its round: finished %d cursor %d", w.scanFinished, w.cursor)
+	if w.scanFinished != 1 || !w.cursor.IsZero() {
+		t.Fatalf("the scan did not finish its round: finished %d cursor %s", w.scanFinished, w.cursor)
 	}
 	if _, ok := w.rows[testKey]; !ok {
 		t.Fatal("a failing project before it stopped the scan from reaching the source")
@@ -529,7 +533,7 @@ func (c *pagedCatalog) Projects(_ context.Context, after objectids.ProjectID, _ 
 	}
 	var out []objectids.ProjectID
 	for _, id := range all {
-		if id > after {
+		if id.Compare(after) > 0 {
 			out = append(out, id)
 		}
 	}
@@ -537,7 +541,7 @@ func (c *pagedCatalog) Projects(_ context.Context, after objectids.ProjectID, _ 
 }
 
 func (c *pagedCatalog) Enabled(ctx context.Context, project objectids.ProjectID) ([]Key, error) {
-	if project == 3 || project == 6 {
+	if project == pid(3) || project == pid(6) {
 		return nil, errors.New("this project cannot be read")
 	}
 	return c.worldCatalog.Enabled(ctx, project)
@@ -773,22 +777,22 @@ func TestIntervalSettingIsClamped(t *testing.T) {
 
 func TestOnlyTrueTurnsAutoRefreshOnAndOnlyForListedSources(t *testing.T) {
 	settings := map[string]any{
-		"sources": []any{float64(41), "42", float64(43), float64(44)},
+		"sources": []any{tid(41).String(), tid(42).String(), tid(43).String(), tid(44).String(), float64(46), "47"},
 		"source_configs": map[string]any{
-			"41": map[string]any{"auto_refresh": true, "min_interval_minutes": float64(30), "branch": " dev "},
-			"42": map[string]any{"auto_refresh": "true"},
-			"43": map[string]any{"auto_refresh": false},
-			"45": map[string]any{"auto_refresh": true}, // not in sources
+			tid(41).String(): map[string]any{"auto_refresh": true, "min_interval_minutes": float64(30), "branch": " dev "},
+			tid(42).String(): map[string]any{"auto_refresh": "true"},
+			tid(43).String(): map[string]any{"auto_refresh": false},
+			tid(45).String(): map[string]any{"auto_refresh": true}, // not in sources
 		},
 	}
 	got := ParseSettings(settings)
-	if len(got) != 1 || got[0].SourceID != 41 || got[0].Branch != "dev" || got[0].MinInterval != 30*time.Minute {
+	if len(got) != 1 || got[0].SourceID != tid(41) || got[0].Branch != "dev" || got[0].MinInterval != 30*time.Minute {
 		t.Fatalf("parsed %+v", got)
 	}
 	// The legacy alias is read when the bare key is empty.
-	legacy := map[string]any{"toolkit_configuration_sources": []any{float64(5)},
-		"toolkit_configuration_source_configs": map[string]any{"5": map[string]any{"auto_refresh": true}}}
-	if got := ParseSettings(legacy); len(got) != 1 || got[0].SourceID != 5 || got[0].MinInterval != DefaultMinInterval {
+	legacy := map[string]any{"toolkit_configuration_sources": []any{tid(5).String()},
+		"toolkit_configuration_source_configs": map[string]any{tid(5).String(): map[string]any{"auto_refresh": true}}}
+	if got := ParseSettings(legacy); len(got) != 1 || got[0].SourceID != tid(5) || got[0].MinInterval != DefaultMinInterval {
 		t.Fatalf("legacy %+v", got)
 	}
 	if got := ParseSettings(map[string]any{}); len(got) != 0 {

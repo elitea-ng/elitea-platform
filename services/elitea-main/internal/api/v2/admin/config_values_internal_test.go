@@ -290,3 +290,60 @@ func TestSplashHTMLIsBoundedBy64KiB(t *testing.T) {
 		t.Errorf("the refusal does not say the value is too long: %q", reason)
 	}
 }
+
+// ── Settings that hold the id of an object (ADR-0068) ────────────────────────
+
+// TestSettingsNamingAnObjectAreGUIDs reads every declared section. A field whose
+// key says it holds the id of a project or an agent must be a GUID (text, or a
+// list of text) and never an integer, and the write validator must refuse a
+// number, upper case text and the nil GUID for it while it accepts a GUID.
+func TestSettingsNamingAnObjectAreGUIDs(t *testing.T) {
+	const guid = "00000000-0000-4000-8000-000000000042"
+	named := 0
+	for _, section := range configSections() {
+		fields, _ := section["fields"].([]map[string]any)
+		for _, field := range fields {
+			key, _ := field["key"].(string)
+			if !strings.HasSuffix(key, "_project_id") && !strings.HasSuffix(key, "_project_ids") &&
+				!strings.HasSuffix(key, "_agent_id") && !strings.HasSuffix(key, "_agent_ids") {
+				continue
+			}
+			named++
+			spec := fieldSpec(field)
+			if declared, _ := field["type"].(string); declared == "array" {
+				items, _ := field["items"].(map[string]any)
+				if items["type"] != "string" || items["format"] != "guid" {
+					t.Errorf("%s is a list of ids and must declare string items of format guid: %v", key, items)
+					continue
+				}
+				if reason := validateSectionValues(spec, map[string]any{key: []any{guid}}); reason != "" {
+					t.Errorf("%s: a GUID list was refused: %q", key, reason)
+				}
+				for _, bad := range []any{float64(42), "42", strings.ToUpper("abcdef00-0000-4000-8000-000000000042"), "00000000-0000-0000-0000-000000000000", ""} {
+					if reason := validateSectionValues(spec, map[string]any{key: []any{bad}}); reason == "" {
+						t.Errorf("%s: the list entry %#v was accepted", key, bad)
+					}
+				}
+				continue
+			}
+			if field["type"] != "string" || field["format"] != "guid" {
+				t.Errorf("%s holds an id and must be a string of format guid: type %v, format %v", key, field["type"], field["format"])
+				continue
+			}
+			if reason := validateSectionValues(spec, map[string]any{key: guid}); reason != "" {
+				t.Errorf("%s: a GUID was refused: %q", key, reason)
+			}
+			if reason := validateSectionValues(spec, map[string]any{key: ""}); reason != "" {
+				t.Errorf("%s: the empty value (not chosen) was refused: %q", key, reason)
+			}
+			for _, bad := range []any{float64(42), "42", "ABCDEF00-0000-4000-8000-000000000042", "00000000-0000-0000-0000-000000000000"} {
+				if reason := validateSectionValues(spec, map[string]any{key: bad}); reason == "" {
+					t.Errorf("%s: the value %#v was accepted", key, bad)
+				}
+			}
+		}
+	}
+	if named < 8 {
+		t.Fatalf("only %d id settings found; the eight id settings of the platform page moved", named)
+	}
+}

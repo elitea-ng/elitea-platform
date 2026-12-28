@@ -51,7 +51,7 @@ The chat shows a notice at the called agent, such as "Agent1 could not use git f
 - **"This delegation is not approved."** An editor of the calling agent chooses **Review delegation** and approves what Agent1 may use. If you cannot edit agents, the notice names who to ask.
 - **"ran without ..., It was added after this delegation was approved."** Agent1 gained a toolkit after the delegation was approved. The run went on without it. An editor of the calling agent approves it again.
 - **"You do not have access to it."** You may not use that toolkit or credential yourself. A delegation never exceeds the person running the chat, and an editor cannot change that. Ask a project administrator for access.
-- **"the delegation depth limit ... was reached."** The chain of agents is deeper than the administrator allows. See [Delegation grants and notices](/admin/enterprise-controls/least-privilege-and-trust#notices-in-the-chat).
+- **"the delegation depth limit ... was reached."** The chain of agents is deeper than the administrator allows. See [Delegation grants and notices](/console/enterprise-controls/least-privilege-and-trust#notices-in-the-chat).
 
 ## Pipeline configuration issues
 
@@ -98,6 +98,13 @@ The chat shows a notice at the called agent, such as "Agent1 could not use git f
   </Accordion>
 </AccordionGroup>
 
+## Mobile app and command line after the switch to GUIDs
+
+Projects, agents, agent versions, toolkits, skills, chats and teams are named by a GUID, not by a number. The mobile app, the `elitea` command line and the Pi extension no longer send or accept the old numbers.
+
+- **Mobile app.** At the first start after the update the app drops the saved copy of your chats, messages and notifications, and the project it had selected, and loads them again from the server. Text you typed in a chat of a project that the app knew by a number, and messages that were still waiting to be sent, cannot be tied to a GUID safely, so they are dropped too. Drafts of a project that already had a GUID stay. A link or a saved shortcut with an old number opens the normal "not found" page.
+- **Command line and Pi.** A project named by an old number, in `--project`, in `--elitea-project`, in `.elitea/project.json` or in a choice saved by an older version, is refused with a message that says how to choose it again. Pass or write the GUID of the project, which is shown on the project's page in the web app. No other project is used in its place.
+
 ## Desktop app issues
 
 <AccordionGroup>
@@ -125,7 +132,7 @@ Point your platform's health probe (Kubernetes liveness/readiness probe, or an e
 
 ### The Health tab (application-level)
 
-Inside the app, **Settings › Analytics › Health** (gated by the `analytics_enabled` admin flag — see [Features and configuration](/admin/features-and-configuration)) reports on the LLM gateway path specifically:
+Inside the app, **Settings › Analytics › Health** (gated by the `analytics_enabled` admin flag — see [Features and configuration](/console/features-and-configuration)) reports on the LLM gateway path specifically:
 
 - **Error codes** — a table of upstream and gateway error codes seen recently, by count. This reads the gateway's per-request log, not the billing ledger, so a call that was refused by a budget, rejected by policy, or failed upstream shows up here even though it never generated a billed event.
 - **Model health** — which configured models are currently returning errors, and how often.

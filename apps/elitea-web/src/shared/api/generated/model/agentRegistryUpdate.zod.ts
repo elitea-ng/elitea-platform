@@ -44,10 +44,6 @@ import * as zod from "zod";
 import { AgentBreakerOverride } from "./agentBreakerOverride.zod";
 import { AgentRiskTier } from "./agentRiskTier.zod";
 
-export const agentRegistryUpdateBusinessOwnerIdMin = 0;
-
-export const agentRegistryUpdateTechnicalOwnerIdMin = 0;
-
 export const agentRegistryUpdateIntendedUseMax = 2000;
 
 export const agentRegistryUpdateOutOfScopeUseMax = 2000;
@@ -60,15 +56,13 @@ export const agentRegistryUpdateDataClassesMax = 32;
 export const AgentRegistryUpdate = zod
   .object({
     business_owner_id: zod
-      .int()
-      .min(agentRegistryUpdateBusinessOwnerIdMin)
-      .optional()
-      .describe("0 clears the owner."),
+      .uuid()
+      .nullish()
+      .describe("The person. Null clears the owner; absent keeps it."),
     technical_owner_id: zod
-      .int()
-      .min(agentRegistryUpdateTechnicalOwnerIdMin)
-      .optional()
-      .describe("0 clears the owner."),
+      .uuid()
+      .nullish()
+      .describe("The person. Null clears the owner; absent keeps it."),
     risk_tier: AgentRiskTier.optional(),
     intended_use: zod
       .string()

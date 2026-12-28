@@ -27,13 +27,13 @@ describe('useAgentEditorUrlSync', () => {
       useAgentEditorUrlSync(
         baseParams({
           isEditingAgent: true,
-          editingAgent: { id: 42 },
+          editingAgent: { id: '00000042-0000-4000-8001-000000000000' },
           setEditedParticipantId,
         }),
       ),
     );
 
-    expect(setEditedParticipantId).toHaveBeenCalledWith(42);
+    expect(setEditedParticipantId).toHaveBeenCalledWith('00000042-0000-4000-8001-000000000000');
   });
 
   it('prefers id over entity_meta.id when both are present (matches the baseline: `editingAgent.id || editingAgent.entity_meta?.id`)', () => {
@@ -42,13 +42,13 @@ describe('useAgentEditorUrlSync', () => {
       useAgentEditorUrlSync(
         baseParams({
           isEditingAgent: true,
-          editingAgent: { id: 1, entity_meta: { id: 99 } },
+          editingAgent: { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } },
           setEditedParticipantId,
         }),
       ),
     );
 
-    expect(setEditedParticipantId).toHaveBeenCalledWith(1);
+    expect(setEditedParticipantId).toHaveBeenCalledWith('00000001-0000-4000-8001-000000000000');
   });
 
   it('falls back to entity_meta.id when id is absent', () => {
@@ -57,13 +57,13 @@ describe('useAgentEditorUrlSync', () => {
       useAgentEditorUrlSync(
         baseParams({
           isEditingAgent: true,
-          editingAgent: { entity_meta: { id: 99 } },
+          editingAgent: { entity_meta: { id: '00000099-0000-4000-8001-000000000000' } },
           setEditedParticipantId,
         }),
       ),
     );
 
-    expect(setEditedParticipantId).toHaveBeenCalledWith(99);
+    expect(setEditedParticipantId).toHaveBeenCalledWith('00000099-0000-4000-8001-000000000000');
   });
 
   it('does not re-set the URL param when it already matches', () => {
@@ -72,8 +72,8 @@ describe('useAgentEditorUrlSync', () => {
       useAgentEditorUrlSync(
         baseParams({
           isEditingAgent: true,
-          editingAgent: { id: 42 },
-          editedParticipantId: '42',
+          editingAgent: { id: '00000042-0000-4000-8001-000000000000' },
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           setEditedParticipantId,
         }),
       ),
@@ -89,8 +89,8 @@ describe('useAgentEditorUrlSync', () => {
       {
         initialProps: baseParams({
           isEditingAgent: true,
-          editingAgent: { id: 42 },
-          editedParticipantId: '42',
+          editingAgent: { id: '00000042-0000-4000-8001-000000000000' },
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           clearEditedParticipantId,
         }),
       },
@@ -101,7 +101,7 @@ describe('useAgentEditorUrlSync', () => {
       baseParams({
         isEditingAgent: false,
         editingAgent: undefined,
-        editedParticipantId: '42',
+        editedParticipantId: '00000042-0000-4000-8001-000000000000',
         clearEditedParticipantId,
       }),
     );
@@ -116,7 +116,7 @@ describe('useAgentEditorUrlSync', () => {
         baseParams({
           isEditingAgent: true,
           editingAgent: undefined,
-          editedParticipantId: '42',
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           clearEditedParticipantId,
         }),
       ),
@@ -128,11 +128,11 @@ describe('useAgentEditorUrlSync', () => {
   it('restores the agent editor from the URL param once the conversation loads', () => {
     const onShowAgentEditor = vi.fn();
     const onShowPipelineEditor = vi.fn();
-    const participant = { id: 'p1', entity_meta: { id: 42 }, entity_name: 'application' };
+    const participant = { id: 'p1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_name: 'application' };
     renderHook(() =>
       useAgentEditorUrlSync(
         baseParams({
-          editedParticipantId: '42',
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           activeConversation: { id: 'c1', participants: [participant] },
           onShowAgentEditor,
           onShowPipelineEditor,
@@ -147,11 +147,11 @@ describe('useAgentEditorUrlSync', () => {
   it('restores the pipeline editor when the matched participant is a pipeline', () => {
     const onShowAgentEditor = vi.fn();
     const onShowPipelineEditor = vi.fn();
-    const participant = { id: 'p1', entity_meta: { id: 42 }, entity_settings: { agent_type: 'pipeline' } };
+    const participant = { id: 'p1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline' } };
     renderHook(() =>
       useAgentEditorUrlSync(
         baseParams({
-          editedParticipantId: '42',
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           activeConversation: { id: 'c1', participants: [participant] },
           onShowAgentEditor,
           onShowPipelineEditor,
@@ -168,7 +168,7 @@ describe('useAgentEditorUrlSync', () => {
     renderHook(() =>
       useAgentEditorUrlSync(
         baseParams({
-          editedParticipantId: '42',
+          editedParticipantId: '00000042-0000-4000-8001-000000000000',
           activeConversation: { id: 'c1', participants: [] },
           onShowAgentEditor,
         }),
@@ -180,7 +180,7 @@ describe('useAgentEditorUrlSync', () => {
 
   it('does not restore an editor that a user just explicitly closed', () => {
     const onShowAgentEditor = vi.fn();
-    const participant = { id: 'p1', entity_meta: { id: 42 } };
+    const participant = { id: 'p1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } };
     // Mounts with no URL param yet (so nothing restores on mount), marks the
     // agent editor closed-by-user, THEN the URL param arrives matching a real
     // participant — the close flag must still suppress the restore.
@@ -198,7 +198,7 @@ describe('useAgentEditorUrlSync', () => {
     result.current.markAgentEditorClosed();
     rerender(
       baseParams({
-        editedParticipantId: '42',
+        editedParticipantId: '00000042-0000-4000-8001-000000000000',
         activeConversation: { id: 'c1', participants: [participant] },
         onShowAgentEditor,
       }),

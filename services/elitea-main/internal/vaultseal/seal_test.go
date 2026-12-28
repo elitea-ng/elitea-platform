@@ -205,3 +205,24 @@ func openAsEarlierRelease(t *testing.T, root, envelope, aad []byte) string {
 	}
 	return string(plain)
 }
+
+// The key id column repeats the kid of one envelope, so a table with two
+// envelope columns cannot have it.
+func TestAKeyIDColumnNeedsOneEnvelopeColumn(t *testing.T) {
+	table := vaultseal.Table{
+		Name: "t", Label: "l", Relation: "s.t", Key: "id", KeyType: vaultseal.KeyUUID,
+		Columns: []string{"a"}, KeyIDColumn: "kid",
+		AAD: func(string, []any) ([]byte, error) { return nil, nil },
+	}
+	if err := table.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	table.Columns = []string{"a", "b"}
+	if table.Validate() == nil {
+		t.Fatal("two envelope columns were accepted")
+	}
+	table.Columns, table.KeyIDColumn = []string{"a"}, "kid = 'x'"
+	if table.Validate() == nil {
+		t.Fatal("a key id column that is no identifier was accepted")
+	}
+}

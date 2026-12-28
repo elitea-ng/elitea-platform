@@ -27,12 +27,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
+)
+
+var (
+	project7  = objectids.ProjectIDFromTestNumber(7)
+	toolkit70 = objectids.ToolkitIDFromTestNumber(70)
+	toolkit71 = objectids.ToolkitIDFromTestNumber(71)
 )
 
 // pki is a throwaway CA that issues a server leaf for 127.0.0.1 / "engine" and
@@ -111,10 +118,10 @@ func (p *pki) clientFiles(t *testing.T, cn string) (string, string, string) {
 type fakeEngine struct {
 	subappv1.UnimplementedPlatformOperationsServer
 	mu       sync.Mutex
-	projects []int32
-	toolkits [][2]int32
-	project  func(int32) (*subappv1.DeleteProjectResponse, error)
-	toolkit  func(int32, int32) (*subappv1.DeleteToolkitResponse, error)
+	projects []string
+	toolkits [][2]string
+	project  func(string) (*subappv1.DeleteProjectResponse, error)
+	toolkit  func(string, string) (*subappv1.DeleteToolkitResponse, error)
 }
 
 func (f *fakeEngine) DeleteProject(_ context.Context, request *subappv1.DeleteProjectRequest) (*subappv1.DeleteProjectResponse, error) {
@@ -129,7 +136,7 @@ func (f *fakeEngine) DeleteProject(_ context.Context, request *subappv1.DeletePr
 
 func (f *fakeEngine) DeleteToolkit(_ context.Context, request *subappv1.DeleteToolkitRequest) (*subappv1.DeleteToolkitResponse, error) {
 	f.mu.Lock()
-	f.toolkits = append(f.toolkits, [2]int32{request.GetProjectId(), request.GetToolkitId()})
+	f.toolkits = append(f.toolkits, [2]string{request.GetProjectId(), request.GetToolkitId()})
 	f.mu.Unlock()
 	if f.toolkit == nil {
 		return nil, status.Error(codes.Unimplemented, "nothing per toolkit")
@@ -172,22 +179,22 @@ func newClient(t *testing.T, p *pki, target string) *platformops.Client {
 func TestDeleteProjectDataOverMutualTLS(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
-	engine := &fakeEngine{project: func(id int32) (*subappv1.DeleteProjectResponse, error) {
+	engine := &fakeEngine{project: func(id string) (*subappv1.DeleteProjectResponse, error) {
 		return &subappv1.DeleteProjectResponse{ProjectId: id,
 			Wikis:           []*subappv1.WikiDeletion{{WikiId: "a"}, {WikiId: "b"}},
-			GraphToolkitIds: []int64{70}}, nil
+			GraphToolkitIds: []string{toolkit70.String()}}, nil
 	}}
 	client := newClient(t, p, serve(t, p, engine))
 
-	summary, err := client.DeleteProjectData(context.Background(), 7)
+	summary, err := client.DeleteProjectData(context.Background(), project7)
 	if err != nil {
 		t.Fatalf("DeleteProjectData: %v", err)
 	}
 	if summary != "deleted 2 wiki index(es), 1 graph(s)" {
 		t.Errorf("summary = %q", summary)
 	}
-	if len(engine.projects) != 1 || engine.projects[0] != 7 {
-		t.Errorf("the engine saw projects %v, want [7]", engine.projects)
+	if len(engine.projects) != 1 || engine.projects[0] != project7.String() {
+		t.Errorf("the engine saw projects %v, want [%s]", engine.projects, project7)
 	}
 }
 
@@ -195,7 +202,7 @@ func TestAnEmptyProjectIsACleanSuccess(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
 	client := newClient(t, p, serve(t, p, &fakeEngine{}))
-	summary, err := client.DeleteProjectData(context.Background(), 7)
+	summary, err := client.DeleteProjectData(context.Background(), project7)
 	if err != nil || summary != "nothing to delete" {
 		t.Fatalf("summary=%q err=%v", summary, err)
 	}
@@ -204,12 +211,12 @@ func TestAnEmptyProjectIsACleanSuccess(t *testing.T) {
 func TestAnIncompleteProjectDeletionIsRetried(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
-	engine := &fakeEngine{project: func(id int32) (*subappv1.DeleteProjectResponse, error) {
-		return &subappv1.DeleteProjectResponse{ProjectId: id, GraphToolkitIds: []int64{70},
-			Incomplete: true, BusyToolkitIds: []int64{71}}, nil
+	engine := &fakeEngine{project: func(id string) (*subappv1.DeleteProjectResponse, error) {
+		return &subappv1.DeleteProjectResponse{ProjectId: id, GraphToolkitIds: []string{toolkit70.String()},
+			Incomplete: true, BusyToolkitIds: []string{toolkit71.String()}}, nil
 	}}
 	client := newClient(t, p, serve(t, p, engine))
-	summary, err := client.DeleteProjectData(context.Background(), 7)
+	summary, err := client.DeleteProjectData(context.Background(), project7)
 	if !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("err = %v, want ErrRetryLater", err)
 	}
@@ -239,18 +246,18 @@ func TestStatusCodesAreClassified(t *testing.T) {
 			t.Parallel()
 			p := newPKI(t)
 			engine := &fakeEngine{
-				project: func(int32) (*subappv1.DeleteProjectResponse, error) {
+				project: func(string) (*subappv1.DeleteProjectResponse, error) {
 					return nil, status.Error(tc.code, "as told")
 				},
-				toolkit: func(int32, int32) (*subappv1.DeleteToolkitResponse, error) {
+				toolkit: func(string, string) (*subappv1.DeleteToolkitResponse, error) {
 					return nil, status.Error(tc.code, "as told")
 				},
 			}
 			client := newClient(t, p, serve(t, p, engine))
-			if _, err := client.DeleteProjectData(context.Background(), 7); !errors.Is(err, tc.want) {
+			if _, err := client.DeleteProjectData(context.Background(), project7); !errors.Is(err, tc.want) {
 				t.Errorf("DeleteProjectData: %v, want %v", err, tc.want)
 			}
-			if _, err := client.DeleteToolkitData(context.Background(), 7, 70); !errors.Is(err, tc.want) {
+			if _, err := client.DeleteToolkitData(context.Background(), project7, toolkit70); !errors.Is(err, tc.want) {
 				t.Errorf("DeleteToolkitData: %v, want %v", err, tc.want)
 			}
 		})
@@ -260,11 +267,11 @@ func TestStatusCodesAreClassified(t *testing.T) {
 func TestAnInternalFailureIsNeitherRetryNorNotSupported(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
-	engine := &fakeEngine{project: func(int32) (*subappv1.DeleteProjectResponse, error) {
+	engine := &fakeEngine{project: func(string) (*subappv1.DeleteProjectResponse, error) {
 		return nil, status.Error(codes.Internal, "the store failed")
 	}}
 	client := newClient(t, p, serve(t, p, engine))
-	_, err := client.DeleteProjectData(context.Background(), 7)
+	_, err := client.DeleteProjectData(context.Background(), project7)
 	switch {
 	case err == nil:
 		t.Fatal("no error")
@@ -278,16 +285,16 @@ func TestAnInternalFailureIsNeitherRetryNorNotSupported(t *testing.T) {
 func TestDeleteToolkitDataCarriesBothIDs(t *testing.T) {
 	t.Parallel()
 	p := newPKI(t)
-	engine := &fakeEngine{toolkit: func(project, toolkit int32) (*subappv1.DeleteToolkitResponse, error) {
+	engine := &fakeEngine{toolkit: func(project, toolkit string) (*subappv1.DeleteToolkitResponse, error) {
 		return &subappv1.DeleteToolkitResponse{ProjectId: project, ToolkitId: toolkit, Deleted: true}, nil
 	}}
 	client := newClient(t, p, serve(t, p, engine))
-	deletion, err := client.DeleteToolkitData(context.Background(), 7, 70)
+	deletion, err := client.DeleteToolkitData(context.Background(), project7, toolkit70)
 	if err != nil || !deletion.Deleted {
 		t.Fatalf("deletion=%+v err=%v", deletion, err)
 	}
-	if len(engine.toolkits) != 1 || engine.toolkits[0] != [2]int32{7, 70} {
-		t.Errorf("the engine saw %v, want [[7 70]]", engine.toolkits)
+	if len(engine.toolkits) != 1 || engine.toolkits[0] != [2]string{project7.String(), toolkit70.String()} {
+		t.Errorf("the engine saw %v, want [[%s %s]]", engine.toolkits, project7, toolkit70)
 	}
 }
 
@@ -301,7 +308,7 @@ func TestAnUnreachableEngineIsRetryLater(t *testing.T) {
 	addr := listener.Addr().String()
 	_ = listener.Close()
 	client := newClient(t, p, addr)
-	if _, err := client.DeleteProjectData(context.Background(), 7); !errors.Is(err, platformops.ErrRetryLater) {
+	if _, err := client.DeleteProjectData(context.Background(), project7); !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("err = %v, want ErrRetryLater", err)
 	}
 }
@@ -313,7 +320,7 @@ func TestAServerCertificateFromAnotherCAIsRefused(t *testing.T) {
 	addr := serve(t, engineCA, &fakeEngine{})
 	// The client trusts ITS CA, which did not sign the engine's certificate.
 	client := newClient(t, clientCA, addr)
-	if _, err := client.DeleteProjectData(context.Background(), 7); !errors.Is(err, platformops.ErrRetryLater) {
+	if _, err := client.DeleteProjectData(context.Background(), project7); !errors.Is(err, platformops.ErrRetryLater) {
 		t.Fatalf("err = %v, want a transport failure (ErrRetryLater), never a success", err)
 	}
 }
@@ -418,5 +425,21 @@ func TestAppForToolkitTypeCoversTheShippedDescriptors(t *testing.T) {
 					directory, toolkitType, got, app)
 			}
 		}
+	}
+}
+
+func TestNoObjectIsRefusedBeforeTheCall(t *testing.T) {
+	t.Parallel()
+	p := newPKI(t)
+	engine := &fakeEngine{}
+	client := newClient(t, p, serve(t, p, engine))
+	if _, err := client.DeleteProjectData(context.Background(), objectids.ProjectID{}); !errors.Is(err, platformops.ErrConfig) {
+		t.Errorf("DeleteProjectData(zero) = %v, want ErrConfig", err)
+	}
+	if _, err := client.DeleteToolkitData(context.Background(), project7, objectids.ToolkitID{}); !errors.Is(err, platformops.ErrConfig) {
+		t.Errorf("DeleteToolkitData(zero toolkit) = %v, want ErrConfig", err)
+	}
+	if len(engine.projects) != 0 || len(engine.toolkits) != 0 {
+		t.Errorf("the engine was called: %v %v", engine.projects, engine.toolkits)
 	}
 }

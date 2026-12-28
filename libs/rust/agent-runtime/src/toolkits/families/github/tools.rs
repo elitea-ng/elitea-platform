@@ -5,6 +5,7 @@ use adk_core::{AdkError, ErrorCategory, ErrorComponent, Tool, ToolContext};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use crate::toolkits::families::office_host::SharedOfficeToolHost;
@@ -59,6 +60,8 @@ const LIST_PULL_REQUEST_REVIEW_COMMENTS: &str = "list_pull_request_review_commen
 const LIST_MILESTONES: &str = "list_milestones";
 const LIST_REPOSITORIES: &str = "list_repositories";
 const MAX_DESCRIPTION_BYTES: usize = 1_000;
+/// The furthest `comments_offset` a call may name (GitHub pages the thread).
+const MAX_COMMENTS_OFFSET: usize = 100_000;
 const WAIT_FOR_CI: &str = super::external_wait::WAIT_FOR_CI;
 
 /// Safe failure returned while constructing the first GitHub tool subset.
@@ -187,8 +190,35 @@ pub(crate) fn build_github_toolset(
 /// toolkit configuration whose credential polls and the run's wait
 /// authority. Without it the tool is not offered at all.
 pub(crate) struct WaitBinding {
-    pub(crate) toolkit_id: u64,
+    pub(crate) toolkit_id: ToolkitId,
     pub(crate) authority: super::external_wait::ExternalWaitAuthority,
+}
+
+/// The toolset of a governed run's GitHub toolkit (ADR-0045 Amendment 1,
+/// A1.6): `wait_for_ci` and nothing else. It holds no client and no
+/// credential; the tool only asks the platform to register the wait, and the
+/// platform polls with a token the credential broker decides for each poll.
+/// Every other tool of the family is absent, not offered and refused.
+pub(crate) fn build_governed_wait_toolset(
+    toolkit_name: &str,
+    repository: &str,
+    policy: &Arc<ToolAdmissionPolicy>,
+    waits: &WaitBinding,
+) -> Result<BasicToolset, GitHubToolsetError> {
+    let tool = super::external_wait::WaitForCiTool::new(
+        toolkit_name,
+        repository,
+        waits.toolkit_id,
+        waits.authority.clone(),
+    )
+    .only_on_the_saved_repository(repository);
+    admit_materialized_toolset(
+        toolkit_name,
+        "github",
+        policy,
+        vec![Arc::new(tool) as Arc<dyn Tool>],
+    )
+    .map_err(Into::into)
 }
 
 /// The tool names this family serves, reads first, then the effects, then
@@ -426,7 +456,9 @@ impl GitHubReadTool {
             GitHubReadToolKind::ListIssues => {
                 "List up to 100 open issues and pull requests in the configured repository."
             }
-            GitHubReadToolKind::GetIssue => "Get one issue or pull request with bounded metadata.",
+            GitHubReadToolKind::GetIssue => {
+                "Get one issue or pull request with bounded metadata and a window of its comments (comments_offset reads the next ones)."
+            }
             GitHubReadToolKind::SearchIssues => {
                 "Search issues and pull requests with bounded GitHub query syntax."
             }
@@ -553,7 +585,7 @@ impl Tool for GitHubReadTool {
             GitHubReadToolKind::ReadMultipleFiles => read_multiple_files_schema(),
             GitHubReadToolKind::GrepFile => grep_file_schema(),
             GitHubReadToolKind::ListMainFiles | GitHubReadToolKind::ListActiveFiles => {
-                get_me_schema()
+                repository_only_schema()
             }
             GitHubReadToolKind::ListDirectoryFiles => list_directory_files_schema(),
             GitHubReadToolKind::GetIssue => get_issue_schema(),
@@ -627,7 +659,7 @@ impl Tool for GitHubReadTool {
                     .await
             }
             GitHubReadToolKind::ListDirectoryFiles => {
-                reject_unknown_keys(arguments, &["directory_path"])?;
+                reject_unknown_keys(arguments, &["directory_path", "repo_name"])?;
                 let directory = required_directory(arguments, "directory_path")?;
                 self.execute_list_files(arguments, GitHubFileScope::ActiveBranch, Some(directory))
                     .await
@@ -862,7 +894,8 @@ fn list_directory_files_schema() -> Value {
                 "type": "string",
                 "maxLength": 4096,
                 "description": "Directory path to list recursively, for example src/my_dir."
-            }
+            },
+            "repo_name": optional_string_schema(512, "Optional repository in owner/name form. A repository other than the configured one is listed at its default branch.")
         },
         "required": ["directory_path"],
         "additionalProperties": false
@@ -877,6 +910,13 @@ fn get_issue_schema() -> Value {
                 "type": "integer",
                 "minimum": 1,
                 "description": "Issue or pull-request number."
+            },
+            "comments_offset": {
+                "type": ["integer", "null"],
+                "minimum": 0,
+                "maximum": MAX_COMMENTS_OFFSET,
+                "default": 0,
+                "description": "How many comments to skip before the returned window. Use the value named in a previous response's comments_note to read the rest of a long thread."
             },
             "repo_name": {
                 "type": ["string", "null"],
@@ -1479,21 +1519,27 @@ impl GitHubReadTool {
         scope: GitHubFileScope,
         directory: Option<&str>,
     ) -> adk_core::Result<Value> {
-        if directory.is_none() && !arguments.is_empty() {
-            return Err(invalid_arguments());
+        if directory.is_none() {
+            reject_unknown_keys(arguments, &["repo_name"])?;
         }
+        let repository = optional_text(arguments, "repo_name", 512)?;
         self.client
-            .list_repository_files(scope, directory)
+            .list_repository_files(scope, directory, repository)
             .await
             .map_err(|error| listing_error(error, directory.unwrap_or("")))
     }
 
     async fn execute_get_issue(&self, arguments: &Map<String, Value>) -> adk_core::Result<Value> {
-        reject_unknown_keys(arguments, &["issue_number", "repo_name"])?;
+        reject_unknown_keys(arguments, &["issue_number", "comments_offset", "repo_name"])?;
         let issue_number = required_positive_u64(arguments, "issue_number")?;
+        let comments_offset =
+            optional_nonnegative_usize(arguments, "comments_offset")?.unwrap_or(0);
+        if comments_offset > MAX_COMMENTS_OFFSET {
+            return Err(invalid_arguments());
+        }
         let repository = optional_text(arguments, "repo_name", 512)?;
         self.client
-            .get_issue(issue_number, repository)
+            .get_issue(issue_number, comments_offset, repository)
             .await
             .map_err(GitHubClientError::into_adk)
     }
